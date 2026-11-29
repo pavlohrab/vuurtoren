@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { say } from "../audio/play.js";
 import { hasVolumeKeys, takeVolumeKeys } from "./volumeKeys.js";
 
 afterEach(() => {
@@ -27,5 +28,24 @@ describe("volume keys", () => {
     give();
     expect(setVolumeKeys).toHaveBeenLastCalledWith(false);
     expect(window.__vuurtorenVolumeKey).toBeUndefined();
+  });
+
+  it("go back to the volume while a word is said", async () => {
+    const setVolumeKeys = vi.fn();
+    window.VuurtorenKeys = { setVolumeKeys };
+    const give = takeVolumeKeys(() => {});
+    let end: (() => void) | null = null;
+    const playing = say({ clip: "a" }, 1, {
+      clip: async () => new Blob(["x"]),
+      playBlob: () => new Promise<void>((r) => (end = r)),
+      speak: async () => false,
+    });
+    await vi.waitFor(() => expect(end).not.toBeNull());
+    expect(setVolumeKeys).toHaveBeenLastCalledWith(false);
+    end!();
+    await playing;
+    expect(setVolumeKeys).toHaveBeenLastCalledWith(true);
+    give();
+    expect(setVolumeKeys).toHaveBeenLastCalledWith(false);
   });
 });

@@ -26,6 +26,22 @@ export interface PlayerDeps {
  */
 let turn = 0;
 
+/** Who wants to know when something starts or stops sounding (the volume keys, R5). */
+const soundingListeners = new Set<(on: boolean) => void>();
+let sounding = 0;
+
+/** Called with true while a word or a sentence is said, false after. Returns the unsubscribe. */
+export function onSounding(listener: (on: boolean) => void): () => void {
+  soundingListeners.add(listener);
+  return () => soundingListeners.delete(listener);
+}
+
+function setSounding(delta: 1 | -1): void {
+  const was = sounding > 0;
+  sounding = Math.max(0, sounding + delta);
+  if (was !== sounding > 0) for (const l of soundingListeners) l(sounding > 0);
+}
+
 /** Take the next turn and stop what is playing. Say it when the request is made. */
 export function claimSay(): number {
   silence();
@@ -38,6 +54,20 @@ export async function say(
   rate: number,
   deps: PlayerDeps,
   mine: number = claimSay(),
+): Promise<"clip" | "voice" | "none"> {
+  setSounding(1);
+  try {
+    return await sayNow(what, rate, deps, mine);
+  } finally {
+    setSounding(-1);
+  }
+}
+
+async function sayNow(
+  what: Saying,
+  rate: number,
+  deps: PlayerDeps,
+  mine: number,
 ): Promise<"clip" | "voice" | "none"> {
   // A test can switch on a log of what is said (window.__sayLog): what, and when.
   const log =

@@ -5,13 +5,13 @@ const KEY = "vuurtoren-reader-prefs";
 afterEach(() => localStorage.clear());
 
 describe("book settings", () => {
-  it("turn pages by default, follow the finger, two pages when wide, justified, no volume keys", () => {
+  it("turn pages by default, follow the finger, two pages when wide, justified, volume keys on (Android)", () => {
     expect(readPrefs()).toMatchObject({
       pages: "turn",
       turn: "paper",
       spread: true,
       justify: true,
-      volumeKeys: false,
+      volumeKeys: true,
       margins: "normal",
     });
     expect(DEFAULT_PREFS.pages).toBe("turn");

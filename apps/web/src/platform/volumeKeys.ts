@@ -4,6 +4,7 @@
  * volume down or up comes to `window.__vuurtorenVolumeKey(1 | -1)` instead of changing the
  * volume. Everywhere else there are no such keys.
  */
+import { onSounding } from "../audio/play.js";
 
 declare global {
   interface Window {
@@ -31,7 +32,16 @@ export function takeVolumeKeys(onKey: (dir: 1 | -1) => void): () => void {
   } catch {
     return () => {};
   }
+  // While a word or a sentence is said, the keys change the volume again.
+  const off = onSounding((on) => {
+    try {
+      bridge.setVolumeKeys(!on);
+    } catch {
+      /* the app is going away */
+    }
+  });
   return () => {
+    off();
     if (window.__vuurtorenVolumeKey === handler) delete window.__vuurtorenVolumeKey;
     try {
       bridge.setVolumeKeys(false);

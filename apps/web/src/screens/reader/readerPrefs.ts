@@ -55,7 +55,7 @@ export interface ReaderPrefs {
   turn: (typeof TURN_STYLES)[number];
   /** Book mode: justified text with hyphens. */
   justify: boolean;
-  /** Android: the volume keys turn pages while the reader is open. */
+  /** Android: the volume keys turn pages while the reader is open (on unless switched off). */
   volumeKeys: boolean;
 }
 
@@ -72,7 +72,7 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   spread: true,
   turn: "paper",
   justify: true,
-  volumeKeys: false,
+  volumeKeys: true,
 };
 
 const KEY = "vuurtoren-reader-prefs";
