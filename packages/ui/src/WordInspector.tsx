@@ -4,6 +4,10 @@ import { Button } from "./Button.js";
 import { Chip } from "./Chip.js";
 import type { InspectorAnki, InspectorEntry } from "@app/core";
 import { WordStateChip } from "./WordState.js";
+import { ChevronDown } from "lucide-react";
+
+/** The event the peek's "Word details" button sends: the bottom sheet opens all the way. */
+export const INSPECTOR_EXPAND = "k-inspector-expand";
 
 export interface WordInspectorProps {
   entry: InspectorEntry | null;
@@ -353,6 +357,17 @@ export function WordInspector({
           </div>
         ) : null}
         {card?.related ? <div className="k-card-related">{card.related}</div> : null}
+        {/* The phone's peek: a quiet way to the whole entry for people who don't drag sheets
+            (R9). The sheet hears the event and opens; elsewhere the button stays hidden. */}
+        <button
+          type="button"
+          className="k-inspector-expand"
+          onClick={(e) =>
+            e.currentTarget.dispatchEvent(new CustomEvent(INSPECTOR_EXPAND, { bubbles: true }))
+          }
+        >
+          Word details <ChevronDown size={14} aria-hidden />
+        </button>
         {actions.quick}
         {card?.extra}
       </div>

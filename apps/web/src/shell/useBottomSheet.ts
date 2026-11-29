@@ -38,7 +38,7 @@ export function useBottomSheet(
   panel: RefObject<HTMLElement | null>,
   open: boolean,
   close: () => void,
-): { size: SheetSize; toggle: () => void } {
+): { size: SheetSize; toggle: () => void; expand: () => void } {
   const [size, setSize] = useState<SheetSize>("peek");
   // Every opening starts at the peek (adjusted while rendering, not in an effect).
   const [wasOpen, setWasOpen] = useState(open);
@@ -177,5 +177,6 @@ export function useBottomSheet(
   }, [open, close, panel]);
 
   const toggle = useCallback(() => setSize((s) => (s === "peek" ? "full" : "peek")), []);
-  return { size, toggle };
+  const expand = useCallback(() => setSize("full"), []);
+  return { size, toggle, expand };
 }

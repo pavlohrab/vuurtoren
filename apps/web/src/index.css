@@ -2906,3 +2906,17 @@
 .inspector-panel[data-sheet="peek"] .stages-line {
   display: none;
 }
+
+/* R9 · The bottom sheet: "Word details ⌄" at the peek; the close button in the same corner at
+   both sizes, above the sticky tabs, which leave it room. */
+@media (max-width: 899px) {
+  .inspector-panel[data-sheet="peek"] .k-inspector-expand {
+    display: inline-flex;
+  }
+  .inspector-head {
+    z-index: 4;
+  }
+  .inspector-panel .k-inspector-tabs {
+    margin-right: 48px;
+  }
+}

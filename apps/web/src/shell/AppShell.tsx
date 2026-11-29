@@ -30,6 +30,7 @@ import type { CSSProperties, ReactNode } from "react";
 import {
   Button,
   Chip,
+  INSPECTOR_EXPAND,
   Logo,
   NativeModeContext,
   CommandPalette,
@@ -249,6 +250,14 @@ export function AppShell() {
   const sheetRef = useRef<HTMLElement>(null);
   const closeSheet = useCallback(() => setInspectorOpen(false), []);
   const sheet = useBottomSheet(sheetRef, showInspector, closeSheet);
+  // The peek's "Word details" button (R9) opens the sheet all the way.
+  const expandSheet = sheet.expand;
+  useEffect(() => {
+    const el = sheetRef.current;
+    if (!el) return;
+    el.addEventListener(INSPECTOR_EXPAND, expandSheet);
+    return () => el.removeEventListener(INSPECTOR_EXPAND, expandSheet);
+  }, [expandSheet]);
   useBackClose(showInspector, closeSheet);
   const titleClass = header?.reader ? "topbar-title topbar-title--quiet" : "topbar-title";
   // The page's h1 already says it: the top bar shows the title once the h1 has scrolled away.

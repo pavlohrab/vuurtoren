@@ -133,7 +133,12 @@ describe("WordInspector Anki states", () => {
     ...e,
     anki: { ...entry.anki, ...a },
   });
-  const names = () => screen.getAllByRole("button").map((b) => b.textContent);
+  // The actions only: "Word details" is the phone peek's way to the whole entry (R9).
+  const names = () =>
+    screen
+      .getAllByRole("button")
+      .filter((b) => !b.classList.contains("k-inspector-expand"))
+      .map((b) => b.textContent);
 
   it("absent: Add to Anki and I know it, nothing more", () => {
     render(<WordInspector entry={entry} />);
@@ -196,7 +201,7 @@ describe("WordInspector Anki states", () => {
         )}
       />,
     );
-    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(names()).toEqual([]);
   });
 
   it("marked known in Anki mode: no Mark known, and a link back to Anki's state", async () => {

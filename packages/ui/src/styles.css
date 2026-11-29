@@ -3295,3 +3295,23 @@ svg.lucide {
 .k-btn .ex-key {
   align-self: center;
 }
+
+/* R9 · The phone's peek: "Word details ⌄", quiet and left-aligned under the example, 44 px tall.
+   Only the bottom sheet's peek shows it (the app's CSS); the side panel shows everything. */
+.k-inspector-expand {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.k-inspector-expand:hover,
+.k-inspector-expand:focus-visible {
+  color: var(--ink);
+}

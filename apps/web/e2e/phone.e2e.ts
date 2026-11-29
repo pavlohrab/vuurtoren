@@ -232,8 +232,12 @@ for (const size of SIZES) {
         size.width,
       );
       await shot(page, `sheet-peek-${size.width}`);
-      await page.getByRole("button", { name: "Show all of the word panel" }).click();
+      // A quiet "Word details" under the example opens the whole entry (R9); the close button
+      // stays in the same corner.
+      await sheet.getByRole("button", { name: "Word details" }).click();
       await expect(sheet).toHaveAttribute("data-sheet", "full");
+      await expect(sheet.getByRole("button", { name: /Close the word panel/ })).toBeVisible();
+      await expect(sheet.getByRole("button", { name: "Word details" })).toBeHidden();
       await page.waitForTimeout(400);
       await shot(page, `sheet-full-${size.width}`);
       await page.getByRole("button", { name: "Show less of the word panel" }).click();
