@@ -182,6 +182,26 @@ describe("projections", () => {
     expect(await driver.exec("SELECT count(*) AS c FROM reading_progress")).toEqual([{ c: 0 }]);
   });
 
+  it("reading progress keeps the furthest page, in any order (two devices offline)", async () => {
+    for (const order of [
+      [9, 2],
+      [2, 9],
+    ]) {
+      const { repo } = await newRepo();
+      await repo.append(importText("t1"));
+      for (const segment of order)
+        await repo.append({
+          type: "ReadingProgress",
+          textId: "t1",
+          segment,
+          clozeAccuracy: null,
+          lookupsPer100: 0,
+        });
+      // Finished page 9 on one device, page 2 (read again) on the other: still at page 10.
+      expect((await repo.listTexts())[0]?.lastSegment).toBe(10);
+    }
+  });
+
   it("ReadingPlace keeps the first word on the screen while it is newer than the progress", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
