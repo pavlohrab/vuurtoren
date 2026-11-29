@@ -247,6 +247,39 @@ for (const size of SIZES) {
       await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
     });
 
+    test("scroll mode: scrolling down puts the bars away, scrolling up brings them back", async ({
+      page,
+    }) => {
+      await page.addInitScript(() =>
+        localStorage.setItem(
+          "vuurtoren-reader-prefs",
+          JSON.stringify({ pages: "scroll", size: 4 }),
+        ),
+      );
+      await page.goto("/?demo");
+      await expect(page.getByText("Demo data")).toBeVisible();
+      await page
+        .getByRole("button", { name: /Klaas Vaak/ })
+        .first()
+        .click();
+      await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+      // A short window, so the first page (one sentence here) has something to scroll.
+      await page.setViewportSize({ width: size.width, height: 360 });
+      const html = page.locator("html");
+      const scrollBy = (dy: number) =>
+        page.evaluate((d) => {
+          const el = document.querySelector<HTMLElement>("main.content")!;
+          el.scrollTop += d;
+          el.dispatchEvent(new Event("scroll"));
+        }, dy);
+      await scrollBy(200);
+      await expect(html).toHaveAttribute("data-reader-scrolled", "");
+      await expect(page.locator(".sidebar")).not.toBeInViewport();
+      await scrollBy(-40);
+      await expect(html).not.toHaveAttribute("data-reader-scrolled", "");
+      await expect(page.locator(".sidebar")).toBeInViewport();
+    });
+
     test("a word with many meanings never makes Words wider than the phone", async ({ page }) => {
       // Feedback 28 Nov: in Learning, a long list of translations widened the whole screen.
       await page.goto("/?demo");

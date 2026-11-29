@@ -401,6 +401,27 @@ export function ReaderPage({ textId }: { textId: string }) {
       bar?.removeEventListener("pointerdown", later);
     };
   }, [book, bare]);
+  // Scroll mode on a phone: the bars go while you scroll down and come back when you scroll up
+  // (R2c), the usual mobile pattern; the top bar gives its height back to the text.
+  useEffect(() => {
+    if (book || !phoneWide()) return;
+    const root = document.documentElement;
+    const scroller = document.querySelector<HTMLElement>("main.content");
+    if (!scroller) return;
+    let last = scroller.scrollTop;
+    const onScroll = () => {
+      const top = scroller.scrollTop;
+      const dy = top - last;
+      last = top;
+      if (top > 60 && dy > 4) root.dataset["readerScrolled"] = "";
+      else if (dy < -4 || top <= 60) delete root.dataset["readerScrolled"];
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener("scroll", onScroll);
+      delete root.dataset["readerScrolled"];
+    };
+  }, [book]);
   // On a computer the bar's reading tools fade after a few seconds of reading and come back on
   // a mouse move near the top or any key; Back to library stays (R2).
   useEffect(() => {

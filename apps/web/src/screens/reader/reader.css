@@ -2108,3 +2108,25 @@ dl.card-meaning dd,
 .book .k-sbs-row {
   break-inside: avoid;
 }
+
+/* R2c · Scroll mode on a phone: scrolling down puts the bars away, scrolling up brings them. */
+@media (max-width: 699px) {
+  :root:not([data-book]) .topbar[data-reader],
+  :root:not([data-book]) .sidebar {
+    transition:
+      margin-top var(--dur) var(--ease-out),
+      transform var(--dur) var(--ease-out);
+  }
+  :root[data-reader-scrolled]:not([data-book]) .topbar[data-reader] {
+    margin-top: -52px;
+  }
+  :root[data-reader-scrolled]:not([data-book]) .sidebar {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-book]) .topbar[data-reader],
+  :root:not([data-book]) .sidebar {
+    transition: none;
+  }
+}
