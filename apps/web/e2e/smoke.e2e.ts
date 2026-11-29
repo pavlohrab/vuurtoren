@@ -74,6 +74,10 @@ test("demo mode", async ({ page }) => {
 
 test("demo mode: side by side", async ({ page }) => {
   const errors = watchErrors(page);
+  // One page at a time (the scroll reader); in the book the English sits under each sentence.
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
+  );
   await page.goto("/?demo");
   await page.goto("/read/t-regen");
   await page.getByRole("tab", { name: "Side by side" }).click();

@@ -27,6 +27,7 @@ import {
   hitsInSentence,
   relabelKey,
   type SegmentPlan,
+  type SentencePairs,
   textDifficulty,
   wordOrderNote,
 } from "@app/core";
@@ -337,13 +338,25 @@ export function ReaderPage({ textId }: { textId: string }) {
   // Practice does (browsers keep audio asleep until a gesture).
   useSoundUnlock();
   const [readingFocus, setReadingFocus] = useState(false);
-  // Book mode: pages turn instead of scrolling (BookPages.tsx).
-  // Side by side is a study view that needs the whole width: it scrolls, as before.
-  const book = prefs.pages === "turn" && mode !== "side";
+  // Book mode: pages turn instead of scrolling (BookPages.tsx). Side by side stays in the book
+  // too, with the English under each sentence (R6).
+  const book = prefs.pages === "turn";
   // Book mode is one flow: every segment's plan, the current one held as it was frozen.
   const flowPlans = useMemo(
     () => (plan ? (book && plans ? plans.map((p, i) => (i === current ? plan : p)) : [plan]) : []),
     [book, plans, plan, current],
+  );
+  // Side by side in the book: the whole flow as one plan.
+  const flowPlan = useMemo(
+    () =>
+      flowPlans.length > 1
+        ? {
+            ...flowPlans[0]!,
+            segment: { ...flowPlans[0]!.segment, charEnd: flowPlans.at(-1)!.segment.charEnd },
+            tokens: flowPlans.flatMap((p) => p.tokens),
+          }
+        : plan,
+    [flowPlans, plan],
   );
   const bookRef = useRef<BookHandle | null>(null);
   const [bookAt, setBookAt] = useState<BookScreen>({ screen: 0, screens: 1, anchor: null });
@@ -734,23 +747,45 @@ export function ReaderPage({ textId }: { textId: string }) {
 
   const audio = useReaderAudio();
   const englishAI = prefs.englishAI && aiReady;
-  const sentenceList = useMemo(() => [...pageSentences].sort((a, b) => a - b), [pageSentences]);
-  const pairsQ = useQuery({
-    queryKey: ["pairs", textId, current, englishAI, sentenceList.join(",")],
-    queryFn: () => services.sentencePairs(textId, sentenceList, { ai: englishAI }),
-    enabled: side && sentenceList.length > 0,
-    staleTime: Infinity,
-    // Without pairs because the language server was not ready: ask again until it answers;
-    // slowly when every sentence already shows its English (a phone away from its computer).
-    refetchInterval: (q) => {
-      const d = q.state.data;
-      if (!d?.some((p) => p.retry)) return false;
-      return d.some((p) => p.retry && !p.english) ? 4000 : 30_000;
-    },
+  // The sentences that get their English: the page's; in the book also one segment back and
+  // three ahead (what a spread can show), one query per segment, so a turn fetches only the
+  // new one.
+  const pairSets = useMemo(() => {
+    if (!plan || !side || !data) return [];
+    const near: [number, SegmentPlan][] = !book
+      ? [[current, plan]]
+      : [current - 1, current, current + 1, current + 2, current + 3]
+          .filter((k) => k >= 0 && !!plans?.[k])
+          .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!]);
+    return near.map(([seg, p]) => {
+      const sents = new Set<number>();
+      for (const t of p.tokens) {
+        const sent = data.tokens[t.i]?.sent;
+        if (sent !== undefined) sents.add(sent);
+      }
+      return { seg, sents: [...sents].sort((a, b) => a - b) };
+    });
+  }, [plan, plans, book, current, side, data]);
+  const sentenceList = useMemo(() => pairSets.flatMap((p) => p.sents), [pairSets]);
+  const pairData = useQueries({
+    queries: pairSets.map((p) => ({
+      queryKey: ["pairs", textId, p.seg, englishAI, p.sents.join(",")],
+      queryFn: () => services.sentencePairs(textId, p.sents, { ai: englishAI }),
+      enabled: p.sents.length > 0,
+      staleTime: Infinity,
+      // Without pairs because the language server was not ready: ask again until it answers;
+      // slowly when every sentence already shows its English (a phone away from its computer).
+      refetchInterval: (q: { state: { data?: SentencePairs[] | undefined } }) => {
+        const d = q.state.data;
+        if (!d?.some((x) => x.retry)) return false;
+        return d.some((x) => x.retry && !x.english) ? 4000 : 30_000;
+      },
+    })),
+    combine: (rs) => rs.map((r) => r.data),
   });
   const sentencePairs = useMemo(
-    () => new Map((pairsQ.data ?? []).map((p) => [p.sent, p])),
-    [pairsQ.data],
+    () => new Map(pairData.flatMap((d) => d ?? []).map((x) => [x.sent, x])),
+    [pairData],
   );
   // The Sentence tab's word pairs (F3): the English lights up with the Dutch.
   const tabSent = entry && !opened ? data?.tokens[entry.tokenIndex]?.sent : undefined;
@@ -1236,7 +1271,18 @@ export function ReaderPage({ textId }: { textId: string }) {
       !hardSeen &&
       !data.text.sourceRef?.startsWith("story:") ? (
         <div className="reader-hard" role="note">
-          <span>You know about {known}% of the words in this text, so it will be hard.</span>
+          {/* Help right where it's needed (R6): the English under each sentence, in the book. */}
+          <span>This text looks hard. Want some help?</span>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              closeHard();
+              setMode("side");
+            }}
+          >
+            Show English
+          </Button>
           <Button size="sm" variant="ghost" onClick={closeHard}>
             Not now
           </Button>
@@ -1257,10 +1303,10 @@ export function ReaderPage({ textId }: { textId: string }) {
       >
         {side ? (
           <SideBySide
-            key={`${current}-${epoch}`}
+            key={book ? `flow-${epoch}` : `${current}-${epoch}`}
             text={data.text.content}
             tokens={data.tokens}
-            plan={plan}
+            plan={book && flowPlan ? flowPlan : plan}
             pairs={sentencePairs}
             visibility={prefs.english}
             notes={orderNotes}

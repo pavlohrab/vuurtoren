@@ -2090,3 +2090,8 @@ dl.card-meaning dd,
     display: none;
   }
 }
+
+/* R6 · Side by side in the book: a sentence and its English stay on one page. */
+.book .k-sbs-row {
+  break-inside: avoid;
+}

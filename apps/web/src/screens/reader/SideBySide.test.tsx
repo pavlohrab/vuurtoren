@@ -22,7 +22,11 @@ const word = (side: "nl" | "en", text: string, row?: HTMLElement) =>
     (el) => el.textContent === text,
   )!;
 
-beforeEach(() => localStorage.clear());
+// One page at a time (the scroll reader): the book shows the whole flow, tested below.
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+});
 
 describe("side by side", () => {
   it("shows the English of hard sentences and lights up partners both ways", async () => {
@@ -71,5 +75,14 @@ describe("side by side", () => {
     await waitFor(() =>
       expect(screen.getAllByRole("button", { name: "Show English" })).toHaveLength(2),
     );
+  });
+
+  it("stays in the book: the whole text, English under each sentence (R6)", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    const history = createMemoryHistory({ initialEntries: ["/read/t-regen"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Side by side" }, SLOW));
+    await waitFor(() => expect(document.querySelectorAll(".book .k-sbs-row")).toHaveLength(4));
+    expect(await screen.findByText("rained")).toBeInTheDocument();
   });
 });

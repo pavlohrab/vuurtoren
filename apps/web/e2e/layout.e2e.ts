@@ -56,7 +56,11 @@ async function expectColumnsFit(page: Page): Promise<void> {
   else expect(en.y).toBeGreaterThan(nl.y + 10);
 }
 
+/** Side by side one page at a time (the scroll reader): its wide layout, Dutch and English apart. */
 async function openSideBySide(page: Page): Promise<void> {
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
+  );
   await page.goto("/?demo");
   await page.goto("/read/t-regen");
   await page.getByRole("tab", { name: "Side by side" }).click();
