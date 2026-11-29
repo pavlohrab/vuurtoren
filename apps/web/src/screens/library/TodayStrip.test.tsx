@@ -99,7 +99,7 @@ describe("Read: the Today strip", () => {
     const row = await within(today).findByRole("group", { name: "Today" });
     expect(
       await within(row).findByRole("link", { name: /^Practise \d+ exercises?$/ }),
-    ).toHaveAttribute("href", "/practice");
+    ).toHaveAttribute("href", "/practice?from=read");
     expect(within(row).queryByText(/Review/)).toBeNull();
     expect(document.querySelectorAll(".library .k-btn--primary")).toHaveLength(1);
     // Then the stories at the learner's level, then the learner's own texts.

@@ -1423,7 +1423,7 @@ export function ReaderPage({ textId }: { textId: string }) {
           </div>
           <Link
             to="/practice"
-            search={{ words: endTaps!.join(","), start: "1" }}
+            search={{ words: endTaps!.join(","), start: "1", from: `text:${textId}` }}
             className="k-btn k-btn--secondary"
           >
             Practise these {endTaps!.length} words

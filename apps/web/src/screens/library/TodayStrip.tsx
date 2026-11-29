@@ -183,7 +183,7 @@ function TodayRow() {
         </Link>
       ) : null}
       {exercises > 0 ? (
-        <Link to="/practice" className="today-line-go">
+        <Link to="/practice" search={{ from: "read" }} className="today-line-go">
           Practise {plural(exercises, "exercise")}
         </Link>
       ) : null}

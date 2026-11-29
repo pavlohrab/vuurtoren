@@ -100,10 +100,14 @@ const wordsRoute = searchScreen("/words/all", () => import("./screens/words/Word
   "word",
   "layout",
 ]);
-/** /practice?words=a,b,c (practise these words) &start=1 (start at once, with the last options) */
+/**
+ * /practice?words=a,b,c (practise these words) &start=1 (start at once, with the last options)
+ * &from=text:<id>|read (where the lesson began: its end leads back there, PR4)
+ */
 const practiceRoute = searchScreen("/practice", () => import("./screens/Practice.js"), "Practice", [
   "words",
   "start",
+  "from",
 ]);
 /** /talk?words=a,b&topic=… (seeded from Practice, Words, a unit or a text) */
 const talkRoute = searchScreen("/talk", () => import("./screens/Converse.js"), "Converse", [

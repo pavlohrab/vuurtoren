@@ -2935,3 +2935,82 @@
     padding-inline: 16px;
   }
 }
+
+/* PR4 · The end of a lesson: the ring with its counter beside the heading, the book and what to
+   practise again, one way back, then the words. Result and way back on the first screen. */
+.done-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  margin-bottom: var(--s-4);
+}
+.done-head .done-ring {
+  flex: none;
+  width: 88px;
+  height: 88px;
+  margin: 0;
+}
+.done-head .done-ring-fill b {
+  width: 66px;
+  height: 66px;
+  font-size: 20px;
+}
+.done-head-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.done-title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.done-title:focus {
+  outline: none;
+}
+.done-book {
+  margin: 0;
+  font-weight: 600;
+}
+.done-sub {
+  margin: 0;
+  color: var(--ink-muted);
+}
+.done-back {
+  align-self: stretch;
+  margin-bottom: var(--s-5);
+}
+.done-list {
+  align-self: stretch;
+  width: 100%;
+  margin-bottom: var(--s-4);
+}
+.done-list-title {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.done-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.done-word {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: none;
+  color: var(--ink);
+  font: 400 18px var(--font-reading);
+  text-align: left;
+  cursor: pointer;
+}
+.done-word:hover,
+.done-word[aria-pressed="true"] {
+  color: var(--accent);
+}

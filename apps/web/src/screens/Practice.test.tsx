@@ -235,7 +235,7 @@ describe("Practice session", () => {
       await screen.findByText(`${MOCK_EXERCISES.length} of ${MOCK_EXERCISES.length} correct.`),
     ).toBeInTheDocument();
     expect(answers).toHaveLength(MOCK_EXERCISES.length);
-    expect(screen.queryByText(/Words to look at again/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Practise again/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back to Practice" }));
     // Everything was just practised: nothing is due or new, so there is no Start button.
     expect(await screen.findByRole("heading", { name: "All caught up" })).toBeInTheDocument();
@@ -265,6 +265,25 @@ describe("Practice session", () => {
     expect(screen.getByRole("link", { name: "Find something to read" })).toBeInTheDocument();
   });
 
+  it("a lesson from a text ends with its book, what to practise again and Back to the text", async () => {
+    const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 1);
+    const ex = list[0]!;
+    const { user } = setup(list, `/practice?words=${ex.key}&start=1&from=text:t-utrecht`);
+    const wrong = ex.choices!.findIndex((c) => c !== ex.answer) + 1;
+    await screen.findByText(ex.prompt.text, undefined, { timeout: 4000 });
+    await user.keyboard(String(wrong));
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("heading", { name: "Lesson done" })).toHaveFocus();
+    expect(screen.getByText("1 word to practise again")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to the text" })).toHaveAttribute(
+      "href",
+      "/read/t-utrecht",
+    );
+    expect(await screen.findByText("Een dag in Utrecht")).toBeInTheDocument();
+    // One way back: the general next steps stay out.
+    expect(screen.queryByRole("navigation", { name: "Next steps" })).not.toBeInTheDocument();
+  });
+
   it("uses 1-4 for choices, shows the right answer after a miss and lists words to review", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 1);
     const { answers, user } = setup(list);
@@ -279,7 +298,7 @@ describe("Practice session", () => {
     expect(answers).toHaveLength(1);
     await user.keyboard("{Enter}");
     expect(await screen.findByText("0 of 1 correct.")).toBeInTheDocument();
-    expect(screen.getByText("Words to look at again")).toBeInTheDocument();
+    expect(screen.getByText("Practise again")).toBeInTheDocument();
     // A word to look at again opens the inspector here, not another page.
     await user.click(screen.getByRole("button", { name: "gracht" }));
     const panel = await screen.findByRole("complementary", { name: "Inspector" });

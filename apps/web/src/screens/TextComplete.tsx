@@ -162,7 +162,11 @@ export function TextComplete({
             Practice
           </h3>
           {keys.length > 0 ? (
-            <Link to="/practice" search={{ words: keys.join(",") }} className="practice-next-link">
+            <Link
+              to="/practice"
+              search={{ words: keys.join(","), from: `text:${textId}` }}
+              className="practice-next-link"
+            >
               <Dumbbell size={18} aria-hidden />
               <span>Practise these {plural(keys.length, "word")}</span>
               <ArrowRight size={16} aria-hidden />

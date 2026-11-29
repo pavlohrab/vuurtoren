@@ -130,7 +130,9 @@ type Phase =
 
 /** Practice: start view, one exercise per screen, then a quiet summary. */
 export function Practice() {
-  const params: { words?: string; start?: string } = useSearch({ from: "/practice" });
+  const params: { words?: string; start?: string; from?: string } = useSearch({
+    from: "/practice",
+  });
   // "Practise these words" from Words, Words from this text or a summary: only these words.
   const focus = params.words
     ? [
@@ -143,14 +145,28 @@ export function Practice() {
       ]
     : null;
   return (
-    <PracticeSession key={params.words ?? ""} focus={focus} autoStart={params.start === "1"} />
+    <PracticeSession
+      key={params.words ?? ""}
+      focus={focus}
+      autoStart={params.start === "1"}
+      origin={params.from}
+    />
   );
 }
 
 /** Exercises that need the Dutch voice. */
 const isListening = (e: Exercise) => e.kind === "dictation" || e.kind === "listen-build";
 
-function PracticeSession({ focus, autoStart }: { focus: string[] | null; autoStart: boolean }) {
+function PracticeSession({
+  focus,
+  autoStart,
+  origin,
+}: {
+  focus: string[] | null;
+  autoStart: boolean;
+  /** Where the lesson began (`from`): its end leads back there (PR4). */
+  origin?: string | undefined;
+}) {
   const [phase, setPhase] = useState<Phase>({ name: "start" });
   const [error, setError] = useState<unknown>(null);
   const services = useServices();
@@ -246,6 +262,7 @@ function PracticeSession({ focus, autoStart }: { focus: string[] | null; autoSta
             answered={phase.answered}
             skipped={phase.skipped}
             empty={phase.empty}
+            origin={origin}
             {...(phase.ms !== undefined ? { ms: phase.ms } : {})}
             onAgain={() => {
               if (focus) void navigate({ to: "/practice", search: {} });
@@ -414,9 +431,13 @@ function StartView({
   useEffect(() => {
     if (!autoStart || autoStarted.current || !ready || loading || effective.length === 0) return;
     autoStarted.current = true;
+    // The way back stays (from), only the start flag goes.
     void navigate({
       to: "/practice",
-      search: focus ? { words: focus.join(",") } : {},
+      search: (prev: { from?: string }) => ({
+        ...(focus ? { words: focus.join(",") } : {}),
+        ...(prev.from ? { from: prev.from } : {}),
+      }),
       replace: true,
     });
     onStart(size, effective, aiReady && aiFill, startReviews);
@@ -1171,9 +1192,10 @@ function useSteadyExercise(ref: React.RefObject<HTMLElement | null>, answered: b
  * The end of a lesson: a ring fills to the share you got right while the number counts up, a few
  * sparks, and the three-note chime (Settings → Practice; still and silent when those are off).
  */
-function DoneRing({ share }: { share: number }) {
+function DoneRing({ correct, total }: { correct: number; total: number }) {
   const feel = useFeel();
   const move = moving(feel);
+  const share = total ? Math.round((correct / total) * 100) : 0;
   const [shown, setShown] = useState(move ? 0 : share);
   useEffect(() => {
     playSound("done", feel);
@@ -1192,8 +1214,11 @@ function DoneRing({ share }: { share: number }) {
   }, []);
   return (
     <div className={`done-ring${move ? " done-ring--sparks" : ""}`} aria-hidden>
+      {/* The counter counts up with the ring (Pavlo: keep the animation with its counter). */}
       <div className="done-ring-fill" style={{ "--share": `${shown}%` } as React.CSSProperties}>
-        <b>{shown}%</b>
+        <b>
+          {share ? Math.round((correct * shown) / share) : 0}/{total}
+        </b>
       </div>
       {move
         ? Array.from({ length: 12 }, (_, i) => (
@@ -1201,8 +1226,8 @@ function DoneRing({ share }: { share: number }) {
               key={i}
               style={
                 {
-                  "--dx": `${Math.cos((i / 12) * Math.PI * 2) * 90}px`,
-                  "--dy": `${Math.sin((i / 12) * Math.PI * 2) * 90}px`,
+                  "--dx": `${Math.cos((i / 12) * Math.PI * 2) * 64}px`,
+                  "--dy": `${Math.sin((i / 12) * Math.PI * 2) * 64}px`,
                 } as React.CSSProperties
               }
             />
@@ -1324,7 +1349,10 @@ function Summary({
   actions,
   inspector,
   ms,
+  origin,
 }: {
+  /** Where the lesson began: text:<id> leads back to the text, read to Read (PR4). */
+  origin?: string | undefined;
   /** How long the lesson took. */
   ms?: number;
   /** The words to look at again open the word inspector. */
@@ -1341,6 +1369,21 @@ function Summary({
   actions?: ReactNode;
 }) {
   const native = useNativeMode();
+  const services = useServices();
+  const fromTextId = origin?.startsWith("text:") ? origin.slice(5) : null;
+  const texts = useQuery({
+    queryKey: ["texts"],
+    queryFn: () => services.listTexts(),
+    enabled: fromTextId !== null,
+  });
+  const bookTitle = fromTextId ? texts.data?.find((t) => t.id === fromTextId)?.title : undefined;
+  // The result opens with the heading in focus, so a screen reader starts there.
+  const headRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // From the top: the lesson's scroll position would hide the result.
+    document.querySelector("main.content")?.scrollTo?.({ top: 0 });
+    headRef.current?.focus({ preventScroll: true });
+  }, []);
   if (empty) {
     const lede =
       emptyText ??
@@ -1357,7 +1400,6 @@ function Summary({
   const correct = answered.filter((a) => a.result.correct).length;
   const again = [...new Set(answered.filter((a) => !a.result.correct).map((a) => a.exercise.key))];
   const practised = [...new Set(answered.map((a) => a.exercise.key))];
-  const share = answered.length ? Math.round((correct / answered.length) * 100) : 0;
   const minutes = Math.max(1, Math.round((ms ?? 0) / 60_000));
   // A grammar point missed twice or more in this lesson: its page.
   const missedTopics = new Map<string, number>();
@@ -1366,35 +1408,82 @@ function Summary({
       missedTopics.set(a.exercise.topic, (missedTopics.get(a.exercise.topic) ?? 0) + 1);
   const [weakTopic, weakMisses] = [...missedTopics].sort((x, y) => y[1] - x[1])[0] ?? [];
   const weak = weakTopic && (weakMisses ?? 0) >= 2 ? grammarTopic(weakTopic) : undefined;
+  const right = practised.filter((k) => !again.includes(k));
+  const fromText = origin?.startsWith("text:") ? origin.slice(5) : null;
+  const back = fromText
+    ? { to: "/read/$textId" as const, params: { textId: fromText }, label: "Back to the text" }
+    : origin === "read"
+      ? { to: "/" as const, label: "Back to Read" }
+      : null;
+  const wordRow = (k: string) => (
+    <li key={k}>
+      <button
+        type="button"
+        className="done-word"
+        lang="nl"
+        aria-pressed={inspector.current === k}
+        onClick={(e) => inspector.openKey(k, e.currentTarget)}
+      >
+        {k}
+      </button>
+    </li>
+  );
   return (
     <>
-      <PageHeader
-        title="Lesson done"
-        lede={
-          answered.length === 0
-            ? "No exercises were answered."
-            : `${correct} of ${answered.length} correct.`
-        }
-      />
-      {answered.length > 0 ? <DoneRing share={share} /> : null}
-      <dl className="done-stats">
-        <div>
-          <dt>Words</dt>
-          <dd>{practised.length}</dd>
+      {/* The result and the way back on the first screen; the words below (PR4). */}
+      <header className="done-head">
+        {answered.length > 0 ? <DoneRing correct={correct} total={answered.length} /> : null}
+        <div className="done-head-text">
+          <h1 className="page-title done-title" tabIndex={-1} ref={headRef}>
+            Lesson done
+          </h1>
+          {/* The ring is a picture: the result in words for screen readers. */}
+          {answered.length > 0 ? (
+            <p className="k-sr">
+              {correct} of {answered.length} correct.
+            </p>
+          ) : null}
+          {bookTitle ? <p className="done-book">{bookTitle}</p> : null}
+          <p className="done-sub">
+            {answered.length === 0
+              ? "No exercises were answered."
+              : again.length
+                ? `${plural(again.length, "word")} to practise again`
+                : "Every word right"}
+          </p>
         </div>
-        <div>
-          <dt>Right</dt>
-          <dd>{share}%</dd>
-        </div>
-        <div>
-          <dt>Time</dt>
-          <dd>{ms === undefined ? "–" : `${minutes} min`}</dd>
-        </div>
-      </dl>
-      {/* Its own line: the ring doesn't sit well inside a sentence. */}
+      </header>
+      {back ? (
+        back.to === "/" ? (
+          <Link to="/" className="k-btn k-btn--primary done-back">
+            {back.label}
+          </Link>
+        ) : (
+          <Link to={back.to} params={back.params} className="k-btn k-btn--primary done-back">
+            {back.label}
+          </Link>
+        )
+      ) : null}
+      {again.length > 0 ? (
+        <section className="done-list" aria-labelledby="done-again">
+          <h2 id="done-again" className="done-list-title">
+            Practise again
+          </h2>
+          <ul>{again.map(wordRow)}</ul>
+        </section>
+      ) : null}
+      {right.length > 0 ? (
+        <section className="done-list" aria-labelledby="done-right">
+          <h2 id="done-right" className="done-list-title">
+            Words you got right
+          </h2>
+          <ul>{right.map(wordRow)}</ul>
+        </section>
+      ) : null}
       {answered.length > 0 ? (
         <p className="k-hint practice-note">
           <TodayCount />
+          {ms === undefined ? null : ` · ${minutes} min`}
         </p>
       ) : null}
       {weak ? (
@@ -1411,34 +1500,16 @@ function Summary({
           voice is available in this browser.
         </p>
       ) : null}
-      {again.length > 0 ? (
-        <section className="practice-group">
-          <h2 className="k-section-title">Words to look at again</h2>
-          <div className="practice-options">
-            {again.map((k) => (
-              <button
-                key={k}
-                type="button"
-                className="k-word-chip"
-                lang="nl"
-                aria-pressed={inspector.current === k}
-                onClick={(e) => inspector.openKey(k, e.currentTarget)}
-              >
-                {k}
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
-      {actions ?? (
-        <NextSteps
-          onAgain={onAgain}
-          again={again}
-          practised={practised}
-          onContinueDue={onContinueDue}
-          reviewSkills={reviewSkills}
-        />
-      )}
+      {actions ??
+        (back ? null : (
+          <NextSteps
+            onAgain={onAgain}
+            again={again}
+            practised={practised}
+            onContinueDue={onContinueDue}
+            reviewSkills={reviewSkills}
+          />
+        ))}
     </>
   );
 }
