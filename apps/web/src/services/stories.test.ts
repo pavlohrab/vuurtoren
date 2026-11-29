@@ -11,6 +11,7 @@ import {
   storyEnglish,
   storyRows,
   storyToStart,
+  nextStory,
   storySlugOf,
 } from "./stories.js";
 
@@ -106,7 +107,8 @@ describe("stories", () => {
     expect(by.mid).toMatchObject({ coverage: 1, textId: "t1" });
     expect(by.hard).toMatchObject({ coverage: 0, stretch: true });
     expect(storyRows(covers).map((r) => [r.name, r.covers.map((c) => c.slug)])).toEqual([
-      ["A2 · Your level", ["mid"]],
+      // One story is no choice: "Your level" only from two.
+      ["A2", ["mid"]],
       ["A1", ["easy"]],
       ["B1", ["hard"]],
     ]);
@@ -115,6 +117,9 @@ describe("stories", () => {
     const beginner = storyCovers([hard, easy, mid], known(), []);
     expect(storyRows(beginner)[0]?.name).toBe("A1 · Start here");
     expect(storyToStart(beginner)?.slug).toBe("easy");
+    // After a text, the next story: the level's unread one, then the next level up, then below.
+    expect(nextStory(covers)?.slug).toBe("hard");
+    expect(nextStory(beginner)?.slug).toBe("easy");
   });
 
   it("bundles every level, with one English line per Dutch sentence", async () => {

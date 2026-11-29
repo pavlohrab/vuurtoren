@@ -8,12 +8,15 @@ import { play as playSound } from "../practice/feel.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Dumbbell, ListChecks, MessagesSquare, RotateCcw } from "lucide-react";
-import { Button, Skeleton, useNativeMode } from "@app/ui";
+import { Button, Skeleton, TextCover, useNativeMode } from "@app/ui";
 import { readLastText } from "../lastText.js";
 import { useServices } from "../services/context.js";
 import { pickContinue } from "../textPages.js";
 import { useAIReady } from "./StoryForm.js";
 import { LibraryTextCover } from "./library/LibraryTextCover.js";
+import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
+import { nextStory } from "../services/stories.js";
+import { storyCoverUrl } from "../services/storyCovers.js";
 import { coverLine } from "./library/coverLine.js";
 import { plural } from "../format.js";
 
@@ -43,6 +46,8 @@ export function TextComplete({
   const others = (texts.data ?? []).filter((t) => t.id !== textId);
   const last = readLastText();
   const next = pickContinue(others, last === textId ? null : last);
+  const stories = useStoryShelf();
+  const openStory = useOpenStory();
 
   const list = words.data ?? [];
   const inAnki = list.filter(
@@ -51,9 +56,13 @@ export function TextComplete({
   const toDecide = list.filter((w) => w.entry.anki.status === "absent").length;
   const keys = list.map((w) => w.key);
   const talkWords = list.slice(0, 6).map((w) => w.lemma);
-  const nextLine = next
-    ? coverLine(next.text.level ?? next.text.roughLevel, next.text.newTypes)
-    : null;
+  // Next: an unread story near the learner's level, else one of their own texts (R7).
+  const story = stories.data ? nextStory(stories.data) : null;
+  const nextLine = story
+    ? `Around ${story.level}${story.newWords ? ` · ${plural(story.newWords, "new word")}` : ""}`
+    : next
+      ? coverLine(next.text.level ?? next.text.roughLevel, next.text.newTypes)
+      : null;
 
   useEffect(() => {
     playSound("done");
@@ -70,30 +79,44 @@ export function TextComplete({
         {title}
       </h2>
       <p className="text-done-lede">You read all {fmt(wordCount)} words.</p>
-      {/* Reading: the next text, or the way back; Back to library is always there (R1). */}
-      {next ? (
+      {/* Reading: the next story or text, or the way back; Back to library always (R1, R7). */}
+      {story || next ? (
         <div className="text-done-nextcard">
-          <Link
-            to="/read/$textId"
-            params={{ textId: next.text.id }}
-            className="text-done-cover"
-            tabIndex={-1}
-            aria-hidden
-          >
-            <LibraryTextCover text={next.text} showLabel={false} size="sm" />
-          </Link>
+          <span className="text-done-cover" aria-hidden>
+            {story ? (
+              <TextCover
+                title={story.title}
+                kind="paste"
+                showLabel={false}
+                size="sm"
+                imageUrl={storyCoverUrl(story.slug) ?? null}
+              />
+            ) : (
+              <LibraryTextCover text={next!.text} showLabel={false} size="sm" />
+            )}
+          </span>
           <div className="text-done-nextmain">
             <span className="k-overline">Next</span>
-            <span className="text-done-nexttitle">{next.text.title}</span>
+            <span className="text-done-nexttitle">{story ? story.title : next!.text.title}</span>
             {nextLine ? <span className="text-done-nextmeta">{nextLine}</span> : null}
             <div className="text-done-nextgo">
-              <Link
-                to="/read/$textId"
-                params={{ textId: next.text.id }}
-                className="k-btn k-btn--primary"
-              >
-                Read next
-              </Link>
+              {story ? (
+                <Button
+                  variant="primary"
+                  disabled={openStory.isPending}
+                  onClick={() => openStory.mutate(story.slug)}
+                >
+                  Read next
+                </Button>
+              ) : (
+                <Link
+                  to="/read/$textId"
+                  params={{ textId: next!.text.id }}
+                  className="k-btn k-btn--primary"
+                >
+                  Read next
+                </Link>
+              )}
               <Link to="/" className="k-btn k-btn--ghost">
                 Back to library
               </Link>

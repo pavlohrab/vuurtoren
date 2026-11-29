@@ -43,12 +43,17 @@ describe("Today helpers", () => {
     expect(reviewMinutes(1)).toBe(1);
   });
 
-  it("continues a text in progress, never a finished one; else the next to read", () => {
+  it("continues the text opened last while unfinished, never a finished one; else the next", () => {
     const a = text({ id: "a", coverage: 0.8 });
     const b = text({ id: "b", coverage: 0.95 });
     const c = text({ id: "c", lastSegment: 1, pages: 3 });
     const done = text({ id: "done", lastSegment: 3, pages: 3 });
-    expect(pickContinue([a, b, c], "a")).toEqual({ text: c, started: true });
+    // Two books in turn, stopped on the first page of the second: that one (R7).
+    const onPage1 = text({ id: "p", place: { segment: 0, char: 420 } });
+    expect(readingState(onPage1).kind).toBe("reading");
+    expect(pickContinue([c, onPage1], "p")).toEqual({ text: onPage1, started: true });
+    expect(pickContinue([a, b, c], "a")).toEqual({ text: a, started: false });
+    expect(pickContinue([a, b, c], "done")).toEqual({ text: c, started: true });
     expect(pickContinue([a, b, done], "done")).toEqual({ text: b, started: false });
     expect(pickContinue([a, b], "a")).toEqual({ text: a, started: false });
     expect(pickContinue([done], "done")).toBeNull();

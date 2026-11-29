@@ -2100,7 +2100,8 @@
   width: 100%;
 }
 /* The title stands beside it: the cover alone, as on Read's Today card. */
-.text-done-cover .k-cover-title {
+.text-done-cover .k-cover-title,
+.text-done-cover .k-cover-top {
   display: none;
 }
 .text-done-nextmain {

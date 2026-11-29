@@ -247,11 +247,9 @@ describe("routing to the review", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Finish" }));
     const done = await screen.findByRole("region", { name: "Een dag in Utrecht" });
     expect(await within(done).findByText("New words")).toBeInTheDocument();
-    // Reading: the next text, and Back to library always (R1).
-    expect(within(done).getByRole("link", { name: "Read next" })).toHaveAttribute(
-      "href",
-      expect.stringMatching(/^\/read\/t-/),
-    );
+    // Reading: the next story (an unread one near the learner's level), and Back to library
+    // always (R1, R7).
+    expect(await within(done).findByRole("button", { name: "Read next" })).toBeEnabled();
     expect(within(done).getByRole("link", { name: "Back to library" })).toHaveAttribute(
       "href",
       "/",

@@ -5,6 +5,8 @@ const WORDS_PER_PAGE = 150;
 
 type PageFields = Pick<TextListItem, "wordCount" | "lastSegment"> & {
   pages?: number | null | undefined;
+  /** The reader's saved place: set once the learner moved on inside the text. */
+  place?: { segment: number; char: number } | undefined;
 };
 
 /**
@@ -23,7 +25,8 @@ export function readingState(
   t: PageFields,
 ): { kind: "new" } | { kind: "reading"; page: number; pages: number } | { kind: "done" } {
   const { page, pages } = pagesOf(t);
-  if (t.lastSegment <= 0) return { kind: "new" };
+  // A place saved on the first page is reading too: a book is one flow, its first page long.
+  if (t.lastSegment <= 0 && !t.place) return { kind: "new" };
   if (t.lastSegment >= pages) return { kind: "done" };
   return { kind: "reading", page, pages };
 }
@@ -42,14 +45,17 @@ export function readingNow<T extends TextListItem>(
 }
 
 /**
- * The text to continue: the first of Reading now; else the next to read, which is the text
- * opened last when it is not started yet, or the unstarted text with the highest coverage (the
- * gentlest start). Null when every text is finished.
+ * The text to continue: the one opened last while it is unfinished (even still on its first
+ * page, R7); else the first of Reading now; else the unstarted text with the highest coverage
+ * (the gentlest start). Null when every text is finished.
  */
 export function pickContinue(
   texts: readonly TextListItem[],
   lastId: string | null,
 ): { text: TextListItem; started: boolean } | null {
+  const opened = texts.find((t) => t.id === lastId);
+  const state = opened ? readingState(opened).kind : "done";
+  if (opened && state !== "done") return { text: opened, started: state === "reading" };
   const now = readingNow(texts, lastId)[0];
   if (now) return { text: now, started: true };
   const fresh = texts.filter((t) => readingState(t).kind === "new");

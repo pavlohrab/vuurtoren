@@ -371,7 +371,15 @@ export function storyRows(
   return order
     .map((level) => ({
       level,
-      name: level !== mine ? level : level === "A1" ? "A1 · Start here" : `${level} · Your level`,
+      // "Your level" only means something with more than one story to choose from.
+      name:
+        level !== mine
+          ? level
+          : level === "A1"
+            ? "A1 · Start here"
+            : covers.filter((c) => c.level === level).length > 1
+              ? `${level} · Your level`
+              : level,
       covers: covers.filter((c) => c.level === level),
     }))
     .filter((r) => r.covers.length > 0);
@@ -385,4 +393,22 @@ export function storyToStart(covers: readonly StoryCover[]): StoryCover | null {
   const level = learnerStoryLevel(covers);
   const open = covers.filter((c) => c.level === level && c.textId === null);
   return open.find((c) => !c.stretch) ?? open[0] ?? null;
+}
+
+/**
+ * The story to read next, after finishing a text (R7): an unread story of the learner's level
+ * (a comfortable one first), then the next level up, then the ones below. Null when every story
+ * near the learner is in the Library.
+ */
+export function nextStory(covers: readonly StoryCover[]): StoryCover | null {
+  const mine = STORY_LEVELS.indexOf(learnerStoryLevel(covers));
+  const order = [...STORY_LEVELS.keys()].sort(
+    (a, b) => Math.abs(a - mine) - Math.abs(b - mine) || b - a,
+  );
+  for (const i of order) {
+    const open = covers.filter((c) => c.level === STORY_LEVELS[i] && c.textId === null);
+    const pick = open.find((c) => !c.stretch) ?? open[0];
+    if (pick) return pick;
+  }
+  return null;
 }
