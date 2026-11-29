@@ -209,7 +209,8 @@ test.describe("computer 1440px", () => {
     const home = page.getByRole("link", { name: "Back to library" });
     await expect(home).toBeVisible();
     await page.mouse.move(700, 600);
-    await expect(tools).toHaveCSS("opacity", "0.15", { timeout: 6000 });
+    await expect(page.locator("html")).toHaveAttribute("data-reader-calm", "", { timeout: 10_000 });
+    await expect(tools).toHaveCSS("opacity", "0.15");
     await expect(home).toHaveCSS("opacity", "1");
     // A page turn is reading: the tools stay quiet. The mouse at the top brings them back.
     await page.keyboard.press("ArrowRight");

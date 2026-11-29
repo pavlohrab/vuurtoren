@@ -45,7 +45,7 @@ test("phone: scrub to the end and turn past it to the finish, with its checkmark
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
   }, max);
-  await expect(page.locator(".book-left")).not.toHaveText(/^0%/);
+  await expect(page.locator(".book-left")).not.toHaveText(/^(Page )?1 of/);
   const vp = (await page.locator(".book-vp").boundingBox())!;
   await page.mouse.click(404, vp.y + vp.height / 2);
   await expect(page.locator(".text-done-check")).toBeVisible();
@@ -53,22 +53,22 @@ test("phone: scrub to the end and turn past it to the finish, with its checkmark
   expect(errors).toEqual([]);
 });
 
-test("phone: the place survives a reload, and Focus mode is one tap away", async ({ page }) => {
+test("phone: the place survives a reload, and the controls are one tap away", async ({ page }) => {
   const errors = watch(page);
   await open(page, 412, 900);
   const vp = (await page.locator(".book-vp").boundingBox())!;
   await page.mouse.click(404, vp.y + vp.height / 2);
   const where = page.locator(".book-left");
-  await expect(where).not.toHaveText(/^0%/);
+  await expect(where).not.toHaveText(/^(Page )?1 of/);
   const at = await where.textContent();
   await page.waitForTimeout(2500); // the place is saved a little after the turns stop
   await page.reload();
   await page.locator(".book .k-reader .k-tok").first().waitFor();
   await expect(where).toHaveText(at ?? "");
-  await page.getByRole("button", { name: "Focus mode (F)" }).click();
-  await expect
-    .poll(() => page.evaluate(() => "readingFocus" in document.documentElement.dataset))
-    .toBe(true);
+  // A phone opens with the controls hidden (its focus mode); Reading controls brings them.
+  await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
+  await page.getByRole("button", { name: "Reading controls" }).click();
+  await expect(page.getByRole("link", { name: "Back to library" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
