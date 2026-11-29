@@ -22,12 +22,15 @@ describe("Write a story", () => {
     const dialog = await screen.findByRole("main");
     expect(within(dialog).getByText(/tokens in/)).toBeInTheDocument();
     // The AI chooses the topic unless the learner gives one.
-    await user.click(within(dialog).getByRole("button", { name: "My topic" }));
-    await user.type(within(dialog).getByLabelText("Topic"), "de markt");
-    await user.click(within(dialog).getByRole("button", { name: /Long/ }));
+    await user.type(within(dialog).getByLabelText("Topic (optional)"), "de markt");
+    // Length: one slider with named stops (Quick, Short, Medium).
+    const length = within(dialog).getByRole("slider", { name: /Length/ });
+    fireEvent.change(length, { target: { value: "2" } });
+    expect(within(dialog).getByText("Medium · about 900 words")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Dialogue" }));
+    await user.click(within(dialog).getByText("Story options"));
     // New words go up to 5%; above the suggested 3% the form says so.
-    const learning = within(dialog).getByRole("slider", { name: /Learning words/ });
+    const learning = within(dialog).getByRole("slider", { name: /Practice words/ });
     const fresh = within(dialog).getByRole("slider", { name: /New words/ });
     expect(fresh).toHaveValue("3");
     expect(within(dialog).queryByText(/We suggest at most 3% new words/)).not.toBeInTheDocument();
@@ -37,9 +40,9 @@ describe("Write a story", () => {
     fireEvent.change(learning, { target: { value: "40" } });
     expect(within(dialog).getByRole("img", { name: /55% known words/ })).toBeInTheDocument();
     // The learning words it uses are shown, not edited.
-    expect(await within(dialog).findByText(/Learning words it uses: gezellig/)).toBeVisible();
-    await user.type(within(dialog).getByLabelText(/Anything else for the AI/), "Maak het grappig");
-    await user.click(within(dialog).getByRole("button", { name: "Write the story" }));
+    expect(await within(dialog).findByText(/It uses: gezellig/)).toBeVisible();
+    await user.type(within(dialog).getByLabelText(/Notes \(optional\)/), "Maak het grappig");
+    await user.click(within(dialog).getByRole("button", { name: "Write the dialogue" }));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
     expect(services.createStory).toHaveBeenCalledWith(
       {

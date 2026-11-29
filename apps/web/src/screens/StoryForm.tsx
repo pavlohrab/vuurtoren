@@ -6,7 +6,7 @@
 import { pct } from "../format.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Sparkles } from "lucide-react";
+import { ChevronRight, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { STORY_WORDS, estimateStoryTokens } from "@app/ai";
 import { grammarTopic, grammarTopics } from "@app/content";
@@ -14,11 +14,19 @@ import { Button, Input, Spinner, useToast } from "@app/ui";
 import type { StoryLength, StoryStyle, StoryTargetSource } from "../services/aiTypes.js";
 import { useServices } from "../services/context.js";
 
+/** The length stops (AI5): named for what they are, the word count beside the name. */
 const LENGTHS: { value: StoryLength; label: string }[] = [
-  { value: "short", label: "Short" },
-  { value: "medium", label: "Medium" },
-  { value: "long", label: "Long" },
+  { value: "short", label: "Quick" },
+  { value: "medium", label: "Short" },
+  { value: "long", label: "Medium" },
 ];
+/** What the button writes, per format. */
+const WRITE_WHAT: Record<StoryStyle, string> = {
+  story: "story",
+  dialogue: "dialogue",
+  news: "article",
+  letter: "letter",
+};
 const STYLES: { value: StoryStyle; label: string }[] = [
   { value: "story", label: "Story" },
   { value: "dialogue", label: "Dialogue" },
@@ -95,8 +103,9 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
     preset.unit ? "unit" : preset.grammarTopic ? "grammar" : "learning",
   );
   const [grammarId, setGrammarId] = useState(preset.grammarTopic ?? "");
-  const [ownTopic, setOwnTopic] = useState(Boolean(preset.topic));
   const [topic, setTopic] = useState(preset.topic ?? "");
+  // An empty topic lets the AI choose (S1: one field, no switch).
+  const ownTopic = topic.trim() !== "";
   const [notes, setNotes] = useState("");
   // Percentages of the story's words; known words are the rest.
   const [learning, setLearning] = useState(15);
@@ -167,6 +176,17 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
     onSettled: () => setProgress(null),
   });
 
+  const lengthAt = Math.max(
+    0,
+    LENGTHS.findIndex((l) => l.value === length),
+  );
+  const practiseWords = learning > 0 ? (targets.data ?? []) : [];
+  const optionsHint =
+    focus === "grammar" && topicPage
+      ? topicPage.title
+      : practiseWords.length
+        ? `Words to practise: ${practiseWords.slice(0, 3).join(", ")}${practiseWords.length > 3 ? ` + ${practiseWords.length - 3} more` : ""}`
+        : "Words to practise, grammar, notes";
   const option = <T extends string>(value: T, current: T, set: (v: T) => void, label: string) => (
     <button
       key={value}
@@ -193,175 +213,185 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
         }}
       >
         <fieldset className="practice-group">
-          <legend className="k-label">Length</legend>
-          <div className="practice-options">
-            {LENGTHS.map((l) =>
-              option(l.value, length, setLength, `${l.label} · ~${STORY_WORDS[l.value]} words`),
-            )}
-          </div>
-        </fieldset>
-
-        <fieldset className="practice-group">
-          <legend className="k-label">Words in the story</legend>
-          <div
-            className="story-mix"
-            role="img"
-            aria-label={`${known}% known words, ${learning}% learning words, ${fresh}% new words`}
-          >
-            <span className="story-mix-known" style={{ flexBasis: `${known}%` }}>
-              Known {known}%
-            </span>
-            {learning > 0 ? (
-              <span className="story-mix-learning" style={{ flexBasis: `${learning}%` }}>
-                {learning >= 10 ? `${learning}%` : ""}
-              </span>
-            ) : null}
-            {fresh > 0 ? (
-              <span className="story-mix-new" style={{ flexBasis: `${fresh}%` }}>
-                {fresh >= 10 ? `${fresh}%` : ""}
-              </span>
-            ) : null}
-          </div>
-          <label className="story-slider">
-            <span>
-              Learning words <b>{learning}%</b>
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={MIX_MAX}
-              step={5}
-              value={learning}
-              disabled={create.isPending}
-              onChange={(e) => setLearningPct(Number(e.target.value))}
-            />
-          </label>
-          <label className="story-slider">
-            <span>
-              New words <b>{fresh}%</b>
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={FRESH_MAX}
-              step={1}
-              value={fresh}
-              disabled={create.isPending}
-              onChange={(e) => setFreshPct(Math.min(FRESH_MAX, Number(e.target.value)))}
-            />
-          </label>
-          {fresh > FRESH_SUGGESTED ? (
-            <p className="k-hint story-warn" role="status" style={{ margin: 0 }}>
-              We suggest at most {FRESH_SUGGESTED}% new words. More than that starts to get in the
-              way of reading.
-            </p>
-          ) : null}
-          <p className="k-hint" style={{ margin: 0 }}>
-            About {Math.round((storyWords * known) / 100)} known,{" "}
-            {Math.round((storyWords * learning) / 100)} learning and{" "}
-            {Math.round((storyWords * fresh) / 100)} new words. Learning and new words together stay
-            under {MIX_MAX}%.
-          </p>
-        </fieldset>
-
-        <fieldset className="practice-group">
-          <legend className="k-label">Focus</legend>
-          <div className="practice-options">
-            {option<Focus>("learning", focus, setFocus, "My learning words")}
-            {preset.unit
-              ? option<Focus>(
-                  "unit",
-                  focus,
-                  setFocus,
-                  preset.grammarTopic && grammarTopic(preset.grammarTopic)
-                    ? `This unit's words and ${grammarTopic(preset.grammarTopic)?.title}`
-                    : "This unit's words",
-                )
-              : null}
-            {option<Focus>("grammar", focus, setFocus, "A grammar topic")}
-          </div>
-          {focus === "grammar" ? (
-            <label className="k-field">
-              <span className="k-label">Grammar topic</span>
-              <select
-                className="k-input"
-                value={grammarId}
-                disabled={create.isPending}
-                onChange={(e) => setGrammarId(e.target.value)}
-              >
-                <option value="">Choose a topic</option>
-                {grammarTopics().map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title} ({t.level})
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          {learning > 0 && targets.data?.length ? (
-            <p className="k-hint" style={{ margin: 0 }}>
-              Learning words it uses: {targets.data.join(", ")}
-            </p>
-          ) : null}
-        </fieldset>
-
-        <fieldset className="practice-group">
-          <legend className="k-label">Topic</legend>
-          <div className="practice-options">
-            <button
-              type="button"
-              className="practice-option"
-              aria-pressed={!ownTopic}
-              disabled={create.isPending}
-              onClick={() => setOwnTopic(false)}
-            >
-              AI chooses
-            </button>
-            <button
-              type="button"
-              className="practice-option"
-              aria-pressed={ownTopic}
-              disabled={create.isPending}
-              onClick={() => setOwnTopic(true)}
-            >
-              My topic
-            </button>
-          </div>
-          {ownTopic ? (
-            <Input
-              label="Topic"
-              value={topic}
-              placeholder="A day at the market, a lost cat, …"
-              disabled={create.isPending}
-              onChange={(e) => setTopic(e.target.value)}
-            />
-          ) : null}
-        </fieldset>
-
-        <fieldset className="practice-group">
-          <legend className="k-label">Kind of text</legend>
+          <legend className="k-label">Format</legend>
           <div className="practice-options">
             {STYLES.map((st) => option(st.value, style, setStyle, st.label))}
           </div>
         </fieldset>
 
-        <label className="k-field">
-          <span className="k-label">Anything else for the AI? (optional)</span>
-          <textarea
-            className="k-input story-notes"
-            rows={2}
-            value={notes}
-            placeholder="Make it funny, set it in Amsterdam, …"
+        <Input
+          label="Topic (optional)"
+          value={topic}
+          placeholder="Leave blank to let the AI choose."
+          disabled={create.isPending}
+          onChange={(e) => setTopic(e.target.value)}
+        />
+
+        {/* Length as stops on one line (AI5): the chosen one in full above. */}
+        <label className="story-length">
+          <span className="k-label">Length</span>
+          <b className="story-length-now">
+            {LENGTHS[lengthAt]!.label} · about {STORY_WORDS[length]} words
+          </b>
+          <input
+            type="range"
+            min={0}
+            max={LENGTHS.length - 1}
+            step={1}
+            value={lengthAt}
             disabled={create.isPending}
-            onChange={(e) => setNotes(e.target.value)}
+            aria-valuetext={`${LENGTHS[lengthAt]!.label}, about ${STORY_WORDS[length]} words`}
+            onChange={(e) => setLength(LENGTHS[Number(e.target.value)]!.value)}
           />
+          <span className="story-length-stops" aria-hidden>
+            {LENGTHS.map((l, i) => (
+              <span key={l.value} data-on={i === lengthAt ? "" : undefined}>
+                {l.label}
+              </span>
+            ))}
+          </span>
         </label>
 
+        {/* The rest folds away (S1): the words to practise, grammar, the mix and notes. */}
+        <details className="k-disclosure story-options">
+          <summary>
+            <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+            Story options
+            <span className="k-disclosure-hint">{optionsHint}</span>
+          </summary>
+          <div className="k-disclosure-body stack">
+            <fieldset className="practice-group">
+              <legend className="k-label">Words to practise</legend>
+              <div className="practice-options">
+                {option<Focus>("learning", focus, setFocus, "My learning words")}
+                {preset.unit
+                  ? option<Focus>(
+                      "unit",
+                      focus,
+                      setFocus,
+                      preset.grammarTopic && grammarTopic(preset.grammarTopic)
+                        ? `This unit's words and ${grammarTopic(preset.grammarTopic)?.title}`
+                        : "This unit's words",
+                    )
+                  : null}
+                {option<Focus>("grammar", focus, setFocus, "A grammar topic")}
+              </div>
+              {focus === "grammar" ? (
+                <label className="k-field">
+                  <span className="k-label">Grammar topic</span>
+                  <select
+                    className="k-input"
+                    value={grammarId}
+                    disabled={create.isPending}
+                    onChange={(e) => setGrammarId(e.target.value)}
+                  >
+                    <option value="">Choose a topic</option>
+                    {grammarTopics().map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title} ({t.level})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {learning > 0 && targets.data?.length ? (
+                <p className="k-hint" style={{ margin: 0 }}>
+                  It uses: {targets.data.join(", ")}
+                </p>
+              ) : null}
+            </fieldset>
+
+            <fieldset className="practice-group">
+              <legend className="k-label">Suggested word mix</legend>
+              <div
+                className="story-mix"
+                role="img"
+                aria-label={`${known}% known words, ${learning}% learning words, ${fresh}% new words`}
+              >
+                <span className="story-mix-known" style={{ flexBasis: `${known}%` }}>
+                  Known {known}%
+                </span>
+                {learning > 0 ? (
+                  <span className="story-mix-learning" style={{ flexBasis: `${learning}%` }}>
+                    {learning >= 10 ? `${learning}%` : ""}
+                  </span>
+                ) : null}
+                {fresh > 0 ? (
+                  <span className="story-mix-new" style={{ flexBasis: `${fresh}%` }}>
+                    {fresh >= 10 ? `${fresh}%` : ""}
+                  </span>
+                ) : null}
+              </div>
+              <label className="story-slider">
+                <span>
+                  Practice words <b>{learning}%</b>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={MIX_MAX}
+                  step={5}
+                  value={learning}
+                  disabled={create.isPending}
+                  onChange={(e) => setLearningPct(Number(e.target.value))}
+                />
+              </label>
+              <label className="story-slider">
+                <span>
+                  New words <b>{fresh}%</b>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={FRESH_MAX}
+                  step={1}
+                  value={fresh}
+                  disabled={create.isPending}
+                  onChange={(e) => setFreshPct(Math.min(FRESH_MAX, Number(e.target.value)))}
+                />
+              </label>
+              {fresh > FRESH_SUGGESTED ? (
+                <p className="k-hint story-warn" role="status" style={{ margin: 0 }}>
+                  We suggest at most {FRESH_SUGGESTED}% new words. More than that starts to get in
+                  the way of reading.
+                </p>
+              ) : null}
+              <p className="k-hint" style={{ margin: 0 }}>
+                About {Math.round((storyWords * known) / 100)} known,{" "}
+                {Math.round((storyWords * learning) / 100)} learning and{" "}
+                {Math.round((storyWords * fresh) / 100)} new words. Learning and new words together
+                stay under {MIX_MAX}%.
+              </p>
+            </fieldset>
+
+            <label className="k-field">
+              <span className="k-label">Notes (optional)</span>
+              <textarea
+                className="k-input story-notes"
+                rows={2}
+                value={notes}
+                placeholder="Make it funny, set it in Amsterdam, …"
+                disabled={create.isPending}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </label>
+          </div>
+        </details>
+
         <p className="k-hint" style={{ margin: 0 }}>
-          About {tokensText(est.input)} tokens in and {tokensText(est.output)} out (with one
-          rewrite): well under a cent on small models, a few cents on larger ones. Your key, your
-          provider; about {PROMPT_LEMMAS} of your known words are sent with the request.
+          Your AI provider gets the request, about {PROMPT_LEMMAS} of your words and your practice
+          words.
         </p>
+        <details className="k-disclosure story-usage">
+          <summary>
+            <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+            Usage details
+          </summary>
+          <p className="k-hint k-disclosure-body">
+            About {tokensText(est.input)} tokens in and {tokensText(est.output)} out (with one
+            rewrite): well under a cent on small models, a few cents on larger ones.
+          </p>
+        </details>
         {create.isError ? (
           <p role="alert" className="error-text" style={{ margin: 0 }}>
             {create.error instanceof Error ? create.error.message : String(create.error)}
@@ -371,12 +401,10 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           <Button
             type="submit"
             variant="primary"
-            disabled={
-              create.isPending || (focus === "grammar" && !topicPage) || (ownTopic && !topic.trim())
-            }
+            disabled={create.isPending || (focus === "grammar" && !topicPage)}
           >
             {create.isPending ? <Spinner label="Writing" /> : null}
-            Write the story
+            Write the {WRITE_WHAT[style]}
           </Button>
           {progress ? (
             <span className="k-hint" role="status">

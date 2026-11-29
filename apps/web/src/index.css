@@ -3028,3 +3028,37 @@
 .practice-progress-link:hover {
   color: var(--accent);
 }
+
+/* S1 · The story form's length: the chosen stop in full, a slider, the stops' names under it. */
+.story-length {
+  display: grid;
+  gap: 6px;
+}
+.story-length-now {
+  font-size: 18px;
+}
+.story-length input {
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.story-length-stops {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.story-length-stops [data-on] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.story-options,
+.story-usage {
+  width: 100%;
+}
+
+/* S1 · A breath between the form's one-line intro and its first field. */
+.import-story-lede {
+  margin-bottom: var(--s-3);
+}
