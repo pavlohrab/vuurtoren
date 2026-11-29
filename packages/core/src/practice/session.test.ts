@@ -167,3 +167,30 @@ describe("new items spread over words", () => {
     expect(new Set(ex.map((e) => e.key)).size).toBe(5);
   });
 });
+
+describe("sentence variety within a lesson (VAR-2)", () => {
+  it("a word's exercises use different sentences when it has them", () => {
+    const words = vocab(6).map((w, i) =>
+      i === 0
+        ? {
+            ...w,
+            sentences: [
+              sentence("Dit is een mooi woord0 voor mij.", "woord0"),
+              sentence("Wij zien het woord0 elke dag hier.", "woord0"),
+              sentence("Het woord0 staat in het boek daar.", "woord0"),
+            ],
+          }
+        : w,
+    );
+    const states = (["recognition", "recall", "form"] as const).map((skill) =>
+      itemState("woord0", skill, { due: NOW - 10 }),
+    );
+    const s = buildSession(words, states, opts({ newItems: 0 }), createRng(3));
+    const used = s
+      .filter((e) => e.key === "woord0")
+      .map((e) => e.prompt.sentence ?? (e.kind === "scramble" ? e.answer : undefined))
+      .filter((x): x is string => !!x);
+    expect(used.length).toBeGreaterThan(1);
+    expect(new Set(used).size).toBe(used.length);
+  });
+});
