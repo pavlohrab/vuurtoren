@@ -30,6 +30,12 @@ describe("automatic cover artwork", () => {
     );
   });
 
+  it("doesn't read the everyday word weer (again) as the weather", () => {
+    const plain = coverArtworkFor({ ...text, title: "Mijn zondag" });
+    expect(coverArtworkFor({ ...text, title: "Mijn zondag" }, "Ik ben weer thuis.")).toEqual(plain);
+    expect(coverArtworkFor({ ...text, title: "Het weerbericht" })).toEqual({ coverArtwork: 19 });
+  });
+
   it("leaves bundled stories to their existing cover", () => {
     expect(
       coverArtworkFor({ ...text, sourceKind: "paste", sourceRef: "story:klaas-vaak" }),

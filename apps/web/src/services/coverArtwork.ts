@@ -24,7 +24,7 @@ const SHEETS = [
     "sport sporten voetbal voetballen doelpunt stadion football soccer match",
     "ruimte planeet planeten astronaut raket maan sterren universum space planet rocket moon saturn",
     "tuin tuinen tuinieren bloem bloemen tulp tulpen garden gardening tulip flowers",
-    "weer weerbericht regen regenbui regenachtig regenachtige storm onweer wolken mist hagel weather thunder rain rainy stormy",
+    "weerbericht regen regenbui regenachtig regenachtige storm onweer wolken mist hagel weather thunder rain rainy stormy",
     "school klas klaslokaal leraar docent leerling leerlingen classroom teacher students homework",
     "werk werken kantoor collega vergadering baan office colleague meeting job",
     "theater toneel toneelstuk acteur acteurs actrice podium theatre stage acting",
