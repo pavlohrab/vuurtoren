@@ -112,7 +112,8 @@ const READING_KEYS = new Set([
   "PageDown",
 ]);
 /** A phone-sized window: the reader opens there with its controls hidden. */
-const phoneWide = () => window.matchMedia?.("(max-width: 699px)").matches === true;
+const phoneWide = () =>
+  window.matchMedia?.("(max-width: 699px), (max-height: 559px)").matches === true;
 
 /** Words that count as reading on a page (not punctuation or ignored tokens). */
 const isWord = (t: { label: string }) => t.label !== "nonword" && t.label !== "ignored";

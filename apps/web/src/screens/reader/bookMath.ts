@@ -133,3 +133,25 @@ export function timeLeftLine(pageWords: number, textWords: number, wpm: number):
   if (text === page) return `About ${text} min left in the text`;
   return `About ${page} min left on this page, ${text} in the text`;
 }
+
+/** A spread's page holds at least this many ems of text: a full line at the chosen size (R3). */
+export const SPREAD_LINE_EM = 22;
+/** Below this height (a phone on its side) the book is one page, however wide (R3). */
+export const SPREAD_MIN_HEIGHT = 560;
+
+/**
+ * Two pages side by side only when each still gets a full line at the text size, and the
+ * screen is tall enough for a book; else one page.
+ */
+export function spreadFits(i: {
+  stage: number;
+  height: number;
+  fontPx: number;
+  fold: number;
+  margin: number;
+  minPage: number;
+}): boolean {
+  if (i.height < SPREAD_MIN_HEIGHT) return false;
+  const page = Math.max(i.minPage, SPREAD_LINE_EM * i.fontPx);
+  return fitsSpread(i.stage, page, i.fold, i.margin);
+}

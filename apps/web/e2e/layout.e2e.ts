@@ -129,6 +129,8 @@ for (const size of [
     await page.setViewportSize(size);
     await page.goto("/?demo");
     await page.goto("/read/t-regen");
+    // A short screen reads like a phone: the controls start hidden (R2, R3).
+    await page.getByRole("button", { name: "Reading controls" }).click();
     await page.getByRole("button", { name: "More reading options" }).click();
     await page.getByRole("menuitem", { name: "Edit details…" }).click();
     const dialog = page.getByRole("dialog", { name: "Edit details" });

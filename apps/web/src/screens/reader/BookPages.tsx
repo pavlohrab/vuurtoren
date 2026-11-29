@@ -26,15 +26,22 @@ import {
   type BookLayout,
   bookLayout,
   firstOnScreen,
-  fitsSpread,
   itemAtChar,
   screenAt,
   screenCount,
+  SPREAD_MIN_HEIGHT,
+  spreadFits,
 } from "./bookMath.js";
 import { clipOf, constrain, fold, foldShading, type Pt } from "./paperFold.js";
 import grainLight from "./paper-grain.png";
 import grainNight from "./paper-grain-night.png";
-import { MEASURES, type ReaderPrefs, SIDE_MARGINS, SPREAD_PAGES } from "./readerPrefs.js";
+import {
+  MEASURES,
+  type ReaderPrefs,
+  SIDE_MARGINS,
+  SPREAD_PAGES,
+  TEXT_SIZES,
+} from "./readerPrefs.js";
 
 /** The fold between the two pages of a spread, in px. */
 const FOLD = 72;
@@ -208,9 +215,22 @@ export function BookPages(props: Props) {
     if (!w) return;
     const p = latest.current.prefs;
     const phone = w < PHONE;
-    const margin = phone ? SIDE_MARGINS[p.margins] : 32;
+    // A phone on its side: one page, with the phone's margins (R3).
+    const short = window.innerHeight < SPREAD_MIN_HEIGHT;
+    const margin = phone || short ? SIDE_MARGINS[p.margins] : 32;
     const wide = window.innerWidth >= 1100 || window.innerWidth > window.innerHeight;
-    const spread = p.spread && wide && !phone && fitsSpread(w, MIN_SPREAD_PAGE, FOLD, margin);
+    const spread =
+      p.spread &&
+      wide &&
+      !phone &&
+      spreadFits({
+        stage: w,
+        height: window.innerHeight,
+        fontPx: TEXT_SIZES[p.size] ?? 19.5,
+        fold: FOLD,
+        margin,
+        minPage: MIN_SPREAD_PAGE,
+      });
     const maxPage = spread ? SPREAD_PAGES[p.margins] : phone ? w : remPx(MEASURES[p.margins]);
     const l = bookLayout({ stage: w, spread, margin, maxPage, fold: FOLD });
     s.layout = l;

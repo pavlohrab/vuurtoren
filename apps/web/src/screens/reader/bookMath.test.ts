@@ -4,6 +4,7 @@ import {
   bookLayout,
   firstOnScreen,
   fitsSpread,
+  spreadFits,
   itemAtChar,
   minutesFor,
   nextWpm,
@@ -102,5 +103,17 @@ describe("time left", () => {
     expect(timeLeftLine(300, 2500, 100)).toBe("About 3 min left on this page, 25 in the text");
     expect(timeLeftLine(300, 300, 100)).toBe("About 3 min left in the text");
     expect(timeLeftLine(0, 0, 100)).toBe("Nothing left to read");
+  });
+
+  it("a spread only when each page gets a full line at the text size, never on a short screen", () => {
+    const at = (stage: number, height: number, fontPx: number) =>
+      spreadFits({ stage, height, fontPx, fold: 72, margin: 32, minPage: 300 });
+    // A computer: 19.5 px text needs pages of 429 px (a 994 px stage with fold and margins).
+    expect(at(1100, 900, 19.5)).toBe(true);
+    expect(at(990, 900, 19.5)).toBe(false);
+    // Bigger text, wider pages: the same window gets one page.
+    expect(at(1100, 900, 25)).toBe(false);
+    // A phone on its side, wide enough but 412 px tall: one page.
+    expect(at(1100, 412, 16)).toBe(false);
   });
 });
