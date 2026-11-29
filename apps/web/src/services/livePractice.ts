@@ -104,8 +104,6 @@ export interface LivePracticeDeps {
   evidence?: () => { exercise: (key: string, grade: Grade, ms: number) => Promise<unknown> };
 }
 /** Most words per session that get AI sentences. */
-/** How long a lesson waits for the AI's new sentences before it starts without them (ms). */
-const AI_WAIT_MS = 3000;
 export const AI_WORDS_PER_SESSION = 8;
 /** A word with fewer good sentences than this gets AI sentences. */
 const AI_GOOD_SENTENCES = 3;
@@ -799,31 +797,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
       needy.map((w) => ({ key: w.key, lemma: w.lemma, existing: w.sentences.map((x) => x.text) })),
       needy.map((w) => w.key),
     );
-    // The lesson waits a few seconds at most (SPEED: it waited 21 s for the AI). Slower, the
-    // lesson starts with the sentences there are; the AI goes on and saves its sentences
-    // (SentencesGenerated), so the next lesson has them.
-    const timedOut = Symbol("late");
-    const fill = await Promise.race([
-      asked,
-      new Promise<typeof timedOut>((done) => setTimeout(() => done(timedOut), AI_WAIT_MS)),
-    ]);
-    if (fill === timedOut) {
-      asked.catch(() => undefined);
-      return { ...report, requested: needy.length };
-    }
-    needy.forEach((w, k) => {
-      const add = (fill.sentences[k] ?? []).flatMap(aiExample);
-      if (!add.length) return;
-      const tatoeba = w.sentences.filter((x) => x.source === "tatoeba");
-      w.sentences = [...w.sentences.filter((x) => x.source !== "tatoeba"), ...add, ...tatoeba];
-    });
-    return {
-      ...report,
-      requested: fill.requested,
-      accepted: fill.accepted,
-      rejected: fill.rejected,
-      ...(fill.error ? { error: fill.error } : {}),
-    };
+    // The lesson doesn't wait (PR2; it once waited 21 s, then 3): it starts with the sentences
+    // on the device, and the AI goes on and saves its sentences (SentencesGenerated), so the
+    // next lesson has them.
+    asked.catch(() => undefined);
+    return { ...report, requested: needy.length };
   }
 
   /**

@@ -147,6 +147,9 @@ export function Practice() {
   );
 }
 
+/** Exercises that need the Dutch voice. */
+const isListening = (e: Exercise) => e.kind === "dictation" || e.kind === "listen-build";
+
 function PracticeSession({ focus, autoStart }: { focus: string[] | null; autoStart: boolean }) {
   const [phase, setPhase] = useState<Phase>({ name: "start" });
   const [error, setError] = useState<unknown>(null);
@@ -177,11 +180,24 @@ function PracticeSession({ focus, autoStart }: { focus: string[] | null; autoSta
         setPhase({ name: "summary", answered: [], skipped: 0, empty: true });
         return;
       }
-      const listening = exercises.some((e) => e.kind === "dictation" || e.kind === "listen-build")
-        ? await dutchVoiceAvailable()
-        : true;
+      // The Dutch voice check is cached from the start screen: no wait here (PR1). Still
+      // unknown, the lesson starts at once with an exercise that needs no voice, and the
+      // answer arrives before a listening one comes up.
+      const needsVoice = exercises.some(isListening);
+      const known = client.getQueryData<boolean>(["dutch-voice"]);
       startedAt.current = Date.now();
-      setPhase({ name: "session", exercises, listening });
+      if (!needsVoice || known !== undefined) {
+        setPhase({ name: "session", exercises, listening: known ?? true });
+        return;
+      }
+      const first = exercises.findIndex((e) => !isListening(e));
+      const ordered =
+        first > 0 ? [exercises[first]!, ...exercises.filter((_, i) => i !== first)] : exercises;
+      setPhase({ name: "session", exercises: ordered, listening: true });
+      void dutchVoiceAvailable().then((ok) => {
+        client.setQueryData(["dutch-voice"], ok);
+        setPhase((p) => (p.name === "session" ? { ...p, listening: ok } : p));
+      });
     } catch (e) {
       setError(e ?? new Error("The session could not be prepared."));
       setPhase({ name: "start" });

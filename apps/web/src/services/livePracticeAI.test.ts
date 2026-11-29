@@ -66,7 +66,7 @@ async function setup(keys: [string, WordState][]) {
 }
 
 describe("practice with AI sentences", () => {
-  it("fills words without sentences (capped), uses them in exercises and reuses them next time", async () => {
+  it("asks the AI for words without sentences (capped) without waiting; the next lesson uses them", async () => {
     const words: [string, WordState][] = Array.from({ length: 12 }, (_, i) => [
       `woord${String.fromCharCode(97 + i)}`,
       "learning",
@@ -83,21 +83,24 @@ describe("practice with AI sentences", () => {
     expect(needs).toHaveLength(AI_WORDS_PER_SESSION);
     // the session's other targets are passed as words to avoid
     expect(fill.mock.calls[0]![2]).toEqual(needs.map((n) => n.key));
-    expect(report).toEqual({ requested: 8, accepted: 8, rejected: 8, reused: 0 });
-    expect(
-      ex.some(
+    // The lesson starts with the sentences on the device (PR2): the AI's come next time.
+    expect(report).toEqual({ requested: 8, accepted: 0, rejected: 0, reused: 0 });
+    const has = (list: typeof ex) =>
+      list.some(
         (e) => e.prompt.sentence?.startsWith("Dit is de") || e.prompt.text.includes("Dit is de"),
-      ),
-    ).toBe(true);
+      );
+    expect(has(ex)).toBe(false);
+    await fill.mock.results[0]!.value;
 
     // Second session: stored sentences are reused, the filled words are not asked again.
     fill.mockClear();
     let second: AISentenceReport | null = null;
-    await practice.startPractice({
+    const next = await practice.startPractice({
       size: 20,
       aiSentences: true,
       onAISentences: (r) => (second = r),
     });
+    expect(has(next)).toBe(true);
     const asked = fill.mock.calls.flatMap((c) => c[1].map((n) => n.key));
     expect(asked.filter((k) => needs.some((n) => n.key === k))).toEqual([]);
     expect(second!.reused).toBeGreaterThan(0);
