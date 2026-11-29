@@ -70,7 +70,7 @@ describe("App with mock services", () => {
   it("shows Due today on the Words home, and Start opens the review alone", async () => {
     const history = createMemoryHistory({ initialEntries: ["/words"] });
     render(<App services={createMockServices({ latencyMs: 0, native: true })} history={history} />);
-    expect(await screen.findByRole("heading", { name: "Due today" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /^Today · / })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("link", { name: "Start" }));
     await waitFor(() => expect(history.location.pathname).toBe("/review"));
     await waitFor(() => expect(document.documentElement).toHaveAttribute("data-focus"));

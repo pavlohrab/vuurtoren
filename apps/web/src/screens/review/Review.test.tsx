@@ -203,16 +203,18 @@ describe("Review", () => {
     expect(await screen.findByText(/We walk to school/)).toBeVisible();
   });
 
-  it("counts its cards on Words in the sidebar, in Due today and in Today on Read", async () => {
+  it("counts its cards on Words in the sidebar, and in the same Today line on Read and Words", async () => {
     setup("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = await within(nav).findByRole("link", { name: /^Words/ });
     expect(await within(words).findByLabelText("2 cards due")).toBeVisible();
-    expect(
-      await screen.findByRole("link", { name: /^Due today · 4 cards · ~1 min/ }),
-    ).toHaveAttribute("href", "/review");
+    expect(await screen.findByRole("link", { name: /^4 cards · ~1 min/ })).toHaveAttribute(
+      "href",
+      "/review",
+    );
+    const line = (await screen.findByText(/^Today · 4 cards/)).textContent;
     await userEvent.click(words);
-    const today = await screen.findByRole("region", { name: "Due today" });
+    const today = await screen.findByRole("region", { name: line! });
     expect(await within(today).findByText("4 cards")).toBeVisible();
   });
 

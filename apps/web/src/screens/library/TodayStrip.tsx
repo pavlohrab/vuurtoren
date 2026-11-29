@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, Check, Dumbbell, Layers } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button, Skeleton, TextCover, useNativeMode } from "@app/ui";
+import { Button, Skeleton, TextCover } from "@app/ui";
 import { readLastText } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
 import { storyToStart } from "../../services/stories.js";
@@ -16,6 +16,7 @@ import { pickContinue, pagesOf } from "../../textPages.js";
 import { plural } from "../../format.js";
 import { useOpenStory, useStoryShelf } from "./StoriesShelf.js";
 import { LibraryTextCover } from "./LibraryTextCover.js";
+import { useToday } from "../../today.js";
 import "./today.css";
 
 /** About how long the reviews take: four cards a minute, at least a minute. */
@@ -149,58 +150,41 @@ function ContinueSlot() {
   );
 }
 
-/** Native: the cards due in Review and about how long they take. Connected: exercises due. */
+/**
+ * The day in one line (the same as on Words and Practice), then a row to start each part.
+ * With one part only, its row carries the line.
+ */
 function ReviewStep() {
-  const services = useServices();
-  const native = useNativeMode();
-  const review = useQuery({
-    queryKey: ["review", "overview"],
-    queryFn: () => services.reviewOverview(),
-    staleTime: 60_000,
-    enabled: native,
-  });
-  const practice = useQuery({
-    queryKey: ["practice", "overview"],
-    queryFn: () => services.practiceOverview(),
-    staleTime: 60_000,
-  });
-  if (native) {
-    if (!review.data) return <PendingStep />;
-    const n = review.data.due + review.data.fresh + (review.data.waiting ?? 0);
-    const exercises = practice.data?.due ?? 0;
-    return (
-      <>
-        {n === 0 ? (
-          <DoneStep icon={<Layers size={16} />} text="No cards due" />
-        ) : (
-          <Step
-            to="/review"
-            icon={<Layers size={16} />}
-            text={`Due today · ${plural(n, "card")} · ~${reviewMinutes(n)} min`}
-            go="Start"
-          />
-        )}
-        {exercises > 0 ? (
-          <Step
-            to="/practice"
-            icon={<Dumbbell size={16} />}
-            text={`${plural(exercises, "exercise")} due`}
-            go="Practise"
-          />
-        ) : null}
-      </>
-    );
-  }
-  if (!practice.data) return <PendingStep />;
-  const due = practice.data.due;
-  if (due === 0) return <DoneStep icon={<Dumbbell size={16} />} text="No exercises due" />;
+  const today = useToday();
+  if (!today.ready) return <PendingStep />;
+  const { cards, exercises } = today;
+  if (!cards && !exercises) return <DoneStep icon={<Check size={16} />} text={today.line} />;
+  const both = !!cards && exercises > 0;
   return (
-    <Step
-      to="/practice"
-      icon={<Dumbbell size={16} />}
-      text={`${plural(due, "exercise")} due`}
-      go="Practise"
-    />
+    <>
+      {both || today.limit ? (
+        <li className="today-sum">
+          {both ? <span>{today.line}</span> : null}
+          {today.limit ? <span className="today-sum-limit">{today.limit}</span> : null}
+        </li>
+      ) : null}
+      {cards ? (
+        <Step
+          to="/review"
+          icon={<Layers size={16} />}
+          text={`${both ? plural(cards, "card") : today.line} · ~${reviewMinutes(cards)} min`}
+          go="Start"
+        />
+      ) : null}
+      {exercises > 0 ? (
+        <Step
+          to="/practice"
+          icon={<Dumbbell size={16} />}
+          text={both ? plural(exercises, "exercise") : today.line}
+          go="Practise"
+        />
+      ) : null}
+    </>
   );
 }
 

@@ -93,7 +93,7 @@ describe("Read: the Today strip", () => {
     const steps = within(today).getByRole("list", { name: "Today" });
     expect(within(steps).queryByText(/Level \d+/)).toBeNull();
     // Connected to Anki: the exercises due stand in for reviews.
-    expect(await within(steps).findByText(/exercises? due/)).toBeInTheDocument();
+    expect(await within(steps).findByText(/^Today · \d+ exercises?$/)).toBeInTheDocument();
     expect(document.querySelectorAll(".library .k-btn--primary")).toHaveLength(1);
     // Then the stories at the learner's level, then the learner's own texts.
     expect(screen.getByRole("heading", { level: 2, name: "Stories for you" })).toBeVisible();
@@ -104,7 +104,7 @@ describe("Read: the Today strip", () => {
     setup({}, { native: true });
     const today = await screen.findByRole("region", { name: "Today" });
     const review = await within(today).findByRole("link", {
-      name: /^Due today · \d+ cards? · ~\d+ min/,
+      name: /^\d+ cards? · ~\d+ min/,
     });
     expect(review).toHaveAttribute("href", "/review");
   });

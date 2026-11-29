@@ -57,6 +57,7 @@ import { readLastText } from "../lastText.js";
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
 import { type WordInspectorHandle, useWordInspector } from "./useWordInspector.js";
 import { pickContinue } from "../textPages.js";
+import { useToday } from "../today.js";
 import { useWideDesk } from "./words/WordsHome.js";
 
 export const SKILLS: { skill: Skill; label: string }[] = [
@@ -74,14 +75,31 @@ function dueFor(overview: PracticeOverview | undefined, skills: Skill[]): number
   return bySkill ? skills.reduce((n, skill) => n + (bySkill[skill] ?? 0), 0) : (overview?.due ?? 0);
 }
 
-function practiceForecast(overview: PracticeOverview): string {
-  const today = overview.due ? `${plural(overview.due, "review")} ready` : "No reviews ready";
+function practiceForecast(overview: PracticeOverview, head?: string): string {
+  const today =
+    head ?? (overview.due ? `${plural(overview.due, "review")} ready` : "No reviews ready");
   const later = overview.laterToday
     ? ` · ${plural(overview.laterToday, "review")} later today`
     : "";
   const tomorrow =
     overview.tomorrow === undefined ? "" : ` · ${plural(overview.tomorrow, "review")} tomorrow`;
   return `${today}${later}${tomorrow}`;
+}
+
+/** Before starting: the day's line (as on Read and Words), what comes later, the daily limit. */
+function PracticeToday({ overview }: { overview: PracticeOverview }) {
+  const today = useToday();
+  return (
+    <p className="k-hint practice-note">
+      {practiceForecast(overview, today.ready ? today.line : undefined)}
+      {today.limit ? (
+        <>
+          <br />
+          {today.limit}
+        </>
+      ) : null}
+    </p>
+  );
 }
 
 /** One answered exercise of the running session. */
@@ -426,7 +444,7 @@ function StartView({
     return (
       <>
         <PageHeader title="Practice" />
-        {!fresh ? <p className="k-hint practice-note">{practiceForecast(o)}</p> : null}
+        {!fresh ? <PracticeToday overview={o} /> : null}
         <EmptyState
           icon={<Dumbbell size={20} />}
           title={fresh ? "Nothing to practise yet" : "All caught up"}
@@ -522,7 +540,7 @@ function StartView({
     return (
       <>
         <PageHeader title="Practice" lede={<TodayCount />} />
-        {o ? <p className="k-hint practice-note">{practiceForecast(o)}</p> : null}
+        {o ? <PracticeToday overview={o} /> : null}
         <div className="practice-start">
           <div className="practice-form practice-main">
             {o?.degraded ? (
