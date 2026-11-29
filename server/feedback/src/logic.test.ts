@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import worker, { type Env } from "./index.js";
 import {
   hasContent,
   headline,
@@ -32,11 +33,13 @@ describe("the feedback Worker's logic", () => {
     expect(readReport(null)).toEqual({ error: "No report." });
   });
 
-  it("trims what is too long and drops what isn't text", () => {
+  it("keeps long reports intact and rejects text beyond the limit", () => {
     const r = readReport({ ...sent, text: "a".repeat(5000), errors: ["e", 3, "f".repeat(400)] });
     if (!("report" in r)) throw new Error("refused");
-    expect(r.report.text).toHaveLength(4000);
+    expect(r.report.text).toHaveLength(5000);
     expect(r.report.errors).toEqual(["e", "f".repeat(300)]);
+    expect(message(r.report, null)).toContain(r.report.text);
+    expect(readReport({ ...sent, text: "a".repeat(8001) })).toEqual({ error: "Feedback can contain up to 8,000 characters." });
   });
 
   it("needs words, a voice note or a picture", () => {
@@ -90,6 +93,53 @@ describe("the feedback Worker's logic", () => {
     if (!("report" in r) || !("report" in anon)) throw new Error("refused");
     expect(topicTitle(r.report)).toBe("Sanne · Android 15, Pixel 8");
     expect(topicTitle(anon.report)).toBe("Tester · Android 15, Pixel 8");
+  });
+});
+
+describe("feedback delivery", () => {
+  it.each([2500, 5000])("sends all %i characters along with a screenshot", async (length) => {
+    const stmt = {
+      bind: () => stmt,
+      first: async () => null,
+      all: async () => ({ results: [] }),
+      run: async () => undefined,
+    };
+    const env: Env = {
+      DB: { prepare: () => stmt }, APP_KEY: "test", TG_TOKEN: "test", TG_CHAT_ID: "123",
+      TG_SECRET: "test", GITHUB_TOKEN: "test", GITHUB_REPO: "test/test", SALT: "test",
+    };
+    const telegram = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
+      Response.json({ ok: true, result: { message_id: 1 } }));
+    vi.stubGlobal("fetch", telegram);
+    try {
+      const opening = "The review counter goes up after I rate the last card.";
+      const text = `${opening}\n\n${"a".repeat(length - opening.length - 6)}Tail`;
+      const form = new FormData();
+      form.set("report", JSON.stringify({ ...sent, text, replyTo: undefined }));
+      form.set("screenshot", new File(["picture"], "screen.png", { type: "image/png" }));
+      const response = await worker.fetch(new Request("https://feedback.example/v1/report", {
+        method: "POST", headers: { "x-vuurtoren-key": env.APP_KEY }, body: form,
+      }), env);
+      expect(response.status).toBe(200);
+      expect(telegram).toHaveBeenCalledTimes(2);
+      const [url, message] = telegram.mock.calls[0]!;
+      const [photoUrl, photo] = telegram.mock.calls[1]!;
+      if (length <= 4096) {
+        expect(url).toMatch(/sendMessage$/);
+        expect(JSON.parse(String(message.body)).text).toContain(text);
+      } else {
+        expect(url).toMatch(/sendDocument$/);
+        const upload = message.body as FormData;
+        expect(upload.get("caption")).toContain(`${opening}\n\nFull report attached.`);
+        expect(upload.get("caption")).not.toContain("aaaa");
+        const attachment = upload.get("document") as File;
+        expect(await attachment.text()).toContain(text);
+      }
+      expect(photoUrl).toMatch(/sendPhoto$/);
+      expect((photo.body as FormData).get("reply_to_message_id")).toBe("1");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

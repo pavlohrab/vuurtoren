@@ -82,6 +82,7 @@ const useFeedback = (): FeedbackApi => useContext(FeedbackContext);
 const UNDO_MS = 4000;
 /** How long Send waits for a picture still being taken. */
 const SHOT_WAIT_MS = 4000;
+const REPORT_TEXT_LIMIT = 8000;
 
 export function FeedbackProvider({ children }: { children: ReactNode }) {
   const on = feedbackOn();
@@ -320,7 +321,13 @@ function FeedbackForm({
     return () => window.removeEventListener("keydown", key);
   }, [picking, drawing, onClose]);
 
+  const textLength = text.trim().length;
+  const showTextCount = textLength >= REPORT_TEXT_LIMIT - 1000;
   const send = () => {
+    if (textLength > REPORT_TEXT_LIMIT) {
+      setErr("Feedback can contain up to 8,000 characters.");
+      return;
+    }
     const report = newReport({
       text,
       screen,
@@ -458,6 +465,7 @@ function FeedbackForm({
                 id="fb-text"
                 className="fb-text"
                 aria-label="Write to Pavlo"
+                aria-describedby={showTextCount ? "fb-text-count" : undefined}
                 placeholder="Write to Pavlo…"
                 value={text}
                 onChange={(e) => {
@@ -470,6 +478,12 @@ function FeedbackForm({
                 <SendHorizontal size={17} aria-hidden />
               </button>
             </div>
+            {showTextCount ? (
+              <p id="fb-text-count" className="fb-text-count">
+                {textLength.toLocaleString("en")} / {REPORT_TEXT_LIMIT.toLocaleString("en")}{" "}
+                characters
+              </p>
+            ) : null}
           </>
         )}
       />

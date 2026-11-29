@@ -27,7 +27,7 @@ export interface Report {
 }
 
 export const LIMITS = {
-  text: 4000,
+  text: 8000,
   errors: 5,
   errorLength: 300,
   screenshotBytes: 3 * 1024 * 1024,
@@ -45,7 +45,8 @@ export function readReport(raw: unknown): { report: Report } | { error: string }
   const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
   const id = str(r.id, 64);
   if (!ID.test(id)) return { error: "No report id." };
-  const text = str(r.text, LIMITS.text);
+  const text = typeof r.text === "string" ? r.text.trim() : "";
+  if (text.length > LIMITS.text) return { error: "Feedback can contain up to 8,000 characters." };
   const kind = r.kind === "computer" ? "computer" : "phone";
   const errors = Array.isArray(r.errors)
     ? r.errors
@@ -104,7 +105,7 @@ export function headline(report: Report): string {
   return `${kind} · ${version} · ${screenName(report.screen)}`;
 }
 
-/** Pavlo's Telegram message (plain text, at most 1024 characters for a photo caption). */
+/** The complete report, also used for a text attachment when too long for Telegram. */
 export function message(report: Report, transcript: string | null): string {
   const lines = [headline(report), ""];
   if (report.text) lines.push(report.text, "");
@@ -113,8 +114,7 @@ export function message(report: Report, transcript: string | null): string {
   lines.push(report.device);
   lines.push(report.errors.length ? `Last error: ${report.errors[0]}` : "No errors");
   if (report.replyTo) lines.push("Write in this topic (or reply here) to answer.");
-  const out = lines.join("\n");
-  return out.length > 1024 ? `${out.slice(0, 1020)}…` : out;
+  return lines.join("\n");
 }
 
 /** A title for the issue: the first sentence or line of the text, short. */

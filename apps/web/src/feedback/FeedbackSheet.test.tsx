@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
@@ -58,6 +58,24 @@ describe("the feedback button (FB1)", () => {
     const panel = await screen.findByRole("dialog", { name: /Feedback/ });
     await user.click(within(panel).getByRole("button", { name: "Send" }));
     expect(within(panel).getByRole("alert")).toHaveTextContent("Say what went wrong first.");
+  });
+
+  it("shows the count near the limit and keeps an over-limit draft", async () => {
+    vi.stubEnv("VITE_FEEDBACK_KEY", "k");
+    const { user, sent } = setup("/settings?section=data");
+    const section = await screen.findByRole("region", { name: "Feedback" });
+    await user.click(within(section).getByRole("button", { name: "Send feedback" }));
+    const panel = await screen.findByRole("dialog", { name: /Feedback/ });
+    const message = within(panel).getByRole("textbox", { name: "Write to Pavlo" });
+    expect(message).not.toHaveAccessibleDescription();
+    fireEvent.change(message, { target: { value: "a".repeat(7500) } });
+    expect(message).toHaveAccessibleDescription("7,500 / 8,000 characters");
+    const draft = "a".repeat(8001);
+    fireEvent.change(message, { target: { value: draft } });
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    expect(within(panel).getByRole("alert")).toHaveTextContent("up to 8,000 characters");
+    expect(message).toHaveValue(draft);
+    expect(sent).toHaveLength(0);
   });
 
   it("is one conversation: what was sent, then Pavlo's answer under it (FB2)", async () => {

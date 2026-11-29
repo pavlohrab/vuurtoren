@@ -247,6 +247,13 @@
   max-height: 140px;
 }
 
+.fb-text-count {
+  margin: 0;
+  text-align: end;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
 .fb-rec {
   display: flex;
   align-items: center;

@@ -17,6 +17,7 @@ import {
   readContact,
   addressHash,
   hasContent,
+  headline,
   issueBody,
   issueLabels,
   issueTitle,
@@ -183,17 +184,17 @@ async function report(req: Request, env: Env): Promise<Response> {
   const transcript = audioBytes ? await transcribe(env, audioBytes) : null;
 
   await env.DB.prepare(
-    "INSERT INTO reports (id, created, ip, body, transcript, status, reply_to) VALUES (?, ?, ?, ?, ?, 'new', ?)",
+    "INSERT INTO reports (id, created, ip, body, transcript, status, reply_to) VALUES (?, ?, ?, ?, ?, 'unsent', ?)",
   )
     .bind(r.id, Date.now(), ip, JSON.stringify(r), transcript, r.replyTo ?? null)
     .run();
 
-  const messageId = await sendToPavlo(env, r, transcript, shotBytes, shot?.type, audioBytes, audio?.type);
-  if (messageId && logBytes) await sendLog(env, r, messageId, logBytes);
+  const messageId = await sendToPavlo(env, r, transcript, shotBytes, shot?.type, audioBytes, audio?.type).catch(() => null);
   // Telegram said no (an outage, a limit): the report stays "unsent" and the hourly job tries again.
   await env.DB.prepare("UPDATE reports SET tg_message = ?, status = ? WHERE id = ?")
     .bind(messageId, messageId ? "new" : "unsent", r.id)
     .run();
+  if (messageId && logBytes) await sendLog(env, r, messageId, logBytes).catch(() => null);
   return json(200, { ok: true, id: r.id });
 }
 
@@ -274,33 +275,43 @@ async function sendToPavlo(
   const text = message(r, transcript);
   const topic = await topicFor(env, r).catch(() => null);
   const where = topic ? { message_thread_id: topic } : {};
-  let sent;
-  if (shot) {
+  const photo = async (image: ArrayBuffer, caption: string, replyTo?: number) => {
     const f = new FormData();
     f.set("chat_id", env.TG_CHAT_ID);
     if (topic) f.set("message_thread_id", String(topic));
-    f.set("caption", text);
+    if (replyTo) f.set("reply_to_message_id", String(replyTo));
+    f.set("caption", caption);
+    if (!replyTo) f.set("reply_markup", JSON.stringify(buttons(r.id)));
+    f.set("photo", new Blob([image], { type: shotType ?? "image/png" }), "screen.png");
+    return tg(env, "sendPhoto", f);
+  };
+  let sent;
+  if (text.length > 4096) {
+    const opening = (r.text || transcript || "").split(/\r?\n\s*\r?\n/, 1)[0]?.trim() ?? "";
+    const characters = Array.from(opening);
+    const preview = characters.length > 300 ? `${characters.slice(0, 300).join("").trimEnd()}…` : opening;
+    const f = new FormData();
+    f.set("chat_id", env.TG_CHAT_ID);
+    if (topic) f.set("message_thread_id", String(topic));
+    f.set("caption", [headline(r), preview, "Full report attached."].filter(Boolean).join("\n\n"));
     f.set("reply_markup", JSON.stringify(buttons(r.id)));
-    f.set("photo", new Blob([shot], { type: shotType ?? "image/png" }), "screen.png");
-    sent = await tg(env, "sendPhoto", f);
-    // The picture refused (its size, a limit): the words still go, without it.
-    if (!sent.ok)
-      sent = await tg(env, "sendMessage", {
-        chat_id: env.TG_CHAT_ID,
-        ...where,
-        text: `${text}\n\n(The picture couldn't be sent.)`.slice(0, 4096),
-        reply_markup: buttons(r.id),
-      });
-  } else {
+    f.set("document", new Blob([text], { type: "text/plain" }), `${r.id}-feedback.txt`);
+    sent = await tg(env, "sendDocument", f);
+  } else if (shot && text.length <= 1024) {
+    sent = await photo(shot, text).catch(() => null);
+  }
+  if (!sent?.ok && text.length <= 4096) {
+    const fallback = sent ? `${text}\n\n(The picture couldn't be sent.)` : text;
     sent = await tg(env, "sendMessage", {
       chat_id: env.TG_CHAT_ID,
       ...where,
-      text,
+      text: fallback,
       reply_markup: buttons(r.id),
     });
   }
-  const id = sent.ok ? (sent.result?.message_id ?? null) : null;
-  if (audio) {
+  const id = sent?.ok ? (sent.result?.message_id ?? null) : null;
+  if (id && shot && text.length > 1024) await photo(shot, "Screenshot", id).catch(() => null);
+  if (id && audio) {
     // Telegram plays OGG/Opus as a voice message and M4A/MP3 as audio; anything else (WebM)
     // only as a file. The recording is in R2 either way.
     const type = (audioType ?? "audio/webm").split(";")[0]!.trim();
@@ -315,7 +326,7 @@ async function sendToPavlo(
     if (topic) f.set("message_thread_id", String(topic));
     if (id) f.set("reply_to_message_id", String(id));
     f.set(field, new Blob([audio], { type }), name);
-    const voiceSent = await tg(env, method, f);
+    const voiceSent = await tg(env, method, f).catch(() => ({ ok: false }));
     // Refused: say so, instead of a report that looks like it had no voice note.
     if (!voiceSent.ok)
       await tg(env, "sendMessage", {
@@ -323,7 +334,7 @@ async function sendToPavlo(
         ...where,
         ...(id ? { reply_to_message_id: id } : {}),
         text: `The voice note couldn't be attached (${(voiceSent as { description?: string }).description ?? "Telegram said no"}). It's kept with the report.`,
-      });
+      }).catch(() => null);
   }
   return id;
 }
@@ -424,7 +435,7 @@ async function telegram(req: Request, env: Env): Promise<Response> {
     }
     if (device) {
       await env.DB.prepare("INSERT INTO replies (report_id, reply_to, text, created) VALUES (?, ?, ?, ?)")
-        .bind(reportId, device, m.text.slice(0, 2000), Date.now())
+        .bind(reportId, device, m.text, Date.now())
         .run();
       await tg(env, "sendMessage", {
         chat_id: env.TG_CHAT_ID,
