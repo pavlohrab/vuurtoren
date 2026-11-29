@@ -71,6 +71,17 @@ describe("projections", () => {
     expect(await repo.getText("missing")).toBeNull();
   });
 
+  it("returns a bounded opening only when the cover sample is requested", async () => {
+    const { repo } = await newRepo();
+    const content = "Een boot op zee. ".repeat(100);
+    await repo.append(importText("t1", content));
+
+    expect((await repo.listTexts())[0]).not.toHaveProperty("coverSample");
+    const [summary] = await repo.listTexts({ includeCoverSample: true });
+    expect(summary?.coverSample).toBe(content.slice(0, 800));
+    expect(summary).not.toHaveProperty("content");
+  });
+
   it("TextAnalyzed keeps the analyzer version; a new version drops the grammar hits", async () => {
     const { repo } = await newRepo();
     const content = "De kat slaapt.";

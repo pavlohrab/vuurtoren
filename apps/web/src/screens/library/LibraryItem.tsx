@@ -1,15 +1,13 @@
-import { storyCoverUrl } from "../../services/storyCovers.js";
-import { storySlugOf } from "../../services/stories.js";
 import { Link } from "@tanstack/react-router";
-import { CoverageMeter, TextCover, WordStateChip, coverKind } from "@app/ui";
+import { CoverageMeter, WordStateChip } from "@app/ui";
 import { Check } from "lucide-react";
 import type { DragEvent, FocusEvent, KeyboardEvent } from "react";
 import type { TextListItem } from "../../services/types.js";
 import { type MenuItem, MenuButton } from "./MenuButton.js";
-import { coverLines, textHue } from "./coverLine.js";
+import { coverLines } from "./coverLine.js";
+import { LibraryTextCover } from "./LibraryTextCover.js";
 import { levelsLine } from "../../services/textLevel.js";
 import { readingState } from "./shelving.js";
-import { useCoverUrl } from "./useCoverUrl.js";
 import { useCanAddTexts } from "../../platform/canAddTexts.js";
 import { useLongPress } from "../../platform/useLongPress.js";
 
@@ -57,8 +55,6 @@ export function LibraryItem({
   onLongPress,
 }: LibraryItemProps) {
   const press = useLongPress(onLongPress);
-  // Your own cover first, else a bundled story's (storyCovers.ts).
-  const imageUrl = useCoverUrl(t.coverId) ?? storyCoverUrl(storySlugOf(t.sourceRef)) ?? null;
   const state = readingState(t);
   const canAdd = useCanAddTexts();
   // A phone without a server can't prepare a text: it waits for the computer to send it (SY4).
@@ -82,19 +78,11 @@ export function LibraryItem({
     e.currentTarget.closest(".library")?.removeAttribute("data-dragging");
   };
   const cover = (
-    <TextCover
-      title={t.title}
-      kind={coverKind(t.sourceKind, t.sourceRef)}
-      coverage={t.coverage}
+    <LibraryTextCover
+      text={t}
       showLabel={variant === "grid"}
-      imageUrl={imageUrl}
-      {...(variant === "shelf" && !imageUrl
-        ? {
-            tone: "deep" as const,
-            hue: textHue(t.id),
-            progress: state.kind === "reading" ? state.page / state.pages : null,
-          }
-        : {})}
+      shelf={variant === "shelf"}
+      progress={state.kind === "reading" ? state.page / state.pages : null}
     />
   );
   return (

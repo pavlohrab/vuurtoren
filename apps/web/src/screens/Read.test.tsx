@@ -156,7 +156,7 @@ describe("Library screen", () => {
     expect(within(again).getByText('Imported as "Het weer"')).toBeInTheDocument();
   });
 
-  it("shows an image cover and goes back to the plain cover from the Cover dialog", async () => {
+  it("prefers a saved cover and restores the automatic illustration when cleared", async () => {
     const services = createMockServices({ latencyMs: 0 });
     await services.setTextCover("t-weer", new Blob(["<svg/>"], { type: "image/svg+xml" }));
     const created = vi.fn(() => "blob:cover");
@@ -164,17 +164,20 @@ describe("Library screen", () => {
     const { user } = setup("/library", services);
     const cover = (await screen.findAllByRole("link", { name: "Het weer" }))[0]!;
     await waitFor(() => expect(cover.querySelector("img")).toHaveAttribute("src", "blob:cover"));
+    expect(cover.querySelector(".lib-cover-artwork")).toBeNull();
 
     await openMenu(user, "Het weer");
     await user.click(await screen.findByRole("menuitem", { name: "Change cover…" }));
     const dialog = await screen.findByRole("dialog", { name: "Cover" });
     expect(within(dialog).getByRole("button", { name: /Choose a photo/ })).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Use plain cover" }));
+    await user.click(within(dialog).getByRole("button", { name: "Use default cover" }));
     await waitFor(async () =>
       expect((await services.listTexts()).find((t) => t.id === "t-weer")?.coverId).toBeUndefined(),
     );
     await waitFor(() =>
-      expect(screen.getAllByRole("link", { name: "Het weer" })[0]!.querySelector("img")).toBeNull(),
+      expect(
+        screen.getAllByRole("link", { name: "Het weer" })[0]!.querySelector(".lib-cover-artwork"),
+      ).toBeInTheDocument(),
     );
     vi.unstubAllGlobals();
   });

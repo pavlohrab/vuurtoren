@@ -652,7 +652,7 @@ export interface TextSummary {
   note?: string;
   /** Level tag set by the learner, e.g. "A2". */
   level?: string;
-  /** Blob id of the cover image (TextCoverSet); absent = typographic cover. */
+  /** Blob id of the saved cover image (TextCoverSet). */
   coverId?: string;
 }
 
@@ -929,7 +929,9 @@ export interface FsrsParamsRecord {
 /** Repository API used by apps (web/desktop/extension). */
 export interface Repository {
   append(event: AppEvent): Promise<StoredEvent>;
-  listTexts(): Promise<TextSummary[]>;
+  listTexts(options?: {
+    includeCoverSample?: boolean;
+  }): Promise<(TextSummary & { coverSample?: string })[]>;
   getText(id: string): Promise<StoredText | null>;
   /** Merged learner model for a language: Anki snapshot overlaid with app word-state events. */
   learnerModel(lang: string): Promise<LearnerModel>;

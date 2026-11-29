@@ -55,6 +55,8 @@ export interface TextWordItem {
   entry: InspectorEntry;
 }
 export interface TextListItem extends TextSummary {
+  /** The tile in the bundled cover artwork, picked from the title and the opening of the text. */
+  coverArtwork?: number;
   /** Share of the text's words known (same value as the reader bar); null until analysed. */
   coverage: number | null;
   /** Number of new words: the length of `textWords` for the text. */

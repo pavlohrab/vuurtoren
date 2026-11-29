@@ -69,7 +69,7 @@ export function createLiveLibrary(deps: LiveLibraryDeps): LibraryServices & {
       try {
         await setCover(textId, await nlp.thumbnail(file, filename));
       } catch {
-        // No cover: the typographic one stays (older language server, unreadable page).
+        // An older language server or an unreadable page can leave the default cover in place.
       }
     },
   };

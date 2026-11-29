@@ -521,13 +521,17 @@ export async function createRepository(
         return { id, deviceId, hlc: stamp, event };
       }),
 
-    listTexts: () =>
+    listTexts: (options) =>
       serial(async () =>
         (
           await driver.exec(
-            `SELECT ${TEXT_COLS} ${TEXT_FROM} ORDER BY t.created_at DESC, t.id DESC`,
+            `SELECT ${TEXT_COLS}${options?.includeCoverSample ? ", substr(t.content, 1, 800) AS cover_sample" : ""}
+              ${TEXT_FROM} ORDER BY t.created_at DESC, t.id DESC`,
           )
-        ).map(textSummary),
+        ).map((row) => ({
+          ...textSummary(row),
+          ...(typeof row["cover_sample"] === "string" ? { coverSample: row["cover_sample"] } : {}),
+        })),
       ),
 
     getText: (id) => serial(async () => (await loadTexts([id]))[0] ?? null),

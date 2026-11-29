@@ -4,18 +4,18 @@
  * heading is for screen readers only. "Finish setting up" sits above it while there is no language profile.
  */
 import { storyCoverUrl } from "../../services/storyCovers.js";
-import { storySlugOf } from "../../services/stories.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, Check, Dumbbell, Layers } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button, Skeleton, TextCover, coverKind, useNativeMode } from "@app/ui";
+import { Button, Skeleton, TextCover, useNativeMode } from "@app/ui";
 import { readLastText } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
 import { storyToStart } from "../../services/stories.js";
 import { pickContinue, pagesOf } from "../../textPages.js";
 import { plural } from "../../format.js";
 import { useOpenStory, useStoryShelf } from "./StoriesShelf.js";
+import { LibraryTextCover } from "./LibraryTextCover.js";
 import "./today.css";
 
 /** About how long the reviews take: four cards a minute, at least a minute. */
@@ -83,14 +83,7 @@ function ContinueSlot() {
           tabIndex={-1}
           aria-hidden
         >
-          <TextCover
-            title={t.title}
-            kind={coverKind(t.sourceKind, t.sourceRef)}
-            coverage={t.coverage}
-            showLabel={false}
-            size="sm"
-            imageUrl={storyCoverUrl(storySlugOf(t.sourceRef)) ?? null}
-          />
+          <LibraryTextCover text={t} showLabel={false} size="sm" />
         </Link>
         <div className="today-continue-main">
           <span className="today-kicker">{cont.started ? "Continue reading" : "Next to read"}</span>

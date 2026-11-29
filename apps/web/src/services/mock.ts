@@ -40,6 +40,7 @@ import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
 import type { OcrFlag } from "@app/nlp-client";
 import { createMockSync } from "./mockSync.js";
 import { mockAudioClip } from "./mockAudio.js";
+import { coverArtworkFor } from "./coverArtwork.js";
 import type {
   AnkiStatus,
   AppServices,
@@ -515,11 +516,11 @@ export function createMockServices(
   const listItem = (t: StoredText): TextListItem => {
     const plans = buildPlans(t);
     const { coverage, newTypes } = textDifficulty(plans);
-    const { content: _c, tokens: _t, ...summary } = t;
-    void _c;
+    const { content, tokens: _t, ...summary } = t;
     void _t;
     return {
       ...summary,
+      ...coverArtworkFor(summary, content),
       lastSegment: lastSegments.get(t.id) ?? 0,
       coverage,
       newTypes,

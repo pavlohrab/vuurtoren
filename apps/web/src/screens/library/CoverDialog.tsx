@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, Dialog, Slider, TextCover, coverKind, useToast } from "@app/ui";
+import { Button, Dialog, Slider, useToast } from "@app/ui";
 import { ImagePlus } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { useServices } from "../../services/context.js";
 import type { TextListItem } from "../../services/types.js";
 import { cropFor, loadImage, renderCover } from "./coverImage.js";
-import { useCoverUrl } from "./useCoverUrl.js";
+import { LibraryTextCover } from "./LibraryTextCover.js";
 import { errorText } from "../../services/errors.js";
 
 /** Width of the crop frame on screen (4:5). */
@@ -14,7 +14,7 @@ const FRAME_H = 250;
 
 /**
  * Change a text's cover: pick a photo, place it in the 4:5 frame (drag or arrow keys, zoom),
- * saved as a 600px WebP; or go back to the typographic cover. `text` null = closed.
+ * saved as a 600px WebP, or go back to the default cover. `text` null = closed.
  */
 export function CoverDialog({ text, onClose }: { text: TextListItem | null; onClose: () => void }) {
   return (
@@ -24,7 +24,7 @@ export function CoverDialog({ text, onClose }: { text: TextListItem | null; onCl
         if (!o) onClose();
       }}
       title="Cover"
-      description="Use a photo of the book or page, or keep the plain cover."
+      description="Use a photo of the book or page, or keep the default cover."
     >
       {text ? <CoverForm key={text.id} text={text} onClose={onClose} /> : null}
     </Dialog>
@@ -35,7 +35,6 @@ function CoverForm({ text, onClose }: { text: TextListItem; onClose: () => void 
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
-  const current = useCoverUrl(text.coverId);
   const fileInput = useRef<HTMLInputElement>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -131,11 +130,7 @@ function CoverForm({ text, onClose }: { text: TextListItem; onClose: () => void 
           </div>
         ) : (
           <div className="lib-cover-preview">
-            <TextCover
-              title={text.title}
-              kind={coverKind(text.sourceKind, text.sourceRef)}
-              imageUrl={current}
-            />
+            <LibraryTextCover text={text} />
           </div>
         )}
       </div>
@@ -168,7 +163,7 @@ function CoverForm({ text, onClose }: { text: TextListItem; onClose: () => void 
             disabled={save.isPending}
             onClick={() => save.mutate(null)}
           >
-            Use plain cover
+            Use default cover
           </Button>
         ) : null}
         <Button variant={img ? "ghost" : "secondary"} onClick={() => fileInput.current?.click()}>

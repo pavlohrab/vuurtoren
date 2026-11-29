@@ -39,6 +39,7 @@ import { nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError } from "./ocrReview.js";
 import { grammarLevel, roughTextLevel, starterRanks } from "./textLevel.js";
 import { pageTitle, pdfTitle } from "./importTitle.js";
+import { coverArtworkFor } from "./coverArtwork.js";
 import type {
   AppServices,
   ImportInput,
@@ -349,7 +350,7 @@ export function createLiveTexts({
     | "savePlace"
   > = {
     async listTexts(): Promise<TextListItem[]> {
-      const texts = await repo.listTexts();
+      const texts = await repo.listTexts({ includeCoverSample: true });
       // Titles and progress come at once; plans (coverage, pages) only for the texts the
       // learner sees first: those being read, then the newest. The rest are planned after the
       // list is back, a batch at a time, and say so (`planning`) until then.
@@ -379,11 +380,12 @@ export function createLiveTexts({
             ),
         ),
       );
-      return texts.map((t) => {
+      return texts.map(({ coverSample, ...t }) => {
         const v = t.analyzed ? (cachedView(t.id) ?? planned.get(t.id)) : undefined;
         const d = v ? textDifficulty(v.plans) : null;
         return {
           ...t,
+          ...coverArtworkFor(t, coverSample),
           coverage: d?.coverage ?? null,
           newTypes: d?.newTypes ?? null,
           roughLevel: v && rank ? roughTextLevel(v.tokens, rank) : null,
