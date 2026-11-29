@@ -2054,3 +2054,24 @@ dl.card-meaning dd,
   display: flex;
   justify-content: space-between;
 }
+
+/* R2 · On a computer the reading tools fade while you read; Back to library stays as it is. */
+@media (min-width: 700px) {
+  .topbar .rbar-known,
+  .topbar .rbar-modes,
+  .topbar .rbar-mode,
+  .topbar .rbar-tools,
+  .topbar .rbar-title {
+    transition: opacity var(--dur-slow, 400ms) var(--ease);
+  }
+  :root[data-reader-calm] .topbar .rbar-known,
+  :root[data-reader-calm] .topbar .rbar-modes,
+  :root[data-reader-calm] .topbar .rbar-mode,
+  :root[data-reader-calm] .topbar .rbar-tools {
+    opacity: 0.15;
+  }
+  :root[data-reader-calm] .topbar .rbar-tools:focus-within,
+  :root[data-reader-calm] .topbar .rbar-modes:focus-within {
+    opacity: 1;
+  }
+}

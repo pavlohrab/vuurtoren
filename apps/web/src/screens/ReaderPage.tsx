@@ -100,6 +100,17 @@ const WPM_KEY = "vuurtoren-reading-wpm";
 const PLACE_DELAY = 1500;
 /** On a phone the reading controls go again after this long without a touch on them (R2). */
 const CONTROLS_IDLE_MS = 4000;
+/** On a computer the bar's reading tools fade after this long without the mouse or a key. */
+const TOOLS_IDLE_MS = 3000;
+const READING_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  " ",
+  "PageUp",
+  "PageDown",
+]);
 /** A phone-sized window: the reader opens there with its controls hidden. */
 const phoneWide = () => window.matchMedia?.("(max-width: 699px)").matches === true;
 
@@ -376,6 +387,43 @@ export function ReaderPage({ textId }: { textId: string }) {
       bar?.removeEventListener("pointerdown", later);
     };
   }, [book, bare]);
+  // On a computer the bar's reading tools fade after a few seconds of reading and come back on
+  // a mouse move near the top or any key; Back to library stays (R2).
+  useEffect(() => {
+    if (phoneWide()) return;
+    const root = document.documentElement;
+    let timer = 0;
+    const calm = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (
+          document.querySelector('.topbar [aria-expanded="true"], [role="menu"], [role="dialog"]')
+        )
+          calm();
+        else root.dataset["readerCalm"] = "";
+      }, TOOLS_IDLE_MS);
+    };
+    const wake = () => {
+      delete root.dataset["readerCalm"];
+      calm();
+    };
+    // The keys that turn pages are reading, not asking for the tools.
+    const key = (e: KeyboardEvent) => {
+      if (!READING_KEYS.has(e.key)) wake();
+    };
+    const move = (e: MouseEvent) => {
+      if (e.clientY < 120 || !("readerCalm" in root.dataset)) wake();
+    };
+    calm();
+    window.addEventListener("mousemove", move);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("keydown", key);
+      delete root.dataset["readerCalm"];
+    };
+  }, []);
   // The "…" menu (and its grammar view), the shortcuts list and Simplify this page.
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuView, setMenuView] = useState<MenuView>("menu");

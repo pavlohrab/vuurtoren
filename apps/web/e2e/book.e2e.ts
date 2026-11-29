@@ -203,6 +203,21 @@ test.describe("phone 412px", () => {
 test.describe("computer 1440px", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  test("the reading tools fade while reading; Back to library stays", async ({ page }) => {
+    await openStory(page);
+    const tools = page.locator(".topbar .rbar-tools");
+    const home = page.getByRole("link", { name: "Back to library" });
+    await expect(home).toBeVisible();
+    await page.mouse.move(700, 600);
+    await expect(tools).toHaveCSS("opacity", "0.15", { timeout: 6000 });
+    await expect(home).toHaveCSS("opacity", "1");
+    // A page turn is reading: the tools stay quiet. The mouse at the top brings them back.
+    await page.keyboard.press("ArrowRight");
+    await expect(tools).toHaveCSS("opacity", "0.15");
+    await page.mouse.move(700, 40);
+    await expect(tools).toHaveCSS("opacity", "1");
+  });
+
   test("a page is a two-page spread, turned as one", async ({ page }) => {
     await openStory(page);
     await expect(page.locator(".book")).toHaveAttribute("data-spread", "");
