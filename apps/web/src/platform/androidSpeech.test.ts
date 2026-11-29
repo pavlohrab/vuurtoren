@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installAndroidSpeech } from "./androidSpeech.js";
+import { STOP_GRACE_MS, installAndroidSpeech } from "./androidSpeech.js";
 
 describe("installAndroidSpeech", () => {
   const original = Object.getOwnPropertyDescriptor(window, "speechSynthesis");
@@ -42,7 +42,8 @@ describe("installAndroidSpeech", () => {
     expect(synth.speaking).toBe(false);
   });
 
-  it("cancel stops the voice and ends what was speaking", () => {
+  it("cancel ends what was speaking and stops the voice a moment later", () => {
+    vi.useFakeTimers();
     const tts = { hasDutch: () => true, speak: vi.fn(), stop: vi.fn() };
     window.VuurtorenTts = tts;
     installAndroidSpeech();
@@ -51,7 +52,24 @@ describe("installAndroidSpeech", () => {
     u.onend = ended;
     window.speechSynthesis.speak(u);
     window.speechSynthesis.cancel();
-    expect(tts.stop).toHaveBeenCalled();
     expect(ended).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(STOP_GRACE_MS);
+    expect(tts.stop).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
+  it("a word said right after a cancel is never stopped by it", () => {
+    vi.useFakeTimers();
+    const tts = { hasDutch: () => true, speak: vi.fn(), stop: vi.fn() };
+    window.VuurtorenTts = tts;
+    installAndroidSpeech();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance("de fiets"));
+    // Moving on to the next exercise: stop, then the new word straight away.
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance("de tuin"));
+    vi.advanceTimersByTime(STOP_GRACE_MS * 2);
+    expect(tts.stop).not.toHaveBeenCalled();
+    expect(tts.speak).toHaveBeenLastCalledWith(expect.any(String), "de tuin", 1);
+    vi.useRealTimers();
   });
 });

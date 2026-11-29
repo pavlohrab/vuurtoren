@@ -19,6 +19,9 @@ declare global {
   }
 }
 
+/** How long a cancel waits for a speak that would replace the old utterance anyway. */
+export const STOP_GRACE_MS = 150;
+
 /** The one voice it offers: the system's Dutch voice. */
 const DUTCH = {
   name: "Android (Nederlands)",
@@ -63,9 +66,16 @@ export function installAndroidSpeech(): void {
   window.__vuurtorenTtsDone = finish;
   window.__vuurtorenTtsReady = () => target.dispatchEvent(new Event("voiceschanged"));
 
+  // Android's engine applies stop() on its own time: a stop right before a speak could land
+  // after it and cut the new word just as it began (Pavlo, 29 Nov: "it starts, then nothing").
+  // So a cancel waits a moment, and a speak in that moment replaces the old one by itself
+  // (QUEUE_FLUSH) instead.
+  let stopTimer: ReturnType<typeof setTimeout> | undefined;
   const synthesis = {
     getVoices: () => (tts.hasDutch() ? [DUTCH] : []),
     speak(u: Utterance) {
+      clearTimeout(stopTimer);
+      stopTimer = undefined;
       const id = `u${++n}`;
       // A new utterance replaces the last one (QUEUE_FLUSH): the last one has ended.
       for (const old of [...pending.keys()]) finish(old, true);
@@ -74,8 +84,12 @@ export function installAndroidSpeech(): void {
       tts.speak(id, u.text, u.rate);
     },
     cancel() {
-      tts.stop();
       for (const id of [...pending.keys()]) finish(id, true);
+      clearTimeout(stopTimer);
+      stopTimer = setTimeout(() => {
+        stopTimer = undefined;
+        tts.stop();
+      }, STOP_GRACE_MS);
     },
     pause() {},
     resume() {},
