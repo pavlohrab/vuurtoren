@@ -1,7 +1,9 @@
 # Architecture
 
-This page says which package owns what, and how a click in the app reaches the data. How the
-algorithms themselves work is in [algorithms.md](algorithms.md).
+When you add a text, the app saves the import in its event log. It then asks the language server
+to find the words and grammar so it can show them in the reader. The sections below explain
+which parts of the code do that work and how the prepared text gets to your other devices.
+For the rules that pick words and schedule practice, see [Algorithms](algorithms.md).
 
 ## Packages
 
@@ -21,7 +23,7 @@ The code is split into packages and apps. Dependencies point down the table, and
 | `apps/web`            | The React PWA.                                                                                                                                                                                                                                                          | all of the above                      |
 | `apps/desktop`        | Tauri v2 app for computers and Android: local SQLite file, sync requests, key store; on a computer also the bundled language server, Anki bridge, sync folders, updater.                                                                                                | (loads apps/web)                      |
 | `apps/mcp`            | stdio MCP server on the desktop app's data file.                                                                                                                                                                                                                        | mcp-tools, core, db, anki, nlp-client |
-| `server/api`          | A Vuurtoren server: sign-in, sync tokens, the sync place (`/api/sync`) and the sign-in check of the language server (`/nlp/`). Holds no learner data.                                                                                                                   | —                                     |
+| `server/api`          | A Vuurtoren server: sign-in, sync tokens, encrypted sync files (`/api/sync`) and the sign-in check for the language server (`/nlp/`).                                                                                                                                   | —                                     |
 | `server/nlp`          | Python language server: analysis (spaCy, and SyntaxDot for the sentence structure where it runs), dictionary, forms, sentences, grammar detectors, OCR (RapidOCR), translation.                                                                                         | —                                     |
 
 Content that is data, not code, lives in `content/` under CC BY-SA 4.0 (`content/LICENSE`). The
@@ -121,8 +123,9 @@ flowchart LR
   the analysis cache below.
 - **Analysis cache.** Tokens and grammar hits from the language server are derived data.
   `saveTextAnalysis` and `saveTextGrammar` write them to `text_tokens` and `text_grammar` on
-  this device, never as events, so sync never carries them. There is one row per text, valid for
-  its content hash and analyzer version. `analyzed_at` keeps a replayed `TextAnalyzed` event from
+  this device. Sync sends this data separately from the event log, in [text
+  bundles](#a-vuurtoren-server). There is one row per text, valid for its content hash and
+  analyzer version. `analyzed_at` keeps a replayed `TextAnalyzed` event from
   an older log from overwriting a newer analysis. Rebuilds keep the cache, and a text without an
   analysis is analysed when it is opened.
 - **Reads** go through repository queries. The services cache what is expensive (learner model,
@@ -142,8 +145,7 @@ flowchart LR
 
 ## A Vuurtoren server
 
-A server gives devices sync and the language server. It keeps no learner data and serves no app.
-nginx (`deploy/nginx.conf.template`) serves one page, **Your devices** (`deploy/devices`), where
+A server stores encrypted sync files and gives devices access to the language tools. nginx (`deploy/nginx.conf.template`) serves one page, **Your devices** (`deploy/devices`), where
 you sign in, add a device with a pairing code or remove one. It also proxies `/api/` to
 `server/api` and `/nlp/` to `server/nlp`, asking `/api/auth/check` first (`auth_request`). The
 check accepts a session cookie or the server's `VUURTOREN_TOKEN`, and for `/api/sync` and `/nlp/`

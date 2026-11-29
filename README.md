@@ -6,8 +6,9 @@
 </p>
 
 <p align="center">
-  Vuurtoren helps you learn Dutch by reading. It translates the new words in any text, helps you
-  learn them and explains the grammar as you read.
+  Vuurtoren helps you learn Dutch by reading. Tap a word to see what it
+  means in that sentence. You can save it to practise later and get
+  help with the grammar as you read.
 </p>
 
 <p align="center">

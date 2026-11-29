@@ -1,27 +1,27 @@
 # Vuurtoren on your phone
 
-The phone app is the same app as on your computer. It keeps its own copy of your words and texts
-and works without internet.
+You can read the bundled stories, review your cards and open texts already on your Android phone
+while you're offline. To read something you added on your computer, let the two devices sync
+first.
 
-There is one thing a phone can't do by itself: prepare a new text. Preparing means finding out what
-every word is and what it means in its sentence, and that needs the language server, a program that
-runs on your computer or on a server. So you add new texts on your computer, and the phone gets
-them ready to read when it syncs.
+To add a new text directly on the phone, connect it to a Vuurtoren server. The server works out
+the words and grammar and provides translations. Pairing with your computer brings over texts
+the computer has already prepared.
 
 ## What works where
 
-| What                                  | Phone alone | Phone with your computer or a server |
-| ------------------------------------- | :---------: | :----------------------------------: |
-| Your words: reviews, new words        |      ✓      |                  ✓                   |
-| The 35 stories                        |      ✓      |                  ✓                   |
-| Grammar lessons                       |      ✓      |                  ✓                   |
-| Texts you added on your computer      |      ✓      |                  ✓                   |
-| Recorded words, sentences and stories |  download   |                  ✓                   |
-| Adding a new text on the phone        |             |                  ✓                   |
-| Sync with your other devices          |   WebDAV    |                  ✓                   |
+| What you want to do                                | Phone alone | Paired with a computer | With a Vuurtoren server        |
+| -------------------------------------------------- | ----------- | ---------------------- | ------------------------------ |
+| Read bundled stories or texts already on the phone | Yes         | Yes                    | Yes                            |
+| Review your cards or do a grammar lesson           | Yes         | Yes                    | Yes                            |
+| Get a new text from your computer                  | Needs sync  | On the same Wi-Fi      | When both can reach the server |
+| Add and prepare a new text on your phone           | No          | No                     | Yes                            |
 
-**The recordings** are a download of about 230 MB. The app asks once when you first open it, and you
-can get them later in **Settings → Reading**. Until then the phone reads with its own Dutch voice.
+WebDAV can also carry your words and prepared texts between devices. See
+[Sync your devices](guide/sync.md) for the choices.
+
+The voice recordings are an optional download of about 230 MB. Get them in **Settings → Reading**.
+Without them the app can use your phone's Dutch voice, if one is installed.
 
 ## Connect it to your computer
 
@@ -32,8 +32,8 @@ can get them later in **Settings → Reading**. Until then the phone reads with 
    computer shows.
 3. The computer asks "Is this your phone?". Say yes.
 
-From then on the phone syncs with your computer when both are at home. Away from home it reads what
-it already has.
+The phone syncs when both devices are on the same Wi-Fi and the computer app is running. Away
+from home, you can still read the texts already on your phone.
 
 If it stops syncing at home, your computer may have a new address on the Wi-Fi. Show the QR code
 again and scan it. To sync from anywhere, use WebDAV or your own server instead, see

@@ -1,32 +1,18 @@
 # Self-host Vuurtoren
 
-Most people don't need a server. The desktop app does everything by itself, and your phone gets
-the texts your computer prepared through sync.
+Run a Vuurtoren server if you want to add new texts from your phone or sync when your computer
+is off. The server prepares texts for the phone and stores encrypted sync files. If you just
+want to read on your phone what you added on your computer, you can
+[pair the two devices](../phones.md#connect-it-to-your-computer) instead.
 
-Your own server is for when you want more. Your devices sync through it, locked with your
-passphrase so the server can't read your data. And it prepares texts for your phone, so you can add
-a text on the phone without your computer.
-
-The server doesn't run the app itself. Its address shows one page, **Your devices**, where you sign
-in and add or remove devices. The dictionaries, the translation model and the recordings come from
-`data.vuurtoren.app`, and the server downloads what it needs by itself, once.
-
-## No computer that stays on?
-
-Then rent a small cloud server. At Hetzner one with 2 cores and 4 GB of memory costs about 4 euros
-a month, and that's enough: the language server keeps its dictionaries and the translation model in
-memory, so don't go below 2 GB. When you create it, choose the **Docker CE** app, so Docker is
-already there, and log in with SSH. From there it works the same as on a NAS, so follow the steps
-below.
-
-Don't want to run anything? **Vuurtoren Sync** is planned: the same server, run for you, and you
-just sign in.
+At the server's address you'll find **Your devices**, where you can sign in and add or remove
+devices. The server downloads its language data from `data.vuurtoren.app` when it needs it.
 
 ## What you need
 
-You need a computer that stays on, like a NAS, a mini PC or a small cloud server, with Docker on
-it. It also needs HTTPS in front of it, because phones only connect over HTTPS. The simplest way is
-a Cloudflare Tunnel, but any reverse proxy with a certificate works too.
+Use a NAS, a mini PC or a cloud server that stays on. Install Docker with Compose and allow at
+least 2 GB of memory for the language tools. Phones connect to the server over HTTPS. You can
+use a Cloudflare Tunnel or a reverse proxy with a certificate.
 
 The server image is about 1 GB, because it includes a better Dutch parser for the Sentence tab. That
 parser only runs on Intel or AMD processors. On an ARM server, like a Raspberry Pi, the Sentence tab

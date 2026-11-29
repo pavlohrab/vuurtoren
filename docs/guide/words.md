@@ -1,20 +1,19 @@
 # Your words
 
-Every word you learn becomes a card. A card has the Dutch word on the front and its meaning and an
-example sentence on the back. Every day a short review brings back the cards you are about to
-forget.
+When you add a word to your review, it gets a flashcard. The front shows the Dutch word. Turn
+the card over to see its meaning and an example sentence.
 
 ## The daily review
 
-Open **Words**. At the top you see how many cards are waiting for you today, and about how long
-they take. In the review you see a word, try to remember what it means, and then show the answer.
-Then say how well you knew it: **Again**, **Hard**, **Good** or **Easy**. On a phone you can swipe
+Open **Words** and start your review. The cards that are due are ready to review today. Try to
+remember what the Dutch word means, then show the answer and choose **Again**, **Hard**, **Good**
+or **Easy**. On a phone you can swipe
 instead: right if you knew it, left if you didn't, and up if it was easy. On a computer the keys 1
 to 4 do the same.
 
-Your answer decides when you see the card again. A word you knew easily comes back after a long
-time, and a word you forgot comes back soon. Reading counts too: a word you read without needing
-help waits a little longer, and a word you had to look up comes back today.
+Your answer affects when the card comes back. A word you forgot usually comes back sooner.
+If you review in Vuurtoren, finishing a page can delay a review, and looking up a word can
+bring it forward. If you review in Anki, Anki keeps its own schedule.
 
 ## New words
 

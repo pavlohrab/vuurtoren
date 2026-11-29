@@ -1,21 +1,19 @@
 # AI (optional, your own key)
 
-Everything in Vuurtoren works without AI. If you add a key from an AI provider, you get a few
-extras on top.
+You can read, review your cards and do regular Practice lessons without an AI key. Add a key
+from your provider if you want to use these features.
 
-- **Talk**: a short chat in Dutch that stays within the words you know and corrects your messages.
-- In the reader: **Explain this sentence**, **Simplify this page**, and English from the AI in
-  Side by side.
-- **Write a story**: a new text at your level about a topic you choose.
-- In Practice: new example sentences for your words.
-- For the exam: feedback on your writing and speaking.
-
-Without a key these buttons are hidden.
+- **Talk** lets you chat in Dutch and get corrections.
+- In the reader, ask for a sentence explanation, a simpler version of the page or an AI
+  translation in **Side by side**.
+- **Write a story** makes a new text about a topic you choose.
+- **Practice** can make new example sentences and check a sentence you wrote in **Use it**.
+- **Exam** can give feedback on your writing and speaking.
 
 ## Providers
 
-Go to Settings → AI, pick a provider, paste your key, pick a model and press **Test**. The list of
-models comes from the provider, and you can also type any model name yourself.
+Open **Settings → AI**, choose your provider and paste the API key it gave you. Choose a model,
+then press **Save key** and **Test**. Vuurtoren shows the model's reply when the connection works.
 
 | Provider          | Address                                                   | Default model             |
 | ----------------- | --------------------------------------------------------- | ------------------------- |
@@ -33,9 +31,8 @@ models comes from the provider, and you can also type any model name yourself.
 Ollama needs `OLLAMA_ORIGINS` set to Vuurtoren's address. LM Studio needs its local server and CORS
 on.
 
-On a small model, a long chat or a story costs well under a cent. Settings → AI shows a rough
-count of what you used this month on this device, but it isn't your bill, so set a spending limit with your
-provider if you want one.
+Your provider sets the price. **Settings → AI** shows an estimate of how much you've used on
+this device. Check your provider's account for the bill.
 
 ## Privacy
 
@@ -43,23 +40,23 @@ Requests go from your device straight to the provider. There is no Vuurtoren ser
 key is stored on this device only, so it's never in your data, your backups or on your server. If
 you want, you can lock it with a passphrase too.
 
-What the provider gets is the topic, the target words, a grammar point, your vocabulary estimate
-and 200 to 400 words you know. Some features also send the text they work on: **Explain this
-sentence** sends the sentence, **Simplify this page** sends the page, Side by side with "English
-from AI" sends the sentences of the page, Talk sends your messages, and exam feedback sends your
-answers. Nothing else from your Library is sent, no Anki content and nothing that identifies you.
+What your provider receives depends on what you ask Vuurtoren to do. A story request can include
+your topic, words to practise and a sample of the words you know. If you ask it to explain a
+sentence, it gets the sentence. Simplifying or translating a page sends that page's text.
+**Talk** sends your messages, and AI feedback in **Practice** or **Exam** sends the answer you
+want checked.
 
 Conversations, stories and generated sentences are saved in your data, so your backups include
 them.
 
 ## How generated text is checked
 
-The AI only writes. Vuurtoren checks what it wrote and never lets the AI grade anything.
+Vuurtoren checks a generated story or chat reply against the vocabulary it estimates you know.
+If too many words are unfamiliar, it can ask the provider to rewrite the text once. It checks
+that a generated example sentence contains the word you want to practise.
 
-A story or a chat message is checked against the words you know. If too many words are new to you,
-the AI writes it again once, and the words you still don't know get a translation. An example
-sentence is only kept if it is short, really has your word in it, and you know almost all of its
-other words.
+In **Use it**, the provider checks whether you used the target word correctly. Vuurtoren uses
+that result when it schedules the next exercise.
 
 ## Use Vuurtoren from Claude
 

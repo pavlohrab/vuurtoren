@@ -1,37 +1,31 @@
 # How Vuurtoren works
 
-Vuurtoren keeps track of the words you know, and plans each page you read around them. None of it
-uses AI, and all of it runs on your computer. This page is the short version. The full story, with the
-rules and the numbers, is in [the developer docs](dev/algorithms.md).
+When you tap a word, Vuurtoren looks up its dictionary form so it can show what the word
+means in that sentence. If you save a word, you can review it later. Practice can bring those
+words back when you build a sentence or type a word. On Android you can also say a sentence
+aloud if Dutch speech recognition is available.
 
-## It knows which words you know
+## How it picks words for you
 
-For every word Vuurtoren keeps the chance that you remember it right now. Every review changes that
-number, with FSRS, the algorithm Anki also offers, and your Anki decks count too. With Vuurtoren's
-own cards reading counts as well: a word you read without looking it up waits a little longer for
-its next review, and a word you had to look up comes back today.
+Vuurtoren estimates how likely you are to remember a word using your answers in the app and the
+reviews on your flashcards. It can read your reviews from Anki if you use it. Vuurtoren's own
+cards use FSRS, a method that uses your review history to decide when a card should come back.
 
-## Just enough help on every page
+While you read, the app marks a few words worth learning. It favours common words and ones that
+come up again in the text. Tap a word for help, or switch to **Gloss** to see English next to
+words you may not know. With **New words** set to **Auto**, the app uses lookups and answers to
+fill-in-the-blank exercises to adjust how many words it marks.
 
-Before you read a page of about 150 words, Vuurtoren plans it. It picks about three new words for
-you to learn, from the most common words you don't know yet, preferably ones that come back later in
-the text, and leaves them untranslated. You can tap any other word to see what it means, and in
-Gloss mode the words you may not know get their English next to them. When reading goes well, the
-next pages get a few more new words, and when you look up a lot, they get fewer.
+## What runs on your device
 
-This follows reading research. You can follow a text when you know about 95% of its words, and read
-it comfortably at 98% (Laufer & Ravenhorst-Kalovski 2010; Schmitt, Jiang & Grabe 2011), and a new
-word needs about ten meetings before it sticks (Webb 2007). The sources, with links, are on the
-[How it works](https://vuurtoren.app/how.html) page of the website.
-
-## It runs on your computer
-
-To find the words and the grammar of a text, Vuurtoren uses spaCy, a language analysis tool, and a
-small translation model, OPUS-MT. The meanings and example sentences come from open dictionaries
-(Wiktionary, Tatoeba and wordfreq). All of it is on your computer, so it works offline and your
-texts stay with you.
+On a computer, Vuurtoren can analyse and translate a text offline once the language data is
+installed. On Android, bundled stories and texts prepared on another device can be read offline
+once they're on the phone. See [On your phone](phones.md) if you want to add a new text there.
 
 ## Where AI comes in
 
-Only if you add your own AI key. Then it can explain a sentence, write a story at your level or talk
-with you, and Vuurtoren checks what it writes against your words. See [Add your AI](ai.md).
+With your own key, you can ask AI to write a story, explain a sentence or chat with you in Dutch.
+See [Add your AI](ai.md) for what each feature sends to your provider.
+
+The [website explanation](https://vuurtoren.app/how.html) links the studies behind the reading
+and practice features. The [developer write-up](dev/algorithms.md) has the rules and examples.

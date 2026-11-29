@@ -1,16 +1,21 @@
-# How Vuurtoren works (no AI needed)
+# How Vuurtoren works (no AI key needed)
 
-This page explains the algorithms behind Vuurtoren's reader, flashcards, practice and Anki support. None of them uses a language model. They are deterministic rules, a few statistics and two offline tools: spaCy for Dutch analysis and a small translation model. The numbers below are copied from the code, and each section names the files it describes, so you can check them.
+This page follows a Dutch sentence through the reader and into practice. It also documents
+flashcard scheduling, Anki and sync. Each section names the code behind the rules.
 
 ## In plain words
 
-Vuurtoren keeps a number for every Dutch word you meet, which says how likely you are to remember it right now. It gets this number from your cards, from Anki or from Vuurtoren itself, and from what you do in the app.
+Take the sentence _Ik bel je morgen op_ (“I'll call you tomorrow”). The language tools join
+_bel_ and _op_ so the reader looks up _opbellen_. The app also estimates which words you're
+likely to remember from your flashcard reviews and your answers in the app. It uses those
+estimates to decide where you might need help.
 
-When you add a text, a language tool on your computer goes through it and finds the words and the grammar in every sentence. Then the text is split into pages of about 150 words, and every page is planned with your numbers in mind. A few new words that are worth learning stay in Dutch, the other words you don't know get a translation, and if you want, some words you already know turn into blanks so you can practise them.
+When **New words** is set to **Auto**, the reader can adjust how many new words it marks after
+you finish a part of the text. It uses how often you looked words up and how you answered
+blanks. Later, Practice can bring a word back in a different sentence.
 
-While you read, Vuurtoren looks at how often you tap a word to look it up and how many blanks you get right. If it goes well, the next pages get a few more new words, and if not, fewer. None of this uses AI, and all of it runs on your computer.
-
-Every section below starts with a short version like this one, and then goes into the rules and the numbers.
+The [worked example](#7-worked-example-ik-bel-je-morgen-op) walks through the numbers for
+_opbellen_. The reader and regular reviews work without sending a request to an AI provider.
 
 Contents
 
@@ -29,7 +34,9 @@ Contents
 
 ## 1. Your words → learner model
 
-**In short.** For every word Vuurtoren keeps one number, the chance that you remember it right now. It reads this from your cards, either your Anki decks or its own cards, and it can raise it a bit when you answer a word right in its exercises. Everything else in the app is decided from these numbers, like which words to teach you, which ones to translate and how hard a text will be for you.
+**In short.** Vuurtoren keeps an estimate of how likely you are to remember each word. It
+starts with your flashcard history and can update the estimate when you answer exercises in the
+app. The reader uses it to pick words to mark and to estimate how much of the text is familiar.
 
 Your cards are the record of which Dutch words you know. They are Vuurtoren's own cards in native mode (section 9), or your Anki decks in connected mode, and both are read with the same rules. This section describes the Anki side, and section 9.4 applies it to Vuurtoren's cards. Vuurtoren reads your decks (read-only) and builds a **learner model**. For every word key it holds a state (`unknown`, `seen`, `learning`, `known`, `ignored`) and `pKnown`, the probability that you would recall it right now.
 
@@ -474,7 +481,10 @@ Clozes never get a translation from the dial, because they show their meaning as
 **What it drives.**
 
 - **B** is the new-word budget of the planner, when the New words setting is "auto".
-- **T** is _not_ used by the non-AI planner. It is stored and is used only by the optional AI features: "Simplify this page" rewrites to T, and Converse aims at `max(0.9, T − 0.03)`.
+- **T** is the target share of familiar words. The page planner uses **B** to pick new words.
+  Practice uses **T** when it filters candidate sentences by how many unfamiliar words they
+  contain (`livePractice.ts`, `practice/lesson.ts`). **Simplify this page** aims for **T**, and
+  Talk aims for `max(0.9, T − 0.03)`.
 - Neither value changes which texts you are offered. Text choice is up to you, guided by the coverage band.
 
 ### 3.7 Side by side: word pairs
@@ -601,7 +611,9 @@ pixels, so columns don't drift after many turns.
 
 ## 4. Practice
 
-**In short.** Practice is for the words you are already learning. It gives you short exercises made from sentences, for example choosing the meaning, filling in a blank, de or het, putting words in the right order or writing down what you hear. Every word has its own schedule for every kind of exercise (FSRS), so an exercise comes back just before you would forget it. Practice never touches your Anki cards.
+**In short.** You might recognise _huis_ in a story and still need practice writing it or
+remembering that it's _het huis_. Vuurtoren schedules those skills separately with FSRS, the same
+method it uses for its own flashcards.
 
 Practice trains words you already study (Anki state `learning` or `known`) in context, and **never writes to Anki**. Results go to Vuurtoren's own schedule, and every answer also counts as app evidence for the word (section 1.7).
 
@@ -699,10 +711,10 @@ Practice is short lessons: about 10 words, 4 to 6 minutes. The code is in
 Options, the older session builder in 4.8 is used instead. The studies behind each choice are
 listed in 4.9.
 
-Your cards (Anki, or the app's own) already bring back each word's meaning on time, so Practice
-doesn't do that again. It trains what a card doesn't, on the same words: the word in a real
-sentence, a different one each time; saying it in Dutch; de or het, forms and word order; and the
-sound. Each word gets the exercise you would get right about 8 times in 10.
+If you've seen _opbellen_ while reading, Practice can ask you to use it in a different
+sentence. It uses your past answers to estimate whether you can build the sentence or are
+ready to type it. The picker aims for an exercise you're likely to get right, with a target
+probability of 0.85 (Wilson et al. 2019).
 
 Words you reviewed on a card today wait until tomorrow. With Anki that is as fresh as the last
 sync, because the app learns Anki's review dates when it syncs.
@@ -987,13 +999,16 @@ spaCy attached `op` to `bel` as a particle, so rule 2.3(a) joined them into `opb
 
 ## 8. Where AI is optional
 
-**In short.** Nothing above uses AI. The AI features only show up when you add your own key.
+Reading, flashcards and the regular exercises work without an AI provider. The language tools
+can find word forms, detect grammar and translate sentences using local models.
 
-Everything in the sections above runs **without any AI provider or API key**. That is deck detection, the learner model, lemmatisation, separable verbs, derivation and compound glosses, meanings read off the sentence translation, the dictionary, offline sentence translation, OCR and cleanup, the reading planner, clozes, the staircase, practice scheduling and exercises, distractors, grammar detection, Anki writes, and native reviews with their tuning. The two models involved (spaCy and OPUS-MT) are small, local and deterministic for a given input. They never generate free text about you or for you.
+With a provider configured, you can ask for new text or explanations. **Use it** sends the
+sentence you wrote to the provider, which checks how you used the target word. Vuurtoren uses
+the result when it schedules the next exercise (`livePractice.ts`, `answerExercise`). See the
+[AI guide](../ai.md) for what each feature sends.
 
-AI features are opt-in extras, hidden until you configure a provider: Converse, Explain this sentence, Simplify this page and the English of Side by side (its word pairs still come from the offline model, section 3.7). See [ai.md](../ai.md) for what they do, which providers work and what is sent.
-
-**How generated text is checked.** The AI writes, and Vuurtoren's own algorithms check what it wrote, so the AI never grades anything (`packages/ai/src`).
+**How generated text is checked.** Vuurtoren validates generated material before using it
+(`packages/ai/src`).
 
 - **Talk and stories** (`conversation.ts`, `story.ts`). The language server analyses the text, and Vuurtoren works out how much of it you know. If that is more than 3 points below your target (and never below 90%), it asks for one rewrite and names the words that were too hard. For a story, the new words you asked for don't count against it. The rewrite is only kept if it's better, and words you still don't know get a translation.
 - **Example sentences** (`examples.ts`), up to 8 words per Practice session and 5 sentences each. A sentence is only kept if the word is really in it, you know at least 90% of it with at most one unknown word, no other target word slips in, and it has 4 to 14 words. For a grammar topic, the grammar detector must also find the rule. Failed tries are saved too, so a hard word isn't tried again every session.

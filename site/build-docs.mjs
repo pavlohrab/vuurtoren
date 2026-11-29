@@ -54,7 +54,7 @@ const CHAPTERS = [
 
 /** The home page's task cards: what people come to do, and the page that does it. */
 const TASKS = [
-  ["guide/quick-start.md", "Quick start", "From installing to your first text, in five steps."],
+  ["guide/quick-start.md", "Quick start", "Open a Dutch story and look up your first word."],
   ["guide/install.md", "Install Vuurtoren", "On Windows, Mac, Linux or Android."],
   ["guide/reading.md", "Read a text", "Paste it, give a link, or add a PDF or a photo."],
   ["guide/words.md", "Learn new words every day", "The daily review, and how many new words."],
@@ -206,7 +206,6 @@ pages.forEach((p, i) => {
 });
 
 const home = `    <h1>What do you want to do?</h1>
-    <p class="sum">Pick what you want to do. Each page is one task, explained in plain words.</p>
     <div class="tasks">
 ${TASKS.map(([file, t, s]) => `      <a href="${hrefOf.get(file)}"><b>${esc(t)}</b><span>${esc(s)}</span></a>`).join("\n")}
     </div>
@@ -215,7 +214,7 @@ writeFileSync(
   join(out, "index.html"),
   page({
     title: "Vuurtoren docs",
-    summary: "How to install and use Vuurtoren, in plain words.",
+    summary: "How to install Vuurtoren and start reading Dutch.",
     nav: nav(null),
     content: home,
     pager: "",

@@ -1,8 +1,7 @@
 # Practice
 
-Practice is a short lesson with the words you are learning. A lesson has about ten words and takes
-a few minutes. Your review cards already teach you what a word means. Practice teaches you to use
-it.
+Open **Practice** to use the Dutch words you're learning. You might fill a gap or put the words
+of a sentence in order. A lesson usually takes a few minutes.
 
 ## Start a lesson
 
@@ -11,11 +10,11 @@ the last text you read, a lesson with your new words, or a lesson with the words
 week. If you tapped two or more words on a page while reading, the end of the page also offers you
 a lesson with those words.
 
-One lesson a day is enough. There are no streaks to keep up.
+<figure class="clip-fig"><video class="clip" src="../clips/practise.webm" poster="../clips/practise.png" autoplay muted loop playsinline aria-label="Choose an answer in Practice and see if it was right."></video><figcaption>Choose an answer in Practice and see if it was right.</figcaption></figure>
 
 ## The exercises
 
-The exercises go from easy to hard. When you get a word right, it moves up to a harder exercise.
+As you get a word right, the app can offer it in a harder exercise.
 
 1. **Choose the meaning** of a Dutch word, or the Dutch word for an English one. You only get this
    for words that don't have a review card yet.
@@ -34,11 +33,9 @@ each step.
 
 ## How it chooses
 
-Practice chooses the words you are about to forget and the words you only half know. For each word
-it chooses an exercise you will get right about 8 times out of 10, because that is hard enough to
-learn from. A word you already reviewed on its card today waits until tomorrow.
-
-The sentences are short, use words you already know, and always come with the English.
+Practice gives priority to words that are ready for another exercise. It uses your past answers
+to estimate how hard each exercise will be. If you've reviewed a flashcard for a word today,
+the regular lesson leaves that word for another day.
 
 ## When you get it wrong
 

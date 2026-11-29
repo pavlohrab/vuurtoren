@@ -1,13 +1,13 @@
 # Sync your devices
 
-Sync keeps your words, texts, reviews and progress the same on all your devices. Every device keeps
-its own full copy, and the sync place only passes the changes between them.
+Sync copies changes to your words, texts, reviews and reading progress between devices. Each
+device keeps its own data, so you can keep reading while it is offline.
 
-## Is it safe?
+## Your passphrase and recovery key
 
-Yes. Before anything leaves your device, Vuurtoren locks it with your **passphrase**, so the sync
-place only ever sees locked files that it can't read. When you set up sync, you also get a
-**recovery key**. Keep it somewhere safe, because it opens your data if you forget the passphrase.
+Vuurtoren encrypts the files it sends through sync. The place that stores those files can't read
+them. Save the **recovery key** when you set up sync. You can use it in place of the passphrase
+to open your synced data.
 
 ## Where your data can sync through
 
@@ -76,13 +76,15 @@ Phones can't share a folder like this, so on a phone use your server or WebDAV.
 
 ## When two devices change the same thing
 
-Nothing gets lost. If you review on two devices, both reviews count. If you add the same word on
-two devices, it becomes one word. For a setting changed on two devices, the latest change wins.
+If you review a Vuurtoren card on two devices, both answers count when they sync. For a setting
+changed on both devices, the latest change wins. If you read different parts of the same book
+offline on two devices, syncing can move your progress back to an earlier page.
 
-## How fast
+## Check whether a device has synced
 
-While Vuurtoren is open on two devices, a change on one shows up on the other within about 20
-seconds. It also syncs when you open it and when you close it.
+Vuurtoren checks for changes when you open it and while it stays visible. If a change hasn't
+arrived, open **Settings → Your devices** to see when that device last synced. Press
+**Sync now** to try again when the connection is available.
 
 ## Good to know
 
@@ -90,8 +92,8 @@ You can change your passphrase in Settings → Your devices, and your other devi
 you lose your passphrase, type the recovery key where Vuurtoren asks for the passphrase. To stop
 syncing on one device, use Settings → Your devices; its data stays on it.
 
-If you lose a device, remove it on your server's page. To be safe, start new sync data with a new
-passphrase and join it again from your other devices.
+If you lose a device, remove its access on the server's **Your devices** page. That stops future
+syncs from that device. The device may still have a local copy.
 
 When your phone connects to your computer at home (Settings → Your devices → Connect a phone), the
 computer listens on port 47120. If a firewall on the computer blocks it, the phone can't reach it,

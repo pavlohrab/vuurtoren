@@ -1,7 +1,7 @@
 # Reading
 
-You can read any Dutch text in Vuurtoren. In every part of about 150 words, it marks about three
-new words for you to learn. You can tap any other word to see what it means.
+Open a book in **Read** and tap a word to see what it means in that sentence. Vuurtoren marks a
+few words as you go so you have some to watch for.
 
 ## Add a text
 
@@ -13,15 +13,15 @@ you can also press **Write a story** to get a new story at your level about a to
 **Read** also has 35 ready stories, from A1 to B2. A textbook goes in **Courses → Add a course**,
 and you read it unit by unit.
 
-A phone can't prepare a new text by itself. It needs your computer or a server for that, see
-[On your phone](../phones.md).
+To add a text on Android, connect to your Vuurtoren server. You can also add it on your computer
+and sync it to the phone. See [On your phone](../phones.md).
 
 ## The new words
 
-The new words are marked with a soft colour and a line under them. They are not translated, so you
-can first try to guess them from the sentence. If you look up only a few words, the next parts get
-one more new word. If you look up a lot, they get one fewer. You can also choose the number
-yourself in the reading settings, the **Aa** button above the text.
+The highlighted words are ones the app picked for you to learn. Try guessing the meaning from
+the sentence, then tap the word to check. With **New words** set to **Auto**, lookups and answers
+to fill-in-the-blank exercises can change how many words the app picks. To set the number
+yourself, open **Aa → New words**.
 
 Tap a word to see what it means in this sentence. **Add to my words** adds it to your review, and
 **I know it** tells Vuurtoren you already know it.
@@ -43,6 +43,7 @@ You choose how you read at the top of the page.
 - **Side by side** shows each sentence with its English. It scrolls, also on a phone.
 
 **Focus mode** (⤢, or the F key) shows only the text, on the whole screen. Esc takes you back.
+To replay the app tour, go to **Settings → Reading → Show the tour again**.
 
 ## Grammar
 
