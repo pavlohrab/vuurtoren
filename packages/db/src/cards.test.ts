@@ -179,6 +179,10 @@ describe("native card store", () => {
       durationMs: 1000,
       schedule: answerCard(undefined, 1, morning, ctx),
     });
+    const waiting = await repo.nativeQueue("nl", morning, dayStart, 1);
+    expect(waiting).toMatchObject({ remaining: 1, waiting: 1 });
+    expect(waiting.cards.map(({ card }) => card.id)).toEqual([101]);
+    expect(await repo.nativeQueueCounts("nl", morning, dayStart)).toMatchObject({ waiting: 1 });
     const later = await repo.nativeQueue("nl", morning + 61_000, dayStart, 50);
     expect(later.cards.map((c) => c.card.id)).toEqual([102, 101]);
     const [deck] = await repo.nativeDecks("nl", morning);
@@ -623,10 +627,11 @@ describe("native card store", () => {
       [T0 + DAY, start + DAY],
     ] as const) {
       const full = await repo.nativeQueue("nl", at, from, 10);
-      expect(await repo.nativeQueueCounts("nl", at, from)).toEqual({
+      expect(await repo.nativeQueueCounts("nl", at, from)).toMatchObject({
         due: full.due,
         fresh: full.fresh,
         nextDue: full.nextDue,
+        deferred: full.deferred,
       });
     }
     // The relearning card answered at T0 is the next to come due, within the hour.

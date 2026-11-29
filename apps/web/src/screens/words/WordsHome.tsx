@@ -69,7 +69,16 @@ export function WordsAside() {
 
   return (
     <>
-      {native ? <DueToday due={today.data?.due} fresh={today.data?.fresh} /> : <AnkiNote />}
+      {native ? (
+        <DueToday
+          due={today.data?.due}
+          fresh={today.data?.fresh}
+          waiting={today.data?.waiting}
+          deferred={today.data?.deferred}
+        />
+      ) : (
+        <AnkiNote />
+      )}
       <LevelRing />
       <WordsPeek />
     </>
@@ -234,7 +243,13 @@ export function WordsDeskAside({
   return (
     <>
       {native ? (
-        <DueToday due={today.data?.due} fresh={today.data?.fresh} practise />
+        <DueToday
+          due={today.data?.due}
+          fresh={today.data?.fresh}
+          waiting={today.data?.waiting}
+          deferred={today.data?.deferred}
+          practise
+        />
       ) : (
         <AnkiNote />
       )}
@@ -350,16 +365,20 @@ const DECIDE_CAP = 100;
 function DueToday({
   due,
   fresh,
+  waiting = 0,
+  deferred = 0,
   practise = false,
 }: {
   due: number | undefined;
   fresh: number | undefined;
+  waiting?: number | undefined;
+  deferred?: number | undefined;
   /** The computer's column: Practise these words under Start (mock MK2 A). */
   practise?: boolean;
 }) {
   if (due === undefined || fresh === undefined)
     return <Skeleton className="due-today" style={{ height: 156 }} />;
-  const total = due + fresh;
+  const total = due + fresh + waiting;
   return (
     <section className="due-today" aria-labelledby="due-today-title">
       <h2 id="due-today-title" className="due-today-label">
@@ -369,7 +388,7 @@ function DueToday({
         <>
           <p className="due-today-count">{plural(total, "card")}</p>
           <p className="due-today-parts">
-            {fmt(due)} to review · {fmt(fresh)} new
+            {fmt(due)} to review · {fmt(fresh)} new{waiting ? ` · ${fmt(waiting)} to retry` : null}
           </p>
           <Link to="/review" className="k-btn k-btn--primary due-today-start">
             Start
@@ -394,6 +413,12 @@ function DueToday({
           </div>
         </>
       )}
+      {deferred > 0 ? (
+        <p className="due-today-parts">
+          {plural(deferred, "review")} {deferred === 1 ? "waits" : "wait"} for tomorrow (today’s
+          limit)
+        </p>
+      ) : null}
     </section>
   );
 }

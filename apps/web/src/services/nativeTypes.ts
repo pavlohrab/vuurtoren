@@ -47,6 +47,9 @@ export interface ReviewCard {
 
 interface ReviewSession {
   cards: ReviewCard[];
+  remaining?: number;
+  waiting?: number;
+  deferred?: number;
   /** Reviewed cards due now. */
   due: number;
   /** New cards still allowed today. */
@@ -150,7 +153,13 @@ interface StarterAdded {
 
 export interface NativeServices {
   /** Native mode and today's counts (the sidebar badge and Home); `native` false: connected. */
-  reviewOverview(): Promise<{ native: boolean; due: number; fresh: number }>;
+  reviewOverview(): Promise<{
+    native: boolean;
+    due: number;
+    fresh: number;
+    waiting?: number;
+    deferred?: number;
+  }>;
   /**
    * The next cards to review, due first, then today's new cards; with `extra`, also up to
    * `extra.count` new cards past the daily limit or learned cards ahead of their date.

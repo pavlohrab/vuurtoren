@@ -17,9 +17,9 @@ import {
   answerCard,
   classifyCard,
   mergeKnowledge,
+  nextStudyDayStart,
   paramsDecay,
   scheduleMemory,
-  studyDayStart,
 } from "@app/core";
 import { insertMany } from "./driver-core.js";
 import { compareHlc } from "./ids.js";
@@ -543,14 +543,20 @@ async function queuePlan(
   options: Map<string, DeckOptions>,
   newCap?: number,
   reviewCap?: number,
-): Promise<{ learnIds: number[]; reviewIds: number[]; dueIds: number[]; freshIds: number[] }> {
+): Promise<{
+  learnIds: number[];
+  reviewIds: number[];
+  dueIds: number[];
+  freshIds: number[];
+  deferred: number;
+}> {
   const dueRows = (
     await driver.exec(
       `SELECT ${QUEUE_COLUMNS}
         WHERE c.lang = ? AND c.suspended = 0 AND c.schedule IS NOT NULL
           AND (c.due <= ? OR (json_extract(c.schedule, '$.state') = 2 AND c.due < ?))
         ORDER BY json_extract(c.schedule, '$.state') = 2, c.due, c.id`,
-      [lang, now, dayStart + DAY_MS],
+      [lang, now, nextStudyDayStart(dayStart)],
     )
   ).map(toQueueRow);
   // New cards introduced today per deck (answered for the first time since dayStart).
@@ -638,6 +644,7 @@ async function queuePlan(
     .filter((c) => c.state === 2)
     .sort((a, b) => dayOf(a) - dayOf(b) || dayHash(a.id, dayStart) - dayHash(b.id, dayStart));
   let reviewIds = apart(shuffled);
+  const totalReviews = reviewIds.length;
   // At most `reviewCap` reviews a day, counting the ones already done today (Anki's 200).
   if (reviewCap !== undefined) {
     const [done] = await driver.exec(
@@ -652,6 +659,7 @@ async function queuePlan(
     reviewIds,
     dueIds: [...learnIds, ...reviewIds],
     freshIds: apart(fresh),
+    deferred: totalReviews - reviewIds.length,
   };
 }
 
@@ -719,11 +727,30 @@ async function extraIds(
 async function nextDue(driver: SqlDriver, lang: string, now: number): Promise<number | null> {
   const [r] = await driver.exec(
     `SELECT min(due) AS due FROM native_cards
-      WHERE lang = ? AND suspended = 0 AND schedule IS NOT NULL AND due > ?`,
-    [lang, now],
+      WHERE lang = ? AND suspended = 0 AND schedule IS NOT NULL AND due > ?
+        AND (json_extract(schedule, '$.state') != 2 OR due >= ?)`,
+    [lang, now, nextStudyDayStart(now)],
   );
   const due = r?.["due"];
   return due === null || due === undefined ? null : Number(due);
+}
+
+const learnAheadUntil = (now: number) => Math.min(now + LEARN_AHEAD_MS, nextStudyDayStart(now) - 1);
+
+async function waitingCount(
+  driver: SqlDriver,
+  lang: string,
+  now: number,
+  included: number[] = [],
+): Promise<number> {
+  const [row] = await driver.exec(
+    `SELECT count(*) AS n FROM native_cards
+      WHERE lang = ? AND suspended = 0 AND schedule IS NOT NULL
+        AND due > ? AND due <= ? AND json_extract(schedule, '$.state') IN (1, 3)
+        AND id NOT IN (SELECT value FROM json_each(?))`,
+    [lang, now, learnAheadUntil(now), JSON.stringify(included)],
+  );
+  return Number(row?.["n"] ?? 0);
 }
 
 export function nativeQueries(driver: SqlDriver) {
@@ -738,7 +765,7 @@ export function nativeQueries(driver: SqlDriver) {
                     OR (json_extract(schedule, '$.state') = 2 AND due < ?))) AS due,
                 sum(suspended) AS suspended
            FROM native_cards WHERE lang = ? GROUP BY deck`,
-        [now, studyDayStart(now) + DAY_MS, lang],
+        [now, nextStudyDayStart(now), lang],
       );
       const byName = new Map(rows.map((r) => [String(r["deck"]), r]));
       const names = [...new Set([...options.keys(), ...byName.keys()])].sort();
@@ -765,7 +792,7 @@ export function nativeQueries(driver: SqlDriver) {
       reviewCap?: number,
     ): Promise<NativeQueue> {
       const options = await deckOptions(driver, lang);
-      const { learnIds, reviewIds, dueIds, freshIds } = await queuePlan(
+      const { learnIds, reviewIds, dueIds, freshIds, deferred } = await queuePlan(
         driver,
         lang,
         now,
@@ -781,23 +808,24 @@ export function nativeQueries(driver: SqlDriver) {
               .filter((id) => !today.has(id))
               .slice(0, extra.count)
           : [];
-      const ids = [...learnIds, ...mixIn(reviewIds, freshIds), ...more].slice(
-        0,
-        Math.max(0, limit),
-      );
+      const planned = [...learnIds, ...mixIn(reviewIds, freshIds), ...more];
+      const ids = planned.slice(0, Math.max(0, limit));
+      let remaining = planned.length;
+      let waiting = 0;
       let cards: NativeCard[];
       if (ids.length === 0 && limit > 0) {
         // Nothing else today: learning cards due within the next minutes come forward.
-        cards = (
-          await driver.exec(
-            `SELECT * FROM native_cards
+        const rows = await driver.exec(
+          `SELECT *, count(*) OVER () AS remaining FROM native_cards
               WHERE lang = ? AND suspended = 0 AND schedule IS NOT NULL AND due <= ?
                 AND json_extract(schedule, '$.state') IN (1, 3)
               ORDER BY due, id LIMIT ?`,
-            [lang, now + LEARN_AHEAD_MS, limit],
-          )
-        ).map(toCard);
+          [lang, learnAheadUntil(now), limit],
+        );
+        remaining = Number(rows[0]?.["remaining"] ?? 0);
+        cards = rows.map(toCard);
       } else {
+        waiting = await waitingCount(driver, lang, now, more);
         const byId = new Map<number, NativeCard>();
         if (ids.length > 0) {
           for (const r of await driver.exec(
@@ -812,6 +840,9 @@ export function nativeQueries(driver: SqlDriver) {
       }
       return {
         cards: await views(driver, lang, cards, options),
+        remaining,
+        waiting,
+        deferred,
         due: dueIds.length,
         fresh: freshIds.length,
         nextDue: await nextDue(driver, lang, now),
@@ -826,7 +857,7 @@ export function nativeQueries(driver: SqlDriver) {
       reviewCap?: number,
     ): Promise<NativeQueueCounts> {
       const options = await deckOptions(driver, lang);
-      const { dueIds, freshIds } = await queuePlan(
+      const { dueIds, freshIds, deferred } = await queuePlan(
         driver,
         lang,
         now,
@@ -838,6 +869,8 @@ export function nativeQueries(driver: SqlDriver) {
       return {
         due: dueIds.length,
         fresh: freshIds.length,
+        waiting: await waitingCount(driver, lang, now),
+        deferred,
         nextDue: await nextDue(driver, lang, now),
       };
     },

@@ -13,6 +13,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { Undo2, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, Skeleton } from "@app/ui";
+import { nextStudyDayStart } from "@app/core";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
@@ -161,14 +162,14 @@ export function Review() {
     void again();
   }, []);
   const nextDue = queue.data?.nextDue ?? null;
+  const nextDay = nextStudyDayStart(queue.dataUpdatedAt);
+  const refreshAt = Math.min(nextDue ?? nextDay, nextDay);
   useEffect(() => {
-    if (nextDue === null) return;
-    const wait = Math.max(0, nextDue - Date.now()) + 1000;
-    // Beyond what a timer can hold (about 24 days): coming back to the app refreshes instead.
-    if (wait > 2_000_000_000) return;
+    if (!queue.dataUpdatedAt) return;
+    const wait = Math.max(0, refreshAt - Date.now()) + 1000;
     const t = window.setTimeout(refreshKeeping, wait);
     return () => window.clearTimeout(t);
-  }, [nextDue, refreshKeeping]);
+  }, [queue.dataUpdatedAt, refreshAt, refreshKeeping]);
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === "visible") refreshKeeping();
@@ -287,7 +288,12 @@ export function Review() {
   }, [card, shown, setShown, answer, takeBack, wordSaying, play]);
 
   // The cards on screen (an answered card has left already): the counter steps once.
-  const left = queue.data ? cards.length : 0;
+  const hiddenInResult = gone.size
+    ? (queue.data?.cards.filter((c) => gone.has(c.cardId)).length ?? 0)
+    : 0;
+  const left = (queue.data?.remaining ?? queue.data?.cards.length ?? 0) - hiddenInResult;
+  const waiting = queue.data?.waiting ?? 0;
+  const deferred = queue.data?.deferred ?? 0;
   // A swipe answers on the front too: no need to show the answer first.
   const swipe = useSwipe({
     enabled: !!card && !busy,
@@ -317,6 +323,7 @@ export function Review() {
         </Link>
         <span className="review-progress" role="status">
           {card ? `${done} done · ${plural(left, "card")} to go` : done ? `${done} done` : ""}
+          {waiting > 0 ? ` · ${waiting} to retry` : null}
         </span>
         {canUndo ? (
           <Button variant="ghost" size="sm" onClick={() => void takeBack()} disabled={busy}>
@@ -387,15 +394,34 @@ export function Review() {
             </p>
           ) : null}
         </>
+      ) : busy || queue.isFetching ? (
+        <p className="review-end-lede" role="status">
+          Checking for more cards…
+        </p>
+      ) : error ? (
+        <ErrorNotice
+          title="The review could not be saved."
+          error={error}
+          onRetry={() => void refresh()}
+        />
       ) : (
         <section className="review-end" aria-labelledby="review-end-title">
           <h1 id="review-end-title" className="review-end-title">
-            {done ? "Done for today" : "Nothing due"}
+            {done
+              ? nextDue !== null && nextDue < nextDay
+                ? "Caught up for now"
+                : "Done for today"
+              : "Nothing due"}
           </h1>
           <p className="review-end-lede">
-            {done
-              ? `You reviewed ${plural(done, "card")}. All done for today.`
-              : "Cards come back when they are due. You can go on with more."}
+            {done ? `You reviewed ${plural(done, "card")}. ` : null}
+            {nextDue !== null && nextDue < nextDay
+              ? "Your next card is due later today."
+              : deferred > 0
+                ? `${plural(deferred, "review")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit).`
+                : nextDue !== null && nextDue < nextStudyDayStart(nextDay)
+                  ? "Your next card is due tomorrow."
+                  : "You can go on with more cards if you want."}
           </p>
           <div className="review-end-actions">
             <Link

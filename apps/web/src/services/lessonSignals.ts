@@ -3,12 +3,18 @@
  * from the word list (state, recall now, taps and the last tap, app evidence) and the practice
  * answers (recent misses, how safe the word is). Pure, so it is tested without a database.
  */
-import type { EloAnswer, ExerciseKind, GrammarPoint, WordSignals } from "@app/core";
+import {
+  studyDayStart,
+  type EloAnswer,
+  type ExerciseKind,
+  type GrammarPoint,
+  type WordSignals,
+} from "@app/core";
 import type { WordInfo } from "@app/db";
 
 const DAY_MS = 86_400_000;
 
-const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
+const sameDay = (a: number, b: number) => studyDayStart(a) === studyDayStart(b);
 /** Taps in this window lower a word's starting grip. */
 const RECENT_TAPS_DAYS = 14;
 /** A word is safe for now after this many right answers in a row. */

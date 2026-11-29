@@ -163,19 +163,32 @@ function ReviewStep() {
     queryKey: ["practice", "overview"],
     queryFn: () => services.practiceOverview(),
     staleTime: 60_000,
-    enabled: !native,
   });
   if (native) {
     if (!review.data) return <PendingStep />;
-    const n = review.data.due + review.data.fresh;
-    if (n === 0) return <DoneStep icon={<Layers size={16} />} text="Nothing due today" />;
+    const n = review.data.due + review.data.fresh + (review.data.waiting ?? 0);
+    const exercises = practice.data?.due ?? 0;
     return (
-      <Step
-        to="/review"
-        icon={<Layers size={16} />}
-        text={`Due today · ${plural(n, "card")} · ~${reviewMinutes(n)} min`}
-        go="Start"
-      />
+      <>
+        {n === 0 ? (
+          <DoneStep icon={<Layers size={16} />} text="No cards due" />
+        ) : (
+          <Step
+            to="/review"
+            icon={<Layers size={16} />}
+            text={`Due today · ${plural(n, "card")} · ~${reviewMinutes(n)} min`}
+            go="Start"
+          />
+        )}
+        {exercises > 0 ? (
+          <Step
+            to="/practice"
+            icon={<Dumbbell size={16} />}
+            text={`${plural(exercises, "exercise")} due`}
+            go="Practise"
+          />
+        ) : null}
+      </>
     );
   }
   if (!practice.data) return <PendingStep />;

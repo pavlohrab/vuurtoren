@@ -56,10 +56,22 @@
   text-align: left;
 }
 .review-said {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: center;
   gap: var(--s-2);
+}
+.review-said:has(> p) {
+  width: 100%;
+  grid-template-columns: 2rem minmax(0, 1fr) 2rem;
+}
+.review-said > p {
+  grid-column: 2;
+  justify-self: center;
+  overflow-wrap: anywhere;
+}
+.review-said > button:only-child {
+  grid-column: 2;
 }
 .review-said:has(.review-word) {
   margin-top: var(--s-4);
@@ -87,12 +99,13 @@
 }
 .review-back {
   border-top: 1px solid var(--line);
-  padding-top: var(--s-4);
+  padding: var(--s-4) calc(2rem + var(--s-2)) 0;
   align-self: stretch;
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
   align-items: center;
+  overflow-wrap: anywhere;
 }
 .review-gloss {
   margin: 0;

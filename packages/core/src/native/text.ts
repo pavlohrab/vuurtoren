@@ -16,3 +16,10 @@ export function studyDayStart(ms: number): number {
   if (d.getTime() > ms) d.setDate(d.getDate() - 1);
   return d.getTime();
 }
+
+/** Start of the next study day, in local time. */
+export function nextStudyDayStart(ms: number): number {
+  const d = new Date(studyDayStart(ms));
+  d.setDate(d.getDate() + 1);
+  return d.getTime();
+}

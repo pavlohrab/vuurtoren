@@ -495,7 +495,13 @@ export function createLiveNative(deps: LiveNativeDeps) {
         await deps.newPerDay?.(),
         await deps.reviewsPerDay?.(),
       );
-      return { native: true, due: q.due, fresh: q.fresh };
+      return {
+        native: true,
+        due: q.due,
+        fresh: q.fresh,
+        waiting: q.waiting ?? 0,
+        deferred: q.deferred ?? 0,
+      };
     },
 
     async reviewQueue(extra) {
@@ -536,7 +542,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         }
         cards.push(card);
       }
-      return { cards, due: q.due, fresh: q.fresh, nextDue: q.nextDue };
+      return { ...q, cards };
     },
 
     async answerReview(cardId, rating, durationMs) {

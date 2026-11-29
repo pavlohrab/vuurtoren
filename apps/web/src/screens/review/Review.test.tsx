@@ -33,6 +33,33 @@ function setup(path = "/review", patch: Partial<AppServices> = {}) {
 }
 
 describe("Review", () => {
+  it("keeps the last answer in the review flow while learning retries are loaded", async () => {
+    const full = await createMockServices({
+      latencyMs: 0,
+      native: true,
+      synced: true,
+    }).reviewQueue();
+    const [last, retry] = full.cards;
+    let finish: (result: typeof full) => void = () => {};
+    const refresh = new Promise<typeof full>((resolve) => {
+      finish = resolve;
+    });
+    const reviewQueue = vi
+      .fn()
+      .mockResolvedValueOnce({ ...full, cards: [last!], remaining: 1, waiting: 8 })
+      .mockReturnValueOnce(refresh);
+    const { user } = setup("/review", {
+      reviewQueue,
+      answerReview: async () => ({ reviewId: "review" }),
+    });
+    expect(await screen.findByText(/1 card to go · 8 to retry/)).toBeVisible();
+    await user.keyboard(" ");
+    await user.keyboard("1");
+    expect(await screen.findByText("Checking for more cards…")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Done for today" })).toBeNull();
+    finish({ ...full, cards: [retry!], remaining: 8, waiting: 0 });
+    expect(await screen.findByText(/8 cards to go/)).toBeVisible();
+  });
   it("says the word as the front shows, the sentence on request, and R replays", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
     await base.saveSettings({ autoplaySentence: false });

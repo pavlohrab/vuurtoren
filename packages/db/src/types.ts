@@ -888,6 +888,12 @@ export interface QueueExtra {
 export interface NativeQueue {
   /** Due (re)learning and review cards first, then today's new cards. */
   cards: NativeCardView[];
+  /** All available cards in the current pass, including those beyond the loaded batch. */
+  remaining?: number;
+  /** Near-term learning steps that wait until the current pass clears. */
+  waiting?: number;
+  /** Reviews held back by the daily cap. */
+  deferred?: number;
   /** Reviewed cards due now. */
   due: number;
   /** New cards still allowed today. */
@@ -897,7 +903,7 @@ export interface NativeQueue {
 }
 
 /** Native mode: the queue's counts without its cards (the Words badge). */
-export type NativeQueueCounts = Omit<NativeQueue, "cards">;
+export type NativeQueueCounts = Omit<NativeQueue, "cards" | "remaining">;
 
 /** Native mode: the live state of a note's cards, shaped like @app/anki NoteCardStatus. */
 export interface NativeNoteStatus {
