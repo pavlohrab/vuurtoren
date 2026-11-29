@@ -234,6 +234,29 @@ for (const size of SIZES) {
       await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
     });
 
+    test("a word with many meanings never makes Words wider than the phone", async ({ page }) => {
+      // Feedback 28 Nov: in Learning, a long list of translations widened the whole screen.
+      await page.goto("/?demo");
+      await expect(page.getByText("Demo data")).toBeVisible();
+      await page.goto("/words/all?state=learning&layout=list");
+      const gloss = page
+        .locator(".words-table td.words-gloss, .words-table td:nth-child(3)")
+        .first();
+      await expect(gloss).toBeVisible();
+      await gloss.evaluate((td) => {
+        td.textContent =
+          "to look up; to be surprised, to be taken aback; to look up to someone; " +
+          "verwonderingsuitdrukkingsmogelijkheden";
+      });
+      await page.waitForTimeout(200);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        size.width,
+      );
+      const lastCell = page.locator(".words-table tbody tr").first().locator("td").last();
+      const box = (await lastCell.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1);
+    });
+
     test("Words and Practice are tabs: the review, your level and list; today's lesson", async ({
       page,
     }) => {

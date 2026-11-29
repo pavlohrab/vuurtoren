@@ -96,6 +96,15 @@
 }
 .words-table {
   margin: 0;
+  width: 100%;
+}
+/* A long meaning (or a long compound) wraps in its cell: it never pushes the State and Level
+   columns away or makes the page wider than the phone (feedback 28 Nov). */
+.words-table td {
+  overflow-wrap: anywhere;
+}
+.page.words-page {
+  overflow-x: clip;
 }
 .words-table th:first-child,
 .words-table td:first-child {
