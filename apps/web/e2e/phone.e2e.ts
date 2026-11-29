@@ -87,6 +87,13 @@ async function swipe(page: Page, from: [number, number], to: [number, number]): 
   await cdp.detach();
 }
 
+/** Book mode on a phone opens with the reading controls hidden (R2): show them. */
+async function showControls(page: Page): Promise<void> {
+  const more = page.getByRole("button", { name: "Reading controls" });
+  if (await more.isVisible()) await more.click();
+  await expect(page.locator("html")).not.toHaveAttribute("data-book-bare", "");
+}
+
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return;
   await page.evaluate(() => document.fonts.ready);
@@ -193,9 +200,9 @@ for (const size of SIZES) {
         timeout: 60_000,
       });
       await shot(page, `tour-${size.width}`);
-      // Taps outside the bubble stay with the walkthrough: the reader's ‹ (book mode has no tab
-      // bar) does not leave the story.
-      const back = page.getByRole("link", { name: "Back to Read" });
+      // Taps outside the bubble stay with the walkthrough: the reader's Reading controls (book
+      // mode has no tab bar) don't take the story away.
+      const back = page.getByRole("button", { name: "Reading controls" });
       const tab = await back.boundingBox();
       await page.touchscreen.tap(tab!.x + tab!.width / 2, tab!.y + tab!.height / 2);
       await expect(page.getByRole("dialog", { name: "Tap a word" })).toBeVisible();
@@ -210,6 +217,7 @@ for (const size of SIZES) {
       await shot(page, `reader-native-${size.width}`);
 
       // The mode is one button on a phone, with the four modes in a menu.
+      await showControls(page);
       await page.getByRole("button", { name: /^Reading mode: Read/ }).click();
       await page.getByRole("radio", { name: /^Gloss/ }).click();
       await expect(page.getByRole("button", { name: /^Reading mode: Gloss/ })).toBeVisible();
@@ -229,7 +237,8 @@ for (const size of SIZES) {
       await page.waitForTimeout(400);
       await shot(page, `sheet-full-${size.width}`);
       await page.getByRole("button", { name: "Show less of the word panel" }).click();
-      // The bar floats in book mode (rounded, see-through corners): tap its title.
+      // A tap on the bar's title closes the sheet.
+      await showControls(page);
       await page.locator(".topbar .rbar-title").click();
       await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
     });
@@ -360,6 +369,7 @@ for (const size of SIZES) {
         .first()
         .click();
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+      await showControls(page);
       await page.getByRole("button", { name: /^Reading mode:/ }).click();
       await page.getByRole("radio", { name: /^Side by side/ }).click();
       // A phone has no mouse: a parked one would hover whatever word scrolls under it.
@@ -513,6 +523,7 @@ for (const size of SIZES) {
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
       // The reader bar's buttons.
+      await showControls(page);
       expect(await small(".topbar-page button", 44, "height")).toEqual([]);
       expect(await small(".topbar-page .rbar-btn", 44)).toEqual([]);
       // The reader's menu rows.
@@ -532,6 +543,8 @@ for (const size of SIZES) {
     }) => {
       await page.goto("/?demo");
       await page.goto("/read/t-regen");
+      await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+      await showControls(page);
       await page.getByRole("button", { name: "More reading options" }).click();
       await expect(page.getByRole("menuitem", { name: /Focus mode/ })).toBeVisible();
       await expect(page.locator(".rmenu-kbd").first()).toBeHidden();

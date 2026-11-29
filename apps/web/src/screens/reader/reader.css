@@ -1957,3 +1957,84 @@ dl.card-meaning dd,
     background: var(--bg);
   }
 }
+
+/* R2 · The paper's margin rows while the controls are hidden: the title with Reading controls
+   (⋯) on top, where the bar was; "2 of 11 · 2 min left" at the bottom. Nothing moves. */
+.book-margin {
+  display: none;
+}
+:root[data-book-bare] .book-margin {
+  position: fixed;
+  top: var(--safe-top);
+  left: var(--safe-left);
+  right: var(--safe-right);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 54px;
+  padding: 0 52px;
+  animation: k-fade-in var(--dur) var(--ease);
+}
+.book-margin-title {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.book-margin-more {
+  position: absolute;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.book-margin-more:hover,
+.book-margin-more:focus-visible {
+  color: var(--ink);
+}
+:root[data-book-bare] .book-left {
+  font-size: 12px;
+}
+:root[data-book-bare] .book-left-page {
+  display: none;
+}
+.rbar-back-label {
+  display: none;
+}
+@media (max-width: 699px) {
+  /* Shown, the controls take the margin row's place at its height: a flat row, not a pill. */
+  :root[data-book] .topbar {
+    margin: 0;
+    height: 54px;
+    padding: 0 8px 0 4px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  :root[data-book] .rbar-back {
+    display: flex;
+    gap: 2px;
+    width: auto;
+    padding: 0 8px 0 4px;
+  }
+  :root[data-book] .rbar-back-label {
+    display: inline;
+    font-size: 15px;
+  }
+  /* The phone's focus is the hidden controls: no separate Focus button. */
+  :root[data-book] .rbar-focus {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-book-bare] .book-margin {
+    animation: none;
+  }
+}

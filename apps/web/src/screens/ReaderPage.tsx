@@ -8,7 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { ArrowRight, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Maximize2, MoreHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ModeMenu } from "./reader/ModeMenu.js";
@@ -98,6 +98,10 @@ const HARD_SEEN = "vuurtoren-hard-seen:";
 const WPM_KEY = "vuurtoren-reading-wpm";
 /** How long the place waits before it is saved, so quick turns make one event. */
 const PLACE_DELAY = 1500;
+/** On a phone the reading controls go again after this long without a touch on them (R2). */
+const CONTROLS_IDLE_MS = 4000;
+/** A phone-sized window: the reader opens there with its controls hidden. */
+const phoneWide = () => window.matchMedia?.("(max-width: 699px)").matches === true;
 
 /** Words that count as reading on a page (not punctuation or ignored tokens). */
 const isWord = (t: { label: string }) => t.label !== "nonword" && t.label !== "ignored";
@@ -331,8 +335,12 @@ export function ReaderPage({ textId }: { textId: string }) {
   );
   const bookRef = useRef<BookHandle | null>(null);
   const [bookAt, setBookAt] = useState<BookScreen>({ screen: 0, screens: 1, anchor: null });
-  /** The bars are hidden by a tap in the middle of the page. */
-  const [bare, setBare] = useState(false);
+  /**
+   * The reading controls: hidden by a tap in the middle of the page, and on a phone hidden when
+   * the reader opens and again after a page turn or a few seconds (R2). What stays is the paper's
+   * margin rows: the title with Reading controls (⋯), and the page with the time left.
+   */
+  const [bare, setBare] = useState(phoneWide);
   /** How far the text is lifted so the tapped word shows above the word sheet. */
   const [lift, setLift] = useState(0);
   useEffect(() => {
@@ -343,6 +351,29 @@ export function ReaderPage({ textId }: { textId: string }) {
     return () => {
       delete root.dataset["book"];
       delete root.dataset["bookBare"];
+    };
+  }, [book, bare]);
+  // On a phone the controls go again after a few seconds without a touch on them, unless a menu
+  // or a sheet of theirs is open.
+  useEffect(() => {
+    if (!book || bare || !phoneWide()) return;
+    let timer = 0;
+    const later = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const busy = document.querySelector(
+          '.topbar [aria-expanded="true"], [role="menu"], [role="dialog"]',
+        );
+        if (busy) later();
+        else setBare(true);
+      }, CONTROLS_IDLE_MS);
+    };
+    later();
+    const bar = document.querySelector(".topbar");
+    bar?.addEventListener("pointerdown", later);
+    return () => {
+      window.clearTimeout(timer);
+      bar?.removeEventListener("pointerdown", later);
     };
   }, [book, bare]);
   // The "…" menu (and its grammar view), the shortcuts list and Simplify this page.
@@ -990,7 +1021,11 @@ export function ReaderPage({ textId }: { textId: string }) {
   });
   const charOfToken = useCallback((i: number) => data?.tokens[i]?.start, [data]);
   const onBookScreen = (s: BookScreen) => {
-    if (s.screen !== bookAt.screen) setLift(0);
+    if (s.screen !== bookAt.screen) {
+      setLift(0);
+      // A page turn puts the controls away on a phone: the page is the screen.
+      if (phoneWide()) setBare(true);
+    }
     setBookAt(s);
     const char = s.anchor !== null ? charOfToken(s.anchor) : undefined;
 
@@ -1137,9 +1172,10 @@ export function ReaderPage({ textId }: { textId: string }) {
       0,
     );
     const wpm = Number(readLocal(WPM_KEY)) || DEFAULT_WPM;
-    const char = anchor >= 0 ? (data.tokens[anchor]?.start ?? 0) : 0;
-    const pct = Math.round((char / Math.max(1, data.text.content.length)) * 100);
-    return `${pct}% · ${minutesFor(left, wpm)} min left`;
+    return {
+      page: `${bookAt.screen + 1} of ${Math.max(1, bookAt.screens)}`,
+      left: `${minutesFor(left, wpm)} min left`,
+    };
   })();
   // The words to practise at the end: this page's taps, or in one flow all of the text's.
   const endTaps = book ? [...new Set([...pageTaps.values()].flat())] : pageTaps.get(current);
@@ -1257,8 +1293,14 @@ export function ReaderPage({ textId }: { textId: string }) {
               <>
                 {/* Book mode on a phone has no tab bar: the way back to Read (mock). */}
                 {book ? (
-                  <Link to="/" className="rbar-back" aria-label="Back to Read" title="Back to Read">
+                  <Link
+                    to="/"
+                    className="rbar-back"
+                    aria-label="Back to library"
+                    title="Back to library"
+                  >
                     <ChevronLeft size={20} aria-hidden />
+                    <span className="rbar-back-label">Library</span>
                   </Link>
                 ) : null}
                 {book ? <span className="rbar-title">{data.text.title}</span> : null}
@@ -1450,23 +1492,41 @@ export function ReaderPage({ textId }: { textId: string }) {
           ) : null}
         </AnchoredPopover>
         {book ? (
+          <div className="book-margin" aria-hidden={!bare}>
+            <span className="book-margin-title">{data.text.title}</span>
+            <button
+              type="button"
+              className="book-margin-more"
+              aria-label="Reading controls"
+              title="Reading controls"
+              tabIndex={bare ? 0 : -1}
+              onClick={() => setBare(false)}
+            >
+              <MoreHorizontal size={18} aria-hidden />
+            </button>
+          </div>
+        ) : null}
+        {book ? (
           <div className="book-chrome">
             {/* One flow: the scrub bar runs over the whole text's screens; one quiet line. */}
             <BookScrub
               pages={bookAt.screens}
               current={bookAt.screen}
               onJump={(n) => bookRef.current?.go(n)}
-              label={(n) => `${Math.round(((n + 1) / Math.max(1, bookAt.screens)) * 100)}%`}
+              label={(n) => `Page ${n + 1} of ${Math.max(1, bookAt.screens)}`}
             />
             {timeLeft ? (
               <p className="book-left" aria-live="polite">
-                {/* "51%" on the left, "1 min left" on the right (the mock), read as one line. */}
-                {timeLeft.split(" · ").map((part, k) => (
-                  <span key={k}>
-                    {k > 0 ? <span className="book-left-dot"> · </span> : null}
-                    {part}
-                  </span>
-                ))}
+                {/* "2 of 11" on the left, "1 min left" on the right (the mock), read as one line;
+                    "Page 2 of 11" while the controls show. */}
+                <span>
+                  <span className="book-left-page">Page </span>
+                  {timeLeft.page}
+                </span>
+                <span>
+                  <span className="book-left-dot"> · </span>
+                  {timeLeft.left}
+                </span>
               </p>
             ) : null}
           </div>

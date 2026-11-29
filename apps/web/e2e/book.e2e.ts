@@ -74,9 +74,9 @@ test.describe("phone 412px", () => {
 
   test("a tap on the right side turns to the next screen of the text", async ({ page }) => {
     await openStory(page);
-    // One flow: one quiet line says where the reader is, no page or screen counters.
+    // One flow: one quiet line says where the reader is ("2 of 11"), no other counters.
     const where = page.locator(".book-left");
-    await expect(where).toHaveText(/^\d+% · \d+ min left$/);
+    await expect(where).toHaveText(/^(Page )?\d+ of \d+ · \d+ min left$/);
     await expect(page.locator(".reader-pager-count")).toHaveCount(0);
     const first = await where.textContent();
     // The text area is one screen wide: nothing sticks out.
@@ -94,15 +94,28 @@ test.describe("phone 412px", () => {
     await expect(where).toHaveText(first ?? "");
   });
 
-  test("a tap in the middle hides the bars, another brings them back", async ({ page }) => {
+  test("opens with the controls hidden; Reading controls or a middle tap shows them, a turn hides them", async ({
+    page,
+  }) => {
     await openStory(page);
+    const html = page.locator("html");
+    await expect(html).toHaveAttribute("data-book-bare", "");
+    await expect(page.locator(".topbar")).toHaveCSS("opacity", "0");
+    await expect(page.locator(".book-left")).toHaveText(/^(Page )?1 of \d+ · \d+ min left$/);
+    await shot(page, "book-phone-bare");
+    await page.getByRole("button", { name: "Reading controls" }).click();
+    await expect(html).not.toHaveAttribute("data-book-bare", "");
+    await expect(page.getByRole("link", { name: "Back to library" })).toBeVisible();
+    // A tap in the middle, off a word, hides them again, and brings them back.
     const spot = await emptyMiddle(page);
     await page.mouse.click(spot.x, spot.y);
-    await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
-    await expect(page.locator(".topbar")).toHaveCSS("opacity", "0");
-    await shot(page, "book-phone-bare");
+    await expect(html).toHaveAttribute("data-book-bare", "");
     await page.mouse.click(spot.x, spot.y);
-    await expect(page.locator("html")).not.toHaveAttribute("data-book-bare", "");
+    await expect(html).not.toHaveAttribute("data-book-bare", "");
+    // A page turn puts them away.
+    const box = (await page.locator(".book").boundingBox())!;
+    await page.mouse.click(box.x + box.width - 20, box.y + box.height / 2);
+    await expect(html).toHaveAttribute("data-book-bare", "");
   });
 
   test("words tapped on one page, then later pages: the reader keeps going (no black screen)", async ({
