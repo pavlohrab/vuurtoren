@@ -8,6 +8,22 @@ import { domToBlob } from "modern-screenshot";
 const MAX_BYTES = 2.8 * 1024 * 1024;
 
 /**
+ * A phone's WebView has little memory for one picture. Copying the whole page (a book's every
+ * page, long lists, every font file) could run it out and leave the app black (feedback,
+ * 28 Nov). So on a phone the fonts aren't copied in, and everywhere only what's on screen is.
+ */
+const phoneLike = () =>
+  /Android|iPhone|iPad/i.test(navigator.userAgent) || matchMedia("(pointer: coarse)").matches;
+
+/** Elements wholly outside the screen are left out of the copy. */
+function onScreen(n: Node): boolean {
+  if (!(n instanceof Element)) return true;
+  const r = n.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return true;
+  return r.bottom >= 0 && r.right >= 0 && r.top <= innerHeight && r.left <= innerWidth;
+}
+
+/**
  * The picture is drawn from a copy of the page, and in a copy every scrolled area (the reader,
  * a word list, the card) starts at its top again. So the scrolled areas are marked with where
  * they stand, and in the copy their content is moved by as much: the picture shows what the
@@ -52,8 +68,12 @@ async function picture(node: Element, base: number): Promise<Blob | null> {
         type: "image/jpeg",
         quality,
         backgroundColor: getComputedStyle(document.body).backgroundColor,
-        // The sheet and toasts are not part of what went wrong.
-        filter: (n) => !(n instanceof HTMLElement && n.dataset["feedbackSkip"] !== undefined),
+        // The sheet and toasts are not part of what went wrong, and nothing off screen is.
+        filter: (n) =>
+          !(n instanceof HTMLElement && n.dataset["feedbackSkip"] !== undefined) && onScreen(n),
+        ...(phoneLike() ? { font: false as const } : {}),
+        maximumCanvasSize: 16_000_000,
+        timeout: 4_000,
         onCloneNode: moveScrolled,
       });
       if (blob && blob.size <= MAX_BYTES) return blob;

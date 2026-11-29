@@ -80,6 +80,8 @@ const useFeedback = (): FeedbackApi => useContext(FeedbackContext);
 
 /** How long Undo stays before the report goes. */
 const UNDO_MS = 4000;
+/** How long Send waits for a picture still being taken. */
+const SHOT_WAIT_MS = 4000;
 
 export function FeedbackProvider({ children }: { children: ReactNode }) {
   const on = feedbackOn();
@@ -340,7 +342,14 @@ function FeedbackForm({
     onUndoable(async () => {
       try {
         // Sent before the picture was ready: it waits for it.
-        const screenshot = window_ ? (drawn ?? (await shotPromise)) : pointed;
+        // A picture still on its way after 4 s isn't waited for: the report goes without it.
+        const screenshot = window_
+          ? (drawn ??
+            (await Promise.race([
+              shotPromise,
+              new Promise<null>((ok) => setTimeout(() => ok(null), SHOT_WAIT_MS)),
+            ])))
+          : pointed;
         const log =
           nlpLog && withLog
             ? await nlpLog()

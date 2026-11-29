@@ -283,6 +283,8 @@ export async function sendReport(
     method: "POST",
     headers: { "x-vuurtoren-key": key() },
     body: form,
+    // A slow network doesn't keep the learner waiting: after 20 s the report is kept for later.
+    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   });
   if (!res.ok) {
     const { error } = (await res.json().catch(() => ({}))) as { error?: string };
@@ -293,6 +295,9 @@ export async function sendReport(
     throw new Error(why);
   }
 }
+
+/** How long one upload may take before the report is kept to send later. */
+const SEND_TIMEOUT_MS = 20_000;
 
 /** The Worker said no (too big, too many): retrying won't help. */
 export class SendRefused extends Error {}
