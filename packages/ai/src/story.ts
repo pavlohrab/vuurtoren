@@ -213,31 +213,43 @@ export async function generateStory(deps: StoryDeps, setup: StorySetup): Promise
   let checked = final.ok ? await check(final.text) : null;
   let rewritten = false;
 
-  if (
-    final.ok &&
-    checked &&
-    checked.report.coverage < threshold &&
-    checked.report.unknown.length > 0
-  ) {
+  const missingIn = (c: { found: string[] }) => targetKeys.filter((k) => !c.found.includes(k));
+  const tooHard = (c: { report: CoverageReport }) =>
+    c.report.coverage < threshold && c.report.unknown.length > 0;
+  // One rewrite when the text is too hard, or when a practice word is missing (AI1): a story
+  // for practising words that leaves one out has missed its point.
+  if (final.ok && checked && (tooHard(checked) || missingIn(checked).length > 0)) {
     rewritten = true;
     deps.onProgress?.("rewriting");
-    const missing = targetKeys.filter((k) => !checked!.found.includes(k));
+    const missing = missingIn(checked);
+    const hard = tooHard(checked);
     const second = await ask([
       request,
       { role: "assistant", content: first.raw },
       {
         role: "user",
         content:
-          `The text used words outside my vocabulary: ${checked.report.unknown.slice(0, MAX_NAMED).join(", ")}. ` +
-          "Rewrite it with simpler words I know; keep the story, its length and the target words" +
-          (missing.length ? ` (also use: ${missing.join(", ")})` : "") +
+          (hard
+            ? `The text used words outside my vocabulary: ${checked.report.unknown.slice(0, MAX_NAMED).join(", ")}. ` +
+              "Rewrite it with simpler words I know; keep the story, its length and the target words" +
+              (missing.length ? ` (also use: ${missing.join(", ")})` : "")
+            : `The text left out these target words: ${missing.join(", ")}. ` +
+              "Rewrite it so it uses each of them, in any form; keep the story, its length and the simple words") +
           ". Answer with the same JSON object only.",
       },
     ]);
     if (second.parsed.ok) {
       const c2 = await check(second.parsed.text);
-      // Keep the rewrite only if coverage did not drop.
-      if (c2 && c2.report.coverage >= checked.report.coverage) {
+      // Keep the rewrite when it has more of the targets or easier words, and its coverage
+      // stays in the band (at least the threshold, or no lower than before).
+      const inBand =
+        c2 && c2.report.coverage >= Math.min(threshold, checked.report.coverage) - 0.01;
+      const better =
+        c2 &&
+        (missingIn(c2).length < missing.length ||
+          (missingIn(c2).length === missing.length &&
+            c2.report.coverage >= checked.report.coverage));
+      if (c2 && inBand && better) {
         final = second.parsed;
         checked = c2;
       }

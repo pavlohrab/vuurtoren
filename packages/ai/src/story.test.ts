@@ -108,12 +108,31 @@ describe("generateStory", () => {
     expect(r.unknown).toEqual(["flaneer"]);
   });
 
-  it("reports target words that the model claims but did not use", async () => {
-    const p = fakeProvider([story("Ik ga naar de markt en koop brood")]);
+  it("a missing target word alone asks for the one rewrite (AI1), and says so if it stays missing", async () => {
+    const p = fakeProvider([
+      story("Ik ga naar de markt en koop brood"),
+      story("Ik ga naar de markt en koop een brood"),
+    ]);
     const r = await generateStory({ provider: p, analyze: fakeAnalyze, model }, setup);
+    expect(p.calls).toHaveLength(2);
+    expect(JSON.stringify(p.calls[1])).toContain("left out these target words: kraam");
     expect(r.claimedTargets).toEqual(["kraam"]);
     expect(r.foundTargets).toEqual([]);
     expect(r.missingTargets).toEqual(["kraam"]);
+  });
+
+  it("keeps the rewrite that brings the target word in", async () => {
+    const p = fakeProvider([
+      story("Ik ga naar de markt en koop brood"),
+      story("Ik ga naar de markt en koop brood bij een kraam"),
+    ]);
+    const r = await generateStory(
+      { provider: p, analyze: fakeAnalyze, model: modelOf([...model.keys(), "kraam"]) },
+      setup,
+    );
+    expect(r.rewritten).toBe(true);
+    expect(r.foundTargets).toEqual(["kraam"]);
+    expect(r.text).toContain("kraam");
   });
 
   it("keeps the raw answer without a rewrite when the JSON is invalid", async () => {
