@@ -2,6 +2,7 @@ import { finishBoot } from "./bootSplash.js";
 import { compactNowAndThen, mark, timed } from "./perf/speed.js";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { CrashBoundary } from "./shell/CrashScreens.js";
 import "./index.css";
 import { App } from "./App.js";
 import {
@@ -316,7 +317,11 @@ function show(b: Boot): Promise<void> {
       );
       break;
   }
-  reactRoot.render(<StrictMode>{node}</StrictMode>);
+  reactRoot.render(
+    <StrictMode>
+      <CrashBoundary>{node}</CrashBoundary>
+    </StrictMode>,
+  );
   mark("first screen drawn");
   finishBoot();
   return Promise.resolve();

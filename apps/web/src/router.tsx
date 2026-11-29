@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import type { RouterHistory } from "@tanstack/react-router";
 import { Root } from "./shell/Root.js";
+import { RouteError } from "./shell/CrashScreens.js";
 
 const rootRoute = createRootRoute({ component: Root });
 
@@ -200,6 +201,8 @@ export function createAppRouter(history?: RouterHistory) {
   return createRouter({
     routeTree,
     defaultViewTransition: true,
+    // A screen that fails to draw says so, with Try again and Back to library (not a black app).
+    defaultErrorComponent: RouteError,
     ...(history ? { history } : {}),
   });
 }
