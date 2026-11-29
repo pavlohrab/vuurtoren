@@ -1,28 +1,28 @@
-/* Today on Read (screens/library/TodayStrip.tsx): the text to continue as one card, then what
-   is due today as one row. */
+/* Today on Read (screens/library/TodayStrip.tsx, mock journey 03): the book to continue as a
+   tinted card (cover, title, page and time left, a thin progress line, Continue), then the
+   day's learning as a quiet row of links under it. */
 .today {
   margin-bottom: var(--s-7);
-  padding: var(--s-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-.today-row {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: var(--s-5);
-  align-items: center;
 }
 .today-continue {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto;
-  gap: var(--s-4);
-  align-items: center;
-  min-width: 0;
+  grid-template-columns: 96px minmax(0, 1fr);
+  column-gap: var(--s-5);
+  row-gap: var(--s-4);
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  max-width: 44rem;
+  padding: var(--s-5);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+}
+.today-cover,
+.today-icon {
+  grid-row: span 2;
 }
 .today-cover {
   display: block;
-  width: 64px;
+  width: 96px;
   border-radius: 10px;
 }
 /* Too small for its title, which stands right beside it: the cover alone, never cut off. */
@@ -32,8 +32,8 @@
 .today-icon {
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 80px;
+  width: 96px;
+  height: 120px;
   border-radius: 10px;
   background: var(--surface-2);
   color: var(--ink-muted);
@@ -41,7 +41,7 @@
 .today-continue-main {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 .today-kicker {
@@ -51,9 +51,9 @@
 .today-text-title {
   overflow: hidden;
   font-family: var(--font-reading);
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.25;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
   color: var(--ink);
   text-decoration: none;
   text-overflow: ellipsis;
@@ -67,66 +67,56 @@ a.today-text-title:hover {
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
+.today-progress {
+  display: block;
+  width: min(100%, 18rem);
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--accent) var(--done, 0%),
+    color-mix(in srgb, var(--ink) 12%, transparent) var(--done, 0%)
+  );
+}
 .today-go {
+  grid-column: 2;
+  justify-self: start;
   white-space: nowrap;
 }
-.today-steps {
-  margin: 0;
-  padding: 0 0 0 var(--s-5);
-  list-style: none;
-  border-left: 1px solid var(--hairline);
-}
-.today-steps > li + li {
-  border-top: 1px solid var(--hairline);
-}
-.today-sum {
-  display: grid;
-  gap: 2px;
-  padding: var(--s-2) 0;
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.today-sum-limit {
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--ink-muted);
-}
-.today-step {
+.today-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-3);
-  min-height: 44px;
-  color: var(--ink);
-  text-decoration: none;
+  column-gap: var(--s-5);
+  margin-top: var(--s-3);
   font-size: 14px;
-  font-variant-numeric: tabular-nums;
 }
-.today-step-icon {
-  display: inline-flex;
+.today-line-k {
   color: var(--ink-muted);
 }
-.today-step-text {
-  flex: 1;
-  min-width: 0;
+.today-line-go {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
 }
-.today-step-go {
+.today-line-go:hover {
+  text-decoration: underline;
+}
+.today-line-done {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-a.today-step:hover .today-step-text {
-  color: var(--accent);
-}
-.today-step--done {
+  min-height: 44px;
   color: var(--ink-muted);
 }
-.today-step--done .today-step-go {
-  color: var(--known-ink);
+.today-line-limit {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 .today-setup {
   display: flex;
@@ -149,40 +139,42 @@ a.today-step:hover .today-step-text {
   color: var(--ink-muted);
   font-size: 14px;
 }
-@media (max-width: 899px) {
-  .today-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s-3);
-  }
-  .today-steps {
-    padding: 0;
-    border-left: 0;
-    border-top: 1px solid var(--hairline);
-  }
-}
 @media (max-width: 699px) {
   .today {
     margin-bottom: var(--s-6);
-    padding: var(--s-3);
   }
   .today-continue {
-    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template-columns: 72px minmax(0, 1fr);
+    column-gap: var(--s-4);
+    padding: var(--s-4);
   }
   .today-cover,
   .today-icon {
-    width: 56px;
+    width: 72px;
+  }
+  .today-icon {
+    height: 90px;
   }
   .today-go {
-    grid-column: 1 / -1;
-    justify-self: stretch;
     min-height: 48px;
     font-size: 16px;
   }
   .today-text-title {
-    font-size: 17px;
+    font-size: 22px;
+    white-space: normal;
   }
   .today-setup {
     flex-wrap: wrap;
+  }
+  /* Read's header keeps Add text beside the title (mock journey 03). */
+  .library .page-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title actions"
+      "lede lede";
+  }
+  .library .page-actions {
+    margin-top: 0;
   }
 }
 

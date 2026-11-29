@@ -95,22 +95,22 @@ describe("Read: the Today strip", () => {
     const today = await screen.findByRole("region", { name: "Today" });
     const go = await within(today).findByRole("link", { name: /^(Continue|Start reading)/ });
     expect(go).toHaveAttribute("href", expect.stringMatching(/^\/read\//));
-    const steps = within(today).getByRole("list", { name: "Today" });
-    expect(within(steps).queryByText(/Level \d+/)).toBeNull();
-    // Connected to Anki: the exercises due stand in for reviews.
-    expect(await within(steps).findByText(/^Today · \d+ exercises?$/)).toBeInTheDocument();
+    // The day's learning, a row of its own under the book. Connected to Anki: only exercises.
+    const row = await within(today).findByRole("group", { name: "Today" });
+    expect(
+      await within(row).findByRole("link", { name: /^Practise \d+ exercises?$/ }),
+    ).toHaveAttribute("href", "/practice");
+    expect(within(row).queryByText(/Review/)).toBeNull();
     expect(document.querySelectorAll(".library .k-btn--primary")).toHaveLength(1);
     // Then the stories at the learner's level, then the learner's own texts.
     expect(screen.getByRole("heading", { level: 2, name: "Stories for you" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 2, name: "Your texts" })).toBeVisible();
   });
 
-  it("shows what is due today and about how long it takes (native)", async () => {
+  it("shows the cards due today as Review N cards (native)", async () => {
     setup({}, { native: true });
     const today = await screen.findByRole("region", { name: "Today" });
-    const review = await within(today).findByRole("link", {
-      name: /^\d+ cards? · ~\d+ min/,
-    });
+    const review = await within(today).findByRole("link", { name: /^Review \d+ cards?$/ });
     expect(review).toHaveAttribute("href", "/review");
   });
 

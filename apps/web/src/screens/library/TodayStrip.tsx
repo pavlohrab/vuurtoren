@@ -6,8 +6,8 @@
 import { storyCoverUrl } from "../../services/storyCovers.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, BookOpen, Check, Dumbbell, Layers } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowRight, BookOpen, Check } from "lucide-react";
+import type { CSSProperties } from "react";
 import { Button, Skeleton, TextCover } from "@app/ui";
 import { readLastText } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
@@ -17,6 +17,7 @@ import { plural } from "../../format.js";
 import { useOpenStory, useStoryShelf } from "./StoriesShelf.js";
 import { LibraryTextCover } from "./LibraryTextCover.js";
 import { useToday } from "../../today.js";
+import { DEFAULT_WPM, minutesFor } from "../reader/bookMath.js";
 import "./today.css";
 
 /** About how long the reviews take: four cards a minute, at least a minute. */
@@ -25,6 +26,14 @@ export function reviewMinutes(cards: number): number {
 }
 
 const fmt = (n: number) => n.toLocaleString("en");
+/** The learner's reading speed, as the reader measures it (words a minute). */
+const readingWpm = () => {
+  try {
+    return Number(localStorage.getItem("vuurtoren-reading-wpm")) || DEFAULT_WPM;
+  } catch {
+    return DEFAULT_WPM;
+  }
+};
 export function TodayStrip() {
   const services = useServices();
   const profile = useQuery({
@@ -47,12 +56,9 @@ export function TodayStrip() {
         <h2 className="k-sr" id="today-h">
           Today
         </h2>
-        <div className="today-row">
-          <ContinueSlot />
-          <ul className="today-steps" aria-label="Today">
-            <ReviewStep />
-          </ul>
-        </div>
+        <ContinueSlot />
+        {/* The day's learning, a quiet row of its own under the book (S3). */}
+        <TodayRow />
       </section>
     </>
   );
@@ -74,7 +80,7 @@ function ContinueSlot() {
   if (texts.isPending) return <Skeleton className="today-continue" style={{ height: 96 }} />;
   if (cont) {
     const t = cont.text;
-    const { page, pages } = pagesOf(t);
+    const { page, pages, done } = pagesOf(t);
     return (
       <div className="today-continue">
         <Link
@@ -92,8 +98,17 @@ function ContinueSlot() {
             {t.title}
           </Link>
           <span className="today-meta">
-            {cont.started ? `Page ${page} of ${pages}` : plural(pages, "page")}
+            {cont.started
+              ? `Page ${page} of ${pages} · ${minutesFor(Math.round(t.wordCount * (1 - done)), readingWpm())} min left`
+              : plural(pages, "page")}
           </span>
+          {cont.started ? (
+            <span
+              className="today-progress"
+              style={{ "--done": `${Math.round(done * 100)}%` } as CSSProperties}
+              aria-hidden
+            />
+          ) : null}
         </div>
         <Link
           to="/read/$textId"
@@ -151,87 +166,33 @@ function ContinueSlot() {
 }
 
 /**
- * The day in one line (the same as on Words and Practice), then a row to start each part.
- * With one part only, its row carries the line.
+ * Today under the book: the cards to review and the exercises due, each a link that starts
+ * it, with what the daily limit keeps for tomorrow said up front. The same counts as on Words
+ * and Practice (TODAY-1).
  */
-function ReviewStep() {
+function TodayRow() {
   const today = useToday();
-  if (!today.ready) return <PendingStep />;
+  if (!today.ready) return <Skeleton className="today-line" style={{ height: 20 }} />;
   const { cards, exercises } = today;
-  if (!cards && !exercises) return <DoneStep icon={<Check size={16} />} text={today.line} />;
-  const both = !!cards && exercises > 0;
   return (
-    <>
-      {both || today.limit ? (
-        <li className="today-sum">
-          {both ? <span>{today.line}</span> : null}
-          {today.limit ? <span className="today-sum-limit">{today.limit}</span> : null}
-        </li>
-      ) : null}
+    <div className="today-line" role="group" aria-label="Today">
+      <span className="today-line-k">Today</span>
       {cards ? (
-        <Step
-          to="/review"
-          icon={<Layers size={16} />}
-          text={`${both ? plural(cards, "card") : today.line} · ~${reviewMinutes(cards)} min`}
-          go="Start"
-        />
+        <Link to="/review" className="today-line-go">
+          Review {plural(cards, "card")}
+        </Link>
       ) : null}
       {exercises > 0 ? (
-        <Step
-          to="/practice"
-          icon={<Dumbbell size={16} />}
-          text={both ? plural(exercises, "exercise") : today.line}
-          go="Practise"
-        />
+        <Link to="/practice" className="today-line-go">
+          Practise {plural(exercises, "exercise")}
+        </Link>
       ) : null}
-    </>
-  );
-}
-
-function Step({
-  to,
-  icon,
-  text,
-  go,
-}: {
-  to: "/review" | "/practice";
-  icon: ReactNode;
-  text: string;
-  go: string;
-}) {
-  return (
-    <li>
-      <Link to={to} className="today-step">
-        <span className="today-step-icon" aria-hidden>
-          {icon}
+      {!cards && !exercises ? (
+        <span className="today-line-done">
+          <Check size={14} aria-hidden /> All done
         </span>
-        <span className="today-step-text">{text}</span>
-        <span className="today-step-go">
-          {go} <ArrowRight size={14} aria-hidden />
-        </span>
-      </Link>
-    </li>
-  );
-}
-
-function DoneStep({ icon, text }: { icon: ReactNode; text: string }) {
-  return (
-    <li>
-      <span className="today-step today-step--done">
-        <span className="today-step-icon" aria-hidden>
-          {icon}
-        </span>
-        <span className="today-step-text">{text}</span>
-        <Check size={14} className="today-step-go" aria-hidden />
-      </span>
-    </li>
-  );
-}
-
-function PendingStep() {
-  return (
-    <li>
-      <Skeleton style={{ height: 20, margin: "12px 0" }} />
-    </li>
+      ) : null}
+      {today.limit ? <span className="today-line-limit">{today.limit}</span> : null}
+    </div>
   );
 }
