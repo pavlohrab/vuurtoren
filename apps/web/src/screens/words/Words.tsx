@@ -66,6 +66,9 @@ import { WordsDeskAside, useWideDesk } from "./WordsHome.js";
 import { WordsDesk } from "./WordsDesk.js";
 import { ALL_WORDS, WordsRoom, loadStarterIndex, useLevelProgress } from "./WordsRoom.js";
 import { useWordActions } from "../useWordActions.js";
+import { useReaderAudio } from "../../audio/ReaderAudio.js";
+import { dictionaryCard, useWordEntry } from "../reader/WordEntry.js";
+import { PracticeStepLine } from "../PracticeLadder.js";
 import { WordStack } from "./WordStack.js";
 import "./words.css";
 import { useCanAddTexts } from "../../platform/canAddTexts.js";
@@ -442,6 +445,8 @@ function WordsList() {
     enabled: Boolean(word) && !rowEntry,
   });
   const entry = rowEntry ?? (word ? (inspect.data ?? null) : null);
+  const dictionary = useWordEntry(entry?.lemma, entry?.pos ?? "");
+  const audio = useReaderAudio();
   const actions = useWordActions("reading");
 
   useEffect(() => {
@@ -552,6 +557,19 @@ function WordsList() {
             error={inspect.isError ? errorText(inspect.error) : null}
             onRetry={() => void inspect.refetch()}
             emptyText="Select a word to see its details."
+            headerAction={audio.wordButton(entry)}
+            card={
+              entry
+                ? dictionaryCard(
+                    entry,
+                    dictionary,
+                    audio.say,
+                    open,
+                    null,
+                    <PracticeStepLine wordKey={entry.key} />,
+                  )
+                : undefined
+            }
             {...actions.props(entry)}
           />,
           inspectorEl,

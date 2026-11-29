@@ -8,7 +8,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { frequencyLabel, type InspectorEntry } from "@app/core";
 import type { EntryResult, EntrySense, WordEntry as Entry } from "@app/nlp-client";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useServices } from "../../services/context.js";
 import { sameMeaning } from "../../services/liveDictionary.js";
 
@@ -21,6 +21,37 @@ const KAIKKI_POS: Record<string, string> = {
   ADV: "adv",
   PROPN: "name",
 };
+
+export function dictionaryCard(
+  word: InspectorEntry,
+  entry: Entry | null,
+  audio: (text: string) => void,
+  onOpen?: (word: string) => void,
+  note?: ReactNode,
+  extra?: ReactNode,
+) {
+  return {
+    forms: entry ? <CardForms entry={entry} surface={word.surface} onSay={audio} /> : null,
+    note: (
+      <>
+        {entry ? <CardPos entry={entry} /> : null}
+        {note}
+      </>
+    ),
+    meaning: entry ? (
+      <CardSenses word={word} entry={entry} onOpen={onOpen} />
+    ) : (
+      <CardMeaning word={word} />
+    ),
+    related: entry ? <CardRelated entry={entry} onOpen={onOpen} withSame={false} full /> : null,
+    extra: (
+      <>
+        <CardExtra entry={entry} zipf={word.zipf} />
+        {extra}
+      </>
+    ),
+  };
+}
 
 /** A form row: its label, the form, and what it is in one line (said when it's tapped). */
 type Row = { label: string; form: string; what: string };
@@ -251,7 +282,7 @@ const POS_NAME: Record<string, string> = {
 };
 
 /** The pronunciation, the part of speech in small capitals and a verb's helper ("verb · with hebben"). */
-export function CardPos({ entry }: { entry: Entry }) {
+function CardPos({ entry }: { entry: Entry }) {
   const name = POS_NAME[entry.pos] ?? entry.pos;
   const helper = { heeft: "hebben", is: "zijn", "heeft / is": "hebben or zijn" }[
     helperOf(entry.forms ?? {}) ?? ""

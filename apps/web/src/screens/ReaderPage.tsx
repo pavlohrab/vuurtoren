@@ -78,15 +78,7 @@ import { liftAboveSheet, revealAboveSheet } from "../shell/revealAboveSheet.js";
 import { useReaderAudio } from "../audio/ReaderAudio.js";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { ReaderLeave, rememberReader, takeReaderReturn } from "./reader/readerReturn.js";
-import {
-  CardExtra,
-  CardForms,
-  CardMeaning,
-  CardPos,
-  CardRelated,
-  CardSenses,
-  useWordEntry,
-} from "./reader/WordEntry.js";
+import { dictionaryCard, useWordEntry } from "./reader/WordEntry.js";
 import { DictionaryMissing } from "./reader/DictionaryMissing.js";
 import { SentenceTab } from "./reader/SentenceTab.js";
 import { onFullScreenLeft, setFullScreen } from "../platform/fullScreen.js";
@@ -1509,36 +1501,18 @@ export function ReaderPage({ textId }: { textId: string }) {
                   form={formInfo}
                   card={
                     shown
-                      ? {
-                          forms: dict ? (
-                            <CardForms entry={dict} surface={shown.surface} onSay={audio.say} />
+                      ? dictionaryCard(
+                          shown,
+                          dict,
+                          audio.say,
+                          openWord,
+                          formInfo?.said.includes("…") ? (
+                            <p className="k-card-note" lang="nl">
+                              {formInfo.said} is one verb
+                            </p>
                           ) : null,
-                          note: (
-                            <>
-                              {dict ? <CardPos entry={dict} /> : null}
-                              {formInfo?.said.includes("…") ? (
-                                <p className="k-card-note" lang="nl">
-                                  {formInfo.said} is one verb
-                                </p>
-                              ) : null}
-                            </>
-                          ),
-                          // The meanings numbered as in a dictionary, all of them (one entry, WC12).
-                          meaning: dict ? (
-                            <CardSenses word={shown} entry={dict} onOpen={openWord} />
-                          ) : (
-                            <CardMeaning word={shown} />
-                          ),
-                          related: dict ? (
-                            <CardRelated entry={dict} onOpen={openWord} withSame={false} full />
-                          ) : null,
-                          extra: (
-                            <>
-                              <CardExtra entry={dict} zipf={shown.zipf} />
-                              <PracticeStepLine wordKey={shown.key} />
-                            </>
-                          ),
-                        }
+                          <PracticeStepLine wordKey={shown.key} />,
+                        )
                       : undefined
                   }
                   backTo={
