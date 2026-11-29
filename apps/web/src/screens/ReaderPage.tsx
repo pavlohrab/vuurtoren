@@ -474,10 +474,24 @@ export function ReaderPage({ textId }: { textId: string }) {
     const stop = onFullScreenLeft(() => setReadingFocus(false));
     return () => {
       stop();
-      setFullScreen(false);
+      // The phone's book stays full screen after focus mode (below).
+      if (!phoneBook.current) setFullScreen(false);
       delete document.documentElement.dataset["readingFocus"];
     };
   }, [readingFocus]);
+  // A book on the Android phone fills the screen while it's open: no status or navigation bar
+  // (a swipe from the edge shows them for a moment). Not tied to the controls: bars coming and
+  // going would move the text (Pavlo, 29 Nov: "still some room on the top").
+  const phoneBook = useRef(false);
+  useEffect(() => {
+    if (!book || !window.VuurtorenScreen || !phoneWide()) return;
+    phoneBook.current = true;
+    setFullScreen(true);
+    return () => {
+      phoneBook.current = false;
+      setFullScreen(false);
+    };
+  }, [book]);
   // Android's back gesture leaves focus mode first.
   useBackClose(readingFocus, () => setReadingFocus(false));
 

@@ -47,6 +47,26 @@ async function emptyMiddle(page: Page): Promise<{ x: number; y: number }> {
 test.describe("phone 412px", () => {
   test.use({ viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true });
 
+  test("on the Android phone a book fills the screen, and leaving gives the bars back", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const calls: boolean[] = [];
+      (window as unknown as { __immersive: boolean[] }).__immersive = calls;
+      (window as unknown as { VuurtorenScreen: object }).VuurtorenScreen = {
+        setImmersive: (on: boolean) => calls.push(on),
+      };
+    });
+    await openStory(page);
+    const calls = () =>
+      page.evaluate(() => (window as unknown as { __immersive: boolean[] }).__immersive);
+    await expect.poll(calls).toContain(true);
+    expect((await calls()).at(-1)).toBe(true);
+    await page.getByRole("button", { name: "Reading controls" }).click();
+    await page.getByRole("link", { name: "Back to library" }).click();
+    await expect.poll(async () => (await calls()).at(-1)).toBe(false);
+  });
+
   test("a word low on the screen stays above the word card", async ({ page }) => {
     await openStory(page);
     // The lowest word on this screen.
