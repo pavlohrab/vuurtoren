@@ -2011,6 +2011,12 @@ svg.lucide {
 .ex-choices--gender {
   grid-template-columns: 1fr 1fr;
 }
+.ex-choice-with-audio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+}
 .ex-choice {
   display: flex;
   align-items: center;
@@ -2115,6 +2121,8 @@ svg.lucide {
 .ex-piece {
   font: inherit;
   font-size: 18px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: 7px 12px;
   color: var(--ink);
   background: var(--bg);

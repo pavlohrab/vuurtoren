@@ -33,6 +33,7 @@ export interface ExerciseCardProps {
   exercise: Exercise;
   /** null while the learner is answering. */
   feedback: ExerciseFeedback | null;
+  checking?: boolean;
   /** The answer that was submitted (kept for colouring the choice buttons). */
   submitted?: string | null;
   onSubmit: (s: ExerciseSubmit) => void;
@@ -153,6 +154,7 @@ function PromptText({ text, dutch }: { text: string; dutch: boolean }) {
 export function ExerciseCard({
   exercise: e,
   feedback,
+  checking = false,
   submitted,
   onSubmit,
   onContinue,
@@ -208,6 +210,11 @@ export function ExerciseCard({
   };
   useEffect(() => () => window.clearTimeout(sayTimer.current), []);
   const inputRef = useRef<HTMLInputElement>(null);
+  const writingFeedback = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (e.kind === "use" && answered)
+      writingFeedback.current?.scrollIntoView?.({ block: "nearest" });
+  }, [e.kind, answered]);
   const cardRef = useRef<HTMLElement>(null);
 
   const choices = mode === "gender" ? (e.choices ?? ["de", "het"]) : (e.choices ?? []);
@@ -299,7 +306,7 @@ export function ExerciseCard({
   const maxHints = Math.max(0, e.answer.length - 1);
   const lastStep = hints >= maxHints;
   const revealHint = () => {
-    if (answered) return;
+    if (answered || checking || e.kind === "use") return;
     if (lastStep) onSubmit({ answer: "", hintsUsed: hints });
     else {
       setHints((h) => h + 1);
@@ -330,6 +337,7 @@ export function ExerciseCard({
     const onKey = (ev: KeyboardEvent) => {
       if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.repeat) return;
       if (shortcutBlocked(ev, cardRef.current)) return;
+      if (checking) return;
       if (mode === "meet") {
         if (ev.key === "Enter" && !ownsEnter(ev)) {
           ev.preventDefault();
@@ -348,7 +356,7 @@ export function ExerciseCard({
             : e.kind === "listen-build" || e.kind === "dictation"
               ? (e.prompt.speak ?? e.answer)
               : null;
-        const text = answered ? resultDutch : before;
+        const text = answered ? resultSpeech : before;
         if (text) {
           ev.preventDefault();
           onSpeak(text);
@@ -418,7 +426,10 @@ export function ExerciseCard({
 
   const onTypedSubmit = (ev: FormEvent) => {
     ev.preventDefault();
-    if (text.trim()) submit(text.trim());
+    if (!checking && text.trim()) {
+      if (e.kind === "use") inputRef.current?.blur();
+      submit(text.trim());
+    }
   };
 
   const dutchPrompt = !ENGLISH_PROMPT.has(e.kind);
@@ -438,15 +449,16 @@ export function ExerciseCard({
         : e.kind === "use"
           ? (feedback?.better ?? submitted ?? e.answer)
           : (e.prompt.sentence ?? e.answer);
+  const resultSpeech = e.kind === "word-choice" ? (e.prompt.speak ?? resultDutch) : resultDutch;
   // "Use it" with something to put right: the word was right, the sentence almost.
   const betterSentence = e.kind === "use" && !!feedback?.better;
   // After answering, the right Dutch is said (Settings → Practice).
   useEffect(() => {
-    if (!(feedback && sayDutch && resultDutch && e.kind !== "pairs")) return;
+    if (!(feedback && sayDutch && resultSpeech && e.kind !== "pairs")) return;
     // A missed sentence is said once, as its tiles glide into order (below).
     if (!feedback.correct && mode === "scramble") return;
     // After the right/not-quite notes, not over them (M6).
-    const t = window.setTimeout(() => say(resultDutch), 550);
+    const t = window.setTimeout(() => say(resultSpeech), 550);
     return () => window.clearTimeout(t);
   }, [feedback !== null]);
 
@@ -577,7 +589,7 @@ export function ExerciseCard({
                 : c === submitted
                   ? "wrong"
                   : "idle";
-            return (
+            const choice = (
               <button
                 key={c}
                 type="button"
@@ -592,6 +604,17 @@ export function ExerciseCard({
                   {c}
                 </span>
               </button>
+            );
+            return e.kind === "word-choice" && onSpeak ? (
+              <div key={c} className="ex-choice-with-audio">
+                {choice}
+                <SpeakButton
+                  onClick={() => say(c === e.answer ? (e.prompt.speak ?? c) : c)}
+                  label={`Play “${c}”`}
+                />
+              </div>
+            ) : (
+              choice
             );
           })}
         </div>
@@ -716,9 +739,10 @@ export function ExerciseCard({
             autoCapitalize="off"
             spellCheck={false}
             value={text}
-            readOnly={answered}
+            readOnly={answered || checking}
             onChange={(ev) => setText(ev.target.value)}
             onKeyDown={(ev) => {
+              if (checking) return;
               if (ev.key === "?") {
                 ev.preventDefault();
                 revealHint();
@@ -743,7 +767,7 @@ export function ExerciseCard({
             >
               Hint <kbd className="ex-key">?</kbd>
             </Button>
-          ) : (
+          ) : e.kind !== "use" ? (
             <Button
               variant="secondary"
               className="ex-hint-btn"
@@ -752,7 +776,7 @@ export function ExerciseCard({
             >
               {hintLabel} <kbd className="ex-key">?</kbd>
             </Button>
-          )}
+          ) : null}
           {mode === "scramble" ? (
             // On a computer the band says how the tiles work (mock-practice-desktop.html).
             <p className="ex-foot-keys k-keyhint">
@@ -777,9 +801,9 @@ export function ExerciseCard({
               className="ex-check"
               type="submit"
               form={`ex-form-${e.id}`}
-              disabled={!text.trim()}
+              disabled={checking || !text.trim()}
             >
-              Check{" "}
+              {checking ? <span role="status">Checking your sentence…</span> : "Check"}{" "}
               <kbd className="ex-key" aria-hidden>
                 Enter
               </kbd>
@@ -791,7 +815,9 @@ export function ExerciseCard({
       {feedback ? (
         <div
           className={cn("ex-strip", feedback.correct ? "ex-strip--right" : "ex-strip--wrong")}
+          data-writing-feedback={e.kind === "use" ? "" : undefined}
           role="status"
+          ref={e.kind === "use" ? writingFeedback : undefined}
         >
           <p className="ex-verdict">
             {feedback.correct ? (
@@ -815,7 +841,14 @@ export function ExerciseCard({
           </p>
           <p className="ex-strip-dutch ex-dutch" lang="nl">
             {onSpeak ? (
-              <SpeakButton onClick={() => onSpeak(resultDutch)} label="Play the sentence" />
+              <SpeakButton
+                onClick={() => say(resultSpeech)}
+                label={
+                  e.kind === "word-choice" || e.kind === "meaning-choice"
+                    ? "Play the Dutch word"
+                    : "Play the sentence"
+                }
+              />
             ) : null}
             <span>
               {typedMiss && resultDutch === e.answer ? (
@@ -911,7 +944,9 @@ export function ExerciseCard({
           ) : null}
           <Button variant="primary" className="ex-continue" onClick={onContinue}>
             {missed && continueLabel === "Continue" ? "Got it" : continueLabel}{" "}
-            <kbd className="ex-key">Enter</kbd>
+            <kbd className="ex-key" aria-hidden>
+              Enter
+            </kbd>
           </Button>
         </div>
       ) : null}

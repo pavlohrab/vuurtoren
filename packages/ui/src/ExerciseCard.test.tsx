@@ -17,6 +17,44 @@ const cloze: Exercise = {
 } as Exercise;
 
 describe("ExerciseCard feedback", () => {
+  it("keeps the writing answer visible during a check and blocks duplicate submissions", () => {
+    const exercise: Exercise = { ...cloze, kind: "use", prompt: { text: "brug" } };
+    const onSubmit = vi.fn();
+    const props = { exercise, onSubmit, onContinue: vi.fn(), feedback: null };
+    const { rerender } = render(<ExerciseCard {...props} />);
+    const answer = screen.getByRole("textbox", { name: "Your answer" });
+    fireEvent.change(answer, { target: { value: "Ik loop over de brug." } });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    rerender(<ExerciseCard {...props} checking />);
+    expect(screen.getByRole("status")).toHaveTextContent("Checking your sentence");
+    expect(answer).toHaveValue("Ik loop over de brug.");
+    expect(screen.getByRole("button", { name: /Checking your sentence/ })).toBeDisabled();
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays a Dutch choice without selecting it", () => {
+    const onSpeak = vi.fn();
+    const onSubmit = vi.fn();
+    const exercise: Exercise = {
+      ...cloze,
+      kind: "word-choice",
+      prompt: { text: "bridge" },
+      choices: ["brug", "weg"],
+    };
+    render(
+      <ExerciseCard
+        exercise={exercise}
+        feedback={null}
+        onSubmit={onSubmit}
+        onContinue={() => {}}
+        onSpeak={onSpeak}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Play “brug”" }));
+    expect(onSpeak).toHaveBeenCalledWith("brug", undefined);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
   it("opens a word of the answer or the sentence, and Enter on a word does not move on", () => {
     const onWord = vi.fn();
     const onContinue = vi.fn();
