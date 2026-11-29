@@ -1970,8 +1970,7 @@
   transition: background var(--dur-fast) var(--ease);
 }
 .practice-next > .k-btn + .practice-next-link,
-.practice-next > .practice-next-link:first-child,
-.text-done-next > .practice-next-link:first-of-type {
+.practice-next > .practice-next-link:first-child {
   border-top: 1px solid var(--hairline);
 }
 .practice-next-link:hover {
@@ -2081,14 +2080,65 @@
 .text-done-learn {
   color: var(--learn-ink);
 }
-.text-done-next {
+.text-done-home {
+  align-self: stretch;
+}
+.text-done-nextcard {
+  display: flex;
+  gap: var(--s-4);
+  width: 100%;
+  padding: var(--s-4);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.text-done-cover {
+  flex: none;
+  width: 64px;
+}
+.text-done-cover > * {
+  width: 100%;
+}
+/* The title stands beside it: the cover alone, as on Read's Today card. */
+.text-done-cover .k-cover-title {
+  display: none;
+}
+.text-done-nextmain {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  align-content: start;
+}
+.text-done-nextmain .k-overline {
+  margin: 0;
+}
+.text-done-nexttitle {
+  font-family: var(--font-reading);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.text-done-nextmeta {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.text-done-nextgo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.text-done-part {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
+  margin-top: var(--s-3);
 }
-.text-done-primary {
-  justify-self: start;
-  margin-bottom: var(--s-5);
+.text-done-part > .k-overline {
+  margin: 0 0 4px;
+}
+.text-done-part > .practice-next-link:first-of-type {
+  border-top: 1px solid var(--hairline);
 }
 @media (max-width: 699px) {
   .text-done-title {

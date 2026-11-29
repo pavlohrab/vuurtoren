@@ -1363,6 +1363,10 @@ export function ReaderPage({ textId }: { textId: string }) {
                     onShortcuts={() => setShortcutsOpen(true)}
                   />
                 </span>
+                {/* On a computer the way back is always in the bar (R1); the phone has ‹ or tabs. */}
+                <Link to="/" className="rbar-home">
+                  Back to library
+                </Link>
               </>,
               toolbarEl,
             )
@@ -1373,13 +1377,18 @@ export function ReaderPage({ textId }: { textId: string }) {
           onClose={() => setDetailsOpen(false)}
         />
         {readingFocus ? (
-          <button
-            type="button"
-            className="reader-focus-exit"
-            onClick={() => setReadingFocus(false)}
-          >
-            Leave focus mode <kbd>Esc</kbd>
-          </button>
+          <div className="reader-focus-exits">
+            <Link to="/" className="reader-focus-exit">
+              Back to library
+            </Link>
+            <button
+              type="button"
+              className="reader-focus-exit"
+              onClick={() => setReadingFocus(false)}
+            >
+              Leave focus mode <kbd>Esc</kbd>
+            </button>
+          </div>
         ) : null}
         {book ? (
           <BookPages

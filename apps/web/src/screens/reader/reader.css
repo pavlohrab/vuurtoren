@@ -619,12 +619,17 @@
 :root[data-reading-focus] .reader-footer:focus-within {
   opacity: 1;
 }
-.reader-focus-exit {
+.reader-focus-exits {
   position: fixed;
   top: calc(var(--s-3) + var(--safe-top));
   right: calc(var(--s-4) + var(--safe-right));
   z-index: 20;
+  display: flex;
+  gap: var(--s-2);
+}
+.reader-focus-exit {
   display: inline-flex;
+  text-decoration: none;
   align-items: center;
   gap: var(--s-2);
   padding: 4px 10px;
@@ -1782,6 +1787,22 @@ dl.card-meaning dd,
    on a phone no tab bar (the ‹ goes back to Read). */
 .rbar-back {
   display: none;
+}
+.rbar-home {
+  flex: none;
+  padding: 0 4px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.rbar-home:hover {
+  color: var(--accent);
+}
+@media (max-width: 699px) {
+  .rbar-home {
+    display: none;
+  }
 }
 :root[data-book] .topbar {
   position: relative;
