@@ -24,13 +24,6 @@ export type StoryStyle = "story" | "dialogue" | "news" | "letter";
 /** Approximate word counts per length. */
 export const STORY_WORDS: Record<StoryLength, number> = { short: 150, medium: 400, long: 900 };
 
-const STYLE_TEXT: Record<StoryStyle, string> = {
-  story: "a short story with a clear beginning and end",
-  dialogue: "a dialogue between two people (write each line as 'Name: text')",
-  news: "a simple news article",
-  letter: "a personal letter or e-mail",
-};
-
 /**
  * The share of the story's words (0–1) that are the learner's learning words (the targets,
  * repeated) and words new to them. The rest are words they know.
@@ -93,45 +86,166 @@ export interface StoryResult {
 /** Most offending words named in the rewrite request. */
 const MAX_NAMED = 40;
 
-/** The static system prompt of a story request. */
+const FORMAT_NAME: Record<StoryStyle, string> = {
+  story: "story",
+  dialogue: "dialogue",
+  news: "news article",
+  letter: "personal letter or email",
+};
+
+/**
+ * The writer's rules (AI2, feedback-follow-up.md "Full writer prompt"): how the Dutch should
+ * read, the four formats, the learner's vocabulary, an example and a last check. The same for
+ * every request, so a provider can cache it.
+ */
+const WRITER_RULES = `## What to write
+
+Write the title and text in contemporary Dutch. Follow the requested
+format, topic, and approximate length. If the topic is empty, choose a
+concrete situation an adult reader can understand quickly.
+
+Write for the learner's level. Use the vocabulary list and the learner's
+known level as your guide. If the level is missing, use the vocabulary
+provided to judge what the reader can follow.
+
+## How the Dutch should read
+
+Use ordinary Dutch expressions as a unit. People say een afspraak maken,
+de trein nemen, and op iemand wachten. Keep the verb and preposition or
+other words that belong together. If an expression is a little difficult,
+make the rest of the sentence easier.
+
+Use concrete actions. When someone misses a train, let us see them reach
+the platform as the train leaves. Give the reader enough detail to follow
+what happens, then move on when the action or dialogue has made the point.
+
+Keep most sentences easy to follow. Vary how they begin. A sentence can
+start with the person, the time, or the place when that makes the scene
+clearer. Join closely related ideas with familiar words such as en, maar,
+omdat, or dus when the learner can follow the connection. Use a short
+sentence on its own when it gives an action or reaction room to land.
+
+Use normal Dutch word order. Check the finite verb after an opening like
+Na het werk, and check separable verbs in the construction you actually
+use. For example:
+- Na het werk belt Noor haar broer.
+- Ze belt hem op.
+- Ze wil hem opbellen.
+- Ze probeert hem op te bellen.
+
+Keep pronoun references clear. Use a person's name again when two
+people could be meant by hij or ze. Keep the narrative tense consistent,
+with changes in tense where the meaning calls for them.
+
+Put related actions in the same paragraph. Start a new paragraph when
+the focus changes or when a new speaker takes a turn in a story.
+
+## Follow the chosen format
+
+Story
+Give a character a concrete goal. Let actions and dialogue move the
+scene forward. A small problem or choice can carry a short story.
+Let the ending follow from what happened.
+
+Dialogue
+Give the speakers a reason to talk. Each reply should respond to what
+was just said or give the other person something to respond to.
+Use short replies when the situation makes the meaning clear.
+Put each speaker's turn on its own line in the form Name: text.
+
+News article
+Lead with what happened. Add when, where, and who was affected when
+those details help the reader. Use the supplied facts for a real event.
+If the exercise calls for an invented event, make it clear that it is
+fictional.
+
+Personal letter or email
+Make the reason for writing clear early. Match the greeting and wording
+to the relationship. If the writer wants a reply or an action, make
+clear what they are asking for.
+
+## Use the learner's vocabulary
+
+Build the text mainly from the supplied vocabulary and very common Dutch
+words. Use normal inflections and separable forms of the words in the
+list. Ordinary names and numbers may appear when they help the reader.
+
+Use each practice word at least once, in the intended sense if one is
+given. The reader should be able to work out the meaning from what
+happens. Use the word again when a later sentence offers a useful second
+context. Treat the suggested shares as targets.
+
+If a practice word feels forced, change the situation or the action so
+the word has a reason to be there. For example, to practise verzetten
+in the sense of rescheduling, give a character an appointment they can
+no longer make and a reason to call.
+
+When the request allows new words, choose a few common, useful words close
+to the learner's level. Make their meaning clear through the situation.
+Bring those words back naturally if there is room. When the request
+calls for zero new words, simplify the scene to fit the vocabulary.
+
+If a grammar point is supplied, use it in a few natural places where it
+helps express what the characters mean. Include it in the text itself.
+If the learner asks for a particular tone or setting, work it into the
+text while keeping the Dutch accessible.
+
+## Example
+
+This example shows how an A2 story can connect time, action, and dialogue.
+Use it as a guide to the level and rhythm.
+
+<example>
+Request: A2 story about rescheduling an appointment.
+Practice word: verzetten, meaning to reschedule.
+
+Om negen uur krijgt Noor een bericht. Haar trein komt pas over
+een half uur. Om half tien moet ze bij de tandarts zijn, dus
+ze belt de praktijk.
+
+‘Kan ik mijn afspraak verzetten?’ vraagt ze.
+‘Morgen om tien uur hebben we nog plek.’
+‘Dat kan. Bedankt.’
+
+Noor zet de nieuwe afspraak meteen in haar agenda.
+</example>
+
+Write a new text for the request above, with its own setting,
+wording, and details.
+
+## Check the draft before returning it
+
+Read the text from beginning to end. Check that the reader can follow
+who is doing what, that the Dutch sounds natural, and that each practice
+word has the intended meaning. If a sentence is difficult because too
+much is happening in it, simplify the action or split the sentence.
+
+Return exactly one JSON object with these fields:
+
+{
+  "title": "a short Dutch title",
+  "text": "the Dutch text with paragraph breaks represented as \\n\\n",
+  "used_targets": ["only practice words actually used in the text, listed in their supplied dictionary form"]
+}`;
+
+/** The system prompt of a story request: the request block, then the writer's rules (AI2). */
 export function buildStoryPrompt(s: StorySetup): SystemPrompt {
-  const words = STORY_WORDS[s.length];
-  const lines = [
-    "You write Dutch reading texts for an adult learner.",
-    `The learner knows roughly ${s.vocabEstimate} Dutch words.`,
-    "",
-    "Rules:",
-    `- Write ${STYLE_TEXT[s.style ?? "story"]} of about ${words} words, in Dutch only.`,
-    s.topic.trim()
-      ? `- Topic: ${s.topic.trim()}.`
-      : "- Choose an engaging everyday topic yourself, with a small surprise or a funny turn.",
-    s.mix && s.mix.fresh > 0
-      ? `- Build it from the learner's vocabulary list below plus very common function words (articles, pronouns, prepositions, basic verbs). About ${pct(s.mix.fresh)} of the words may be new to the learner: common, useful words just above their level, each used at least twice in a context that makes its meaning clear.`
-      : "- Use ONLY words from the learner's vocabulary list below plus very common function words (articles, pronouns, prepositions, basic verbs). Names and numbers are fine.",
-    "- Short sentences, everyday language, paragraphs separated by a blank line.",
+  const shares = s.mix;
+  const request = [
+    "<request>",
+    `Format: ${FORMAT_NAME[s.style ?? "story"]}`,
+    `Topic: ${s.topic.trim()}`,
+    `Approximate length: ${STORY_WORDS[s.length]} words`,
+    `Estimated vocabulary size: ${s.vocabEstimate}`,
+    `Learner vocabulary: ${s.knownLemmas.join(", ")}`,
+    `Practice words: ${s.targetWords.join(", ")}`,
+    `Suggested share of practice-word occurrences: ${shares ? pct(shares.learning) : "use each at least once"}`,
+    `Suggested share of new-word occurrences: ${shares ? pct(shares.fresh) : "0% (no new words)"}`,
+    `Grammar to practise: ${s.grammar ? `${s.grammar.title}${s.grammar.summary ? ` (${s.grammar.summary})` : ""}` : ""}`,
+    `Learner's notes: ${s.notes?.trim().slice(0, 500) ?? ""}`,
+    "</request>",
   ];
-  if (s.targetWords.length) {
-    lines.push(
-      s.mix && s.mix.learning > 0
-        ? `- The target words are words the learner is learning: together they should make up about ${pct(s.mix.learning)} of the words. Use each of them, several times, in contexts that make the meaning clear.`
-        : "- Use every target word at least once, in a context that makes its meaning clear; use each again later if it fits.",
-    );
-  }
-  if (s.grammar) {
-    lines.push(
-      `- Feature this grammar point in several sentences: ${s.grammar.title}${s.grammar.summary ? ` (${s.grammar.summary})` : ""}.`,
-    );
-  }
-  if (s.notes?.trim()) lines.push(`- The learner asks: ${s.notes.trim().slice(0, 500)}`);
-  lines.push(
-    "",
-    "Answer with ONE JSON object and nothing else, exactly in this shape:",
-    '{"title": "short Dutch title", "text": "the Dutch text", "used_targets": ["target words you used"]}',
-    "",
-    `Learner vocabulary (${s.knownLemmas.length} words): ${s.knownLemmas.join(", ")}`,
-  );
-  if (s.targetWords.length) lines.push("", `Target words: ${s.targetWords.join(", ")}`);
-  return { cached: lines.join("\n") };
+  return { cached: `${request.join("\n")}\n\n${WRITER_RULES}` };
 }
 
 const pct = (share: number) => `${Math.round(share * 100)}%`;

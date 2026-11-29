@@ -14,31 +14,34 @@ const story = (text: string, title = "Op de markt") =>
   JSON.stringify({ title, text, used_targets: ["kraam"] });
 
 describe("story prompt and parsing", () => {
-  it("carries level, vocabulary, targets, grammar, style and the JSON contract", () => {
+  it("starts with the request block, then the writer's rules and the JSON contract (AI2)", () => {
     const p = buildStoryPrompt({
       ...setup,
       style: "dialogue",
       grammar: { title: "Inversion", summary: "verb second" },
-    });
-    expect(p.cached).toContain("900");
-    expect(p.cached).toContain("markt");
-    expect(p.cached).toContain("Target words: kraam");
-    expect(p.cached).toContain("Inversion");
-    expect(p.cached).toContain("dialogue");
-    expect(p.cached).toContain('"used_targets"');
+    }).cached;
+    expect(p.startsWith("<request>\nFormat: dialogue\nTopic: de markt")).toBe(true);
+    expect(p).toContain("Approximate length: 150 words");
+    expect(p).toContain("Estimated vocabulary size: 900");
+    expect(p).toContain("Learner vocabulary: ik, ga, markt");
+    expect(p).toContain("Practice words: kraam");
+    expect(p).toContain("Grammar to practise: Inversion (verb second)");
+    expect(p).toContain("Ze probeert hem op te bellen.");
+    expect(p).toContain('"used_targets"');
   });
-  it("leaves the topic to the model, asks for the mix, and passes the learner's note", () => {
+  it("leaves the topic to the model, gives the shares, and passes the learner's note", () => {
     const p = buildStoryPrompt({
       ...setup,
       topic: "",
       mix: { learning: 0.2, fresh: 0.1 },
       notes: "Maak het grappig",
     }).cached;
-    expect(p).toContain("Choose an engaging everyday topic yourself");
-    expect(p).toContain("About 10% of the words may be new");
-    expect(p).toContain("about 20% of the words");
-    expect(p).toContain("The learner asks: Maak het grappig");
-    expect(buildStoryPrompt(setup).cached).toContain("Use ONLY words");
+    expect(p).toContain("Topic: \n");
+    expect(p).toContain("If the topic is empty, choose a\nconcrete situation");
+    expect(p).toContain("Suggested share of practice-word occurrences: 20%");
+    expect(p).toContain("Suggested share of new-word occurrences: 10%");
+    expect(p).toContain("Learner's notes: Maak het grappig");
+    expect(buildStoryPrompt(setup).cached).toContain("new-word occurrences: 0% (no new words)");
   });
 
   it("falls back to the raw text and the topic as title on invalid JSON", () => {

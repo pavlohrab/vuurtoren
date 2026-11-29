@@ -221,7 +221,7 @@ describe("AI stories and sentences (live)", () => {
       (m) => steps.push(m),
     );
     expect(bodies).toHaveLength(1);
-    expect(bodies[0]).toContain("Target words: graag");
+    expect(bodies[0]).toContain("Practice words: graag");
     expect(r).toMatchObject({ title: "Koffie", coverage: 1, missingTargets: [], rewritten: false });
     const text = await repo.getText(r.textId);
     expect(text).toMatchObject({ title: "Koffie", sourceKind: "ai" });
