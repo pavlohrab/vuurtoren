@@ -424,3 +424,25 @@ describe("all kinds", () => {
     }
   });
 });
+
+describe("use: a sentence starter on request (WRITE-1)", () => {
+  it("offers the start of an example sentence, up to and with the word", () => {
+    const w = word("fiets", {
+      glosses: ["bicycle"],
+      article: "de",
+      sentences: [sentence("Mijn oude fiets staat in de schuur.", "fiets")],
+    });
+    const ex = generate("use", w, nounPool(), createRng(1))!;
+    expect(ex.prompt.starter).toBe("Mijn oude fiets");
+  });
+
+  it("takes one more word when the word starts the sentence, and none without a sentence", () => {
+    const first = word("fietsen", {
+      glosses: ["to cycle"],
+      sentences: [sentence("Fietsen is gezond voor iedereen.", "Fietsen")],
+    });
+    expect(generate("use", first, nounPool(), createRng(1))!.prompt.starter).toBe("Fietsen is");
+    const none = word("tafel", { glosses: ["table"], sentences: [] });
+    expect(generate("use", none, nounPool(), createRng(1))!.prompt.starter).toBeUndefined();
+  });
+});

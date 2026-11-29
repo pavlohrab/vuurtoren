@@ -33,6 +33,27 @@ describe("ExerciseCard feedback", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it("Help me start puts the start of a sentence in the field, and counts as help", () => {
+    const exercise: Exercise = {
+      ...cloze,
+      kind: "use",
+      prompt: { text: "de brug", starter: "Wij lopen over de brug" },
+    };
+    const onSubmit = vi.fn();
+    render(
+      <ExerciseCard exercise={exercise} onSubmit={onSubmit} onContinue={vi.fn()} feedback={null} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Help me start" }));
+    const answer = screen.getByRole("textbox", { name: "Your answer" });
+    expect(answer).toHaveValue("Wij lopen over de brug ");
+    expect(screen.queryByRole("button", { name: "Help me start" })).not.toBeInTheDocument();
+    fireEvent.change(answer, { target: { value: "Wij lopen over de brug naar huis." } });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ answer: "Wij lopen over de brug naar huis.", hintsUsed: 1 }),
+    );
+  });
+
   it("plays a Dutch choice without selecting it", () => {
     const onSpeak = vi.fn();
     const onSubmit = vi.fn();

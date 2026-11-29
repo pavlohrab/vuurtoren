@@ -134,12 +134,29 @@ const write: Generator = (word, _pool, rng) => {
   });
 };
 
+/**
+ * The start of a sentence to finish (WRITE-1): an example sentence up to and with the word, at
+ * least two words; null when the word has no sentence or the start would be the whole sentence.
+ */
+function starterOf(word: WordData): string | null {
+  const s = clozeSentence(word);
+  if (!s) return null;
+  let end = s.target[1];
+  if (s.text.slice(0, end).trim().split(/\s+/).length < 2) {
+    const next = /\S+/.exec(s.text.slice(end).replace(/^\s+/, ""));
+    if (next) end = s.text.indexOf(next[0], end) + next[0].length;
+  }
+  const start = s.text.slice(0, end).replace(/[\s,;:]+$/, "");
+  return start.length < s.text.replace(/[.!?]+$/, "").length ? start : null;
+}
+
 /** use: make your own sentence with the word (the AI checks it, not `checkAnswer`). */
 const use: Generator = (word, _pool, rng) => {
   if (!word.glosses[0]) return null;
+  const starter = starterOf(word);
   return base("use", word, rng, {
     instruction: "Make a sentence with this word",
-    prompt: { text: withArticle(word), hint: word.glosses[0] },
+    prompt: { text: withArticle(word), hint: word.glosses[0], ...(starter ? { starter } : {}) },
     answer: word.lemma,
   });
 };

@@ -124,6 +124,12 @@ describe("gradeAttempt", () => {
   const typed = ex({});
   const order = ex({ kind: "scramble", pieces: ["a"] });
 
+  it("a sentence written from the starter counts as helped (hard), even for a short word", () => {
+    const use = ex({ kind: "use", answer: "op" });
+    expect(gradeAttempt(use, attempt({ hintsUsed: 1 }))).toBe("hard");
+    expect(gradeAttempt(use, attempt({}))).toBe("good");
+  });
+
   it("wrong -> again", () => {
     expect(gradeAttempt(typed, attempt({ correct: false }))).toBe("again");
     expect(gradeAttempt(choice, attempt({ correct: false, hintsUsed: 1 }))).toBe("again");

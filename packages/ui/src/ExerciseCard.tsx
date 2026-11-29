@@ -776,6 +776,20 @@ export function ExerciseCard({
             >
               {hintLabel} <kbd className="ex-key">?</kbd>
             </Button>
+          ) : e.prompt.starter && hints === 0 ? (
+            // A step before writing alone (WRITE-1): the start of a sentence to finish. Taking
+            // it counts as help, so the answer counts less than one written alone.
+            <Button
+              variant="secondary"
+              className="ex-hint-btn"
+              onClick={() => {
+                setText(`${e.prompt.starter} `);
+                setHints(1);
+                inputRef.current?.focus();
+              }}
+            >
+              Help me start
+            </Button>
           ) : null}
           {mode === "scramble" ? (
             // On a computer the band says how the tiles work (mock-practice-desktop.html).

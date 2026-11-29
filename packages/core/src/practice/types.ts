@@ -143,6 +143,11 @@ export interface Exercise {
     hint?: string;
     /** Text to speak (dictation) — the UI uses text-to-speech. */
     speak?: string;
+    /**
+     * "Use it": the start of an example sentence, up to and with the word, offered on request
+     * as a step before writing alone (WRITE-1); taking it counts as help.
+     */
+    starter?: string;
   };
   /** Multiple choice options (shuffled, include the answer); absent for typed exercises. */
   choices?: string[];
