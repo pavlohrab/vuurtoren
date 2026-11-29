@@ -13,7 +13,13 @@ import {
   X,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Exercise, ExerciseKind, Skill } from "@app/core";
+import {
+  nextStudyDayStart,
+  studyDayStart,
+  type Exercise,
+  type ExerciseKind,
+  type Skill,
+} from "@app/core";
 import { grammarTopic } from "@app/content";
 import {
   Button,
@@ -39,7 +45,7 @@ import {
   androidStopListening,
 } from "../platform/androidListen.js";
 import { useServices } from "../services/context.js";
-import type { AnswerResult } from "../services/types.js";
+import type { AnswerResult, PracticeOverview } from "../services/types.js";
 import { usePageHeader } from "../shell/ShellContext.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { useHoldFreshness } from "../services/freshness.js";
@@ -63,10 +69,39 @@ export const SKILLS: { skill: Skill; label: string }[] = [
 /** Words in a lesson: Short, Normal, Long (algorithms.md 4.7.6). */
 const SIZES = [5, 10, 15];
 
+function dueFor(overview: PracticeOverview | undefined, skills: Skill[]): number {
+  const bySkill = overview?.dueBySkill;
+  return bySkill ? skills.reduce((n, skill) => n + (bySkill[skill] ?? 0), 0) : (overview?.due ?? 0);
+}
+
+function practiceForecast(overview: PracticeOverview): string {
+  const today = overview.due ? `${plural(overview.due, "review")} ready` : "No reviews ready";
+  const later = overview.laterToday
+    ? ` · ${plural(overview.laterToday, "review")} later today`
+    : "";
+  const tomorrow =
+    overview.tomorrow === undefined ? "" : ` · ${plural(overview.tomorrow, "review")} tomorrow`;
+  return `${today}${later}${tomorrow}`;
+}
+
 /** One answered exercise of the running session. */
 interface Answered {
   exercise: Exercise;
   result: AnswerResult;
+}
+
+function usePracticeOverview() {
+  const services = useServices();
+  return useQuery({
+    queryKey: ["practice", "overview"],
+    queryFn: () => services.practiceOverview(),
+    refetchInterval: ({ state }) => {
+      if (!state.data) return false;
+      const now = Date.now();
+      const next = Math.min(state.data.nextDueAt ?? Infinity, nextStudyDayStart(now));
+      return Math.max(1000, next - now + 100);
+    },
+  });
 }
 
 type Phase =
@@ -99,18 +134,24 @@ function PracticeSession({ focus, autoStart }: { focus: string[] | null; autoSta
   const [error, setError] = useState<unknown>(null);
   const services = useServices();
   const client = useQueryClient();
+  const navigate = useNavigate();
   const inspector = useWordInspector("reading");
   // The first tap or key here wakes the sounds, so the first right answer is heard.
   useSoundUnlock();
 
   const startedAt = useRef(0);
-  const start = async (size: number, skills: Skill[], aiSentences: boolean) => {
+  const [lastOptions, setLastOptions] = useState(readStartOptions);
+  const [reviewOnly, setReviewOnly] = useState(false);
+  const start = async (size: number, skills: Skill[], aiSentences: boolean, dueOnly = false) => {
     setError(null);
+    setReviewOnly(dueOnly);
+    setLastOptions({ size, skills, ai: aiSentences });
     setPhase({ name: "loading" });
     try {
       const exercises = await services.startPractice({
         size,
         skills,
+        ...(dueOnly ? { dueOnly: true } : {}),
         ...(focus ? { keys: focus } : {}),
         ...(aiSentences ? { aiSentences } : {}),
       });
@@ -131,6 +172,7 @@ function PracticeSession({ focus, autoStart }: { focus: string[] | null; autoSta
 
   const finish = (answered: Answered[], skipped: number) => {
     void client.invalidateQueries({ queryKey: ["practice"] });
+    void client.invalidateQueries({ queryKey: ["review"] });
     void client.invalidateQueries({ queryKey: ["activity"] });
     writePracticeAgain(answered.filter((a) => !a.result.correct).map((a) => a.exercise.key));
     if (answered.length > 0) countLessonToday();
@@ -171,14 +213,29 @@ function PracticeSession({ focus, autoStart }: { focus: string[] | null; autoSta
             skipped={phase.skipped}
             empty={phase.empty}
             {...(phase.ms !== undefined ? { ms: phase.ms } : {})}
-            onAgain={() => setPhase({ name: "start" })}
+            onAgain={() => {
+              if (focus) void navigate({ to: "/practice", search: {} });
+              else setPhase({ name: "start" });
+            }}
+            reviewSkills={lastOptions.skills}
+            onContinueDue={() => {
+              if (focus) void navigate({ to: "/practice", search: { start: "1" } });
+              else {
+                const { size, skills, ai } = lastOptions;
+                void start(size, skills, ai, true);
+              }
+            }}
             {...(focus
               ? {
                   emptyTitle: "Nothing to practise for these words",
                   emptyText:
                     "Vuurtoren has no example sentences for them yet. Read a text that uses them, or practise the words that are due.",
                 }
-              : {})}
+              : reviewOnly
+                ? {
+                    emptyText: "The other reviews have no exercise right now. They stay for later.",
+                  }
+                : {})}
           />
         </div>
       )}
@@ -279,7 +336,7 @@ function StartView({
 }: {
   loading: boolean;
   error: unknown;
-  onStart: (size: number, skills: Skill[], aiSentences: boolean) => void;
+  onStart: (size: number, skills: Skill[], aiSentences: boolean, dueOnly?: boolean) => void;
   /** Practise only these words. */
   focus: string[] | null;
   /** Start with the remembered options as soon as there is something to practise (?start=1). */
@@ -291,10 +348,7 @@ function StartView({
   const aiReady = useAIReady();
   const [initial] = useState(readStartOptions);
   const [aiFill, setAIFill] = useState(initial.ai);
-  const overview = useQuery({
-    queryKey: ["practice", "overview"],
-    queryFn: () => services.practiceOverview(),
-  });
+  const overview = usePracticeOverview();
   const review = useQuery({
     queryKey: ["review", "overview"],
     queryFn: () => services.reviewOverview(),
@@ -315,10 +369,13 @@ function StartView({
   // Listening needs a Dutch voice; while the check runs it stays available.
   const noVoice = voice === false;
   const effective = skills.filter((s) => !(s === "listening" && noVoice));
+  const due = dueFor(o, effective);
+  const startReviews = !focus && due > 0;
 
   // ?start=1 (the command palette's "Start practice"): start once, then drop the flag so
   // "Practise again" from the summary shows this view instead of starting by itself.
-  const ready = !!o && voice !== undefined && (o.due > 0 || o.newAvailable > 0 || !!focus);
+  const canStart = !!o && (due > 0 || o.newAvailable > 0);
+  const ready = voice !== undefined && (canStart || !!focus);
   const autoStarted = useRef(false);
   useEffect(() => {
     if (!autoStart || autoStarted.current || !ready || loading || effective.length === 0) return;
@@ -328,7 +385,7 @@ function StartView({
       search: focus ? { words: focus.join(",") } : {},
       replace: true,
     });
-    onStart(size, effective, aiReady && aiFill);
+    onStart(size, effective, aiReady && aiFill, startReviews);
   });
 
   const toggle = (s: Skill) =>
@@ -346,9 +403,9 @@ function StartView({
       if (e.key !== "Enter" || shortcutBlocked(e)) return;
       if (e.target instanceof HTMLElement && e.target.closest("button,a,input,summary")) return;
       e.preventDefault();
-      if (src?.page) practise(src.page.keys);
-      else if (o && (o.due > 0 || o.newAvailable > 0) && !loading)
-        onStart(size, effective, aiReady && aiFill);
+      if (src?.page && !startReviews) practise(src.page.keys);
+      else if (canStart && !loading && effective.length > 0)
+        onStart(size, effective, aiReady && aiFill, startReviews);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -369,6 +426,7 @@ function StartView({
     return (
       <>
         <PageHeader title="Practice" />
+        {!fresh ? <p className="k-hint practice-note">{practiceForecast(o)}</p> : null}
         <EmptyState
           icon={<Dumbbell size={20} />}
           title={fresh ? "Nothing to practise yet" : "All caught up"}
@@ -387,7 +445,7 @@ function StartView({
     );
   }
 
-  const go = () => onStart(size, effective, aiReady && aiFill);
+  const go = () => onStart(size, effective, aiReady && aiFill, startReviews);
   const options = (
     <details className="k-disclosure practice-more" open={wide || undefined}>
       <summary>
@@ -454,8 +512,8 @@ function StartView({
     ? "Preparing…"
     : focus
       ? `Start · ${plural(focus.length, "word")}`
-      : o && o.due > 0
-        ? `Start · ${o.due} due`
+      : due > 0
+        ? `Start · ${Math.min(due, size)} due`
         : o && o.newAvailable > 0
           ? `Start · ${o.newAvailable} new`
           : "Start";
@@ -464,6 +522,7 @@ function StartView({
     return (
       <>
         <PageHeader title="Practice" lede={<TodayCount />} />
+        {o ? <p className="k-hint practice-note">{practiceForecast(o)}</p> : null}
         <div className="practice-start">
           <div className="practice-form practice-main">
             {o?.degraded ? (
@@ -472,11 +531,17 @@ function StartView({
                 today.
               </p>
             ) : null}
+            {o && o.due > due ? (
+              <p className="k-hint practice-note">
+                {plural(o.due - due, "more review")} {o.due - due === 1 ? "needs" : "need"} a skill
+                that’s off or a Dutch voice.
+              </p>
+            ) : null}
             {error ? (
               <ErrorNotice error={error} title="The lesson could not be prepared." onRetry={go} />
             ) : null}
             {/* Today's lesson big on top, then what else waits (mock-practice-words A). */}
-            {src?.page ? (
+            {src?.page && !startReviews ? (
               <LessonHero
                 title={src.page.title}
                 sub={`${plural(src.page.keys.length, "word")} you tapped`}
@@ -485,10 +550,10 @@ function StartView({
               />
             ) : o && (o.due > 0 || o.newAvailable > 0) ? (
               <LessonHero
-                title="Your new words"
+                title={startReviews ? "Today’s reviews" : "Your new words"}
                 sub={loading ? "Preparing…" : `${o.due} due · ${o.newAvailable} new`}
                 label={startLabel}
-                disabled={loading || effective.length === 0}
+                disabled={loading || !canStart || effective.length === 0}
                 onClick={go}
               />
             ) : null}
@@ -499,13 +564,20 @@ function StartView({
                 <h2 id="lessons-also-h" className="lessons-h">
                   Also
                 </h2>
-                {src?.page && o && (o.due > 0 || o.newAvailable > 0) ? (
+                {src?.page && startReviews ? (
+                  <LessonCard
+                    icon={<BookOpen size={18} aria-hidden />}
+                    title={src.page.title}
+                    sub={`${plural(src.page.keys.length, "word")} you tapped`}
+                    onClick={() => practise(src.page!.keys)}
+                  />
+                ) : src?.page && o && (o.due > 0 || o.newAvailable > 0) ? (
                   <LessonCard
                     icon={<Dumbbell size={18} aria-hidden />}
                     title="Your new words"
                     sub={loading ? "Preparing…" : `${o.due} due · ${o.newAvailable} new`}
                     label={startLabel}
-                    disabled={loading || effective.length === 0}
+                    disabled={loading || !canStart || effective.length === 0}
                     onClick={go}
                   />
                 ) : null}
@@ -677,7 +749,8 @@ function Session({
       // The turn is taken now: the clip id takes a moment, and a newer word must win.
       const turn = claimSay();
       void (async () => {
-        const kind = /\s/.test(text.trim()) ? "sentence" : "word";
+        const word = text.trim().replace(/^(?:de\/het|de|het|een)\s+(?=[\p{L}-]+$)/iu, "");
+        const kind = /\s/.test(word) ? "sentence" : "word";
         const clip = await clipId(kind, text);
         await play("practice", { clip, text }, rate ? rate / 0.9 : 1, turn);
       })().catch(() => speakDutch(text, rate));
@@ -969,6 +1042,7 @@ function Session({
           key={current.id}
           exercise={current}
           feedback={feedback}
+          checking={busy && current.kind === "use"}
           submitted={submitted}
           onSubmit={(s) => void submit(s)}
           onContinue={() => {
@@ -1103,7 +1177,7 @@ const TODAY_KEY = "vuurtoren.practice.today";
 const LEAVE_COUNTS = 3;
 const DAILY_GOAL = 1;
 
-const today = () => new Date().toDateString();
+const today = () => new Date(studyDayStart(Date.now())).toDateString();
 
 function readToday(): number {
   const r = readLocalJSON(TODAY_KEY) as { day?: string; n?: number } | null;
@@ -1200,6 +1274,8 @@ function Summary({
   skipped,
   empty,
   onAgain,
+  onContinueDue,
+  reviewSkills,
   emptyTitle = "Practice",
   emptyText,
   actions,
@@ -1214,6 +1290,8 @@ function Summary({
   skipped: number;
   empty: boolean;
   onAgain: () => void;
+  onContinueDue?: () => void;
+  reviewSkills?: Skill[];
   emptyTitle?: string;
   emptyText?: string;
   /** Replaces the default next steps (Practise again, Review, Talk, Next text). */
@@ -1238,15 +1316,6 @@ function Summary({
   const practised = [...new Set(answered.map((a) => a.exercise.key))];
   const share = answered.length ? Math.round((correct / answered.length) * 100) : 0;
   const minutes = Math.max(1, Math.round((ms ?? 0) / 60_000));
-  // Words whose next practice is due by tomorrow evening.
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  tomorrow.setHours(23, 59, 59, 999);
-  const soon = [
-    ...new Set(
-      answered.filter((a) => a.result.next.due <= tomorrow.getTime()).map((a) => a.exercise.key),
-    ),
-  ];
   // A grammar point missed twice or more in this lesson: its page.
   const missedTopics = new Map<string, number>();
   for (const a of answered)
@@ -1279,13 +1348,6 @@ function Summary({
           <dd>{ms === undefined ? "–" : `${minutes} min`}</dd>
         </div>
       </dl>
-      {answered.length > 0 && soon.length ? (
-        <p className="k-hint practice-note">
-          <span lang="nl">{soon.slice(0, 3).join(", ")}</span>
-          {soon.length > 3 ? ` and ${soon.length - 3} more` : ""}{" "}
-          {soon.length === 1 ? "comes" : "come"} back tomorrow.
-        </p>
-      ) : null}
       {/* Its own line: the ring doesn't sit well inside a sentence. */}
       {answered.length > 0 ? (
         <p className="k-hint practice-note">
@@ -1325,7 +1387,15 @@ function Summary({
           </div>
         </section>
       ) : null}
-      {actions ?? <NextSteps onAgain={onAgain} again={again} practised={practised} />}
+      {actions ?? (
+        <NextSteps
+          onAgain={onAgain}
+          again={again}
+          practised={practised}
+          onContinueDue={onContinueDue}
+          reviewSkills={reviewSkills}
+        />
+      )}
     </>
   );
 }
@@ -1333,14 +1403,22 @@ function Summary({
 /** Where to go after a session: every summary leads on (no dead ends). */
 function NextSteps({
   onAgain,
+  onContinueDue,
+  reviewSkills,
   again,
   practised,
 }: {
   onAgain: () => void;
+  onContinueDue?: (() => void) | undefined;
+  reviewSkills?: Skill[] | undefined;
   again: string[];
   practised: string[];
 }) {
   const services = useServices();
+  const overview = usePracticeOverview();
+  const plan = overview.isFetching ? undefined : overview.data;
+  const remaining = dueFor(plan, reviewSkills ?? SKILLS.map(({ skill }) => skill));
+  const continueDue = remaining > 0 ? onContinueDue : undefined;
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const next = texts.data ? pickContinue(texts.data, readLastText()) : null;
   const talkWords = (again.length ? again : practised).slice(0, 6);
@@ -1353,6 +1431,9 @@ function NextSteps({
       if (e.key === "Escape") {
         e.preventDefault();
         onAgain();
+      } else if (e.key === "Enter" && continueDue) {
+        e.preventDefault();
+        continueDue();
       } else if (e.key === "Enter" && next) {
         e.preventDefault();
         void navigate({ to: "/read/$textId", params: { textId: next.text.id } });
@@ -1360,11 +1441,23 @@ function NextSteps({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [next, navigate, onAgain]);
+  }, [next, navigate, onAgain, continueDue]);
   return (
     <nav className="practice-next" aria-label="Next steps">
-      <Button variant={next ? "secondary" : "primary"} onClick={onAgain}>
-        Practise again{" "}
+      {plan ? (
+        <p className="k-hint practice-note" role="status">
+          {plan.due === 0 && !plan.laterToday
+            ? `Done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "review")} tomorrow.`}`
+            : practiceForecast(plan)}
+        </p>
+      ) : null}
+      {continueDue ? (
+        <Button variant="primary" onClick={continueDue}>
+          Continue · {plural(remaining, "review")} left today
+        </Button>
+      ) : null}
+      <Button variant={next || continueDue ? "secondary" : "primary"} onClick={onAgain}>
+        Back to Practice{" "}
         <kbd className="ex-key" aria-hidden>
           Esc
         </kbd>

@@ -163,6 +163,10 @@ export interface LearnerSummary {
 export interface PracticeOverview {
   /** (word, skill) items whose review is due now. */
   due: number;
+  dueBySkill?: Partial<Record<Skill, number>>;
+  laterToday?: number;
+  tomorrow?: number;
+  nextDueAt?: number;
   /** Words you are learning that have not been practised yet. */
   newAvailable: number;
   /** Items in long-term review, over all skills. */
@@ -251,6 +255,7 @@ export interface TopicPracticeOptions {
 export interface PracticeOptions {
   size?: number;
   skills?: Skill[];
+  dueOnly?: boolean;
   /** Fill words with fewer than 3 good sentences with validated AI sentences (capped). */
   aiSentences?: boolean;
   /** Called once with what the AI fill did (only when `aiSentences` was asked for). */

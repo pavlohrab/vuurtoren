@@ -36,6 +36,7 @@ export interface LessonInput {
   coverage?: number;
   /** Only these words (a lesson's source: this page, mistakes…); default all. */
   only?: ReadonlySet<string>;
+  dueOnly?: boolean;
 }
 
 const startOf = (s: WordSignals | undefined): GripStart => ({
@@ -228,43 +229,65 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     (s) => byKey.has(s.key) && (!input.only || input.only.has(s.key)),
   );
   const sig = new Map(signals.map((s) => [s.key, s]));
-  const due = [
-    ...new Map(
-      input.states
-        .filter((s) => s.due <= input.now && sig.has(s.key))
-        .sort((a, b) => a.due - b.due)
-        .map((s) => [s.key, s.key]),
-    ).keys(),
-  ];
+  const due = input.states
+    .filter((s) => s.due <= input.now && sig.has(s.key))
+    .sort((a, b) => a.due - b.due);
+  const dueKeys = [...new Set(due.map((s) => s.key))];
   // Pick more than needed: a word may have no exercise that fits.
-  const keys = pickWords(signals, due, size * 2, input.now);
-  const starts = new Map(keys.map((k) => [k, startOf(sig.get(k))]));
+  const keys = input.dueOnly ? [] : pickWords(signals, dueKeys, size * 2, input.now);
+  const starts = new Map([...dueKeys, ...keys].map((k) => [k, startOf(sig.get(k))]));
   const elo = replay(input.answers, starts);
   const favour = weakPoints(input.answers, input.now);
-  const out: Exercise[] = [];
-  for (const key of keys) {
-    if (out.length >= size) break;
+  const build = (key: string, scheduled?: ItemState) => {
     const word = byKey.get(key)!;
     const s = sig.get(key);
-    const ex = chooseExercise({
-      key,
-      state: word.state,
-      hasCard: s?.hasCard ?? false,
-      start: starts.get(key)!,
-      candidates: candidates(word, input.words, rng, input.speaking, input.coverage, input.writing),
-      elo,
-      answers: input.answers,
-      favour,
-    });
-    if (ex) out.push(withTopic(withExtraTile(withMetIn(ex, word))));
+    const available = candidates(
+      word,
+      input.words,
+      rng,
+      input.speaking,
+      input.coverage,
+      input.writing,
+    );
+    const choices = scheduled ? available.filter((ex) => ex.skill === scheduled.skill) : available;
+    const ex =
+      chooseExercise({
+        key,
+        state: word.state,
+        hasCard: s?.hasCard ?? false,
+        start: starts.get(key)!,
+        candidates: choices,
+        elo,
+        answers: input.answers,
+        favour,
+      }) ?? (scheduled ? (choices.find((ex) => ex.kind !== "use") ?? choices[0]) : null);
+    return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
+  };
+  const reviews: Exercise[] = [];
+  for (const item of due) {
+    if (reviews.length >= size) break;
+    const ex = build(item.key, item);
+    if (ex) reviews.push(ex);
   }
-  const lesson = spreadKinds(out);
+  const reviewed = new Set(reviews.map((ex) => ex.key));
+  const tracked = new Set(
+    input.states.filter((item) => item.due > input.now).map((item) => `${item.key}\0${item.skill}`),
+  );
+  const extra: Exercise[] = [];
+  for (const key of keys) {
+    if (reviews.length + extra.length >= size) break;
+    if (reviewed.has(key)) continue;
+    const ex = build(key);
+    if (ex && (input.only || !tracked.has(`${key}\0${ex.skill}`))) extra.push(ex);
+  }
+  if (input.dueOnly) return spreadKinds(reviews);
+  const lesson = [...spreadKinds(reviews), ...spreadKinds(extra)];
   // Words never practised and without a card are shown first ("meet it"); three or more words
   // at step 1 get a match-pairs warm-up before the exercises.
   const practised = new Set(input.answers.map((a) => a.key));
-  const meets = lesson
-    .filter((ex) => !sig.get(ex.key)?.hasCard && !practised.has(ex.key))
-    .flatMap((ex) => meetCard(byKey.get(ex.key)!) ?? []);
+  const meets = [...new Set(lesson.map((ex) => ex.key))]
+    .filter((key) => !sig.get(key)?.hasCard && !practised.has(key))
+    .flatMap((key) => meetCard(byKey.get(key)!) ?? []);
   const firstStep = lesson.filter((ex) => STEP_OF[ex.kind] === 1).map((ex) => byKey.get(ex.key)!);
   const warmUp = firstStep.length >= 3 ? pairsCard(firstStep, rng) : null;
   return [...meets, ...(warmUp ? [warmUp] : []), ...lesson];

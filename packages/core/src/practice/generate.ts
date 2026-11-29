@@ -83,7 +83,7 @@ const wordChoice: Generator = (word, pool, rng) => {
   if (wrong.length < MIN_DISTRACTORS) return null;
   return base("word-choice", word, rng, {
     instruction: `Which Dutch word means “${gloss}”?`,
-    prompt: { text: gloss },
+    prompt: { text: gloss, speak: withArticle(word) },
     choices: shuffle([word.lemma, ...wrong], rng),
     answer: word.lemma,
   });

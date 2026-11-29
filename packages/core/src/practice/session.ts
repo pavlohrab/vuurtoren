@@ -116,6 +116,7 @@ export function buildSession(
   const usage = new Map<ExerciseKind, number>();
   const make = (item: Item) => exerciseFor(item, byKey.get(item.key)!, words, usage, rng);
   const dueEx = collect(due, opts.size, make);
+  if (opts.dueOnly) return spread(dueEx, undefined);
 
   const newEx: Exercise[] = [];
   const newCap = Math.min(opts.newItems, opts.size - dueEx.length);
@@ -159,7 +160,10 @@ export function buildSession(
     if (!progressed) break;
   }
 
-  const fillEx = collect(upcoming, opts.size - dueEx.length - newEx.length, make);
+  const fillEx =
+    opts.allowUpcoming === false
+      ? []
+      : collect(upcoming, opts.size - dueEx.length - newEx.length, make);
 
   const a = spread(dueEx, undefined);
   const b = spread(newEx, a[a.length - 1]);

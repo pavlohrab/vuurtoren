@@ -48,6 +48,21 @@ const signals = [
 ];
 
 describe("a lesson (4.7)", () => {
+  it("reviews the exact due skills and leaves tomorrow’s items alone", () => {
+    const states = [
+      itemState("huis", "gender", { due: NOW - 2 }),
+      itemState("huis", "listening", { due: NOW - 1 }),
+      itemState("fiets", "recognition", { due: NOW + 1000 }),
+    ];
+    const review = buildLesson(
+      { words, signals, states, answers: [], now: NOW, dueOnly: true },
+      createRng(1),
+    );
+    expect(review.map(({ key, skill }) => [key, skill])).toEqual([
+      ["huis", "gender"],
+      ["huis", "listening"],
+    ]);
+  });
   it("gives each picked word one exercise, card words never 'pick the meaning'", () => {
     const lesson = buildLesson(
       { words, signals, states: [], answers: [], now: NOW },

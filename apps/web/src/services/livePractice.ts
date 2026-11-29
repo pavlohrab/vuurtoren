@@ -18,6 +18,8 @@ import {
   tokenKey,
   normalizeKey,
   sharesMeaning,
+  nextStudyDayStart,
+  studyDayStart,
 } from "@app/core";
 import type {
   GeneratedSentence,
@@ -142,6 +144,11 @@ const DEFAULT_SIZE = 20;
 /** Most sentences translated for one lesson (the translator is local but not instant). */
 const MAX_TRANSLATE = 80;
 const DAY_MS = 86_400_000;
+
+function practiceDayLimits(now: number): [number, number] {
+  const tomorrow = nextStudyDayStart(now);
+  return [tomorrow, nextStudyDayStart(tomorrow)];
+}
 /** At most this many tapped words make the "this text" lesson. */
 const PAGE_WORDS = 15;
 /** The grammar page of each grammar point (for "practise the one you miss most"). */
@@ -304,9 +311,27 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
     const live = items.filter((i) => eligible.has(i.key));
     const stats = practiceStats(live, now);
+    const [tomorrow, afterTomorrow] = practiceDayLimits(now);
+    const dueBySkill: Partial<Record<Skill, number>> = {};
+    let laterToday = 0;
+    let nextDay = 0;
+    let nextDueAt = Infinity;
+    for (const item of live) {
+      if (item.due <= now) {
+        dueBySkill[item.skill] = (dueBySkill[item.skill] ?? 0) + 1;
+      } else {
+        nextDueAt = Math.min(nextDueAt, item.due);
+        if (item.due < tomorrow) laterToday++;
+        else if (item.due < afterTomorrow) nextDay++;
+      }
+    }
     const practised = new Set(items.map((i) => i.key));
     return {
       due: stats.due,
+      dueBySkill,
+      laterToday,
+      tomorrow: nextDay,
+      ...(Number.isFinite(nextDueAt) ? { nextDueAt } : {}),
       learned: stats.learned,
       bySkill: stats.bySkill,
       newAvailable: infos.filter((w) => w.state === "learning" && !practised.has(w.key)).length,
@@ -504,29 +529,37 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ): Promise<Exercise[]> {
     const size = Math.max(1, opts.size ?? LESSON_WORDS);
     const rng = createRng(now);
-    const midnight = new Date(now);
-    midnight.setHours(0, 0, 0, 0);
     const [infos, items, model, rows, reviewed, stair] = await Promise.all([
       repo.words(lang),
       loadItems(lang),
       deps.model(),
       repo.practiceAnswers(lang),
-      repo.cardReviewedKeys(lang, midnight.getTime()).catch(() => []),
+      repo.cardReviewedKeys(lang, studyDayStart(now)).catch(() => []),
       repo.staircase(lang).catch(() => null),
     ]);
     const today = new Set(reviewed);
     const answers = toEloAnswers(rows, KNOWN_KINDS);
     const focus = opts.keys ? new Set(opts.keys) : null;
+    const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
+    const states = focus ? items : items.filter((item) => eligible.has(item.key));
     // A first pass with a neutral frequency picks the pool; word data (with the real frequency)
     // is only built for that pool, because it reads texts and asks the language server.
     const rough = lessonSignals(infos, answers, now, undefined, focus ?? undefined, today).filter(
       (s) => !focus || focus.has(s.key),
     );
-    const due = new Set(items.filter((i) => i.due <= now).map((i) => i.key));
+    const due = new Map<string, number>();
+    for (const item of states) {
+      if (item.due <= now) due.set(item.key, Math.min(item.due, due.get(item.key) ?? Infinity));
+    }
     const pool = rough
       .map((s) => ({ s, v: due.has(s.key) ? Infinity : lessonScore(s, now) }))
       .filter((x) => x.v > 0)
-      .sort((a, b) => b.v - a.v || (a.s.key < b.s.key ? -1 : 1))
+      .sort(
+        (a, b) =>
+          b.v - a.v ||
+          (due.get(a.s.key) ?? 0) - (due.get(b.s.key) ?? 0) ||
+          (a.s.key < b.s.key ? -1 : 1),
+      )
       .slice(0, Math.max(30, size * 4))
       .map((x) => x.s.key);
     if (pool.length === 0) return [];
@@ -568,17 +601,18 @@ export function createLivePractice(deps: LivePracticeDeps) {
     );
     const speaking = (await deps.canListen?.().catch(() => false)) ?? false;
     const writing = deps.aiUse?.ready() ?? false;
-    lastLesson = { words, signals, states: items, answers, now, speaking, writing };
+    lastLesson = { words, signals, states, answers, now, speaking, writing };
     const exercises = buildLesson(
       {
         words,
         signals,
-        states: items,
+        states,
         answers,
         size,
         now,
         speaking,
         writing,
+        ...(opts.dueOnly ? { dueOnly: true } : {}),
         ...(stair ? { coverage: stair.targetCoverage } : {}),
         ...(focus ? { only: focus } : {}),
       },
@@ -635,13 +669,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
       point && misses !== undefined && misses >= 2
         ? { topic: TOPIC_OF_POINT[point], misses }
         : null;
-    const evening = new Date(now);
-    evening.setDate(evening.getDate() + 1);
-    evening.setHours(23, 59, 59, 999);
+    const [nextDay, followingDay] = practiceDayLimits(now);
+    const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
     const tomorrow = [
       ...new Set(
         items
-          .filter((i) => i.due > now && i.due <= evening.getTime() && !ignored.has(i.key))
+          .filter((i) => i.due >= nextDay && i.due < followingDay && eligible.has(i.key))
           .map((i) => i.key),
       ),
     ];
@@ -679,9 +712,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ? infos.filter((w) => focus.has(w.key) && w.state !== "ignored")
       : chooseWords(infos, items, opts.skills, Math.min(120, Math.max(60, size * 3)), now, rng);
     if (chosen.length === 0) return [];
-    const sessionItems = focus
-      ? items.filter((it) => focus.has(it.key)).map((it) => ({ ...it, due: Math.min(it.due, now) }))
-      : items;
+    const sessionItems =
+      focus && !opts.dueOnly
+        ? items
+            .filter((it) => focus.has(it.key))
+            .map((it) => ({ ...it, due: Math.min(it.due, now) }))
+        : items;
 
     const { words, aiByKey } = await buildWordData(
       lang,
@@ -702,7 +738,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const exercises = buildSession(
       words,
       sessionItems,
-      { size, newItems, now, ...(skills ? { skills } : {}) },
+      {
+        size,
+        newItems,
+        now,
+        dueOnly: opts.dueOnly ?? false,
+        allowUpcoming: !!focus,
+        ...(skills ? { skills } : {}),
+      },
       rng,
     );
     return padWordChoices(exercises, words, lang);
