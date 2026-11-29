@@ -103,8 +103,20 @@ test.describe("phone 412px", () => {
     await expect(page.locator(".topbar")).toHaveCSS("opacity", "0");
     await expect(page.locator(".book-left")).toHaveText(/^(Page )?1 of \d+ · \d+ min left$/);
     await shot(page, "book-phone-bare");
+    // Showing the controls never changes what is on the page.
+    const onScreen = () =>
+      page.evaluate(() => {
+        const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+        return [...document.querySelectorAll(".book .k-tok")].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.left >= vp.left && r.right <= vp.right && r.bottom <= vp.bottom;
+        }).length;
+      });
+    const before = await onScreen();
     await page.getByRole("button", { name: "Reading controls" }).click();
     await expect(html).not.toHaveAttribute("data-book-bare", "");
+    await page.waitForTimeout(400);
+    expect(await onScreen()).toBe(before);
     await expect(page.getByRole("link", { name: "Back to library" })).toBeVisible();
     // A tap in the middle, off a word, hides them again, and brings them back.
     const spot = await emptyMiddle(page);
