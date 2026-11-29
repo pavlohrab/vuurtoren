@@ -34,6 +34,7 @@ import type { DeviceAudio } from "../desktop/bridge.js";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
 import { type Platform, browserPlatform } from "./platform.js";
 import type { AppServices } from "./types.js";
+import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
 
 export interface LiveServicesOptions {
   /** Network and device storage; the browser's by default. */
@@ -119,6 +120,9 @@ export function createLiveServices(
   });
 
   const profile = createLiveProfile({ repo, settings, anki, nlp, changed });
+  // The shell can ask for counts before setup finishes and supplies the first cards.
+  const studyReady = async () =>
+    !onboardingUnfinished() && (await profile.services.languageProfile()) !== null;
 
   const words = createLiveWords({
     repo,
@@ -142,6 +146,8 @@ export function createLiveServices(
   const ai = createLiveAI({
     repo,
     settings,
+    nlp,
+    analyzeText: texts.analyzeText,
     profile: profile.current,
     model,
     vocabEstimate: async () => (await learner.summary()).vocabEstimate,
@@ -167,6 +173,8 @@ export function createLiveServices(
     ...practice
   } = createLivePractice({
     repo,
+    storage: platform.storage,
+    studyReady,
     lang,
     model,
     dictionary: dictionary.dictionaryFor,
@@ -210,6 +218,8 @@ export function createLiveServices(
 
   const native = createLiveNative({
     repo,
+    storage: platform.storage,
+    studyReady,
     lang,
     profile: profile.current,
     saveProfile: profile.services.saveLanguageProfile,

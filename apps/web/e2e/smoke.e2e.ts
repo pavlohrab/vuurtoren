@@ -2,7 +2,7 @@
  * Smoke test of the main loop, in demo mode and in browser-storage mode (OPFS, the real
  * services over a fake language server and AnkiConnect): import a pasted text, open it, click
  * a word (grammar and Add to Anki show), change the text size (the reader really changes) and
- * answer one practice exercise; in native mode, add a word and review it.
+ * answer one practice exercise; in native mode, add a word for the next study day.
  */
 import { type Page, expect, test } from "@playwright/test";
 import { checkLevel, finishOnboarding } from "./onboarding.js";
@@ -121,14 +121,13 @@ test("browser storage mode", async ({ page }) => {
     .getByRole("button", { name: /^(Add to |Study first)/ })
     .first()
     .click();
-  await expect(
-    page.getByText(/Added to your words|Moved to the front of the queue/).first(),
-  ).toBeVisible();
+  await expect(page.getByText(/Added to your words|Marked to study first/).first()).toBeVisible();
   await expect(page.locator(".inspector-panel")).toContainText("Your card");
   await changeTextSize(page);
-  // Without Anki, Vuurtoren keeps the cards: the word is waiting in Review.
+  // The new card is saved, and the current day's plan stays put.
   await page.goto("/review");
-  await expect(page.locator(".review-word")).toContainText("buurvrouw");
+  await expect(page.locator(".review-word")).toBeVisible();
+  await expect(page.locator(".review-word")).not.toContainText("buurvrouw");
   expect(errors).toEqual([]);
 });
 
@@ -153,7 +152,7 @@ test("native mode: start with the most common words, offline data in the app", a
   expect(errors).toEqual([]);
 });
 
-test("native mode: add a word while reading, then review it", async ({ page }) => {
+test("native mode: a word added while reading waits for the next daily plan", async ({ page }) => {
   const errors = watchErrors(page);
   await fakeNlp(page);
   await fakeAnki(page);
@@ -172,10 +171,18 @@ test("native mode: add a word while reading, then review it", async ({ page }) =
     .click();
   await expect(page.locator(".inspector-panel")).toContainText("Your card");
   // Saved before leaving the page.
-  await expect(
-    page.getByText(/^(Moved to the front of the queue|Added to your words)$/),
-  ).toBeVisible();
+  await expect(page.getByText(/^(Marked to study first|Added to your words)$/)).toBeVisible();
   await page.goto("/review");
+  await expect(page.locator(".review-word")).toBeVisible();
+  await expect(page.locator(".review-word")).not.toContainText("buurvrouw");
+  const nextDay = await page.evaluate(() => {
+    const next = new Date();
+    next.setHours(4, 0, 1, 0);
+    if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
+    return next.getTime();
+  });
+  await page.clock.setFixedTime(nextDay);
+  await page.reload();
   await expect(page.locator(".review-word")).toContainText("buurvrouw");
   await page.keyboard.press("Space");
   await expect(page.getByRole("button", { name: /Easy/ })).toBeVisible();

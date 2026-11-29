@@ -2,7 +2,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { zipSync } from "fflate";
 import { AnkiConnectClient, type CreateSqlite, type OpenSqlite, readAnkiPackage } from "@app/anki";
-import { DEFAULT_FSRS_PARAMS, type LanguageProfile, defaultProfile } from "@app/core";
+import {
+  DEFAULT_FSRS_PARAMS,
+  type LanguageProfile,
+  defaultProfile,
+  studyDayStart,
+} from "@app/core";
 import { type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import type { NlpClient } from "@app/nlp-client";
@@ -318,11 +323,17 @@ describe("native services", () => {
 
     const { reviewId } = await live.answerReview(card.cardId, 3, 4000);
     tick(1000);
-    // The card is in its 10-minute learning step: with nothing else left it comes forward.
-    const after = await live.reviewQueue();
+    // It can come forward in this session, even though it is already off the Today list.
+    const after = await live.reviewQueue(undefined, {
+      day: studyDayStart(NOW),
+      ids: [card.cardId],
+    });
     expect(after).toMatchObject({ due: 0, fresh: 0 });
     expect(after.cards[0]).toMatchObject({ cardId: 11, isNew: false });
     expect(after.cards[0]?.intervals[1]).toBe("1m");
+    expect(await live.reviewQueue()).toMatchObject({ due: 0, fresh: 0, waiting: 0, cards: [] });
+    tick(60 * 60_000);
+    expect(await live.reviewQueue()).toMatchObject({ cards: [] });
     await live.undoReview(card.cardId, reviewId);
     const undone = await live.reviewQueue();
     expect(undone).toMatchObject({ fresh: 1 });
@@ -633,6 +644,23 @@ describe("starter words", () => {
     await live.setStarterFrom(1);
     expect(await open()).toEqual(["Vuurtoren · Woorden 1–500"]);
     expect((await live.starterLevels()).from).toBe(1);
+  });
+
+  it("does not add new cards to a finished Today plan, even after recreating services", async () => {
+    const { live } = await setup(native());
+    const storage = localStorage;
+    storage.removeItem("vuurtoren.today.words.nl");
+    try {
+      const first = createLiveServices(repo!, { platform: { storage, fetch } });
+      expect((await first.reviewOverview()).fresh).toBe(0);
+      await live.addStarterLevels({ levels: [1] });
+      const reopened = createLiveServices(repo!, { platform: { storage, fetch } });
+      expect((await reopened.reviewOverview()).fresh).toBe(0);
+      expect((await reopened.reviewQueue()).cards).toEqual([]);
+      expect((await reopened.reviewQueue({ kind: "new", count: 2 })).cards).toHaveLength(2);
+    } finally {
+      storage.removeItem("vuurtoren.today.words.nl");
+    }
   });
 
   it("exports the audio pack's clips as Anki sounds when they exist", async () => {

@@ -91,6 +91,24 @@ describe("ReaderPage", () => {
     expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
   });
 
+  it("shows the saved story while word help is unavailable and restores the reader on retry", async () => {
+    let valid = false;
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const original = await s.getReading(id);
+        if (!original) return original;
+        const view = { ...original, text: { ...original.text, lastSegment: 1 } };
+        return valid ? view : { ...view, tokens: [], plans: [], analysisPending: true };
+      },
+    }));
+    expect(await screen.findByText("Word help is unavailable for now.")).toBeVisible();
+    expect(screen.getByRole("article")).toHaveTextContent(/trein/);
+    valid = true;
+    await userEvent.click(screen.getByRole("button", { name: "Retry word help" }));
+    expect(await screen.findByText("Page 2 of 2")).toBeVisible();
+  });
+
   it("submits a segment once, and resumes at the next one", async () => {
     const finish = vi.fn();
     const { history } = setup("/read/t-utrecht", (s) => ({

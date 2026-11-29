@@ -62,7 +62,9 @@ import {
   studyDayStart,
   trainingSequences,
 } from "@app/core";
-import type { VuurtorenRepository, NativeCardChange, NativeCardView } from "@app/db";
+import type { VuurtorenRepository, NativeCardChange, NativeCardView, NativeDayPlan } from "@app/db";
+import type { KeyValueStorage } from "@app/ai";
+import { createStudyDayPlan } from "./studyDayPlan.js";
 import type { NlpClient } from "@app/nlp-client";
 import {
   type NearPair,
@@ -87,6 +89,8 @@ import type {
 
 export interface LiveNativeDeps {
   repo: VuurtorenRepository;
+  storage?: KeyValueStorage;
+  studyReady?: () => Promise<boolean>;
   lang: () => Promise<"nl">;
   profile: () => Promise<LanguageProfile>;
   saveProfile: (p: LanguageProfile) => Promise<void>;
@@ -159,6 +163,7 @@ const stripTags = (s: string) => stripHtml(s).trim();
 export function createLiveNative(deps: LiveNativeDeps) {
   const { repo } = deps;
   const now = deps.now ?? Date.now;
+  const dayPlan = createStudyDayPlan<NativeDayPlan>("words", deps.storage, deps.studyReady);
   const opened = new Map<string, AnkiCollection>();
   let ownIndex: { lang: string; map: Map<string, ReviewCard["ownSentence"]> } | null = null;
 
@@ -479,6 +484,12 @@ export function createLiveNative(deps: LiveNativeDeps) {
     return days === planned ? s : { ...s, scheduledDays: days, due: at + days * DAY_MS };
   }
 
+  async function planned(lang: string, at: number, day: number) {
+    return dayPlan(lang, day, async () =>
+      repo.nativeDayPlan(lang, at, day, await deps.newPerDay?.(), await deps.reviewsPerDay?.()),
+    );
+  }
+
   const services: NativeServices = {
     async reviewOverview() {
       if (profileMode(await deps.profile()) !== "native")
@@ -487,14 +498,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
       await openStarter(lang);
       await syncReverse(lang);
       const at = now();
-      // Counts only: the badge never reads the cards themselves.
-      const q = await repo.nativeQueueCounts(
-        lang,
-        at,
-        studyDayStart(at),
-        await deps.newPerDay?.(),
-        await deps.reviewsPerDay?.(),
-      );
+      const day = studyDayStart(at);
+      const q = await repo.nativePlannedQueue(lang, at, day, await planned(lang, at, day), 0);
       return {
         native: true,
         due: q.due,
@@ -504,19 +509,20 @@ export function createLiveNative(deps: LiveNativeDeps) {
       };
     },
 
-    async reviewQueue(extra) {
+    async reviewQueue(extra, retries) {
       const lang = await deps.lang();
       await openStarter(lang);
       await syncReverse(lang);
       const at = now();
-      const q = await repo.nativeQueue(
+      const day = studyDayStart(at);
+      const q = await repo.nativePlannedQueue(
         lang,
         at,
-        studyDayStart(at),
+        day,
+        await planned(lang, at, day),
         QUEUE_LIMIT,
+        retries?.day === day ? retries.ids : undefined,
         extra,
-        await deps.newPerDay?.(),
-        await deps.reviewsPerDay?.(),
       );
       const p = await params(lang);
       const own = await ownSentences(lang);

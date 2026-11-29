@@ -451,7 +451,7 @@ function StartView({
           description={
             fresh
               ? "Exercises come from words you are learning. Read a text and add the words you want to keep."
-              : "No exercises are due right now. Read something new and come back later."
+              : "You’re done with today’s exercises."
           }
           action={
             <Link to="/" className="k-btn k-btn--primary">
@@ -569,8 +569,15 @@ function StartView({
             ) : o && (o.due > 0 || o.newAvailable > 0) ? (
               <LessonHero
                 title={startReviews ? "Today’s reviews" : "Your new words"}
-                sub={loading ? "Preparing…" : `${o.due} due · ${o.newAvailable} new`}
+                sub={
+                  loading
+                    ? "Preparing…"
+                    : startReviews
+                      ? plural(due, "review")
+                      : plural(o.newAvailable, "new word")
+                }
                 label={startLabel}
+                scheduled={startReviews}
                 disabled={loading || !canStart || effective.length === 0}
                 onClick={go}
               />
@@ -1232,16 +1239,18 @@ function LessonHero({
   label,
   disabled = false,
   onClick,
+  scheduled = false,
 }: {
   title: string;
   sub: string;
   label: string;
   disabled?: boolean;
   onClick: () => void;
+  scheduled?: boolean;
 }) {
   return (
     <section className="lesson-hero" aria-labelledby="lesson-hero-h">
-      <span className="lesson-hero-k">Today&rsquo;s lesson</span>
+      <span className="lesson-hero-k">{scheduled ? "Today’s lesson" : "Optional practice"}</span>
       <h2 id="lesson-hero-h" className="lesson-hero-title">
         {title}
       </h2>

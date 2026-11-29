@@ -7,6 +7,7 @@ import { type VuurtorenRepository, contentHash, createRepository } from "@app/db
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
+import type { DesktopSync } from "../desktop/bridge.js";
 
 const WORDS = [
   "gracht",
@@ -162,6 +163,105 @@ describe("sync while the app is open", () => {
     const services = createLiveServices(repo);
     expect(await services.autoSync!("timer")).toBe(false);
     expect((await services.syncStatus()).place).toBeNull();
+  });
+});
+
+describe("generated stories", () => {
+  it("checks and opens a story through the paired Android server even with a synced desktop URL", async () => {
+    const repo = (toClose = await createRepository(await createNodeDriver()));
+    const content = "De kat slaapt.\n\nEen hond kijkt naar buiten.";
+    const analyze = vi.fn(async ({ texts }: { texts: string[] }) =>
+      texts.map((text) => ({ tokens: tokenize(text), analyzerVersion: "paired" })),
+    );
+    const phoneFetch = vi.fn<DesktopSync["fetch"]>(async ({ url, headers, body }) => {
+      expect(url.startsWith("https://sync.example/nlp/")).toBe(true);
+      expect(headers?.["authorization"]).toBe("Bearer ksync_phone");
+      const path = new URL(url).pathname;
+      const text = body ? new TextDecoder().decode(body) : undefined;
+      const res =
+        path === "/nlp/analyze/text"
+          ? Response.json(await analyze(JSON.parse(text!) as { texts: string[] }))
+          : path === "/nlp/health"
+            ? Response.json({ status: "ok", analyzerVersion: "paired" })
+            : await nlpFetch(url, { ...(text ? { body: text } : {}) });
+      return { status: res.status, headers: {}, body: new Uint8Array(await res.arrayBuffer()) };
+    });
+    vi.stubGlobal("__VUURTOREN_DESKTOP__", {
+      home: true,
+      os: "android",
+      sync: {
+        fetch: phoneFetch,
+        loadKey: async () => btoa("ksync_phone"),
+        saveKey: async () => "keystore",
+        forgetKey: async () => undefined,
+      },
+    });
+    const data = new Map([
+      ["vuurtoren.sync.paired", JSON.stringify({ url: "https://sync.example" })],
+    ]);
+    const services = createLiveServices(repo, {
+      platform: {
+        storage: {
+          getItem: (key) => data.get(key) ?? null,
+          setItem: (key, value) => void data.set(key, value),
+          removeItem: (key) => void data.delete(key),
+        },
+        fetch: async (remote) => {
+          expect(String(remote)).toBe("https://api.anthropic.com/v1/messages");
+          return Response.json({
+            content: [{ type: "text", text: JSON.stringify({ title: "De kat", text: content }) }],
+          });
+        },
+      },
+    });
+    await repo.append({
+      type: "SettingChanged",
+      key: "settings",
+      value: { nlpUrl: "http://127.0.0.1:8000" },
+    });
+    for (const key of new Set(
+      tokenize(content)
+        .filter((t) => t.is_word)
+        .map((t) => t.lemma),
+    ))
+      await repo.append({ type: "WordStateSet", lang: "nl", key, state: "known" });
+    await services.saveAIKey("sk-story");
+    const story = await services.createStory({ topic: "kat", length: "short", targetWords: [] });
+    const view = await services.getReading(story.textId);
+    expect(phoneFetch).toHaveBeenCalled();
+    expect(analyze).toHaveBeenCalledWith({ lang: "nl", texts: [content] });
+    expect(view?.text).toMatchObject({ title: "De kat", content, analyzerVersion: "paired" });
+    expect(view?.plans.length).toBeGreaterThan(0);
+    expect(analyze).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns the saved story if a reachable language server returns incomplete analysis and recovers on retry", async () => {
+    const repo = (toClose = await createRepository(await createNodeDriver()));
+    const content = "De kat slaapt rustig in het huis.";
+    let valid = false;
+    vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).endsWith("/analyze/text")
+        ? Response.json(valid ? [{ tokens: tokenize(content), analyzerVersion: "fixed" }] : [])
+        : nlpFetch(url, init),
+    );
+    await repo.append({
+      type: "TextImported",
+      lang: "nl",
+      textId: "saved-story",
+      title: "De kat",
+      source: { kind: "ai", model: "test", provider: "anthropic", targets: [], topic: "kat" },
+      content,
+    });
+    const services = createLiveServices(repo);
+    expect(await services.getReading("saved-story")).toMatchObject({
+      analysisPending: true,
+      plans: [],
+      text: { content },
+    });
+    valid = true;
+    const opened = await services.getReading("saved-story");
+    expect(opened?.plans.length).toBeGreaterThan(0);
+    expect((await repo.getText("saved-story"))?.analyzerVersion).toBe("fixed");
   });
 });
 

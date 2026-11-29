@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { nextStudyDayStart } from "@app/core";
 import type { CSSProperties, ReactNode } from "react";
 import {
   Button,
@@ -205,6 +206,21 @@ export function AppShell() {
     staleTime: 60_000,
     enabled: review.isSuccess && !native,
   });
+  useEffect(() => {
+    let timer: number;
+    const refreshAtDayStart = () => {
+      timer = window.setTimeout(
+        () => {
+          void qc.invalidateQueries({ queryKey: ["review", "overview"] });
+          void qc.invalidateQueries({ queryKey: ["practice", "overview"] });
+          refreshAtDayStart();
+        },
+        nextStudyDayStart(Date.now()) - Date.now() + 100,
+      );
+    };
+    refreshAtDayStart();
+    return () => window.clearTimeout(timer);
+  }, [qc]);
   useAutoTune(services, qc, native && !demo);
   // Talk needs an AI provider: without one it stays out of the navigation.
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });

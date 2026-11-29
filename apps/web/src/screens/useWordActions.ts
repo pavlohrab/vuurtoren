@@ -90,7 +90,7 @@ export function useWordActions(
   const learnNext = useMutation({
     mutationFn: (e: InspectorEntry) => services.learnNext(e),
     onSuccess: async () => {
-      toast("Moved to the front of the queue");
+      toast(native ? "Marked to study first" : "Moved to the front of the queue");
       await done();
     },
     onError: (e) => toast("Could not move the card", errorText(e)),

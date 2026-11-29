@@ -905,6 +905,12 @@ export interface NativeQueue {
 /** Native mode: the queue's counts without its cards (the Words badge). */
 export type NativeQueueCounts = Omit<NativeQueue, "cards" | "remaining">;
 
+export interface NativeDayPlan {
+  /** Today's card ids, in study order. */
+  ids: number[];
+  deferred: number;
+}
+
 /** Native mode: the live state of a note's cards, shaped like @app/anki NoteCardStatus. */
 export interface NativeNoteStatus {
   noteId: number;
@@ -1056,6 +1062,22 @@ export interface Repository {
     newCap?: number,
     reviewCap?: number,
   ): Promise<NativeQueueCounts>;
+  nativeDayPlan(
+    lang: string,
+    now: number,
+    dayStart: number,
+    newCap?: number,
+    reviewCap?: number,
+  ): Promise<NativeDayPlan>;
+  nativePlannedQueue(
+    lang: string,
+    now: number,
+    dayStart: number,
+    plan: NativeDayPlan,
+    limit: number,
+    retries?: readonly number[],
+    extra?: QueueExtra,
+  ): Promise<NativeQueue>;
   /**
    * Native mode: review cards due on each of `days` study days from `from` (the start of a
    * study day), for spreading new due dates.

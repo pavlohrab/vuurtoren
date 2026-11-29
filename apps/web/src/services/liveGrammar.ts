@@ -138,7 +138,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     if (!text) return null;
     if (text.tokens) return text;
     const v = await deps.view(textId);
-    return v ? { ...v.text, tokens: v.tokens } : null;
+    return v && !v.analysisPending ? { ...v.text, tokens: v.tokens } : null;
   }
 
   async function fromServer(text: StoredText, tokens: AnalyzedToken[]): Promise<GrammarHit[]> {

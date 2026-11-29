@@ -288,7 +288,16 @@ function WordRow({ item, action, result, done, disabled, onAction }: WordRowProp
           {item.entry.sentenceTranslation}
         </p>
       ) : null}
-      <div className="tw-action" title={action === "learn" ? STUDY_FIRST_HINT : undefined}>
+      <div
+        className="tw-action"
+        title={
+          action === "learn"
+            ? native
+              ? "Prioritizes this card when the next daily plan is made."
+              : STUDY_FIRST_HINT
+            : undefined
+        }
+      >
         <Select
           label={`Action for ${item.lemma}`}
           value={unavailable ? "skip" : action}

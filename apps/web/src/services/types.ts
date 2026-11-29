@@ -34,6 +34,7 @@ export interface ReadingView {
   tokens: AnalyzedToken[];
   plans: SegmentPlan[];
   staircase: StaircaseState;
+  analysisPending?: boolean;
 }
 /** One word of the end-of-text review ("Words from this text"). */
 export interface TextWordItem {

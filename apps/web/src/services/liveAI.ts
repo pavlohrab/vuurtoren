@@ -54,7 +54,7 @@ import {
   type TextSource,
   projectConversations,
 } from "@app/db";
-import { NlpClient } from "@app/nlp-client";
+import type { NlpClient, TextAnalysis } from "@app/nlp-client";
 import type {
   AIServices,
   AISettings,
@@ -73,6 +73,8 @@ import type { Settings } from "./types.js";
 export interface LiveAIDeps {
   repo: VuurtorenRepository;
   settings: () => Promise<Settings>;
+  nlp: () => Promise<NlpClient>;
+  analyzeText: (text: string) => Promise<TextAnalysis>;
   /** The language profile (deck routing); defaults to the old target deck for everything. */
   profile?: () => Promise<LanguageProfile>;
   model: () => Promise<LearnerModel>;
@@ -86,7 +88,10 @@ export interface LiveAIDeps {
    * Save a generated story as a Library text (and analyse it); returns its id. Defaults to a
    * plain TextImported append.
    */
-  saveText?: (t: { title: string; content: string; source: TextSource }) => Promise<string>;
+  saveText?: (
+    t: { title: string; content: string; source: TextSource },
+    analysis?: TextAnalysis,
+  ) => Promise<string>;
   /** Grammar topics a course unit's texts show (course services). */
   unitGrammar?: (courseId: string, n: number) => Promise<UnitGrammarTopic[]>;
   /** Injectable for tests; defaults to localStorage (or memory when unavailable). */
@@ -236,12 +241,11 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
   }
 
   async function analyze(text: string): Promise<AnalyzedToken[]> {
-    const client = new NlpClient({ url: (await deps.settings()).nlpUrl });
-    return (await client.analyzeText("nl", [text]))[0]?.tokens ?? [];
+    return (await deps.analyzeText(text)).tokens;
   }
 
   async function detectGrammar(text: string) {
-    const client = new NlpClient({ url: (await deps.settings()).nlpUrl });
+    const client = await deps.nlp();
     return (await client.grammar("nl", [text]))[0] ?? [];
   }
 
@@ -571,10 +575,17 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
         MAX_STORY_TARGETS,
       );
       const grammar = input.grammarTopic ? grammarTopic(input.grammarTopic) : undefined;
+      const checked = new Map<string, TextAnalysis>();
       const result = await generateStory(
         {
           provider: p,
-          analyze,
+          analyze: async (text) => {
+            const analysis = await deps.analyzeText(text);
+            if (!analysis.tokens.some((t) => t.is_word))
+              throw new Error("The language server returned no words for the story.");
+            checked.set(text, analysis);
+            return analysis.tokens;
+          },
           model,
           // New words asked for are not a reason to rewrite.
           threshold: Math.min(thr, 1 - (input.mix?.fresh ?? 0) - 0.03),
@@ -594,18 +605,21 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       );
       if (!result.text.trim()) throw new AIError("The provider returned an empty text.", "server");
       onProgress?.("Saving it to Your texts…");
-      const textId = await saveText({
-        title: result.title,
-        content: result.text,
-        source: {
-          kind: "ai",
-          provider: p.config.provider,
-          model: p.config.model,
-          targets,
-          topic: topic || result.title,
-          ...(grammar ? { grammarTopic: grammar.id } : {}),
+      const textId = await saveText(
+        {
+          title: result.title,
+          content: result.text,
+          source: {
+            kind: "ai",
+            provider: p.config.provider,
+            model: p.config.model,
+            targets,
+            topic: topic || result.title,
+            ...(grammar ? { grammarTopic: grammar.id } : {}),
+          },
         },
-      });
+        checked.get(result.text),
+      );
       const view: StoryView = {
         textId,
         title: result.title,

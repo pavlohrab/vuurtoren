@@ -8,6 +8,19 @@
   color: var(--ink);
 }
 
+.reader-plain {
+  max-width: var(--measure);
+  margin-inline: auto;
+}
+.reader-plain-content {
+  margin-block-start: var(--s-5);
+  font-family: var(--font-reading);
+  font-size: 1.125rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .aa-opt[data-font="literata"] {
   font-family: "Literata Variable", Georgia, serif;
 }

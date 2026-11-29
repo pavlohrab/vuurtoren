@@ -250,7 +250,7 @@ export function ReaderPage({ textId }: { textId: string }) {
   const plans = data?.plans;
   // Wait for a settled (not refetching) result before starting, so a stale cached plan or
   // resume point is never used.
-  const settled = data != null && !reading.isFetching;
+  const settled = data != null && !data.analysisPending && !reading.isFetching;
   // Resume at the saved place (book mode keeps it to the word), else the next segment to
   // read, clamped to the available segments.
   const resume = Math.min(
@@ -302,12 +302,12 @@ export function ReaderPage({ textId }: { textId: string }) {
     frozen && frozen.segment === current && frozen.epoch === epoch ? frozen.plan : undefined;
 
   usePageHeader(data?.text.title ?? "Reading", {
-    reader: !complete,
-    // The reader has no in-page heading, so the text title in the top bar is the page's h1.
-    heading: true,
+    reader: !complete && !data?.analysisPending,
+    heading: !data?.analysisPending,
   });
 
   useEffect(() => {
+    if (data?.analysisPending) return;
     setInspectorAvailable(true);
     // Back from a grammar topic with a word selected: its sheet opens again, as it was.
     if (back?.selected != null) setInspectorOpen(true);
@@ -315,7 +315,7 @@ export function ReaderPage({ textId }: { textId: string }) {
       setInspectorAvailable(false);
       setInspectorOpen(false);
     };
-  }, [setInspectorAvailable, setInspectorOpen, back?.selected]);
+  }, [setInspectorAvailable, setInspectorOpen, back?.selected, data?.analysisPending]);
   useEffect(() => writeLastText(textId), [textId]);
 
   /** When this page was opened, for the reading speed. */
@@ -340,7 +340,7 @@ export function ReaderPage({ textId }: { textId: string }) {
   const [readingFocus, setReadingFocus] = useState(false);
   // Book mode: pages turn instead of scrolling (BookPages.tsx). Side by side stays in the book
   // too, with the English under each sentence (R6).
-  const book = prefs.pages === "turn";
+  const book = prefs.pages === "turn" && !data?.analysisPending;
   // Book mode is one flow: every segment's plan, the current one held as it was frozen.
   const flowPlans = useMemo(
     () => (plan ? (book && plans ? plans.map((p, i) => (i === current ? plan : p)) : [plan]) : []),
@@ -619,7 +619,7 @@ export function ReaderPage({ textId }: { textId: string }) {
   const grammarQ = useQuery({
     queryKey: ["grammar", "text", textId],
     queryFn: () => services.textGrammar(textId),
-    enabled: data != null,
+    enabled: data != null && !data.analysisPending,
     staleTime: Infinity,
     retry: 1,
   });
@@ -1193,6 +1193,30 @@ export function ReaderPage({ textId }: { textId: string }) {
           <Skeleton style={{ height: 24 }} />
           <Skeleton style={{ height: 24, width: "70%" }} />
         </div>
+      </div>
+    );
+  }
+  if (data?.analysisPending) {
+    return (
+      <div className="reader-page">
+        <article className="reader-plain">
+          <Link to="/">Back to library</Link>
+          <h1>{data.text.title}</h1>
+          <p className="k-hint" role="status">
+            {reading.isFetching ? "Preparing word help…" : "Word help is unavailable for now."}
+          </p>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={reading.isFetching}
+            onClick={() => void reading.refetch()}
+          >
+            Retry word help
+          </Button>
+          <div lang={data.text.lang} className="reader-plain-content">
+            {data.text.content}
+          </div>
+        </article>
       </div>
     );
   }

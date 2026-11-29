@@ -3,6 +3,7 @@ import { createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KeyValueStorage } from "@app/ai";
+import { NlpClient } from "@app/nlp-client";
 import { createLiveAI } from "./liveAI.js";
 import type { Settings } from "./types.js";
 
@@ -87,6 +88,9 @@ async function setup() {
     repo,
     storage,
     settings: () => Promise.resolve(settings),
+    nlp: async () => new NlpClient({ url: settings.nlpUrl }),
+    analyzeText: async (text) =>
+      (await new NlpClient({ url: settings.nlpUrl }).analyzeText("nl", [text]))[0]!,
     model: () => Promise.resolve(new Map(KNOWN.map((k) => [k, { state: "known", pKnown: 1 }]))),
     vocabEstimate: () => Promise.resolve(500),
     anki: () => Promise.reject(new Error("no anki")),
@@ -177,6 +181,8 @@ describe("live AI services", () => {
       repo: repo2,
       storage,
       settings: () => Promise.reject(new Error("unused")),
+      nlp: () => Promise.reject(new Error("unused")),
+      analyzeText: () => Promise.reject(new Error("unused")),
       model: () => Promise.resolve(new Map()),
       vocabEstimate: () => Promise.resolve(0),
       anki: () => Promise.reject(new Error("unused")),

@@ -403,8 +403,8 @@ function DueToday({
         </>
       ) : (
         <>
-          <p className="due-today-count">All done</p>
-          <p className="due-today-parts">All done for today. Want more?</p>
+          <p className="due-today-count">Cards done</p>
+          <p className="due-today-parts">More cards are optional.</p>
           <div className="due-today-more">
             <Link to="/review" search={{ more: "new" }} className="k-btn k-btn--secondary">
               Continue with new words

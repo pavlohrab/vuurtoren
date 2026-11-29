@@ -36,6 +36,7 @@ import type {
   NativeReverse,
   NativeNoteStatus,
   NativeQueue,
+  NativeDayPlan,
   QueueExtra,
   NativeQueueCounts,
   SqlDriver,
@@ -543,6 +544,7 @@ async function queuePlan(
   options: Map<string, DeckOptions>,
   newCap?: number,
   reviewCap?: number,
+  forDay = false,
 ): Promise<{
   learnIds: number[];
   reviewIds: number[];
@@ -556,7 +558,7 @@ async function queuePlan(
         WHERE c.lang = ? AND c.suspended = 0 AND c.schedule IS NOT NULL
           AND (c.due <= ? OR (json_extract(c.schedule, '$.state') = 2 AND c.due < ?))
         ORDER BY json_extract(c.schedule, '$.state') = 2, c.due, c.id`,
-      [lang, now, nextStudyDayStart(dayStart)],
+      [lang, forDay ? nextStudyDayStart(dayStart) - 1 : now, nextStudyDayStart(dayStart)],
     )
   ).map(toQueueRow);
   // New cards introduced today per deck (answered for the first time since dayStart).
@@ -626,12 +628,13 @@ async function queuePlan(
   const apart = (list: QueueRow[]) =>
     list
       .filter((c) => {
+        if (forDay && answered.has(c.id)) return false;
         if (c.state !== null && c.state !== 2) return true;
         if (answered.has(c.id)) return true;
         const tags = [`n${c.noteId}`];
         if (c.key) tags.push(`k${c.key}`);
         if (tags.some((t) => busy.has(t))) return false;
-        // One of them per session: the next comes once this one is answered (then tomorrow).
+        // Related cards wait for another study day.
         for (const t of tags) busy.add(t);
         return true;
       })
@@ -872,6 +875,92 @@ export function nativeQueries(driver: SqlDriver) {
         waiting: await waitingCount(driver, lang, now),
         deferred,
         nextDue: await nextDue(driver, lang, now),
+      };
+    },
+
+    async nativeDayPlan(
+      lang: string,
+      now: number,
+      dayStart: number,
+      newCap?: number,
+      reviewCap?: number,
+    ): Promise<NativeDayPlan> {
+      const options = await deckOptions(driver, lang);
+      const { learnIds, reviewIds, freshIds, deferred } = await queuePlan(
+        driver,
+        lang,
+        now,
+        dayStart,
+        options,
+        newCap,
+        reviewCap,
+        true,
+      );
+      return { ids: [...learnIds, ...mixIn(reviewIds, freshIds)], deferred };
+    },
+
+    async nativePlannedQueue(
+      lang: string,
+      now: number,
+      dayStart: number,
+      plan: NativeDayPlan,
+      limit: number,
+      retries: readonly number[] = [],
+      extra?: QueueExtra,
+    ): Promise<NativeQueue> {
+      const more =
+        extra && extra.count > 0
+          ? (await extraIds(driver, lang, now, dayStart, extra)).slice(0, extra.count)
+          : [];
+      const ids = [...new Set([...plan.ids, ...more, ...retries])];
+      const retrySet = new Set(retries);
+      const available = new Map<number, NativeCard>();
+      const repeat: NativeCard[] = [];
+      let nextRepeat = Infinity;
+      for (const row of ids.length
+        ? await driver.exec(
+            `SELECT c.*, EXISTS (SELECT 1 FROM native_reviews r
+           WHERE r.card_id = c.id AND r.lang = c.lang AND r.at >= ? AND r.rating > 0) AS answered
+         FROM native_cards c WHERE c.lang = ? AND c.suspended = 0
+           AND c.id IN (SELECT value FROM json_each(?))`,
+            [dayStart, lang, JSON.stringify(ids)],
+          )
+        : []) {
+        const card = toCard(row);
+        const step = card.schedule;
+        if (!row["answered"]) {
+          available.set(card.id, card);
+        } else if (
+          retrySet.has(card.id) &&
+          step &&
+          (step.state === 1 || step.state === 3) &&
+          step.due <= learnAheadUntil(now)
+        ) {
+          repeat.push(card);
+          nextRepeat = Math.min(nextRepeat, step.due);
+        }
+      }
+      const planned = plan.ids.flatMap((id) => available.get(id) ?? []);
+      const plannedIds = new Set(plan.ids);
+      const optional = more
+        .filter((id) => !plannedIds.has(id))
+        .flatMap((id) => available.get(id) ?? []);
+      const ready = repeat
+        .sort((a, b) => a.schedule!.due - b.schedule!.due)
+        .filter((card) => card.schedule!.due <= now || planned.length + optional.length === 0);
+      const cards = [...ready, ...planned, ...optional];
+      const fresh = planned.filter((card) => !card.schedule).length;
+      return {
+        cards:
+          limit > 0
+            ? await views(driver, lang, cards.slice(0, limit), await deckOptions(driver, lang))
+            : [],
+        remaining: cards.length,
+        due: planned.length - fresh,
+        fresh,
+        waiting: repeat.length - ready.length,
+        deferred: plan.deferred,
+        nextDue: nextRepeat > now && Number.isFinite(nextRepeat) ? nextRepeat : null,
       };
     },
 

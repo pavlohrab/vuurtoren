@@ -52,13 +52,13 @@ describe("Review", () => {
       reviewQueue,
       answerReview: async () => ({ reviewId: "review" }),
     });
-    expect(await screen.findByText(/1 card to go · 8 to retry/)).toBeVisible();
+    expect(await screen.findByText(/9 cards to go · 8 to retry/)).toBeVisible();
     await user.keyboard(" ");
     await user.keyboard("1");
     expect(await screen.findByText("Checking for more cards…")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Done for today" })).toBeNull();
     finish({ ...full, cards: [retry!], remaining: 8, waiting: 0 });
-    expect(await screen.findByText(/8 cards to go/)).toBeVisible();
+    expect(await screen.findByText(/1 answered · 8 cards to go/)).toBeVisible();
   });
   it("says the word as the front shows, the sentence on request, and R replays", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
@@ -146,7 +146,7 @@ describe("Review", () => {
     expect(within(group).getByRole("button", { name: /Again/ })).toHaveTextContent(/\dm/);
     await user.keyboard("3");
     expect(await screen.findByText("gezellig")).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent("1 done");
+    expect(screen.getByRole("status")).toHaveTextContent("1 answered");
   });
 
   it("undoes the last answer", async () => {

@@ -28,6 +28,8 @@ import type {
   WordInfo,
 } from "@app/db";
 import type { GlossEntry } from "@app/nlp-client";
+import type { KeyValueStorage } from "@app/ai";
+import { createStudyDayPlan } from "./studyDayPlan.js";
 import {
   STEP_OF,
   stageOf,
@@ -68,6 +70,8 @@ type DictEntries = GlossEntry[];
 
 export interface LivePracticeDeps {
   repo: VuurtorenRepository;
+  storage?: KeyValueStorage;
+  studyReady?: () => Promise<boolean>;
   lang: () => Promise<string>;
   model: () => Promise<LearnerModel>;
   /** Dictionary entries per lemma (empty when the dictionary is unavailable). */
@@ -291,6 +295,27 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** In-memory copy of practice_items per language (avoids re-reading every answer). */
   const itemCache = new Map<string, Map<string, ItemState>>();
   const itemId = (key: string, skill: Skill) => `${key}\u0000${skill}`;
+  const dayPlan = createStudyDayPlan<string[]>("practice", deps.storage, deps.studyReady);
+
+  async function plannedItems(lang: string, items: ItemState[], now: number) {
+    const day = studyDayStart(now);
+    const end = nextStudyDayStart(now);
+    const unanswered = items.filter((i) => (i.lastReview ?? -Infinity) < day);
+    const ids = new Set(
+      await dayPlan(lang, day, async () =>
+        unanswered.filter((i) => i.due < end).map((i) => itemId(i.key, i.skill)),
+      ),
+    );
+    return unanswered
+      .filter((i) => ids.has(itemId(i.key, i.skill)) && i.due < end)
+      .map((i) => ({ ...i, due: Math.min(i.due, now) }));
+  }
+
+  function tomorrowItems(items: ItemState[], planned: ItemState[], now: number) {
+    const [, afterTomorrow] = practiceDayLimits(now);
+    const remaining = new Set(planned.map((i) => itemId(i.key, i.skill)));
+    return items.filter((i) => i.due < afterTomorrow && !remaining.has(itemId(i.key, i.skill)));
+  }
 
   /** Re-read the items from the database and refresh the cache. */
   async function loadItems(lang: string): Promise<ItemState[]> {
@@ -310,28 +335,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // Only words that can be practised today count (ignored / reset / seen words do not).
     const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
     const live = items.filter((i) => eligible.has(i.key));
+    const planned = await plannedItems(lang, live, now);
     const stats = practiceStats(live, now);
-    const [tomorrow, afterTomorrow] = practiceDayLimits(now);
     const dueBySkill: Partial<Record<Skill, number>> = {};
-    let laterToday = 0;
-    let nextDay = 0;
-    let nextDueAt = Infinity;
-    for (const item of live) {
-      if (item.due <= now) {
-        dueBySkill[item.skill] = (dueBySkill[item.skill] ?? 0) + 1;
-      } else {
-        nextDueAt = Math.min(nextDueAt, item.due);
-        if (item.due < tomorrow) laterToday++;
-        else if (item.due < afterTomorrow) nextDay++;
-      }
-    }
+    for (const item of planned) dueBySkill[item.skill] = (dueBySkill[item.skill] ?? 0) + 1;
     const practised = new Set(items.map((i) => i.key));
     return {
-      due: stats.due,
+      due: planned.length,
       dueBySkill,
-      laterToday,
-      tomorrow: nextDay,
-      ...(Number.isFinite(nextDueAt) ? { nextDueAt } : {}),
+      tomorrow: tomorrowItems(live, planned, now).length,
       learned: stats.learned,
       bySkill: stats.bySkill,
       newAvailable: infos.filter((w) => w.state === "learning" && !practised.has(w.key)).length,
@@ -541,7 +553,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const answers = toEloAnswers(rows, KNOWN_KINDS);
     const focus = opts.keys ? new Set(opts.keys) : null;
     const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
-    const states = focus ? items : items.filter((item) => eligible.has(item.key));
+    const live = items.filter((item) => eligible.has(item.key));
+    const planned = await plannedItems(lang, live, now);
+    const states = opts.dueOnly ? planned : focus ? items : live;
+    if (opts.dueOnly && states.length === 0) return [];
     // A first pass with a neutral frequency picks the pool; word data (with the real frequency)
     // is only built for that pool, because it reads texts and asks the language server.
     const rough = lessonSignals(infos, answers, now, undefined, focus ?? undefined, today).filter(
@@ -669,14 +684,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
       point && misses !== undefined && misses >= 2
         ? { topic: TOPIC_OF_POINT[point], misses }
         : null;
-    const [nextDay, followingDay] = practiceDayLimits(now);
     const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
+    const live = items.filter((i) => eligible.has(i.key));
     const tomorrow = [
-      ...new Set(
-        items
-          .filter((i) => i.due >= nextDay && i.due < followingDay && eligible.has(i.key))
-          .map((i) => i.key),
-      ),
+      ...new Set(tomorrowItems(live, await plannedItems(lang, live, now), now).map((i) => i.key)),
     ];
     return { page, mistakes, weak, tomorrow };
   }
@@ -696,7 +707,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
   async function startPractice(opts: PracticeOptions = {}): Promise<Exercise[]> {
     const lang = await deps.lang();
     const now = clock();
-    if (!opts.skills || ALL_SKILLS.every((sk) => opts.skills!.includes(sk)))
+    const skills = opts.skills;
+    if (!skills || ALL_SKILLS.every((sk) => skills.includes(sk)))
       return startLesson(opts, lang, now);
     const size = Math.max(1, opts.size ?? DEFAULT_SIZE);
     const rng = createRng(now);
@@ -705,19 +717,27 @@ export function createLivePractice(deps: LivePracticeDeps) {
       loadItems(lang),
       deps.model(),
     ]);
+    const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
+    const planned = await plannedItems(
+      lang,
+      items.filter((i) => eligible.has(i.key)),
+      now,
+    );
+    const sessionStates = opts.dueOnly ? planned : items;
+    if (opts.dueOnly && !sessionStates.some((i) => skills.includes(i.skill))) return [];
     // "Practise these words": only the given words, due or not (scheduling is unchanged: the
     // copies below are only marked due so the session builder offers them).
     const focus = opts.keys ? new Set(opts.keys) : null;
     const chosen = focus
       ? infos.filter((w) => focus.has(w.key) && w.state !== "ignored")
-      : chooseWords(infos, items, opts.skills, Math.min(120, Math.max(60, size * 3)), now, rng);
+      : chooseWords(infos, sessionStates, skills, Math.min(120, Math.max(60, size * 3)), now, rng);
     if (chosen.length === 0) return [];
     const sessionItems =
       focus && !opts.dueOnly
         ? items
             .filter((it) => focus.has(it.key))
             .map((it) => ({ ...it, due: Math.min(it.due, now) }))
-        : items;
+        : sessionStates;
 
     const { words, aiByKey } = await buildWordData(
       lang,
@@ -730,7 +750,6 @@ export function createLivePractice(deps: LivePracticeDeps) {
       opts.onAISentences?.(report);
     }
 
-    const skills = opts.skills;
     // New items: normally at most 40% of a session, but when few reviews are due (e.g. the first
     // sessions) let new items fill the rest, so the session has the length the learner chose.
     const due = sessionItems.filter((it) => it.due <= now).length;
@@ -744,7 +763,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         now,
         dueOnly: opts.dueOnly ?? false,
         allowUpcoming: !!focus,
-        ...(skills ? { skills } : {}),
+        skills,
       },
       rng,
     );

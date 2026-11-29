@@ -164,7 +164,10 @@ export interface NativeServices {
    * The next cards to review, due first, then today's new cards; with `extra`, also up to
    * `extra.count` new cards past the daily limit or learned cards ahead of their date.
    */
-  reviewQueue(extra?: QueueExtra): Promise<ReviewSession>;
+  reviewQueue(
+    extra?: QueueExtra,
+    retries?: { day: number; ids: readonly number[] },
+  ): Promise<ReviewSession>;
   /** Answer a card; returns the id that `undoReview` takes back. */
   answerReview(
     cardId: number,

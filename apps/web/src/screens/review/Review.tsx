@@ -13,7 +13,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { Undo2, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, Skeleton } from "@app/ui";
-import { nextStudyDayStart } from "@app/core";
+import { nextStudyDayStart, studyDayStart } from "@app/core";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
@@ -67,19 +67,23 @@ export function Review() {
   // Read when the queue is fetched, not part of its key: a key that changes with every answer
   // showed the loading placeholder between cards (the counter and Show answer blinked).
   const extraRef = useRef(extra);
+  const retries = useRef<{ day: number; ids: readonly number[] } | undefined>(undefined);
   useLayoutEffect(() => {
     extraRef.current = extra;
   });
   useFocusMode();
   const queue = useQuery({
     queryKey: ["review", "queue", more],
-    queryFn: () => services.reviewQueue(extraRef.current),
+    queryFn: () =>
+      retries.current
+        ? services.reviewQueue(extraRef.current, retries.current)
+        : services.reviewQueue(extraRef.current),
     staleTime: Infinity,
     gcTime: 0,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(0);
+  const [answerCount, setAnswerCount] = useState(0);
   const [undo, setUndo] = useState<Answered[]>([]);
   /** After an undo, this card comes first. */
   const [first, setFirst] = useState<number | null>(null);
@@ -146,7 +150,8 @@ export function Review() {
   }, [shown, autoWord, wordSaying, wordFirst, play]);
 
   const refresh = useCallback(async () => {
-    await queue.refetch();
+    const { data } = await queue.refetch();
+    if (data && data.cards.length === 0 && !data.waiting) retries.current = undefined;
     void qc.invalidateQueries({ queryKey: ["review", "overview"] });
   }, [queue, qc]);
 
@@ -191,14 +196,18 @@ export function Review() {
       setFirst(null);
       setTurn((t) => t + 1);
       try {
+        const day = studyDayStart(Date.now());
         const { reviewId } = await services.answerReview(
           card.cardId,
           rating,
           Date.now() - shownAt.current,
         );
+        const previous = retries.current?.day === day ? retries.current.ids : [];
+        const firstAnswer = !previous.includes(answered);
+        if (firstAnswer) retries.current = { day, ids: [...previous, answered] };
         setUndo((u) => [...u.slice(-19), { cardId: card.cardId, reviewId }]);
-        setDone((d) => d + 1);
-        if (more && (more === "learning" || card.isNew)) {
+        setAnswerCount((n) => n + 1);
+        if (more && firstAnswer && (more === "learning" || card.isNew)) {
           const left = Math.max(0, extraLeft - 1);
           extraRef.current = more && left > 0 ? { kind: more, count: left } : undefined;
           setExtraLeft(left);
@@ -238,7 +247,7 @@ export function Review() {
       await services.undoReview(last.cardId, last.reviewId);
       if (own) {
         setUndo((u) => u.slice(0, -1));
-        setDone((d) => Math.max(0, d - 1));
+        setAnswerCount((n) => Math.max(0, n - 1));
       }
       setFirst(last.cardId);
       setTurn((t) => t + 1);
@@ -287,12 +296,8 @@ export function Review() {
     return () => window.removeEventListener("keydown", onKey);
   }, [card, shown, setShown, answer, takeBack, wordSaying, play]);
 
-  // The cards on screen (an answered card has left already): the counter steps once.
-  const hiddenInResult = gone.size
-    ? (queue.data?.cards.filter((c) => gone.has(c.cardId)).length ?? 0)
-    : 0;
-  const left = (queue.data?.remaining ?? queue.data?.cards.length ?? 0) - hiddenInResult;
   const waiting = queue.data?.waiting ?? 0;
+  const left = (queue.data?.remaining ?? queue.data?.cards.length ?? 0) + waiting;
   const deferred = queue.data?.deferred ?? 0;
   // A swipe answers on the front too: no need to show the answer first.
   const swipe = useSwipe({
@@ -322,7 +327,8 @@ export function Review() {
           <X size={22} aria-hidden />
         </Link>
         <span className="review-progress" role="status">
-          {card ? `${done} done · ${plural(left, "card")} to go` : done ? `${done} done` : ""}
+          {left || answerCount ? `${answerCount} answered` : null}
+          {left ? ` · ${plural(left, "card")} to go` : null}
           {waiting > 0 ? ` · ${waiting} to retry` : null}
         </span>
         {canUndo ? (
@@ -394,7 +400,7 @@ export function Review() {
             </p>
           ) : null}
         </>
-      ) : busy || queue.isFetching ? (
+      ) : busy || (queue.isFetching && left > 0) ? (
         <p className="review-end-lede" role="status">
           Checking for more cards…
         </p>
@@ -407,27 +413,22 @@ export function Review() {
       ) : (
         <section className="review-end" aria-labelledby="review-end-title">
           <h1 id="review-end-title" className="review-end-title">
-            {done
-              ? nextDue !== null && nextDue < nextDay
-                ? "Caught up for now"
-                : "Done for today"
-              : "Nothing due"}
+            {answerCount ? "Done for today" : "Nothing due"}
           </h1>
           <p className="review-end-lede">
-            {done ? `You reviewed ${plural(done, "card")}. ` : null}
-            {nextDue !== null && nextDue < nextDay
-              ? "Your next card is due later today."
-              : deferred > 0
-                ? `${plural(deferred, "review")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit).`
-                : nextDue !== null && nextDue < nextStudyDayStart(nextDay)
-                  ? "Your next card is due tomorrow."
-                  : "You can go on with more cards if you want."}
+            {answerCount ? `${plural(answerCount, "answer")} this session. ` : null}
+            {deferred > 0
+              ? `${plural(deferred, "review")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit).`
+              : "More cards are optional."}
           </p>
           <div className="review-end-actions">
+            <Link to="/words" className="k-btn k-btn--primary">
+              Back to Words
+            </Link>
             <Link
               to="/review"
               search={{ more: "new" }}
-              className="k-btn k-btn--primary"
+              className="k-btn k-btn--secondary"
               onClick={() => setExtraLeft(MORE.new)}
             >
               Continue with new words
@@ -439,9 +440,6 @@ export function Review() {
               onClick={() => setExtraLeft(MORE.learning)}
             >
               Continue with learning words
-            </Link>
-            <Link to="/words" className="k-btn k-btn--ghost">
-              Back to Words
             </Link>
           </div>
         </section>

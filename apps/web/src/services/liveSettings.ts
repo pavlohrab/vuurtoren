@@ -79,8 +79,7 @@ export interface LiveSettingsDeps {
   /** Called when a change makes cached learner data stale (new-word budget, language). */
   changed: () => void;
   /**
-   * The language server of the Vuurtoren server this device syncs with, used while the address
-   * is the default `/nlp` (a device without a language server of its own); null otherwise.
+   * The language server of the Vuurtoren server this device syncs with, or null.
    */
   languageServer?: () =>
     | Promise<{ url: string; token: string; fetch?: typeof globalThis.fetch } | null>
@@ -149,7 +148,10 @@ export function createLiveSettings({
   // Every language-server call feeds the shared degraded signal.
   const nlp = async () => {
     const url = (await settings()).nlpUrl;
-    const theirs = url === DEFAULT_SETTINGS.nlpUrl ? ((await languageServer?.()) ?? null) : null;
+    // A synced Settings event can carry the computer's custom URL (including localhost).
+    // On a paired phone the server connection and its token belong to this device.
+    const theirs =
+      noOwnLanguageServer || url === DEFAULT_SETTINGS.nlpUrl ? await languageServer?.() : null;
     const client = theirs
       ? new NlpClient({
           url: theirs.url,

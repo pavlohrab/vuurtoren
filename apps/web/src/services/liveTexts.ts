@@ -31,7 +31,7 @@ import {
   contentHash,
   createUlidGenerator,
 } from "@app/db";
-import type { NlpClient } from "@app/nlp-client";
+import type { NlpClient, TextAnalysis } from "@app/nlp-client";
 import { IN_SENTENCE, composeGlosses, type LiveDictionary } from "./liveDictionary.js";
 import { DEFAULT_STAIRCASE, type LearnerCache } from "./liveLearner.js";
 import { fetchTexts } from "./textBatch.js";
@@ -167,32 +167,51 @@ export function createLiveTexts({
     };
   }
 
-  async function analyze(text: StoredText): Promise<AnalyzedToken[]> {
+  async function analyzeText(content: string): Promise<TextAnalysis> {
     const client = await nlp();
-    const chunks = chunkText(text.content);
-    let analyses: Awaited<ReturnType<NlpClient["analyzeText"]>>;
+    const chunks = chunkText(content);
+    const analyses = await client.analyzeText(
+      "nl",
+      chunks.map((c) => c.text),
+    );
+    if (
+      !Array.isArray(analyses) ||
+      analyses.length !== chunks.length ||
+      analyses.some((analysis) => !Array.isArray(analysis?.tokens))
+    ) {
+      throw new Error("The language server returned an incomplete text analysis.");
+    }
+    const tokens = mergeChunkTokens(
+      chunks.map((c, k) => ({ start: c.start, tokens: analyses[k]!.tokens })),
+    );
+    const analyzerVersion = analyses[0]?.analyzerVersion;
+    return { tokens, ...(analyzerVersion ? { analyzerVersion } : {}) };
+  }
+
+  async function analyze(text: StoredText): Promise<AnalyzedToken[]> {
+    let analysis: TextAnalysis;
     try {
-      analyses = await client.analyzeText(
-        "nl",
-        chunks.map((c) => c.text),
-      );
+      analysis = await analyzeText(text.content);
+      if (text.sourceKind === "ai" && !analysis.tokens.some((t) => t.is_word))
+        throw new Error("The language server returned no words for the story.");
     } catch (e) {
       if (nlpOutage(e) && !text.tokens) throw new Error(WAITING_FOR_ANALYSIS, { cause: e });
       throw e;
     }
-    const tokens = mergeChunkTokens(
-      chunks.map((c, k) => ({ start: c.start, tokens: analyses[k]!.tokens as AnalyzedToken[] })),
-    );
+    await storeAnalysis(text, analysis);
+    return analysis.tokens;
+  }
+
+  async function storeAnalysis(text: { id: string; content: string }, analysis: TextAnalysis) {
     // Derived data: kept in this device's analysis cache, not in the synced event log.
     await repo.saveTextAnalysis({
       textId: text.id,
       contentHash: contentHash(text.content),
-      tokens,
-      analyzerVersion: analyses[0]?.analyzerVersion ?? null,
+      tokens: analysis.tokens,
+      analyzerVersion: analysis.analyzerVersion ?? null,
     });
     // Its English and in-context meanings, for this device and the ones it syncs with.
     extras?.fillLater();
-    return tokens;
   }
 
   // Texts analysed before the language server's analyzer appeared on this device are
@@ -277,14 +296,21 @@ export function createLiveTexts({
     const views: ReadingView[] = [];
     for (const text of texts) {
       if (text.tokens) refreshIfStale(text);
-      const tokens = text.tokens ?? (await analyze(text));
+      let tokens: AnalyzedToken[];
+      try {
+        tokens = text.tokens ?? (await analyze(text));
+      } catch (error) {
+        if (text.sourceKind !== "ai") throw error;
+        views.push({ text, tokens: [], plans: [], staircase, analysisPending: true });
+        continue;
+      }
       await extras?.seed(text, tokens).catch(() => undefined);
       const plans: SegmentPlan[] = planText(tokens, m, opts, text.content);
       views.push({ text: { ...text, tokens }, tokens, plans, staircase });
     }
-    const cacheable = await dropUnhintableClozes(views, m);
+    const cacheable = await dropUnhintableClozes(views, m).catch(() => false);
     if (cacheable && version === learner.version()) {
-      for (const v of views) planCache.set(v.text.id, { version, view: v });
+      for (const v of views) if (!v.analysisPending) planCache.set(v.text.id, { version, view: v });
     }
     return views;
   }
@@ -318,8 +344,11 @@ export function createLiveTexts({
     return true;
   }
 
-  /** Save a generated story as a Library text; analysed now when the server is up. */
-  async function saveText(t: { title: string; content: string; source: TextSource }) {
+  /** Save the story and reuse the analysis of the draft chosen during the coverage check. */
+  async function saveText(
+    t: { title: string; content: string; source: TextSource },
+    analysis?: TextAnalysis,
+  ) {
     const textId = nextUlid();
     await repo.append({
       type: "TextImported",
@@ -329,11 +358,11 @@ export function createLiveTexts({
       source: t.source,
       content: t.content,
     });
-    // The reader analyses on open otherwise: a paid story is never dropped because the
-    // language server is down.
-    const stored = await repo.getText(textId);
-    // Expected when the server is down (the outage shows in the degraded indicator).
-    if (stored) await analyze(stored).catch(() => undefined);
+    if (analysis) {
+      await storeAnalysis({ id: textId, content: t.content }, analysis).catch((error: unknown) =>
+        console.warn("Could not save the story’s analysis:", error),
+      );
+    }
     return textId;
   }
 
@@ -636,6 +665,7 @@ export function createLiveTexts({
     view,
     analyze,
     saveText,
+    analyzeText,
     /** Plans depend on card glosses and shared data: recompute them (sync, another device). */
     clearPlans: () => planCache.clear(),
     /** One text changed (its details or cover): plan it again. */

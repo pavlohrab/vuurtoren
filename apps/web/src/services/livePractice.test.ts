@@ -1,4 +1,4 @@
-import type { WordState } from "@app/core";
+import { nextStudyDayStart, studyDayStart, type WordState } from "@app/core";
 import { type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -291,6 +291,74 @@ describe("live practice: regressions", () => {
     const o = await services.practiceOverview();
     expect(o.bySkill.gender).toBe(0);
     expect(o.due).toBe(0);
+  });
+
+  it("keeps today's exercises fixed after a miss and after reopening, then rolls over", async () => {
+    backend();
+    const { repo } = await setup();
+    const start = studyDayStart(Date.now());
+    let now = start + 8 * 60 * 60_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const data = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => void data.set(key, value),
+      removeItem: (key: string) => void data.delete(key),
+    };
+    const open = () => createLiveServices(repo, { platform: { fetch, storage } });
+    async function seed(key: string) {
+      await repo.append({
+        type: "ExerciseAnswered",
+        lang: "nl",
+        skill: "gender",
+        key,
+        kind: "gender",
+        correct: false,
+        ms: 900,
+        at: start - 60_000,
+        grade: "again",
+        state: {
+          key,
+          skill: "gender",
+          due: start,
+          lastReview: start - 60_000,
+          stability: 1,
+          difficulty: 5,
+          elapsedDays: 0,
+          scheduledDays: 0,
+          reps: 1,
+          lapses: 0,
+          state: 1,
+        },
+      });
+    }
+    try {
+      await seed("huis");
+      const services = open();
+      expect(await services.practiceOverview()).toMatchObject({
+        due: 1,
+        dueBySkill: { gender: 1 },
+      });
+      await seed("fiets");
+      const [ex] = await services.startPractice({ dueOnly: true, skills: ["gender"] });
+      expect(ex?.key).toBe("huis");
+      const answer = await services.answerExercise(ex!, {
+        exerciseId: ex!.id,
+        answer: "x",
+        hintsUsed: 0,
+        ms: 900,
+      });
+      expect(answer.correct).toBe(false);
+      now += 60 * 60_000;
+      const reopened = open();
+      expect(await reopened.practiceOverview()).toMatchObject({ due: 0, tomorrow: 2 });
+      expect(await reopened.startPractice({ dueOnly: true })).toEqual([]);
+      expect(await reopened.startPractice({ dueOnly: true, skills: ["gender"] })).toEqual([]);
+      now = nextStudyDayStart(now);
+      expect(await reopened.practiceOverview()).toMatchObject({ due: 2 });
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("reads practice items once per session, not once per answer", async () => {
