@@ -5,9 +5,27 @@ const text = { id: "story-id", title: "Zonder titel", sourceKind: "ai" } as cons
 
 describe("automatic cover artwork", () => {
   it("matches the title before competing subjects in the opening", () => {
+    const { coverArtwork } = coverArtworkFor(
+      { ...text, title: "De verloren fiets" },
+      "Een kat en twee honden.",
+    );
+    expect([0, 48]).toContain(coverArtwork);
+  });
+
+  it("chooses different artwork for the same topic and keeps each book's choice stable", () => {
+    const bicycle = { ...text, title: "De verloren fiets" };
+    const first = { ...bicycle, id: "text-a" };
+    const second = { ...bicycle, id: "text-b" };
     expect(
-      coverArtworkFor({ ...text, title: "De verloren fiets" }, "Een kat en twee honden."),
-    ).toEqual({ coverArtwork: 0 });
+      new Set([coverArtworkFor(first).coverArtwork, coverArtworkFor(second).coverArtwork]),
+    ).toEqual(new Set([0, 48]));
+    expect(coverArtworkFor(first, "De fiets is blauw.")).toEqual(coverArtworkFor(first));
+  });
+
+  it("selects a new illustration for a new subject", () => {
+    expect(coverArtworkFor({ ...text, title: "De slapende vulkaan" })).toEqual({
+      coverArtwork: 66,
+    });
   });
 
   it("can find less common subjects in the opening of an imported text", () => {
@@ -19,11 +37,12 @@ describe("automatic cover artwork", () => {
   it("uses stable, varied abstract covers when the subject is unclear", () => {
     const patterns = new Set(
       Array.from(
-        { length: 48 },
-        (_, i) => coverArtworkFor({ ...text, id: `text-${i}` }).coverArtwork,
+        { length: 16 },
+        (_, i) =>
+          coverArtworkFor({ ...text, id: `text-${String.fromCharCode(65 + i)}` }).coverArtwork,
       ),
     );
-    expect(patterns.size).toBe(12);
+    expect(patterns.size).toBe(16);
     expect(coverArtworkFor(text, "De fiets staat naast de boot.")).toEqual(coverArtworkFor(text));
     expect(coverArtworkFor(text, "A".repeat(800) + "een dinosaurus")).toEqual(
       coverArtworkFor(text),

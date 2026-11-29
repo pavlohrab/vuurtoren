@@ -1,7 +1,8 @@
 import type { TextSummary } from "@app/db";
 
-// The four artwork sheets, in row order. A null tile is an abstract cover.
-const SHEETS = [
+// Artwork sheets in row order. A number points to another tile with the same subject.
+// A null tile is an abstract cover.
+const SHEETS: (string | number | null)[][] = [
   [
     "fiets fietsen fietser fietstocht rijwiel wielrennen bicycle bike cycling",
     "boom bomen bos oerwoud eik dennenbos forest woods tree oak",
@@ -58,6 +59,21 @@ const SHEETS = [
     null,
     null,
   ],
+  [0, 1, 2, 3, 4, 5, 7, 12, 15, 17, 23, 26],
+  [
+    "schaken schaak schaakstuk schaakbord schaakmat chess",
+    "horloge horloges zakhorloge klok klokken klokkenmaker wekker pocketwatch timepiece stopwatch clock",
+    "schilder schilderen schilderij schilderijen schilders penseel palet schilderkunst painting painter paintbrush",
+    "fotografie fotograaf fotograferen camera fototoestel fotoalbum photograph photography photographer",
+    "boerderij boer boeren boerin akker akkers tractor landbouw stal farm farming farmer barn",
+    "spook spoken spookhuis geest geesten geestverschijning griezelverhaal ghost haunted haunting",
+    "vulkaan vulkanen lava magma vulkaanuitbarsting krater volcano volcanic eruption",
+    "vliegtuig vliegtuigen piloot piloten luchtvaart propeller zweefvliegtuig vliegtuigje airplane aviation aircraft pilot",
+    null,
+    null,
+    null,
+    null,
+  ],
 ];
 
 const wordsIn = (text: string): Set<string> =>
@@ -67,15 +83,23 @@ const wordsIn = (text: string): Set<string> =>
       .normalize("NFC")
       .match(/\p{L}+/gu) ?? [],
   );
-const subjects = SHEETS.flat().flatMap((words, tile) =>
-  words === null ? [] : [{ tile, words: [...wordsIn(words)] }],
+const tiles = SHEETS.flat();
+const subjects = tiles.flatMap((words, tile) =>
+  typeof words === "string" ? [{ tile, words: [...wordsIn(words)] }] : [],
 );
-const patterns = SHEETS.flat().flatMap((words, tile) => (words === null ? [tile] : []));
+const patterns = tiles.flatMap((words, tile) => (words === null ? [tile] : []));
+const variants = new Map<number, number[]>();
+for (const [tile, primary] of tiles.entries()) {
+  if (typeof primary !== "number") continue;
+  const choices = variants.get(primary) ?? [primary];
+  choices.push(tile);
+  variants.set(primary, choices);
+}
 
-function abstractCover(id: string): number {
+function coverHash(id: string): number {
   let hash = 0;
   for (const char of id) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0;
-  return patterns[hash % patterns.length]!;
+  return hash;
 }
 
 export function coverArtworkFor(
@@ -88,7 +112,9 @@ export function coverArtworkFor(
   const title = wordsIn(text.title);
   const body = wordsIn(opening.slice(0, 800));
   const titleWeight = body.size + 1;
-  let best = abstractCover(text.id);
+  const hash = coverHash(text.id);
+  const abstract = patterns[hash % patterns.length]!;
+  let best = abstract;
   let bestScore = 0;
   let tied = false;
 
@@ -106,5 +132,7 @@ export function coverArtworkFor(
     }
   }
 
-  return { coverArtwork: tied ? abstractCover(text.id) : best };
+  if (tied) return { coverArtwork: abstract };
+  const choices = variants.get(best);
+  return { coverArtwork: choices ? choices[hash % choices.length]! : best };
 }

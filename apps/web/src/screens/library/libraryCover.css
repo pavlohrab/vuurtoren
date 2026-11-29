@@ -31,6 +31,14 @@
   background-image: url("/cover-artwork-abstract.webp");
 }
 
+.lib-cover-artwork[data-sheet="4"] {
+  background-image: url("/cover-artwork-variants.webp");
+}
+
+.lib-cover-artwork[data-sheet="5"] {
+  background-image: url("/cover-artwork-curiosities.webp");
+}
+
 .lib-cover-artwork::after {
   content: "";
   position: absolute;
