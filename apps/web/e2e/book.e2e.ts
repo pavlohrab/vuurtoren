@@ -105,6 +105,55 @@ test.describe("phone 412px", () => {
     await expect(page.locator("html")).not.toHaveAttribute("data-book-bare", "");
   });
 
+  test("words tapped on one page, then later pages: the reader keeps going (no black screen)", async ({
+    page,
+  }) => {
+    // Feedback 28 Nov: the app went black near the end of a sentence. In one flow the strip
+    // "Practise these words" counted the taps of the whole text but drew the chips from the
+    // page in view, which had none: undefined.slice.
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => {
+      if (m.type() === "error" && /reading 'slice'|undefined is not an object/.test(m.text()))
+        errors.push(m.text());
+    });
+    await openStory(page);
+    // A long story: its pages run over several screens, so turning moves to later pages.
+    await page.goto("/library");
+    await page.locator("summary", { hasText: "Other levels" }).first().click();
+    await page
+      .getByRole("button", { name: /Eline Vere/ })
+      .first()
+      .click();
+    await expect(page.locator(".book .k-tok").first()).toBeVisible();
+    await page.waitForTimeout(600);
+    const words = page.locator(".book .k-tok[data-i]");
+    const vp = (await page.locator(".book-vp").boundingBox())!;
+    const onScreen = await words.evaluateAll((els) => {
+      const r = document.querySelector(".book-vp")!.getBoundingClientRect();
+      return els
+        .map((el, i) => ({ i, b: el.getBoundingClientRect(), t: el.textContent ?? "" }))
+        .filter((x) => x.b.left >= r.left && x.b.right <= r.right && x.b.bottom <= r.bottom)
+        .filter((x, k, a) => /\w{4,}/.test(x.t) && a.findIndex((y) => y.t === x.t) === k)
+        .slice(0, 3)
+        .map((x) => x.i);
+    });
+    for (const i of onScreen) {
+      await words.nth(i).click();
+      await page.waitForTimeout(300);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+    }
+    for (let k = 0; k < 6; k++) {
+      await page.mouse.click(404, vp.y + vp.height / 2);
+      await page.waitForTimeout(300);
+    }
+    expect(errors).toEqual([]);
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+    // Still the book, or its end screen when the turns reached the end: never nothing.
+    await expect(page.locator(".book .k-tok, .text-done").first()).toBeAttached();
+  });
+
   test("dark, and a word's card", async ({ page }) => {
     test.skip(!SHOTS, "screenshots only");
     await page.emulateMedia({ colorScheme: "dark" });

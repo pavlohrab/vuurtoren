@@ -1201,14 +1201,13 @@ export function ReaderPage({ textId }: { textId: string }) {
       {(endTaps?.length ?? 0) >= PRACTISE_FROM ? (
         <section className="page-end" aria-label="Practise this page's words">
           <div className="page-end-chips" lang="nl">
-            {pageTaps
-              .get(current)!
-              .slice(0, 6)
-              .map((k) => (
-                <span key={k} className="page-end-chip">
-                  {k}
-                </span>
-              ))}
+            {/* The same list as the count and the link: in one flow a page with no taps of its
+                own still shows the text's words (it read pageTaps.get(current)! and crashed). */}
+            {endTaps!.slice(0, 6).map((k) => (
+              <span key={k} className="page-end-chip">
+                {k}
+              </span>
+            ))}
             {endTaps!.length > 6 ? (
               <span className="page-end-chip">+{endTaps!.length - 6}</span>
             ) : null}
