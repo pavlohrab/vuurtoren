@@ -50,6 +50,16 @@ export function serverStore(url: string, token: string, fetch: typeof globalThis
       });
       if (!res.ok) throw await readError(res);
     },
+    async create(path, bytes) {
+      const res = await call(file(path), {
+        method: "PUT",
+        headers: { "content-type": "application/octet-stream", "if-none-match": "*" },
+        body: bytes as BodyInit,
+      });
+      if (res.status === 409) return false;
+      if (!res.ok) throw await readError(res);
+      return true;
+    },
     async remove(path) {
       const res = await call(file(path), { method: "DELETE" });
       if (!res.ok && res.status !== 404) throw await readError(res);

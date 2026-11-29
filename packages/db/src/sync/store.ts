@@ -11,6 +11,11 @@ export interface SyncStore {
   get(path: string): Promise<Uint8Array | null>;
   /** Write a file, creating folders as needed. */
   put(path: string, bytes: Uint8Array): Promise<void>;
+  /**
+   * Write a file only when there is none yet; false when one exists. Places that cannot do
+   * this leave it out, and a written vault is read back instead.
+   */
+  create?(path: string, bytes: Uint8Array): Promise<boolean>;
   /** Remove a file; nothing happens when it does not exist. */
   remove(path: string): Promise<void>;
 }

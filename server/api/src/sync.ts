@@ -7,6 +7,7 @@
  * all files together stay within a size quota.
  */
 import {
+  linkSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -130,6 +131,18 @@ export class SyncFiles {
     }
   }
 
+  /** Bytes in use after writing `bytes` to `target`, or a 507 past the quota. */
+  private roomFor(target: string, bytes: Uint8Array): number {
+    const after = this.usage() - this.sizeOf(target) + bytes.length;
+    if (after > this.quotaBytes) {
+      throw new HttpFail(
+        507,
+        `The sync space on this server is full (${Math.round(this.quotaBytes / 1024 / 1024)} MB). Its owner can raise VUURTOREN_SYNC_QUOTA_MB.`,
+      );
+    }
+    return after;
+  }
+
   list(dir: string[]): string[] {
     try {
       return readdirSync(this.file(dir))
@@ -163,14 +176,7 @@ export class SyncFiles {
    */
   put(path: string[], bytes: Uint8Array): void {
     const target = this.file(path);
-    const before = this.sizeOf(target);
-    const after = this.usage() - before + bytes.length;
-    if (after > this.quotaBytes) {
-      throw new HttpFail(
-        507,
-        `The sync space on this server is full (${Math.round(this.quotaBytes / 1024 / 1024)} MB). Its owner can raise VUURTOREN_SYNC_QUOTA_MB.`,
-      );
-    }
+    const after = this.roomFor(target, bytes);
     mkdirSync(dirname(target), { recursive: true });
     const tmp = join(dirname(target), `${TMP}${randomBytes(6).toString("hex")}`);
     try {
@@ -181,6 +187,29 @@ export class SyncFiles {
       throw e;
     }
     this.used = after;
+  }
+
+  /**
+   * Write a file only when there is none yet (false when one exists): the hard link fails
+   * when the name is taken, so two first writes at once never both win.
+   */
+  create(path: string[], bytes: Uint8Array): boolean {
+    if (this.exists(path)) return false;
+    const target = this.file(path);
+    const after = this.roomFor(target, bytes);
+    mkdirSync(dirname(target), { recursive: true });
+    const tmp = join(dirname(target), `${TMP}${randomBytes(6).toString("hex")}`);
+    writeFileSync(tmp, bytes);
+    try {
+      linkSync(tmp, target);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+      throw e;
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+    this.used = after;
+    return true;
   }
 
   remove(path: string[]): void {

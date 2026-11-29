@@ -154,12 +154,17 @@ function defaultName(): string {
 const encodeVault = (v: VaultFile) => new TextEncoder().encode(JSON.stringify(v));
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+const STARTED_ELSEWHERE =
+  "Another device started sync data in this place at the same moment. Choose Join my synced data instead.";
+
 /**
  * Write vault.json, then read it back: a place that did not keep it, or another device that
  * wrote its own at the same moment, shows here and not later as a lost recovery key.
  */
-async function writeVault(store: SyncStore, vault: VaultFile): Promise<void> {
-  await store.put(VAULT_PATH, encodeVault(vault));
+async function writeVault(store: SyncStore, vault: VaultFile, isNew = false): Promise<void> {
+  if (isNew && store.create) {
+    if (!(await store.create(VAULT_PATH, encodeVault(vault)))) throw new Error(STARTED_ELSEWHERE);
+  } else await store.put(VAULT_PATH, encodeVault(vault));
   const back = await readVault(store);
   if (!back) {
     throw new Error(
@@ -170,7 +175,7 @@ async function writeVault(store: SyncStore, vault: VaultFile): Promise<void> {
     throw new Error(
       vaultId(back) === vaultId(vault)
         ? "Another device changed the passphrase or recovery key at the same moment. Try again."
-        : "Another device started sync data in this place at the same moment. Choose Join my synced data instead.",
+        : STARTED_ELSEWHERE,
     );
   }
 }
@@ -506,7 +511,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     const made = await createVault(passphrase, deps.cost);
     await keys.save(made.key.raw);
     try {
-      await writeVault(store, made.vault);
+      await writeVault(store, made.vault, true);
     } catch (e) {
       await keys.forget().catch(() => undefined);
       throw e;

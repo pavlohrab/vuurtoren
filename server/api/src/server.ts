@@ -82,10 +82,17 @@ export function createApiServer(opts: ApiOptions): Server {
         return;
       }
       if (method === "PUT" || method === "DELETE") {
-        const done = mayWrite(who, parts, method);
-        if (method === "PUT")
-          sync.put(parts, new Uint8Array(await readBody(req, MAX_SYNC_FILE_BYTES)));
-        else sync.remove(parts);
+        const { done, makesVault } = mayWrite(who, parts, method);
+        if (method === "PUT") {
+          const bytes = new Uint8Array(await readBody(req, MAX_SYNC_FILE_BYTES));
+          // A new vault (If-None-Match: *, or a token's first one): only when there is none
+          // yet, also when two devices press Start at the same moment.
+          if (makesVault || req.headers["if-none-match"] === "*") {
+            if (!sync.create(parts, bytes)) {
+              throw new HttpFail(409, "This place already holds Vuurtoren sync data.");
+            }
+          } else sync.put(parts, bytes);
+        } else sync.remove(parts);
         done();
         return json(res, 200, { ok: true }, headers);
       }
@@ -98,8 +105,12 @@ export function createApiServer(opts: ApiOptions): Server {
    * open server may write anything. A token's first device folder becomes its own here; the
    * returned function notes, once the write went through, that the token made the vault.
    */
-  function mayWrite(who: Identity, parts: string[], method: "PUT" | "DELETE"): () => void {
-    if (who.via !== "sync") return () => undefined;
+  function mayWrite(
+    who: Identity,
+    parts: string[],
+    method: "PUT" | "DELETE",
+  ): { done: () => void; makesVault: boolean } {
+    if (who.via !== "sync") return { done: () => undefined, makesVault: false };
     const rights = auth.syncTokens.get(who.tokenId);
     if (!rights) throw new HttpFail(401, "Sign-in required.");
     const verdict = syncWriteProblem(parts, method, rights, sync.exists(parts));
@@ -111,8 +122,11 @@ export function createApiServer(opts: ApiOptions): Server {
       }
       console.log(`[vuurtoren-api] sync token ${who.tokenId} is now device ${verdict.claim}`);
     }
-    return () => {
-      if (verdict.madeVault) auth.syncTokens.allowVault(who.tokenId);
+    return {
+      done: () => {
+        if (verdict.madeVault) auth.syncTokens.allowVault(who.tokenId);
+      },
+      makesVault: verdict.madeVault === true,
     };
   }
 

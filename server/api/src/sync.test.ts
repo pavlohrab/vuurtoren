@@ -254,6 +254,22 @@ describe("/api/sync: what a sync token may write", () => {
     expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe("{5}");
   });
 
+  it("makes only one vault when two devices start at the same moment", async () => {
+    const cookie = await session();
+    // A new vault (If-None-Match: *) is written only when there is none, also with a session.
+    const start = (body: string) =>
+      fetch(file("vuurtoren/vault.json"), {
+        method: "PUT",
+        headers: { cookie, "x-vuurtoren": "1", "if-none-match": "*" },
+        body,
+      }).then((r) => r.status);
+    const both = await Promise.all([start("{a}"), start("{b}")]);
+    expect(both.sort()).toEqual([200, 409]);
+    const kept = readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8");
+    expect(await start("{c}")).toBe(409);
+    expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe(kept);
+  });
+
   it("keeps all files within the quota, and leaves no half-written file", async () => {
     await restart({ syncQuotaBytes: 10 });
     const { token } = await syncToken(await session());

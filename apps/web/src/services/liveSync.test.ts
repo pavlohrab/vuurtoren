@@ -258,6 +258,21 @@ describe("joining or starting", () => {
     expect(laptop.keys.raw).toBeNull();
   });
 
+  it("a device that starts at the same moment as another is told to join", async () => {
+    const server = fakeServer(new Map(), "ksync_t");
+    // Another device's vault landed between this device's look and its write.
+    const raced = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      new Headers(init?.headers).get("if-none-match") === "*"
+        ? Response.json({ ok: false, error: "already" }, { status: 409 })
+        : server(input, init)) as typeof fetch;
+    const phone = await device("bbbbbbbbbbbb", raced, start());
+    await expect(phone.sync.services.setUpSync(place, "start", PASS, "Phone")).rejects.toThrow(
+      /Choose Join my synced data/,
+    );
+    expect(phone.sync.configured()).toBe(false);
+    expect(phone.keys.raw).toBeNull();
+  });
+
   it("keeps the new key before it writes the vault: no vault that no device can open", async () => {
     const files = new Map<string, Uint8Array>();
     const laptop = await device("aaaaaaaaaaaa", fakeServer(files, "ksync_t"), start(), {
