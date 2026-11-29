@@ -40,4 +40,16 @@ describe("UpdateCard", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("shows release highlights and sends downloads to that version", async () => {
+    writeUpdates({ ...readUpdates(), tag: "v99.0.0", notes: ["Stories have covers."] });
+    show();
+    expect(await screen.findByRole("list", { name: "What’s new" })).toHaveTextContent(
+      "Stories have covers.",
+    );
+    expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute(
+      "href",
+      "https://github.com/pavlohrab/Vuurtoren/releases/tag/v99.0.0",
+    );
+  });
 });

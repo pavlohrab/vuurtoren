@@ -202,6 +202,13 @@ a.today-step:hover .today-step-text {
   color: var(--ink-muted);
   font-size: 14px;
 }
+.update-card-notes {
+  margin: var(--s-2) 0 0;
+  padding-inline-start: 1.1em;
+  color: var(--ink-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
 .support-card-actions {
   display: flex;
   flex-wrap: wrap;

@@ -9,7 +9,7 @@ import { currentDevice } from "./platform/index.js";
 import { APP_VERSION, APP_STORE } from "./version.js";
 
 const LATEST_RELEASE = "https://api.github.com/repos/pavlohrab/Vuurtoren/releases/latest";
-export const RELEASES_PAGE = "https://github.com/pavlohrab/Vuurtoren/releases/latest";
+const RELEASES = "https://github.com/pavlohrab/Vuurtoren/releases";
 
 const KEY = "vuurtoren-updates";
 const DAY = 24 * 60 * 60 * 1000;
@@ -21,6 +21,9 @@ export interface UpdateState {
   checkedAt?: number;
   /** The newest version GitHub gave ("0.3.0"). */
   latest?: string;
+  /** GitHub tag and short notes for `latest`. Older caches only have the version. */
+  tag?: string;
+  notes?: string[];
   /** The version Not now was pressed for. */
   dismissed?: string;
 }
@@ -61,33 +64,74 @@ export function isNewer(a: string, b: string): boolean {
   return false;
 }
 
+interface AvailableUpdate {
+  version: string;
+  url: string;
+  notes: string[];
+}
+
+/** Preview the release's opening changes, before the installer information. */
+function releaseHighlights(body: string): string[] {
+  const changes = body.split(/^\s*---\s*$/m)[0] ?? "";
+  return changes
+    .replace(/^#{1,6}\s+[^\n]+$/gm, "")
+    .split(/\n\s*\n|\n(?=\s*[-*+]\s)/)
+    .map((entry) =>
+      entry
+        .trim()
+        .replace(/^[-*+]\s+/, "")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/\*\*([^*]+)\*\*|`([^`]+)`/g, (_, bold, code) => bold ?? code)
+        .replace(/\s+/g, " "),
+    )
+    .filter(Boolean)
+    .slice(0, 3)
+    .map((entry) =>
+      entry.length <= 140 ? entry : `${entry.slice(0, 140).replace(/\s+\S*$/, "")}…`,
+    );
+}
+
 /**
  * The newer version to tell about, or null. Asks GitHub at most once a day (otherwise uses the
  * last answer); a failed request is quiet and tried again the next day.
  */
-export async function newVersion(
+export async function availableUpdate(
   now = Date.now(),
   fetchImpl: typeof fetch = fetch,
   current = APP_VERSION,
-): Promise<string | null> {
+): Promise<AvailableUpdate | null> {
   let state = readUpdates();
   if (state.off) return null;
   if (!state.checkedAt || now - state.checkedAt >= DAY) {
-    state = { ...state, checkedAt: now };
+    let release: Pick<UpdateState, "latest" | "tag" | "notes"> = {};
     try {
       const res = await fetchImpl(LATEST_RELEASE, {
         headers: { Accept: "application/vnd.github+json" },
       });
       if (res.ok) {
-        const tag = ((await res.json()) as { tag_name?: string }).tag_name;
-        if (tag) state.latest = tag.replace(/^v/, "");
+        const { tag_name: tag, body } = (await res.json()) as {
+          tag_name?: unknown;
+          body?: unknown;
+        };
+        if (typeof tag === "string" && tag) {
+          release = {
+            latest: tag.replace(/^v/, ""),
+            tag,
+            notes: typeof body === "string" ? releaseHighlights(body) : [],
+          };
+        }
       }
     } catch {
       // Offline: ask again tomorrow.
     }
+    state = { ...readUpdates(), ...release, checkedAt: now };
     writeUpdates(state);
   }
-  const { latest, dismissed } = state;
-  if (!latest || !isNewer(latest, current) || latest === dismissed) return null;
-  return latest;
+  const { latest, dismissed, tag, notes } = state;
+  if (state.off || !latest || !isNewer(latest, current) || latest === dismissed) return null;
+  return {
+    version: latest,
+    url: tag ? `${RELEASES}/tag/${encodeURIComponent(tag)}` : `${RELEASES}/latest`,
+    notes: notes ?? [],
+  };
 }

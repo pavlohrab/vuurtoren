@@ -6,13 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowDownToLine } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@app/ui";
-import {
-  RELEASES_PAGE,
-  checksForUpdates,
-  newVersion,
-  readUpdates,
-  writeUpdates,
-} from "../../updates.js";
+import { availableUpdate, checksForUpdates, readUpdates, writeUpdates } from "../../updates.js";
 import { APP_VERSION } from "../../version.js";
 import "./today.css";
 
@@ -21,12 +15,13 @@ export function UpdateCard() {
   const check = checksForUpdates();
   const latest = useQuery({
     queryKey: ["app-update"],
-    queryFn: () => newVersion(),
+    queryFn: () => availableUpdate(),
     enabled: check,
     staleTime: Infinity,
   });
-  const version = latest.data;
-  if (!check || hidden || !version) return null;
+  const update = latest.data;
+  if (!check || hidden || !update) return null;
+  const { version, url, notes } = update;
 
   const notNow = () => {
     writeUpdates({ ...readUpdates(), dismissed: version });
@@ -41,11 +36,18 @@ export function UpdateCard() {
           Vuurtoren {version} is out.
         </h2>
         <p className="support-card-hint">You have {APP_VERSION}.</p>
+        {notes.length > 0 ? (
+          <ul className="update-card-notes" aria-label="What’s new">
+            {notes.map((note, index) => (
+              <li key={index}>{note}</li>
+            ))}
+          </ul>
+        ) : null}
       </div>
       <div className="support-card-actions">
         <a
           className="k-btn k-btn--primary"
-          href={RELEASES_PAGE}
+          href={url}
           target="_blank"
           rel="noreferrer"
           onClick={notNow}
