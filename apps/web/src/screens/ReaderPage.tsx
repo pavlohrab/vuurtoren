@@ -76,6 +76,7 @@ import { errorText } from "../services/errors.js";
 import { usePageHeader, useShell } from "../shell/ShellContext.js";
 import { liftAboveSheet, revealAboveSheet } from "../shell/revealAboveSheet.js";
 import { useReaderAudio } from "../audio/ReaderAudio.js";
+import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { ReaderLeave, rememberReader, takeReaderReturn } from "./reader/readerReturn.js";
 import { dictionaryCard, useWordEntry } from "./reader/WordEntry.js";
@@ -182,6 +183,16 @@ export function ReaderPage({ textId }: { textId: string }) {
     queryKey: ["reading", textId],
     queryFn: () => services.getReading(textId),
   });
+  // A phone without a server can't prepare a text: it waits for the computer's analysis, and
+  // opens here by itself when a sync brings it (the sync refreshes every query).
+  const canAdd = useCanAddTexts();
+  const listed = useQuery({
+    queryKey: ["texts"],
+    queryFn: () => services.listTexts(),
+    enabled: reading.isError && !canAdd,
+  });
+  const waitingForComputer =
+    !canAdd && listed.data?.some((t) => t.id === textId && !t.analyzed) === true;
 
   // Back from a grammar topic this reader opened: the same page, the same word (RD5).
   const [back] = useState(() => takeReaderReturn(textId));
@@ -1019,6 +1030,21 @@ export function ReaderPage({ textId }: { textId: string }) {
     stepPage(dir);
   });
 
+  if (reading.isError && !reading.data && waitingForComputer) {
+    return (
+      <div className="page">
+        <EmptyState
+          title="Waiting for your computer to prepare this text"
+          description="It opens here when it's ready."
+          action={
+            <Link to="/" className="k-btn k-btn--secondary">
+              Back to library
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
   // A failed background refetch keeps the text on screen; only a failed first load is an error page.
   if (reading.isError && !data) {
     return (

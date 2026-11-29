@@ -388,6 +388,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
     };
     const before = (await repo.head()).seq;
     let applied = 0;
+    // Also counts texts that became readable (an analysis bundle came in, no new events).
+    let received = 0;
     // Count what is imported as it happens: a sync can fail after some files came in.
     const counting = new Proxy(repo, {
       get(target, prop, receiver) {
@@ -406,6 +408,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         now,
         ...(onProgress ? { onProgress } : {}),
       });
+      received = r.received;
       const next: Saved = {
         ...saved,
         last: { at: now(), sent: r.sent, received: r.received },
@@ -419,13 +422,13 @@ export function createLiveSync(deps: LiveSyncDeps) {
       const after = (await repo.head()).seq;
       syncedAt = after === before + applied ? after : before;
       lastFailed = false;
-      return { status: status(next), applied };
+      return { status: status(next), applied, changed: applied > 0 || received > 0 };
     } catch (e) {
       lastFailed = true;
       save({ ...saved, error: messageOf(e) });
       throw Object.assign(e instanceof Error ? e : new Error(messageOf(e)), { applied });
     } finally {
-      if (applied > 0) deps.changed();
+      if (applied > 0 || received > 0) deps.changed();
     }
   }
 
@@ -836,7 +839,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       return { ran: false, changed: false, error: null };
     }
     try {
-      return { ran: true, changed: (await exclusive(() => once())).applied > 0, error: null };
+      return { ran: true, changed: (await exclusive(() => once())).changed, error: null };
     } catch (e) {
       return { ran: true, changed: ((e as { applied?: number }).applied ?? 0) > 0, error: e };
     }

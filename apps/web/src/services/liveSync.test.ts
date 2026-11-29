@@ -1,7 +1,7 @@
 /** Sync as a device sees it: set up, a second device joins, sync by itself, leave, stop. */
 import { describe, expect, it, vi } from "vitest";
 import type { KeyValueStorage } from "@app/ai";
-import { createRepository } from "@app/db";
+import { contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { LIGHT_ARGON2 } from "@app/db/testing";
 import { fakeServer } from "../sync/fake-places.test-util.js";
@@ -93,6 +93,42 @@ describe("sync on a device", () => {
     expect(await laptop.sync.auto("focus")).toMatchObject({ ran: false });
     clock.t += 6_000;
     expect(await laptop.sync.auto("focus")).toMatchObject({ ran: true, changed: false });
+  });
+
+  it("a text that becomes readable refreshes the screens, also with no new events", async () => {
+    // Feedback 28 Nov: an AI story made on the phone synced, but the phone's screen never
+    // updated when the computer's analysis arrived later (no new events, only the bundle).
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    const fetch = fakeServer(new Map(), "ksync_t");
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock);
+    const phone = await device("bbbbbbbbbbbb", fetch, clock);
+    const content = "De kat slaapt.";
+    await phone.repo.append({
+      type: "TextImported",
+      textId: "t1",
+      title: "Een verhaal",
+      lang: "nl",
+      source: { kind: "paste" },
+      content,
+    });
+    await phone.sync.services.setUpSync(place, "start", PASS, "Phone");
+    await laptop.sync.services.setUpSync(place, "join", PASS, "Laptop");
+    // The computer prepares the text; only its analysis travels (a bundle, not an event).
+    await laptop.repo.saveTextAnalysis({
+      textId: "t1",
+      contentHash: contentHash(content),
+      tokens: [{ i: 0, text: "De", lemma: "de", is_word: true } as never],
+      analyzerVersion: "test",
+    });
+    // An analysis without grammar is sent after a short wait: past it.
+    clock.t = Date.now() + 86_400_000;
+    await laptop.sync.services.syncNow();
+    phone.changed.mockClear();
+    clock.t += 16_000;
+    expect(await phone.sync.auto("timer")).toMatchObject({ ran: true, changed: true });
+    expect(phone.changed).toHaveBeenCalled();
+    expect((await phone.repo.listTexts())[0]?.analyzed).toBe(true);
   });
 
   it("keeps the key in the key store, and forgets it on stop", async () => {
