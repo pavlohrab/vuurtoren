@@ -2,7 +2,7 @@
 import { coverKind } from "@app/ui";
 import type { Shelf } from "../../services/libraryTypes.js";
 import type { TextListItem } from "../../services/types.js";
-import { readingNow, readingState } from "../../textPages.js";
+import { pickContinue, readingNow, readingState } from "../../textPages.js";
 
 export { readingState };
 
@@ -72,7 +72,7 @@ export function bySource(texts: readonly TextListItem[], source: SourceId): Text
 }
 
 /**
- * The bookshelf: Reading now (`readingNow`), the learner's shelves, To read and Finished. Where a
+ * The bookshelf: Also reading (`readingNow` minus the Continue book), the learner's shelves, To read and Finished. Where a
  * text came from is a filter on All texts, not more rows, so a text shows up at most twice. Rows keep `texts` in the given (already sorted) order; empty automatic rows are left
  * out, empty learner shelves stay (they are drop targets).
  */
@@ -86,8 +86,14 @@ export function shelfRows(
   const auto = (id: string, name: string, list: TextListItem[], group: ShelfRow["group"]) => {
     if (list.length) rows.push({ id, name, texts: list, own: false, group });
   };
-  // The same rule as Home's Continue reading: the text opened last leads.
-  auto("auto:reading", "Reading now", readingNow(texts, lastId), "status");
+  // The other unfinished books: the one on Read's Continue card isn't repeated (S3).
+  const cont = pickContinue(texts, lastId)?.text;
+  auto(
+    "auto:reading",
+    "Also reading",
+    readingNow(texts, lastId).filter((t) => t !== cont),
+    "status",
+  );
   const byId = new Map(texts.map((t) => [t.id, t]));
   for (const s of shelves) {
     const on = new Set(s.textIds);

@@ -45,7 +45,7 @@ import {
   shelfRows,
   sortTexts,
 } from "./library/shelving.js";
-import { StoriesShelf, useStoryShelf } from "./library/StoriesShelf.js";
+import { StoriesShelf } from "./library/StoriesShelf.js";
 import { TodayStrip } from "./library/TodayStrip.js";
 import { SupportCard } from "./library/SupportCard.js";
 import { UpdateCard } from "./library/UpdateCard.js";
@@ -62,7 +62,6 @@ const VIEW_KEY = "vuurtoren.library.view";
 const SORT_KEY = "vuurtoren.library.sort";
 const PICK_KEY = "vuurtoren.library.shelf";
 /** The shelf row's Stories chip: the story shelves alone. */
-const STORIES = "stories";
 
 function readPref<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
@@ -187,7 +186,6 @@ export function Read() {
     refetchInterval: (q) => (q.state.data?.some((t) => t.planning) ? 1500 : false),
   });
   const shelves = useQuery({ queryKey: ["shelves"], queryFn: () => services.shelves() });
-  const storyShelf = useStoryShelf();
   // A drag is over when anything is dropped or let go, even if its cover moved away meanwhile.
   useEffect(() => {
     const end = () => document.querySelector(".library")?.removeAttribute("data-dragging");
@@ -367,10 +365,7 @@ export function Read() {
 
   // In the All texts grid the tools stay open: the switch back to the shelves is there.
   const toolsShown = toolsOpen || selecting || searching || view === "all";
-  const storyCount = storyShelf.data?.length ?? 0;
   let body: ReactNode;
-  /** The story shelves sit among your shelves (under Reading now) when all shelves show. */
-  let storiesInShelves = false;
   if (texts.isPending) {
     body = (
       <div className="shelf" aria-busy>
@@ -438,27 +433,15 @@ export function Read() {
     );
   } else {
     // The picker on top (mock A, UI3): all shelves, or just one, so Read does not scroll so far.
-    const picked =
-      shelfPick === STORIES || rows.some((r) => r.id === shelfPick) ? shelfPick : "all";
-    // The shelf row (F5): always there, the stories right after Reading now, + New shelf last.
-    // A chip shows only its shelf.
-    const storiesChip = (
-      <ShelfChip
-        key={STORIES}
-        label="Stories"
-        {...(storyCount ? { count: storyCount } : {})}
-        active={picked === STORIES}
-        onPick={() => pickShelf(STORIES)}
-      />
-    );
-    const readingAt = rows.findIndex((r) => r.id === "auto:reading");
+    const picked = rows.some((r) => r.id === shelfPick) ? shelfPick : "all";
+    // The shelf row (F5): always there, + New shelf last. A chip shows only its shelf. The
+    // built-in stories have their own section above (S3), not a chip.
     const picker = (
       <nav className="lib-picker" aria-label="Shelves">
         <ShelfChip label="All shelves" active={picked === "all"} onPick={() => pickShelf("all")} />
-        {readingAt < 0 ? storiesChip : null}
-        {rows.map((row, k) => {
+        {rows.map((row) => {
           const shelf = ownShelves.find((s) => s.id === row.id);
-          return [
+          return (
             <ShelfChip
               key={row.id}
               label={row.name}
@@ -466,9 +449,8 @@ export function Read() {
               active={picked === row.id}
               onPick={() => pickShelf(row.id)}
               onDropTexts={shelf ? (ids, how) => moveTo.mutate({ shelf, ids, how }) : undefined}
-            />,
-            k === readingAt ? storiesChip : null,
-          ];
+            />
+          );
         })}
         <NewShelfChip
           onPick={() => setNaming({ open: true })}
@@ -520,15 +502,6 @@ export function Read() {
         />
       );
     });
-    // The story shelves come right under Reading now (Pavlo, F5), when all shelves show.
-    if (picked === STORIES) {
-      shelfViews.push(<StoriesShelf key="stories" />);
-      storiesInShelves = true;
-    } else if (picked === "all") {
-      const after = shownRows.findIndex((r) => r.id === "auto:reading") + 1;
-      shelfViews.splice(after, 0, <StoriesShelf key="stories" />);
-      storiesInShelves = true;
-    }
     body = [picker, ...shelfViews];
   }
 
@@ -561,10 +534,11 @@ export function Read() {
         </div>
       ) : null}
 
-      {storiesInShelves ? null : <StoriesShelf />}
+      {/* The built-in stories, right under Today: one entry for them (S3). */}
+      <StoriesShelf />
 
       <section className="lib-own" aria-labelledby="lib-own-h">
-        <h2 id="lib-own-h" className="k-sr">
+        <h2 id="lib-own-h" className="lib-stories-title lib-own-title">
           Your texts
         </h2>
         {/* Search, sort and Select open from ⌕ at the end of the shelf row (F5 mock). */}

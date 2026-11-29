@@ -4,8 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { ChevronRight } from "lucide-react";
 import { Skeleton, TextCover, useToast } from "@app/ui";
-import { coverLines, storyHue } from "./coverLine.js";
-import { levelsLine } from "../../services/textLevel.js";
+import { storyHue } from "./coverLine.js";
 import { STORY_TYPE } from "./LibraryItem.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
@@ -91,7 +90,7 @@ export function StoriesShelf() {
 
 /**
  * One level as a shelf (F5): its name, and its stories as book covers on a ledge like your own
- * shelves, each in its own colour, with "about A2 · 12 new words" under it.
+ * shelves, each in its own colour, with "Around A2" under it.
  */
 function StoryRow({
   row,
@@ -154,14 +153,8 @@ function StoryRow({
                 </button>
               </div>
               <div className="lib-item-meta">
-                {coverLines(c.level, c.newWords).map((l) => (
-                  <span key={l}>{l}</span>
-                ))}
-                {levelsLine(c.wordsLevel, c.grammarLevel) ? (
-                  <span className="lib-item-levels">
-                    {levelsLine(c.wordsLevel, c.grammarLevel)}
-                  </span>
-                ) : null}
+                {/* One difficulty cue per cover (S3); new words and grammar are in its details. */}
+                <span>Around {c.level}</span>
                 {c.textId ? <span className="lib-story-added">In your texts</span> : null}
               </div>
             </li>

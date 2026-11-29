@@ -59,13 +59,13 @@ describe("Today helpers", () => {
     expect(pickContinue([done], "done")).toBeNull();
   });
 
-  it("uses one rule for Continue reading and the Reading now shelf", () => {
+  it("Also reading holds the unfinished books but the one on the Continue card", () => {
     const x = text({ id: "x", lastSegment: 1, pages: 4 });
     const y = text({ id: "y", lastSegment: 2, pages: 4 });
     const texts = [x, y, text({ id: "done", lastSegment: 4, pages: 4 })];
     const shelf = shelfRows(texts, [], "y").find((r) => r.id === "auto:reading")!;
-    expect(shelf.texts.map((t) => t.id)).toEqual(["y", "x"]);
-    expect(pickContinue(texts, "y")?.text).toBe(shelf.texts[0]);
+    expect(pickContinue(texts, "y")?.text.id).toBe("y");
+    expect(shelf.texts.map((t) => t.id)).toEqual(["x"]);
     expect(readingNow(texts, null).map((t) => t.id)).toEqual(["x", "y"]);
   });
 

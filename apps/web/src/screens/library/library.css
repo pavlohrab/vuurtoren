@@ -640,3 +640,8 @@
     font-size: 12.5px;
   }
 }
+
+/* S3 · Your texts gets a visible heading, like Stories for you above it. */
+.lib-own-title {
+  margin: var(--s-6) 0 var(--s-3);
+}

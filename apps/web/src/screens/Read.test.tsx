@@ -76,8 +76,8 @@ describe("Library logic", () => {
         { id: "s2", name: "Empty", textIds: [], createdAt: 0 },
       ],
     );
+    // The one text in progress is on the Continue card: no Also reading row for it.
     expect(rows.map((r) => [r.name, r.texts.map((t) => t.id)])).toEqual([
-      ["Reading now", ["b"]],
       ["Stories", ["c"]],
       ["Empty", []],
       ["To read", ["a"]],
@@ -118,7 +118,7 @@ describe("Library screen", () => {
     expect(screen.getByRole("region", { name: /^B2/ })).toBeInTheDocument();
     const klaas = within(a1).getByRole("button", { name: /Klaas Vaak/ });
     // A book cover with its level and new words under it.
-    expect(within(a1).getAllByText(/^about A1/).length).toBeGreaterThan(0);
+    expect(within(a1).getAllByText(/^Around A1$/).length).toBeGreaterThan(0);
     await user.click(klaas);
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
     const first = history.location.pathname;
