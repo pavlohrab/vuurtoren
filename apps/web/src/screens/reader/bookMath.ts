@@ -135,7 +135,7 @@ export function timeLeftLine(pageWords: number, textWords: number, wpm: number):
 }
 
 /** A spread's page holds at least this many ems of text: a full line at the chosen size (R3). */
-export const SPREAD_LINE_EM = 22;
+const SPREAD_LINE_EM = 22;
 /** Below this height (a phone on its side) the book is one page, however wide (R3). */
 export const SPREAD_MIN_HEIGHT = 560;
 
