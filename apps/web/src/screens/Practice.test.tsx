@@ -162,7 +162,9 @@ describe("Practice start view", () => {
   it("says so when there is nothing to practise", async () => {
     const { user } = setup([]);
     await begin(user);
-    expect(await screen.findByText(/The other reviews have no exercise right now/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/The other reviews have no exercise right now/),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("button", { name: START })).toBeInTheDocument();
   });
