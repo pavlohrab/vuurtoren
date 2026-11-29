@@ -466,6 +466,8 @@ export function ReaderPage({ textId }: { textId: string }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [simplifyAt, setSimplifyAt] = useState<number | null>(null);
   useBackClose(simplifyAt !== null, () => setSimplifyAt(null));
+  /** A book on the Android phone is full screen while open (below); focus mode leaves it so. */
+  const phoneBook = useRef(false);
   useEffect(() => {
     if (!readingFocus) return;
     document.documentElement.dataset["readingFocus"] = "";
@@ -482,7 +484,6 @@ export function ReaderPage({ textId }: { textId: string }) {
   // A book on the Android phone fills the screen while it's open: no status or navigation bar
   // (a swipe from the edge shows them for a moment). Not tied to the controls: bars coming and
   // going would move the text (Pavlo, 29 Nov: "still some room on the top").
-  const phoneBook = useRef(false);
   useEffect(() => {
     if (!book || !window.VuurtorenScreen || !phoneWide()) return;
     phoneBook.current = true;
