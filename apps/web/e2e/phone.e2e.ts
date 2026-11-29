@@ -265,7 +265,8 @@ for (const size of SIZES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
-      const lastCell = page.locator(".words-table tbody tr").first().locator("td").last();
+      // The phone shows the word and its meaning; the other columns are hidden (S4).
+      const lastCell = page.locator(".words-table tbody tr").first().locator("td:visible").last();
       const box = (await lastCell.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1);
     });

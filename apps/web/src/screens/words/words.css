@@ -437,3 +437,85 @@
   vertical-align: -1px;
   background: color-mix(in srgb, var(--known, #4f7a4f) 50%, var(--surface));
 }
+
+/* S4 · Words on a phone (mock journey 04): the search with Filters and ⋯ beside it, then the
+   states, then the words. Source and Level wait behind Filters; the list's tools are in ⋯. */
+.words-phone-tools {
+  display: none;
+}
+@media (max-width: 699px) {
+  .words-filters {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .words-filter-fields {
+    order: -1;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  .words-search {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .words-search .k-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .words-phone-tools {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .words-tools,
+  .words-source,
+  .words-level {
+    display: none;
+  }
+  .words-filters[data-filters-open] .words-source,
+  .words-filters[data-filters-open] .words-level {
+    display: block;
+    grid-column: auto;
+  }
+  .words-filters[data-filters-open] .words-source {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .words-filters[data-filters-open] .words-level {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  /* Rows: the word and its meaning; the state shows on the word's card. */
+  .words-col-state {
+    display: none;
+  }
+}
+.words-practise-end {
+  display: none;
+}
+@media (max-width: 699px) {
+  /* The phone keeps the list's top for the list: Cards/List is in ⋯, practice under the list. */
+  .words-main > .page-head .page-actions {
+    display: none;
+  }
+  .words-practise-end {
+    display: flex;
+    border-bottom: 0;
+  }
+  .words-col-level {
+    display: none;
+  }
+  .words-filters[data-filters-open] .words-source,
+  .words-filters[data-filters-open] .words-level {
+    grid-column: 1 / -1;
+  }
+}
+.link-button.words-column-opt {
+  color: var(--ink);
+  text-decoration: none;
+}

@@ -13,6 +13,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Columns3,
   Dumbbell,
+  MoreHorizontal,
   GalleryHorizontalEnd,
   Languages,
   Layers,
@@ -367,6 +368,8 @@ function WordsList() {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [columns, setColumns] = useState<WordColumns>(readColumns);
+  /** The phone: Source and Level show only after Filters (S4). */
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const toggleColumn = (k: keyof WordColumns) =>
     setColumns((c) => {
       const next = { ...c, [k]: !c[k] };
@@ -512,6 +515,12 @@ function WordsList() {
   });
 
   const filtered = Boolean(view !== defaultView || source || params.q || level !== null);
+  /** Source and Level set: the count on the phone's Filters button. */
+  const activeFilters = (source ? 1 : 0) + (level !== null ? 1 : 0);
+  const toggleGrouped = () =>
+    setSearch({
+      group: grouped ? (hasStarter ? "none" : undefined) : hasStarter ? undefined : "level",
+    });
   const levelOptions = [
     { value: "all", label: "All levels" },
     ...(index.data?.levels ?? []).map((l) => ({
@@ -639,7 +648,12 @@ function WordsList() {
           }
         />
 
-        <div className="words-filters" role="group" aria-label="Filters">
+        <div
+          className="words-filters"
+          role="group"
+          aria-label="Filters"
+          {...(filtersOpen ? { "data-filters-open": "" } : {})}
+        >
           <div className="words-states" role="radiogroup" aria-label="Show">
             {VIEWS.filter((v) => !v.native || native).map((v) => (
               <button
@@ -694,6 +708,63 @@ function WordsList() {
                 }}
               />
             </div>
+            {/* The phone (S4): Source and Level behind Filters, the list's tools in ⋯. */}
+            <div className="words-phone-tools">
+              <Button
+                variant={filtersOpen ? "secondary" : "ghost"}
+                size="sm"
+                aria-expanded={filtersOpen}
+                onClick={() => setFiltersOpen((o) => !o)}
+              >
+                {activeFilters ? `Filters · ${activeFilters}` : "Filters"}
+              </Button>
+              <Popover
+                align="end"
+                label="List options"
+                className="words-columns"
+                trigger={
+                  <Button variant="ghost" size="sm" icon aria-label="List options">
+                    <MoreHorizontal size={16} aria-hidden />
+                  </Button>
+                }
+              >
+                <label className="words-column-opt">
+                  <input
+                    type="checkbox"
+                    checked={columns.recall}
+                    onChange={() => toggleColumn("recall")}
+                  />
+                  Recall column
+                </label>
+                <label className="words-column-opt">
+                  <input
+                    type="checkbox"
+                    checked={columns.decks}
+                    onChange={() => toggleColumn("decks")}
+                  />
+                  Decks column
+                </label>
+                <label className="words-column-opt">
+                  <input type="checkbox" checked={grouped} onChange={toggleGrouped} />
+                  Group by level
+                </label>
+                <label className="words-column-opt">
+                  <input
+                    type="checkbox"
+                    checked={selecting}
+                    onChange={() => (selecting ? stopSelecting() : setSelecting(true))}
+                  />
+                  Select words
+                </label>
+                <button
+                  type="button"
+                  className="link-button words-column-opt"
+                  onClick={() => setSearch({ layout: "cards" })}
+                >
+                  <GalleryHorizontalEnd size={14} aria-hidden /> Show as cards
+                </button>
+              </Popover>
+            </div>
             <div className="words-tools">
               <Popover
                 align="end"
@@ -726,17 +797,7 @@ function WordsList() {
                 variant={grouped ? "secondary" : "ghost"}
                 size="sm"
                 aria-pressed={grouped}
-                onClick={() =>
-                  setSearch({
-                    group: grouped
-                      ? hasStarter
-                        ? "none"
-                        : undefined
-                      : hasStarter
-                        ? undefined
-                        : "level",
-                  })
-                }
+                onClick={toggleGrouped}
               >
                 <Layers size={14} aria-hidden /> Group by level
               </Button>
@@ -888,7 +949,7 @@ function WordsList() {
                     ) : null}
                     <th>Word</th>
                     <th>Meaning</th>
-                    <th>State</th>
+                    <th className="words-col-state">State</th>
                     <th className="words-col-level">Level</th>
                     {native ? <th className="words-col-next">Next</th> : null}
                     {columns.recall ? <th className="words-col-recall">Recall</th> : null}
@@ -939,7 +1000,7 @@ function WordsList() {
                           <td className={w.gloss ? "words-gloss" : "words-gloss words-gloss--none"}>
                             {w.gloss ?? "No meaning yet"}
                           </td>
-                          <td>
+                          <td className="words-col-state">
                             <WordStateChip state={w.state} inVuurtoren={w.appLearning} />
                             {w.due !== undefined ? (
                               <span className="words-due">{dueAgo(w.due)}</span>
@@ -972,6 +1033,21 @@ function WordsList() {
               <div className="words-more">
                 <Button onClick={() => setLimit((l) => l + PAGE_SIZE)}>Show more</Button>
               </div>
+            ) : null}
+            {/* The phone: practice as a quiet link under the list, not a big button above it. */}
+            {list.length > 0 ? (
+              <Link
+                to="/practice"
+                search={filtered ? { words: practiseKeys.join(",") } : {}}
+                className="practice-next-link words-practise-end"
+              >
+                <Dumbbell size={18} aria-hidden />
+                <span>
+                  {filtered
+                    ? `Practise these ${plural(practiseKeys.length, "word")}`
+                    : "Practise your words"}
+                </span>
+              </Link>
             ) : null}
           </>
         )}
