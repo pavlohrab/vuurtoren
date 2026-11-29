@@ -77,6 +77,11 @@ export interface ExampleSentence {
   unknown?: number;
   /** Where the learner met the word: tried first the first time (lessons, 4.7.4). */
   first?: boolean;
+  /**
+   * Sentence variety (VAR-1): a nudge to the ranking, lower first. Fresh after a right answer
+   * without help, familiar after a miss (set by lessons from what this device remembers).
+   */
+  variety?: number;
 }
 
 /** Morphology for form exercises (from server /forms, Wiktionary-derived). All optional. */

@@ -29,6 +29,7 @@ import type {
 } from "@app/db";
 import type { GlossEntry } from "@app/nlp-client";
 import type { KeyValueStorage } from "@app/ai";
+import { markVariety, rememberSentence } from "./sentenceVariety.js";
 import { createStudyDayPlan } from "./studyDayPlan.js";
 import {
   STEP_OF,
@@ -586,6 +587,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const report = await fillWithAI(lang, words, aiByKey, size);
       opts.onAISentences?.(report);
     }
+    // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
+    markVariety(deps.storage, lang, words);
     await addTranslations(words);
     // How many other words of each sentence you don't know yet (the sentence guard rail, 4.7.4).
     const known = (form: string) => (model.get(form)?.pKnown ?? 0) >= KNOWN_RECALL;
@@ -747,6 +750,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const report = await fillWithAI(lang, words, aiByKey, size);
       opts.onAISentences?.(report);
     }
+    // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
+    markVariety(deps.storage, lang, words);
 
     // New items: normally at most 40% of a session, but when few reviews are due (e.g. the first
     // sessions) let new items fill the rest, so the session has the length the learner chose.
@@ -994,6 +999,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(wrong.length ? { misused: wrong } : {}),
       };
     }
+    rememberSentence(
+      deps.storage,
+      lang,
+      exercise.key,
+      exercise.prompt.sentence ?? "",
+      checked.correct,
+      grade,
+    );
     await repo.append({
       type: "ExerciseAnswered",
       lang,

@@ -35,7 +35,8 @@ export function rankSentences(
       (n >= minWords && n <= maxWords ? 0 : 3) +
       SOURCE_RANK[s.source] +
       4 * (s.unknown ?? 0) -
-      (s.first ? 2 : 0)
+      (s.first ? 2 : 0) +
+      (s.variety ?? 0)
     );
   };
   return sentences
