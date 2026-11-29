@@ -3014,3 +3014,17 @@
 .done-word[aria-pressed="true"] {
   color: var(--accent);
 }
+
+/* PR6 · A plain way to Progress from the Practice page. */
+.practice-progress-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+.practice-progress-link:hover {
+  color: var(--accent);
+}

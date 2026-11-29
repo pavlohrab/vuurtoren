@@ -60,12 +60,12 @@ import { pickContinue } from "../textPages.js";
 import { useToday } from "../today.js";
 import { useWideDesk } from "./words/WordsHome.js";
 
-export const SKILLS: { skill: Skill; label: string }[] = [
-  { skill: "recognition", label: "Recognition" },
-  { skill: "recall", label: "Recall" },
-  { skill: "form", label: "Forms" },
-  { skill: "gender", label: "Gender" },
-  { skill: "listening", label: "Listening" },
+export const SKILLS: { skill: Skill; label: string; long: string }[] = [
+  { skill: "recognition", label: "Recognition", long: "Recognise a word" },
+  { skill: "recall", label: "Recall", long: "Recall a word" },
+  { skill: "form", label: "Forms", long: "Verb and word forms" },
+  { skill: "gender", label: "Gender", long: "de or het" },
+  { skill: "listening", label: "Listening", long: "Listening" },
 ];
 /** Words in a lesson: Short, Normal, Long (algorithms.md 4.7.6). */
 const SIZES = [5, 10, 15];
@@ -505,16 +505,16 @@ function StartView({
     <details className="k-disclosure practice-more" open={wide || undefined}>
       <summary>
         <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
-        Options
+        Practice options
         <span className="k-disclosure-hint">
           {optionsSummary(effective, size, aiReady && aiFill)}
         </span>
       </summary>
       <div className="k-disclosure-body practice-form">
         <fieldset className="practice-group">
-          <legend className="k-label">Skills</legend>
+          <legend className="k-label">Exercises</legend>
           <div className="practice-options">
-            {SKILLS.map(({ skill, label }) => {
+            {SKILLS.map(({ skill, long }) => {
               const blocked = skill === "listening" && noVoice;
               return (
                 <OptionChip
@@ -524,11 +524,17 @@ function StartView({
                   title={blocked ? "No Dutch voice is available in this browser" : undefined}
                   onClick={() => toggle(skill)}
                 >
-                  {label}
+                  {long}
                 </OptionChip>
               );
             })}
           </div>
+          {/* Why Listening is off, right beside it (PR6). */}
+          {noVoice ? (
+            <p className="k-hint practice-note" role="note">
+              Listening needs a Dutch voice. Add one in your system&rsquo;s settings.
+            </p>
+          ) : null}
         </fieldset>
 
         <fieldset className="practice-group">
@@ -544,22 +550,23 @@ function StartView({
 
         {aiReady ? (
           <fieldset className="practice-group">
-            <legend className="k-label">Sentences</legend>
+            <legend className="k-label">Extra sentences</legend>
             <label className="row" style={{ gap: 8 }}>
               <input
                 type="checkbox"
                 checked={aiFill}
                 onChange={(e) => setAIFill(e.target.checked)}
               />
-              Fill gaps with AI sentences
+              Use AI for extra practice sentences
             </label>
             <p className="k-hint practice-note">
-              Words with few sentences get new ones from your AI.
+              When there aren&rsquo;t enough examples, AI makes new sentences for the words
+              you&rsquo;re practising.
             </p>
           </fieldset>
         ) : null}
         {/* How Practice reacts: the same switches as Settings → Your words → Practice (M6). */}
-        <PracticeFeelSettings title="Sound and movement" />
+        <PracticeFeelSettings title="Sound and animation" />
       </div>
     </details>
   );
@@ -568,7 +575,7 @@ function StartView({
     : focus
       ? `Start · ${plural(focus.length, "word")}`
       : due > 0
-        ? `Start · ${Math.min(due, size)} due`
+        ? "Start lesson"
         : o && o.newAvailable > 0
           ? `Start · ${o.newAvailable} new`
           : "Start";
@@ -576,7 +583,7 @@ function StartView({
   if (!focus)
     return (
       <>
-        <PageHeader title="Practice" lede={<TodayCount />} />
+        <PageHeader title="Practice" />
         {o ? <PracticeToday overview={o} /> : null}
         <div className="practice-start">
           <div className="practice-form practice-main">
@@ -666,13 +673,11 @@ function StartView({
                 ) : null}
               </div>
             ) : null}
-            {noVoice ? (
-              <p className="k-hint practice-note" role="note">
-                Add a Dutch voice in your system&rsquo;s settings to practise listening and
-                dictation.
-              </p>
-            ) : null}
             <LadderBlock />
+            {/* Lessons today and the stages in full are on Progress (PR6). */}
+            <Link to="/progress" className="practice-progress-link">
+              Progress <ChevronRight size={16} aria-hidden />
+            </Link>
             {wide ? null : options}
           </div>
           {wide ? (

@@ -8,6 +8,11 @@ import { STAGE_NAMES } from "@app/core";
 import { useServices } from "../services/context.js";
 
 /** "Next: …" under a word's stages. */
+const PRACTISED: Record<string, string> = {
+  understand: "understanding",
+  build: "building sentences with",
+  write: "writing",
+};
 const NEXT = ["", "put it in a sentence.", "write it yourself.", "use it in your own sentence."];
 
 /** On a word's card: the stages as boxes, done and next. */
@@ -63,9 +68,9 @@ export function LadderBlock() {
         Your words
       </h2>
       <p className="stages-head">
-        You can {h.text} <b>{h.n.toLocaleString("en")} words</b>
-        {h.text === "write" ? " yourself" : ""}.
-        {h.up ? <span className="stages-up"> +{h.up.toLocaleString("en")} this week</span> : null}
+        {/* What the answers show, no more (PR6): practised, not "can". */}
+        You&rsquo;ve practised {PRACTISED[h.text] ?? h.text} <b>{h.n.toLocaleString("en")} words</b>
+        .{h.up ? <span className="stages-up"> +{h.up.toLocaleString("en")} this week</span> : null}
       </p>
       <span className="stages-bar" aria-hidden>
         {at.map((n, i) => (
