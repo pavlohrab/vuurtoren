@@ -445,6 +445,14 @@ export function Reader({
     };
     let lastSent: number | null = null;
     for (const t of inRegion) {
+      // The analysis can return a blank line as a token of its own (spaCy's SPACE): it is a
+      // gap, so a new paragraph starts there instead of an empty line inside one (the book
+      // then began a page with that empty line).
+      if (!text.slice(t.start, t.end).trim()) {
+        addGap(text.slice(cursor, t.end));
+        cursor = t.end;
+        continue;
+      }
       addGap(text.slice(cursor, t.start));
       if (t.sent !== lastSent) {
         lastSent = t.sent;

@@ -16,6 +16,21 @@ describe("Reader", () => {
     expect(paras[1]?.textContent).toBe("Het huis is groot.");
   });
 
+  it("a blank line the analysis gives as a token of its own still starts a new paragraph", () => {
+    const f = fixture(TEXT);
+    // spaCy returns "\n\n" as a SPACE token: it must not stay as an empty line in one paragraph.
+    const at = TEXT.indexOf("\n\n");
+    const space = { ...f.tokens[0]!, i: 99, text: "\n\n", pos: "SPACE", is_word: false };
+    Object.assign(space, { start: at, end: at + 2 });
+    const before = f.tokens.findIndex((t) => t.start > at);
+    f.tokens.splice(before, 0, space);
+    f.plans[0]!.tokens.push({ i: 99, label: "nonword", key: null, pKnown: 0.9 });
+    const { container } = render(<Reader {...f} />);
+    const paras = container.querySelectorAll("p");
+    expect(paras).toHaveLength(2);
+    expect(paras[1]?.textContent).toBe("Het huis is groot.");
+  });
+
   it("marks word-state labels", () => {
     const f = fixture(TEXT, { 1: "introduce", 3: "new", 6: "learning", 7: "gloss" });
     render(<Reader {...f} />);
