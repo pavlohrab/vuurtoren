@@ -13,7 +13,7 @@ import { createNodeDriver } from "@app/db/node";
 import type { NlpClient } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RunOptimizer } from "../native/optimizer.js";
-import { createLiveNative, readingDelay } from "./liveNative.js";
+import { createLiveNative } from "./liveNative.js";
 import { createLiveServices } from "./live.js";
 
 const DAY = 86_400_000;
@@ -422,31 +422,15 @@ describe("native services", () => {
     expect((await repo!.nativeCard("nl", 10))!.card.schedule!.state).toBe(3);
   });
 
-  it("moves a due card later when its word is read, and brings it back on a lookup", async () => {
-    const { live, evidence, tick, at } = await setup(
-      defaultProfile("nl", [{ deck: "Dutch" }], "connected"),
-    );
-    await live.moveFromAnki();
-    const s = (await repo!.nativeCard("nl", 10))!.card.schedule!;
-    // A lookup of a word not due: due now.
-    expect(await evidence.lookup("huis")).toBe(1);
-    expect((await repo!.nativeCard("nl", 10))!.card.schedule!.due).toBe(at());
-    // Read without a lookup: later by 15 % of the interval (1–7 days); not an answer.
-    tick(1000);
-    expect(await evidence.pageRead(["huis", "fiets"])).toBe(1);
-    const moved = (await repo!.nativeCard("nl", 10))!.card.schedule!;
-    expect(moved.due).toBe(at() + readingDelay(s.scheduledDays) * DAY);
-    expect(moved.lastReview).toBe(s.lastReview);
-    expect(await repo!.nativeReviews("nl")).toHaveLength(5);
-    expect(readingDelay(2)).toBe(1);
-    expect(readingDelay(20)).toBe(3);
-    expect(readingDelay(400)).toBe(7);
+  it("reading and lookups move no review date (AL1)", async () => {
+    const { evidence } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    expect("pageRead" in evidence).toBe(false);
+    expect("lookup" in evidence).toBe(false);
   });
 
   it("leaves connected learners' cards alone", async () => {
     const { evidence } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
     expect(await evidence.exercise("huis", "again", 1000)).toBe(false);
-    expect(await evidence.pageRead(["huis"])).toBe(0);
   });
 
   it("exports moved cards with their history to an .apkg that reads back", async () => {

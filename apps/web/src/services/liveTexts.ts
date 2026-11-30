@@ -130,9 +130,7 @@ const WAITING_FOR_ANALYSIS =
 
 /** What reading tells the native cards (see liveNative `evidence`). */
 interface ReadingEvidence {
-  lookup: (key: string) => Promise<unknown>;
   cloze: (key: string, correct: boolean, hinted: boolean) => Promise<unknown>;
-  pageRead: (keys: string[]) => Promise<unknown>;
 }
 
 /** Evidence is a side effect: a failure never stops reading. */
@@ -597,8 +595,8 @@ export function createLiveTexts({
     },
 
     async recordLookup(textId: string, key: string): Promise<void> {
+      // A lookup feeds suggestions and Practice, not the review schedule (AL1).
       await repo.append({ type: "WordLookedUp", lang: (await settings()).lang, key, textId });
-      await quietly(evidence?.().lookup(key));
       // The word becomes "seen": update it in the model (that word only; its note's other forms
       // follow at the next full read), and keep the current page's plan stable.
       learner.refreshWord(key);
@@ -627,33 +625,10 @@ export function createLiveTexts({
       const next = updateStaircase(current, outcome);
       await repo.append({ type: "ReadingProgress", textId, segment, ...outcome });
       await repo.append({ type: "StaircaseUpdated", lang, state: next });
-      if (evidence) await quietly(pageWords(lang, textId, segment).then(evidence().pageRead));
       learner.changed();
       return next;
     },
   };
-
-  /** The words of a page met without a lookup in this text (blanks are answers, not reading). */
-  async function pageWords(lang: string, textId: string, segment: number): Promise<string[]> {
-    const v = await view(textId);
-    const plan = v?.plans[segment];
-    if (!v || !plan) return [];
-    const looked = new Set(await repo.lookedUpKeys(lang, textId));
-    // A word that is another word here (a possessive, a name, a diminutive) is no evidence for
-    // its lemma's card: reading "zijn hond" says nothing about the verb "zijn".
-    const another = (i: number) => {
-      const t = v.tokens[i];
-      return t ? contextGloss(t).notTheCard : false;
-    };
-    return [
-      ...new Set(
-        plan.tokens
-          .filter((t) => (t.label === "known" || t.label === "learning") && t.key && !another(t.i))
-          .map((t) => t.key!)
-          .filter((k) => !looked.has(k)),
-      ),
-    ];
-  }
 
   return {
     view,

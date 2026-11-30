@@ -153,11 +153,6 @@ const MIME: Record<string, string> = {
 
 const RATING_OF: Record<Grade, CardRating> = { again: 1, hard: 2, good: 3, easy: 4 };
 
-/** Days a due card moves when its word is read without a lookup: 15 % of its interval, 1–7. */
-export function readingDelay(intervalDays: number): number {
-  return Math.min(7, Math.max(1, Math.round(intervalDays * 0.15)));
-}
-
 const stripTags = (s: string) => stripHtml(s).trim();
 
 export function createLiveNative(deps: LiveNativeDeps) {
@@ -1024,36 +1019,6 @@ export function createLiveNative(deps: LiveNativeDeps) {
     return true;
   }
 
-  /**
-   * Reading as light evidence, never an answer (the optimizer does not see it): words of a
-   * finished page that were not looked up move their due review card later by a capped amount;
-   * a lookup brings a word's review card back to today. The event says what to do, and the
-   * card is moved as it is when the event applies: a card answered since stays as answered.
-   */
-  async function moveDue(keys: string[], to: "later" | "now"): Promise<number> {
-    if (keys.length === 0 || profileMode(await deps.profile()) !== "native") return 0;
-    const lang = await deps.lang();
-    const at = now();
-    const start = studyDayStart(at);
-    const dayEnd = start + DAY_MS;
-    const changes: NativeCardChange[] = [];
-    for (const c of await repo.nativeKeyCards(lang, [...new Set(keys.map(normalizeKey))], start)) {
-      const s = c.card.schedule;
-      if (!s || s.state !== 2 || c.card.suspended || c.answeredToday) continue;
-      if (to === "later" ? s.due >= dayEnd : s.due < dayEnd) continue;
-      const days = to === "later" ? readingDelay(s.scheduledDays) : 0;
-      changes.push({
-        cardId: c.card.id,
-        due: { to, at, days, dayEnd, lastReview: s.lastReview },
-      });
-    }
-    if (changes.length) {
-      await repo.append({ type: "NativeCardsChanged", lang, reason: "reading", changes });
-      deps.changed();
-    }
-    return changes.length;
-  }
-
   const evidence = {
     /** A Practice exercise was answered. */
     exercise: (key: string, grade: Grade, ms: number) =>
@@ -1061,10 +1026,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     /** A reader blank was answered (first answer per blank). */
     cloze: (key: string, correct: boolean, hinted: boolean) =>
       feedWord(key, !correct ? 1 : hinted ? 2 : 3, 0, "cloze"),
-    /** A page was finished: these words were met and not looked up. */
-    pageRead: (keys: string[]) => moveDue(keys, "later"),
-    /** A word was looked up while reading. */
-    lookup: (key: string) => moveDue([key], "now"),
+    // Reading past a word or looking it up is not recall: it moves no review date (AL1).
   };
 
   return { services, evidence, invalidate: () => (ownIndex = null) };
