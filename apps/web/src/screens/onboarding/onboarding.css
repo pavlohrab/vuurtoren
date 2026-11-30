@@ -474,3 +474,52 @@
 .ob-level + .ob-skip {
   margin-top: 12px;
 }
+
+/* S7 · The first story as a card, then Start reading; lesson and level are optional. */
+.ob-story {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--s-4);
+  align-items: center;
+  margin: var(--s-4) 0 var(--s-5);
+  padding: var(--s-3);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+}
+.ob-story-cover .k-cover-title,
+.ob-story-cover .k-cover-top {
+  display: none;
+}
+.ob-story-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ob-story-title {
+  font-family: var(--font-reading);
+  font-size: 22px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.ob-story-meta {
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+.ob-optional {
+  display: grid;
+  gap: 6px;
+  margin-top: var(--s-5);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--hairline);
+}
+.ob-optional-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+}
+.ob-optional-note {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-muted);
+}

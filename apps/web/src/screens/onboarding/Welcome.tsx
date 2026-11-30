@@ -23,7 +23,9 @@ import {
   rootDeck,
 } from "@app/core";
 import { STARTER_LEVELS, STARTER_LEVEL_SIZE, starterBand } from "@app/anki";
-import { Button, Spinner, Logo } from "@app/ui";
+import { Button, Spinner, Logo, TextCover } from "@app/ui";
+import { storyCoverUrl } from "../../services/storyCovers.js";
+import { plural } from "../../format.js";
 import { ChevronLeft } from "lucide-react";
 import { useServices } from "../../services/context.js";
 import type { AnkiStatus } from "../../services/types.js";
@@ -906,19 +908,39 @@ export function Welcome() {
             {draft.step === "first" ? (
               <>
                 <h1 ref={heading} tabIndex={-1}>
-                  You are ready
+                  Your first story is ready
                 </h1>
-                <p className="ob-lede">
-                  {story.data ? (
-                    <>
-                      A short story at your level is ready:{" "}
-                      <cite lang="nl">{story.data.title}</cite>.
-                    </>
-                  ) : (
-                    "A short story at your level is waiting on Read."
-                  )}{" "}
-                  Tap a word you don't know to see what it means.
-                </p>
+                {/* The story as a card, so the next step is plain (S7, mock journey 08). */}
+                {story.data ? (
+                  <div className="ob-story">
+                    <span className="ob-story-cover" aria-hidden>
+                      <TextCover
+                        title={story.data.title}
+                        kind="paste"
+                        showLabel={false}
+                        size="sm"
+                        imageUrl={storyCoverUrl(story.data.slug) ?? null}
+                      />
+                    </span>
+                    <div className="ob-story-main">
+                      <cite className="ob-story-title" lang="nl">
+                        {story.data.title}
+                      </cite>
+                      <span className="ob-story-meta">
+                        about {story.data.level} ·{" "}
+                        {plural(Math.max(1, Math.round(story.data.words / 100)), "minute")}
+                      </span>
+                      <span className="ob-story-meta">
+                        Tap a word you don&rsquo;t know to see what it means.
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="ob-lede">
+                    A short story at your level is waiting on Read. Tap a word you don&rsquo;t know
+                    to see what it means.
+                  </p>
+                )}
                 {/* A phone: the dictionary comes down now, so meanings work without a server. */}
                 <DictionaryPack autoStart />
                 {/* Then one yes or no for the recordings (230 MB): never a big download unasked. */}
@@ -941,9 +963,36 @@ export function Welcome() {
                         void navigate({ to: "/import" });
                       }}
                     >
-                      Add a text of your own
+                      Add my own text
                     </button>
                   ) : null}
+                </div>
+                {/* Optional, both back to Read, where the story waits on Continue. */}
+                <div className="ob-optional">
+                  <span className="k-overline">Optional</span>
+                  <div className="ob-optional-links">
+                    <button
+                      type="button"
+                      className="ob-skip"
+                      onClick={() => {
+                        finish();
+                        void navigate({ to: "/practice", search: { from: "read" } });
+                      }}
+                    >
+                      Try a lesson
+                    </button>
+                    <button
+                      type="button"
+                      className="ob-skip"
+                      onClick={() => {
+                        finish();
+                        void navigate({ to: "/words" });
+                      }}
+                    >
+                      Check your level
+                    </button>
+                  </div>
+                  <p className="ob-optional-note">Your story waits on Read.</p>
                 </div>
               </>
             ) : null}

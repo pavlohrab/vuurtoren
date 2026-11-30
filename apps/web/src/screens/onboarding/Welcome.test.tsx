@@ -79,7 +79,7 @@ describe("onboarding", () => {
     await user.click(screen.getByRole("button", { name: "Save and continue" }));
 
     // Decks were chosen: no placement check.
-    expect(await screen.findByRole("heading", { name: "You are ready" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
     expect(saveLanguageProfile).toHaveBeenCalledTimes(1);
     const p = saveLanguageProfile.mock.calls[0]![0];
     expect(p.sources.map((s) => s.deck)).toEqual(["Dutch::Core 2k"]);
@@ -92,7 +92,7 @@ describe("onboarding", () => {
     expect(p.tags).toEqual(["nl"]);
     expect(p.mode).toBe("connected");
 
-    await user.click(screen.getByRole("button", { name: "Add a text of your own" }));
+    await user.click(screen.getByRole("button", { name: "Add my own text" }));
     await waitFor(() => expect(history.location.pathname).toBe("/import"));
   });
 
@@ -122,7 +122,7 @@ describe("onboarding", () => {
     await user.click(screen.getByRole("checkbox", { name: /gezellig/ }));
     await user.click(screen.getByRole("button", { name: "Continue with 2 known" }));
     await waitFor(() => expect(savePlacement).toHaveBeenCalledWith(["huis", "gezellig"]));
-    expect(await screen.findByRole("heading", { name: "You are ready" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
   });
 
   it("no Anki: three steps to a story at your level, no Anki and no deck questions", async () => {
