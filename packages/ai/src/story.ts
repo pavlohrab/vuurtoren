@@ -14,6 +14,7 @@
 import type { AnalyzedToken, LearnerModel } from "@app/core";
 import { normalizeKey } from "@app/core";
 import { type CoverageReport, coverageReport, findTargets } from "./coverage.js";
+import { applyEdits, buildEditorPrompt, parseEditorAnswer } from "./editor.js";
 import { extractJson } from "./json.js";
 import { addUsage, asString } from "./util.js";
 import type { AIProvider, ChatMessage, SystemPrompt, Usage } from "./types.js";
@@ -50,6 +51,8 @@ export interface StorySetup {
   mix?: StoryMix;
   /** The learner's own note for the writer (tone, setting, …). */
   notes?: string;
+  /** Check the Dutch (AI3): one more call in which an editor fixes what reads wrong. */
+  checkDutch?: boolean;
 }
 
 export interface StoryDeps {
@@ -60,7 +63,7 @@ export interface StoryDeps {
   /** Coverage below this triggers the one rewrite. Default 0.95. */
   threshold?: number;
   /** Called between steps, for a progress line. */
-  onProgress?: (step: "writing" | "checking" | "rewriting") => void;
+  onProgress?: (step: "writing" | "checking" | "rewriting" | "editing") => void;
   signal?: AbortSignal;
 }
 
@@ -78,6 +81,8 @@ export interface StoryResult {
   /** Unknown lemmas left in the final text (target words excluded). */
   unknown: string[];
   rewritten: boolean;
+  /** Edits the editor made (Check the Dutch); 0 when it passed, was off or was not kept. */
+  edits: number;
   /** The model did not return valid JSON; `text` is its raw answer. */
   parseFailed: boolean;
   usage: Usage;
@@ -370,6 +375,44 @@ export async function generateStory(deps: StoryDeps, setup: StorySetup): Promise
     }
   }
 
+  // Check the Dutch (AI3): exact edits on the draft, kept when the local checks still hold.
+  let edits = 0;
+  if (setup.checkDutch && final.ok) {
+    deps.onProgress?.("editing");
+    const res = await deps.provider.chat({
+      system: buildEditorPrompt({
+        format: FORMAT_NAME[setup.style ?? "story"],
+        level: `about ${setup.vocabEstimate} words`,
+        practiceWords: setup.targetWords,
+        ...(setup.grammar ? { grammar: setup.grammar.title } : {}),
+        localChecks: checked ? missingIn(checked).map((k) => `missing practice word: ${k}`) : [],
+        draft: final.text,
+      }),
+      messages: [{ role: "user", content: "Review the draft now." }],
+      json: true,
+      maxTokens: Math.max(2048, Math.round(words * 3)),
+      ...(deps.signal ? { signal: deps.signal } : {}),
+    });
+    usage = addUsage(usage, res.usage);
+    const answer = parseEditorAnswer(res.text);
+    if (answer?.status === "edit" && answer.edits.length) {
+      const { text, applied } = applyEdits(final.text, answer.edits);
+      if (applied.length) {
+        const c3 = await check(text);
+        const keeps =
+          !checked ||
+          (c3 &&
+            missingIn(c3).length <= missingIn(checked).length &&
+            c3.report.coverage >= Math.min(threshold, checked.report.coverage) - 0.01);
+        if (keeps) {
+          final = { ...final, text };
+          if (c3) checked = c3;
+          edits = applied.length;
+        }
+      }
+    }
+  }
+
   const found = checked ? checked.found : null;
   return {
     title: final.title,
@@ -380,6 +423,7 @@ export async function generateStory(deps: StoryDeps, setup: StorySetup): Promise
     coverage: checked ? checked.report.coverage : null,
     unknown: checked ? checked.report.unknown : [],
     rewritten,
+    edits,
     parseFailed: !final.ok,
     usage,
   };

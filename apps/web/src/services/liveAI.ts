@@ -109,10 +109,11 @@ const MAX_STORY_TARGETS = 20;
 /** Sentences asked for per word / topic. */
 const SENTENCES_PER_REQUEST = 5;
 
-const STORY_STEP: Record<"writing" | "checking" | "rewriting", string> = {
+const STORY_STEP: Record<"writing" | "checking" | "rewriting" | "editing", string> = {
   writing: "Writing the story…",
   checking: "Checking it against your words…",
   rewriting: "Rewriting a few hard words…",
+  editing: "Checking the Dutch…",
 };
 
 /** One word or grammar topic that needs AI example sentences. */
@@ -601,6 +602,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
           ...(grammar ? { grammar: { title: grammar.title, summary: grammar.summary } } : {}),
           ...(input.mix ? { mix: input.mix } : {}),
           ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
+          ...(input.checkDutch ? { checkDutch: true } : {}),
         },
       );
       if (!result.text.trim()) throw new AIError("The provider returned an empty text.", "server");

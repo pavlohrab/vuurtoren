@@ -157,4 +157,29 @@ describe("generateStory", () => {
     expect(r.foundTargets).toBeNull();
     expect(r.missingTargets).toEqual([]);
   });
+
+  it("Check the Dutch applies the editor's exact edits and keeps them when the checks hold (AI3)", async () => {
+    const editor = JSON.stringify({
+      status: "edit",
+      edits: [{ original: "koop brood", replacement: "koop een brood", reason: "article" }],
+    });
+    const p = fakeProvider([story("Ik ga naar de markt en koop brood bij de kraam"), editor]);
+    const r = await generateStory(
+      { provider: p, analyze: fakeAnalyze, model: modelOf([...model.keys(), "kraam"]) },
+      { ...setup, checkDutch: true },
+    );
+    expect(p.calls).toHaveLength(2);
+    expect(r.edits).toBe(1);
+    expect(r.text).toBe("Ik ga naar de markt en koop een brood bij de kraam");
+  });
+
+  it("without Check the Dutch there is no second call", async () => {
+    const p = fakeProvider([story("Ik ga naar de markt en koop brood bij de kraam")]);
+    const r = await generateStory(
+      { provider: p, analyze: fakeAnalyze, model: modelOf([...model.keys(), "kraam"]) },
+      setup,
+    );
+    expect(p.calls).toHaveLength(1);
+    expect(r.edits).toBe(0);
+  });
 });

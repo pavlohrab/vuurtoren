@@ -168,6 +168,8 @@ export interface StoryInput {
   mix?: StoryMix;
   /** The learner's note for the writer. */
   notes?: string;
+  /** Check the Dutch (AI3): one more call in which an editor fixes what reads wrong. */
+  checkDutch?: boolean;
 }
 
 export interface StoryView {

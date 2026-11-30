@@ -107,6 +107,8 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
   // An empty topic lets the AI choose (S1: one field, no switch).
   const ownTopic = topic.trim() !== "";
   const [notes, setNotes] = useState("");
+  // Off until the comparison (AI4) shows the extra call improves the Dutch.
+  const [checkDutch, setCheckDutch] = useState(false);
   // Percentages of the story's words; known words are the rest.
   const [learning, setLearning] = useState(15);
   // New words: a few per page; each is used twice or more (story.ts).
@@ -157,6 +159,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           targetWords: learning > 0 ? (targets.data ?? []) : [],
           mix: { learning: learning / 100, fresh: fresh / 100 },
           ...(notes.trim() ? { notes: notes.trim() } : {}),
+          ...(checkDutch ? { checkDutch: true } : {}),
           ...(topicPage ? { grammarTopic: topicPage.id } : {}),
         },
         setProgress,
@@ -374,6 +377,21 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
                 disabled={create.isPending}
                 onChange={(e) => setNotes(e.target.value)}
               />
+            </label>
+            {/* AI3: an editor reads the draft and fixes what reads wrong. */}
+            <label className="row story-check" style={{ gap: 8, alignItems: "flex-start" }}>
+              <input
+                type="checkbox"
+                checked={checkDutch}
+                disabled={create.isPending}
+                onChange={(e) => setCheckDutch(e.target.checked)}
+              />
+              <span>
+                Check the Dutch
+                <span className="k-hint" style={{ display: "block" }}>
+                  One extra AI call.
+                </span>
+              </span>
             </label>
           </div>
         </details>
