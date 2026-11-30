@@ -680,7 +680,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const due = await repo.nativeDueKeys(l, Date.now(), opts.limit ?? 200);
       if (due.length === 0) return [];
       const when = new Map(due.map((d) => [d.key, d.due]));
-      const infos = (await repo.words(l, {})).filter((w) => when.has(w.key));
+      // Only the due words, not every word filtered after (SP2: 9,860 rows → 400, the same
+      // loader with a key filter, so the rows are the same).
+      const infos = await repo.wordsByKeys(l, [...when.keys()]);
       return infos
         .map((w) => ({ ...w, due: when.get(w.key)! }))
         .sort((a, b) => a.due - b.due || a.key.localeCompare(b.key));
