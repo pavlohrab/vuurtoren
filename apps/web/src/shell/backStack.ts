@@ -107,7 +107,10 @@ export function levelUp(
   if ((area === "practice" || area === "review") && !id) {
     const from = typeof search.from === "string" ? search.from : "";
     if (from === "read") return { to: "/" };
-    if (from.startsWith("text:")) return { to: `/read/${from.slice(5)}` };
+    const [kind, id] = from.split(":");
+    if (id && kind === "text") return { to: `/read/${id}` };
+    if (id && kind === "words") return { to: `/read/${id}/words` };
+    if (id && kind === "done") return { to: `/read/${id}`, search: { done: "1" } };
   }
   return null;
 }

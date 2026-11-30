@@ -70,7 +70,13 @@ function searchScreen<P extends string, K extends string>(
 const readHomeRoute = screen("/", () => import("./screens/Read.js"), "Read");
 const homeAlias = alias("/home", "/");
 const libraryAlias = alias("/library", "/");
-const readRoute = screen("/read/$textId", () => import("./screens/ReaderPage.js"), "ReaderRoute");
+/** /read/<id>?done=1 opens on the text's finish screen (a lesson from it returns there, JR2). */
+const readRoute = searchScreen(
+  "/read/$textId",
+  () => import("./screens/ReaderPage.js"),
+  "ReaderRoute",
+  ["done"],
+);
 const wordsOfTextRoute = screen(
   "/read/$textId/words",
   () => import("./screens/words/TextWords.js"),

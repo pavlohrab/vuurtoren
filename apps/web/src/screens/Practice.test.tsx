@@ -33,8 +33,8 @@ function setup(
     },
   };
   const history = createMemoryHistory({ initialEntries: [path] });
-  render(<App services={services} history={history} />);
-  return { services, answers, history, user: userEvent.setup() };
+  const { unmount } = render(<App services={services} history={history} />);
+  return { services, answers, history, user: userEvent.setup(), unmount };
 }
 
 const START = /^Start/;
@@ -346,6 +346,23 @@ describe("Practice session", () => {
     await user.click(await screen.findByRole("button", { name: "Another example" }));
     expect(await screen.findByText("No other example for this word yet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
+  });
+
+  it("a lesson from a text's words or from its end goes back there (JR2)", async () => {
+    const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 1);
+    const ex = list[0]!;
+    for (const [from, href] of [
+      ["words:t-utrecht", "/read/t-utrecht/words"],
+      ["done:t-utrecht", "/read/t-utrecht?done="],
+    ] as const) {
+      const { user, unmount } = setup(list, `/practice?words=${ex.key}&start=1&from=${from}`);
+      await screen.findByText(ex.prompt.text, undefined, { timeout: 4000 });
+      await user.keyboard("1");
+      await user.keyboard("{Enter}");
+      const back = await screen.findByRole("link", { name: /^Back to the (words|text)$/ });
+      expect(back.getAttribute("href")).toMatch(new RegExp(`^${href.replace("?", "\\?")}`));
+      unmount();
+    }
   });
 
   it("uses 1-4 for choices, shows the right answer after a miss and lists words to review", async () => {

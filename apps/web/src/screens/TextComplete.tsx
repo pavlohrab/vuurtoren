@@ -164,7 +164,7 @@ export function TextComplete({
           {keys.length > 0 ? (
             <Link
               to="/practice"
-              search={{ words: keys.join(","), from: `text:${textId}` }}
+              search={{ words: keys.join(","), from: `done:${textId}` }}
               className="practice-next-link"
             >
               <Dumbbell size={18} aria-hidden />

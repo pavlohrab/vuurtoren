@@ -7,7 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ChevronLeft, ChevronRight, Maximize2, MoreHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -173,7 +173,8 @@ function belowHits(tokens: readonly number[]): DOMRect {
  */
 export function ReaderRoute() {
   const { textId } = useParams({ from: "/read/$textId" });
-  return <ReaderPage key={textId} textId={textId} />;
+  const { done } = useSearch({ from: "/read/$textId" });
+  return <ReaderPage key={textId} textId={textId} startDone={done === "1"} />;
 }
 
 /**
@@ -181,7 +182,7 @@ export function ReaderRoute() {
  * bar: title, "82% known", Read | Cloze | Gloss | Side by side, Aa, …); the word inspector
  * slides in from the right when a word is chosen.
  */
-export function ReaderPage({ textId }: { textId: string }) {
+export function ReaderPage({ textId, startDone = false }: { textId: string; startDone?: boolean }) {
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
@@ -234,7 +235,7 @@ export function ReaderPage({ textId }: { textId: string }) {
   const finished = useRef(new Set<number>());
   const [finishing, setFinishing] = useState(false);
   /** The last page was finished: show the calm completion panel with the next steps. */
-  const [complete, setComplete] = useState(false);
+  const [complete, setComplete] = useState(startDone);
   /** The "this text is hard for you" note was closed for this text. */
   const [hardSeen, setHardSeen] = useState(() => readLocal(`${HARD_SEEN}${textId}`) === "1");
   /** Bumped when the plan is deliberately recomputed (new-word budget changed). */

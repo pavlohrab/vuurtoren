@@ -160,7 +160,7 @@ export function TextWords({ textId }: { textId: string }) {
               </Link>
               <Link
                 to="/practice"
-                search={{ words: list.map((w) => w.key).join(",") }}
+                search={{ words: list.map((w) => w.key).join(","), from: `words:${textId}` }}
                 className="k-btn k-btn--secondary"
               >
                 <Dumbbell size={16} aria-hidden /> Practise these words

@@ -1384,6 +1384,53 @@ function LessonCard({
   );
 }
 
+/**
+ * Where a lesson goes back to (JR2), from where it started: a passage (`text:<id>`), the text's
+ * word list (`words:<id>`), a finished text's end screen (`done:<id>`) or Read (`read`).
+ */
+type BackTo =
+  | { to: "/"; label: string }
+  | { to: "/read/$textId"; params: { textId: string }; search?: { done: string }; label: string }
+  | { to: "/read/$textId/words"; params: { textId: string }; label: string };
+function backFor(origin: string | undefined): BackTo | null {
+  if (origin === "read") return { to: "/", label: "Back to Read" };
+  const [kind, textId] = (origin ?? "").split(":");
+  if (!textId) return null;
+  if (kind === "text")
+    return { to: "/read/$textId", params: { textId }, label: "Back to the text" };
+  if (kind === "done")
+    return {
+      to: "/read/$textId",
+      params: { textId },
+      search: { done: "1" },
+      label: "Back to the text",
+    };
+  if (kind === "words")
+    return { to: "/read/$textId/words", params: { textId }, label: "Back to the words" };
+  return null;
+}
+
+function BackLink({ back }: { back: BackTo }) {
+  return back.to === "/" ? (
+    <Link to="/" className="k-btn k-btn--primary done-back">
+      {back.label}
+    </Link>
+  ) : back.to === "/read/$textId" ? (
+    <Link
+      to={back.to}
+      params={back.params}
+      {...(back.search ? { search: back.search } : {})}
+      className="k-btn k-btn--primary done-back"
+    >
+      {back.label}
+    </Link>
+  ) : (
+    <Link to={back.to} params={back.params} className="k-btn k-btn--primary done-back">
+      {back.label}
+    </Link>
+  );
+}
+
 function Summary({
   answered,
   skipped,
@@ -1417,7 +1464,8 @@ function Summary({
 }) {
   const native = useNativeMode();
   const services = useServices();
-  const fromTextId = origin?.startsWith("text:") ? origin.slice(5) : null;
+  const back = backFor(origin);
+  const fromTextId = back && "params" in back ? back.params.textId : null;
   const texts = useQuery({
     queryKey: ["texts"],
     queryFn: () => services.listTexts(),
@@ -1440,7 +1488,7 @@ function Summary({
     return (
       <>
         <PageHeader title={emptyTitle} lede={lede} />
-        {actions ?? <Button onClick={onAgain}>Back</Button>}
+        {actions ?? (back ? <BackLink back={back} /> : <Button onClick={onAgain}>Back</Button>)}
       </>
     );
   }
@@ -1456,12 +1504,6 @@ function Summary({
   const [weakTopic, weakMisses] = [...missedTopics].sort((x, y) => y[1] - x[1])[0] ?? [];
   const weak = weakTopic && (weakMisses ?? 0) >= 2 ? grammarTopic(weakTopic) : undefined;
   const right = practised.filter((k) => !again.includes(k));
-  const fromText = origin?.startsWith("text:") ? origin.slice(5) : null;
-  const back = fromText
-    ? { to: "/read/$textId" as const, params: { textId: fromText }, label: "Back to the text" }
-    : origin === "read"
-      ? { to: "/" as const, label: "Back to Read" }
-      : null;
   const wordRow = (k: string) => (
     <li key={k}>
       <button
@@ -1500,17 +1542,7 @@ function Summary({
           </p>
         </div>
       </header>
-      {back ? (
-        back.to === "/" ? (
-          <Link to="/" className="k-btn k-btn--primary done-back">
-            {back.label}
-          </Link>
-        ) : (
-          <Link to={back.to} params={back.params} className="k-btn k-btn--primary done-back">
-            {back.label}
-          </Link>
-        )
-      ) : null}
+      {back ? <BackLink back={back} /> : null}
       {again.length > 0 ? (
         <section className="done-list" aria-labelledby="done-again">
           <h2 id="done-again" className="done-list-title">

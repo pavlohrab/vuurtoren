@@ -142,6 +142,12 @@ describe("the More sheet", () => {
     expect(levelUp("/practice", { from: "read" })).toEqual({ to: "/" });
     expect(levelUp("/review", { from: "read" })).toEqual({ to: "/" });
     expect(levelUp("/practice", { from: "text:t1" })).toEqual({ to: "/read/t1" });
+    // A lesson from a text's words, or from its end screen, goes back there (JR2).
+    expect(levelUp("/practice", { from: "words:t1" })).toEqual({ to: "/read/t1/words" });
+    expect(levelUp("/practice", { from: "done:t1" })).toEqual({
+      to: "/read/t1",
+      search: { done: "1" },
+    });
     expect(levelUp("/practice")).toBeNull();
     expect(tabRoot("/review")).toBe("/words");
   });
