@@ -6,14 +6,14 @@ from your provider if you want to use these features.
 - **Talk** lets you chat in Dutch and get corrections.
 - In the reader, ask for a sentence explanation, a simpler version of the page or an AI
   translation in **Side by side**.
-- **Write a story** makes a new text about a topic you choose.
+- **Write with AI** makes a new text about a topic you choose.
 - **Practice** can make new example sentences and check a sentence you wrote in **Use it**.
 - **Exam** can give feedback on your writing and speaking.
 
 ## Providers
 
 Open **Settings → AI**, choose your provider and paste the API key it gave you. Choose a model,
-then press **Save key** and **Test**. Vuurtoren shows the model's reply when the connection works.
+then press **Save key** and **Test connection**.
 
 | Provider          | Address                                                   | Default model             |
 | ----------------- | --------------------------------------------------------- | ------------------------- |
@@ -27,6 +27,13 @@ then press **Save key** and **Test**. Vuurtoren shows the model's reply when the
 | Ollama (local)    | `http://localhost:11434/v1`                               | `llama3.2`                |
 | LM Studio (local) | `http://localhost:1234/v1`                                | `local-model`             |
 | Other             | any OpenAI-compatible address                             | your model                |
+
+### Which model
+
+For stories, the best Dutch came from `gpt-6.2-sol` and `claude-sonnet-5-5`. A short story
+costs about $0.02 with Sol and $0.07 with Sonnet. `gpt-6-luna` is the cheapest, about $0.001 a
+story; its Dutch is plainer and has more small mistakes, so keep **Check the Dutch** on with it.
+Smaller and older models (such as `gpt-5-mini`) make more mistakes than the check can fix.
 
 Ollama needs `OLLAMA_ORIGINS` set to Vuurtoren's address. LM Studio needs its local server and CORS
 on.
@@ -52,8 +59,13 @@ them.
 ## How generated text is checked
 
 Vuurtoren checks a generated story or chat reply against the vocabulary it estimates you know.
-If too many words are unfamiliar, it can ask the provider to rewrite the text once. It checks
-that a generated example sentence contains the word you want to practise.
+If too many words are unfamiliar, or a practice word is missing, it asks the provider to rewrite
+the text once. It checks that a generated example sentence contains the word you want to
+practise.
+
+**Check the Dutch** (on by default, in Story options) sends the story to the provider once more
+to fix what reads wrong. Vuurtoren keeps those fixes unless they make the story harder than
+your level or drop a practice word.
 
 In **Use it**, the provider checks whether you used the target word correctly. Vuurtoren uses
 that result when it schedules the next exercise.
