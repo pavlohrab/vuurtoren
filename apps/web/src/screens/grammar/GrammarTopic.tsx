@@ -350,36 +350,41 @@ function TopicExamplesSection({
 }) {
   return (
     <>
-      <section className="grammar-section" aria-labelledby="g-yours" aria-busy={loading}>
-        <h2 id="g-yours">In your texts</h2>
-        {loading ? (
-          <div className="stack" style={{ gap: 8 }}>
-            <Skeleton style={{ height: 20 }} />
-            <Skeleton style={{ height: 20, width: "80%" }} />
-          </div>
-        ) : error ? (
-          <ErrorNotice title="The examples could not be loaded." error={error} onRetry={onRetry} />
-        ) : data && data.library.length ? (
-          <ul className="grammar-found">
-            {data.library.map((ex, i) => (
-              <li key={`${ex.textId}-${i}`}>
-                <p className="grammar-found-sentence" lang="nl">
-                  <MarkedSentence text={ex.sentence} marks={ex.marks} />
-                </p>
-                <p className="grammar-found-meta">
-                  <span>{ex.note}</span>
-                  <span aria-hidden> · </span>
-                  <Link to="/read/$textId" params={{ textId: ex.textId }}>
-                    {ex.title}
-                  </Link>
-                </p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="k-hint">Not in your texts yet. It will show up here once you read it.</p>
-        )}
-      </section>
+      {/* Examples from your reading only when there are some (S6). */}
+      {!loading && !error && !data?.library.length ? null : (
+        <section className="grammar-section" aria-labelledby="g-yours" aria-busy={loading}>
+          <h2 id="g-yours">Examples from your reading</h2>
+          {loading ? (
+            <div className="stack" style={{ gap: 8 }}>
+              <Skeleton style={{ height: 20 }} />
+              <Skeleton style={{ height: 20, width: "80%" }} />
+            </div>
+          ) : error ? (
+            <ErrorNotice
+              title="The examples could not be loaded."
+              error={error}
+              onRetry={onRetry}
+            />
+          ) : data && data.library.length ? (
+            <ul className="grammar-found">
+              {data.library.map((ex, i) => (
+                <li key={`${ex.textId}-${i}`}>
+                  <p className="grammar-found-sentence" lang="nl">
+                    <MarkedSentence text={ex.sentence} marks={ex.marks} />
+                  </p>
+                  <p className="grammar-found-meta">
+                    <span>{ex.note}</span>
+                    <span aria-hidden> · </span>
+                    <Link to="/read/$textId" params={{ textId: ex.textId }}>
+                      {ex.title}
+                    </Link>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      )}
 
       {!loading && !error && data ? (
         <section className="grammar-section" aria-labelledby="g-tatoeba">

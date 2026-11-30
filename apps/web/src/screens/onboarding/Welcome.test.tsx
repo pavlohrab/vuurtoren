@@ -153,7 +153,7 @@ describe("onboarding", () => {
         await screen.findByRole("button", { name: i < 2 ? /^(Continue|Got it)/ : /^Next/ }),
       );
     }
-    expect(await screen.findByRole("heading", { name: "Do you know these?" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Check your level" })).toBeVisible();
     for (let i = 0; i < 20; i++)
       await user.click(screen.getByRole("button", { name: i < 10 ? "I know it" : "Not yet" }));
     expect(
@@ -184,11 +184,11 @@ describe("onboarding", () => {
       ),
     );
     // Then Practice, which can be skipped, and Check your level.
-    await user.click(await screen.findByRole("button", { name: "Skip" }));
-    expect(await screen.findByRole("heading", { name: "Do you know these?" })).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Skip practice" }));
+    expect(await screen.findByRole("heading", { name: "Check your level" })).toBeVisible();
     expect(screen.getByText("1 of 20")).toBeInTheDocument();
     // The level check can be skipped too: Vuurtoren starts at A1.
-    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await user.click(screen.getByRole("button", { name: "Start at A1" }));
     expect(await screen.findByRole("heading", { name: "You start at A1" })).toBeVisible();
   });
 

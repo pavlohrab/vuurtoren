@@ -960,9 +960,7 @@ export function FeedbackSettings() {
         Feedback
       </h3>
       <label className="stack" style={{ gap: 4 }}>
-        <span className="fb-hint">
-          Your name, so Pavlo knows who writes (you can leave it empty)
-        </span>
+        <span className="fb-hint">Your name (optional)</span>
         <input
           className="k-input"
           style={{ maxWidth: 320 }}

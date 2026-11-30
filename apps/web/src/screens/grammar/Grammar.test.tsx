@@ -136,13 +136,13 @@ describe("Grammar topic page", () => {
     );
   });
 
-  it("says so when a topic is not in your texts, and when Tatoeba is unavailable", async () => {
+  it("leaves out your examples when there are none, and says when Tatoeba is unavailable", async () => {
     setup("/grammar/imperative", (s) => ({
       ...s,
       grammarExamples: async () => ({ library: [], tatoeba: [], tatoebaUnavailable: true }),
     }));
-    expect(await screen.findByText(/Not in your texts yet/)).toBeInTheDocument();
-    expect(screen.getByText(/Example sentences are unavailable/)).toBeInTheDocument();
+    expect(await screen.findByText(/Example sentences are unavailable/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Examples from your reading" })).toBeNull();
   });
 
   it("shows the pattern box, mistakes as pairs and the learning path; no Practise without a detector", async () => {

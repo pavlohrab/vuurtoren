@@ -184,8 +184,8 @@ for (const size of SIZES) {
       await expect(page.locator(".ex-choices")).toBeVisible();
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
       await shot(page, `welcome-practice-${size.width}`);
-      await page.getByRole("button", { name: "Skip" }).click();
-      await expect(page.getByRole("heading", { name: "Do you know these?" })).toBeVisible();
+      await page.getByRole("button", { name: "Skip practice" }).click();
+      await expect(page.getByRole("heading", { name: "Check your level" })).toBeVisible();
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
       await shot(page, `welcome-level-${size.width}`);
       for (let i = 0; i < 20; i++)

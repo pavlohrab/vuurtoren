@@ -100,7 +100,6 @@ export function Grammar() {
     <div className="page page--list grammar">
       <PageHeader
         title="Grammar"
-        lede="Short topics with examples from what you read. Follow the learning path, or browse by topic."
         actions={
           practise ? (
             <Link

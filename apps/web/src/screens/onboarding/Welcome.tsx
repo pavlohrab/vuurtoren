@@ -834,7 +834,7 @@ export function Welcome() {
                   <Spinner label="Loading words" />
                 )}
                 <button type="button" className="ob-skip" onClick={() => go("level")}>
-                  Skip
+                  Skip practice
                 </button>
               </>
             ) : null}
@@ -842,9 +842,9 @@ export function Welcome() {
             {draft.step === "level" ? (
               <>
                 <h1 ref={heading} tabIndex={-1}>
-                  Do you know these?
+                  Check your level
                 </h1>
-                <p className="ob-lede">About 20 words.</p>
+                <p className="ob-lede">We'll show you up to 20 words and suggest where to start.</p>
                 {checkWords.length ? (
                   <LevelCheck
                     words={checkWords}
@@ -884,7 +884,7 @@ export function Welcome() {
                     go("ready");
                   }}
                 >
-                  Skip
+                  Start at A1
                 </button>
               </>
             ) : null}
