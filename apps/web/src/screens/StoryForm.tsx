@@ -20,6 +20,17 @@ const LENGTHS: { value: StoryLength; label: string }[] = [
   { value: "medium", label: "Short" },
   { value: "long", label: "Medium" },
 ];
+/** The text couldn't be written: why, in plain words (a timeout says so). */
+function writeError(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  const slow =
+    (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) ||
+    /time(d)? ?out|took too long/i.test(msg);
+  return slow
+    ? "The text couldn't be written: the AI provider took too long."
+    : `The text couldn't be written: ${msg}`;
+}
+
 /** What the button writes, per format. */
 const WRITE_WHAT: Record<StoryStyle, string> = {
   story: "story",
@@ -410,10 +421,16 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
             rewrite): well under a cent on small models, a few cents on larger ones.
           </p>
         </details>
+        {/* What happened, and the way on beside it; the form keeps what was chosen (S1). */}
         {create.isError ? (
-          <p role="alert" className="error-text" style={{ margin: 0 }}>
-            {create.error instanceof Error ? create.error.message : String(create.error)}
-          </p>
+          <div role="alert" className="story-error">
+            <p className="error-text" style={{ margin: 0 }}>
+              {writeError(create.error)}
+            </p>
+            <Button type="submit" variant="secondary" size="sm">
+              Try again
+            </Button>
+          </div>
         ) : null}
         <div className="row">
           <Button

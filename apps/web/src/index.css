@@ -3069,3 +3069,11 @@
   padding-top: var(--s-3);
   border-top: 1px solid var(--hairline);
 }
+
+/* S1 · A failed story: the reason, with Try again beside it. */
+.story-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}

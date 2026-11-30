@@ -16,6 +16,20 @@ function setup(path = "/", patch: Partial<AppServices> = {}) {
 }
 
 describe("Write a story", () => {
+  it("a provider that takes too long says so, with Try again, and keeps the form", async () => {
+    const slow = Object.assign(new Error("signal timed out"), { name: "TimeoutError" });
+    const { user } = setup("/import?tab=story", {
+      createStory: vi.fn(async () => {
+        throw slow;
+      }),
+    });
+    await user.type(await screen.findByLabelText("Topic (optional)"), "de markt");
+    await user.click(screen.getByRole("button", { name: "Write the story" }));
+    expect(await screen.findByText(/the AI provider took too long/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Topic (optional)")).toHaveValue("de markt");
+  });
+
   it("writes a story from Add text, opens it in the reader, and marks it as an AI story", async () => {
     const { services, history, user } = setup("/import");
     await user.click(await screen.findByRole("tab", { name: "Write a story" }));
