@@ -45,6 +45,9 @@ On **every other device**:
 1. Choose the same place.
 2. Choose **Join my synced data** and type the same passphrase. Your data then downloads.
 
+Start makes new, empty sync data. If one of your devices already syncs, always choose Join: a new
+start doesn't bring your old library with it.
+
 ## Your own server
 
 You can connect a device by typing the server's address, your user name and your password. The
