@@ -1690,6 +1690,12 @@ dl.card-meaning dd,
   transform: translateY(-100%);
   opacity: 0;
   pointer-events: none;
+  /* Hidden, its buttons leave the Tab order too (JR7): ⋯ is the way in. After the fade. */
+  visibility: hidden;
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out),
+    visibility 0s linear var(--dur);
 }
 :root[data-book-bare] .book-chrome {
   transform: translateY(30%);
@@ -1701,6 +1707,11 @@ dl.card-meaning dd,
     transform: translateY(100%);
     opacity: 0;
     pointer-events: none;
+    visibility: hidden;
+    transition:
+      transform var(--dur) var(--ease-out),
+      opacity var(--dur) var(--ease-out),
+      visibility 0s linear var(--dur);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2165,6 +2176,12 @@ dl.card-meaning dd,
     width: 34px;
     height: 32px;
     border-radius: 10px;
+  }
+  /* A 44 px finger target around the small button, without moving anything (JR7). */
+  .book-margin-more::after {
+    content: "";
+    position: absolute;
+    inset: -6px -5px;
   }
   /* The paper fills the whole screen, under the camera too; the text sits inside it, right
      under the camera's band (or 40 px) and above the page numbers. */
