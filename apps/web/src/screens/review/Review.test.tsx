@@ -208,9 +208,10 @@ describe("Review", () => {
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = await within(nav).findByRole("link", { name: /^Words/ });
     expect(await within(words).findByLabelText("2 cards due")).toBeVisible();
+    // From Today on Read, so the review goes back to Read (JR1).
     expect(await screen.findByRole("link", { name: "Review 4 cards" })).toHaveAttribute(
       "href",
-      "/review",
+      "/review?from=read",
     );
     await userEvent.click(words);
     const today = await screen.findByRole("region", { name: /^Today · 4 cards/ });

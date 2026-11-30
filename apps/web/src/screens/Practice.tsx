@@ -47,6 +47,7 @@ import {
 import { useServices } from "../services/context.js";
 import type { AnswerResult, PracticeOverview } from "../services/types.js";
 import { usePageHeader } from "../shell/ShellContext.js";
+import { useBackClose } from "../shell/backStack.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { useHoldFreshness } from "../services/freshness.js";
 import { errorText } from "../services/errors.js";
@@ -925,6 +926,10 @@ function Session({
     if (answeredRef.current.length > 0 || inflight.current) setConfirmEnd(true);
     else void endSession();
   }, [endSession]);
+  // Android Back in a lesson is the × (JR1): the same check, then the result with its way back.
+  // While it asks, Back goes back to the lesson.
+  useBackClose(!confirmEnd, requestEnd);
+  useBackClose(confirmEnd, () => setConfirmEnd(false));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

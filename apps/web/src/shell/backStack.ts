@@ -103,6 +103,12 @@ export function levelUp(
   if (area === "courses" && id)
     return { to: sub && id !== "import" ? `/courses/${id}` : "/courses" };
   if (area === "read" && id && sub) return { to: `/read/${id}` };
+  // Practice and Review started elsewhere go back there, not to Words (JR1).
+  if ((area === "practice" || area === "review") && !id) {
+    const from = typeof search.from === "string" ? search.from : "";
+    if (from === "read") return { to: "/" };
+    if (from.startsWith("text:")) return { to: `/read/${from.slice(5)}` };
+  }
   return null;
 }
 

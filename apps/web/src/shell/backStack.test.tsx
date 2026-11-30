@@ -137,6 +137,14 @@ describe("the More sheet", () => {
     expect(levelUp("/settings")).toBeNull();
     expect(levelUp("/words/all")).toBeNull();
   });
+
+  it("Practice and Review started from Read or a text go back there, else to Words (JR1)", () => {
+    expect(levelUp("/practice", { from: "read" })).toEqual({ to: "/" });
+    expect(levelUp("/review", { from: "read" })).toEqual({ to: "/" });
+    expect(levelUp("/practice", { from: "text:t1" })).toEqual({ to: "/read/t1" });
+    expect(levelUp("/practice")).toBeNull();
+    expect(tabRoot("/review")).toBe("/words");
+  });
 });
 
 describe("Back from a grammar topic the reader opened (RD5)", () => {

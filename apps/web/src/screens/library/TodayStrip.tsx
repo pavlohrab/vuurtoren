@@ -178,7 +178,7 @@ function TodayRow() {
     <div className="today-line" role="group" aria-label="Today">
       <span className="today-line-k">Today</span>
       {cards ? (
-        <Link to="/review" className="today-line-go">
+        <Link to="/review" search={{ from: "read" }} className="today-line-go">
           Review {plural(cards, "card")}
         </Link>
       ) : null}

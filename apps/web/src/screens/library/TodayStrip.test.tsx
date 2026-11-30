@@ -111,7 +111,7 @@ describe("Read: the Today strip", () => {
     setup({}, { native: true });
     const today = await screen.findByRole("region", { name: "Today" });
     const review = await within(today).findByRole("link", { name: /^Review \d+ cards?$/ });
-    expect(review).toHaveAttribute("href", "/review");
+    expect(review).toHaveAttribute("href", "/review?from=read");
   });
 
   it("offers a story at the learner's level when there is nothing to continue", async () => {

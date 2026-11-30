@@ -53,7 +53,14 @@ export function Review() {
   usePageHeader("Review");
   const services = useServices();
   const qc = useQueryClient();
-  const { more: moreParam }: { more?: string } = useSearch({ from: "/review" });
+  const { more: moreParam, from }: { more?: string; from?: string } = useSearch({
+    from: "/review",
+  });
+  // Started from Today on Read: close and the end go back there; else to Words (JR1).
+  const home =
+    from === "read"
+      ? { to: "/" as const, label: "Back to Read" }
+      : { to: "/words" as const, label: "Back to Words" };
   const more: "new" | "learning" | null =
     moreParam === "new" || moreParam === "learning" ? moreParam : null;
   // Extra cards still to give in this session (each answer uses one up).
@@ -323,7 +330,7 @@ export function Review() {
       {...swipe.handlers}
     >
       <div className="review-top">
-        <Link to="/words" className="review-close" aria-label="Close the review">
+        <Link to={home.to} className="review-close" aria-label="Close the review">
           <X size={22} aria-hidden />
         </Link>
         <span className="review-progress" role="status">
@@ -422,12 +429,12 @@ export function Review() {
               : "More cards are optional."}
           </p>
           <div className="review-end-actions">
-            <Link to="/words" className="k-btn k-btn--primary">
-              Back to Words
+            <Link to={home.to} className="k-btn k-btn--primary">
+              {home.label}
             </Link>
             <Link
               to="/review"
-              search={{ more: "new" }}
+              search={{ more: "new", ...(from ? { from } : {}) }}
               className="k-btn k-btn--secondary"
               onClick={() => setExtraLeft(MORE.new)}
             >
@@ -435,7 +442,7 @@ export function Review() {
             </Link>
             <Link
               to="/review"
-              search={{ more: "learning" }}
+              search={{ more: "learning", ...(from ? { from } : {}) }}
               className="k-btn k-btn--secondary"
               onClick={() => setExtraLeft(MORE.learning)}
             >

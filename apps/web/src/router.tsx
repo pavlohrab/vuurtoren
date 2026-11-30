@@ -126,9 +126,13 @@ const topicPracticeRoute = screen(
   () => import("./screens/Practice.js"),
   "TopicPracticeRoute",
 );
-/** /review?more=new|learning: today's cards, or more of them after the day's cards are done. */
+/**
+ * /review?more=new|learning: today's cards, or more of them after the day's cards are done.
+ * `from=read`: started from Today on Read, so close and Back go there (JR1).
+ */
 const reviewRoute = searchScreen("/review", () => import("./screens/review/Review.js"), "Review", [
   "more",
+  "from",
 ]);
 const progressRoute = screen("/progress", () => import("./screens/Progress.js"), "Progress");
 /** /settings?section=words|reading|devices|ai|data (older names: language, sync, account, advanced) */
