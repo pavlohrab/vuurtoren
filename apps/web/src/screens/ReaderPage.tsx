@@ -171,6 +171,24 @@ function belowHits(tokens: readonly number[]): DOMRect {
  * component (only `$textId` changed) start from a clean slate: segment, selection, answers
  * and counters of the previous text never carry over.
  */
+/**
+ * The view with `fresh`'s plans for the pages after `seg` (AL2). Only when the pages are the same
+ * pages (same count, same text ranges); otherwise the view stays as it is.
+ */
+export function withLaterPlans(view: ReadingView, fresh: ReadingView, seg: number): ReadingView {
+  const a = view.plans;
+  const b = fresh.plans;
+  const same =
+    a.length === b.length &&
+    a.every(
+      (p, i) =>
+        p.segment.charStart === b[i]!.segment.charStart &&
+        p.segment.charEnd === b[i]!.segment.charEnd,
+    );
+  if (!same) return view;
+  return { ...view, plans: [...a.slice(0, seg + 1), ...b.slice(seg + 1)] };
+}
+
 export function ReaderRoute() {
   const { textId } = useParams({ from: "/read/$textId" });
   const { done } = useSearch({ from: "/read/$textId" });
@@ -1042,6 +1060,17 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
       d ? { ...d, text: { ...d.text, lastSegment: Math.max(d.text.lastSegment, seg + 1) } } : d,
     );
+    // AL2: the page moved the amount of help; the pages after it get plans with the new amount
+    // now, so it shows at the turn. This page and the ones before keep theirs (nothing moves).
+    void services
+      .getReading(textId)
+      .then((fresh) => {
+        if (fresh)
+          qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
+            d ? withLaterPlans(d, fresh, seg) : d,
+          );
+      })
+      .catch(() => {});
     void qc.invalidateQueries({ queryKey: ["texts"], refetchType: "none" });
   };
 
