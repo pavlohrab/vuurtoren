@@ -7,6 +7,7 @@ import { createMockServices } from "../../services/mock.js";
 import type { SyncStatus } from "../../services/syncTypes.js";
 import type { AppServices } from "../../services/types.js";
 import type { AccountControls } from "../../shell/AppInfo.js";
+import { closeTopmost } from "../../shell/backStack.js";
 
 function setup(
   over: Partial<AppServices> = {},
@@ -47,6 +48,18 @@ afterEach(() => {
 });
 
 describe("Settings → Sync", { timeout: 20_000 }, () => {
+  it("begins with Set up sync; Android Back goes one step back (JR8)", async () => {
+    const { user } = setup();
+    expect(await screen.findByRole("heading", { name: "Set up sync" })).toBeVisible();
+    // The pairing code is there, folded under it.
+    expect(screen.getByText("Connect with a pairing code")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /Start new sync data/ }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText(/Step 2 of 3/)).toBeVisible();
+    expect(closeTopmost()).toBe(true);
+    expect(await screen.findByText(/Step 1 of 3/)).toBeVisible();
+  });
+
   it("sets up sync with a server, shows the devices, syncs now and stops", async () => {
     const { user, services } = setup();
     expect(await screen.findByRole("heading", { name: "Set up sync" })).toBeVisible();

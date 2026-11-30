@@ -5,7 +5,7 @@
  * shows the QR code that connects a phone (Add a phone). Elsewhere, Connect to your server
  * trades such a code (scanned, pasted as a link, or typed) for this device's own token.
  */
-import { Dices } from "lucide-react";
+import { ChevronRight, Dices } from "lucide-react";
 import { makePassphrase } from "../../sync/passphrase.js";
 import { currentDevice } from "../../platform/index.js";
 import { ScanOverlay } from "./ScanOverlay.js";
@@ -24,6 +24,7 @@ import { relativeTime } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import type { SetUpHow, SyncPlace, SyncStatus } from "../../services/syncTypes.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
+import { useBackClose } from "../../shell/backStack.js";
 import { QrCode } from "./QrCode.js";
 import { CopyBlock } from "./shared.js";
 import { errorText } from "../../services/errors.js";
@@ -223,10 +224,19 @@ function NotSyncing({
   if (phone)
     return <ConnectServer status={status} bare={bare} onUseToken={() => setWithToken(true)} />;
   if (bare) return <ConnectServer status={status} bare />;
+  // One place to begin (JR8): setting up sync; a pairing code or link folded under it.
   return (
     <>
-      <ConnectServer status={status} />
       <SetUp key="" status={status} onRecovery={onRecovery} />
+      <details className="k-disclosure">
+        <summary>
+          <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+          Connect with a pairing code
+        </summary>
+        <div className="k-disclosure-body">
+          <ConnectServer status={status} bare />
+        </div>
+      </details>
     </>
   );
 }
@@ -497,6 +507,8 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
   const [step, setStep] = useState<"how" | "where" | "lock">("how");
   const [tried, setTried] = useState<Record<string, boolean>>({});
   const at = Math.max(0, steps.indexOf(step));
+  // Android Back goes one step back, like the step's own Back (JR8).
+  useBackClose(at > 0, () => setStep(steps[at - 1]!));
   const errors = {
     how: how === null ? "Choose one: join existing sync data, or start new sync data." : null,
     url:
