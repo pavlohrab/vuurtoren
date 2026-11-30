@@ -1061,19 +1061,28 @@ function Session({
   const canAnother =
     // After a right answer: a miss already brings the word back at the end.
     !!feedback?.correct &&
-    !!services.comeBack &&
+    !!services.anotherExample &&
     !!current?.prompt.sentence &&
     !/-(again|more)$/.test(current.id) &&
     !askedAnother.has(current.id);
   const another = async () => {
-    if (!current || !services.comeBack) return;
+    if (!current || !services.anotherExample) return;
     setAskedAnother((s) => new Set(s).add(current.id));
-    const extra = await services.comeBack(current).catch(() => null);
-    if (extra) {
-      const more = { ...extra, id: `${extra.id.replace(/-again$/, "")}-more` };
-      setExercises((xs) => [...xs.slice(0, index + 1), more, ...xs.slice(index + 1)]);
+    const more = await services.anotherExample(current).catch(() => null);
+    if (!more) {
+      // Nothing else fits: stay on the answer and say so.
+      setFeedback((f) => (f ? { ...f, note: "No other example for this word yet." } : f));
+      return;
     }
-    goNext();
+    // It comes next. Move on here, not with advance: that still has the old lesson length and
+    // would end the lesson on the last question.
+    setExercises((xs) => [...xs.slice(0, index + 1), more, ...xs.slice(index + 1)]);
+    stopSaying();
+    setIndex(index + 1);
+    setFeedback(null);
+    setSubmitted(null);
+    setError(null);
+    setComesBack(false);
   };
 
   /** "Try again" after a miss on "Say this sentence": the same sentence, the mic again. A

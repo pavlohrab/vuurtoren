@@ -460,6 +460,8 @@ export interface AppServices
    * (algorithms.md 4.7.6). Null when there is none.
    */
   comeBack?(missed: Exercise): Promise<Exercise | null>;
+  /** "Another example": the same word in another sentence at the same level, or null. */
+  anotherExample?(shown: Exercise): Promise<Exercise | null>;
   /**
    * Grammar constructions in a text: detected once by the language server, then stored
    * with the analysis. Rejects when they are not stored and the server cannot be reached.

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { UNGRADED, buildLesson, comeBack, extraTile, weakPoints } from "./lesson.js";
+import {
+  UNGRADED,
+  anotherExample,
+  buildLesson,
+  comeBack,
+  extraTile,
+  weakPoints,
+} from "./lesson.js";
+import { generate } from "./generate.js";
 import { STEP_OF } from "./choose.js";
 import { rankSentences } from "./sentences.js";
 import { createRng } from "./rng.js";
@@ -119,6 +127,37 @@ describe("a lesson (4.7)", () => {
     expect(back).not.toBeNull();
     expect(back!.kind).not.toBe(missed.kind);
     expect(STEP_OF[back!.kind]).toBeLessThanOrEqual(Math.max(2, STEP_OF[missed.kind] - 1));
+  });
+
+  it("Another example: the same word in another sentence, none when there is no other", () => {
+    const base = { words, signals, states: [], answers: [], now: NOW };
+    const shown = generate("cloze-choice", fiets, words, createRng(5))!;
+    expect(shown).toBeDefined();
+    // Give the word a second sentence: the same one after "Ja, " (the word moves 4 on).
+    const two = words.map((w) => {
+      if (w.key !== shown.key) return w;
+      const s0 = w.sentences.find((x) => x.text === shown.prompt.sentence) ?? w.sentences[0]!;
+      const t = s0.target;
+      const other = {
+        ...s0,
+        text: `Ja, ${s0.text}`,
+        target: [t[0] + 4, t[1] + 4] as [number, number],
+      };
+      return { ...w, sentences: [...w.sentences, other] };
+    });
+    const input = { ...base, words: two };
+    const more = anotherExample(shown, input, createRng(7));
+    expect(more?.key).toBe(shown.key);
+    expect(more?.prompt.sentence).toBeTruthy();
+    expect(more?.prompt.sentence).not.toBe(shown.prompt.sentence);
+    expect(STEP_OF[more!.kind]).toBeLessThanOrEqual(STEP_OF[shown.kind]);
+    // Only the sentence already shown: nothing to offer.
+    const one = two.map((w) =>
+      w.key === shown.key
+        ? { ...w, sentences: w.sentences.filter((x) => x.text === shown.prompt.sentence) }
+        : w,
+    );
+    expect(anotherExample(shown, { ...input, words: one }, createRng(7))).toBeNull();
   });
 
   it("marks a grammar point weak after two misses in a week", () => {

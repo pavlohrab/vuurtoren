@@ -37,6 +37,7 @@ import {
   buildLesson,
   missesByPoint,
   comeBack as engineComeBack,
+  anotherExample as engineAnotherExample,
   type GrammarPoint,
   type LessonInput,
   buildTopicSession,
@@ -705,6 +706,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return ex ? { ...ex, id: `${ex.id}-again` } : null;
   }
 
+  async function anotherExample(shown: Exercise): Promise<Exercise | null> {
+    if (!lastLesson) return null;
+    const ex = engineAnotherExample(shown, lastLesson, createRng(clock()));
+    return ex ? { ...ex, id: `${ex.id}-more` } : null;
+  }
+
   async function startPractice(opts: PracticeOptions = {}): Promise<Exercise[]> {
     const lang = await deps.lang();
     const now = clock();
@@ -1045,6 +1052,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     startTopicPractice,
     answerExercise,
     comeBack,
+    anotherExample,
     lessonSources,
     buildWordData,
     /** Forget the cached practice items (another device answered). */

@@ -293,6 +293,33 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
   return [...meets, ...(warmUp ? [warmUp] : []), ...lesson];
 }
 
+/**
+ * "Another example" after a right answer (VAR): the same word in another sentence, at the same
+ * level: the same kind first, else another kind with a sentence, no harder step. null when the
+ * word has no other sentence that fits.
+ */
+export function anotherExample(
+  shown: Exercise,
+  input: Omit<LessonInput, "size" | "only">,
+  rng: Rng,
+): Exercise | null {
+  const word = input.words.find((w) => w.key === shown.key);
+  const used = shown.prompt.sentence;
+  if (!word || !used) return null;
+  const rest = { ...word, sentences: word.sentences.filter((x) => x.text !== used) };
+  if (rest.sentences.length === 0) return null;
+  const step = STEP_OF[shown.kind];
+  const fresh = (ex: Exercise | null): ex is Exercise =>
+    !!ex && !!ex.prompt.sentence && ex.prompt.sentence !== used;
+  const same = generate(shown.kind, forKind(rest, shown.kind, input.coverage), input.words, rng);
+  const ex = fresh(same)
+    ? same
+    : candidates(rest, input.words, rng, input.speaking, input.coverage, input.writing).find(
+        (c) => fresh(c) && STEP_OF[c.kind] <= step && c.kind !== "use",
+      );
+  return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
+}
+
 /** The exercise for a missed word at the end of the lesson: one step easier, another kind. */
 export function comeBack(
   missed: Exercise,

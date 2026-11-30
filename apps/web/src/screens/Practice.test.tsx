@@ -12,14 +12,20 @@ import type { AppServices } from "../services/types.js";
 function setup(
   exercises: Exercise[] = MOCK_EXERCISES,
   path = "/practice",
-  { comesBack = false }: { comesBack?: boolean } = {},
+  {
+    comesBack = false,
+    another,
+  }: { comesBack?: boolean; another?: (shown: Exercise) => Promise<Exercise | null> } = {},
 ) {
-  // A fixed lesson: no missed word coming back, unless the test asks for it.
-  const { comeBack, ...base } = createMockServices({ latencyMs: 0 });
+  // A fixed lesson: no missed word coming back and no extra example, unless the test asks.
+  const { comeBack, ...mock } = createMockServices({ latencyMs: 0 });
+  const base: AppServices = { ...mock };
+  delete base.anotherExample;
   const answers: { id: string; answer: string }[] = [];
   const services: AppServices = {
     ...base,
     ...(comesBack && comeBack ? { comeBack } : {}),
+    ...(another ? { anotherExample: another } : {}),
     startPractice: vi.fn(async () => exercises),
     answerExercise: async (exercise, attempt) => {
       answers.push({ id: exercise.id, answer: attempt.answer });
@@ -313,16 +319,32 @@ describe("Practice session", () => {
     expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
   });
 
-  it("Another example puts one more exercise with the word next", async () => {
+  it("Another example puts one more next, even on the last question, or says there is none", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "cloze-choice").slice(0, 1);
     const ex = list[0]!;
-    const { user } = setup(list, "/practice", { comesBack: true });
+    const more = {
+      ...ex,
+      id: `${ex.id}-more`,
+      prompt: { ...ex.prompt, text: "Een andere zin met ____." },
+    };
+    const { user } = setup(list, "/practice", { another: async () => more });
     await begin(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
     await user.click(await screen.findByRole("button", { name: "Another example" }));
-    expect(await screen.findByRole("region", { name: "Exercise" })).toBeInTheDocument();
+    // The last question: the extra one comes, the lesson doesn't end.
+    expect(await screen.findByText(/Een andere zin met/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Lesson done" })).toBeNull();
-    // Not offered again on the extra one.
+    expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
+  });
+
+  it("Another example stays on the answer when the word has no other sentence", async () => {
+    const list = MOCK_EXERCISES.filter((e) => e.kind === "cloze-choice").slice(0, 1);
+    const ex = list[0]!;
+    const { user } = setup(list, "/practice", { another: async () => null });
+    await begin(user);
+    await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
+    await user.click(await screen.findByRole("button", { name: "Another example" }));
+    expect(await screen.findByText("No other example for this word yet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
   });
 

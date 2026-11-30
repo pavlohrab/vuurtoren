@@ -41,6 +41,7 @@ export {
   LESSON_SIZES,
   buildLesson,
   UNGRADED,
+  anotherExample,
   comeBack,
   extraTile,
   weakPoints,

@@ -180,6 +180,15 @@ export function createMockPractice(wait: () => Promise<void>) {
       return { ...other, id: `${other.id}-again` };
     },
 
+    async anotherExample(shown: Exercise): Promise<Exercise | null> {
+      await wait();
+      const other = MOCK_EXERCISES.find(
+        (e) =>
+          e.key === shown.key && !!e.prompt.sentence && e.prompt.sentence !== shown.prompt.sentence,
+      );
+      return other ? { ...other, id: `${other.id}-more` } : null;
+    },
+
     async answerExercise(exercise: Exercise, attempt: AttemptInput): Promise<AnswerResult> {
       await wait();
       const checked = checkAnswer(exercise, attempt.answer);
