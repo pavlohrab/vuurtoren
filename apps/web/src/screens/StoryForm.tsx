@@ -119,7 +119,8 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
   const ownTopic = topic.trim() !== "";
   const [notes, setNotes] = useState("");
   // Off until the comparison (AI4) shows the extra call improves the Dutch.
-  const [checkDutch, setCheckDutch] = useState(false);
+  // On by default (AI4): it fixed real mistakes in nearly every story, from every model.
+  const [checkDutch, setCheckDutch] = useState(true);
   // Percentages of the story's words; known words are the rest.
   const [learning, setLearning] = useState(15);
   // New words: a few per page; each is used twice or more (story.ts).

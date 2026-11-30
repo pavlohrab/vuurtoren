@@ -128,7 +128,9 @@ describe("OpenAI-compatible adapter", () => {
       },
       r.f,
     ).chat({ system: "s", messages: [] });
-    expect(JSON.parse(r.calls[0]!.init.body as string).reasoning_effort).toBe("low");
+    const bodyR = JSON.parse(r.calls[0]!.init.body as string);
+    expect(bodyR.reasoning_effort).toBe("low");
+    expect(bodyR.max_completion_tokens).toBe(16_000);
 
     const b = stubFetch({ choices: [{ message: { content: "x" } }] });
     await createProvider(

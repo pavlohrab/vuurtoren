@@ -23,6 +23,9 @@ interface CompletionBody {
  * Adapter for any OpenAI Chat Completions compatible endpoint (OpenAI, OpenRouter, Groq,
  * DeepSeek, Mistral, Gemini's compat layer, Ollama, LM Studio, ...).
  */
+/** The least answer length a reasoning model gets: its thinking plus the text. */
+const REASONING_MIN_TOKENS = 16_000;
+
 export function createOpenAICompatible(
   config: ProviderConfig,
   fetchImpl: FetchLike = (...a) => globalThis.fetch(...a),
@@ -44,7 +47,11 @@ export function createOpenAICompatible(
       const body: Record<string, unknown> = {
         model: config.model,
         messages: [{ role: "system", content: system }, ...req.messages],
-        [limitField]: req.maxTokens ?? 2048,
+        // Thinking counts against the limit too: a reasoning model gets room for both (AI4:
+        // gpt-5 ran out at 4,096 on a 400-word dialogue). Only what it uses is billed.
+        [limitField]: reasoning
+          ? Math.max(req.maxTokens ?? 2048, REASONING_MIN_TOKENS)
+          : (req.maxTokens ?? 2048),
         ...(reasoning ? { reasoning_effort: reasoning } : {}),
         ...(req.json && jsonMode ? { response_format: { type: "json_object" } } : {}),
       };
