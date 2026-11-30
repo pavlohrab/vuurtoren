@@ -340,9 +340,10 @@ export function Welcome() {
       for (const k of ["learner", "review", "words", "home"]) {
         await qc.invalidateQueries({ queryKey: [k] });
       }
-      // Then try Practice once, and Check your level; an Anki user's reviews say what they know.
+      // Then the first story (JR9): a learner who came to read reads first. A lesson and Check
+      // your level are offered there, optional. An Anki user's reviews say what they know.
       if (phoneAnki) await afterAnkiImport();
-      else go("practise");
+      else go("first");
     },
   });
 
@@ -971,28 +972,15 @@ export function Welcome() {
                 <div className="ob-optional">
                   <span className="k-overline">Optional</span>
                   <div className="ob-optional-links">
-                    <button
-                      type="button"
-                      className="ob-skip"
-                      onClick={() => {
-                        finish();
-                        void navigate({ to: "/practice", search: { from: "read" } });
-                      }}
-                    >
+                    {/* Here, then back to the story (JR9): the lesson leads to the level
+                        check, and that to Start reading. */}
+                    <button type="button" className="ob-skip" onClick={() => go("practise")}>
                       Try a lesson
                     </button>
-                    <button
-                      type="button"
-                      className="ob-skip"
-                      onClick={() => {
-                        finish();
-                        void navigate({ to: "/words" });
-                      }}
-                    >
+                    <button type="button" className="ob-skip" onClick={() => go("level")}>
                       Check your level
                     </button>
                   </div>
-                  <p className="ob-optional-note">Your story waits on Read.</p>
                 </div>
               </>
             ) : null}

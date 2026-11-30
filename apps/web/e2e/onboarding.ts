@@ -19,9 +19,12 @@ export async function finishOnboarding(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Skip the tour" }).click();
 }
 
-/** From the 500 words' screen on: skip Practice, Not yet to every word, Start reading. */
+/**
+ * From the 500 words' screen on: the first story comes first (JR9); from there Check your
+ * level, Not yet to every word, Start reading.
+ */
 export async function checkLevel(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Skip practice" }).click({ timeout: 40_000 });
+  await page.getByRole("button", { name: "Check your level" }).click({ timeout: 40_000 });
   const notYet = page.getByRole("button", { name: "Not yet" });
   for (let i = 0; i < 20; i++) await notYet.click();
   await page.getByRole("button", { name: "Start reading" }).click();

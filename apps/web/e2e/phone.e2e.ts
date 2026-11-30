@@ -177,10 +177,14 @@ for (const size of SIZES) {
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
       await shot(page, `welcome-words-${size.width}`);
       await page.getByRole("button", { name: "Next" }).click();
-      // Practice once, Check your level, what it means (mock-practice-words).
-      await expect(page.getByRole("heading", { name: "Practise what you read" })).toBeVisible({
+      // The first story comes first (JR9); a lesson and Check your level from there.
+      await expect(page.getByRole("heading", { name: "Your first story is ready" })).toBeVisible({
         timeout: 60_000,
       });
+      expect(await overflowing(page, ".ob-card *")).toEqual([]);
+      await shot(page, `welcome-first-${size.width}`);
+      await page.getByRole("button", { name: "Try a lesson" }).click();
+      await expect(page.getByRole("heading", { name: "Practise what you read" })).toBeVisible();
       await expect(page.locator(".ex-choices")).toBeVisible();
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
       await shot(page, `welcome-practice-${size.width}`);

@@ -137,8 +137,10 @@ describe("onboarding", () => {
     expect(p).toMatchObject({ mode: "native", sources: [] });
     expect(ankiStatus).not.toHaveBeenCalled();
     expect(screen.queryByText(/Anki/)).toBeNull();
-    // Then Practice once, Check your level and what it means; the story opens, not Read.
+    // Then the first story (JR9); a lesson and Check your level are optional from there.
     await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Try a lesson" }));
     expect(await screen.findByRole("heading", { name: "Practise what you read" })).toBeVisible();
     for (let i = 0; i < 3; i++) {
       await user.click(
@@ -183,7 +185,8 @@ describe("onboarding", () => {
         expect.any(Function),
       ),
     );
-    // Then Practice, which can be skipped, and Check your level.
+    // Then the first story; from there Practice, which can be skipped, and Check your level.
+    await user.click(await screen.findByRole("button", { name: "Try a lesson" }));
     await user.click(await screen.findByRole("button", { name: "Skip practice" }));
     expect(await screen.findByRole("heading", { name: "Check your level" })).toBeVisible();
     expect(screen.getByText("1 of 20")).toBeInTheDocument();
@@ -209,7 +212,7 @@ describe("onboarding", () => {
     expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     act(() => finish());
-    expect(await screen.findByRole("heading", { name: "Practise what you read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
   });
 
   it("on a phone: Connect to your server after the Anki question, Not now goes on", async () => {
