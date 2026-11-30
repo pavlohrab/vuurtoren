@@ -186,6 +186,12 @@ for (const size of SIZES) {
       await page.getByRole("button", { name: "Try a lesson" }).click();
       await expect(page.getByRole("heading", { name: "Practise what you read" })).toBeVisible();
       await expect(page.locator(".ex-choices")).toBeVisible();
+      // The exercise slides in: measure once it has arrived.
+      await page
+        .locator(".ob-card")
+        .evaluate((el) =>
+          Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))),
+        );
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
       await shot(page, `welcome-practice-${size.width}`);
       await page.getByRole("button", { name: "Skip practice" }).click();
