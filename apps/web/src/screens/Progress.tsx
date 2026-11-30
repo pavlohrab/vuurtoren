@@ -163,23 +163,27 @@ function ChartSection({
       <p className="progress-note">{note}</p>
       {children}
       {table ? (
-        <table className="k-sr">
-          <caption>{title}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{table.head[0]}</th>
-              <th scope="col">{table.head[1]}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {table.rows.map(([a, b]) => (
-              <tr key={a}>
-                <td>{a}</td>
-                <td>{b}</td>
+        // The hiding goes on a wrapper: a table never gets narrower than its cells, so hidden
+        // itself it stuck out of the panel and Progress panned sideways on a phone (JR3).
+        <div className="k-sr">
+          <table>
+            <caption>{title}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{table.head[0]}</th>
+                <th scope="col">{table.head[1]}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {table.rows.map(([a, b]) => (
+                <tr key={a}>
+                  <td>{a}</td>
+                  <td>{b}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </section>
   );
