@@ -39,12 +39,12 @@ type Choice = "this" | "paired" | Kind;
 const HOWS: { how: SetUpHow; title: string; sub: string }[] = [
   {
     how: "join",
-    title: "Join my synced data",
+    title: "Join existing sync data",
     sub: "Your other device already syncs here. Type the passphrase you chose there.",
   },
   {
     how: "start",
-    title: "Start new sync data here",
+    title: "Start new sync data",
     sub: "This is your first device to sync. You choose a passphrase and get a recovery key.",
   },
 ];
@@ -439,6 +439,16 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
         return { kind, path: f("path") };
     }
   };
+  /** The chosen place in a few words, for "Connected to …". */
+  const placeName = (): string => {
+    const p = place();
+    if (p.kind === "folder") return p.path;
+    try {
+      return new URL(p.url).host;
+    } catch {
+      return p.url;
+    }
+  };
   const ready =
     how !== null &&
     passphrase.trim().length >= 8 &&
@@ -456,12 +466,18 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
       setPassphrase("");
       if (r.recoveryKey) onRecovery(r.recoveryKey);
       toast(
-        r.error ? "Sync is set up" : r.created ? "Sync is on" : "This device is in sync",
+        r.error ? "This device is connected" : r.created ? "Sync is on" : "This device is in sync",
         r.error
-          ? "The first sync did not finish yet. Vuurtoren tries again by itself."
+          ? "Sync hasn't finished yet."
           : r.created
-            ? "Choose Join my synced data on your other devices, with the same passphrase."
+            ? "Choose Join existing sync data on your other devices, with the same passphrase."
             : "Your data from your other devices is here.",
+        r.error
+          ? {
+              label: "Sync now",
+              onAct: () => void services.syncNow(() => {}).finally(() => qc.invalidateQueries()),
+            }
+          : undefined,
       );
       await qc.invalidateQueries();
     },
@@ -482,14 +498,14 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
   const [tried, setTried] = useState<Record<string, boolean>>({});
   const at = Math.max(0, steps.indexOf(step));
   const errors = {
-    how: how === null ? "Choose one: start new sync data here, or join it." : null,
+    how: how === null ? "Choose one: join existing sync data, or start new sync data." : null,
     url:
       needsDetails && kind !== "folder" && !/^https?:\/\/./.test(f("url").trim())
         ? "An address that starts with https://"
         : null,
     token:
       needsDetails && kind === "server" && !f("token").trim()
-        ? "The sync token made on your server (its Settings → Your devices)."
+        ? "Get a sync token from Your devices on your server."
         : null,
     user: kind === "webdav" && !f("user").trim() ? "Your user name on that server." : null,
     password: kind === "webdav" && !f("password") ? "The app password you made there." : null,
@@ -527,7 +543,7 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
     return (
       <section className="stack" aria-labelledby="sync-occupied-h">
         <h3 className="settings-h3" id="sync-occupied-h">
-          This place already has synced data
+          {kind === "folder" ? "This folder" : "This server"} already has synced data.
         </h3>
         <p className="k-hint" style={{ margin: 0 }}>
           Another device started sync here. Join it with that passphrase, or choose another place.
@@ -714,6 +730,11 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
 
       {step === "lock" ? (
         <>
+          {how === "join" ? (
+            <p className="k-hint" style={{ margin: 0 }}>
+              Connected to {placeName()}
+            </p>
+          ) : null}
           <Input
             label="This device's name"
             value={name}
@@ -1151,7 +1172,7 @@ function ConnectServer({
             aria-pressed={withPassword}
             onClick={() => setWithPassword(true)}
           >
-            User name and password
+            Server sign-in
           </button>
         </div>
       )}

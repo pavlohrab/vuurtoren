@@ -405,7 +405,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
         </details>
 
         <p className="k-hint" style={{ margin: 0 }}>
-          Your AI provider gets the request, about {PROMPT_LEMMAS} of your words and your practice
+          Your AI provider gets the request, up to {PROMPT_LEMMAS} of your words and your practice
           words.
         </p>
         <details className="k-disclosure story-usage">

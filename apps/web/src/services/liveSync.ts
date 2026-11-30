@@ -155,7 +155,7 @@ const encodeVault = (v: VaultFile) => new TextEncoder().encode(JSON.stringify(v)
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const STARTED_ELSEWHERE =
-  "Another device started sync data in this place at the same moment. Choose Join my synced data instead.";
+  "Another device started sync data in this place at the same moment. Choose Join existing sync data instead.";
 
 /**
  * Write vault.json, then read it back: a place that did not keep it, or another device that
@@ -490,7 +490,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     if (how === "join") {
       if (!vault) {
         throw new Error(
-          "There is no Vuurtoren sync data in this place yet. If another device started it, check that this is the same place (folder or address); a synced folder can take a few minutes to bring the files. To begin here instead, choose Start new sync data here.",
+          "There is no Vuurtoren sync data in this place yet. If another device started it, check that this is the same place (folder or address); a synced folder can take a few minutes to bring the files. To begin here instead, choose Start new sync data.",
         );
       }
       if (passphrase === null) throw new Error("Type the passphrase of your synced data.");
@@ -500,12 +500,12 @@ export function createLiveSync(deps: LiveSyncDeps) {
     }
     if (vault) {
       throw new Error(
-        "This place already holds Vuurtoren sync data. Choose Join my synced data and type its passphrase.",
+        "This place already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
       );
     }
     if (await holdsVuurtorenData(store)) {
       throw new Error(
-        "This place already holds files from other devices, but not yet the file that opens them. If they sync here, wait until everything has arrived and choose Join my synced data. To start over, remove the vuurtoren folder there first.",
+        "This place already holds files from other devices, but not yet the file that opens them. If they sync here, wait until everything has arrived and choose Join existing sync data. To start over, remove the vuurtoren folder there first.",
       );
     }
     const made = await createVault(passphrase, deps.cost);

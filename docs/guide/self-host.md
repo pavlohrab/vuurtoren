@@ -49,7 +49,7 @@ which takes a few minutes. You can watch it with `docker compose logs -f nlp`.
    to your server. Type the address, your user name and password. Then choose **Start new sync
    data here** and a passphrase. Keep the recovery key it shows.
 3. **Every other device:** connect the same way, or scan the QR code from **Add a device** on the
-   server's page with the phone. Then **Join my synced data** with the same passphrase. Your words
+   server's page with the phone. Then **Join existing sync data** with the same passphrase. Your words
    and texts download.
 
 If you lose a device, remove it on the server's page, and it can no longer sync.

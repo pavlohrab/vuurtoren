@@ -267,7 +267,7 @@ describe("joining or starting", () => {
         : server(input, init)) as typeof fetch;
     const phone = await device("bbbbbbbbbbbb", raced, start());
     await expect(phone.sync.services.setUpSync(place, "start", PASS, "Phone")).rejects.toThrow(
-      /Choose Join my synced data/,
+      /Choose Join existing sync data/,
     );
     expect(phone.sync.configured()).toBe(false);
     expect(phone.keys.raw).toBeNull();

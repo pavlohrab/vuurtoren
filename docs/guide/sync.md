@@ -36,14 +36,14 @@ For the other places:
 On your **first device**, which is a computer or a phone (never the server):
 
 1. Choose the place and fill in its details (see below).
-2. Choose **Start new sync data here** and type a passphrase. A few words you'll remember work
+2. Choose **Start new sync data** and type a passphrase. A few words you'll remember work
    well.
 3. Save the **recovery key** it shows you.
 
 On **every other device**:
 
 1. Choose the same place.
-2. Choose **Join my synced data** and type the same passphrase. Your data then downloads.
+2. Choose **Join existing sync data** and type the same passphrase. Your data then downloads.
 
 Start makes new, empty sync data. If one of your devices already syncs, always choose Join: a new
 start doesn't bring your old library with it.
