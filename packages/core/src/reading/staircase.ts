@@ -16,7 +16,7 @@ const MAX_BUDGET = 5;
 const COVERAGE_STEP = 0.005;
 
 /**
- * Staircase controller. Easy (accuracy >= 0.85 or no clozes, and < 2 lookups/100 words):
+ * Staircase controller. Easy (accuracy >= 0.85, or no clozes but a lookup, and < 2 lookups/100):
  * lower T by 0.005 and raise B by 1. Hard (accuracy < 0.70 or > 6 lookups/100): raise T, lower B.
  * Otherwise unchanged. Bounds: T in [0.92, 0.99], B in [1, 5] (per page); T is rounded to 3 decimals.
  */
@@ -26,7 +26,9 @@ export function updateStaircase(state: StaircaseState, outcome: ReadingOutcome):
   const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
   let dir = 0;
   if ((acc !== null && acc < 0.7) || lookups > 6) dir = 1;
-  else if ((acc === null || acc >= 0.85) && lookups < 2) dir = -1;
+  // Easy needs evidence (AL1): blanks answered well, or a page actually read with a lookup or
+  // two. A page with neither (skimmed, jumped past) holds.
+  else if (acc !== null ? acc >= 0.85 && lookups < 2 : lookups > 0 && lookups < 2) dir = -1;
   return {
     targetCoverage: round3(
       clamp(state.targetCoverage + dir * COVERAGE_STEP, MIN_TARGET_COVERAGE, MAX_TARGET_COVERAGE),

@@ -14,7 +14,14 @@ const S = (t: number, b: number): StaircaseState => ({ targetCoverage: t, newWor
 describe("updateStaircase", () => {
   it.each([
     ["easy", S(0.98, 3), { clozeAccuracy: 0.9, lookupsPer100: 1 }, S(0.975, 4)],
-    ["easy without clozes", S(0.98, 3), { clozeAccuracy: null, lookupsPer100: 0 }, S(0.975, 4)],
+    [
+      "easy without clozes, read with a lookup",
+      S(0.98, 3),
+      { clozeAccuracy: null, lookupsPer100: 1 },
+      S(0.975, 4),
+    ],
+    // AL1: no blanks answered and no lookup is no evidence (skimmed, jumped past): hold.
+    ["no evidence holds", S(0.98, 3), { clozeAccuracy: null, lookupsPer100: 0 }, S(0.98, 3)],
     [
       "boundary accuracy 0.85",
       S(0.98, 3),
