@@ -13,7 +13,9 @@ import {
   type BundledStory,
   type StoryCover,
   type StorySentencePairs,
+  loadShelf,
   loadStories,
+  shelfCovers,
   storyCovers,
   storyEnglish,
   storyGrammar,
@@ -67,13 +69,15 @@ export function createLiveStories(deps: LiveStoriesDeps) {
   }
 
   async function storyShelf(): Promise<StoryCover[]> {
-    const [list, model, texts, rank] = await Promise.all([
-      stories(),
+    const [model, texts, rank] = await Promise.all([
       deps.model(),
       textsOnePerStory(),
       starterRanks().catch(() => null),
     ]);
-    return storyCovers(list, model, texts, rank);
+    // The shelf's small summary (SP4); the full stories load when one opens. Tests that pass
+    // their own stories get covers from those.
+    if (deps.stories) return storyCovers(await deps.stories(), model, texts, rank);
+    return shelfCovers(await loadShelf(), model, texts, rank);
   }
 
   async function addStory(slug: string): Promise<string> {

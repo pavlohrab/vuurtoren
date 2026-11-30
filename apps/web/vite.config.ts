@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import type { Plugin, ProxyOptions } from "vite";
+import { buildShelf } from "./src/services/storyShelfBuild.js";
 
 /**
  * Dev proxies keep the browser same-origin:
@@ -33,6 +34,25 @@ function gitCommit(): string {
   } catch {
     return "";
   }
+}
+
+/**
+ * The story shelf's summary (SP4): `virtual:story-shelf`, the stories' cards and word shapes,
+ * made from content/stories/stories.json, so Read shows the covers without loading every story.
+ */
+function storyShelf(): Plugin {
+  const id = "virtual:story-shelf";
+  const file = new URL("../../content/stories/stories.json", import.meta.url);
+  return {
+    name: "vuurtoren-story-shelf",
+    resolveId: (source) => (source === id ? `\0${id}` : null),
+    load(source) {
+      if (source !== `\0${id}`) return null;
+      this.addWatchFile(file.pathname);
+      const shelf = buildShelf(JSON.parse(readFileSync(file, "utf8")));
+      return `export default ${JSON.stringify(shelf)};`;
+    },
+  };
 }
 
 /**
@@ -69,7 +89,7 @@ function vuurtorenServiceWorker(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), vuurtorenServiceWorker()],
+  plugins: [react(), tailwindcss(), storyShelf(), vuurtorenServiceWorker()],
   define: {
     __VUURTOREN_VERSION__: JSON.stringify(rootPackage.version),
     __VUURTOREN_COMMIT__: JSON.stringify(commit),

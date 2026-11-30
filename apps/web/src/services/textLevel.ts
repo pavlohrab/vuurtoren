@@ -29,6 +29,11 @@ export function roughTextLevel(
   const ranks = tokens
     .filter((t) => t.is_word && !t.is_propn && !t.is_num && t.particle_of === null)
     .map((t) => rank.get(wordKey("nl", t.lemma)) ?? Infinity);
+  return levelOfRanks(ranks);
+}
+
+/** The level of a text's running words from their ranks in the starter list (one per word). */
+export function levelOfRanks(ranks: readonly number[]): RoughLevel | null {
   if (!ranks.length) return null;
   for (const [level, limit] of BANDS) {
     if (ranks.filter((r) => r <= limit).length / ranks.length >= SHARE) return level;

@@ -8,7 +8,8 @@
  * text's grammar hits (`/grammar`), so side by side, its structure view and the grammar marks
  * work without the server too (see `storyExtras`).
  */
-import { grammarLevel, roughTextLevel } from "./textLevel.js";
+import { grammarLevel, levelOfRanks, roughTextLevel } from "./textLevel.js";
+import type { ShelfStory } from "./storyShelfBuild.js";
 import {
   type AnalyzedToken,
   type GrammarHit,
@@ -16,6 +17,8 @@ import {
   classifyTokens,
   coverageOf,
   isCounted,
+  tokenKey,
+  wordKey,
 } from "@app/core";
 
 export const STORY_LEVELS = ["A1", "A2", "B1", "B2"] as const;
@@ -344,6 +347,66 @@ export function storyCovers(
       newWords: storyNewWords(s, model),
       wordsLevel: rank ? roughTextLevel(s.tokens, rank) : null,
       grammarLevel: grammarLevel(s.grammar ?? []),
+      stretch: coverage < STRETCH_BELOW,
+      textId: opened.get(s.slug) ?? null,
+    };
+  });
+}
+
+let shelf: Promise<ShelfStory[]> | null = null;
+
+/** The shelf's summary of every story (SP4): small, so Read shows its covers at once. */
+export function loadShelf(): Promise<ShelfStory[]> {
+  shelf ??= import("virtual:story-shelf").then((m) => m.default);
+  return shelf;
+}
+
+/**
+ * The covers from the shelf's summary: the same numbers as `storyCovers` from the full stories
+ * (the same keys and labels as classifyTokens, once per word shape, times how often it occurs).
+ */
+export function shelfCovers(
+  list: readonly ShelfStory[],
+  model: LearnerModel,
+  texts: readonly { id: string; sourceRef?: string | undefined }[],
+  rank: ReadonlyMap<string, number> | null = null,
+): StoryCover[] {
+  const opened = new Map<string, string>();
+  for (const t of texts) {
+    const slug = storySlugOf(t.sourceRef);
+    if (slug && !opened.has(slug)) opened.set(slug, t.id);
+  }
+  return list.map((s) => {
+    let sum = 0;
+    let n = 0;
+    const fresh = new Set<string>();
+    const ranks: number[] = [];
+    for (const [text, lemma, alt, split, unlisted, count] of s.shapes) {
+      if (rank) {
+        const r = rank.get(wordKey("nl", lemma)) ?? Infinity;
+        for (let c = 0; c < count; c++) ranks.push(r);
+      }
+      if (unlisted) continue; // not counted, like a name
+      const key = tokenKey({ text, lemma, alt_lemmas: alt }, model, split === 1);
+      const k = model.get(key);
+      if (k?.state === "ignored") continue;
+      sum += (k?.pKnown ?? 0) * count;
+      n += count;
+      if (!k || (k.state !== "known" && k.state !== "learning")) fresh.add(key);
+    }
+    const coverage = n ? sum / n : 1;
+    return {
+      slug: s.slug,
+      title: s.title,
+      level: s.level as StoryLevel,
+      words: s.words,
+      summary: s.summary,
+      kind: s.kind as BundledStory["kind"],
+      ...(s.credit ? { credit: s.credit } : {}),
+      coverage,
+      newWords: fresh.size,
+      wordsLevel: rank ? levelOfRanks(ranks) : null,
+      grammarLevel: grammarLevel(s.topics.map((topic) => ({ topic }))),
       stretch: coverage < STRETCH_BELOW,
       textId: opened.get(s.slug) ?? null,
     };
