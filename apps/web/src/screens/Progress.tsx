@@ -85,7 +85,9 @@ export function Progress() {
           <Stat value={fmt(s.known)} label="Known words" state="known" />
           <Stat value={fmt(s.learning)} label="Learning" state="learning" />
           <Stat value={fmt(s.unknown)} label="New words" state="unknown" />
-          {coverage !== null ? <Stat value={pct(coverage)} label="Familiar words in your texts" /> : null}
+          {coverage !== null ? (
+            <Stat value={pct(coverage)} label="Familiar words in your texts" />
+          ) : null}
         </div>
       ) : (
         <ErrorNotice
