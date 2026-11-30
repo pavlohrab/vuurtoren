@@ -31,6 +31,7 @@ import { currentDevice } from "../platform/index.js";
 import { desktopBridge } from "../desktop/bridge.js";
 import { useBackClose } from "../shell/backStack.js";
 import { appVersionLabel } from "../version.js";
+import { readingFacts } from "./readingFacts.js";
 import {
   canRecord,
   pictureAround,
@@ -357,12 +358,13 @@ function FeedbackForm({
               new Promise<null>((ok) => setTimeout(() => ok(null), SHOT_WAIT_MS)),
             ])))
           : pointed;
-        const log =
-          nlpLog && withLog
-            ? await nlpLog()
-                .then((t) => (t ? new Blob([t], { type: "text/plain" }) : null))
-                .catch(() => null)
-            : null;
+        // From a text: what the reader showed goes in the log too (R10), on a phone as well.
+        const server = nlpLog && withLog ? await nlpLog().catch(() => null) : null;
+        const reading = readingFacts();
+        const logText = [reading ? `Reading\n${reading}` : null, server]
+          .filter(Boolean)
+          .join("\n\n");
+        const log = logText ? new Blob([logText], { type: "text/plain" }) : null;
         const how = await submit(report, { screenshot, voice, log });
         rememberSent(report, { picture: !!screenshot, voice: !!voice }, screenLabel(screen));
         onTalk();

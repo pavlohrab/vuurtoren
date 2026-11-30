@@ -84,6 +84,7 @@ import { dictionaryCard, useWordEntry } from "./reader/WordEntry.js";
 import { DictionaryMissing } from "./reader/DictionaryMissing.js";
 import { SentenceTab } from "./reader/SentenceTab.js";
 import { onFullScreenLeft, setFullScreen } from "../platform/fullScreen.js";
+import { setReadingFacts } from "../feedback/readingFacts.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
 
@@ -319,6 +320,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   }
   const plan =
     frozen && frozen.segment === current && frozen.epoch === epoch ? frozen.plan : undefined;
+
 
   usePageHeader(data?.text.title ?? "Reading", {
     reader: !complete && !data?.analysisPending,
@@ -678,6 +680,26 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     staleTime: Infinity,
     retry: 1,
   });
+  // For a report sent from here (R10): what this device shows, to compare with another's.
+  useEffect(() => {
+    if (!data || !plan) return;
+    setReadingFacts({
+      text: textId,
+      analyzer: data.text.analyzerVersion ?? "unknown",
+      analysedAt: data.text.analyzedAt ? new Date(data.text.analyzedAt).toISOString() : "unknown",
+      words: data.tokens.filter((t) => t.is_word).length,
+      page: `${current + 1} of ${data.plans.length}`,
+      mode,
+      staircase: data.staircase,
+      pageCoverage: Math.round(plan.coverage * 1000) / 1000,
+      highlighted: plan.introduce.length,
+      glossed: plan.gloss.length,
+      clozes: plan.clozes.length,
+      grammarHits: grammarQ.data?.length ?? "not loaded",
+      prefs,
+    });
+  }, [data, plan, current, mode, prefs, grammarQ.data, textId]);
+  useEffect(() => () => setReadingFacts(null), []);
   const hits = useMemo(() => grammarQ.data ?? [], [grammarQ.data]);
   // The text's levels, apart (LV8): its words (frequency bands) and its grammar.
   const ranksQ = useQuery({

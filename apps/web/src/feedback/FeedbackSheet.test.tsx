@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
+import { setReadingFacts } from "./readingFacts.js";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -48,6 +49,21 @@ describe("the feedback button (FB1)", () => {
     const report = JSON.parse(String(sent[0]!.get("report"))) as { text: string; screen: string };
     expect(report.text).toBe("The plural says Verb.");
     expect(report.screen).toContain("/settings");
+  }, 10_000);
+
+  it("a report from a text carries what the reader showed, in its log (R10)", async () => {
+    vi.stubEnv("VITE_FEEDBACK_KEY", "k");
+    const { sent, user } = setup("/settings?section=data");
+    setReadingFacts({ text: "t1", analyzer: "3.8.0+x", highlighted: 4 });
+    const section = await screen.findByRole("region", { name: "Feedback" });
+    await user.click(within(section).getByRole("button", { name: "Send feedback" }));
+    const panel = await screen.findByRole("dialog", { name: /Feedback/ });
+    await user.type(within(panel).getByRole("textbox", { name: "Write to Pavlo" }), "Odd marks.");
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
+    const log = sent[0]!.get("log") as Blob;
+    expect(await log.text()).toMatch(/^Reading\ntext: t1\nanalyzer: 3\.8\.0\+x\nhighlighted: 4/);
+    setReadingFacts(null);
   }, 10_000);
 
   it("says what's missing when there's nothing to send", async () => {
