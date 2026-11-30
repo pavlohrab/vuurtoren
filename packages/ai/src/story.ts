@@ -278,15 +278,24 @@ export function parseStory(
   return { ok: true, title: asString(j["title"]) || fallbackTitle, text: body, usedTargets: used };
 }
 
-/** Rough token estimate for a story request (prompt + answer, one rewrite included). */
-export function estimateStoryTokens(s: Pick<StorySetup, "length" | "knownLemmas">): {
+/**
+ * Rough token estimate for a story request (prompt + answer, one rewrite included), and the
+ * editor's call when Check the Dutch is on (its rules and the draft in, the edits out).
+ */
+export function estimateStoryTokens(s: Pick<StorySetup, "length" | "knownLemmas" | "checkDutch">): {
   input: number;
   output: number;
 } {
   const prompt = 350 + s.knownLemmas.length * 3;
   const answer = Math.round(STORY_WORDS[s.length] * 1.8) + 60;
   // A rewrite resends the prompt plus the first answer.
-  return { input: prompt * 2 + answer, output: answer * 2 };
+  const editor = s.checkDutch
+    ? { input: 900 + answer, output: Math.round(answer * 0.3) + 100 }
+    : null;
+  return {
+    input: prompt * 2 + answer + (editor?.input ?? 0),
+    output: answer * 2 + (editor?.output ?? 0),
+  };
 }
 
 /** Write one story: ask, check coverage and target words, rewrite once if needed. */

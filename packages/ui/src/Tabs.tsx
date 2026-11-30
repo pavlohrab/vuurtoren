@@ -1,4 +1,5 @@
 import * as RTabs from "@radix-ui/react-tabs";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 export interface TabItem {
@@ -19,9 +20,21 @@ export interface TabsProps {
 
 /** Tabs (Radix) rendered as a quiet segmented control. */
 export function Tabs({ items, value, onValueChange, "aria-label": ariaLabel }: TabsProps) {
+  // The chosen tab is always in view: a strip wider than a phone scrolls to it (JR5: Write with
+  // AI, opened from a link, was mostly cut off). Only the strip scrolls, never the page.
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    const tab = list?.querySelector<HTMLElement>('[data-state="active"]');
+    if (!list || !tab || list.scrollWidth <= list.clientWidth) return;
+    const left = tab.offsetLeft - list.offsetLeft;
+    if (left < list.scrollLeft) list.scrollLeft = left;
+    else if (left + tab.offsetWidth > list.scrollLeft + list.clientWidth)
+      list.scrollLeft = left + tab.offsetWidth - list.clientWidth;
+  }, [value]);
   return (
     <RTabs.Root value={value} onValueChange={onValueChange}>
-      <RTabs.List className="k-tabs-list" aria-label={ariaLabel}>
+      <RTabs.List ref={listRef} className="k-tabs-list" aria-label={ariaLabel}>
         {items.map((t) => (
           <RTabs.Trigger
             key={t.value}

@@ -161,6 +161,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
   const est = estimateStoryTokens({
     length,
     knownLemmas: Array.from({ length: PROMPT_LEMMAS }, () => ""),
+    checkDutch,
   });
 
   const create = useMutation({
@@ -420,8 +421,8 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
             Usage details
           </summary>
           <p className="k-hint k-disclosure-body">
-            About {tokensText(est.input)} tokens in and {tokensText(est.output)} out (with one
-            rewrite): well under a cent on small models, a few cents on larger ones.
+            About {tokensText(est.input)} tokens in and {tokensText(est.output)} out, with one
+            rewrite{checkDutch ? " and Check the Dutch" : ""}. Your AI provider sets the price.
           </p>
         </details>
         {/* What happened, and the way on beside it; the form keeps what was chosen (S1). */}

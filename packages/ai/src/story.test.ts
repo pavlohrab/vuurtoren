@@ -56,6 +56,14 @@ describe("story prompt and parsing", () => {
     const s = estimateStoryTokens({ length: "short", knownLemmas: setup.knownLemmas });
     const l = estimateStoryTokens({ length: "long", knownLemmas: setup.knownLemmas });
     expect(l.output).toBeGreaterThan(s.output);
+    // Check the Dutch is one more call: it counts (JR5).
+    const c = estimateStoryTokens({
+      length: "short",
+      knownLemmas: setup.knownLemmas,
+      checkDutch: true,
+    });
+    expect(c.input).toBeGreaterThan(s.input);
+    expect(c.output).toBeGreaterThan(s.output);
   });
 });
 
