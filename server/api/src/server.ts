@@ -97,7 +97,32 @@ export function createApiServer(opts: ApiOptions): Server {
         return json(res, 200, { ok: true }, headers);
       }
     }
+    // Start again on this server (SY-R): the old data moves aside, never deleted.
+    if (path === "/api/sync/archives" && method === "GET") {
+      mayReplace(who);
+      return json(res, 200, { ok: true, archives: sync.archives() }, headers);
+    }
+    if (path === "/api/sync/archive" && method === "POST") {
+      mayReplace(who);
+      return json(res, 200, { ok: true, archive: sync.archive() }, headers);
+    }
+    if (path === "/api/sync/restore" && method === "POST") {
+      mayReplace(who);
+      sync.restore(q.get("name") ?? "", q.get("replace") === "1");
+      return json(res, 200, { ok: true }, headers);
+    }
     throw new HttpFail(404, "Not found.");
+  }
+
+  /** Moving the sync data aside or back: a session, or a sync token that may replace the vault. */
+  function mayReplace(who: Identity): void {
+    if (who.via !== "sync") return;
+    if (!auth.syncTokens.get(who.tokenId)?.vault) {
+      throw new HttpFail(
+        403,
+        "This sync token may not replace the sync data. Use the device that started it.",
+      );
+    }
   }
 
   /**

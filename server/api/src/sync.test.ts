@@ -270,6 +270,49 @@ describe("/api/sync: what a sync token may write", () => {
     expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe(kept);
   });
 
+  it("moves the sync data aside and back; never deletes, and only with the right to (SY-R)", async () => {
+    const cookie = await session();
+    const asSession = (path: string, method = "POST") =>
+      fetch(`${base}${path}`, { method, headers: { cookie, "x-vuurtoren": "1" } });
+    const vault = join(dir, "sync", "vuurtoren", "vault.json");
+    expect(
+      (
+        await fetch(file("vuurtoren/vault.json"), {
+          method: "PUT",
+          headers: { cookie, "x-vuurtoren": "1" },
+          body: "{old}",
+        })
+      ).status,
+    ).toBe(200);
+    // A token without the vault right may not.
+    const { token } = await syncToken(cookie);
+    const byToken = await fetch(`${base}/api/sync/archive`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(byToken.status).toBe(403);
+
+    const moved = (await (await asSession("/api/sync/archive")).json()) as { archive: string };
+    expect(moved.archive).toMatch(/^vuurtoren-replaced-\d{8}T\d{6}Z$/);
+    expect(existsSync(vault)).toBe(false);
+    expect(readFileSync(join(dir, "sync", moved.archive, "vault.json"), "utf8")).toBe("{old}");
+    // New data starts; restoring over it asks first, and then keeps it as another archive.
+    await fetch(file("vuurtoren/vault.json"), {
+      method: "PUT",
+      headers: { cookie, "x-vuurtoren": "1" },
+      body: "{new}",
+    });
+    expect((await asSession(`/api/sync/restore?name=${moved.archive}`)).status).toBe(409);
+    expect((await asSession(`/api/sync/restore?name=${moved.archive}&replace=1`)).status).toBe(200);
+    expect(readFileSync(vault, "utf8")).toBe("{old}");
+    const { archives } = (await (await asSession("/api/sync/archives", "GET")).json()) as {
+      archives: string[];
+    };
+    expect(archives).toHaveLength(1);
+    expect(readFileSync(join(dir, "sync", archives[0]!, "vault.json"), "utf8")).toBe("{new}");
+    expect((await asSession("/api/sync/restore?name=../etc")).status).toBe(404);
+  });
+
   it("keeps all files within the quota, and leaves no half-written file", async () => {
     await restart({ syncQuotaBytes: 10 });
     const { token } = await syncToken(await session());

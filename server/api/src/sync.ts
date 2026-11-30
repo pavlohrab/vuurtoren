@@ -28,6 +28,9 @@ export const MAX_SYNC_FILE_BYTES = 64 * 1024 * 1024;
 /** All sync files together, unless VUURTOREN_SYNC_QUOTA_MB says otherwise. */
 const DEFAULT_SYNC_QUOTA_BYTES = 2048 * 1024 * 1024;
 const TMP = ".tmp-";
+/** The sync data's folder, and the prefix of its archives (SY-R). */
+const ROOT = "vuurtoren";
+const ARCHIVE_PREFIX = "vuurtoren-replaced-";
 
 /** The parts of a relative sync path, or a 400 for anything else. */
 export function syncPath(path: string | null, allowEmpty = false): string[] {
@@ -210,6 +213,52 @@ export class SyncFiles {
     }
     this.used = after;
     return true;
+  }
+
+  /**
+   * Move the whole sync data aside (SY-R): `vuurtoren` becomes `vuurtoren-replaced-<time>`,
+   * never deleted, so it can be restored. Returns the archive's name, or null when there was
+   * nothing to move.
+   */
+  archive(at: Date = new Date()): string | null {
+    const live = this.file([ROOT]);
+    if (!this.isDir(live)) return null;
+    const stamp = at.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    let name = `${ARCHIVE_PREFIX}${stamp}`;
+    for (let n = 2; this.isDir(this.file([name])); n++) name = `${ARCHIVE_PREFIX}${stamp}-${n}`;
+    renameSync(live, this.file([name]));
+    return name;
+  }
+
+  /** The archived sync data folders, newest first. */
+  archives(): string[] {
+    return this.list([])
+      .filter((n) => n.startsWith(ARCHIVE_PREFIX))
+      .sort()
+      .reverse();
+  }
+
+  /**
+   * Put an archive back as the live sync data. Refused (409) when live data exists, unless
+   * `replace`: then the live data is archived first, so nothing is lost either way.
+   */
+  restore(name: string, replace = false): void {
+    if (!name.startsWith(ARCHIVE_PREFIX) || !PART.test(name) || !this.isDir(this.file([name]))) {
+      throw new HttpFail(404, "No such archive.");
+    }
+    if (this.isDir(this.file([ROOT]))) {
+      if (!replace) throw new HttpFail(409, "This place already holds Vuurtoren sync data.");
+      this.archive();
+    }
+    renameSync(this.file([name]), this.file([ROOT]));
+  }
+
+  private isDir(path: string): boolean {
+    try {
+      return statSync(path).isDirectory();
+    } catch {
+      return false;
+    }
   }
 
   remove(path: string[]): void {
