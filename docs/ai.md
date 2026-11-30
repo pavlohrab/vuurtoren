@@ -31,9 +31,11 @@ then press **Save key** and **Test connection**.
 ### Which model
 
 For stories, the best Dutch came from `gpt-6.2-sol` and `claude-sonnet-5-5`. A short story
-costs about $0.02 with Sol and $0.07 with Sonnet. `gpt-6-luna` is the cheapest, about $0.001 a
+costs a few cents with either. `gpt-6-luna` is the cheapest, about $0.001 a
 story; its Dutch is plainer and has more small mistakes, so keep **Check the Dutch** on with it.
 Smaller and older models (such as `gpt-5-mini`) make more mistakes than the check can fix.
+
+A long story (Long, about 1,500 words, or Extended, about 2,400) takes one to five minutes.
 
 Ollama needs `OLLAMA_ORIGINS` set to Vuurtoren's address. LM Studio needs its local server and CORS
 on.

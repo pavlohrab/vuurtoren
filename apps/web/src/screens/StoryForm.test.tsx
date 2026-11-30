@@ -37,10 +37,15 @@ describe("Write a story", () => {
     expect(within(dialog).getByText(/tokens in/)).toBeInTheDocument();
     // The AI chooses the topic unless the learner gives one.
     await user.type(within(dialog).getByLabelText("Topic (optional)"), "de markt");
-    // Length: one slider with named stops (Quick, Short, Medium).
+    // Length: one slider with named stops (Quick, Short, Medium, Long, Extended).
     const length = within(dialog).getByRole("slider", { name: /Length/ });
     fireEvent.change(length, { target: { value: "2" } });
     expect(within(dialog).getByText("Medium · about 900 words")).toBeInTheDocument();
+    // The long stops (AI5) say they take a while.
+    fireEvent.change(length, { target: { value: "4" } });
+    expect(within(dialog).getByText(/Extended · about 2,400 words/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/takes a few minutes/)).toBeInTheDocument();
+    fireEvent.change(length, { target: { value: "2" } });
     await user.click(within(dialog).getByRole("button", { name: "Dialogue" }));
     await user.click(within(dialog).getByText("Story options"));
     // New words go up to 5%; above the suggested 3% the form says so.

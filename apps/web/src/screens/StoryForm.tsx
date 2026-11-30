@@ -19,6 +19,8 @@ const LENGTHS: { value: StoryLength; label: string }[] = [
   { value: "short", label: "Quick" },
   { value: "medium", label: "Short" },
   { value: "long", label: "Medium" },
+  { value: "xl", label: "Long" },
+  { value: "xxl", label: "Extended" },
 ];
 /** The text couldn't be written: why, in plain words (a timeout says so). */
 function writeError(e: unknown): string {
@@ -243,7 +245,10 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
         <label className="story-length">
           <span className="k-label">Length</span>
           <b className="story-length-now">
-            {LENGTHS[lengthAt]!.label} · about {STORY_WORDS[length]} words
+            {LENGTHS[lengthAt]!.label} · about {STORY_WORDS[length].toLocaleString("en")} words
+            {STORY_WORDS[length] > 1000 ? (
+              <span className="k-hint story-length-slow"> · takes a few minutes</span>
+            ) : null}
           </b>
           <input
             type="range"
@@ -252,7 +257,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
             step={1}
             value={lengthAt}
             disabled={create.isPending}
-            aria-valuetext={`${LENGTHS[lengthAt]!.label}, about ${STORY_WORDS[length]} words`}
+            aria-valuetext={`${LENGTHS[lengthAt]!.label}, about ${STORY_WORDS[length].toLocaleString("en")} words`}
             onChange={(e) => setLength(LENGTHS[Number(e.target.value)]!.value)}
           />
           <span className="story-length-stops" aria-hidden>

@@ -19,11 +19,18 @@ import { extractJson } from "./json.js";
 import { addUsage, asString } from "./util.js";
 import type { AIProvider, ChatMessage, SystemPrompt, Usage } from "./types.js";
 
-export type StoryLength = "short" | "medium" | "long";
+export type StoryLength = "short" | "medium" | "long" | "xl" | "xxl";
 export type StoryStyle = "story" | "dialogue" | "news" | "letter";
 
 /** Approximate word counts per length. */
-export const STORY_WORDS: Record<StoryLength, number> = { short: 150, medium: 400, long: 900 };
+export const STORY_WORDS: Record<StoryLength, number> = {
+  short: 150,
+  medium: 400,
+  long: 900,
+  // AI5: checked on Sonnet 5.5, gpt-6.2-sol and gpt-6-luna; a long one takes a few minutes.
+  xl: 1500,
+  xxl: 2400,
+};
 
 /**
  * The share of the story's words (0–1) that are the learner's learning words (the targets,
