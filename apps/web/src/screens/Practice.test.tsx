@@ -365,6 +365,20 @@ describe("Practice session", () => {
     }
   });
 
+  it("a lesson ended early says what was left, not Every word right (JR6)", async () => {
+    const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 2);
+    const { user } = setup(list);
+    await begin(user);
+    await user.keyboard(String(list[0]!.choices!.indexOf(list[0]!.answer) + 1));
+    await user.keyboard("{Enter}");
+    await screen.findByText(list[1]!.prompt.text);
+    await user.keyboard("{Escape}");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("1 exercise left in this lesson")).toBeInTheDocument();
+    expect(screen.getByText("No mistakes")).toBeInTheDocument();
+    expect(screen.queryByText("Every word right")).toBeNull();
+  });
+
   it("uses 1-4 for choices, shows the right answer after a miss and lists words to review", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 1);
     const { answers, user } = setup(list);

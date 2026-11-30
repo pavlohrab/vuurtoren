@@ -127,7 +127,15 @@ type Phase =
   | { name: "start" }
   | { name: "loading" }
   | { name: "session"; exercises: Exercise[]; listening: boolean }
-  | { name: "summary"; answered: Answered[]; skipped: number; empty: boolean; ms?: number };
+  | {
+      name: "summary";
+      answered: Answered[];
+      skipped: number;
+      empty: boolean;
+      ms?: number;
+      /** Exercises still open when the lesson was ended early (JR6). */
+      left?: number;
+    };
 
 /** Practice: start view, one exercise per screen, then a quiet summary. */
 export function Practice() {
@@ -221,7 +229,7 @@ function PracticeSession({
     }
   };
 
-  const finish = (answered: Answered[], skipped: number) => {
+  const finish = (answered: Answered[], skipped: number, left = 0) => {
     void client.invalidateQueries({ queryKey: ["practice"] });
     void client.invalidateQueries({ queryKey: ["review"] });
     void client.invalidateQueries({ queryKey: ["activity"] });
@@ -233,6 +241,7 @@ function PracticeSession({
       skipped,
       empty: false,
       ms: Date.now() - startedAt.current,
+      left,
     });
   };
 
@@ -262,6 +271,7 @@ function PracticeSession({
             inspector={inspector}
             answered={phase.answered}
             skipped={phase.skipped}
+            left={phase.left ?? 0}
             empty={phase.empty}
             origin={origin}
             {...(phase.ms !== undefined ? { ms: phase.ms } : {})}
@@ -797,7 +807,7 @@ function Session({
 }: {
   exercises: Exercise[];
   listening: boolean;
-  onFinish: (answered: Answered[], skipped: number) => void;
+  onFinish: (answered: Answered[], skipped: number, left?: number) => void;
   /** After answering, the Dutch answer and sentence open the word inspector. */
   inspector: WordInspectorHandle;
 }) {
@@ -918,8 +928,10 @@ function Session({
   const endSession = useCallback(async () => {
     ended.current = true;
     await inflight.current;
-    onFinish(answeredRef.current, skippedRef.current);
-  }, [onFinish]);
+    // What was still open: the result says so instead of "Every word right" (JR6).
+    const left = Math.max(0, exercises.length - index - (feedback ? 1 : 0));
+    onFinish(answeredRef.current, skippedRef.current, left);
+  }, [onFinish, exercises.length, index, feedback]);
 
   /** Esc / End button: ask first when something was answered, else end straight away. */
   const requestEnd = useCallback(() => {
@@ -1444,7 +1456,10 @@ function Summary({
   inspector,
   ms,
   origin,
+  left = 0,
 }: {
+  /** Exercises left open when the lesson was ended early. */
+  left?: number;
   /** Where the lesson began: text:<id> leads back to the text, read to Read (PR4). */
   origin?: string | undefined;
   /** How long the lesson took. */
@@ -1538,8 +1553,13 @@ function Summary({
               ? "No exercises were answered."
               : again.length
                 ? `${plural(again.length, "word")} to practise again`
-                : "Every word right"}
+                : left > 0
+                  ? "No mistakes"
+                  : "Every word right"}
           </p>
+          {left > 0 ? (
+            <p className="done-left">{plural(left, "exercise")} left in this lesson</p>
+          ) : null}
         </div>
       </header>
       {back ? <BackLink back={back} /> : null}
@@ -1811,9 +1831,9 @@ export function TopicPractice({ topicId }: { topicId: string }) {
         <Session
           exercises={phase.exercises}
           listening={phase.listening}
-          onFinish={(answered, skipped) => {
+          onFinish={(answered, skipped, left) => {
             void client.invalidateQueries({ queryKey: ["practice"] });
-            setPhase({ name: "summary", answered, skipped, empty: false });
+            setPhase({ name: "summary", answered, skipped, empty: false, left: left ?? 0 });
           }}
           inspector={inspector}
         />
@@ -1822,6 +1842,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           inspector={inspector}
           answered={phase.answered}
           skipped={phase.skipped}
+          left={phase.left ?? 0}
           empty={phase.empty}
           onAgain={again}
           emptyTitle={`Practise: ${topic.title}`}

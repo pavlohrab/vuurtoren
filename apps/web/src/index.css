@@ -2978,6 +2978,12 @@
   margin: 0;
   color: var(--ink-muted);
 }
+/* JR6: a lesson ended early says what it left, quieter than the result. */
+.done-left {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
 .done-back {
   align-self: stretch;
   margin-bottom: var(--s-5);
