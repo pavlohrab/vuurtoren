@@ -462,8 +462,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const l = await lang();
       const picked = pickTextWords(v, new Set(await repo.lookedUpKeys(l, textId)));
       if (picked.length === 0) return [];
-      // One read of the learner's words, one dictionary request, one Anki request.
-      const infoByKey = new Map((await repo.words(l)).map((w) => [w.key, w]));
+      // One read of the picked words only (SP3), one dictionary request, one Anki request.
+      const infoByKey = new Map(
+        (await repo.wordsByKeys(l, [...new Set(picked.map((c) => c.key))])).map((w) => [w.key, w]),
+      );
       const labelAt = new Map(v.plans.flatMap((p) => p.tokens).map((p) => [p.i, p.label]));
       const chosen = picked.map((c) => ({ ...c, t: v.tokens[c.tokenIndex]! }));
       const infos = chosen.map((c) => infoByKey.get(c.key) ?? null);
