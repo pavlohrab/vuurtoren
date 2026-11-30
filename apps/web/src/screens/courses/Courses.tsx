@@ -38,15 +38,16 @@ export function Courses() {
         lede="Study along a textbook you own. The book stays on your device or your own server."
         actions={
           <>
+            {/* The book is the main way in, a pack the second (S6c). With no courses yet the
+                empty state below has the main button: not twice. */}
+            {courses.data?.length ? (
+              <Link to="/courses/import" className="k-btn k-btn--primary">
+                <Plus size={16} aria-hidden /> Add a course book
+              </Link>
+            ) : null}
             <Button onClick={() => setImporting(true)}>
               <FileUp size={16} aria-hidden /> Import a course pack
             </Button>
-            {/* With no courses yet the empty state below has the button: not twice. */}
-            {courses.data?.length ? (
-              <Link to="/courses/import" className="k-btn k-btn--primary">
-                <Plus size={16} aria-hidden /> Add a course
-              </Link>
-            ) : null}
           </>
         }
       />
@@ -65,7 +66,7 @@ export function Courses() {
           description="Add your course book as a PDF or photos. Vuurtoren finds its units, words and exercises."
           action={
             <Button variant="primary" onClick={() => void navigate({ to: "/courses/import" })}>
-              Add a course
+              Add a course book
             </Button>
           }
         />
