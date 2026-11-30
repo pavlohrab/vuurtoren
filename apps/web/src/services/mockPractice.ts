@@ -172,6 +172,14 @@ export function createMockPractice(wait: () => Promise<void>) {
       };
     },
 
+    /** A missed word comes back (and "Another example"): another demo exercise with it. */
+    async comeBack(missed: Exercise): Promise<Exercise | null> {
+      await wait();
+      const other =
+        MOCK_EXERCISES.find((e) => e.key === missed.key && e.kind !== missed.kind) ?? missed;
+      return { ...other, id: `${other.id}-again` };
+    },
+
     async answerExercise(exercise: Exercise, attempt: AttemptInput): Promise<AnswerResult> {
       await wait();
       const checked = checkAnswer(exercise, attempt.answer);

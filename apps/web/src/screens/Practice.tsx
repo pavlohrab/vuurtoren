@@ -1036,6 +1036,46 @@ function Session({
     }
   };
 
+  /** Continue: the old exercise slides out, then the next slides in (mock-practice-miss.html). */
+  const goNext = () => {
+    if (leavingRef.current) return;
+    if (!moving(feel)) {
+      advance(answeredRef.current, skippedRef.current);
+      return;
+    }
+    leavingRef.current = true;
+    setLeaving(true);
+    leaveTimer.current = window.setTimeout(() => {
+      leavingRef.current = false;
+      setLeaving(false);
+      advance(answeredRef.current, skippedRef.current);
+    }, 180);
+  };
+
+  /**
+   * "Another example" (VAR, Pavlo's variety wish): after answering a sentence exercise, one
+   * more with the same word comes next, in another sentence (the variety nudge picks a fresh
+   * one). Once per exercise, not for a second go or an extra one itself.
+   */
+  const [askedAnother, setAskedAnother] = useState<ReadonlySet<string>>(new Set());
+  const canAnother =
+    // After a right answer: a miss already brings the word back at the end.
+    !!feedback?.correct &&
+    !!services.comeBack &&
+    !!current?.prompt.sentence &&
+    !/-(again|more)$/.test(current.id) &&
+    !askedAnother.has(current.id);
+  const another = async () => {
+    if (!current || !services.comeBack) return;
+    setAskedAnother((s) => new Set(s).add(current.id));
+    const extra = await services.comeBack(current).catch(() => null);
+    if (extra) {
+      const more = { ...extra, id: `${extra.id.replace(/-again$/, "")}-more` };
+      setExercises((xs) => [...xs.slice(0, index + 1), more, ...xs.slice(index + 1)]);
+    }
+    goNext();
+  };
+
   /** "Try again" after a miss on "Say this sentence": the same sentence, the mic again. A
    * right answer then takes back the second go the miss added. */
   const tryAgain = () => {
@@ -1112,21 +1152,9 @@ function Session({
           checking={busy && current.kind === "use"}
           submitted={submitted}
           onSubmit={(s) => void submit(s)}
-          onContinue={() => {
-            // The old exercise slides out, then the next slides in (mock-practice-miss.html).
-            if (leavingRef.current) return;
-            if (!moving(feel)) {
-              advance(answeredRef.current, skippedRef.current);
-              return;
-            }
-            leavingRef.current = true;
-            setLeaving(true);
-            leaveTimer.current = window.setTimeout(() => {
-              leavingRef.current = false;
-              setLeaving(false);
-              advance(answeredRef.current, skippedRef.current);
-            }, 180);
-          }}
+          onContinue={goNext}
+          again={current.id.endsWith("-again")}
+          {...(canAnother ? { onAnother: () => void another() } : {})}
           comesBack={comesBack}
           streak={streak}
           onSpeak={speak}

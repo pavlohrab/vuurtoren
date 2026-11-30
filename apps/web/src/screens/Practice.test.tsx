@@ -9,11 +9,17 @@ import { readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
 import type { AppServices } from "../services/types.js";
 
-function setup(exercises: Exercise[] = MOCK_EXERCISES, path = "/practice") {
-  const base = createMockServices({ latencyMs: 0 });
+function setup(
+  exercises: Exercise[] = MOCK_EXERCISES,
+  path = "/practice",
+  { comesBack = false }: { comesBack?: boolean } = {},
+) {
+  // A fixed lesson: no missed word coming back, unless the test asks for it.
+  const { comeBack, ...base } = createMockServices({ latencyMs: 0 });
   const answers: { id: string; answer: string }[] = [];
   const services: AppServices = {
     ...base,
+    ...(comesBack && comeBack ? { comeBack } : {}),
     startPractice: vi.fn(async () => exercises),
     answerExercise: async (exercise, attempt) => {
       answers.push({ id: exercise.id, answer: attempt.answer });
@@ -292,6 +298,32 @@ describe("Practice session", () => {
     expect(await screen.findByText("Een dag in Utrecht")).toBeInTheDocument();
     // One way back: the general next steps stay out.
     expect(screen.queryByRole("navigation", { name: "Next steps" })).not.toBeInTheDocument();
+  });
+
+  it("offers another example after a sentence exercise, and marks a missed word's second go", async () => {
+    const list = MOCK_EXERCISES.filter((e) => e.kind === "cloze-choice").slice(0, 1);
+    const ex = list[0]!;
+    const { user } = setup(list, "/practice", { comesBack: true });
+    await begin(user);
+    await user.keyboard(String(ex.choices!.findIndex((c) => c !== ex.answer) + 1));
+    expect(await screen.findByText(/It comes back at the end/)).toBeInTheDocument();
+    // Continue: the missed word's second go comes next, marked.
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText(/Missed earlier/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
+  });
+
+  it("Another example puts one more exercise with the word next", async () => {
+    const list = MOCK_EXERCISES.filter((e) => e.kind === "cloze-choice").slice(0, 1);
+    const ex = list[0]!;
+    const { user } = setup(list, "/practice", { comesBack: true });
+    await begin(user);
+    await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
+    await user.click(await screen.findByRole("button", { name: "Another example" }));
+    expect(await screen.findByRole("region", { name: "Exercise" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Lesson done" })).toBeNull();
+    // Not offered again on the extra one.
+    expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
   });
 
   it("uses 1-4 for choices, shows the right answer after a miss and lists words to review", async () => {

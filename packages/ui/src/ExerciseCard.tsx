@@ -65,6 +65,10 @@ export interface ExerciseCardProps {
   onMiss?: () => void;
   /** After a miss: the word comes back at the end of the lesson (Practice's comeBack). */
   comesBack?: boolean;
+  /** This is that second go: a word missed earlier in the lesson. */
+  again?: boolean;
+  /** After answering: one more exercise with this word, in another sentence, next. */
+  onAnother?: () => void;
   /** Right answers in a row, this one included: five or more says "On a roll". */
   streak?: number;
   /** "Say this sentence" with the device's own recogniser (Android): it listens itself. */
@@ -171,6 +175,8 @@ export function ExerciseCard({
   onTick,
   onMiss,
   comesBack = false,
+  again = false,
+  onAnother,
   streak = 0,
 }: ExerciseCardProps) {
   const mode = exerciseMode(e);
@@ -523,6 +529,7 @@ export function ExerciseCard({
       aria-label="Exercise"
       ref={cardRef}
     >
+      {again ? <p className="ex-back ex-again">↻ Missed earlier</p> : null}
       <h2 className="ex-ask">{e.instruction}</h2>
       {e.kind === "listen-build" ? (
         <div className="ex-hear">
@@ -955,6 +962,11 @@ export function ExerciseCard({
                 />
               ))}
             </span>
+          ) : null}
+          {onAnother ? (
+            <Button variant="ghost" className="ex-another" onClick={onAnother}>
+              Another example
+            </Button>
           ) : null}
           <Button variant="primary" className="ex-continue" onClick={onContinue}>
             {missed && continueLabel === "Continue" ? "Got it" : continueLabel}{" "}
