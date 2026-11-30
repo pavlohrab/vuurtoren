@@ -114,7 +114,7 @@ export function SettingsScreen() {
     <div className="page page--list settings-page" data-picked={chosen ? "" : undefined}>
       <PageHeader
         title="Settings"
-        lede="Everything stays on your device unless you choose otherwise. Changes save themselves."
+        lede="Everything stays on your device unless you choose otherwise."
       />
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
