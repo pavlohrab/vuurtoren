@@ -321,7 +321,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const plan =
     frozen && frozen.segment === current && frozen.epoch === epoch ? frozen.plan : undefined;
 
-
   usePageHeader(data?.text.title ?? "Reading", {
     reader: !complete && !data?.analysisPending,
     heading: !data?.analysisPending,
