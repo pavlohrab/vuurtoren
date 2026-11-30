@@ -60,6 +60,16 @@ The sealed sync files are in the `api-data` volume. Copy it now and then, for ex
 `docker run --rm -v vuurtoren_api-data:/data -v "$PWD":/out alpine tar czf /out/vuurtoren-sync.tgz /data`.
 Every device also keeps a full copy of your data.
 
+## Move it to another server
+
+Stop the old server, copy the whole `api-data` volume (the backup above) and restore it on the new
+one before its first start:
+`docker run --rm -v vuurtoren_api-data:/data -v "$PWD":/in alpine tar xzf /in/vuurtoren-sync.tgz -C /`.
+Keep `vuurtoren/vault.json` and every folder under `vuurtoren/devices` together: without the vault
+your devices can't open the data. Then point your devices at the new address.
+
+Make that backup before you reset or delete anything on a server.
+
 ## Update
 
 ```sh
