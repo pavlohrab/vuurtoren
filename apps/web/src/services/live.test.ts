@@ -242,13 +242,15 @@ describe("live textWords", () => {
     await services.recordLookup(textId, "zijn"); // new, not highlighted: "lookup"
     await services.recordLookup(textId, "tuin"); // being learned: not a new word of the text
     await services.recordLookup(textId, "huis"); // known: never listed
-    await services.recordLookup(textId, "brug"); // already highlighted: stays "introduce"
+    await services.recordLookup(textId, "brug"); // new, not highlighted on this short page
 
+    // A short page highlights fewer words (AL2: the budget scales with the page): gracht is
+    // highlighted, schuur only glossed, and the looked-up ones are marked.
     const words = await services.textWords(textId);
     expect(words.map((w) => [w.key, w.source])).toEqual([
       ["gracht", "introduce"],
-      ["schuur", "introduce"],
-      ["brug", "introduce"],
+      ["schuur", "gloss"],
+      ["brug", "lookup"],
       ["zijn", "lookup"],
     ]);
   });

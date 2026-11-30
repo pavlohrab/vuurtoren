@@ -200,13 +200,11 @@ function planFromClassified(
   const preferred = ranked.filter((u) => u.zipf >= floor);
   const fill = ranked.filter((u) => u.zipf < floor && u.zipf >= ABSOLUTE_MIN_ZIPF);
   const candidates = [...preferred, ...fill];
-  // B words per page; a page longer than BUDGET_WORDS scales up, a shorter one gets B.
+  // B words per BUDGET_WORDS, scaled to the page both ways (AL2): a short page gets fewer, so
+  // its share of new words stays the same; at least one.
   const budget =
     candidates.length && opts.newWordBudget > 0
-      ? Math.max(
-          1,
-          Math.round((opts.newWordBudget * Math.max(wordCount, BUDGET_WORDS)) / BUDGET_WORDS),
-        )
+      ? Math.max(1, Math.round((opts.newWordBudget * wordCount) / BUDGET_WORDS))
       : 0;
   const introduce = candidates.slice(0, budget).map((u) => u.key);
   const introSet = new Set(introduce);

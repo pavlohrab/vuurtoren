@@ -110,7 +110,7 @@ describe("planSegment: unknown words", () => {
     expect(p.gloss).toEqual(["freq"]);
   });
 
-  it("budget is B per page of 150 words (exactly B on short pages, scaled on long ones)", () => {
+  it("budget is B per 150 words, scaled to the page both ways, at least one (AL2)", () => {
     const unknownWords = Array.from({ length: 12 }, (_, i) => `u${"abcdefghijkl"[i]}`);
     const over: Overrides = Object.fromEntries(unknownWords.map((w) => [w, { zipf: 5 }]));
     const build = (fillerSentences: number) =>
@@ -122,7 +122,8 @@ describe("planSegment: unknown words", () => {
     expect(long.introduce).toHaveLength(6);
     expect(long.gloss).toHaveLength(6);
     expect(build(13).introduce).toHaveLength(3); // 152 words -> 3
-    expect(build(0).introduce).toHaveLength(3); // 12 words (short page) -> still 3
+    // A short page gets fewer, so its share of new words stays the same (it was still 3).
+    expect(build(0).introduce).toHaveLength(1); // 12 words -> 3 x 12/150 -> at least 1
     const none = plan(`${unknownWords.join(" ")}.`, unknownWords, over, {
       ...noClozes,
       newWordBudget: 0,
@@ -373,7 +374,8 @@ describe("planSegment: words already in Anki", () => {
 
 describe("planSegment: budget fill", () => {
   it("fills the budget below the zipf floor, but never with rare words", () => {
-    const text = "Ik zie aa bb cc dd ee vandaag.";
+    // A full page, so the budget is B (AL2 scales it on short pages).
+    const text = `Ik zie aa bb cc dd ee vandaag. ${filler(15, 10)}`;
     const over = {
       aa: { zipf: 5.0 }, // above floor
       bb: { zipf: 4.0 }, // below floor (vocab 300 -> 4.43), fill
