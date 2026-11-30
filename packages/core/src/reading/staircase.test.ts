@@ -53,14 +53,26 @@ describe("updateStaircase", () => {
     ["cap T and floor B", S(0.99, 1), { clozeAccuracy: 0.1, lookupsPer100: 9 }, S(0.99, 1)],
     ["near floor", S(0.922, 4), { clozeAccuracy: 1, lookupsPer100: 0 }, S(0.92, 5)],
   ])("%s", (_name, state, outcome, expected) => {
-    expect(updateStaircase(state, outcome)).toEqual(expected);
+    // Two pages in a row with the same verdict: one step (AL1).
+    expect(updateStaircase(updateStaircase(state, outcome), outcome)).toEqual(expected);
+  });
+
+  it("one page alone doesn't move it; a second that agrees does, one that disagrees resets", () => {
+    const easy = { clozeAccuracy: 1, lookupsPer100: 0 };
+    const hard = { clozeAccuracy: 0.2, lookupsPer100: 0 };
+    const once = updateStaircase(S(0.98, 3), easy);
+    expect(once).toEqual({ ...S(0.98, 3), lean: -1 });
+    expect(updateStaircase(once, easy)).toEqual(S(0.975, 4));
+    expect(updateStaircase(once, hard)).toEqual({ ...S(0.98, 3), lean: 1 });
+    expect(updateStaircase(once, { clozeAccuracy: null, lookupsPer100: 0 })).toEqual(S(0.98, 3));
   });
 
   it("does not accumulate float error over many steps", () => {
     let s = S(0.98, 1);
-    for (let i = 0; i < 12; i++) s = updateStaircase(s, { clozeAccuracy: 1, lookupsPer100: 0 });
+    // Every second page steps (two have to agree).
+    for (let i = 0; i < 24; i++) s = updateStaircase(s, { clozeAccuracy: 1, lookupsPer100: 0 });
     expect(s).toEqual(S(0.92, 5));
-    for (let i = 0; i < 20; i++) s = updateStaircase(s, { clozeAccuracy: 0, lookupsPer100: 0 });
+    for (let i = 0; i < 40; i++) s = updateStaircase(s, { clozeAccuracy: 0, lookupsPer100: 0 });
     expect(s).toEqual(S(0.99, 1));
   });
 });

@@ -29,6 +29,13 @@ export function updateStaircase(state: StaircaseState, outcome: ReadingOutcome):
   // Easy needs evidence (AL1): blanks answered well, or a page actually read with a lookup or
   // two. A page with neither (skimmed, jumped past) holds.
   else if (acc !== null ? acc >= 0.85 && lookups < 2 : lookups > 0 && lookups < 2) dir = -1;
+  // One page is not enough (AL1): step only when this page agrees with the one before;
+  // otherwise remember this one's verdict and hold.
+  const lean = state.lean ?? 0;
+  if (dir === 0 || lean !== dir) {
+    const rest = { targetCoverage: state.targetCoverage, newWordBudget: state.newWordBudget };
+    return dir === 0 ? rest : { ...rest, lean: dir };
+  }
   return {
     targetCoverage: round3(
       clamp(state.targetCoverage + dir * COVERAGE_STEP, MIN_TARGET_COVERAGE, MAX_TARGET_COVERAGE),

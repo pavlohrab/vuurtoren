@@ -116,6 +116,11 @@ export interface PlannerOptions {
 export interface StaircaseState {
   targetCoverage: number;
   newWordBudget: number;
+  /**
+   * The last page's verdict while waiting for a second to agree (AL1): 1 harder, -1 easier,
+   * absent or 0 none. A step is taken only when two pages in a row agree.
+   */
+  lean?: number;
 }
 
 export interface ReadingOutcome {
