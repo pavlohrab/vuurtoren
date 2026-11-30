@@ -559,8 +559,15 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
 
   return (
     <form className="stack" onSubmit={submit} aria-labelledby="sync-h" noValidate>
+      {/* One heading per step, saying what this step is (S2). */}
       <h3 className="settings-h3" id="sync-h">
-        Sync your devices
+        {step === "how"
+          ? "Set up sync"
+          : step === "where"
+            ? "Where do you want to sync?"
+            : how === "join"
+              ? "Join your synced data"
+              : "Start new sync data"}
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
         Step {at + 1} of {steps.length}

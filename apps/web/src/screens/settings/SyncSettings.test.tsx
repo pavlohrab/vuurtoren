@@ -49,7 +49,7 @@ afterEach(() => {
 describe("Settings → Sync", { timeout: 20_000 }, () => {
   it("sets up sync with a server, shows the devices, syncs now and stops", async () => {
     const { user, services } = setup();
-    expect(await screen.findByRole("heading", { name: "Sync your devices" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Set up sync" })).toBeVisible();
     // Folders need the desktop app.
     expect(screen.queryByRole("radio", { name: /folder you already sync/ })).toBeNull();
     // One step at a time (SY8): Next says what is missing, under the field.
@@ -113,7 +113,7 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     await user.click(screen.getByRole("button", { name: "Sync now" }));
     await user.click(screen.getByRole("button", { name: "Stop syncing…" }));
     await user.click(screen.getByRole("button", { name: "Stop syncing" }));
-    expect(await screen.findByRole("heading", { name: "Sync your devices" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Set up sync" })).toBeVisible();
     expect((await services.syncStatus()).place).toBeNull();
   });
 
