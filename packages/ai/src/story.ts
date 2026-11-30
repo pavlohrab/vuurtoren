@@ -390,7 +390,8 @@ export async function generateStory(deps: StoryDeps, setup: StorySetup): Promise
       }),
       messages: [{ role: "user", content: "Review the draft now." }],
       json: true,
-      maxTokens: Math.max(2048, Math.round(words * 3)),
+      // Room for many edits on a long text (AI5: 4,500 cut Sonnet's answer on 1,500 words).
+      maxTokens: Math.max(4096, Math.round(words * 6)),
       ...(deps.signal ? { signal: deps.signal } : {}),
     });
     usage = addUsage(usage, res.usage);
