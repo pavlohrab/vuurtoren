@@ -932,11 +932,15 @@ export function ReaderPage({ textId }: { textId: string }) {
       });
     };
     run();
+    // Measured while the sheet still slides up, the word can look clear of it: measure again
+    // as the slide goes on, in case it ends before this listens.
+    const later = [window.setTimeout(run, 200), window.setTimeout(run, 450)];
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(run) : null;
     ro?.observe(sheet);
     sheet.addEventListener("transitionend", run);
     return () => {
       cancelAnimationFrame(frame);
+      later.forEach((t) => window.clearTimeout(t));
       ro?.disconnect();
       sheet.removeEventListener("transitionend", run);
     };
