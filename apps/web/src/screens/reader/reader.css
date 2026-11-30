@@ -2130,3 +2130,46 @@ dl.card-meaning dd,
     transition: none;
   }
 }
+
+/* R2d · On a phone the bars float over the page instead of keeping rows of their own: the page
+   keeps only a thin title line and the page numbers, and its height still never changes, so no
+   line moves when the bars come and go (Pavlo, 30 Nov: "we don't need so much empty space"). */
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book] .topbar {
+    position: fixed;
+    top: var(--safe-top, 0px);
+    left: 0;
+    right: 0;
+    z-index: 16;
+    height: 44px;
+    box-shadow: inset 0 -1px 0 var(--hairline);
+  }
+  :root[data-book] .topbar::before,
+  :root[data-book]:not([data-book-bare]) .book-chrome {
+    background: var(--bg);
+  }
+  :root[data-book-bare] .book-margin {
+    height: 44px;
+  }
+  :root[data-book-bare] .book-margin-more {
+    width: 34px;
+    height: 32px;
+    border-radius: 10px;
+  }
+  .reader-page[data-book] {
+    padding: calc(var(--safe-top, 0px) + 46px) 0 calc(22px + var(--safe-bottom, 0px));
+  }
+  :root[data-book] .book-chrome {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 16;
+    margin: 0;
+    padding: 0 16px calc(4px + var(--safe-bottom, 0px));
+    box-shadow: inset 0 1px 0 var(--hairline);
+  }
+  :root[data-book-bare] .book-chrome {
+    box-shadow: none;
+  }
+}
