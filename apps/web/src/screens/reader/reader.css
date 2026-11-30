@@ -2148,16 +2148,31 @@ dl.card-meaning dd,
   :root[data-book]:not([data-book-bare]) .book-chrome {
     background: var(--bg);
   }
+  /* While reading, the top row is the camera's band (or 40 px without one): only Reading
+     controls (⋯) in its corner, no title (the bar shows it), the text right under it. */
   :root[data-book-bare] .book-margin {
-    height: 44px;
+    top: 0;
+    height: max(var(--safe-top, 0px), 40px);
+  }
+  :root[data-book-bare] .book-margin-title {
+    visibility: hidden;
   }
   :root[data-book-bare] .book-margin-more {
     width: 34px;
     height: 32px;
     border-radius: 10px;
   }
+  /* The paper fills the whole screen, under the camera too; the text sits inside it, right
+     under the camera's band (or 40 px) and above the page numbers. */
+  :root[data-book] .main {
+    padding-top: 0;
+  }
   .reader-page[data-book] {
-    padding: calc(var(--safe-top, 0px) + 46px) 0 calc(22px + var(--safe-bottom, 0px));
+    padding: 0;
+  }
+  .book:not([data-spread]) .book-vp {
+    top: calc(max(var(--safe-top, 0px), 40px) + 4px);
+    bottom: calc(22px + var(--safe-bottom, 0px));
   }
   :root[data-book] .book-chrome {
     position: fixed;
