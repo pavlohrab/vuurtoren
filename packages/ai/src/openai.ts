@@ -31,6 +31,11 @@ export function createOpenAICompatible(
   const jsonMode = presetFor(config.provider).jsonMode;
   // OpenAI's newer models reject `max_tokens`; every other host still expects it.
   const limitField = config.provider === "openai" ? "max_completion_tokens" : "max_tokens";
+  // OpenAI's reasoning models (gpt-5, o-series) think at medium by default and can spend the
+  // whole answer length on it before writing a word (AI4: gpt-5-mini on a short story). Low
+  // thinking is plenty for Vuurtoren's tasks.
+  const reasoning =
+    config.provider === "openai" && /^(gpt-5|o\d)/.test(config.model) ? "low" : null;
   return {
     config,
     async chat(req: ChatRequest): Promise<ChatResult> {
@@ -40,6 +45,7 @@ export function createOpenAICompatible(
         model: config.model,
         messages: [{ role: "system", content: system }, ...req.messages],
         [limitField]: req.maxTokens ?? 2048,
+        ...(reasoning ? { reasoning_effort: reasoning } : {}),
         ...(req.json && jsonMode ? { response_format: { type: "json_object" } } : {}),
       };
       const headers: Record<string, string> = config.apiKey

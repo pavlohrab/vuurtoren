@@ -17,7 +17,7 @@ export interface ModelOption {
 
 /** Hand-picked fallbacks (names change; free text stays allowed in the picker). */
 export const CURATED_MODELS: Record<ProviderId, readonly string[]> = {
-  anthropic: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5"],
+  anthropic: ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-haiku-4-5"],
   openai: ["gpt-5-mini", "gpt-5-nano", "gpt-5"],
   gemini: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"],
   openrouter: [

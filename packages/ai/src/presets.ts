@@ -4,7 +4,7 @@ export interface ProviderPreset {
   id: ProviderId;
   label: string;
   baseUrl: string;
-  /** A cheap, fast model; the user can change it (model names change often). */
+  /** A good default model; the user can change it (model names change often). */
   defaultModel: string;
   /** Local servers need no key. */
   needsKey: boolean;
@@ -19,7 +19,7 @@ export const PRESETS: readonly ProviderPreset[] = [
     id: "anthropic",
     label: "Anthropic (Claude)",
     baseUrl: "https://api.anthropic.com",
-    defaultModel: "claude-haiku-5-5",
+    defaultModel: "claude-sonnet-5-5",
     needsKey: true,
     jsonMode: false,
     note: "Needs an API key from console.anthropic.com (a claude.ai login does not work here).",

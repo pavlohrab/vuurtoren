@@ -113,7 +113,7 @@ describe("live AI services", () => {
       vi.fn(async (url: string, init?: RequestInit) => {
         urls.push(url);
         expect(new Headers(init?.headers).get("x-api-key")).toBe("sk-ant-K");
-        return new Response(JSON.stringify({ data: [{ id: "claude-sonnet-5-5" }] }));
+        return new Response(JSON.stringify({ data: [{ id: "claude-haiku-5-5" }] }));
       }),
     );
     const anth = { provider: "anthropic" as const, baseUrl: "https://api.anthropic.com" };
@@ -124,8 +124,8 @@ describe("live AI services", () => {
     const live = await ai.listAIModels(anth, "sk-ant-K");
     expect(live.live).toBe(true);
     expect(live.options.map((o) => [o.id, o.recommended ?? false])).toEqual([
-      ["claude-haiku-5-5", true],
-      ["claude-sonnet-5-5", false],
+      ["claude-sonnet-5-5", true],
+      ["claude-haiku-5-5", false],
     ]);
     await ai.listAIModels(anth);
     expect(urls).toHaveLength(1); // cached for the session

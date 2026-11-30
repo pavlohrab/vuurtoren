@@ -17,7 +17,7 @@ then press **Save key** and **Test**. Vuurtoren shows the model's reply when the
 
 | Provider          | Address                                                   | Default model             |
 | ----------------- | --------------------------------------------------------- | ------------------------- |
-| Anthropic         | `https://api.anthropic.com`                               | `claude-haiku-5-5`        |
+| Anthropic         | `https://api.anthropic.com`                               | `claude-sonnet-5-5`       |
 | OpenAI            | `https://api.openai.com/v1`                               | `gpt-5-mini`              |
 | Google Gemini     | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash`        |
 | OpenRouter        | `https://openrouter.ai/api/v1`                            | `google/gemini-2.5-flash` |

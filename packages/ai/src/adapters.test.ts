@@ -115,6 +115,20 @@ describe("OpenAI-compatible adapter", () => {
     const bodyA = JSON.parse(a.calls[0]!.init.body as string);
     expect(bodyA.max_completion_tokens).toBeDefined();
     expect(bodyA).not.toHaveProperty("max_tokens");
+    expect(bodyA).not.toHaveProperty("reasoning_effort");
+
+    // A reasoning model thinks briefly, or it can spend the whole answer on thinking (AI4).
+    const r = stubFetch({ choices: [{ message: { content: "x" } }] });
+    await createProvider(
+      {
+        provider: "openai",
+        baseUrl: "https://api.openai.com/v1",
+        model: "gpt-5-mini",
+        apiKey: "k",
+      },
+      r.f,
+    ).chat({ system: "s", messages: [] });
+    expect(JSON.parse(r.calls[0]!.init.body as string).reasoning_effort).toBe("low");
 
     const b = stubFetch({ choices: [{ message: { content: "x" } }] });
     await createProvider(
@@ -149,6 +163,6 @@ describe("createProvider validation and presets", () => {
   });
   it("has the Ollama preset on the standard port and a Claude Haiku 5.5 default", () => {
     expect(PRESETS.find((p) => p.id === "ollama")?.baseUrl).toBe("http://localhost:11434/v1");
-    expect(PRESETS.find((p) => p.id === "anthropic")?.defaultModel).toBe("claude-haiku-5-5");
+    expect(PRESETS.find((p) => p.id === "anthropic")?.defaultModel).toBe("claude-sonnet-5-5");
   });
 });

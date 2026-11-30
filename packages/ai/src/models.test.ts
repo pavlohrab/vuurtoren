@@ -74,7 +74,7 @@ describe("listModels", () => {
 describe("modelOptions", () => {
   it("puts the recommended default first, curated list when listing failed", () => {
     const curated = modelOptions("anthropic", null);
-    expect(curated[0]).toEqual({ id: "claude-haiku-5-5", recommended: true });
+    expect(curated[0]).toEqual({ id: "claude-sonnet-5-5", recommended: true });
     expect(curated.map((m) => m.id)).toEqual([...CURATED_MODELS.anthropic]);
     const live = modelOptions("openai", [{ id: "gpt-5" }, { id: "gpt-5-mini" }]);
     expect(live.map((m) => [m.id, m.recommended ?? false])).toEqual([
