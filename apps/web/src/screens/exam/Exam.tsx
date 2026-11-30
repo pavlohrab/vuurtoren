@@ -81,10 +81,10 @@ export function Exam() {
       />
 
       <section aria-labelledby="exam-parts-h">
-        <h2 id="exam-parts-h" className="exam-h2">
+        {/* The parts speak for themselves (S6c); the Listening card says if it needs a voice. */}
+        <h2 id="exam-parts-h" className="k-sr">
           The five parts
         </h2>
-        {noVoice ? <NoDutchVoice /> : null}
         <ul className="exam-parts">
           {A2_EXAM.parts.map((p) => {
             const prog = attempts.data ? partProgress(attempts.data, p.part) : null;
@@ -141,7 +141,7 @@ export function Exam() {
           Vuurtoren's practice items are original, written in the official formats; they are not
           official exam items. Pass marks are estimates. Always check{" "}
           <a href="https://www.inburgeren.nl/" target="_blank" rel="noreferrer">
-            inburgeren.nl
+            inburgeren.nl <ExternalLink size={12} aria-hidden />
           </a>{" "}
           before you book.
         </p>
