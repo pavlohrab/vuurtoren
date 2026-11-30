@@ -2171,6 +2171,11 @@ dl.card-meaning dd,
   :root[data-book] .main {
     padding-top: 0;
   }
+  /* Notices (Demo data, Anki sync) wait while a book is open, as in focus mode: above the page
+     they pushed the text down, away from ⋯ in the corner. */
+  :root[data-book] .shell-notices {
+    display: none;
+  }
   .reader-page[data-book] {
     padding: 0;
   }
