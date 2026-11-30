@@ -3058,11 +3058,6 @@
   width: 100%;
 }
 
-/* S1 · A breath between the form's one-line intro and its first field. */
-.import-story-lede {
-  margin-bottom: var(--s-3);
-}
-
 /* S5 · Remove key stands apart at the bottom of AI settings. */
 .ai-remove {
   margin-top: var(--s-4);

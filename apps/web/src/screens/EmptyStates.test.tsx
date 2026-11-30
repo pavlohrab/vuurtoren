@@ -110,8 +110,8 @@ describe("plain errors", () => {
         throw new Error("NLP /analyze/text: HTTP 502, not JSON: ");
       },
     });
-    await user.type(await screen.findByLabelText("Text"), "Ik bel mijn zus op.");
-    await user.click(screen.getByRole("button", { name: "Add to my texts" }));
+    await user.type(await screen.findByLabelText("Dutch text"), "Ik bel mijn zus op.");
+    await user.click(screen.getByRole("button", { name: "Add text" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("This text didn't come in. Try again.");
     expect(alert).toHaveTextContent(/language server is not reachable/);

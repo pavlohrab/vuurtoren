@@ -22,8 +22,8 @@ function watchErrors(page: Page): string[] {
 
 async function importAndRead(page: Page): Promise<void> {
   await page.goto("/import");
-  await page.getByLabel("Text", { exact: true }).fill(SAMPLE_TEXT);
-  await page.getByRole("button", { name: "Add to my texts" }).click();
+  await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
+  await page.getByRole("button", { name: "Add text" }).click();
   await expect(page).toHaveURL(/\/read\//);
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
 }

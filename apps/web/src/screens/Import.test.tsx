@@ -52,7 +52,7 @@ describe("Add text on a phone", () => {
       await screen.findByLabelText("Choose PDF"),
       new File(["%PDF"], "les-3.pdf", { type: "application/pdf" }),
     );
-    await user.click(screen.getByRole("button", { name: "Add to my texts" }));
+    await user.click(screen.getByRole("button", { name: "Add text" }));
     expect(await screen.findByText(/could not read the PDF/)).toBeVisible();
     expect(screen.getByText("les-3.pdf")).toBeVisible();
     expect(screen.getByRole("button", { name: "Replace" })).toBeVisible();

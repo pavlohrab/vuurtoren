@@ -216,9 +216,6 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
 
   return (
     <>
-      <p className="k-hint import-story-lede">
-        A new story at your level, with the words you're learning.
-      </p>
       <form
         className="stack story-form"
         onSubmit={(e) => {

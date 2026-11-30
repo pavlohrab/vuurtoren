@@ -329,7 +329,6 @@ export function ImportScreen() {
       label="Title (optional)"
       value={title}
       onChange={(e) => setTitle(e.target.value)}
-      placeholder="From the text"
     />
   );
 
@@ -387,14 +386,13 @@ export function ImportScreen() {
   const fields: Record<Kind, ReactNode> = {
     paste: (
       <div className="stack">
-        {titleField}
         <Textarea
-          label="Text"
+          label="Dutch text"
           rows={10}
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          placeholder="Paste Dutch text here"
         />
+        {titleField}
       </div>
     ),
     url: (
@@ -429,11 +427,6 @@ export function ImportScreen() {
           </Link>
         }
         title="Add text"
-        lede={
-          aiReady
-            ? "Something you want to read in Dutch: paste it, add a web page or a PDF, or have a story written for you."
-            : "Something you want to read in Dutch: paste it, or add a web page or a PDF."
-        }
       />
       {noServer ? (
         <div className="k-hint import-needs-server" role="note">
@@ -450,10 +443,10 @@ export function ImportScreen() {
         onValueChange={(v) => setTab(v as Tab)}
         items={[
           { value: "paste", label: "Paste" },
-          { value: "url", label: "Web" },
+          { value: "url", label: "Web link" },
           { value: "pdf", label: "PDF" },
           ...(ocr ? [{ value: "image", label: "Photo" }] : []),
-          ...(aiReady ? [{ value: "story", label: "Write a story" }] : []),
+          ...(aiReady ? [{ value: "story", label: "Write with AI" }] : []),
         ]}
       />
       {tab === "story" ? (
@@ -493,7 +486,7 @@ export function ImportScreen() {
           <div className="row">
             <Button type="submit" variant="primary" disabled={!ready || busy}>
               {busy ? <Spinner label="Adding" /> : null}
-              {busy ? "Adding…" : "Add to my texts"}
+              {busy ? "Adding…" : "Add text"}
             </Button>
           </div>
         </form>
