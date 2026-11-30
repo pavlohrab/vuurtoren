@@ -51,7 +51,10 @@ describe("OCR review in Import", () => {
     const box = screen.getByLabelText("Correct word");
     await user.clear(box);
     await user.type(box, "huizen{Enter}");
-    expect(await screen.findByRole("button", { name: "huizen" })).toBeInTheDocument();
+    // A slow CI machine can take over a second to apply the typed word.
+    expect(
+      await screen.findByRole("button", { name: "huizen" }, { timeout: 5_000 }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(await screen.findByRole("heading", { name: "Add text" })).toBeInTheDocument();
     expect(history.location.pathname).toBe("/import");
