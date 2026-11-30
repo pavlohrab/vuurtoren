@@ -66,6 +66,7 @@ describe("Write a story", () => {
         targetWords: ["gezellig", "kraam", "afspraak"],
         mix: { learning: 0.4, fresh: 0.05 },
         notes: "Maak het grappig",
+        checkDutch: true,
       },
       expect.any(Function),
     );

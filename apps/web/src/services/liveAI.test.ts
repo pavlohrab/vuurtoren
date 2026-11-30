@@ -125,6 +125,8 @@ describe("live AI services", () => {
     expect(live.live).toBe(true);
     expect(live.options.map((o) => [o.id, o.recommended ?? false])).toEqual([
       ["claude-sonnet-5-5", true],
+      ["claude-opus-5-5", false],
+      ["claude-haiku-4-5", false],
       ["claude-haiku-5-5", false],
     ]);
     await ai.listAIModels(anth);
