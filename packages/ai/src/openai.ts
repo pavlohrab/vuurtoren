@@ -34,11 +34,11 @@ export function createOpenAICompatible(
   const jsonMode = presetFor(config.provider).jsonMode;
   // OpenAI's newer models reject `max_tokens`; every other host still expects it.
   const limitField = config.provider === "openai" ? "max_completion_tokens" : "max_tokens";
-  // OpenAI's reasoning models (gpt-5, o-series) think at medium by default and can spend the
+  // OpenAI's reasoning models (gpt-5 and up, o-series) think at medium by default and can spend the
   // whole answer length on it before writing a word (AI4: gpt-5-mini on a short story). Low
   // thinking is plenty for Vuurtoren's tasks.
   const reasoning =
-    config.provider === "openai" && /^(gpt-5|o\d)/.test(config.model) ? "low" : null;
+    config.provider === "openai" && /^(gpt-[5-9]|o\d)/.test(config.model) ? "low" : null;
   return {
     config,
     async chat(req: ChatRequest): Promise<ChatResult> {

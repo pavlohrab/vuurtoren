@@ -28,7 +28,7 @@ export const PRESETS: readonly ProviderPreset[] = [
     id: "openai",
     label: "OpenAI",
     baseUrl: "https://api.openai.com/v1",
-    defaultModel: "gpt-5-mini",
+    defaultModel: "gpt-6.2-sol",
     needsKey: true,
     jsonMode: true,
     note: "Needs an API key from platform.openai.com.",

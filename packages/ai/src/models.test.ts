@@ -76,9 +76,13 @@ describe("modelOptions", () => {
     const curated = modelOptions("anthropic", null);
     expect(curated[0]).toEqual({ id: "claude-sonnet-5-5", recommended: true });
     expect(curated.map((m) => m.id)).toEqual([...CURATED_MODELS.anthropic]);
-    const live = modelOptions("openai", [{ id: "gpt-5" }, { id: "gpt-5-mini" }]);
+    // OpenAI's own list leaves out gpt-6: the curated models come first, then its list.
+    const live = modelOptions("openai", [{ id: "gpt-6-luna" }, { id: "gpt-5" }]);
     expect(live.map((m) => [m.id, m.recommended ?? false])).toEqual([
-      ["gpt-5-mini", true],
+      ["gpt-6.2-sol", true],
+      ["gpt-6.1-terra", false],
+      ["gpt-6.2-astra", false],
+      ["gpt-6-luna", false],
       ["gpt-5", false],
     ]);
     expect(modelOptions("custom", null)).toEqual([]);

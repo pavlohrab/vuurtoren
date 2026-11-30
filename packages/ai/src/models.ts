@@ -18,7 +18,7 @@ export interface ModelOption {
 /** Hand-picked fallbacks (names change; free text stays allowed in the picker). */
 export const CURATED_MODELS: Record<ProviderId, readonly string[]> = {
   anthropic: ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-haiku-4-5"],
-  openai: ["gpt-5-mini", "gpt-5-nano", "gpt-5"],
+  openai: ["gpt-6.2-sol", "gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-astra"],
   gemini: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"],
   openrouter: [
     "google/gemini-2.5-flash",
@@ -108,7 +108,12 @@ export function modelOptions(
   listed: readonly ModelOption[] | null,
 ): ModelOption[] {
   const def = presetFor(provider).defaultModel;
-  const rest = listed ?? CURATED_MODELS[provider].map((id) => ({ id }));
+  const curated = CURATED_MODELS[provider].map((id) => ({ id }));
+  // A provider's own list can leave out models it serves (OpenAI's /models has no gpt-6, AI4):
+  // the curated ones come first, then the rest of its list.
+  const rest = listed
+    ? [...curated.filter((c) => !listed.some((m) => m.id === c.id)), ...listed]
+    : curated;
   const fromList = rest.find((m) => m.id === def);
   const head: ModelOption[] = def ? [{ ...(fromList ?? { id: def }), recommended: true }] : [];
   return [...head, ...rest.filter((m) => m.id !== def)];
