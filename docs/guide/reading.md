@@ -8,7 +8,7 @@ few words as you go so you have some to watch for.
 Open **Read** and press **Add text**. You can paste a text, give the address of a web page, or
 choose a PDF or a photo. From a web page Vuurtoren takes only the article. When you add a photo, you
 check the words the app couldn't read well before the text is added. If you add your own AI key,
-you can also press **Write a story** to get a new story at your level about a topic you choose.
+you can also press **Write with AI** to get a new story at your level about a topic you choose.
 
 **Read** also has 35 ready stories, from A1 to B2. A textbook goes in **Courses → Add a course book**,
 and you read it unit by unit.
