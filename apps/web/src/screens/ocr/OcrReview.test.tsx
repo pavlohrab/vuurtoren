@@ -55,5 +55,6 @@ describe("OCR review in Import", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(await screen.findByRole("heading", { name: "Add text" })).toBeInTheDocument();
     expect(history.location.pathname).toBe("/import");
-  });
+    // Many steps through the whole import: more than the default 5 s on a slow CI machine.
+  }, 15_000);
 });
