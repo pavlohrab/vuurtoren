@@ -399,15 +399,9 @@ export function createLiveTexts({
       const waiting = new Set(later.map((t) => t.id));
       const rank = await starterRanks().catch(() => null);
       // The grammar level from each analysed text's stored grammar hits (LV8).
+      // One read for all texts (SP1: 200 statements → 1).
       const grammarOf = new Map(
-        await Promise.all(
-          texts
-            .filter((t) => t.analyzed)
-            .map(
-              async (t) =>
-                [t.id, grammarLevel((await repo.textGrammar(t.id))?.hits ?? [])] as const,
-            ),
-        ),
+        (await repo.allTextGrammar()).map((g) => [g.textId, grammarLevel(g.hits)] as const),
       );
       return texts.map(({ coverSample, ...t }) => {
         const v = t.analyzed ? (cachedView(t.id) ?? planned.get(t.id)) : undefined;
