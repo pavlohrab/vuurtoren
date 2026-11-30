@@ -108,8 +108,8 @@ describe("AI settings and reader helpers", () => {
   it("saves a key and tests the connection", async () => {
     const { user } = setup("/settings?section=ai", false);
     await user.type(await screen.findByLabelText("API key"), "sk-test");
-    await user.click(screen.getByRole("button", { name: "Test" }));
-    expect(await screen.findByText(/Works: the model answered/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    expect(await screen.findByText(/^Connected to .+\./)).toBeInTheDocument();
   });
 
   it("offers Simplify this page only with a provider, and keeps the original", async () => {

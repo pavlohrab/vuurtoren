@@ -3062,3 +3062,10 @@
 .import-story-lede {
   margin-bottom: var(--s-3);
 }
+
+/* S5 · Remove key stands apart at the bottom of AI settings. */
+.ai-remove {
+  margin-top: var(--s-4);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--hairline);
+}

@@ -1,4 +1,4 @@
-import { CircleCheck } from "lucide-react";
+import { ChevronRight, CircleCheck } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { PRESETS, presetFor, type ProviderId } from "@app/ai";
@@ -21,6 +21,7 @@ export function AISettings() {
   const [key, setKey] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const [unlockPass, setUnlockPass] = useState("");
+  const [testedFor, setTestedFor] = useState<string | null>(null);
   const form = draft ?? saved.data ?? null;
 
   const refresh = async () => {
@@ -74,14 +75,11 @@ export function AISettings() {
     set({ provider: p.id, baseUrl: p.baseUrl, model: p.defaultModel });
   };
 
+  // The test result names what it tested and goes when that changes (S5).
+  const testedNow = test.isSuccess && testedFor === `${form.provider}|${form.model}` && !key.trim();
   return (
     <section className="stack" aria-label="AI">
       <SavedNote status={autosave.status} error={autosave.error} />
-      <p style={{ margin: 0, color: "var(--ink-muted)" }}>
-        Optional. Talk, sentence explanations and page simplification use your own account with a
-        provider. Your key stays on this device (also when you use a server) and is never saved in
-        your data, backups or sync.
-      </p>
       <div style={{ maxWidth: 320 }}>
         <Select
           label="Provider"
@@ -93,37 +91,16 @@ export function AISettings() {
       <p className="k-hint" style={{ margin: 0 }}>
         {preset.note}
       </p>
-      <Input
-        label="Address"
-        value={form.baseUrl}
-        onChange={(e) => set({ baseUrl: e.target.value })}
-      />
-      <ModelPicker
-        provider={form.provider}
-        baseUrl={form.baseUrl}
-        value={form.model}
-        keyDraft={key}
-        onChange={(model) => set({ model })}
-      />
       {preset.needsKey || st?.keySaved ? (
-        <>
-          <Input
-            label="API key"
-            type="password"
-            autoComplete="off"
-            value={key}
-            placeholder={st?.keySaved ? "A key is saved on this device" : ""}
-            onChange={(e) => setKey(e.target.value)}
-          />
-          <Input
-            label="Passphrase (optional)"
-            type="password"
-            autoComplete="off"
-            value={passphrase}
-            hint="Encrypts the key on this device. You enter it once per session. Without it the key is stored as plain text in this browser."
-            onChange={(e) => setPassphrase(e.target.value)}
-          />
-        </>
+        <Input
+          label="API key"
+          type="password"
+          autoComplete="off"
+          value={key}
+          placeholder={st?.keySaved ? "A key is saved on this device" : ""}
+          hint="Stays on this device. Never in your data, backups or sync."
+          onChange={(e) => setKey(e.target.value)}
+        />
       ) : null}
       {st?.locked ? (
         <div className="row">
@@ -143,37 +120,31 @@ export function AISettings() {
           {errorText(unlock.error)}
         </span>
       ) : null}
-      <Input
-        label="Monthly spend note"
-        value={form.budgetNote}
-        hint="Your own reminder, e.g. “max $5”. Set the real limit in your provider's dashboard."
-        onChange={(e) => set({ budgetNote: e.target.value })}
-      />
       <div className="row">
         {key.trim() ? (
           <Button variant="primary" onClick={() => saveKey.mutate()} disabled={saveKey.isPending}>
             Save key
           </Button>
         ) : null}
-        <Button onClick={() => test.mutate()} disabled={test.isPending}>
+        <Button
+          onClick={() => {
+            setTestedFor(`${form.provider}|${form.model}`);
+            test.mutate();
+          }}
+          disabled={test.isPending}
+        >
           {test.isPending ? <Spinner label="Testing" /> : null}
-          Test
+          Test connection
         </Button>
-        {st?.keySaved ? (
-          <Button variant="ghost" onClick={() => clear.mutate()}>
-            Remove key
-          </Button>
-        ) : null}
       </div>
       {saveKey.isSuccess && !saveKey.isPending && !test.isSuccess ? (
         <p role="status" className="ok-note">
           <CircleCheck size={18} aria-hidden /> Key saved on this device.
         </p>
       ) : null}
-      {test.isSuccess ? (
+      {testedNow ? (
         <p role="status" className="ok-note">
-          <CircleCheck size={18} aria-hidden /> Works: the model answered “{test.data.text}” in{" "}
-          {test.data.ms} ms.
+          <CircleCheck size={18} aria-hidden /> Connected to {form.model}.
         </p>
       ) : null}
       {test.isError || saveKey.isError ? (
@@ -181,13 +152,60 @@ export function AISettings() {
           {errorText(test.error ?? saveKey.error)}
         </p>
       ) : null}
+      <ModelPicker
+        provider={form.provider}
+        baseUrl={form.baseUrl}
+        value={form.model}
+        keyDraft={key}
+        onChange={(model) => set({ model })}
+      />
+      {/* The rarely changed ones fold away (S5). */}
+      <details className="k-disclosure">
+        <summary>
+          <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+          Advanced
+          <span className="k-disclosure-hint">
+            Provider address, key passphrase, spending reminder
+          </span>
+        </summary>
+        <div className="k-disclosure-body stack">
+          <Input
+            label="Address"
+            value={form.baseUrl}
+            onChange={(e) => set({ baseUrl: e.target.value })}
+          />
+          {preset.needsKey || st?.keySaved ? (
+            <Input
+              label="Key passphrase (optional)"
+              type="password"
+              autoComplete="off"
+              value={passphrase}
+              hint="Encrypts the API key on this device, set with Save key. You type it once per session. Without it the key is stored as plain text in this browser."
+              onChange={(e) => setPassphrase(e.target.value)}
+            />
+          ) : null}
+          <Input
+            label="Spending reminder"
+            value={form.budgetNote}
+            hint="Your own reminder, e.g. “max $5”. Set the real limit in your provider's dashboard."
+            onChange={(e) => set({ budgetNote: e.target.value })}
+          />
+        </div>
+      </details>
       {usage.data ? (
         <p className="k-hint" style={{ margin: 0 }}>
           This month on this device: {usage.data.calls} requests, about{" "}
           {usage.data.inputTokens.toLocaleString("en")} tokens in and{" "}
-          {usage.data.outputTokens.toLocaleString("en")} out. A 20-message conversation with a small
-          model costs well under a cent; this is a rough count, not your bill.
+          {usage.data.outputTokens.toLocaleString("en")} out.
         </p>
+      ) : null}
+      {/* Apart at the bottom, so it isn't pressed by mistake next to Test. */}
+      {st?.keySaved ? (
+        <div className="ai-remove">
+          <Button variant="ghost" onClick={() => clear.mutate()}>
+            Remove key from this device
+          </Button>
+        </div>
       ) : null}
     </section>
   );
