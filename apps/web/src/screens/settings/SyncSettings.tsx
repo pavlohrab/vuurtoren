@@ -515,6 +515,48 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
     if (ready && !start.isPending) start.mutate();
   };
 
+  // Start on a place that already has sync data: its own screen with the two ways on (S2),
+  // not an error line under the form.
+  const occupied =
+    start.isError &&
+    how === "start" &&
+    /already holds Vuurtoren sync data|started sync data in this place/.test(
+      errorText(start.error),
+    );
+  if (occupied) {
+    return (
+      <section className="stack" aria-labelledby="sync-occupied-h">
+        <h3 className="settings-h3" id="sync-occupied-h">
+          This place already has synced data
+        </h3>
+        <p className="k-hint" style={{ margin: 0 }}>
+          Another device started sync here. Join it with that passphrase, or choose another place.
+        </p>
+        <div className="row">
+          <Button
+            variant="primary"
+            onClick={() => {
+              start.reset();
+              setHow("join");
+              setPassphrase("");
+              setStep("lock");
+            }}
+          >
+            Join this data
+          </Button>
+          <Button
+            onClick={() => {
+              start.reset();
+              setStep(needsDetails ? "where" : "how");
+            }}
+          >
+            Change destination
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <form className="stack" onSubmit={submit} aria-labelledby="sync-h" noValidate>
       <h3 className="settings-h3" id="sync-h">

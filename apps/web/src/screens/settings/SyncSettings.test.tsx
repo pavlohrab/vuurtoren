@@ -156,6 +156,31 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     expect(screen.queryByText(/GitHub/)).toBeNull();
   });
 
+  it("Start on a place that already has sync data shows its own screen: Join or change it (S2)", async () => {
+    const setUpSync = vi.fn(async () => {
+      throw new Error(
+        "This place already holds Vuurtoren sync data. Choose Join my synced data and type its passphrase.",
+      );
+    });
+    const { user } = setup(
+      {
+        syncStatus: async () => ({ ...OFF, thisServer: "https://vuurtoren.example.org" }),
+        setUpSync,
+      },
+      anna,
+    );
+    await user.click(await screen.findByRole("radio", { name: /Start new sync data here/ }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.type(screen.getByLabelText("Passphrase"), "lange zinnen lezen");
+    await user.click(screen.getByRole("button", { name: "Start syncing" }));
+    expect(
+      await screen.findByRole("heading", { name: "This place already has synced data" }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Join this data" }));
+    expect(screen.getByLabelText("Passphrase or recovery key")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Join and sync" })).toBeVisible();
+  });
+
   it("on a page of a Vuurtoren server offers This server, and makes tokens for other devices", async () => {
     const setUpSync = vi.fn(createMockServices({ latencyMs: 0 }).setUpSync);
     const posted: unknown[] = [];
