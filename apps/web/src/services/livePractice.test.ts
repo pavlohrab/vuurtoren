@@ -264,7 +264,11 @@ describe("live practice: regressions", () => {
     });
     const { services } = await setup(small);
     let seen = 0;
-    for (let n = 0; n < 40 && seen < 3; n++) {
+    // A study day keeps its lesson (TODAY-2): each try is another day, or 40 tries would be one
+    // lesson, and whether it had this exercise depended on the time the test ran.
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    for (let n = 0; n < 40 && seen < 3; n++, now += 86_400_000) {
       const session = await services.startPractice({ size: 20, skills: ["recognition"] });
       for (const e of session.filter((x) => x.kind === "word-choice" && x.key === "huis")) {
         seen++;
@@ -273,6 +277,7 @@ describe("live practice: regressions", () => {
         expect(e.choices).not.toContain("onbekend");
       }
     }
+    clock.mockRestore();
     expect(seen).toBeGreaterThan(0);
   });
 

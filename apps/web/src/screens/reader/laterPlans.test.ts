@@ -12,7 +12,7 @@ const plan = (i: number, budget: number, start = i * 10): SegmentPlan =>
     introduce: Array.from({ length: budget }, (_, k) => k),
     gloss: [],
     clozes: [],
-  }) as SegmentPlan;
+  }) as unknown as SegmentPlan;
 const view = (plans: SegmentPlan[]) => ({ plans }) as unknown as ReadingView;
 
 describe("the next pages get the new amount of help at the turn (AL2)", () => {
