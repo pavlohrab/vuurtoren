@@ -43,6 +43,9 @@ describe("Anthropic adapter", () => {
       cache_control: { type: "ephemeral" },
     });
     expect(body.system[1]).toEqual({ type: "text", text: "VOLATILE" });
+    // A Claude 5 model thinks: room for thinking and text (AI5), its own effort.
+    expect(body).not.toHaveProperty("output_config");
+    expect(body.max_tokens).toBe(32_000);
     expect(body).not.toHaveProperty("temperature");
     expect(res.text).toBe("hoi");
     expect(res.usage).toEqual({ inputTokens: 105, outputTokens: 2, cachedTokens: 100 });

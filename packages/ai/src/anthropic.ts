@@ -28,6 +28,9 @@ interface MessagesBody {
  * breakpoint on the static system block, and sends no sampling parameters (newer models reject
  * non-default values). Short blocks below the model's minimum cacheable size are simply not cached.
  */
+/** The least answer length a thinking model gets: its thinking plus the text. */
+const THINKING_MIN_TOKENS = 32_000;
+
 export function createAnthropic(
   config: ProviderConfig,
   fetchImpl: FetchLike = (...a) => globalThis.fetch(...a),
@@ -41,10 +44,15 @@ export function createAnthropic(
         { type: "text", text: sys.cached, cache_control: { type: "ephemeral" } },
       ];
       if (sys.extra) system.push({ type: "text", text: sys.extra });
+      // Claude 5 models think by default (Sonnet 5.5 at high effort), and the thinking counts
+      // against max_tokens: a 2,400-word story came back empty (AI5). They get room for both.
+      // Lower effort wrote long stories far too short, so the model's own effort stays.
+      const thinks = /^claude-(sonnet|opus|haiku|fable|mythos)-[5-9]/.test(config.model);
       const body = {
         model: config.model,
-        // Generous: models that think count thinking tokens against this limit.
-        max_tokens: req.maxTokens ?? 4096,
+        max_tokens: thinks
+          ? Math.max(req.maxTokens ?? 4096, THINKING_MIN_TOKENS)
+          : (req.maxTokens ?? 4096),
         system,
         messages: req.messages,
       };
