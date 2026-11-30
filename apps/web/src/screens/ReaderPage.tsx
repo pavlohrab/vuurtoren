@@ -1336,7 +1336,7 @@ export function ReaderPage({ textId }: { textId: string }) {
       !data.text.sourceRef?.startsWith("story:") ? (
         <div className="reader-hard" role="note">
           {/* Help right where it's needed (R6): the English under each sentence, in the book. */}
-          <span>This text looks hard. Want some help?</span>
+          <span>Want some help with this text?</span>
           <Button
             size="sm"
             variant="secondary"
@@ -1347,8 +1347,18 @@ export function ReaderPage({ textId }: { textId: string }) {
           >
             Show English
           </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              closeHard();
+              setMode("gloss");
+            }}
+          >
+            Show word meanings
+          </Button>
           <Button size="sm" variant="ghost" onClick={closeHard}>
-            Not now
+            Dismiss
           </Button>
         </div>
       ) : null}

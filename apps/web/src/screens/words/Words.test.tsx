@@ -64,7 +64,7 @@ describe("Words", () => {
 
   it("has no Due view in connected mode", async () => {
     setup("/words/all?layout=list");
-    await screen.findByRole("radio", { name: "To decide" });
+    await screen.findByRole("radio", { name: "Met while reading" });
     expect(screen.queryByRole("radio", { name: "Due" })).toBeNull();
   });
 
@@ -170,9 +170,9 @@ describe("Words", () => {
     expect(await within(table).findByRole("button", { name: "Open boek" })).toBeVisible();
   });
 
-  it("To decide holds only the words met while reading that have no card", async () => {
+  it("Met while reading holds only the words met while reading that have no card", async () => {
     setup("/words/all?layout=list&state=decide");
-    expect(await screen.findByRole("radio", { name: "To decide" })).toBeChecked();
+    expect(await screen.findByRole("radio", { name: "Met while reading" })).toBeChecked();
     const table = await screen.findByRole("table");
     expect(await within(table).findByRole("button", { name: "Open vertrekken" })).toBeVisible();
     expect(within(table).queryByRole("button", { name: "Open boek" })).toBeNull();

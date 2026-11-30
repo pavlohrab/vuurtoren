@@ -47,7 +47,7 @@ const fmt = (n: number) => n.toLocaleString("en");
 
 /** The folders of the states, in the mock's order. */
 const FOLDERS: { id: WordsView; label: string; native?: true }[] = [
-  { id: "decide", label: "To decide" },
+  { id: "decide", label: "Met while reading" },
   { id: "due", label: "Due", native: true },
   { id: "new", label: "New" },
   { id: "learning", label: "Learning" },
@@ -525,7 +525,7 @@ export function WordsDesk() {
               const nextAt = next.data?.[w.key];
               // The second line says what the folder doesn't already say.
               const stateLine = toDecide(w)
-                ? "To decide"
+                ? "Met while reading"
                 : w.state === "learning" && nextAt !== undefined
                   ? `Next ${nextIn(nextAt)}`
                   : w.state === "known"

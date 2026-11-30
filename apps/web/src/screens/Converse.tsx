@@ -35,7 +35,7 @@ import { errorText } from "../services/errors.js";
 interface TalkStart {
   id: string;
   title: string;
-  hint: string;
+  hint?: string;
   topic: string;
   words: string[];
 }
@@ -296,7 +296,6 @@ export function Converse() {
             {
               id: "text",
               title: `About ${reading.text.title}`,
-              hint: reading.started ? "The text you are reading" : "The next of your texts",
               topic: reading.text.title,
               words: words.slice(0, 5),
             },
@@ -324,10 +323,7 @@ export function Converse() {
     const seeded = Boolean(seed.topic || seed.words);
     return (
       <div className="page page--list">
-        <PageHeader
-          title="Talk"
-          lede="A short chat in Dutch that stays within the words you know, with corrections of your own messages."
-        />
+        <PageHeader title="Talk" lede="Chat in Dutch and get help with what you write." />
         <div className="page-split">
           <div className="cv-start">
             <ul className="k-list" aria-label="Ways to start">
@@ -345,9 +341,11 @@ export function Converse() {
                     <MessagesSquare size={16} className="k-row-go" aria-hidden />
                     <span className="k-row-main">
                       <span className="k-row-title">{s.title}</span>
-                      <span className="k-row-hint" lang={s.id === "words" ? "nl" : undefined}>
-                        {s.hint}
-                      </span>
+                      {s.hint ? (
+                        <span className="k-row-hint" lang={s.id === "words" ? "nl" : undefined}>
+                          {s.hint}
+                        </span>
+                      ) : null}
                     </span>
                     {start.isPending && starting === s.id ? (
                       <Spinner label="Starting" />

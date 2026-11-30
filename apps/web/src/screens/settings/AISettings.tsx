@@ -187,7 +187,7 @@ export function AISettings() {
           <Input
             label="Spending reminder"
             value={form.budgetNote}
-            hint="Your own reminder, e.g. “max $5”. Set the real limit in your provider's dashboard."
+            hint="Set a spending limit with your AI provider."
             onChange={(e) => set({ budgetNote: e.target.value })}
           />
         </div>

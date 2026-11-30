@@ -35,11 +35,13 @@ describe("Words on a computer: the Inbox", () => {
   it("has folders on the left, the folder's words in the middle and the chosen word on the right", async () => {
     const { user, history } = setup("/words/all?layout=list&state=decide");
     const rail = await screen.findByRole("navigation", { name: "Your words" });
-    expect(within(rail).getByRole("button", { name: /To decide/ })).toHaveAttribute(
+    expect(within(rail).getByRole("button", { name: /Met while reading/ })).toHaveAttribute(
       "aria-current",
       "true",
     );
-    expect(await screen.findByRole("heading", { level: 1, name: "To decide" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Met while reading" }),
+    ).toBeVisible();
     const pane = screen.getByRole("complementary", { name: "The chosen word" });
     expect(await within(pane).findByRole("button", { name: /Add to my words/ })).toBeVisible();
     // Another folder: Known.
@@ -63,7 +65,7 @@ describe("Words on a computer: the Inbox", () => {
     markKnown.mockResolvedValue({ undo: { cards: [] } });
     services.undoKnown = vi.fn(async () => {});
     const pane = await screen.findByRole("complementary", { name: "The chosen word" });
-    const list = await screen.findByRole("list", { name: "To decide" });
+    const list = await screen.findByRole("list", { name: "Met while reading" });
     const [first, second] = within(list).getAllByRole("button", { name: /^Open / });
     const firstKey = first!.getAttribute("aria-label")!.replace("Open ", "");
     await user.click(await within(pane).findByRole("button", { name: /^I know it/ }));

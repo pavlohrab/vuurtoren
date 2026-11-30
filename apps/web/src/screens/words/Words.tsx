@@ -98,7 +98,7 @@ export async function loadLevelRows(
 export type WordsView = "decide" | "due" | "new" | "learning" | "known" | "ignored" | "all";
 export const VIEWS: { id: WordsView; label: string; native?: true }[] = [
   { id: "all", label: "All" },
-  { id: "decide", label: "To decide" },
+  { id: "decide", label: "Met while reading" },
   { id: "due", label: "Due", native: true },
   { id: "new", label: "New" },
   { id: "learning", label: "Learning" },
@@ -109,7 +109,7 @@ export const VIEWS: { id: WordsView; label: string; native?: true }[] = [
 /**
  * The view of `state` in the URL; without one, All (UI5: a fresh start has 500 words with
  * cards and nothing to decide yet, and the list must not look empty). "Met while reading" asks
- * for To decide.
+ * for Met while reading.
  */
 export function parseView(raw: string | undefined): WordsView {
   if (raw === "unknown" || raw === "seen") return "new";
