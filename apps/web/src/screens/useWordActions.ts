@@ -45,6 +45,14 @@ export function useWordActions(
   const qc = useQueryClient();
   const toast = useToast();
   const native = useNativeMode();
+  // SP7: the open word card shows the new state at once, before its refetch comes back.
+  const tell = (key: string, change: WordChange) => {
+    const patch = (d: InspectorEntry | null | undefined) =>
+      d && d.key === key ? { ...d, state: change } : d;
+    qc.setQueriesData<InspectorEntry | null>({ queryKey: ["inspect"] }, patch);
+    qc.setQueriesData<InspectorEntry | null>({ queryKey: ["inspect-word"] }, patch);
+    changed?.(key, change);
+  };
   const deckChoice = useDeckChoice(source);
   const deckOpts = deckChoice.chosen ? { deck: deckChoice.chosen } : undefined;
 
@@ -79,7 +87,7 @@ export function useWordActions(
   const addToAnki = useMutation({
     mutationFn: (e: InspectorEntry) => services.addToAnki(e, deckOpts),
     onSuccess: async ({ deck, noteId }, e) => {
-      changed?.(e.key, "learning");
+      tell(e.key, "learning");
       toast(native ? "Added to your words" : "Added to Anki", deckName(deck));
       if (native && services.removeWord) setJustAdded({ key: e.key, noteId });
       await done();
@@ -98,7 +106,7 @@ export function useWordActions(
   const markKnown = useMutation({
     mutationFn: (e: InspectorEntry) => services.markKnown(e, deckOpts),
     onSuccess: async ({ addedToDeck, undo }, e) => {
-      changed?.(e.key, "known");
+      tell(e.key, "known");
       if (undo && services.undoKnown) setJustKnown({ key: e.key, undo });
       // Undo on the toast too: a word list moves on to the next word, and the card with it.
       toast(
@@ -152,7 +160,7 @@ export function useWordActions(
   const relearn = useMutation({
     mutationFn: (e: InspectorEntry) => services.relearnWord!(e),
     onSuccess: async (_r, e) => {
-      changed?.(e.key, "learning");
+      tell(e.key, "learning");
       toast("Back to learning", "It comes back with your new words.");
       await done();
     },
