@@ -325,11 +325,7 @@ export function ImportScreen() {
   };
 
   const titleField = (
-    <Input
-      label="Title (optional)"
-      value={title}
-      onChange={(e) => setTitle(e.target.value)}
-    />
+    <Input label="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
   );
 
   if (review) {
