@@ -197,8 +197,9 @@ function KnownChart() {
   return (
     <ChartSection
       id="progress-known-h"
-      title="Known words"
-      note={`The last ${WEEKS} weeks, by the day each card was made.`}
+      // What it counts, not a history it isn't (S6b): today's known words, by when they came.
+      title="Words you know, by when you added them"
+      note={`The words you know today, over the last ${WEEKS} weeks, by the day each card was made.`}
       table={
         q.data
           ? {

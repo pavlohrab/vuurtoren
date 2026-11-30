@@ -33,7 +33,7 @@ describe("empty states", () => {
     setup("/progress", {}, true);
     expect(await screen.findByText("Estimated vocabulary")).toBeInTheDocument();
     expect(screen.getByText(/Anki collection, synced/)).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "Known words" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Words you know, by when you added them" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Reading per week" })).toBeInTheDocument();
   });
 
