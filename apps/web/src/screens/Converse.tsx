@@ -403,9 +403,10 @@ export function Converse() {
               </p>
             ) : null}
           </div>
-          <section className="page-aside" aria-labelledby="cv-past-h">
-            <h2 id="cv-past-h">Earlier conversations</h2>
-            {past.data && past.data.length > 0 ? (
+          {/* Only once there is one (S6c): an empty list said nothing useful. */}
+          {past.data && past.data.length > 0 ? (
+            <section className="page-aside" aria-labelledby="cv-past-h">
+              <h2 id="cv-past-h">Earlier conversations</h2>
               <ul className="cv-past">
                 {past.data.map((c) => (
                   <li key={c.id}>
@@ -423,12 +424,8 @@ export function Converse() {
                   </li>
                 ))}
               </ul>
-            ) : past.data ? (
-              <p>Your chats stay here, so you can come back to them.</p>
-            ) : (
-              <Skeleton style={{ height: 48 }} />
-            )}
-          </section>
+            </section>
+          ) : null}
         </div>
       </div>
     );
