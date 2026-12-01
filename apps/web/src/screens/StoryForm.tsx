@@ -5,9 +5,9 @@
  */
 import { pct } from "../format.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { ChevronRight, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { STORY_WORDS, estimateStoryTokens } from "@app/ai";
 import { grammarTopic, grammarTopics } from "@app/content";
 import { Button, Input, Spinner, useToast } from "@app/ui";
@@ -164,6 +164,15 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
     checkDutch,
   });
 
+  const mounted = useRef(true);
+  const router = useRouter();
+  const formPath = useRef(router.latestLocation.pathname);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
   const create = useMutation({
     mutationFn: () =>
       services.createStory(
@@ -181,15 +190,20 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
       ),
     onSuccess: async (r) => {
       await qc.invalidateQueries({ queryKey: ["texts"] });
-      toast(
-        `Saved “${r.title}” to Your texts`,
-        r.missingTargets.length
-          ? `It does not use: ${r.missingTargets.join(", ")}.`
-          : r.coverage !== null
-            ? `You know about ${pct(r.coverage)} of its words.`
-            : undefined,
-      );
-      void navigate({ to: "/read/$textId", params: { textId: r.textId } });
+      const open = () => void navigate({ to: "/read/$textId", params: { textId: r.textId } });
+      const detail = r.missingTargets.length
+        ? `It does not use: ${r.missingTargets.join(", ")}.`
+        : r.coverage !== null
+          ? `You know about ${pct(r.coverage)} of its words.`
+          : undefined;
+      // Still on the form: the story opens. Gone to another screen meanwhile: it stays there,
+      // and the toast offers the story (RC2).
+      // The form's own address, not only mounted: a lazily loaded screen keeps the old one
+      // mounted while it loads.
+      if (mounted.current && router.latestLocation.pathname === formPath.current) {
+        toast(`Saved “${r.title}” to Your texts`, detail);
+        open();
+      } else toast(`Story saved: “${r.title}”`, detail, { label: "Open story", onAct: open });
     },
     onSettled: () => setProgress(null),
   });

@@ -30,6 +30,27 @@ describe("Write a story", () => {
     expect(screen.getByLabelText("Topic (optional)")).toHaveValue("de markt");
   });
 
+  it("a story that finishes after you left the form stays there, the toast opens it (RC2)", async () => {
+    let done!: () => void;
+    const gate = new Promise<void>((r) => (done = r));
+    const base = createMockServices({ latencyMs: 0 });
+    const { user, history } = setup("/import?tab=story", {
+      createStory: vi.fn(async (input, onProgress) => {
+        await gate;
+        return base.createStory(input, onProgress);
+      }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Write the story" }));
+    await history.push("/words");
+    done();
+    const toast = await screen.findByText(/^Story saved:/);
+    expect(history.location.pathname).toBe("/words");
+    await user.click(
+      within(toast.closest("li") ?? document.body).getByRole("button", { name: "Open story" }),
+    );
+    await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+  });
+
   it("writes a story from Add text, opens it in the reader, and marks it as an AI story", async () => {
     const { services, history, user } = setup("/import");
     await user.click(await screen.findByRole("tab", { name: "Write with AI" }));

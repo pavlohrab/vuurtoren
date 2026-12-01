@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Camera, FileText, UploadCloud } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
@@ -192,6 +192,7 @@ function FilePick({ kind, file, onFile }: FilePickProps) {
 export function ImportScreen() {
   const services = useServices();
   const navigate = useNavigate();
+  const router = useRouter();
   const search: {
     tab?: string;
     topic?: string;
@@ -303,7 +304,9 @@ export function ImportScreen() {
         },
       );
       await qc.invalidateQueries({ queryKey: ["texts"] });
-      if (mounted.current) await navigate({ to: "/read/$textId", params: { textId: id } });
+      // Still on Add text (a lazily loaded screen keeps this one mounted while it loads).
+      if (mounted.current && router.latestLocation.pathname === "/import")
+        await navigate({ to: "/read/$textId", params: { textId: id } });
       else toast("Text added", "It is in Your texts on Read.");
     } catch (e) {
       if (e instanceof ImportCancelledError) {
