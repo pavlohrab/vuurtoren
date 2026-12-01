@@ -413,9 +413,11 @@ export function SideBySide({
                 ? "Hide the structure (Alt-click a word)"
                 : "Show the structure (Alt-click a word)"
             }
+            aria-label="Structure"
             onClick={() => toggleStructure(s.sent)}
           >
-            Structure
+            {/* Mock 14, A: a small ⇄ in the left margin, where Read has its grammar lines. */}
+            <span aria-hidden>⇄</span>
           </button>
         ) : null}
         {structured ? (
