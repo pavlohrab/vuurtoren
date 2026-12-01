@@ -172,6 +172,8 @@ export interface WordRow {
   due?: number;
   /** MEANING-1: one meaning of a word (`bank~bench`); listed under its word. */
   meaning?: boolean;
+  /** MEANING-1: the word as a whole, with its meanings listed under it. */
+  hasMeanings?: boolean;
 }
 
 /**
@@ -197,11 +199,10 @@ export function groupMeanings(rows: WordRow[]): WordRow[] {
       out.push(...byWord.get(lemma)!);
       continue;
     }
-    out.push(r);
     if (byWord.has(r.key) && !placed.has(r.key)) {
       placed.add(r.key);
-      out.push(...byWord.get(r.key)!);
-    }
+      out.push({ ...r, hasMeanings: true }, ...byWord.get(r.key)!);
+    } else out.push(r);
   }
   return out;
 }

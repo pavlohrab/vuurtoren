@@ -57,8 +57,12 @@ const FOLDERS: { id: WordsView; label: string; native?: true }[] = [
 ];
 
 /** A word still to decide on: met while reading, no card, no decision. */
-const toDecide = (r: { state: string; hasCard?: boolean | undefined }) =>
-  (r.state === "unknown" || r.state === "seen") && !r.hasCard;
+// A word studied as meanings (MEANING-1) has nothing left to decide: its meanings have cards.
+const toDecide = (r: {
+  state: string;
+  hasCard?: boolean | undefined;
+  hasMeanings?: boolean | undefined;
+}) => (r.state === "unknown" || r.state === "seen") && !r.hasCard && !r.hasMeanings;
 
 export function WordsDesk() {
   const services = useServices();

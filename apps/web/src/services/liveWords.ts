@@ -293,6 +293,18 @@ export function createLiveWords(deps: LiveWordsDeps) {
       sentenceHighlight: at >= 0 ? [at, at + word.length] : [0, 0],
     };
     if (word !== key && info?.gloss) entry.meaning = { gloss: info.gloss, wordKey: word };
+    // The word itself, studied only as meanings: those, instead of a second card for the word.
+    if (word === key && !info?.noteIds.length) {
+      const meanings = (await repo.words(await lang(), { query: `${key}~` })).filter(
+        (m) => m.noteIds.length > 0,
+      );
+      if (meanings.length)
+        entry.studiedMeanings = meanings.map((m) => ({
+          key: m.key,
+          gloss: m.gloss ?? splitMeaningKey(m.key).sense ?? "",
+          state: m.state,
+        }));
+    }
     if (article) entry.article = article;
     if (info?.appLearning) entry.appLearning = true;
     if (info?.sentenceTranslation) entry.sentenceTranslation = info.sentenceTranslation;

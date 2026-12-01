@@ -76,6 +76,8 @@ export interface InspectorEntry {
     /** The word's card, never reviewed, that becomes this meaning's card when studied. */
     noteId?: number;
   };
+  /** MEANING-1: the word as a whole, with no card of its own: the meanings that have one. */
+  studiedMeanings?: { key: string; gloss: string; state: WordState }[];
   /** Anki decks this word comes from. */
   decks: string[];
   inAnki: boolean;

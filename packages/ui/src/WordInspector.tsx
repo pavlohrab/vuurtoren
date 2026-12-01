@@ -573,7 +573,10 @@ function ankiActions({
     native && entry.state === "known" && (anki.markedKnown || anki.overridden) === true;
 
   let primary: { label: string; onClick?: (() => void) | undefined; add?: boolean } | null = null;
-  if (status === "absent") {
+  if (status === "absent" && entry.studiedMeanings?.length) {
+    // Studied as meanings (MEANING-1): no second card for the word as a whole.
+    primary = null;
+  } else if (status === "absent") {
     primary = { label: ADD, onClick: onAddToAnki, add: true };
   } else if (status === "new" || status === "suspended" || (unavailable && anki.noteIds.length)) {
     primary = {
@@ -609,6 +612,12 @@ function ankiActions({
         <Button disabled={busy} onClick={onUndo}>
           Undo
         </Button>
+      </div>
+    ) : entry.studiedMeanings?.length && !primary ? (
+      <div className="k-inspector-actions k-inspector-quick">
+        <p className="k-inspector-added" role="status">
+          You study {entry.studiedMeanings.map((m) => `“${m.gloss}”`).join(" and ")}
+        </p>
       </div>
     ) : (
       <div className="k-inspector-actions k-inspector-quick">
