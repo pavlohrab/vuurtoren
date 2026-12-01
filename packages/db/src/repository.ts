@@ -214,6 +214,9 @@ function textSummary(r: Row): TextSummary {
     ...(r["pl_segment"] != null && Number(r["pl_updated"]) >= Number(r["rp_updated"] ?? 0)
       ? { place: { segment: Number(r["pl_segment"]), char: Number(r["pl_char"]) } }
       : {}),
+    ...(r["pl_updated"] != null || r["rp_updated"] != null
+      ? { readAt: Math.max(Number(r["pl_updated"] ?? 0), Number(r["rp_updated"] ?? 0)) }
+      : {}),
   };
 }
 

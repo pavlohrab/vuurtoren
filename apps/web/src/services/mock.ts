@@ -949,6 +949,11 @@ export function createMockServices(
       places.set(textId, { segment, char });
     },
 
+    async markNotRead(textId) {
+      places.delete(textId);
+      lastSegments.delete(textId);
+    },
+
     async finishSegment(textId, segment, outcome) {
       await wait();
       places.delete(textId);

@@ -234,6 +234,27 @@ describe("projections", () => {
     }
   });
 
+  it("ReadingReset makes a text unread again; its readAt follows the reading (B7)", async () => {
+    const { repo } = await newRepo();
+    await repo.append(importText("t1", "abc"));
+    await repo.append({
+      type: "ReadingProgress",
+      textId: "t1",
+      segment: 2,
+      clozeAccuracy: null,
+      lookupsPer100: 0,
+    });
+    await repo.append({ type: "ReadingPlace", textId: "t1", segment: 3, char: 40 });
+    expect((await repo.listTexts())[0]?.readAt).toBeGreaterThan(0);
+    await repo.append({ type: "ReadingReset", textId: "t1" });
+    const [t] = await repo.listTexts();
+    expect(t?.lastSegment).toBe(0);
+    expect(t?.place).toBeUndefined();
+    expect(t?.readAt).toBeUndefined();
+    await repo.rebuild();
+    expect((await repo.listTexts())[0]?.lastSegment).toBe(0);
+  });
+
   it("TextGrammarDetected stores hits for the current content only", async () => {
     const { repo, driver } = await newRepo();
     const content = "Morgen ga ik naar school.";

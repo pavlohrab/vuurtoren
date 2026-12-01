@@ -375,6 +375,7 @@ export function createLiveTexts({
     | "recordClozeAnswer"
     | "finishSegment"
     | "savePlace"
+    | "markNotRead"
   > = {
     async listTexts(): Promise<TextListItem[]> {
       const texts = await repo.listTexts({ includeCoverSample: true });
@@ -608,6 +609,11 @@ export function createLiveTexts({
       await quietly(evidence?.().cloze(key, correct, hinted));
       // Like a lookup: update that word in the model, keep the current page's plan stable.
       learner.refreshWord(key);
+    },
+
+    async markNotRead(textId): Promise<void> {
+      await repo.append({ type: "ReadingReset", textId });
+      planCache.delete(textId);
     },
 
     async savePlace(textId, segment, char): Promise<void> {

@@ -2170,6 +2170,28 @@
   line-height: 1.6;
 }
 
+/* B7 · The last sync: a small dot, the time beside it on a wide screen. */
+.topbar-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.topbar-sync i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+}
+@media (max-width: 1199px) {
+  .topbar-sync-text {
+    display: none;
+  }
+}
+
 /* Shared degraded signal: quiet, never a toast. */
 .topbar-degraded {
   color: var(--ink-muted);

@@ -7,7 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ChevronLeft, ChevronRight, Maximize2, MoreHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -205,6 +205,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
   const {
     mode,
     setMode,
@@ -1628,6 +1629,23 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     }
                     onSimplify={aiReady ? () => setSimplifyAt(current) : undefined}
                     onEditDetails={() => setDetailsOpen(true)}
+                    onMarkNotRead={
+                      services.markNotRead && (data.text.lastSegment > 0 || data.text.place)
+                        ? () =>
+                            void services.markNotRead!(textId)
+                              .then(async () => {
+                                await qc.invalidateQueries();
+                                toast(
+                                  "Marked as not read",
+                                  "Its reviews and words stay as they are.",
+                                );
+                                void navigate({ to: "/" });
+                              })
+                              .catch((e: unknown) =>
+                                toast("Couldn't mark it as not read", errorText(e)),
+                              )
+                        : undefined
+                    }
                     onShortcuts={() => setShortcutsOpen(true)}
                   />
                 </span>

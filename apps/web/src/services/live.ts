@@ -5,6 +5,7 @@
  * This is the composition root: each domain lives in its own module and gets what it needs
  * from here (settings and clients, the learner-model cache, the dictionary, texts).
  */
+import { noteSync } from "./syncSeen.js";
 import type { VuurtorenRepository } from "@app/db";
 import { createPracticeData } from "@app/nlp-client";
 import { androidListenAvailable } from "../platform/androidListen.js";
@@ -302,6 +303,7 @@ export function createLiveServices(
       if (why !== "local" || r.changed) extras.fillLater();
       if (r.error) reportDegraded("sync", DEGRADED_MESSAGES.sync, r.error);
       else if (r.ran || !sync.configured()) clearDegraded("sync");
+      if (r.ran && !r.error) noteSync(r.applied);
       return r.changed;
     },
   };

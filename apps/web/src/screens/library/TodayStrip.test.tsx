@@ -59,6 +59,13 @@ describe("Today helpers", () => {
     expect(pickContinue([done], "done")).toBeNull();
   });
 
+  it("the book read last on another device comes next, unless this one opened a text since (B7)", () => {
+    const here = text({ id: "here", lastSegment: 1, pages: 4, readAt: 1_000 });
+    const there = text({ id: "there", lastSegment: 1, pages: 4, readAt: 5_000 });
+    expect(pickContinue([here, there], "here", 2_000)).toEqual({ text: there, started: true });
+    expect(pickContinue([here, there], "here", 6_000)).toEqual({ text: here, started: true });
+  });
+
   it("Also reading holds the unfinished books but the one on the Continue card", () => {
     const x = text({ id: "x", lastSegment: 1, pages: 4 });
     const y = text({ id: "y", lastSegment: 2, pages: 4 });

@@ -86,7 +86,11 @@ describe("sync on a device", () => {
     await phone.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
     await phone.sync.services.syncNow();
     clock.t += 16_000;
-    expect(await laptop.sync.auto("timer")).toEqual({ ran: true, changed: true, error: null });
+    expect(await laptop.sync.auto("timer")).toMatchObject({
+      ran: true,
+      changed: true,
+      error: null,
+    });
     expect(await laptop.sync.auto("timer")).toMatchObject({ ran: false });
     expect((await laptop.repo.word("nl", "huis"))?.state).toBe("known");
     // Coming back into view pulls too, unless a sync just ran.
@@ -414,7 +418,7 @@ describe("while the app is open", () => {
     await phone.sync.services.syncNow();
     // The laptop opens again: right away, with nothing in memory.
     const again = laptop.reopen();
-    expect(await again.auto("start")).toEqual({ ran: true, changed: true, error: null });
+    expect(await again.auto("start")).toMatchObject({ ran: true, changed: true, error: null });
     expect((await laptop.repo.word("nl", "fiets"))?.state).toBe("known");
   });
 

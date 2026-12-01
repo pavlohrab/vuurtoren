@@ -69,6 +69,7 @@ export function ReaderMenu({
   onShowAnswers,
   onSimplify,
   onEditDetails,
+  onMarkNotRead,
   onShortcuts,
 }: {
   open: boolean;
@@ -94,6 +95,8 @@ export function ReaderMenu({
   /** Only with an AI provider. */
   onSimplify?: (() => void) | undefined;
   onEditDetails: () => void;
+  /** Read by mistake: the text's progress back to the start (only when it has some). */
+  onMarkNotRead?: (() => void) | undefined;
   onShortcuts: () => void;
 }) {
   const close = (then: () => void) => () => {
@@ -180,6 +183,7 @@ export function ReaderMenu({
               <span className="rmenu-label">Words from this text</span>
             </Link>
             <Item onSelect={close(onEditDetails)}>Edit details…</Item>
+            {onMarkNotRead ? <Item onSelect={close(onMarkNotRead)}>Mark as not read</Item> : null}
             <hr className="rmenu-sep k-keyhint" />
             <Item onSelect={close(onShortcuts)} kbd="?" keyboardOnly>
               Keyboard shortcuts

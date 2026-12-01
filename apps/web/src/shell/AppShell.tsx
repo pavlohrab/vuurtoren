@@ -44,6 +44,7 @@ import { useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
 import { DegradedIndicator } from "./DegradedIndicator.js";
+import { SyncIndicator } from "./SyncIndicator.js";
 import { AnkiSyncLine } from "./AnkiSyncLine.js";
 import { useAnkiAutoSync } from "./ankiSync.js";
 import { useAutoTune } from "./autoTune.js";
@@ -594,6 +595,7 @@ export function AppShell() {
                 <div className="topbar-page" ref={setToolbarEl} hidden={!header?.reader} />
                 {header?.reader ? null : <div className="topbar-spacer" />}
                 <div className="topbar-group">
+                  <SyncIndicator />
                   <DegradedIndicator />
                   <Button
                     variant="secondary"

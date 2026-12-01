@@ -887,15 +887,19 @@ export function createLiveSync(deps: LiveSyncDeps) {
    * Sync by itself when `why` makes it due. `ran`: a sync ran; `changed`: changes came in (also
    * when the sync failed after them); `error`: why it failed, or null.
    */
-  async function auto(why: AutoSync): Promise<{ ran: boolean; changed: boolean; error: unknown }> {
+  async function auto(
+    why: AutoSync,
+  ): Promise<{ ran: boolean; changed: boolean; applied: number; error: unknown }> {
     const saved = read();
     if (!saved || saved.needsKey || running || !(await due(why))) {
-      return { ran: false, changed: false, error: null };
+      return { ran: false, changed: false, applied: 0, error: null };
     }
     try {
-      return { ran: true, changed: (await exclusive(() => once())).changed, error: null };
+      const r = await exclusive(() => once());
+      return { ran: true, changed: r.changed, applied: r.applied, error: null };
     } catch (e) {
-      return { ran: true, changed: ((e as { applied?: number }).applied ?? 0) > 0, error: e };
+      const applied = (e as { applied?: number }).applied ?? 0;
+      return { ran: true, changed: applied > 0, applied, error: e };
     }
   }
 

@@ -408,6 +408,8 @@ export interface AppServices
    * the screen, so another device opens on the same lines.
    */
   savePlace?(textId: string, segment: number, char: number): Promise<void>;
+  /** "Mark as not read": the text's progress and place go back to the start (nothing else). */
+  markNotRead?(textId: string): Promise<void>;
   finishSegment(
     textId: string,
     segment: number,

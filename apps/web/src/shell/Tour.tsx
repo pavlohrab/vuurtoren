@@ -29,7 +29,7 @@ import { createPortal } from "react-dom";
 import { Button, type ReaderMode, useNativeMode } from "@app/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { readLocal, writeLocal } from "../storage/local.js";
-import { readLastText } from "../lastText.js";
+import { readLastText, readLastTextAt } from "../lastText.js";
 import { useServices } from "../services/context.js";
 import { storyToStart } from "../services/stories.js";
 import type { AppServices } from "../services/types.js";
@@ -227,7 +227,7 @@ function storyWord(word: string): Element | null {
 
 /** The learner's current story: Continue reading, else the story at their level (opened). */
 async function currentStory(services: AppServices): Promise<string | null> {
-  const cont = pickContinue(await services.listTexts(), readLastText());
+  const cont = pickContinue(await services.listTexts(), readLastText(), readLastTextAt());
   if (cont) return cont.text.id;
   const story = storyToStart(await services.storyShelf());
   return story ? services.openStory(story.slug) : null;

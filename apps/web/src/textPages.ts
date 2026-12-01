@@ -52,7 +52,14 @@ export function readingNow<T extends TextListItem>(
 export function pickContinue(
   texts: readonly TextListItem[],
   lastId: string | null,
+  lastAt = 0,
 ): { text: TextListItem; started: boolean } | null {
+  // Read on another device since this one opened its text: that one is next (B7, synced).
+  const newest = texts
+    .filter((t) => t.readAt && readingState(t).kind !== "done")
+    .sort((a, b) => (b.readAt ?? 0) - (a.readAt ?? 0))[0];
+  if (newest && newest.id !== lastId && (newest.readAt ?? 0) > lastAt)
+    return { text: newest, started: readingState(newest).kind === "reading" };
   const opened = texts.find((t) => t.id === lastId);
   const state = opened ? readingState(opened).kind : "done";
   if (opened && state !== "done") return { text: opened, started: state === "reading" };

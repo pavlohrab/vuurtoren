@@ -9,7 +9,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, Check } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Button, Skeleton, TextCover } from "@app/ui";
-import { readLastText } from "../../lastText.js";
+import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
 import { storyToStart } from "../../services/stories.js";
 import { pickContinue, pagesOf } from "../../textPages.js";
@@ -75,7 +75,7 @@ function ContinueSlot() {
   });
   const stories = useStoryShelf();
   const openStory = useOpenStory();
-  const cont = texts.data ? pickContinue(texts.data, readLastText()) : null;
+  const cont = texts.data ? pickContinue(texts.data, readLastText(), readLastTextAt()) : null;
 
   if (texts.isPending) return <Skeleton className="today-continue" style={{ height: 96 }} />;
   if (cont) {

@@ -420,6 +420,11 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       );
       return;
     }
+    case "ReadingReset":
+      // Unread again: later pages read raise it as usual. (Applied in log order on a rebuild.)
+      await driver.exec("DELETE FROM reading_progress WHERE text_id = ?", [e.textId]);
+      await driver.exec("DELETE FROM reading_place WHERE text_id = ?", [e.textId]);
+      return;
     case "StaircaseUpdated":
       await driver.exec("INSERT OR REPLACE INTO staircase (lang, state) VALUES (?,?)", [
         e.lang,

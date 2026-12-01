@@ -227,6 +227,12 @@ export type AppEvent =
       segment: number;
       char: number;
     }
+  | {
+      /** "Mark as not read" (B7): the text's pages and place are unread again. Nothing else
+       *  (reviews, words, practice) changes. */
+      type: "ReadingReset";
+      textId: string;
+    }
   | { type: "StaircaseUpdated"; lang: string; state: StaircaseState }
   | {
       /**
@@ -550,6 +556,7 @@ export const EVENT_VERSIONS = {
   NoteAddedToAnki: 1,
   ReadingProgress: 1,
   ReadingPlace: 1,
+  ReadingReset: 1,
   StaircaseUpdated: 1,
   ExerciseAnswered: 1,
   ConversationStarted: 1,
@@ -645,6 +652,8 @@ export interface TextSummary {
    * page: the page and the character offset of the first word on the screen.
    */
   place?: { segment: number; char: number };
+  /** When it was last read on any device (its newest page or place, synced). */
+  readAt?: number;
   /** The title as imported, when the learner renamed the text (`title` is the edited one). */
   importedTitle?: string;
   author?: string;
