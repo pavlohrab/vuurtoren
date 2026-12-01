@@ -2675,12 +2675,6 @@ svg.lucide {
 .k-sbs-tail {
   white-space: nowrap;
 }
-.k-sbs-en[data-opens] {
-  cursor: pointer;
-}
-.k-sbs-en[data-opens]:hover {
-  color: var(--ink);
-}
 .k-sbs-en-text {
   animation: k-sbs-fade var(--dur-slow) var(--ease-out) both;
 }

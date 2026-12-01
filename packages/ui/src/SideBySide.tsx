@@ -85,6 +85,23 @@ export function SideBySide({
   const rootRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<PairRef | null>(null);
   const [pinned, setPinned] = useState<PairRef | null>(null);
+  // S1: pairs coloured by clicking their English, as in the Sentence tab: one sentence, the
+  // pairs in the order they were marked (colour 1, 2, …).
+  const [marked, setMarked] = useState<{ sent: number; pairs: number[] } | null>(null);
+  const pressTimer = useRef<number | undefined>(undefined);
+  const pressed = useRef(false);
+  /** One click: this pair alone (again: none). Add: one more colour (again: that one off). */
+  const mark = (ref: PairRef, add: boolean) =>
+    setMarked((cur) => {
+      if (!add || !cur || cur.sent !== ref.sent) {
+        const alone = cur?.sent === ref.sent && cur.pairs.length === 1 && cur.pairs[0] === ref.pair;
+        return alone ? null : { sent: ref.sent, pairs: [ref.pair] };
+      }
+      const pairs = cur.pairs.includes(ref.pair)
+        ? cur.pairs.filter((p) => p !== ref.pair)
+        : [...cur.pairs, ref.pair];
+      return pairs.length ? { sent: ref.sent, pairs } : null;
+    });
   const [shown, setShown] = useState<ReadonlySet<number>>(new Set());
   const [structure, setStructure] = useState<ReadonlySet<number>>(new Set());
   const active = hover ?? pinned;
@@ -210,7 +227,11 @@ export function SideBySide({
       ? {
           "data-pair": ref.pair,
           ...(same(ref, active) ? { "data-active": "" } : {}),
-          ...(structured ? { "data-pc": (ref.pair % PALETTE_SIZE) + 1 } : {}),
+          ...(structured
+            ? { "data-pc": (ref.pair % PALETTE_SIZE) + 1 }
+            : marked?.sent === ref.sent && marked.pairs.includes(ref.pair)
+              ? { "data-pc": (marked.pairs.indexOf(ref.pair) % PALETTE_SIZE) + 1 }
+              : {}),
         }
       : {};
 
@@ -235,9 +256,6 @@ export function SideBySide({
     while (end > 0 && !text.slice(s.tokens[end - 1]!.start, s.tokens[end - 1]!.end).trim()) end--;
     return s.tokens.slice(0, end);
   };
-  /** The sentence's first word, for opening its details. */
-  const firstWordOf = (s: Sentence) =>
-    s.tokens.find((t) => t.is_word && planned.get(t.i)?.label !== "nonword")?.i;
   const renderDutch = (s: Sentence, structured: boolean): ReactNode[] => {
     const out: ReactNode[] = [];
     let cursor = s.tokens[0]?.start ?? 0;
@@ -310,10 +328,31 @@ export function SideBySide({
           data-sent={s.sent}
           tabIndex={-1}
           aria-label={`${et.text} (Dutch: ${dutchOf(ref)})`}
-          aria-pressed={same(ref, pinned)}
+          aria-pressed={
+            same(ref, pinned) || (marked?.sent === ref.sent && marked.pairs.includes(ref.pair))
+          }
           {...pairAttrs(ref, structured)}
           {...pairHandlers(ref)}
-          onClick={() => setPinned((cur) => (same(cur, ref) ? null : ref))}
+          // A long press adds a colour on a phone, as Ctrl+click does with a mouse.
+          onPointerDown={(e) => {
+            if (e.pointerType === "mouse") return;
+            pressed.current = false;
+            window.clearTimeout(pressTimer.current);
+            pressTimer.current = window.setTimeout(() => {
+              pressed.current = true;
+              mark(ref, true);
+            }, 450);
+          }}
+          onPointerUp={() => window.clearTimeout(pressTimer.current)}
+          onPointerCancel={() => window.clearTimeout(pressTimer.current)}
+          onContextMenu={(e) => e.preventDefault()}
+          onClick={(e: MouseEvent) => {
+            if (pressed.current) {
+              pressed.current = false;
+              return;
+            }
+            mark(ref, e.ctrlKey || e.metaKey);
+          }}
           onKeyDown={(e) => onKeyDown(e, "en", ref)}
         >
           {et.text}
@@ -389,17 +428,7 @@ export function SideBySide({
               : null}
           </span>
         </p>
-        {/* A click on the English opens the sentence's details (its words still pin a pair). */}
-        <div
-          className="k-sbs-en"
-          lang="en"
-          {...(visible && sp?.english && onSentenceOpen && firstWordOf(s) !== undefined
-            ? {
-                "data-opens": "",
-                onClick: () => onSentenceOpen(s.sent, firstWordOf(s)!),
-              }
-            : {})}
-        >
+        <div className="k-sbs-en" lang="en">
           {english}
         </div>
         {visible && sp?.english ? (

@@ -101,13 +101,13 @@ describe("SideBySide", () => {
     expect(dutch("regende")).toHaveAttribute("data-active");
     await userEvent.unhover(english("rained"));
     expect(dutch("regende")).not.toHaveAttribute("data-active");
-    // A tap pins the pair until the next tap.
+    // A tap colours the pair (S1) until the next tap on it.
     fireEvent.click(english("call"));
     expect(english("call")).toHaveAttribute("aria-pressed", "true");
-    expect(dutch("bel")).toHaveAttribute("data-active");
-    expect(dutch("op")).toHaveAttribute("data-active");
+    expect(dutch("bel")).toHaveAttribute("data-pc", "1");
+    expect(dutch("op")).toHaveAttribute("data-pc", "1");
     fireEvent.click(english("call"));
-    expect(dutch("bel")).not.toHaveAttribute("data-active");
+    expect(dutch("bel")).not.toHaveAttribute("data-pc");
   });
 
   it("clicking a Dutch word opens the inspector and keeps its pair lit", async () => {

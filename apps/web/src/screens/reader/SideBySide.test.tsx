@@ -51,15 +51,19 @@ describe("side by side", () => {
     expect(word("nl", "bleven", second)).toHaveAttribute("data-active");
   });
 
-  it("a click on the English opens the sentence's details on the Sentence tab", async () => {
+  it("a click on an English word colours its pair; Ctrl+click adds the next colour (S1)", async () => {
     const [, second] = await openSideBySide();
     await within(second!).findByText("rained");
-    fireEvent.click(second!.querySelector(".k-sbs-en[data-opens]")!);
-    const panel = await screen.findByLabelText("Sentence details", {}, SLOW);
-    expect(within(panel).getByRole("tab", { name: "Sentence" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    fireEvent.click(word("en", "stayed", second));
+    expect(word("en", "stayed", second)).toHaveAttribute("data-pc", "1");
+    expect(word("nl", "bleven", second)).toHaveAttribute("data-pc", "1");
+    fireEvent.click(word("en", "rained", second), { ctrlKey: true });
+    expect(word("en", "rained", second)).toHaveAttribute("data-pc", "2");
+    expect(word("en", "stayed", second)).toHaveAttribute("data-pc", "1");
+    // A plain click starts again with that pair alone.
+    fireEvent.click(word("en", "rained", second));
+    expect(word("en", "rained", second)).toHaveAttribute("data-pc", "1");
+    expect(word("en", "stayed", second)).not.toHaveAttribute("data-pc");
   });
 
   it("a Dutch word opens the word inspector", async () => {
