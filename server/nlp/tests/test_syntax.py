@@ -154,3 +154,6 @@ def test_a_syntaxdot_that_cannot_run_keeps_spacys_parse(monkeypatch, tmp_path):
     [a] = analyze_texts("nl", ["Er komt mist van de zee."])
     assert [t.text for t in a.tokens][:3] == ["Er", "komt", "mist"]
     assert all(t.syn is None for t in a.tokens)
+    from vuurtoren_nlp.health import health_report
+
+    assert "libgomp" in (health_report()["syntaxdotError"] or "")

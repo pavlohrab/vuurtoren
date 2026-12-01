@@ -15,7 +15,7 @@ from vuurtoren_nlp.listen import available as listen_available
 from vuurtoren_nlp.ocr import ocr_engine_name
 from vuurtoren_nlp.sentences import default_db_path as sentences_path
 from vuurtoren_nlp.speech import available as speech_available
-from vuurtoren_nlp.syntax import syntaxdot_dir
+from vuurtoren_nlp.syntax import syntaxdot_dir, syntaxdot_error
 from vuurtoren_nlp.translate import model_dir
 
 
@@ -36,6 +36,8 @@ def health_report() -> dict[str, object]:
             # The sentence structure's parser (required; scripts/get_syntaxdot.py).
             "syntaxdot": syntaxdot_dir() is not None,
         },
+        # Set when SyntaxDot is installed but failed to run last time (spaCy's parse is used).
+        "syntaxdotError": syntaxdot_error(),
         "ocr": ocr_engine_name() is not None,
         "ocrEngine": ocr_engine_name(),
         "packs": {"mode": packs.mode(), "busy": packs.busy(), "items": packs.status()},

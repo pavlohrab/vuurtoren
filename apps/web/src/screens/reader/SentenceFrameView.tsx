@@ -305,6 +305,10 @@ export function SentenceFrameView({
         {why(focus)}
       </p>
       <TypesToggle types={types} setTypes={setTypes} />
+      {/* Which parser read it: SyntaxDot's parse comes with the words (syn), else spaCy's. */}
+      <p className="sframe-by">
+        Structure by {given.some((t) => t.sent === sent && t.syn) ? "SyntaxDot" : "spaCy"}
+      </p>
     </section>
   );
 }

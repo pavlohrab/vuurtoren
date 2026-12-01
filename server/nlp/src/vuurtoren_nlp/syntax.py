@@ -29,6 +29,14 @@ from vuurtoren_nlp.models import SyntaxParse, TextAnalysis
 
 logger = logging.getLogger(__name__)
 
+# Why SyntaxDot last failed to run, or None since it last ran (GET /health: syntaxdotError).
+_last_error: str | None = None
+
+
+def syntaxdot_error() -> str | None:
+    """Why SyntaxDot failed the last time it was asked, or None when it ran (or wasn't asked)."""
+    return _last_error
+
 
 def supported() -> bool:
     """SyntaxDot is built for Linux on x86_64 only; elsewhere spaCy's parse is used."""
@@ -132,13 +140,18 @@ def add_syntax(docs: list[Doc], analyses: list[TextAnalysis], originals: list[st
     conllu, where = _conllu(docs)
     if not where:
         return
+    global _last_error
     try:
         sents = _run(folder, conllu)
+        _last_error = None
     except (OSError, subprocess.SubprocessError) as e:
         # A SyntaxDot that can't run (a missing library, a broken download) must not take the
         # analysis down: spaCy's parse stays, and the log says why.
         detail = getattr(e, "stderr", "") or str(e)
-        logger.warning("SyntaxDot failed, keeping spaCy's parse: %s", str(detail).strip()[:300])
+        _last_error = (
+            str(detail).strip().splitlines()[-1][:200] if str(detail).strip() else "failed"
+        )
+        logger.warning("SyntaxDot failed, keeping spaCy's parse: %s", _last_error)
         return
     if len(sents) != len(where):
         return  # SyntaxDot split differently: keep spaCy's parse rather than guess

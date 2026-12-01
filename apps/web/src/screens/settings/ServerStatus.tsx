@@ -23,6 +23,8 @@ interface NlpHealth {
   version: string;
   analyzerVersion?: string;
   data?: Record<string, boolean>;
+  /** SyntaxDot is installed but failed to run last time: why (spaCy's parse is used). */
+  syntaxdotError?: string | null;
   /** Data packs: installed in the background after the server starts. */
   packs?: { busy: boolean; items: Record<string, { state: string; activity?: string }> };
 }
@@ -190,9 +192,11 @@ export function ServerStatus({ nlpUrl }: { nlpUrl: string }) {
       if (lang.data.data && "syntaxdot" in lang.data.data)
         rows.push({
           label: "Sentence structure",
-          tone: "ok",
+          tone: lang.data.syntaxdotError ? "warn" : "ok",
           value: lang.data.data.syntaxdot
-            ? "SyntaxDot"
+            ? lang.data.syntaxdotError
+              ? `spaCy (SyntaxDot failed: ${lang.data.syntaxdotError})`
+              : "SyntaxDot"
             : `spaCy${isLocal(nlp) ? " (SyntaxDot can be added below on Linux)" : ""}`,
         });
     }

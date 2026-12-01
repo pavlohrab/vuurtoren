@@ -1158,6 +1158,11 @@ dl.card-meaning dd,
 .sframe-label[aria-pressed="true"] {
   color: var(--accent);
 }
+.sframe-by {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
 .sframe-doubt {
   margin: 0;
   font-size: 13px;
