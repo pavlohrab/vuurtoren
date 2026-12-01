@@ -644,6 +644,10 @@ describe("sync vault", () => {
       "Tablet",
     ]);
 
+    // With its old key, B is told what happened, not that a passphrase is wrong.
+    await expect(syncOnce(b, fresh, keyOld, { deviceName: "Phone" })).rejects.toThrow(
+      /started again here from another device/,
+    );
     // B joins with the new passphrase: only its unsent change goes up, after what A wrote.
     const before = (await fresh.list("vuurtoren/devices/bbbbbbbbbbbb")).length;
     const keyB = (await openVault(fresh, "nieuwe zinnen lezen", false)).key;

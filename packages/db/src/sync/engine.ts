@@ -458,9 +458,19 @@ export async function syncOnce(
   const vault = await readVault(store);
   if (!vault)
     throw new Error("The sync place no longer holds your Vuurtoren data. Set up sync again.");
-  await checkKey(vault, key);
   const saved = (await repo.syncState()) as SyncState | null;
   const fresh = !(saved && saved.vault === vaultId(vault));
+  try {
+    await checkKey(vault, key);
+  } catch (err) {
+    // SY-R: the place holds new sync data now, started again from another device.
+    if (saved && fresh)
+      throw new Error(
+        "Sync was started again here from another device. Join it with the new passphrase.",
+        { cause: err },
+      );
+    throw err;
+  }
   const state: SyncState = fresh ? { vault: vaultId(vault), received: {} } : saved;
   const me = repo.deviceId;
   // SY-R: joining sync data started again from another device, which wrote this device's events
