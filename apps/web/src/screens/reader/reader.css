@@ -1974,10 +1974,11 @@ dl.card-meaning dd,
   line-height: 2.45;
 }
 .book .k-gloss-mark {
-  /* Clear of the word's underline, then out of the line's height. Hidden: it only keeps the
-     word as wide as its English. The word's underline would carry onto it (a flex item) and
-     cross it out, so the English shown is the word's ::before, which no underline reaches. */
-  margin: 0.45em 0 -2.1em;
+  /* Hidden: it only keeps the word as wide as its English. Its height is given back exactly
+     (0.45 + 1.2 = 1.65em), so the word's box ends at the word's foot: the amber line and tint
+     of a word to learn sit under the word, not through it (G1). The word's underline would carry
+     onto it (a flex item) and cross it out, so the English shown is the word's ::before. */
+  margin: 0.45em 0 -1.65em;
   font-size: 0.55em;
   line-height: 1.2;
   white-space: nowrap;
@@ -1991,7 +1992,8 @@ dl.card-meaning dd,
   content: attr(data-gloss);
   position: absolute;
   left: 50%;
-  top: calc(100% + 0.9em);
+  /* Just under the word's line (the to-learn line sits 1px into the gpad below the word). */
+  top: calc(100% + 0.35em);
   transform: translateX(-50%);
   font: 0.55em/1.2 var(--font-ui);
   color: var(--state-gloss-line);
