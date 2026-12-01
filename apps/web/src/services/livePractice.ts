@@ -4,6 +4,7 @@
  * and records them as ExerciseAnswered events. Nothing here writes to Anki.
  */
 import {
+  senseSlug,
   splitMeaningKey,
   type AnalyzedToken,
   type Exercise,
@@ -521,7 +522,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         zipf: o?.zipf ?? 0,
         state: info?.state ?? "unknown",
         pKnown: info?.pKnown ?? 0,
-        sentences,
+        sentences: inThisMeaning(key, glosses[0], sentences),
       };
       if (article && pos === "NOUN" && (article === "de" || article === "het"))
         word.article = article;
@@ -1060,4 +1061,25 @@ export function createLivePractice(deps: LivePracticeDeps) {
     /** Forget the cached practice items (another device answered). */
     invalidate: () => itemCache.clear(),
   };
+}
+
+/**
+ * MEANING-1: a meaning practises only sentences in that meaning: the card's own sentence, and
+ * others whose English has the meaning's word ("bench" for bank~bench). None found: the card's.
+ */
+function inThisMeaning(
+  key: string,
+  gloss: string | undefined,
+  sentences: ExampleSentence[],
+): ExampleSentence[] {
+  const sense = splitMeaningKey(key).sense;
+  if (!sense || !gloss) return sentences;
+  const words = senseSlug(gloss)
+    .split("-")
+    .filter((w) => w.length > 2);
+  const fits = (s: ExampleSentence) =>
+    s.source === "anki" ||
+    (!!s.translation && words.some((w) => new RegExp(`\\b${w}`, "i").test(s.translation!)));
+  const kept = sentences.filter(fits);
+  return kept.length ? kept : sentences.slice(0, 1);
 }
