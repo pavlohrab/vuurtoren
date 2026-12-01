@@ -71,5 +71,11 @@ export function serverStore(url: string, token: string, fetch: typeof globalThis
       if (!res.ok) throw await readError(res);
       return ((await res.json()) as { archive: string | null }).archive;
     },
+    async restore(name) {
+      const res = await call(`/api/sync/restore?name=${encodeURIComponent(name)}&replace=1`, {
+        method: "POST",
+      });
+      if (!res.ok) throw await readError(res);
+    },
   };
 }

@@ -24,4 +24,9 @@ export interface SyncStore {
    * leave it out.
    */
   archive?(): Promise<string | null>;
+  /**
+   * RC5: put the backup `name` back as the place's Vuurtoren data (what is there now is moved
+   * aside first, never deleted). For a replace that failed halfway.
+   */
+  restore?(name: string): Promise<void>;
 }

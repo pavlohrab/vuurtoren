@@ -29,6 +29,21 @@ export function fakeServer(files: Files, token: string): typeof fetch {
       }
       return Response.json({ ok: true, archive: name });
     }
+    // RC5: an archive back as the live data; what is there now moves aside first.
+    if (url.pathname === "/api/sync/restore") {
+      const name = url.searchParams.get("name") ?? "";
+      if (![...files.keys()].some((k) => k.startsWith(`${name}/`)))
+        return new Response("{}", { status: 404 });
+      for (const k of [...files.keys()].filter((k) => k.startsWith("vuurtoren/"))) {
+        files.set(`vuurtoren-failed/${k.slice("vuurtoren/".length)}`, files.get(k)!);
+        files.delete(k);
+      }
+      for (const k of [...files.keys()].filter((k) => k.startsWith(`${name}/`))) {
+        files.set(`vuurtoren/${k.slice(name.length + 1)}`, files.get(k)!);
+        files.delete(k);
+      }
+      return Response.json({ ok: true });
+    }
     if (url.pathname === "/api/sync/list") {
       return Response.json({ ok: true, names: names(files, url.searchParams.get("dir") ?? "") });
     }

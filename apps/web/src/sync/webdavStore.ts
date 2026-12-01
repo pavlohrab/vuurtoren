@@ -112,5 +112,22 @@ export function webdavStore(
       if (!res.ok) throw await readError(res);
       return name;
     },
+    // RC5: what a failed start left moves aside too, then the backup goes back.
+    async restore(name) {
+      const stamp = new Date()
+        .toISOString()
+        .replace(/[-:]/g, "")
+        .replace(/\.\d+Z$/, "Z");
+      const aside = await call(`${at("vuurtoren")}/`, {
+        method: "MOVE",
+        headers: { destination: `${at(`vuurtoren-failed-${stamp}`)}/`, overwrite: "F" },
+      });
+      if (!aside.ok && aside.status !== 404) throw await readError(aside);
+      const back = await call(`${at(name)}/`, {
+        method: "MOVE",
+        headers: { destination: `${at("vuurtoren")}/`, overwrite: "F" },
+      });
+      if (!back.ok) throw await readError(back);
+    },
   };
 }

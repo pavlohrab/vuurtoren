@@ -225,7 +225,8 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     await user.click(
       await screen.findByRole("button", { name: "Replace it with this device’s library" }),
     );
-    expect(await screen.findByText(/The old data stays on the server as a backup/)).toBeVisible();
+    expect(await screen.findByText(/moves aside as a backup/)).toBeVisible();
+    expect(screen.getByText(/it is put back/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Replace it" }));
     await waitFor(() => expect(replaceSyncData).toHaveBeenCalled());
     expect(replaceSyncData.mock.calls[0]!.slice(1, 2)).toEqual(["lange zinnen lezen"]);

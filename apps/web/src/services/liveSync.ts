@@ -569,9 +569,12 @@ export function createLiveSync(deps: LiveSyncDeps) {
         // The other devices' names, when this device can still read the old data.
         let names: Record<string, string> = {};
         const before = read();
+        // The key this device has now: back in place if starting again fails (RC5).
+        let oldKey: SyncKey | null = null;
+        if (before) oldKey = await loadKey(before).catch(() => null);
         if (before && placeLabel(before.place) === placeLabel(kept)) {
           try {
-            const old = await loadKey(before);
+            const old = oldKey ?? (await loadKey(before));
             names = Object.fromEntries(
               (await listDevices(store, old, deps.repo.deviceId)).map((d) => [d.id, d.name]),
             );
@@ -582,11 +585,33 @@ export function createLiveSync(deps: LiveSyncDeps) {
         onProgress?.("Keeping the old sync data as a backup");
         const backup = await store.archive();
         onProgress?.("Starting your sync data");
-        const { key, recoveryKey } = await connect(store, "start", passphrase);
-        await seedSyncData(deps.repo, store, key, {
-          names,
-          ...(onProgress ? { onProgress } : {}),
-        });
+        let started: Awaited<ReturnType<typeof connect>>;
+        try {
+          started = await connect(store, "start", passphrase);
+          await seedSyncData(deps.repo, store, started.key, {
+            names,
+            ...(onProgress ? { onProgress } : {}),
+          });
+        } catch (e) {
+          // RC5: halfway is worse than not at all. The old data and this device's key go back.
+          let back = false;
+          if (backup && store.restore) {
+            try {
+              await store.restore(backup);
+              back = true;
+            } catch {
+              // The backup stays where it is, under its name.
+            }
+          }
+          if (oldKey) await keys.save(oldKey.raw).catch(() => undefined);
+          throw new Error(
+            back
+              ? `Sync didn't start again (${messageOf(e)}). Your old sync data is back as it was.`
+              : `Sync didn't start again (${messageOf(e)}). Your old sync data is kept as ${backup ?? "it was"}.`,
+            { cause: e },
+          );
+        }
+        const { key, recoveryKey } = started;
         const saved: Saved = {
           place: kept,
           deviceName: name,

@@ -249,6 +249,34 @@ describe("starting sync again (SY-R)", () => {
   });
 });
 
+describe("starting sync again fails halfway (RC5)", () => {
+  it("puts the old data and this device's key back", async () => {
+    const clock = { t: Date.UTC(2026, 11, 1, 9) };
+    const files = new Map<string, Uint8Array>();
+    const real = fakeServer(files, "ksync_t");
+    let failPuts = false;
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (failPuts && init?.method === "PUT" && String(input).includes("devices"))
+        return new Response("{}", { status: 500 });
+      return real(input, init);
+    }) as typeof globalThis.fetch;
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock);
+    await laptop.repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
+    await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    const vault = files.get("vuurtoren/vault.json");
+
+    failPuts = true;
+    await expect(
+      laptop.sync.services.replaceSyncData!(place, "nieuwe zinnen lezen", "Laptop"),
+    ).rejects.toThrow(/back as it was/);
+    failPuts = false;
+    expect(files.get("vuurtoren/vault.json")).toEqual(vault);
+    // The old key still opens it: syncing goes on as before.
+    expect((await laptop.sync.services.syncNow()).error).toBeNull();
+  });
+});
+
 describe("joining or starting", () => {
   const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
   const start = () => ({ t: Date.UTC(2026, 10, 20, 9) });

@@ -584,8 +584,10 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
           Replace it with this device&rsquo;s library?
         </h3>
         <p className="k-hint" style={{ margin: 0 }}>
-          The old data stays on the server as a backup. Your other devices join again with the new
-          passphrase; changes they haven&rsquo;t synced yet come when they join.
+          The data at {placeHost(place())} moves aside as a backup named
+          &ldquo;vuurtoren-replaced-&rdquo; and today&rsquo;s date, never deleted. If starting again
+          fails halfway, it is put back. Your other devices join again with the new passphrase;
+          changes they haven&rsquo;t synced yet come when they join.
         </p>
         {replace.isPending ? <p className="k-hint">{progress ?? "Starting again…"}</p> : null}
         {replace.isError ? (
@@ -1517,4 +1519,14 @@ function ServerTokens({ authOn }: { authOn: boolean }) {
       ) : null}
     </section>
   );
+}
+
+/** The place's host for the confirm ("vuurtoren.example"), or its address as typed. */
+function placeHost(p: SyncPlace): string {
+  if (!("url" in p)) return "this place";
+  try {
+    return new URL(p.url).host;
+  } catch {
+    return p.url;
+  }
 }
