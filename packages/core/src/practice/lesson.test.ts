@@ -127,6 +127,22 @@ describe("a lesson (4.7)", () => {
     expect(back).not.toBeNull();
     expect(back!.kind).not.toBe(missed.kind);
     expect(STEP_OF[back!.kind]).toBeLessThanOrEqual(Math.max(2, STEP_OF[missed.kind] - 1));
+    // Never speaking or listening: those can be skipped, and the word must come back (P5).
+    for (let seed = 1; seed < 40; seed++) {
+      const again = comeBack(
+        missed,
+        {
+          words,
+          signals,
+          states: [],
+          answers: [{ key: "huis", kind: missed.kind, result: 0, at: NOW }],
+          now: NOW,
+          speaking: true,
+        },
+        createRng(seed),
+      );
+      expect(["say", "dictation", "listen-build"]).not.toContain(again?.kind);
+    }
   });
 
   it("Another example: the same word in another sentence, none when there is no other", () => {

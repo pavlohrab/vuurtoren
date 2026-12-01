@@ -339,7 +339,9 @@ export function comeBack(
     elo: replay(input.answers, new Map([[missed.key, start]])),
     answers: input.answers,
     cap: STEP_OF[missed.kind] - 1,
-    avoid: new Set([missed.kind]),
+    // Never speaking or listening (P5): those are skipped without a microphone or a voice, and
+    // "it comes back at the end" must hold.
+    avoid: new Set([missed.kind, "say", "dictation", "listen-build"]),
   });
   return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
 }
