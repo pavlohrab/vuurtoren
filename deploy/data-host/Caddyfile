@@ -1,0 +1,8 @@
+# The data host: the packs as plain files. Any site may download them (the browser version at
+# app.vuurtoren.app reads the dictionary pack itself), since they are the same for everybody.
+:80 {
+	root * /srv
+	header Access-Control-Allow-Origin "*"
+	header Access-Control-Expose-Headers "Content-Length"
+	file_server
+}

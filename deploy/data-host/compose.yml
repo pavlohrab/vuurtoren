@@ -9,8 +9,9 @@ services:
   files:
     image: caddy:2-alpine
     restart: unless-stopped
-    command: caddy file-server --root /srv --listen :80
+    # The Caddyfile beside this file: plain files, and any site may download them (CORS).
     volumes:
       - ${VUURTOREN_DATA_FOLDER:?set VUURTOREN_DATA_FOLDER}:/srv:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
     ports:
       - "${VUURTOREN_DATA_PORT:-18081}:80"
