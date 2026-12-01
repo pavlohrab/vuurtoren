@@ -393,6 +393,20 @@ export type AppEvent =
    */
   | { type: "NativeNotesFilled"; lang: string; notes: { id: number; fill: NativeNoteFill }[] }
   /**
+   * MEANING-1: a word's card never reviewed yet becomes the card of one meaning (`bank~bench`):
+   * its key, English and sentence change; the card, its deck and place stay.
+   */
+  | {
+      type: "NativeNoteMeaningSet";
+      lang: string;
+      noteId: number;
+      key: string;
+      gloss: string;
+      /** The sentence it was met in, its word in <b>…</b>, and that sentence's English. */
+      sentence?: string;
+      sentenceTranslation?: string;
+    }
+  /**
    * Native mode: Anki word notes made Vuurtoren word notes (Settings → Your words). Each note
    * keeps its id, so its cards and their reviews stay; the note's type and fields are replaced,
    * and its cards move to `deck` (a level deck, or Rarer words) at `position` in the new queue
@@ -557,6 +571,7 @@ export const EVENT_VERSIONS = {
   ReadingProgress: 1,
   ReadingPlace: 1,
   ReadingReset: 1,
+  NativeNoteMeaningSet: 1,
   StaircaseUpdated: 1,
   ExerciseAnswered: 1,
   ConversationStarted: 1,

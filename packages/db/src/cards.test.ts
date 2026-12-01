@@ -471,6 +471,52 @@ describe("native card store", () => {
     });
   });
 
+  it("an unreviewed word card becomes one meaning's card (MEANING-1)", async () => {
+    const { repo } = await newRepo();
+    const deck = { name: "Vuurtoren::Nederlands", options: DEFAULT_DECK_OPTIONS };
+    const VW = { ...WORD, id: "vuurtoren-word" };
+    await repo.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "vuurtoren",
+      notetypes: [VW],
+      decks: [deck],
+      notes: [
+        {
+          id: 30,
+          notetypeId: VW.id,
+          fields: ["de bank", "bank, bench", "", "", ""],
+          tags: [],
+          key: "bank",
+          gloss: "bank, bench",
+        },
+      ],
+      cards: [{ id: 31, noteId: 30, ord: 0, deck: deck.name, position: 7 }],
+    });
+    await repo.append({
+      type: "NativeNoteMeaningSet",
+      lang: "nl",
+      noteId: 30,
+      key: "bank~bench",
+      gloss: "bench",
+      sentence: "Ze zitten op een <b>bank</b>.",
+      sentenceTranslation: "They sit on a bench.",
+    });
+    const [n] = await repo.nativeWordNotes("nl");
+    expect(n!.note).toMatchObject({
+      key: "bank~bench",
+      gloss: "bench",
+      sentence: "Ze zitten op een bank.",
+    });
+    expect(n!.note.fields.slice(1, 4)).toEqual([
+      "bench",
+      "Ze zitten op een <b>bank</b>.",
+      "They sit on a bench.",
+    ]);
+    expect((await repo.word("nl", "bank~bench"))?.noteIds).toEqual([30]);
+    expect((await repo.word("nl", "bank"))?.noteIds ?? []).toEqual([]);
+  });
+
   it("English → Dutch: a learned word can get its second card; the word type grows", async () => {
     const { repo } = await newRepo();
     const deck = { name: "Vuurtoren::Nederlands", options: DEFAULT_DECK_OPTIONS };

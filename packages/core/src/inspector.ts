@@ -70,7 +70,12 @@ export interface InspectorEntry {
    * MEANING-1: the entry is one meaning of the word (`key` is its meaning key, `bank~bench`):
    * the English of that meaning, and the word's own key. Studying it studies that meaning.
    */
-  meaning?: { gloss: string; wordKey: string };
+  meaning?: {
+    gloss: string;
+    wordKey: string;
+    /** The word's card, never reviewed, that becomes this meaning's card when studied. */
+    noteId?: number;
+  };
   /** Anki decks this word comes from. */
   decks: string[];
   inAnki: boolean;

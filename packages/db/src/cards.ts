@@ -50,6 +50,7 @@ type NativeEvent = Extract<
       | "NativeNotesAdded"
       | "NativeNotesRemoved"
       | "NativeNotesFilled"
+      | "NativeNoteMeaningSet"
       | "NativeNotesConverted"
       | "NativeDeckOptionsSet"
       | "CardReviewed"
@@ -188,6 +189,33 @@ export async function applyNativeEvent(
           "UPDATE native_cards SET deck = ?, position = ? WHERE id = ? AND lang = ?",
           [c.deck, c.position, c.id, e.lang],
         );
+      return;
+    }
+    case "NativeNoteMeaningSet": {
+      const row = (await driver.exec("SELECT data FROM native_notes WHERE id = ?", [e.noteId]))[0];
+      if (!row) return;
+      const note = json<NativeNote>(row["data"]);
+      const esc = (s: string) =>
+        s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const plain = e.sentence?.replace(/<[^>]*>/g, "").trim();
+      const next: NativeNote = { ...note, key: e.key, gloss: e.gloss };
+      if (plain) next.sentence = plain;
+      if (plain && e.sentenceTranslation) next.sentenceTranslation = e.sentenceTranslation;
+      // Vuurtoren's own word type: word, English, sentence, its English, source.
+      if (note.notetypeId === "vuurtoren-word" && note.fields.length >= 4) {
+        const f = [...note.fields];
+        f[1] = esc(e.gloss);
+        if (e.sentence) {
+          f[2] = esc(e.sentence).replace(/&lt;(\/?)b&gt;/g, "<$1b>");
+          f[3] = esc(e.sentenceTranslation ?? "");
+        }
+        next.fields = f;
+      }
+      await driver.exec("UPDATE native_notes SET data = ?, key = ? WHERE id = ?", [
+        JSON.stringify(next),
+        e.key,
+        e.noteId,
+      ]);
       return;
     }
     case "NativeNotesFilled": {

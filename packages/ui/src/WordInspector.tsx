@@ -572,21 +572,23 @@ function ankiActions({
   const markedKnown =
     native && entry.state === "known" && (anki.markedKnown || anki.overridden) === true;
 
-  let primary: { label: string; onClick?: (() => void) | undefined } | null = null;
+  let primary: { label: string; onClick?: (() => void) | undefined; add?: boolean } | null = null;
   if (status === "absent") {
-    primary = { label: ADD, onClick: onAddToAnki };
+    primary = { label: ADD, onClick: onAddToAnki, add: true };
   } else if (status === "new" || status === "suspended" || (unavailable && anki.noteIds.length)) {
     primary = {
       label:
         status === "suspended"
           ? "Unsuspend & study first"
-          : native
-            ? "Study first"
-            : "Study first in Anki",
+          : entry.meaning
+            ? `Study “${entry.meaning.gloss}”`
+            : native
+              ? "Study first"
+              : "Study first in Anki",
       onClick: onLearnNext,
     };
   } else if (unavailable) {
-    primary = { label: ADD, onClick: onAddToAnki };
+    primary = { label: ADD, onClick: onAddToAnki, add: true };
   }
 
   const quick =
@@ -610,9 +612,10 @@ function ankiActions({
       </div>
     ) : (
       <div className="k-inspector-actions k-inspector-quick">
-        {primary && addDeck && primary.label === ADD ? (
+        {primary?.add && addDeck ? (
           <AddToAnki
             native={native}
+            {...(entry.meaning ? { label: primary.label } : {})}
             deck={addDeck.deck}
             options={addDeck.options}
             onDeckChange={addDeck.onDeckChange}

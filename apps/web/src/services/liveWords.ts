@@ -329,6 +329,24 @@ export function createLiveWords(deps: LiveWordsDeps) {
     }
   }
 
+  /** MEANING-1: the word's unreviewed card becomes this meaning's card (key, English, sentence). */
+  async function takeForMeaning(entry: InspectorEntry): Promise<void> {
+    const noteId = entry.meaning?.noteId;
+    if (noteId === undefined) return;
+    await record({
+      type: "NativeNoteMeaningSet",
+      lang: await lang(),
+      noteId,
+      key: entry.key,
+      gloss: entry.meaning!.gloss,
+      ...(entry.sentence
+        ? { sentence: highlightSentence(entry.sentence, ...entry.sentenceHighlight) }
+        : {}),
+      ...(entry.sentenceTranslation ? { sentenceTranslation: entry.sentenceTranslation } : {}),
+    });
+    learner.changed();
+  }
+
   async function addToAnki(entry: InspectorEntry, opts?: AddOptions) {
     const { noteId, deck } = await addWord(anki, record, await addRequest(entry, opts));
     learner.changed();
@@ -401,7 +419,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
         ? await deps.storyAlign(v.text, v.tokens, t.i)
         : undefined;
       const here = contextGloss(t);
-      let senseHere: string | null = null;
+      // The English this sentence gives the word, for its meaning (MEANING-1).
+      let hereText: string | null = null;
       if (here.fixed) {
         entry.glosses = [here.fixed, ...entry.glosses.filter((g) => g !== here.fixed)];
         entry.glossNote = IN_SENTENCE;
@@ -426,10 +445,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
           translation,
           separable: hasDetachedParticle(v.tokens, t),
         });
+        hereText = chosen?.text ?? (aligned?.confident ? aligned.text : null);
         if (chosen) {
-          // One of the dictionary's meanings (not the sentence's own English): MEANING-1.
-          if (entry.glosses.length >= 2 && entry.glosses.includes(chosen.text))
-            senseHere = chosen.text;
           entry.glosses = [chosen.text, ...entry.glosses.filter((g) => g !== chosen.text)];
           if (chosen.inSentence) entry.glossNote = IN_SENTENCE;
           else delete entry.glossNote;
@@ -446,19 +463,39 @@ export function createLiveWords(deps: LiveWordsDeps) {
       // MEANING-1: your own cards, a word with several meanings and the one here known, and no
       // card or state for the word as a whole yet: the card is for this meaning. (A word you
       // already study keeps its one card and its history.)
-      const wordFree =
+      // MEANING-1: the dictionary's own meanings (not the card's text, which may hold two), and
+      // the one this sentence uses.
+      const senses = composeGlosses(null, dict[t.lemma], t.pos).glosses;
+      const senseHere =
+        hereText && senses.length >= 2
+          ? (senses.find((g) => sameMeaning(g, hereText!)) ?? null)
+          : null;
+      // A word with no card yet, or only a level-deck card never reviewed (it then becomes
+      // this meaning's card when studied). A word you have reviewed keeps its one card.
+      const noCard =
         !info || (!info.noteIds.length && (info.state === "unknown" || info.state === "seen"));
-      if (senseHere && wordFree && meaningsOn() && (await native())) {
+      const untouched =
+        !!info &&
+        info.noteIds.length === 1 &&
+        !info.overridden &&
+        entry.anki.status === "new" &&
+        !entry.anki.reviews?.length;
+      if (senseHere && (noCard || untouched) && meaningsOn() && (await native())) {
         const mk = meaningKey(key, senseHere);
         if (mk !== key) {
-          const mInfo = await repo.word(l, mk);
           entry.meaning = { gloss: senseHere, wordKey: key };
           entry.key = mk;
-          entry.state = mInfo?.state ?? "unknown";
-          entry.pKnown = mInfo?.pKnown ?? 0;
-          entry.decks = mInfo?.decks ?? [];
-          entry.inAnki = mInfo?.addedNoteId !== undefined;
-          entry.anki = await liveAnki(mInfo);
+          if (untouched) {
+            // The card stays the word's until Study or I know it re-labels it.
+            entry.meaning.noteId = info.noteIds[0]!;
+          } else {
+            const mInfo = await repo.word(l, mk);
+            entry.state = mInfo?.state ?? "unknown";
+            entry.pKnown = mInfo?.pKnown ?? 0;
+            entry.decks = mInfo?.decks ?? [];
+            entry.inAnki = mInfo?.addedNoteId !== undefined;
+            entry.anki = await liveAnki(mInfo);
+          }
         }
       }
       return entry;
@@ -590,6 +627,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
     removeWord,
 
     async learnNext(entry: InspectorEntry): Promise<{ deck: string }> {
+      await takeForMeaning(entry);
       const noteId = entry.anki.noteIds[0];
       if (noteId === undefined) {
         throw new Error(
@@ -613,6 +651,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       if (entry.anki.status === "unavailable") {
         throw new Error(entry.anki.detail ?? "Anki is not reachable");
       }
+      await takeForMeaning(entry);
       const isNative = await native();
       const l = await lang();
       // Native mode keeps the cards' state as it was, so Undo can put it back.

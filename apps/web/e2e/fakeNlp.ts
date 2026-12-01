@@ -31,6 +31,14 @@ const LEXICON: Record<string, Lex> = {
     gloss: "to buy",
   },
   verse: { lemma: "vers", pos: "ADJ", morph: "Degree=Pos", gloss: "fresh" },
+  // Two meanings (MEANING-1), a word of the first story outside the starter decks.
+  burgemeester: {
+    lemma: "burgemeester",
+    pos: "NOUN",
+    morph: "Gender=Com|Number=Sing",
+    gloss: "mayor|burgomaster",
+    article: "de",
+  },
   kaas: {
     lemma: "kaas",
     pos: "NOUN",
@@ -114,7 +122,7 @@ function glosses(words: string[]): GlossResult {
       return [
         w,
         l?.gloss
-          ? [{ pos: l.pos.toLowerCase(), article: l.article ?? null, glosses: [l.gloss] }]
+          ? [{ pos: l.pos.toLowerCase(), article: l.article ?? null, glosses: l.gloss.split("|") }]
           : [],
       ];
     }),
