@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
 import { App } from "../App.js";
 import { MOCK_EXERCISES } from "../services/mockPractice.js";
-import { readStartOptions } from "./Practice.js";
+import { countLessonToday, readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
 import type { AppServices } from "../services/types.js";
 
@@ -205,6 +205,27 @@ describe("Practice start view", () => {
 });
 
 describe("Practice session", () => {
+  it("after today's lesson, with nothing due: Done for today, new words optional under Also (P1)", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    countLessonToday();
+    const services: AppServices = {
+      ...base,
+      practiceOverview: async () => ({
+        ...(await base.practiceOverview()),
+        due: 0,
+        dueBySkill: {},
+        newAvailable: 19,
+        tomorrow: 21,
+      }),
+    };
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
+    expect(screen.getByText("21 reviews tomorrow")).toBeVisible();
+    expect(screen.getByText(/19 words you haven’t practised yet · optional/)).toBeVisible();
+  });
+
   it("refreshes Today after a review and continues with the remaining review", async () => {
     const base = createMockServices({ latencyMs: 0 });
     let due = 2;

@@ -648,6 +648,18 @@ function StartView({
                 label="Start"
                 onClick={() => practise(src.page!.keys)}
               />
+            ) : o && due === 0 && readToday() > 0 ? (
+              // P1: a lesson done today and nothing due: done, and when the reviews come back.
+              // New words stay offered below, under Also, not as today's work.
+              <section className="lesson-hero" aria-labelledby="lesson-hero-h">
+                <span className="lesson-hero-k">Today</span>
+                <h2 id="lesson-hero-h" className="lesson-hero-title">
+                  Done for today
+                </h2>
+                <span className="lesson-hero-sub">
+                  {o.tomorrow ? `${plural(o.tomorrow, "review")} tomorrow` : "Nothing due tomorrow"}
+                </span>
+              </section>
             ) : o && (o.due > 0 || o.newAvailable > 0) ? (
               <LessonHero
                 title={startReviews ? "Today’s reviews" : "Your new words"}
@@ -656,7 +668,7 @@ function StartView({
                     ? "Preparing…"
                     : startReviews
                       ? plural(due, "review")
-                      : plural(o.newAvailable, "new word")
+                      : `${plural(o.newAvailable, "word")} you haven’t practised yet`
                 }
                 label={startLabel}
                 scheduled={startReviews}
@@ -665,6 +677,7 @@ function StartView({
               />
             ) : null}
             {(src?.page && o && (o.due > 0 || o.newAvailable > 0)) ||
+            (!src?.page && o && due === 0 && readToday() > 0 && o.newAvailable > 0) ||
             src?.mistakes.length ||
             (src?.weak && grammarTopic(src.weak.topic)) ? (
               <div className="lessons" role="group" aria-labelledby="lessons-also-h">
@@ -677,6 +690,15 @@ function StartView({
                     title={src.page.title}
                     sub={`${plural(src.page.keys.length, "word")} you tapped`}
                     onClick={() => practise(src.page!.keys)}
+                  />
+                ) : !src?.page && o && due === 0 && readToday() > 0 && o.newAvailable > 0 ? (
+                  <LessonCard
+                    icon={<Dumbbell size={18} aria-hidden />}
+                    title="New words"
+                    sub={`${plural(o.newAvailable, "word")} you haven’t practised yet · optional`}
+                    label={startLabel}
+                    disabled={loading || !canStart || effective.length === 0}
+                    onClick={go}
                   />
                 ) : src?.page && o && (o.due > 0 || o.newAvailable > 0) ? (
                   <LessonCard
