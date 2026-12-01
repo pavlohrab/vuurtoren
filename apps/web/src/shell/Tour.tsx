@@ -45,6 +45,8 @@ interface Step {
   target: string;
   title: string;
   text: string;
+  /** A word of the story to point at first, with the title for it ("Tap “kerk”"). */
+  prefer?: { word: string; title: string };
   /** The target takes taps (the scrim has a hole there); a tap on it goes to the next step. */
   tap?: boolean;
   /** The step is about the reader: without one on screen, the current story opens. */
@@ -59,7 +61,8 @@ interface Step {
   /** What the tour does as the step begins: switch the reading mode, show a tab, close the card. */
   enter?: {
     mode?: ReaderMode;
-    /** Clicked one after another; each entry is a list of selectors, the first found wins. */
+    /** Clicked one after another; each entry is a list of selectors, the first found wins
+     *  ("word:kerk" is that word of the story). */
     click?: string[][];
     /** Nothing is clicked when this is on screen already. */
     unless?: string;
@@ -71,6 +74,8 @@ const STEPS: Step[] = [
   // The story you opened comes first; Read, then Words, after it (D4).
   {
     target: ".k-reader .k-tok",
+    // The first story has "kerk": its card is a good first one (Pavlo, 1 Dec).
+    prefer: { word: "kerk", title: "Tap “kerk”" },
     title: "Tap a word",
     text: "See what it means here.",
     tap: true,
@@ -85,6 +90,7 @@ const STEPS: Step[] = [
     enter: {
       click: [
         [
+          "word:kerk",
           '.k-reader .k-tok[data-label="introduce"]',
           '.k-reader .k-tok[data-label="new"]',
           ".k-reader .k-tok[data-i]",
@@ -106,7 +112,12 @@ const STEPS: Step[] = [
     reader: true,
     title: "Aa: how the page looks",
     text: "Text size, how many new words, and the grammar lines.",
-    enter: { closeCard: true },
+    // A book on a phone hides its bars: Reading controls (⋯) brings them back for these steps.
+    enter: {
+      closeCard: true,
+      click: [[".book-margin [aria-label='Reading controls']"]],
+      unless: ":root:not([data-book-bare])",
+    },
   },
   {
     target: ".rbar-mode, .rbar-modes",
@@ -197,6 +208,23 @@ function visible(selector: string): Element | null {
   return first;
 }
 
+/** The story's word `word` on the screen (its own text, not its gloss), or null. */
+function storyWord(word: string): Element | null {
+  for (const el of document.querySelectorAll(".k-reader .k-tok")) {
+    if (el.firstChild?.textContent?.trim().toLowerCase() !== word) continue;
+    const r = el.getBoundingClientRect();
+    if (
+      r.width &&
+      r.bottom > 0 &&
+      r.top < window.innerHeight &&
+      r.right > 0 &&
+      r.left < window.innerWidth
+    )
+      return el;
+  }
+  return null;
+}
+
 /** The learner's current story: Continue reading, else the story at their level (opened). */
 async function currentStory(services: AppServices): Promise<string | null> {
   const cont = pickContinue(await services.listTexts(), readLastText());
@@ -226,6 +254,8 @@ export function Tour() {
   const [at, setAt] = useState(0);
   // The target's box, with the step it belongs to (a new step waits for its own target).
   const [spot, setSpot] = useState<{ at: number; rect: DOMRect } | null>(null);
+  // The step points at its preferred word (its own title then).
+  const [preferred, setPreferred] = useState(false);
   // The safe box (inside --safe-*) and the bubble's height, to keep the bubble on screen.
   const safeRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -269,7 +299,9 @@ export function Tour() {
       // One after another, a moment apart, so each click's effect is on screen for the next.
       click.forEach((choices, k) =>
         window.setTimeout(() => {
-          const el = choices.map((c) => document.querySelector(c)).find(Boolean);
+          const el = choices
+            .map((c) => (c.startsWith("word:") ? storyWord(c.slice(5)) : document.querySelector(c)))
+            .find(Boolean);
           (el as HTMLElement | null | undefined)?.click();
         }, k * 250),
       );
@@ -284,7 +316,9 @@ export function Tour() {
     const find = () => {
       const step = STEPS[at];
       if (!step) return;
-      const el = visible(step.target);
+      const word = step.prefer ? storyWord(step.prefer.word) : null;
+      setPreferred(!!word);
+      const el = word ?? visible(step.target);
       if (!el && step.route) {
         if (routed.current !== at) {
           routed.current = at;
@@ -478,7 +512,11 @@ export function Tour() {
           </span>
         </p>
         <h2 className="tour-title" id="tour-title">
-          {!native && step.ankiTitle ? step.ankiTitle : step.title}
+          {step.prefer && preferred
+            ? step.prefer.title
+            : !native && step.ankiTitle
+              ? step.ankiTitle
+              : step.title}
         </h2>
         <p className="tour-text" id="tour-text">
           {!native && step.ankiText ? step.ankiText : step.text}
