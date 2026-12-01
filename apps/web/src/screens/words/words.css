@@ -519,3 +519,9 @@
   color: var(--ink);
   text-decoration: none;
 }
+
+/* MEANING-1: a meaning under its word, indented. */
+.words-row[data-meaning] .words-open {
+  padding-inline-start: 18px;
+  color: var(--ink-muted);
+}

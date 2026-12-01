@@ -170,6 +170,40 @@ export interface WordRow {
   entry?: InspectorEntry;
   /** Native mode, Due view: when the word's card came due. */
   due?: number;
+  /** MEANING-1: one meaning of a word (`bank~bench`); listed under its word. */
+  meaning?: boolean;
+}
+
+/**
+ * MEANING-1: the meanings of a word sit together, right under the word when it is listed too
+ * (the mock: "de bank", then "bench" and "bank (money)" under it). Order is kept otherwise.
+ */
+export function groupMeanings(rows: WordRow[]): WordRow[] {
+  const byWord = new Map<string, WordRow[]>();
+  for (const r of rows) {
+    const { lemma, sense } = splitMeaningKey(r.key);
+    if (!sense) continue;
+    byWord.set(lemma, [...(byWord.get(lemma) ?? []), { ...r, meaning: true }]);
+  }
+  if (!byWord.size) return rows;
+  const out: WordRow[] = [];
+  const placed = new Set<string>();
+  for (const r of rows) {
+    const { lemma, sense } = splitMeaningKey(r.key);
+    if (sense) {
+      // Its word comes later or not at all: the meanings go where the first of them was.
+      if (placed.has(lemma) || rows.some((x) => x.key === lemma)) continue;
+      placed.add(lemma);
+      out.push(...byWord.get(lemma)!);
+      continue;
+    }
+    out.push(r);
+    if (byWord.has(r.key) && !placed.has(r.key)) {
+      placed.add(r.key);
+      out.push(...byWord.get(r.key)!);
+    }
+  }
+  return out;
 }
 
 const DAY_MS = 86_400_000;
@@ -204,6 +238,14 @@ const rowOf = (w: WordInfo): WordRow => ({
 
 /** Rows for a source and filters. Text and unit lists are filtered here; the rest by the service. */
 export async function loadRows(
+  services: AppServices,
+  source: WordSource | null,
+  filters: { view: WordsView; query?: string | undefined; limit: number },
+): Promise<WordRow[]> {
+  return groupMeanings(await loadRowsAsListed(services, source, filters));
+}
+
+async function loadRowsAsListed(
   services: AppServices,
   source: WordSource | null,
   filters: { view: WordsView; query?: string | undefined; limit: number },
@@ -972,6 +1014,7 @@ function WordsList() {
                         <tr
                           key={w.key}
                           aria-selected={w.key === word}
+                          {...(w.meaning ? { "data-meaning": "" } : {})}
                           className="words-row"
                           onClick={(e) => {
                             if ((e.target as Element).closest("input,button,a")) return;

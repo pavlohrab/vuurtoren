@@ -545,6 +545,7 @@ export function WordsDesk() {
               return (
                 <li
                   key={w.key}
+                  {...(w.meaning ? { "data-meaning": "" } : {})}
                   className="wd-wrow"
                   aria-current={on ? "true" : undefined}
                   onClick={(e) => {

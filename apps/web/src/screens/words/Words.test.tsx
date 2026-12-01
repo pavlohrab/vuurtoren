@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
-import { nextIn, parseSource } from "./Words.js";
+import { groupMeanings, nextIn, parseSource, type WordRow } from "./Words.js";
 
 function setup(url: string, patch: Partial<AppServices> = {}) {
   const services: AppServices = { ...createMockServices({ latencyMs: 0 }), ...patch };
@@ -21,6 +21,29 @@ describe("parseSource", () => {
     expect(parseSource("practice-again")).toEqual({ kind: "practice-again" });
     expect(parseSource("unit:x")).toBeNull();
     expect(parseSource(undefined)).toBeNull();
+  });
+});
+
+describe("groupMeanings (MEANING-1)", () => {
+  const row = (key: string): WordRow => ({
+    key,
+    lemma: key.split("~")[0]!,
+    state: "learning",
+    pKnown: 0,
+    decks: [],
+  });
+  it("puts a word's meanings right under it, together", () => {
+    const out = groupMeanings([row("bank~bench"), row("fiets"), row("bank"), row("bank~money")]);
+    expect(out.map((r) => [r.key, !!r.meaning])).toEqual([
+      ["fiets", false],
+      ["bank", false],
+      ["bank~bench", true],
+      ["bank~money", true],
+    ]);
+  });
+  it("keeps meanings together where the first was, without their word", () => {
+    const out = groupMeanings([row("bank~bench"), row("fiets"), row("bank~money")]);
+    expect(out.map((r) => r.key)).toEqual(["bank~bench", "bank~money", "fiets"]);
   });
 });
 
