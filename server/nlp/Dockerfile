@@ -2,7 +2,8 @@
 # Vuurtoren NLP service. Build context: server/nlp (see deploy/compose.yml).
 #
 #   docker build server/nlp                          -> vuurtoren-nlp:<tag>       (with OCR)
-#   docker build --build-arg OCR=0 server/nlp        -> vuurtoren-nlp:<tag>-slim  (no OCR)
+#   docker build --build-arg OCR=0 server/nlp        -> vuurtoren-nlp:<tag>-slim  (no OCR, no Piper)
+# What each image is for: docs/guide/self-host.md, "Which language server".
 #   docker build -f server/nlp/full.Dockerfile ...   -> vuurtoren-nlp:<tag>-full  (data packs inside)
 #
 # The image holds code and libraries only. The data (dictionary, Tatoeba sentences, translation

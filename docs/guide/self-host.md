@@ -18,6 +18,19 @@ The server image is about 1 GB, because it includes a better Dutch parser for th
 parser only runs on Intel or AMD processors. On an ARM server, like a Raspberry Pi, the Sentence tab
 makes a few more mistakes.
 
+### Which language server
+
+Set `VUURTOREN_NLP_VARIANT` in `.env` to pick one. Leave it empty for the standard one.
+
+| Variant | What it has                                                            | Pick it when                              |
+| ------- | ---------------------------------------------------------------------- | ----------------------------------------- |
+| (empty) | Everything: photos and scans, Dutch speech, the better parser          | Most servers                              |
+| `-slim` | No photos or scans and no Dutch speech from the server                 | You don't need those, and want it smaller |
+| `-full` | The standard one with the dictionary, sentences and translation inside | The server has no internet access         |
+
+All three download what they lack on the first start (`-full` only the voices and speech
+recognition). Settings → Advanced → Server status on a device shows what is still missing.
+
 ## Start it
 
 1. Get `deploy/compose.yml` and `deploy/.env.example` from the repository.

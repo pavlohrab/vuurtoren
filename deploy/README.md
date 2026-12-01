@@ -1,7 +1,8 @@
 # deploy
 
 The Vuurtoren server: sync for your devices and a language server for phones. The full guide is
-[docs/guide/self-host.md](../docs/guide/self-host.md).
+[docs/guide/self-host.md](../docs/guide/self-host.md). Which language server image (standard,
+`-slim`, `-full`): its "Which language server" section.
 
 | File                                    | What it is                                                                                           |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
