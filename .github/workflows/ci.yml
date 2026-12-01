@@ -215,9 +215,14 @@ jobs:
             docker run -d --name "v$port" -p "$port:8000" -e VUURTOREN_PACKS=off "$img" >/dev/null
             for i in $(seq 60); do curl -fsS "http://127.0.0.1:$port/health" >/tmp/h.json 2>/dev/null && break; sleep 2; done
             jq -e ".ocr == $ocr" /tmp/h.json >/dev/null || { echo "::error::$img: ocr is not $ocr"; cat /tmp/h.json; exit 1; }
-            curl -fsS -X POST "http://127.0.0.1:$port/analyze/text" -H 'content-type: application/json' \
-              -d '{"lang":"nl","texts":["Ik zie de kerk in de stad."]}' >/tmp/a.json
-            jq -e '.[0].tokens | length > 5' /tmp/a.json >/dev/null || { echo "::error::$img: no analysis"; head -c 400 /tmp/a.json; exit 1; }
+            # The first analysis can land while the parser is still loading: a few tries.
+            for i in $(seq 10); do
+              curl -sS -X POST "http://127.0.0.1:$port/analyze/text" -H 'content-type: application/json' \
+                -d '{"lang":"nl","texts":["Ik zie de kerk in de stad."]}' >/tmp/a.json || true
+              jq -e '.[0].tokens | length > 5' /tmp/a.json >/dev/null 2>&1 && break; sleep 6
+            done
+            jq -e '.[0].tokens | length > 5' /tmp/a.json >/dev/null 2>&1 || {
+              echo "::error::$img: no analysis"; head -c 400 /tmp/a.json; docker logs "v$port" | tail -40; exit 1; }
             docker rm -f "v$port" >/dev/null
           }
           check ghcr.io/ci-local/vuurtoren-nlp:ci true 8101
