@@ -25,8 +25,9 @@ ARG KAIKKI_SHA256=-
 ARG KAIKKI_SIZE=-
 ARG KAIKKI_ACCEPT_NEW=0
 WORKDIR /build
-COPY src/vuurtoren_nlp/__init__.py src/vuurtoren_nlp/dictionary.py src/vuurtoren_nlp/compound.py \
-    src/vuurtoren_nlp/wordforms.py src/vuurtoren_nlp/nl.py src/vuurtoren_nlp/datadir.py src/vuurtoren_nlp/
+# The whole package source: the builder's imports reach further than any hand-picked list
+# (rules, derive, …). Only this build stage sees it; the image takes its code from BASE.
+COPY src/vuurtoren_nlp/ src/vuurtoren_nlp/
 COPY scripts/build_dictionary.py scripts/pinned_download.py scripts/
 # SKIP_BUILD=1 (CI, with dist/packs in the context) or PACKS_URL: nothing to build here.
 ARG SKIP_BUILD=0

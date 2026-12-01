@@ -74,6 +74,15 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
+      # The -full image's dictionary stage (full.Dockerfile): the builder with only what that
+      # stage copies, on plain Python with no dependencies, against the small fixture (ARCH1).
+      - name: Dictionary stage builds from a clean copy
+        run: |
+          d="$RUNNER_TEMP/dictstage"; mkdir -p "$d/src" "$d/scripts"
+          cp -r src/vuurtoren_nlp "$d/src/"
+          cp scripts/build_dictionary.py scripts/pinned_download.py "$d/scripts/"
+          cd "$d" && PYTHONPATH=src /usr/bin/python3 scripts/build_dictionary.py \
+            --input "$GITHUB_WORKSPACE/server/nlp/tests/fixtures/kaikki-mini.jsonl" --output out.sqlite
 
   # Builds the three images exactly as published (amd64 only, nothing pushed), starts the Dockge
   # stack from them and runs scripts/doctor.sh against it: page, health, sign-in, sync, NLP.
