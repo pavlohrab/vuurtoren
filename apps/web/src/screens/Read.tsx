@@ -391,7 +391,7 @@ export function Read() {
           canAdd
             ? "Start with a story above, or paste an article, add a web page, a PDF or a photo."
             : DEMO_SITE
-              ? "Start with a story above. Your own texts need the app."
+              ? "Start with a story above. To add your own texts, install the app or use your own server."
               : "Start with a story above. Your own texts come from your computer, so add them there and they come to the phone when you sync. If you have your own server, you can add them on the phone too."
         }
         action={
@@ -399,11 +399,7 @@ export function Read() {
             <Link to="/import" className="k-btn k-btn--secondary">
               <Plus size={16} aria-hidden /> Add text
             </Link>
-          ) : DEMO_SITE ? (
-            <a href="https://vuurtoren.app" className="k-btn k-btn--secondary">
-              Get the app
-            </a>
-          ) : (
+          ) : DEMO_SITE ? undefined : (
             <Link to="/settings" search={{ section: "devices" }} className="k-btn k-btn--secondary">
               Connect a server
             </Link>

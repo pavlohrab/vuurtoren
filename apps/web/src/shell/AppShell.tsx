@@ -65,10 +65,8 @@ import { useConnectLinks } from "./useConnectLinks.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
-import { DEMO_SITE } from "../platform/demoSite.js";
 
 /** The demo is slow in Firefox (its book pages and effects), so its bar says so there. */
-const FIREFOX = typeof navigator !== "undefined" && /Firefox\//.test(navigator.userAgent);
 
 const PAGE_TITLES: Record<string, string> = {
   "/": "Read",
@@ -522,23 +520,8 @@ export function AppShell() {
             <div className="main">
               {desktop ? <DesktopSetup /> : null}
               <AnkiSyncLine />
-              {notice || demo || DEMO_SITE ? (
+              {notice || demo ? (
                 <div className="shell-notices">
-                  {DEMO_SITE && !demo ? (
-                    <div className="shell-notice shell-notice--demo" role="note">
-                      <Chip tone="accent">In your browser</Chip>
-                      <span className="shell-notice-text">
-                        Your words stay in this browser. Your own texts need the computer app or a
-                        server.
-                        {FIREFOX
-                          ? " If you run the demo in Firefox, it lags. Try opening it in Chrome."
-                          : ""}
-                      </span>
-                      <a href="https://vuurtoren.app" className="link-button">
-                        Get the app
-                      </a>
-                    </div>
-                  ) : null}
                   {demo ? (
                     <div className="shell-notice shell-notice--demo" role="note">
                       <Chip tone="accent">Demo data</Chip>
