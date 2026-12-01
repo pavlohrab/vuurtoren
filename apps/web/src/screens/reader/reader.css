@@ -2203,6 +2203,9 @@ dl.card-meaning dd,
   :root[data-book-bare] .book-margin {
     top: 0;
     height: max(var(--safe-top, 0px), 40px);
+    /* ⋯ at the band's foot, just above the text, away from the camera (Pavlo, 1 Dec). */
+    align-items: flex-end;
+    padding-bottom: 2px;
   }
   :root[data-book-bare] .book-margin-title {
     visibility: hidden;

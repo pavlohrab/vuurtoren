@@ -24,6 +24,13 @@
   display: block;
   width: 96px;
   border-radius: 10px;
+  /* The cover runs the card's whole height, top to the foot of Start reading (Pavlo, 1 Dec). */
+  align-self: stretch;
+}
+.today-cover > .k-cover {
+  height: 100%;
+  aspect-ratio: auto;
+  min-height: 120px;
 }
 /* Too small for its title, which stands right beside it: the cover alone, never cut off. */
 .today-cover .k-cover-title {
@@ -163,6 +170,9 @@ a.today-text-title:hover {
   }
   .today-icon {
     height: 90px;
+  }
+  .today-cover > .k-cover {
+    min-height: 90px;
   }
   .today-go {
     min-height: 48px;
