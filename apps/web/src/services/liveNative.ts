@@ -495,12 +495,14 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const at = now();
       const day = studyDayStart(at);
       const q = await repo.nativePlannedQueue(lang, at, day, await planned(lang, at, day), 0);
+      const [, tomorrow] = await repo.nativeDueCounts(lang, day, 2);
       return {
         native: true,
         due: q.due,
         fresh: q.fresh,
         waiting: q.waiting ?? 0,
         deferred: q.deferred ?? 0,
+        tomorrow: tomorrow ?? 0,
       };
     },
 

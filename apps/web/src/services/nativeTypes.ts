@@ -159,6 +159,8 @@ export interface NativeServices {
     fresh: number;
     waiting?: number;
     deferred?: number;
+    /** P7: review cards due tomorrow (not counting today's), as Practice says it. */
+    tomorrow?: number;
   }>;
   /**
    * The next cards to review, due first, then today's new cards; with `extra`, also up to

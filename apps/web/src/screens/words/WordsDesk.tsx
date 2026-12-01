@@ -330,6 +330,7 @@ export function WordsDesk() {
               {today.data ? (
                 <span className="wd-muted">
                   {plural(today.data.due, "review")} · {fmt(today.data.fresh)} new
+                  {today.data.tomorrow ? ` · ${fmt(today.data.tomorrow)} tomorrow` : ""}
                 </span>
               ) : null}
             </p>

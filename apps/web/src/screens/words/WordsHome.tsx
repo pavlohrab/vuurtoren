@@ -77,6 +77,7 @@ export function WordsAside() {
           fresh={today.data?.fresh}
           waiting={today.data?.waiting}
           deferred={today.data?.deferred}
+          tomorrow={today.data?.tomorrow}
         />
       ) : (
         <AnkiNote />
@@ -252,6 +253,7 @@ export function WordsDeskAside({
           fresh={today.data?.fresh}
           waiting={today.data?.waiting}
           deferred={today.data?.deferred}
+          tomorrow={today.data?.tomorrow}
           practise
         />
       ) : (
@@ -371,12 +373,15 @@ function DueToday({
   fresh,
   waiting = 0,
   deferred = 0,
+  tomorrow = 0,
   practise = false,
 }: {
   due: number | undefined;
   fresh: number | undefined;
   waiting?: number | undefined;
   deferred?: number | undefined;
+  /** P7: review cards due tomorrow. */
+  tomorrow?: number | undefined;
   /** The computer's column: Practise these words under Start (mock MK2 A). */
   practise?: boolean;
 }) {
@@ -419,6 +424,7 @@ function DueToday({
         </>
       )}
       {limitNote(deferred) ? <p className="due-today-parts">{limitNote(deferred)}</p> : null}
+      {tomorrow ? <p className="due-today-parts">{plural(tomorrow, "review")} tomorrow</p> : null}
     </section>
   );
 }
