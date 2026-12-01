@@ -599,6 +599,33 @@ describe("Practice session", () => {
     expect(screen.queryByText("Lesson done")).not.toBeInTheDocument();
     release();
     expect(await screen.findByText("1 of 1 correct.")).toBeInTheDocument();
+    // The answer that was saving counts as done, not as left (RC4).
+    const left = list.length - 1;
+    if (left > 0)
+      expect(
+        screen.getByText(`${left} exercise${left === 1 ? "" : "s"} left in this lesson`),
+      ).toBeInTheDocument();
+    else expect(screen.queryByText(/left in this lesson/)).toBeNull();
+  });
+
+  it("Another example says it's looking, and a late one after Continue is dropped (RC4)", async () => {
+    const list = MOCK_EXERCISES.filter((e) => e.kind === "cloze-choice").slice(0, 1);
+    const twice = [list[0]!, { ...list[0]!, id: `${list[0]!.id}-b` }];
+    const ex = twice[0]!;
+    let found!: (e: Exercise | null) => void;
+    const { user } = setup(twice, "/practice", {
+      another: () => new Promise((r) => (found = r)),
+    });
+    await begin(user);
+    await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
+    await user.click(await screen.findByRole("button", { name: "Another example" }));
+    expect(await screen.findByText("Finding another example…")).toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("2 of 2")).toBeInTheDocument();
+    found({ ...ex, id: `${ex.id}-more`, prompt: { ...ex.prompt, text: "Te laat ____." } });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/Te laat/)).toBeNull();
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
   });
 
   it("ignores shortcuts while a dialog is open or another input has focus", async () => {

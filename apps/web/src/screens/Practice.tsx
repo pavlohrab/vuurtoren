@@ -925,13 +925,25 @@ function Session({
   );
 
   /** End now: wait for an answer that is being saved, so it is part of the summary. */
+  // The lesson as it is now, for code that runs after an await (RC4).
+  const indexRef = useRef(index);
+  const exercisesRef = useRef(exercises);
+  useEffect(() => {
+    indexRef.current = index;
+    exercisesRef.current = exercises;
+  }, [index, exercises]);
+
   const endSession = useCallback(async () => {
     ended.current = true;
     await inflight.current;
-    // What was still open: the result says so instead of "Every word right" (JR6).
-    const left = Math.max(0, exercises.length - index - (feedback ? 1 : 0));
+    // What was still open, counted once the answer being saved has settled (RC4): the
+    // exercises after this one, and this one unless it was answered.
+    const xs = exercisesRef.current;
+    const at = indexRef.current;
+    const done = answeredRef.current.some((a) => a.exercise.id === xs[at]?.id);
+    const left = Math.max(0, xs.length - at - (done ? 1 : 0));
     onFinish(answeredRef.current, skippedRef.current, left);
-  }, [onFinish, exercises.length, index, feedback]);
+  }, [onFinish]);
 
   /** Esc / End button: ask first when something was answered, else end straight away. */
   const requestEnd = useCallback(() => {
@@ -1085,7 +1097,11 @@ function Session({
   const another = async () => {
     if (!current || !services.anotherExample) return;
     setAskedAnother((s) => new Set(s).add(current.id));
+    const at = index;
+    setFeedback((f) => (f ? { ...f, note: "Finding another example…" } : f));
     const more = await services.anotherExample(current).catch(() => null);
+    // Moved on or ended meanwhile: the late result is dropped (RC4).
+    if (ended.current || indexRef.current !== at) return;
     if (!more) {
       // Nothing else fits: stay on the answer and say so.
       setFeedback((f) => (f ? { ...f, note: "No other example for this word yet." } : f));
