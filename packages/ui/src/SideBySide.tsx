@@ -36,6 +36,8 @@ export interface SideBySideProps {
   selectedToken?: number | null;
   /** A Dutch word was chosen (opens the word inspector). */
   onTokenClick?: (i: number) => void;
+  /** Open the sentence's details (a click on its English, Ctrl/⌘-click on a Dutch word). */
+  onSentenceOpen?: (sent: number, token: number) => void;
   /** Something to show after each Dutch sentence (a play button), given its number and text. */
   sentenceAction?: (sent: number, text: string) => ReactNode;
 }
@@ -77,6 +79,7 @@ export function SideBySide({
   notes,
   selectedToken = null,
   onTokenClick,
+  onSentenceOpen,
   sentenceAction,
 }: SideBySideProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -92,17 +95,21 @@ export function SideBySide({
   const paragraphs = useMemo(() => {
     const out: Sentence[][] = [[]];
     let cursor = plan.segment.charStart;
+    // The end of the last token with text: a paragraph break can be the previous sentence's
+    // last token, so it is looked for from there.
+    let solid = cursor;
     let cur: Sentence | null = null;
     for (const t of tokens) {
       if (!planned.has(t.i)) continue;
       if (cur === null || t.sent !== cur.sent) {
         const gap = text.slice(cursor, t.start);
-        if (cur !== null && /\n[ \t]*\n/.test(gap)) out.push([]);
+        if (cur !== null && /\n[ \t]*\n/.test(text.slice(solid, t.start))) out.push([]);
         cur = { sent: t.sent, tokens: [], before: gap, coverage: 1 };
         out[out.length - 1]?.push(cur);
       }
       cur.tokens.push(t);
       cursor = t.end;
+      if (text.slice(t.start, t.end).trim()) solid = t.end;
     }
     for (const para of out) {
       for (const s of para) {
@@ -221,10 +228,20 @@ export function SideBySide({
     return label === "cloze" ? "known" : label;
   };
 
+  /** A sentence's tokens without the paragraph break it ends with (it showed as an empty line
+   *  before the play button). */
+  const spoken = (s: Sentence) => {
+    let end = s.tokens.length;
+    while (end > 0 && !text.slice(s.tokens[end - 1]!.start, s.tokens[end - 1]!.end).trim()) end--;
+    return s.tokens.slice(0, end);
+  };
+  /** The sentence's first word, for opening its details. */
+  const firstWordOf = (s: Sentence) =>
+    s.tokens.find((t) => t.is_word && planned.get(t.i)?.label !== "nonword")?.i;
   const renderDutch = (s: Sentence, structured: boolean): ReactNode[] => {
     const out: ReactNode[] = [];
     let cursor = s.tokens[0]?.start ?? 0;
-    for (const t of s.tokens) {
+    for (const t of spoken(s)) {
       const gap = text.slice(cursor, t.start);
       if (gap) out.push(gap);
       cursor = t.end;
@@ -254,6 +271,10 @@ export function SideBySide({
           onClick={(e: MouseEvent) => {
             if (e.altKey) {
               toggleStructure(s.sent);
+              return;
+            }
+            if ((e.ctrlKey || e.metaKey) && onSentenceOpen) {
+              onSentenceOpen(s.sent, t.i);
               return;
             }
             if (ref) setPinned(ref);
@@ -309,6 +330,13 @@ export function SideBySide({
     const hard = s.coverage < hardBelow;
     const visible = visibility === "always" || (visibility === "hard" && hard) || shown.has(s.sent);
     const structured = structure.has(s.sent) && visible && !!sp?.english;
+    const dutch = renderDutch(s, structured);
+    // The tail: the last word with the punctuation after it (strings without spaces).
+    let cut = dutch.length;
+    while (cut > 0 && typeof dutch[cut - 1] === "string" && !/\s/.test(dutch[cut - 1] as string))
+      cut--;
+    if (cut > 0 && typeof dutch[cut - 1] !== "string") cut--;
+    const tail = dutch.splice(cut);
     const note = notes?.get(s.sent);
     const noteId = `k-sbs-note-${s.sent}`;
     let english: ReactNode;
@@ -349,15 +377,29 @@ export function SideBySide({
         {...(hard ? { "data-hard": "" } : {})}
       >
         <p className="k-sbs-nl" lang="nl">
-          {renderDutch(s, structured)}
-          {sentenceAction && s.tokens.length
-            ? sentenceAction(
-                s.sent,
-                text.slice(s.tokens[0]!.start, s.tokens[s.tokens.length - 1]!.end),
-              )
-            : null}
+          {dutch}
+          {/* The last word and the play button stay on one line (it wrapped alone). */}
+          <span className="k-sbs-tail">
+            {tail}
+            {sentenceAction && spoken(s).length
+              ? sentenceAction(
+                  s.sent,
+                  text.slice(spoken(s)[0]!.start, spoken(s)[spoken(s).length - 1]!.end),
+                )
+              : null}
+          </span>
         </p>
-        <div className="k-sbs-en" lang="en">
+        {/* A click on the English opens the sentence's details (its words still pin a pair). */}
+        <div
+          className="k-sbs-en"
+          lang="en"
+          {...(visible && sp?.english && onSentenceOpen && firstWordOf(s) !== undefined
+            ? {
+                "data-opens": "",
+                onClick: () => onSentenceOpen(s.sent, firstWordOf(s)!),
+              }
+            : {})}
+        >
           {english}
         </div>
         {visible && sp?.english ? (

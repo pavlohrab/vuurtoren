@@ -66,7 +66,7 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   font: "literata",
   theme: "app",
   clozeMeaning: true,
-  english: "hard",
+  english: "always",
   englishAI: false,
   pages: "turn",
   spread: true,
@@ -97,7 +97,12 @@ export function readPrefs(): ReaderPrefs {
       font: pick(v["font"], Object.keys(FONTS) as ReaderPrefs["font"][], "literata"),
       theme: pick(v["theme"], READING_THEMES, "app"),
       clozeMeaning: typeof v["clozeMeaning"] === "boolean" ? v["clozeMeaning"] : true,
-      english: pick(v["english"], ENGLISH_VISIBILITY, "hard"),
+      // Side by side shows the English by default since 1 Dec ("hard" hid most of it from a
+      // learner past A2); a stored "hard" from before then was the old default.
+      english:
+        v["englishV"] === 2
+          ? pick(v["english"], ENGLISH_VISIBILITY, "always")
+          : pick(v["english"], ["always", "tap"] as const, "always"),
       englishAI: v["englishAI"] === true,
       pages: pick(v["pages"], PAGE_MODES, "turn"),
       spread: bool("spread"),
@@ -113,7 +118,7 @@ export function readPrefs(): ReaderPrefs {
 
 export function writePrefs(p: ReaderPrefs): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(p));
+    localStorage.setItem(KEY, JSON.stringify({ ...p, englishV: 2 }));
   } catch {
     /* storage blocked: the change lasts for this visit */
   }

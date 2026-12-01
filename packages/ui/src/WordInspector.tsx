@@ -67,6 +67,8 @@ export interface WordInspectorProps {
    * have two tabs, Word and Sentence.
    */
   sentencePanel?: ReactNode;
+  /** Open the Sentence tab once this word (token `token`) is shown; `n` counts requests. */
+  sentenceFor?: { n: number; token: number };
 }
 
 /** The parts of the reader's word card (apps/web `WordEntry.tsx`). */
@@ -133,6 +135,7 @@ export function WordInspector({
   card,
   wordExtra,
   sentencePanel,
+  sentenceFor,
 }: WordInspectorProps) {
   const [tab, setTabNow] = useState<"word" | "sentence">("word");
   /** Which side the new tab's content slides in from (none on a new word). */
@@ -148,6 +151,18 @@ export function WordInspector({
   if (tabFor !== shownId) {
     setTabFor(shownId);
     setTabNow("word");
+    setEnter(null);
+  }
+  // Asked for the Sentence tab (the English in Side by side, Ctrl-click): once its word is in.
+  const [sentenceDone, setSentenceDone] = useState(0);
+  if (
+    sentenceFor &&
+    sentenceFor.n !== sentenceDone &&
+    entry?.tokenIndex === sentenceFor.token &&
+    sentencePanel
+  ) {
+    setSentenceDone(sentenceFor.n);
+    setTabNow("sentence");
     setEnter(null);
   }
   const swipe = useRef<{ x: number; y: number } | null>(null);

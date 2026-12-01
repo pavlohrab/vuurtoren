@@ -283,7 +283,7 @@ function ReadingSettings() {
           value={prefs.english}
           options={ENGLISH_VISIBILITY.map((v) => ({ value: v, label: ENGLISH_LABEL[v] }))}
           onValueChange={(v) =>
-            setPrefs({ english: ENGLISH_VISIBILITY.find((x) => x === v) ?? "hard" })
+            setPrefs({ english: ENGLISH_VISIBILITY.find((x) => x === v) ?? "always" })
           }
         />
         <p className="k-hint">

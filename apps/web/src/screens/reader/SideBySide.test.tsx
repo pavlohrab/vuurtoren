@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../App.js";
@@ -29,7 +29,14 @@ beforeEach(() => {
 });
 
 describe("side by side", () => {
-  it("shows the English of hard sentences and lights up partners both ways", async () => {
+  it("shows the English by default; on Hard sentences only, an easy one asks first", async () => {
+    const all = await openSideBySide();
+    expect(within(all[0]!).queryByRole("button", { name: "Show English" })).toBeNull();
+    cleanup();
+    localStorage.setItem(
+      "vuurtoren-reader-prefs",
+      JSON.stringify({ pages: "scroll", english: "hard", englishV: 2 }),
+    );
     const [first, second] = await openSideBySide();
     // "Omdat … binnen" has two words to learn: below 85% known, so its English shows.
     expect(await within(second!).findByText("rained")).toBeInTheDocument();
@@ -42,6 +49,17 @@ describe("side by side", () => {
 
     await userEvent.hover(word("en", "stayed", second));
     expect(word("nl", "bleven", second)).toHaveAttribute("data-active");
+  });
+
+  it("a click on the English opens the sentence's details on the Sentence tab", async () => {
+    const [, second] = await openSideBySide();
+    await within(second!).findByText("rained");
+    fireEvent.click(second!.querySelector(".k-sbs-en[data-opens]")!);
+    const panel = await screen.findByLabelText("Sentence details", {}, SLOW);
+    expect(within(panel).getByRole("tab", { name: "Sentence" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   it("a Dutch word opens the word inspector", async () => {
