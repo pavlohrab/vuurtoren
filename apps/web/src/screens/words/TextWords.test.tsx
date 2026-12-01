@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
@@ -149,6 +149,29 @@ describe("TextWords page", () => {
     await userEvent.click(row("vertrekken"));
     await userEvent.click(await screen.findByRole("option", { name: "Skip" }));
     expect(screen.getByRole("button", { name: "Apply 3 actions" })).toBeVisible();
+  });
+
+  it("shows the rows first, the sentences' English after (SP3)", async () => {
+    let answer!: (m: Record<string, string>) => void;
+    const translate = vi.fn<(s: string[]) => Promise<Record<string, string>>>(
+      () => new Promise((r) => (answer = r)),
+    );
+    setup(URL, (s) => ({
+      ...s,
+      textWords: async (id, opts) =>
+        (await s.textWords(id, opts)).map((w) => {
+          const entry = { ...w.entry };
+          delete entry.sentenceTranslation;
+          return { ...w, entry };
+        }),
+      textSentenceTranslations: translate,
+    }));
+    await screen.findByText("vertrekken");
+    expect(screen.queryByText("THE ENGLISH")).toBeNull();
+    await waitFor(() => expect(translate).toHaveBeenCalled());
+    const sentence = translate.mock.calls[0]![0][0]!;
+    answer({ [sentence]: "THE ENGLISH" });
+    expect(await screen.findByText("THE ENGLISH")).toBeInTheDocument();
   });
 
   it("keeps the choices not applied yet through a trip away and back (RC1)", async () => {

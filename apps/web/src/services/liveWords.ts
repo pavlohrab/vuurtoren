@@ -329,6 +329,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
     | "inspectWord"
     | "inspectForm"
     | "textWords"
+    | "textSentenceTranslations"
     | "wordsToDecide"
     | "addToAnki"
     | "removeWord"
@@ -456,7 +457,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       };
     },
 
-    async textWords(textId): Promise<TextWordItem[]> {
+    async textWords(textId, opts = {}): Promise<TextWordItem[]> {
       const v = await texts.view(textId);
       if (!v) throw new Error("Text not found");
       const l = await lang();
@@ -494,6 +495,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
           entry,
         };
       });
+      // The rows first, the English after (SP3): the screen asks for it separately.
+      if (opts.translate === false) return rows;
       // One translation request for all row sentences.
       const translations = await dictionary.translateSentences(rows.map((r) => r.sentence));
       for (const r of rows) {
@@ -501,6 +504,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
         if (tr) r.entry.sentenceTranslation = tr;
       }
       return rows;
+    },
+
+    async textSentenceTranslations(sentences) {
+      return Object.fromEntries(await dictionary.translateSentences(sentences));
     },
 
     async wordsToDecide({ limit } = {}) {

@@ -99,9 +99,11 @@ export function TextWords({ textId }: { textId: string }) {
   // The top bar names the text; the page heading names the review.
   usePageHeader(reading.data?.text.title ?? "Words");
   // No refetch on focus: statuses must not shift while the learner is choosing or applying.
+  // The rows first; their sentences' English comes in a second request (SP3).
+  const later = !!services.textSentenceTranslations;
   const words = useQuery({
     queryKey: ["textWords", textId],
-    queryFn: () => services.textWords(textId),
+    queryFn: () => services.textWords(textId, later ? { translate: false } : {}),
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -140,6 +142,17 @@ export function TextWords({ textId }: { textId: string }) {
       scroller.removeEventListener("scroll", keep);
     };
   }, [textId]);
+
+  const sentences = useMemo(
+    () => [...new Set((words.data ?? []).map((w) => w.sentence))],
+    [words.data],
+  );
+  const english = useQuery({
+    queryKey: ["textWords", textId, "english", sentences],
+    queryFn: () => services.textSentenceTranslations!(sentences),
+    enabled: later && sentences.length > 0,
+    staleTime: Infinity,
+  });
 
   const deckChoice = useDeckChoice(reading.data?.text.sourceKind === "ai" ? "ai" : "reading");
   const actionOf = (w: TextWordItem): WordAction =>
@@ -193,7 +206,13 @@ export function TextWords({ textId }: { textId: string }) {
   };
 
   const title = reading.data?.text.title;
-  const list = words.data;
+  // Each row's sentence with its English once that has come (SP3).
+  const list = words.data?.map((w) => {
+    const en = english.data?.[w.sentence];
+    return en && !w.entry.sentenceTranslation
+      ? { ...w, entry: { ...w.entry, sentenceTranslation: en } }
+      : w;
+  });
 
   return (
     <div className="page page--list tw-page">

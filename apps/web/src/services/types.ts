@@ -340,7 +340,12 @@ export interface AppServices
    * `listTexts` counts as `newTypes`. Each item carries the live card state (one batched lookup;
    * "unavailable" when Anki cannot be reached).
    */
-  textWords(textId: string): Promise<TextWordItem[]>;
+  textWords(textId: string, opts?: { translate?: boolean }): Promise<TextWordItem[]>;
+  /**
+   * SP3: the English of the rows' sentences, asked after the rows show (`textWords` with
+   * `translate: false`). Sentence → English; missing ones aren't there.
+   */
+  textSentenceTranslations?(sentences: string[]): Promise<Record<string, string>>;
   /**
    * Words to decide on (Words' first view): the new words of the learner's texts, newest text
    * first, that have no card yet and are not ignored, each with a meaning when one is known.
