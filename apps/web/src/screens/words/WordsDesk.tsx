@@ -16,7 +16,13 @@ import type { InspectorEntry } from "@app/core";
 import { frequencyLabel } from "@app/core";
 import { Lemma, Popover, Skeleton, WordInspector, useNativeMode, useToast } from "@app/ui";
 import { ChevronDown, ChevronLeft, ChevronUp, Search } from "lucide-react";
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
@@ -24,6 +30,8 @@ import type { KnownUndo } from "../../services/types.js";
 import { useDebounced } from "../../useDebounced.js";
 import { writeLocalJSON } from "../../storage/local.js";
 import { useWordActions } from "../useWordActions.js";
+import { useReaderAudio } from "../../audio/ReaderAudio.js";
+import { CardSenses, dictionaryCard, useWordEntry } from "../reader/WordEntry.js";
 import { levelLabel, levelOf, parseLevel } from "./levels.js";
 import {
   COLUMNS_KEY,
@@ -180,6 +188,9 @@ export function WordsDesk() {
     enabled: Boolean(chosenKey) && !row?.entry,
   });
   const entry: InspectorEntry | null = row?.entry ?? (chosenKey ? (inspect.data ?? null) : null);
+  // The full card is the reader's dictionary card: forms, numbered meanings, examples (W1).
+  const dictionary = useWordEntry(entry?.lemma, entry?.pos ?? "");
+  const audio = useReaderAudio();
   const actions = useWordActions("reading");
   const [full, setFull] = useState(false);
 
@@ -647,12 +658,34 @@ export function WordsDesk() {
               error={inspect.isError ? errorText(inspect.error) : null}
               onRetry={() => void inspect.refetch()}
               emptyText="Select a word to see its details."
+              headerAction={audio.wordButton(entry)}
+              card={
+                entry
+                  ? dictionaryCard(
+                      entry,
+                      dictionary,
+                      audio.say,
+                      (w) => setSearch({ word: w }),
+                      null,
+                      <PracticeStepLine wordKey={entry.key} />,
+                    )
+                  : undefined
+              }
               {...actions.props(entry)}
             />
           </div>
         ) : (
           <WordPane
             entry={entry}
+            senses={
+              entry && dictionary ? (
+                <CardSenses
+                  word={entry}
+                  entry={dictionary}
+                  onOpen={(w) => setSearch({ word: w })}
+                />
+              ) : undefined
+            }
             row={row}
             folder={folder}
             at={at}
@@ -696,7 +729,10 @@ function WordPane({
   onMove,
   onDecide,
   onOpen,
+  senses,
 }: {
+  /** The dictionary's numbered meanings (as in the reader's card), when the entry has loaded. */
+  senses?: ReactNode;
   entry: InspectorEntry | null;
   row: WordRow | undefined;
   folder: string;
@@ -763,7 +799,7 @@ function WordPane({
         {/* How common it is (from your texts) beside its level, as on the word card (LV9). */}
         {sub ? <p className="wd-muted wd-sub">{sub}</p> : null}
       </div>
-      <p className="wd-mean">{meaning ?? "No meaning yet"}</p>
+      {senses ?? <p className="wd-mean">{meaning ?? "No meaning yet"}</p>}
       {s ? (
         <blockquote className="wd-quote">
           <span className="wd-sent" lang="nl">

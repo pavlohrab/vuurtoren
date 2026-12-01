@@ -199,7 +199,27 @@ async function handle(route: Route): Promise<void> {
                 },
               ],
             }
-          : { word: body["word"], entries: [] },
+          : body["word"] === "kaas"
+            ? {
+                word: "kaas",
+                entries: [
+                  {
+                    pos: "noun",
+                    article: "de",
+                    glosses: ["cheese", "a cheese (a whole one)"],
+                    extras: {
+                      senses: [
+                        {
+                          gloss: "cheese",
+                          examples: [{ nl: "Ik eet kaas.", en: "I eat cheese." }],
+                        },
+                        { gloss: "a cheese (a whole one)" },
+                      ],
+                    },
+                  },
+                ],
+              }
+            : { word: body["word"], entries: [] },
       );
     case "/forms":
     case "/sentences":

@@ -11,6 +11,8 @@ import type { EntryResult, EntrySense, WordEntry as Entry } from "@app/nlp-clien
 import { type ReactNode, useState } from "react";
 import { useServices } from "../../services/context.js";
 import { sameMeaning } from "../../services/liveDictionary.js";
+// The card's styles: Words shows this card too, and may open before the reader has loaded.
+import "./reader.css";
 
 /** spaCy's part of speech → the dictionary's (Kaikki's). */
 const KAIKKI_POS: Record<string, string> = {
