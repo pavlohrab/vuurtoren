@@ -6,6 +6,7 @@
  * &word=<key>`). Grouped by level, each level shows how many of its words are known. A row
  * opens the shared word inspector; in Select mode a selection goes to Anki, Practice or Talk.
  */
+import { splitMeaningKey } from "@app/core";
 import { starterBand, starterLevelName } from "@app/anki";
 import { pct, plural } from "../../format.js";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -188,9 +189,10 @@ export function dueAgo(due: number, now = Date.now()): string {
   return days === 1 ? "due yesterday" : `due ${days} days ago`;
 }
 
+// A meaning key (`bank~bench`, MEANING-1) shows as its word; its English is the meaning.
 const rowOf = (w: WordInfo): WordRow => ({
   key: w.key,
-  lemma: w.key,
+  lemma: splitMeaningKey(w.key).lemma,
   article: w.article,
   state: w.state,
   appLearning: w.appLearning,

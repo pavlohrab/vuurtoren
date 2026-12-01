@@ -255,6 +255,18 @@ describe("projections", () => {
     expect((await repo.listTexts())[0]?.lastSegment).toBe(0);
   });
 
+  it("a word reads as its studied meaning in the learner model (MEANING-1)", async () => {
+    const { repo } = await newRepo();
+    await repo.append({ type: "WordStateSet", lang: "nl", key: "bank~bench", state: "learning" });
+    await repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
+    const model = await repo.learnerModel("nl");
+    expect(model.get("bank~bench")?.state).toBe("learning");
+    expect(model.get("bank")).toMatchObject({ state: "learning", fromMeaning: true });
+    // The word's own state wins over its meanings.
+    await repo.append({ type: "WordStateSet", lang: "nl", key: "bank", state: "known" });
+    expect((await repo.learnerModel("nl")).get("bank")?.state).toBe("known");
+  });
+
   it("TextGrammarDetected stores hits for the current content only", async () => {
     const { repo, driver } = await newRepo();
     const content = "Morgen ga ik naar school.";

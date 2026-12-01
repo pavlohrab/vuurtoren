@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { nextStudyDayStart } from "@app/core";
+import { splitMeaningKey, nextStudyDayStart } from "@app/core";
 import type { CSSProperties, ReactNode } from "react";
 import {
   Button,
@@ -331,7 +331,14 @@ export function AppShell() {
         heading: "Words",
         entries: words.map((w) => ({
           id: `word:${w.key}`,
-          label: [w.article ? `${w.article} ${w.key}` : w.key, w.gloss].filter(Boolean).join(" · "),
+          label: [
+            w.article
+              ? `${w.article} ${splitMeaningKey(w.key).lemma}`
+              : splitMeaningKey(w.key).lemma,
+            w.gloss,
+          ]
+            .filter(Boolean)
+            .join(" · "),
           keywords: [w.key],
           icon: <Languages size={16} />,
           onSelect: () => void navigate({ to: "/words/all", search: { word: w.key } }),

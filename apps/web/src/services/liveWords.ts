@@ -24,6 +24,7 @@ import {
   type InspectorReview,
   meaningInSentence,
   meaningKey,
+  splitMeaningKey,
   normalizeKey,
   profileMode,
   reviewHistory,
@@ -267,16 +268,18 @@ export function createLiveWords(deps: LiveWordsDeps) {
 
   async function inspectWord(key: string): Promise<InspectorEntry> {
     const info = await repo.word(await lang(), key);
-    const [dict, ankiState] = await Promise.all([dictionary.dictionaryFor([key]), liveAnki(info)]);
-    const pos = info?.article ? "NOUN" : (dict[key]?.[0]?.pos ?? "");
-    const { glosses, article } = composeGlosses(info, dict[key], pos);
+    // A meaning key (`bank~bench`, MEANING-1): the word's dictionary, the meaning's own card.
+    const word = splitMeaningKey(key).lemma;
+    const [dict, ankiState] = await Promise.all([dictionary.dictionaryFor([word]), liveAnki(info)]);
+    const pos = info?.article ? "NOUN" : (dict[word]?.[0]?.pos ?? "");
+    const { glosses, article } = composeGlosses(info, dict[word], pos);
     const sentence = info?.sentence ?? "";
-    const at = sentence.toLocaleLowerCase().indexOf(key.toLocaleLowerCase());
+    const at = sentence.toLocaleLowerCase().indexOf(word.toLocaleLowerCase());
     const entry: InspectorEntry = {
       textId: "",
       tokenIndex: -1,
-      surface: key,
-      lemma: key,
+      surface: word,
+      lemma: word,
       key,
       label: "new",
       state: info?.state ?? "unknown",
@@ -287,8 +290,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
       inAnki: info?.source === "anki" || info?.addedNoteId !== undefined,
       anki: ankiState,
       sentence,
-      sentenceHighlight: at >= 0 ? [at, at + key.length] : [0, 0],
+      sentenceHighlight: at >= 0 ? [at, at + word.length] : [0, 0],
     };
+    if (word !== key && info?.gloss) entry.meaning = { gloss: info.gloss, wordKey: word };
     if (article) entry.article = article;
     if (info?.appLearning) entry.appLearning = true;
     if (info?.sentenceTranslation) entry.sentenceTranslation = info.sentenceTranslation;

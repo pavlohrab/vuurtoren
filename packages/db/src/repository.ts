@@ -549,8 +549,26 @@ export async function createRepository(
     learnerModel: (lang) =>
       serial(async () => {
         const model: LearnerModel = new Map();
+        const meanings: [string, { state: WordState; pKnown: number }][] = [];
         for (const [key, w] of await loadWords(lang)) {
           model.set(key, { state: w.state, pKnown: w.pKnown });
+          // MEANING-1: a meaning key (`bank~bench`) also speaks for its word below.
+          if (key.includes("~")) meanings.push([key.slice(0, key.indexOf("~")), w]);
+        }
+        // A word with no state of its own reads as its strongest meaning: one meaning studied,
+        // the word is not new in the text any more.
+        const rank: Record<WordState, number> = {
+          unknown: 0,
+          seen: 1,
+          ignored: 1,
+          learning: 2,
+          known: 3,
+        };
+        for (const [word, w] of meanings) {
+          const own = model.get(word);
+          if (own && own.state !== "unknown" && own.state !== "seen" && !own.fromMeaning) continue;
+          if (own && rank[own.state] >= rank[w.state]) continue;
+          model.set(word, { state: w.state, pKnown: w.pKnown, fromMeaning: true });
         }
         return model;
       }),

@@ -4,6 +4,7 @@
  * as in Anki: due cards first, then new words up to the daily limit (Settings → Your words).
  * Connected to Anki, the reviews happen in Anki and Words shows the lists.
  */
+import { splitMeaningKey } from "@app/core";
 import { limitNote, useToday } from "../../today.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
@@ -193,7 +194,9 @@ function WordsPeek() {
             <li key={w.key}>
               <Link to="/words/all" search={{ word: w.key }} className="words-peek-row">
                 <span className="words-peek-word">
-                  {w.article ? `${w.article} ${w.key}` : w.key}
+                  {w.article
+                    ? `${w.article} ${splitMeaningKey(w.key).lemma}`
+                    : splitMeaningKey(w.key).lemma}
                 </span>
                 {w.gloss ? <span className="words-peek-gloss">{w.gloss}</span> : null}
               </Link>
