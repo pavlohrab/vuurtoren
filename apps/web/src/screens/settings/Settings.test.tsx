@@ -112,7 +112,8 @@ describe("Settings", () => {
                 JSON.stringify({
                   status: "ok",
                   version: "9.9.9",
-                  data: { dictionary: true, sentences: false, translation: true },
+                  analyzerVersion: "a1-abc",
+                  data: { dictionary: true, sentences: false, translation: true, listen: false },
                 }),
               )
             : new Response("", { status: 404 }),
@@ -123,8 +124,17 @@ describe("Settings", () => {
       expect(within(status).getByText("Vuurtoren")).toBeInTheDocument();
       expect(within(status).getByText(/^\d+\.\d+\.\d+/)).toBeInTheDocument();
       expect(
-        await within(status).findByText("9.9.9, missing: example sentences", {}, { timeout: 3000 }),
+        await within(status).findByText(
+          /version 9\.9\.9, missing: example sentences$/,
+          {},
+          {
+            timeout: 3000,
+          },
+        ),
       ).toBeInTheDocument();
+      // Speech recognition is optional, and the analysis version only goes into Copy.
+      expect(within(status).queryByText(/listen|a1-abc/)).toBeNull();
+      expect(within(status).getByText("Texts are analysed")).toBeInTheDocument();
       expect(within(status).getByText("Anki")).toBeInTheDocument();
       expect(within(status).getByRole("button", { name: "Copy" })).toBeInTheDocument();
     });

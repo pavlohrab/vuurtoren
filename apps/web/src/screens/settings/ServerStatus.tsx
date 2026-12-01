@@ -46,6 +46,8 @@ interface Row {
   label: string;
   tone: Tone;
   value: string;
+  /** Only in the copied status (for a bug report), not on the screen. */
+  copyOnly?: boolean;
 }
 
 /** The status rows, newest answers first; `nlpUrl` is the address from Advanced. */
@@ -141,30 +143,44 @@ export function ServerStatus({ nlpUrl }: { nlpUrl: string }) {
             : `Not reachable at ${nlp || "(no address)"} (${why(lang.error)})`,
       });
     } else if (lang.data) {
+      // SyntaxDot and speech recognition are optional, each with its own row or download.
       const missing = Object.entries(lang.data.data ?? {})
-        .filter(([k, present]) => !present && k !== "syntaxdot")
+        .filter(([k, present]) => !present && k !== "syntaxdot" && k !== "listen")
         .map(([k]) => DATA_NAMES[k] ?? k);
       const busy = lang.data.packs?.busy === true;
       const failed = Object.entries(lang.data.packs?.items ?? {}).filter(([, p]) =>
         p.activity?.startsWith("error"),
       );
+      // Where texts are analysed: the desktop app's own helper, or a server at an address.
+      const where = isLocal(nlp)
+        ? data?.mode === "desktop"
+          ? "On this computer"
+          : "On this computer (localhost)"
+        : `At ${hostOf(nlp)}`;
       rows.push({
-        label: "Language server",
+        label: "Texts are analysed",
         tone: missing.length || failed.length ? (busy ? "pending" : "warn") : "ok",
-        value: `${lang.data.version}${
+        value: `${where} · version ${lang.data.version}${
           missing.length
             ? `, ${busy ? "installing language data" : "missing"}: ${missing.join(", ")}`
             : ", all data present"
-        }${failed.length ? ` (data pack ${failed.map(([k]) => k).join(", ")} failed)` : ""}${
-          lang.data.analyzerVersion ? ` · analyzer ${lang.data.analyzerVersion}` : ""
-        }`,
+        }${failed.length ? ` (data pack ${failed.map(([k]) => k).join(", ")} failed)` : ""}`,
       });
+      if (lang.data.analyzerVersion)
+        rows.push({
+          label: "Analysis version",
+          tone: "ok",
+          value: lang.data.analyzerVersion,
+          copyOnly: true,
+        });
       // The sentence structure's parser: SyntaxDot where it runs (Linux), else spaCy's parse.
       if (lang.data.data && "syntaxdot" in lang.data.data)
         rows.push({
           label: "Sentence structure",
           tone: "ok",
-          value: lang.data.data.syntaxdot ? "SyntaxDot" : "spaCy (SyntaxDot runs only on Linux)",
+          value: lang.data.data.syntaxdot
+            ? "SyntaxDot"
+            : `spaCy${isLocal(nlp) ? " (SyntaxDot can be added below on Linux)" : ""}`,
         });
     }
   }
@@ -220,15 +236,17 @@ export function ServerStatus({ nlpUrl }: { nlpUrl: string }) {
         </div>
       </div>
       <dl className="server-status-list">
-        {rows.map((r) => (
-          <div key={r.label} className="server-status-row" data-tone={r.tone}>
-            <dt>
-              <span className="server-status-dot" aria-hidden />
-              {r.label}
-            </dt>
-            <dd>{r.value}</dd>
-          </div>
-        ))}
+        {rows
+          .filter((r) => !r.copyOnly)
+          .map((r) => (
+            <div key={r.label} className="server-status-row" data-tone={r.tone}>
+              <dt>
+                <span className="server-status-dot" aria-hidden />
+                {r.label}
+              </dt>
+              <dd>{r.value}</dd>
+            </div>
+          ))}
       </dl>
       {!demo && nlp && lang.data?.data?.["syntaxdot"] === false ? (
         <SyntaxDotDownload
@@ -308,6 +326,14 @@ export function SyntaxDotDownload({ nlp, onDone }: { nlp: string; onDone: () => 
     </div>
   );
 }
+
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url, location.href).host;
+  } catch {
+    return url;
+  }
+};
 
 /** The language server runs on this computer (the desktop app's helper). */
 function isLocal(url: string): boolean {
