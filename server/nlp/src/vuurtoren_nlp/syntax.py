@@ -15,6 +15,7 @@ call starts the binary (about a second to load, then ~0.75 s per 1,000 words on 
 
 from __future__ import annotations
 
+import logging
 import os
 import platform
 import subprocess
@@ -25,6 +26,8 @@ from spacy.tokens import Doc
 
 from vuurtoren_nlp.datadir import data_dir
 from vuurtoren_nlp.models import SyntaxParse, TextAnalysis
+
+logger = logging.getLogger(__name__)
 
 
 def supported() -> bool:
@@ -129,7 +132,14 @@ def add_syntax(docs: list[Doc], analyses: list[TextAnalysis], originals: list[st
     conllu, where = _conllu(docs)
     if not where:
         return
-    sents = _run(folder, conllu)
+    try:
+        sents = _run(folder, conllu)
+    except (OSError, subprocess.SubprocessError) as e:
+        # A SyntaxDot that can't run (a missing library, a broken download) must not take the
+        # analysis down: spaCy's parse stays, and the log says why.
+        detail = getattr(e, "stderr", "") or str(e)
+        logger.warning("SyntaxDot failed, keeping spaCy's parse: %s", str(detail).strip()[:300])
+        return
     if len(sents) != len(where):
         return  # SyntaxDot split differently: keep spaCy's parse rather than guess
     parse = [[(t.pos_, str(t.morph), t.dep_, t.head.i) for t in doc] for doc in docs]

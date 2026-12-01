@@ -135,3 +135,22 @@ def test_syntaxdot_download_needs_zstd(monkeypatch, tmp_path):
     monkeypatch.setattr(syntaxdot_get.shutil, "which", lambda _: None)
     with pytest.raises(RuntimeError, match="zstd"):
         syntaxdot_get.install(tmp_path / "sd")
+
+
+def test_a_syntaxdot_that_cannot_run_keeps_spacys_parse(monkeypatch, tmp_path):
+    """The 0.2.14 server image lacked libgomp: SyntaxDot exited 127 and every analysis was a
+    500. A SyntaxDot that can't run now leaves spaCy's parse in place."""
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "nl").mkdir()
+    (tmp_path / "nl" / "syntaxdot.conf").write_text("")
+    binary = tmp_path / "bin" / "syntaxdot"
+    binary.write_text(
+        "#!/bin/sh\necho 'libgomp.so.1: cannot open shared object file' >&2\nexit 127\n"
+    )
+    binary.chmod(0o755)
+    monkeypatch.setenv("VUURTOREN_SYNTAXDOT_DIR", str(tmp_path))
+    monkeypatch.setattr("vuurtoren_nlp.syntax.platform.system", lambda: "Linux")
+    monkeypatch.setattr("vuurtoren_nlp.syntax.platform.machine", lambda: "x86_64")
+    [a] = analyze_texts("nl", ["Er komt mist van de zee."])
+    assert [t.text for t in a.tokens][:3] == ["Er", "komt", "mist"]
+    assert all(t.syn is None for t in a.tokens)

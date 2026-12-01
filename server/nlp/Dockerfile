@@ -69,6 +69,10 @@ RUN mkdir -p /opt/syntaxdot && if [ "${TARGETARCH:-amd64}" = amd64 ]; then \
 # ---- Stage 2: runtime ------------------------------------------------------------------
 FROM python:3.12.16-slim AS runtime
 
+# SyntaxDot's libtorch needs OpenMP (libgomp.so.1); without it the binary exits 127.
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
 # OCR=1 (default): RapidOCR (installed above) reads Dutch pages. OCR=0 gives the -slim image:
 # everything else works, /ocr and /course/ocr answer 503 with an install hint (GET /health
 # shows "ocr": false).
