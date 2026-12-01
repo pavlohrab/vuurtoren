@@ -392,6 +392,7 @@ export function Reader({
         tabIndex={t.i === tabStop ? 0 : -1}
         {...(title ? { title } : {})}
         {...(spot ? { "aria-description": `Grammar: ${spot}` } : {})}
+        {...(gloss && mode === "gloss" && !repeat ? { "data-gloss": gloss } : {})}
         {...(shownLabel === "learning"
           ? {
               style: {

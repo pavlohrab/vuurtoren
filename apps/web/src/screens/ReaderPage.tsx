@@ -986,6 +986,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     };
   }, [book, selected, inspectorOpen]);
 
+  /** The Sentence tab asked for (Side by side's English, Ctrl-click). */
+  const [sentenceFor, setSentenceFor] = useState<{ n: number; token: number }>();
   const onTokenClick = (i: number) => {
     setSelected(i);
     card.restart();
@@ -1437,6 +1439,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             notes={orderNotes}
             selectedToken={selected}
             onTokenClick={onTokenClick}
+            onSentenceOpen={(_sent, i) => {
+              onTokenClick(i);
+              setSentenceFor((cur) => ({ n: (cur?.n ?? 0) + 1, token: i }));
+            }}
             sentenceAction={audio.sentenceButton}
           />
         ) : (
@@ -1458,7 +1464,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onMarkClick={(sent, el) =>
               setOpenMark((cur) => (cur?.sent === sent ? null : { sent, el }))
             }
-            focusParagraphs={readingFocus}
+            focusParagraphs={readingFocus && !book}
             onTokenClick={onTokenClick}
             onClozeAnswer={onClozeAnswer}
           />
@@ -1852,6 +1858,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                       </>
                     ) : null
                   }
+                  {...(sentenceFor ? { sentenceFor } : {})}
                   sentencePanel={
                     entry && entry.sentence && tabSent !== undefined ? (
                       <SentenceTab

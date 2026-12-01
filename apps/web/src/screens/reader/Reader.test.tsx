@@ -172,7 +172,8 @@ describe("reading comforts", () => {
     }
   });
 
-  it("focus mode hides the chrome, dims other paragraphs and leaves on Esc", async () => {
+  it("focus mode hides the chrome, dims other paragraphs (scrolling) and leaves on Esc", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     setup();
     await screen.findAllByText("bel");
     act(() => document.body.focus());
@@ -185,6 +186,17 @@ describe("reading comforts", () => {
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(document.documentElement).not.toHaveAttribute("data-reading-focus"));
     expect(reader).not.toHaveClass("k-reader--focus");
+  });
+
+  it("focus mode on a book page dims nothing: there is no paragraph being scrolled to", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    setup();
+    await screen.findAllByText("bel");
+    act(() => document.body.focus());
+    fireEvent.keyDown(document.body, { key: "f" });
+    expect(document.documentElement).toHaveAttribute("data-reading-focus");
+    expect(document.querySelector(".k-reader--focus")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Escape" });
   });
 });
 

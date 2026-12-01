@@ -1505,8 +1505,7 @@ dl.card-meaning dd,
   orphans: 2;
   widows: 2;
 }
-.book-flow[data-justify] .k-reader p,
-.book-flow[data-justify] .k-sbs-nl {
+.book-flow[data-justify] .k-reader p {
   text-align: justify;
   hyphens: auto;
   -webkit-hyphens: auto;
@@ -1970,13 +1969,33 @@ dl.card-meaning dd,
   line-height: 2.45;
 }
 .book .k-gloss-mark {
-  /* Clear of the word's underline, then out of the line's height. */
+  /* Clear of the word's underline, then out of the line's height. Hidden: it only keeps the
+     word as wide as its English. The word's underline would carry onto it (a flex item) and
+     cross it out, so the English shown is the word's ::before, which no underline reaches. */
   margin: 0.45em 0 -2.1em;
   font-size: 0.55em;
   line-height: 1.2;
   white-space: nowrap;
   vertical-align: baseline;
-  text-decoration: none;
+  visibility: hidden;
+}
+.book .k-tok[data-gloss] {
+  position: relative;
+}
+.book .k-tok[data-gloss]::before {
+  content: attr(data-gloss);
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 0.9em);
+  transform: translateX(-50%);
+  font: 0.55em/1.2 var(--font-ui);
+  color: var(--state-gloss-line);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.book .k-tok[data-gloss]:has(> .k-gloss-mark--guess)::before {
+  font-style: italic;
+  opacity: 0.75;
 }
 
 /* Firefox redraws a blur behind the floating bars on every change under them, and lags over a
@@ -2122,9 +2141,13 @@ dl.card-meaning dd,
   }
 }
 
-/* R6 · Side by side in the book: a sentence and its English stay on one page. */
+/* R6 · Side by side in the book: a sentence and its English stay on one page. Sentences are
+   short, so they aren't justified (it stretched a full line); paragraphs get a clear gap. */
 .book .k-sbs-row {
   break-inside: avoid;
+}
+.book .k-sbs-para {
+  margin-bottom: 1.6em;
 }
 
 /* R2c · Scroll mode on a phone: scrolling down puts the bars away, scrolling up brings them. */
