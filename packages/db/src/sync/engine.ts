@@ -460,9 +460,16 @@ export async function syncOnce(
     throw new Error("The sync place no longer holds your Vuurtoren data. Set up sync again.");
   await checkKey(vault, key);
   const saved = (await repo.syncState()) as SyncState | null;
-  const state: SyncState =
-    saved && saved.vault === vaultId(vault) ? saved : { vault: vaultId(vault), received: {} };
+  const fresh = !(saved && saved.vault === vaultId(vault));
+  const state: SyncState = fresh ? { vault: vaultId(vault), received: {} } : saved;
   const me = repo.deviceId;
+  // SY-R: joining sync data started again from another device, which wrote this device's events
+  // for it: go on after its last file there, not from the start (the importers would skip the
+  // repeats, but they'd be sent and stored twice).
+  if (fresh) {
+    const mine = segments(await store.list(deviceDir(me))).at(-1);
+    if (mine) state.sent = mine.lastId;
+  }
   const problems: SyncProblem[] = [];
   const leaveOut = (p: SyncProblem) => {
     problems.push(p);
@@ -666,6 +673,85 @@ interface BundleFile extends TextBundle {
 }
 
 /** What a bundle holds, in one string: a changed analysis, grammar or extras is sent again. */
+/**
+ * SY-R, starting sync again on a place that held other data: after the caller moved the old
+ * data aside and made a new vault, write every device's events this device holds, each under
+ * that device's own name, as ordinary files in their original order, with the blobs they use.
+ * The importer stays as it is: a clean device that joins reads them as if each device had
+ * written its own. This device's own events count as sent, the others' as received. Events a
+ * device never sent here come when that device joins again.
+ */
+export async function seedSyncData(
+  repo: VuurtorenRepository,
+  store: SyncStore,
+  key: SyncKey,
+  opts: {
+    /** Names of the other devices (from the old data), else "A device". */
+    names?: Record<string, string>;
+    onProgress?: (message: string) => void;
+    now?: () => number;
+    testLimits?: Partial<SyncLimits>;
+  } = {},
+): Promise<{ devices: number; events: number }> {
+  const vault = await readVault(store);
+  if (!vault) throw new Error("There is no sync data here to fill.");
+  await checkKey(vault, key);
+  const limits = { ...LIMITS, ...opts.testLimits };
+  const now = opts.now ?? Date.now;
+  const me = repo.deviceId;
+  const state: SyncState = { vault: vaultId(vault), received: {} };
+  const known = new Set<string>();
+  const listed = new Set(await store.list(BLOBS));
+  let total = 0;
+  const devices = (await repo.eventDevices()).filter((d) => DEVICE_ID.test(d));
+  for (const dev of devices) {
+    let after = "";
+    for (;;) {
+      const page = await repo.exportEvents(after, limits.segmentEvents, dev);
+      if (page.length === 0) break;
+      const events: SyncEvent[] = [];
+      let bytes = 0;
+      for (const e of page) {
+        const size = jsonBytes(e);
+        if (events.length > 0 && bytes + size > limits.segmentBytes) break;
+        events.push(e);
+        bytes += size;
+      }
+      for (const id of new Set(events.flatMap((e) => blobRefs(e.event)))) {
+        if (known.has(id)) continue;
+        const name = `${await hiddenName(key, id)}.kbl`;
+        if (!listed.has(name)) {
+          const blob = await repo.getBlob(id);
+          if (!blob) continue;
+          const path = `${BLOBS}/${name}`;
+          const sealed = await packBlob(key, path, blob.type, blob.bytes);
+          if (sealed.length > MAX_FILE_BYTES) continue;
+          await store.put(path, sealed);
+          listed.add(name);
+        }
+        known.add(id);
+      }
+      const last = events[events.length - 1]!.id;
+      const path = `${deviceDir(dev)}/${last}.kev`;
+      await store.put(path, await pack(key, path, { format: 2, device: dev, after, last, events }));
+      after = last;
+      total += events.length;
+      opts.onProgress?.(`Writing ${total} changes`);
+    }
+    if (dev === me) {
+      if (after) state.sent = after;
+    } else {
+      if (after) state.received[dev] = after;
+      const name = (opts.names?.[dev] ?? "").trim().slice(0, NAME_MAX) || "A device";
+      const path = `${deviceDir(dev)}/device.kev`;
+      await store.put(path, await seal(key, encode({ name, at: now() }), path));
+    }
+  }
+  state.blobs = [...known].slice(-KNOWN_BLOBS);
+  await repo.setSyncState(state);
+  return { devices: devices.length, events: total };
+}
+
 export function bundleStamp(
   s: Pick<TextAnalysisState, "contentHash" | "analyzedAt" | "grammar" | "extrasAt">,
 ): string {

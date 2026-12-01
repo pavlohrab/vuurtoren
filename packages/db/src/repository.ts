@@ -135,7 +135,12 @@ export interface VuurtorenRepository extends Repository {
   /** This device's id. */
   readonly deviceId: string;
   /** Sync: this device's events after `afterId` (all when absent), oldest first, at most `limit`. */
-  exportEvents(afterId?: string, limit?: number): Promise<SyncEvent[]>;
+  exportEvents(afterId?: string, limit?: number, device?: string): Promise<SyncEvent[]>;
+  /**
+   * SY-R: every device that has events in this log (this one included), so starting sync
+   * again can write each device's events under its own name.
+   */
+  eventDevices(): Promise<string[]>;
   /**
    * Sync: store events of other devices (ids already held are skipped) and apply them in clock
    * order: at the end when all are newer than the log, else by replaying the whole log.
@@ -896,14 +901,21 @@ export async function createRepository(
         }),
       ),
 
-    exportEvents: (afterId, limit = 10_000) =>
+    exportEvents: (afterId, limit = 10_000, device = deviceId) =>
       serial(async () =>
         (
           await driver.exec(
             `SELECT * FROM events WHERE device_id = ? AND id > ? ORDER BY id LIMIT ?`,
-            [deviceId, afterId ?? "", Math.max(1, Math.floor(limit))],
+            [device, afterId ?? "", Math.max(1, Math.floor(limit))],
           )
         ).map(toSync),
+      ),
+
+    eventDevices: () =>
+      serial(async () =>
+        (await driver.exec(`SELECT DISTINCT device_id AS d FROM events ORDER BY d`)).map((r) =>
+          String(r["d"]),
+        ),
       ),
 
     importEvents: (incoming, opts = {}) =>

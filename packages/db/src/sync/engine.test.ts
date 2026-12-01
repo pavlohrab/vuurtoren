@@ -25,6 +25,7 @@ import {
   listDevices,
   openVault,
   renewRecoveryKey,
+  seedSyncData,
   syncOnce,
   toImport,
 } from "./engine.js";
@@ -580,5 +581,79 @@ describe("sync vault", () => {
     const made = await openVault(store, `  ${PASS} `, true, LIGHT_ARGON2);
     expect((await openVault(store, PASS, false)).key.raw).toEqual(made.key.raw);
     expect((await openVault(store, `${PASS}\n`, false)).key.raw).toEqual(made.key.raw);
+  });
+
+  it("starting sync again (SY-R): a clean device gets every device's events; a rejoining one sends only what's new", async () => {
+    const old = memoryStore();
+    const a = await device("aaaaaaaaaaaa", T0);
+    const b = await device("bbbbbbbbbbbb", T0 + 1000);
+    const c = await device("cccccccccccc", T0 + 2000);
+    const keyOld = (await openVault(old, PASS, true, LIGHT_ARGON2)).key;
+    const text = (r: VuurtorenRepository, id: string) =>
+      r.append({
+        type: "TextImported",
+        textId: id,
+        title: id,
+        lang: "nl",
+        source: { kind: "paste" },
+        content: `Tekst ${id}.`,
+      });
+    await text(a, "ta");
+    const cover = await b.putBlob(PNG, "image/png");
+    await text(b, "tb");
+    await b.append({ type: "TextCoverSet", textId: "tb", blobId: cover });
+    await text(c, "tc");
+    for (const [r, name] of [
+      [a, "Laptop"],
+      [b, "Phone"],
+      [c, "Tablet"],
+    ] as const)
+      await syncOnce(r, old, keyOld, { deviceName: name });
+    await syncOnce(a, old, keyOld, { deviceName: "Laptop" });
+    // B keeps working without syncing: A never sees this one.
+    await text(b, "tb2");
+
+    // A starts again on a new place (the old one moved aside) with a new passphrase.
+    const fresh = memoryStore();
+    const keyNew = (await openVault(fresh, "nieuwe zinnen lezen", true, LIGHT_ARGON2)).key;
+    const names = Object.fromEntries(
+      (await listDevices(old, keyOld, a.deviceId)).map((d) => [d.id, d.name]),
+    );
+    const seeded = await seedSyncData(a, fresh, keyNew, { names });
+    expect(seeded.devices).toBe(3);
+    // A's own sync goes on from there: nothing to send again, nothing to receive.
+    expect(await syncOnce(a, fresh, keyNew, { deviceName: "Laptop" })).toMatchObject({
+      sent: 0,
+      received: 0,
+    });
+
+    // A clean device gets the whole library, the cover too, and every device's events.
+    const d = await device("dddddddddddd", T0 + 5000);
+    const keyD = (await openVault(fresh, "nieuwe zinnen lezen", false)).key;
+    await syncOnce(d, fresh, keyD, { deviceName: "New phone" });
+    expect((await d.listTexts()).map((t) => t.title).sort()).toEqual(["ta", "tb", "tc"]);
+    expect((await d.getBlob(cover))?.bytes).toEqual(PNG);
+    for (const dev of [a, b, c].map((r) => r.deviceId))
+      expect((await d.exportEvents("", 10_000, dev)).length).toBe(
+        (await a.exportEvents("", 10_000, dev)).length,
+      );
+    expect((await listDevices(fresh, keyD, d.deviceId)).map((x) => x.name).sort()).toEqual([
+      "Laptop",
+      "New phone",
+      "Phone",
+      "Tablet",
+    ]);
+
+    // B joins with the new passphrase: only its unsent change goes up, after what A wrote.
+    const before = (await fresh.list("vuurtoren/devices/bbbbbbbbbbbb")).length;
+    const keyB = (await openVault(fresh, "nieuwe zinnen lezen", false)).key;
+    expect(await syncOnce(b, fresh, keyB, { deviceName: "Phone" })).toMatchObject({ sent: 1 });
+    expect((await fresh.list("vuurtoren/devices/bbbbbbbbbbbb")).length).toBe(before + 1);
+    await syncOnce(d, fresh, keyD, { deviceName: "New phone" });
+    expect((await d.listTexts()).map((t) => t.title).sort()).toEqual(["ta", "tb", "tb2", "tc"]);
+    // C was offline: joining later it has nothing new to send and gets B's change.
+    const keyC = (await openVault(fresh, "nieuwe zinnen lezen", false)).key;
+    expect(await syncOnce(c, fresh, keyC, { deviceName: "Tablet" })).toMatchObject({ sent: 0 });
+    expect((await c.listTexts()).map((t) => t.title).sort()).toEqual(["ta", "tb", "tb2", "tc"]);
   });
 });
