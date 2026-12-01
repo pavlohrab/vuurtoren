@@ -41,6 +41,11 @@ describe("Write a story", () => {
       }),
     });
     await user.click(await screen.findByRole("button", { name: "Write the story" }));
+    expect(await screen.findByText("Writing your story")).toBeInTheDocument();
+    await history.push("/words");
+    // Back on the form while it writes: still writing, no second story (B8).
+    await history.push("/import?tab=story");
+    expect(await screen.findByRole("button", { name: /Write the story/ })).toBeDisabled();
     await history.push("/words");
     done();
     const toast = await screen.findByText(/^Story saved:/);

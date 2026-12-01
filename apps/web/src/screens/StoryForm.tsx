@@ -4,10 +4,10 @@
  * their topic or words preset. Shown only when an AI provider is configured (`useAIReady`).
  */
 import { pct } from "../format.js";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { ChevronRight, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { STORY_WORDS, estimateStoryTokens } from "@app/ai";
 import { grammarTopic, grammarTopics } from "@app/content";
 import { Button, Input, Spinner, useToast } from "@app/ui";
@@ -96,6 +96,23 @@ const tokensText = (n: number) =>
 
 /** Learning and new words together stay under this share of the story. */
 const MIX_MAX = 50;
+
+/**
+ * B8 · A story being written outlives the form: leave and come back, and the form still says
+ * it is writing (its button busy, the step it is on); the toast says when it is ready.
+ */
+const WRITING = ["story-write"];
+let writingStep: string | null = null;
+const stepListeners = new Set<() => void>();
+const setWritingStep = (step: string | null) => {
+  writingStep = step;
+  for (const l of stepListeners) l();
+};
+const subscribeStep = (l: () => void) => {
+  stepListeners.add(l);
+  return () => stepListeners.delete(l);
+};
+
 /**
  * New words: up to 5%, 3% suggested. Reading research advises keeping words left to guess
  * under about 2–3% (Nation 2014); past that they start to get in the way of reading.
@@ -127,7 +144,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
   const [learning, setLearning] = useState(15);
   // New words: a few per page; each is used twice or more (story.ts).
   const [fresh, setFresh] = useState(FRESH_SUGGESTED);
-  const [progress, setProgress] = useState<string | null>(null);
+  const progress = useSyncExternalStore(subscribeStep, () => writingStep);
   // Two linked sliders: moving one past the 50% cap takes the room from the other.
   const setLearningPct = (v: number) => {
     setLearning(v);
@@ -174,6 +191,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
     [],
   );
   const create = useMutation({
+    mutationKey: WRITING,
     mutationFn: () =>
       services.createStory(
         {
@@ -186,7 +204,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           ...(checkDutch ? { checkDutch: true } : {}),
           ...(topicPage ? { grammarTopic: topicPage.id } : {}),
         },
-        setProgress,
+        setWritingStep,
       ),
     onSuccess: async (r) => {
       await qc.invalidateQueries({ queryKey: ["texts"] });
@@ -205,9 +223,16 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
         open();
       } else toast(`Story saved: “${r.title}”`, detail, { label: "Open story", onAct: open });
     },
-    onSettled: () => setProgress(null),
+    onError: (e) => {
+      // Gone to another screen meanwhile: the form's message would go unseen.
+      if (!(mounted.current && router.latestLocation.pathname === formPath.current))
+        toast("The story wasn't written", writeError(e));
+    },
+    onSettled: () => setWritingStep(null),
   });
 
+  // Writing here, or still writing from an earlier visit to the form.
+  const writing = useIsMutating({ mutationKey: WRITING }) > 0;
   const lengthAt = Math.max(
     0,
     LENGTHS.findIndex((l) => l.value === length),
@@ -225,7 +250,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
       type="button"
       className="practice-option"
       aria-pressed={value === current}
-      disabled={create.isPending}
+      disabled={writing}
       onClick={() => set(value)}
     >
       {label}
@@ -238,7 +263,12 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
         className="stack story-form"
         onSubmit={(e) => {
           e.preventDefault();
+          if (writing) return;
           create.mutate();
+          toast(
+            "Writing your story",
+            "You can leave this screen: it says when the story is ready.",
+          );
         }}
       >
         <fieldset className="practice-group">
@@ -252,7 +282,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           label="Topic (optional)"
           value={topic}
           placeholder="Leave blank to let the AI choose."
-          disabled={create.isPending}
+          disabled={writing}
           onChange={(e) => setTopic(e.target.value)}
         />
 
@@ -271,7 +301,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
             max={LENGTHS.length - 1}
             step={1}
             value={lengthAt}
-            disabled={create.isPending}
+            disabled={writing}
             aria-valuetext={`${LENGTHS[lengthAt]!.label}, about ${STORY_WORDS[length].toLocaleString("en")} words`}
             onChange={(e) => setLength(LENGTHS[Number(e.target.value)]!.value)}
           />
@@ -314,7 +344,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
                   <select
                     className="k-input"
                     value={grammarId}
-                    disabled={create.isPending}
+                    disabled={writing}
                     onChange={(e) => setGrammarId(e.target.value)}
                   >
                     <option value="">Choose a topic</option>
@@ -364,7 +394,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
                   max={MIX_MAX}
                   step={5}
                   value={learning}
-                  disabled={create.isPending}
+                  disabled={writing}
                   onChange={(e) => setLearningPct(Number(e.target.value))}
                 />
               </label>
@@ -378,7 +408,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
                   max={FRESH_MAX}
                   step={1}
                   value={fresh}
-                  disabled={create.isPending}
+                  disabled={writing}
                   onChange={(e) => setFreshPct(Math.min(FRESH_MAX, Number(e.target.value)))}
                 />
               </label>
@@ -403,7 +433,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
                 rows={2}
                 value={notes}
                 placeholder="Make it funny, set it in Amsterdam, …"
-                disabled={create.isPending}
+                disabled={writing}
                 onChange={(e) => setNotes(e.target.value)}
               />
             </label>
@@ -412,7 +442,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
               <input
                 type="checkbox"
                 checked={checkDutch}
-                disabled={create.isPending}
+                disabled={writing}
                 onChange={(e) => setCheckDutch(e.target.checked)}
               />
               <span>
@@ -454,9 +484,9 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           <Button
             type="submit"
             variant="primary"
-            disabled={create.isPending || (focus === "grammar" && !topicPage)}
+            disabled={writing || (focus === "grammar" && !topicPage)}
           >
-            {create.isPending ? <Spinner label="Writing" /> : null}
+            {writing ? <Spinner label="Writing" /> : null}
             Write the {WRITE_WHAT[style]}
           </Button>
           {progress ? (
