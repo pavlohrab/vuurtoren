@@ -13,6 +13,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { readerReturnFor } from "../screens/reader/readerReturn.js";
+import { practiceReturnFor } from "../screens/practiceReturn.js";
 import { desktopBridge } from "../desktop/bridge.js";
 
 type Close = () => void;
@@ -97,6 +98,9 @@ export function levelUp(
     // A topic opened from the reader goes back to the text, as it was (RD5).
     const fromReader = sub ? null : readerReturnFor(id);
     if (fromReader) return { to: `/read/${fromReader.textId}` };
+    // A topic opened from a lesson goes back to the lesson (P4).
+    const fromPractice = sub ? null : practiceReturnFor(id);
+    if (fromPractice) return { to: "/practice", search: fromPractice.search };
     return { to: sub ? `/grammar/${id}` : "/grammar" };
   }
   if (area === "exam" && id) return { to: "/exam" };

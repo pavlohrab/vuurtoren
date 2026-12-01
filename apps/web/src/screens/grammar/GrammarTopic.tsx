@@ -19,6 +19,7 @@ import {
 import { plural } from "../../format.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { readerReturnFor } from "../reader/readerReturn.js";
+import { practiceReturnFor } from "../practiceReturn.js";
 import "./grammar.css";
 
 /** The Explanation without its `### Pattern` subsection (shown as a box instead). */
@@ -121,6 +122,8 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
   const offer = practiceOffer(topic, aiReady);
   // Opened from the reader: its back link returns to the text (RD5).
   const fromReader = readerReturnFor(topic.id);
+  // Opened from a lesson: its back link returns to the lesson, at the same exercise (P4).
+  const fromPractice = fromReader ? null : practiceReturnFor(topic.id);
   const path = curriculum();
   const at = path.findIndex((t) => t.id === topic.id);
   const prev = at > 0 ? path[at - 1] : undefined;
@@ -134,6 +137,10 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
           fromReader ? (
             <Link to="/read/$textId" params={{ textId: fromReader.textId }}>
               <ArrowLeft size={14} aria-hidden /> Back to the text
+            </Link>
+          ) : fromPractice ? (
+            <Link to="/practice" search={fromPractice.search as never}>
+              <ArrowLeft size={14} aria-hidden /> Back to practice
             </Link>
           ) : (
             <Link to="/grammar">

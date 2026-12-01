@@ -22,6 +22,12 @@ import {
 } from "@app/core";
 import { grammarTopic } from "@app/content";
 import {
+  clearLesson,
+  liveLesson,
+  rememberLesson,
+  rememberPracticeReturn,
+} from "./practiceReturn.js";
+import {
   Button,
   EmptyState,
   ExerciseCard,
@@ -126,7 +132,13 @@ function usePracticeOverview() {
 type Phase =
   | { name: "start" }
   | { name: "loading" }
-  | { name: "session"; exercises: Exercise[]; listening: boolean }
+  | {
+      name: "session";
+      exercises: Exercise[];
+      listening: boolean;
+      /** Back from a grammar page: where the lesson was (P4). */
+      resume?: { index: number; answered: Answered[]; skipped: number };
+    }
   | {
       name: "summary";
       answered: Answered[];
@@ -176,7 +188,19 @@ function PracticeSession({
   /** Where the lesson began (`from`): its end leads back there (PR4). */
   origin?: string | undefined;
 }) {
-  const [phase, setPhase] = useState<Phase>({ name: "start" });
+  // P4: a lesson left for a grammar page goes on where it was.
+  const focusKey = focus?.join(",") ?? "";
+  const [phase, setPhase] = useState<Phase>(() => {
+    const live = liveLesson<Exercise, Answered>(focusKey);
+    return live
+      ? {
+          name: "session",
+          exercises: live.exercises,
+          listening: live.listening,
+          resume: { index: live.index, answered: live.answered, skipped: live.skipped },
+        }
+      : { name: "start" };
+  });
   const [error, setError] = useState<unknown>(null);
   const services = useServices();
   const client = useQueryClient();
@@ -230,6 +254,7 @@ function PracticeSession({
   };
 
   const finish = (answered: Answered[], skipped: number, left = 0) => {
+    clearLesson();
     void client.invalidateQueries({ queryKey: ["practice"] });
     void client.invalidateQueries({ queryKey: ["review"] });
     void client.invalidateQueries({ queryKey: ["activity"] });
@@ -262,6 +287,8 @@ function PracticeSession({
             listening={phase.listening}
             onFinish={finish}
             inspector={inspector}
+            resume={phase.resume}
+            focusKey={focusKey}
           />
         </div>
       ) : (
@@ -804,9 +831,14 @@ function Session({
   listening,
   onFinish,
   inspector,
+  resume,
+  focusKey,
 }: {
   exercises: Exercise[];
   listening: boolean;
+  resume?: { index: number; answered: Answered[]; skipped: number } | undefined;
+  /** The daily lesson or Practise these words: kept for coming back (P4). Others: not kept. */
+  focusKey?: string | undefined;
   onFinish: (answered: Answered[], skipped: number, left?: number) => void;
   /** After answering, the Dutch answer and sentence open the word inspector. */
   inspector: WordInspectorHandle;
@@ -842,7 +874,7 @@ function Session({
   const saidRightIds = useRef(new Set<string>());
   // The lesson grows by a missed word's second go at the end (algorithms.md 4.7.6).
   const [exercises, setExercises] = useState(planned);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(resume?.index ?? 0);
   const [feedback, setFeedback] = useState<ExerciseFeedback | null>(null);
   /** After a miss, the word comes back at the end of the lesson (comeBack). */
   const [comesBack, setComesBack] = useState(false);
@@ -874,11 +906,24 @@ function Session({
 
   // Synchronously updated mirrors of the state, so Escape and the end button see an answer
   // that is still being saved.
-  const answeredRef = useRef<Answered[]>([]);
-  const skippedRef = useRef(0);
+  const answeredRef = useRef<Answered[]>(resume?.answered ?? []);
+  const skippedRef = useRef(resume?.skipped ?? 0);
   const inflight = useRef<Promise<void> | null>(null);
   /** The lesson ended normally (finished, or ended with Esc / End session). */
   const ended = useRef(false);
+  // P4: the lesson as it is, for coming back from a grammar page. An exercise already answered
+  // (its feedback showing) counts as done: the lesson resumes at the next one.
+  useEffect(() => {
+    if (ended.current || focusKey === undefined) return;
+    rememberLesson({
+      focusKey,
+      exercises,
+      index: feedback !== null ? Math.min(index + 1, exercises.length - 1) : index,
+      answered: answeredRef.current,
+      skipped: skippedRef.current,
+      listening,
+    });
+  });
   const [confirmEnd, setConfirmEnd] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   useSteadyExercise(cardRef, feedback !== null);
@@ -1141,7 +1186,11 @@ function Session({
   const topic = page
     ? {
         title: page.title,
-        onOpen: () => void navigate({ to: "/grammar/$topic", params: { topic: page.id } }),
+        onOpen: () => {
+          // Back on the topic comes back here, to this exercise (P4).
+          rememberPracticeReturn(page.id, Object.fromEntries(new URLSearchParams(location.search)));
+          void navigate({ to: "/grammar/$topic", params: { topic: page.id } });
+        },
       }
     : undefined;
   return (

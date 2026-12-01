@@ -113,6 +113,18 @@ describe("Practice start view", () => {
     await waitFor(() => expect(history.location.search).not.toContain("start"));
   });
 
+  it("a lesson left for a grammar page goes on where it was (P4)", async () => {
+    const { user, history, services } = setup();
+    await begin(user);
+    expect(await screen.findByText(`1 of ${MOCK_EXERCISES.length}`)).toBeInTheDocument();
+    await history.push("/grammar");
+    await screen.findByRole("heading", { name: "Grammar", level: 1 }, { timeout: 4000 });
+    await history.push("/practice");
+    expect(await screen.findByText(`1 of ${MOCK_EXERCISES.length}`)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: START })).toBeNull();
+    expect(services.startPractice).toHaveBeenCalledTimes(1);
+  });
+
   it("remembers the options for the next visit", async () => {
     stubSpeech([{ lang: "nl-NL" }]);
     const { user } = setup();

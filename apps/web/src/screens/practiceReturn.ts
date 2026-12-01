@@ -1,0 +1,53 @@
+/**
+ * P4 · A lesson outlives a visit to a grammar page. The running lesson is kept in memory while
+ * the app is open (its exercises, where you are, what you answered), so coming back to Practice
+ * resumes it at the same exercise; and Back on the grammar topic opened from the lesson returns
+ * to Practice, not to the Grammar list.
+ */
+const KEY = "vuurtoren.practiceReturn";
+
+export interface LiveLesson<E, A> {
+  /** The lesson's words (`?words=`), "" for the daily lesson: a different list starts afresh. */
+  focusKey: string;
+  exercises: E[];
+  index: number;
+  answered: A[];
+  skipped: number;
+  listening: boolean;
+}
+
+let live: LiveLesson<unknown, unknown> | null = null;
+
+export function rememberLesson<E, A>(lesson: LiveLesson<E, A>): void {
+  live = lesson as LiveLesson<unknown, unknown>;
+}
+
+export function liveLesson<E, A>(focusKey: string): LiveLesson<E, A> | null {
+  return live && live.focusKey === focusKey ? (live as LiveLesson<E, A>) : null;
+}
+
+export function clearLesson(): void {
+  live = null;
+}
+
+/** Following a lesson's grammar link: Back on that topic comes back to Practice. */
+export function rememberPracticeReturn(topic: string, search: Record<string, string>): void {
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify({ topic, search }));
+  } catch {
+    // storage blocked: Back goes one level up as before
+  }
+}
+
+/** The way back to Practice from grammar topic `topic`, or null. */
+export function practiceReturnFor(topic: string): { search: Record<string, string> } | null {
+  try {
+    const r = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as {
+      topic: string;
+      search: Record<string, string>;
+    } | null;
+    return r && r.topic === topic ? { search: r.search } : null;
+  } catch {
+    return null;
+  }
+}

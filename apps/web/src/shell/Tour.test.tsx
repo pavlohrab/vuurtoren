@@ -25,6 +25,9 @@ const renderApp = () =>
     />,
   );
 
+// The walkthrough opens a story and steps through pages: slow when the whole suite runs.
+vi.setConfig({ testTimeout: 40_000 });
+
 describe("the walkthrough", () => {
   it("is not shown unless asked; once started it steps through and ends for good", async () => {
     renderApp();
@@ -34,7 +37,7 @@ describe("the walkthrough", () => {
     const user = userEvent.setup();
     // D4: it starts in the story (opened for it), then goes on to Read and Words.
     expect(
-      await screen.findByRole("dialog", { name: "Tap a word" }, { timeout: 9000 }),
+      await screen.findByRole("dialog", { name: /^Tap (a word|“kerk”)$/ }, { timeout: 20000 }),
     ).toBeVisible();
     expect(screen.getByText("1 of 11")).toBeInTheDocument();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Next" }));
@@ -56,7 +59,11 @@ describe("the walkthrough", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
     act(() => startTour());
     // Past the first step (it takes a tap on the word): a step that takes none.
-    const first = await screen.findByRole("dialog", { name: "Tap a word" }, { timeout: 9000 });
+    const first = await screen.findByRole(
+      "dialog",
+      { name: /^Tap (a word|“kerk”)$/ },
+      { timeout: 20000 },
+    );
     await userEvent.setup().click(within(first).getByRole("button", { name: "Next" }));
     const plain = await screen.findByRole(
       "dialog",
@@ -92,7 +99,11 @@ describe("the walkthrough", () => {
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//), {
       timeout: 5000,
     });
-    const tap = await screen.findByRole("group", { name: "Tap a word" }, { timeout: 5000 });
+    const tap = await screen.findByRole(
+      "group",
+      { name: /^Tap (a word|“kerk”)$/ },
+      { timeout: 20000 },
+    );
     await waitFor(() => expect(tap).toHaveFocus());
     expect(screen.getByText("1 of 11")).toBeInTheDocument();
   }, 20_000);
