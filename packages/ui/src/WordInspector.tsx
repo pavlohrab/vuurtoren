@@ -554,7 +554,12 @@ function ankiActions({
   const { status } = anki;
   // Native mode: Vuurtoren's own cards, worded without Anki.
   const native = anki.native === true;
-  const ADD = native ? "Add to my words" : "Add to Anki";
+  // MEANING-1: a word with several meanings studies the one in this sentence, named.
+  const ADD = entry.meaning
+    ? `Study “${entry.meaning.gloss}”`
+    : native
+      ? "Add to my words"
+      : "Add to Anki";
   const unavailable = status === "unavailable";
   const reason = anki.detail ?? "";
   const inProgress = status === "learning" || status === "review";

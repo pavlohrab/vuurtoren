@@ -23,6 +23,7 @@ import {
   hasDetachedParticle,
   type InspectorReview,
   meaningInSentence,
+  meaningKey,
   normalizeKey,
   profileMode,
   reviewHistory,
@@ -72,6 +73,18 @@ function sentenceSpans(tokens: AnalyzedToken[]): Map<number, [number, number]> {
     else spans.set(t.sent, [t.start, t.end]);
   }
   return spans;
+}
+
+/**
+ * MEANING-1 is built in steps; until Words and the reader show meanings it stays behind
+ * `vuurtoren.flags.meanings` = "1" in this device's storage.
+ */
+function meaningsOn(): boolean {
+  try {
+    return globalThis.localStorage?.getItem("vuurtoren.flags.meanings") === "1";
+  } catch {
+    return false;
+  }
 }
 
 /** The inspector entry of one word occurrence; shared by `inspect` and `textWords`. */
@@ -384,6 +397,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
         ? await deps.storyAlign(v.text, v.tokens, t.i)
         : undefined;
       const here = contextGloss(t);
+      let senseHere: string | null = null;
       if (here.fixed) {
         entry.glosses = [here.fixed, ...entry.glosses.filter((g) => g !== here.fixed)];
         entry.glossNote = IN_SENTENCE;
@@ -409,6 +423,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
           separable: hasDetachedParticle(v.tokens, t),
         });
         if (chosen) {
+          // One of the dictionary's meanings (not the sentence's own English): MEANING-1.
+          if (entry.glosses.length >= 2 && entry.glosses.includes(chosen.text))
+            senseHere = chosen.text;
           entry.glosses = [chosen.text, ...entry.glosses.filter((g) => g !== chosen.text)];
           if (chosen.inSentence) entry.glossNote = IN_SENTENCE;
           else delete entry.glossNote;
@@ -422,6 +439,24 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const tr =
         storyEnglish ?? (await dictionary.translateSentences([entry.sentence])).get(entry.sentence);
       if (tr) entry.sentenceTranslation = tr;
+      // MEANING-1: your own cards, a word with several meanings and the one here known, and no
+      // card or state for the word as a whole yet: the card is for this meaning. (A word you
+      // already study keeps its one card and its history.)
+      const wordFree =
+        !info || (!info.noteIds.length && (info.state === "unknown" || info.state === "seen"));
+      if (senseHere && wordFree && meaningsOn() && (await native())) {
+        const mk = meaningKey(key, senseHere);
+        if (mk !== key) {
+          const mInfo = await repo.word(l, mk);
+          entry.meaning = { gloss: senseHere, wordKey: key };
+          entry.key = mk;
+          entry.state = mInfo?.state ?? "unknown";
+          entry.pKnown = mInfo?.pKnown ?? 0;
+          entry.decks = mInfo?.decks ?? [];
+          entry.inAnki = mInfo?.addedNoteId !== undefined;
+          entry.anki = await liveAnki(mInfo);
+        }
+      }
       return entry;
     },
 

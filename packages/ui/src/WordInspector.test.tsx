@@ -81,6 +81,23 @@ describe("WordInspector", () => {
     expect(items).toEqual(["wordless · from woord + -loos", "speechless · in this sentence"]);
   });
 
+  it("a word with several meanings studies the one in this sentence, named (MEANING-1)", () => {
+    const onAddToAnki = vi.fn();
+    render(
+      <WordInspector
+        entry={{
+          ...entry,
+          key: "bank~bench",
+          meaning: { gloss: "bench", wordKey: "bank" },
+          anki: { ...entry.anki, status: "absent", native: true },
+        }}
+        onAddToAnki={onAddToAnki}
+      />,
+    );
+    screen.getAllByRole("button", { name: "Study “bench”" })[0]!.click();
+    expect(onAddToAnki).toHaveBeenCalled();
+  });
+
   it("lists the word's latest reviews in native mode", () => {
     const at = new Date(2026, 10, 3).getTime();
     render(

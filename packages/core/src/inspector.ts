@@ -66,6 +66,11 @@ export interface InspectorEntry {
    * `glosses[0]`.
    */
   sentenceGloss?: string;
+  /**
+   * MEANING-1: the entry is one meaning of the word (`key` is its meaning key, `bank~bench`):
+   * the English of that meaning, and the word's own key. Studying it studies that meaning.
+   */
+  meaning?: { gloss: string; wordKey: string };
   /** Anki decks this word comes from. */
   decks: string[];
   inAnki: boolean;
