@@ -4,6 +4,7 @@
  * and records them as ExerciseAnswered events. Nothing here writes to Anki.
  */
 import {
+  splitMeaningKey,
   type AnalyzedToken,
   type Exercise,
   type ExampleSentence,
@@ -460,13 +461,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
       new Set(entries.map((e) => e.key)),
       model ?? (await deps.model()),
     );
-    const dict = await deps.dictionary([
-      ...new Set(entries.map((e) => occ.get(e.key)?.lemma ?? e.key)),
-    ]);
+    // A meaning key (`bank~bench`, MEANING-1) practises its word: the word's forms, dictionary
+    // and sentences, with the meaning's own English first (the card's gloss).
+    const wordOf = (key: string) => occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
+    const dict = await deps.dictionary([...new Set(entries.map((e) => wordOf(e.key)))]);
 
     const base = entries.map(({ key, info }) => {
       const o = occ.get(key);
-      const lemma = o?.lemma ?? key;
+      const lemma = wordOf(key);
       const dictEntries = dict[lemma];
       const pos = o?.pos ?? UPOS[dictEntries?.[0]?.pos ?? ""] ?? "X";
       const { glosses, article } = deps.composeGlosses(info, dictEntries, pos);
