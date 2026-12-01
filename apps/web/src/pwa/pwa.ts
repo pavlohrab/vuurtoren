@@ -3,6 +3,7 @@
  * app when a new version is waiting, and keeps the browser's install prompt for Settings.
  */
 import { useSyncExternalStore } from "react";
+import { DEMO_SITE } from "../platform/demoSite.js";
 
 /** Chrome/Edge's `beforeinstallprompt` event (not in the DOM typings). */
 interface InstallPromptEvent extends Event {
@@ -56,7 +57,8 @@ export function iosBrowser(): boolean {
   const standalone =
     (navigator as Navigator & { standalone?: boolean }).standalone === true ||
     (typeof matchMedia !== "undefined" && matchMedia("(display-mode: standalone)").matches);
-  return ios && !standalone && !("__TAURI_INTERNALS__" in window);
+  // Not on the demo: it keeps nothing, so there is nothing for Safari to clear.
+  return ios && !standalone && !DEMO_SITE && !("__TAURI_INTERNALS__" in window);
 }
 
 /** Show the browser's install dialog (only after `beforeinstallprompt`). */
