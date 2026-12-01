@@ -2,7 +2,7 @@ import { plural } from "../../format.js";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Dumbbell, ListChecks, MessagesSquare } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AddToAnki,
   AnkiStatusChip,
@@ -38,6 +38,28 @@ const SOURCE_LABEL: Record<TextWordItem["source"], string | null> = {
   gloss: "Translated",
 };
 
+const CHOICES = "vuurtoren.textWords.choices.";
+const PLACE = "vuurtoren.textWords.place.";
+
+/** This session's saved value (sessionStorage), or `fallback`. */
+function readSaved<T>(key: string, fallback: T): T {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeSaved(key: string, value: unknown): void {
+  try {
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Private mode: the place and the choices last as long as the page.
+  }
+}
+
 /** Route component: reads the text id from the URL. */
 export function TextWordsRoute() {
   const { textId } = useParams({ from: "/read/$textId/words" });
@@ -52,8 +74,19 @@ export function TextWords({ textId }: { textId: string }) {
   const services = useServices();
   const qc = useQueryClient();
   const native = useNativeMode();
-  /** Actions the learner changed; rows not listed use the default for their Anki state. */
-  const [choices, setChoices] = useState<ReadonlyMap<string, WordAction>>(new Map());
+  /**
+   * Actions the learner changed; rows not listed use the default for their Anki state. Kept
+   * for this text until applied (RC1): a trip to Practice and back doesn't lose them.
+   */
+  const [choices, setChoices] = useState<ReadonlyMap<string, WordAction>>(() =>
+    readSaved<[string, WordAction][]>(`${CHOICES}${textId}`, []).reduce(
+      (m, [k, a]) => m.set(k, a),
+      new Map<string, WordAction>(),
+    ),
+  );
+  useEffect(() => {
+    writeSaved(`${CHOICES}${textId}`, choices.size ? [...choices] : null);
+  }, [choices, textId]);
   const [results, setResults] = useState<ReadonlyMap<string, RowResult>>(new Map());
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
@@ -73,6 +106,40 @@ export function TextWords({ textId }: { textId: string }) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+
+  // The place in the list (RC1): the first word in view is kept when the page goes, and
+  // scrolled back to once the list is there again (from a lesson, or Android Back).
+  const listRef = useRef<HTMLUListElement>(null);
+  const restored = useRef(false);
+  useLayoutEffect(() => {
+    if (restored.current || !words.data?.length) return;
+    restored.current = true;
+    const key = readSaved<string | null>(`${PLACE}${textId}`, null);
+    if (!key) return;
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+    row?.scrollIntoView?.({ block: "start" });
+  }, [words.data, textId]);
+  // Kept while scrolling: when the page goes, the list is already detached.
+  useEffect(() => {
+    const scroller = document.querySelector("main.content");
+    if (!scroller) return;
+    let frame = 0;
+    const keep = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const top = scroller.getBoundingClientRect().top;
+        const rows = listRef.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [];
+        const first = [...rows].find((el) => el.getBoundingClientRect().bottom > top + 1);
+        // Only while the list is there: leaving resets the scroll after it's gone.
+        if (first) writeSaved(`${PLACE}${textId}`, first.dataset["key"] ?? null);
+      });
+    };
+    scroller.addEventListener("scroll", keep, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      scroller.removeEventListener("scroll", keep);
+    };
+  }, [textId]);
 
   const deckChoice = useDeckChoice(reading.data?.text.sourceKind === "ai" ? "ai" : "reading");
   const actionOf = (w: TextWordItem): WordAction =>
@@ -112,6 +179,8 @@ export function TextWords({ textId }: { textId: string }) {
         },
       });
       setSummary(summarize(batch.values()));
+      // Applied: nothing left to keep for later.
+      writeSaved(`${CHOICES}${textId}`, null);
     } finally {
       setRunning(false);
       setProgress(null);
@@ -209,7 +278,7 @@ export function TextWords({ textId }: { textId: string }) {
         />
       ) : (
         <>
-          <ul className="tw-list" aria-label="Words from this text">
+          <ul ref={listRef} className="tw-list" aria-label="Words from this text">
             {(list ?? []).map((w) => (
               <WordRow
                 key={w.key}
@@ -271,7 +340,7 @@ function WordRow({ item, action, result, done, disabled, onAction }: WordRowProp
   const source = SOURCE_LABEL[item.source];
   const withArticle = item.article && item.pos === "NOUN";
   return (
-    <li className="tw-row">
+    <li className="tw-row" data-key={item.key}>
       <div className="tw-head">
         <Lemma className="tw-word" lemma={item.lemma} article={withArticle ? item.article : null} />
         <AnkiStatusChip status={anki.status} />

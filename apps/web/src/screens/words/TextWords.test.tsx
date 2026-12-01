@@ -151,6 +151,20 @@ describe("TextWords page", () => {
     expect(screen.getByRole("button", { name: "Apply 3 actions" })).toBeVisible();
   });
 
+  it("keeps the choices not applied yet through a trip away and back (RC1)", async () => {
+    sessionStorage.clear();
+    const { history } = setup(URL);
+    await screen.findByText("vertrekken");
+    await userEvent.click(row("vertrekken"));
+    await userEvent.click(await screen.findByRole("option", { name: "Skip" }));
+    await history.push("/practice");
+    await screen.findByRole("heading", { level: 1, name: /Practice|Lesson/ });
+    await history.push(URL);
+    await screen.findByText("vertrekken");
+    expect(row("vertrekken")).toHaveTextContent("Skip");
+    sessionStorage.clear();
+  });
+
   it("applies the actions, reports the failure and summarises", async () => {
     const calls: string[] = [];
     let failLearn = true;
