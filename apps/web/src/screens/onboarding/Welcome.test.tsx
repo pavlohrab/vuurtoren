@@ -155,6 +155,9 @@ describe("onboarding", () => {
         await screen.findByRole("button", { name: i < 2 ? /^(Continue|Got it)/ : /^Next/ }),
       );
     }
+    // The lesson done, back to the story; Check your level from there (RC3).
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Check your level" }));
     expect(await screen.findByRole("heading", { name: "Check your level" })).toBeVisible();
     for (let i = 0; i < 20; i++)
       await user.click(screen.getByRole("button", { name: i < 10 ? "I know it" : "Not yet" }));
@@ -187,12 +190,14 @@ describe("onboarding", () => {
     );
     // Then the first story; from there Practice, which can be skipped, and Check your level.
     await user.click(await screen.findByRole("button", { name: "Try a lesson" }));
-    await user.click(await screen.findByRole("button", { name: "Skip practice" }));
+    await user.click(await screen.findByRole("button", { name: "Back to your story" }));
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Check your level" }));
     expect(await screen.findByRole("heading", { name: "Check your level" })).toBeVisible();
     expect(screen.getByText("1 of 20")).toBeInTheDocument();
     // The level check can be skipped too: Vuurtoren starts at A1.
-    await user.click(screen.getByRole("button", { name: "Start at A1" }));
-    expect(await screen.findByRole("heading", { name: "You start at A1" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Back to your story" }));
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
   });
 
   it("while the words are added, the choices wait and the count shows", async () => {

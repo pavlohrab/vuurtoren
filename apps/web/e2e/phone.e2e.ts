@@ -194,7 +194,9 @@ for (const size of SIZES) {
         );
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
       await shot(page, `welcome-practice-${size.width}`);
-      await page.getByRole("button", { name: "Skip practice" }).click();
+      await page.getByRole("button", { name: "Back to your story" }).click();
+      await expect(page.getByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+      await page.getByRole("button", { name: "Check your level" }).click();
       await expect(page.getByRole("heading", { name: "Check your level" })).toBeVisible();
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
       await shot(page, `welcome-level-${size.width}`);

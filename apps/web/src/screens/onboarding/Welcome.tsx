@@ -830,12 +830,13 @@ export function Welcome() {
                 </h1>
                 <p className="ob-lede">Three questions with your first words.</p>
                 {bands.data ? (
-                  <TryPractice bands={bands.data} onDone={() => go("level")} />
+                  <TryPractice bands={bands.data} onDone={() => go("first")} />
                 ) : (
                   <Spinner label="Loading words" />
                 )}
-                <button type="button" className="ob-skip" onClick={() => go("level")}>
-                  Skip practice
+                {/* Optional (RC3): finished or not, back to the story, where Check your level is. */}
+                <button type="button" className="ob-skip" onClick={() => go("first")}>
+                  Back to your story
                 </button>
               </>
             ) : null}
@@ -876,16 +877,16 @@ export function Welcome() {
                 ) : (
                   <Spinner label="Loading words" />
                 )}
-                {/* Skipped: Vuurtoren starts at A1, and Check your level stays in Words. */}
+                {/* Optional (RC3): back to the story; Vuurtoren starts at A1 then. */}
                 <button
                   type="button"
                   className="ob-skip"
                   onClick={() => {
                     setEstimate(null);
-                    go("ready");
+                    go("first");
                   }}
                 >
-                  Start at A1
+                  Back to your story
                 </button>
               </>
             ) : null}
