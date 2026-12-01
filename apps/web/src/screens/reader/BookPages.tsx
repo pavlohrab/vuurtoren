@@ -32,7 +32,7 @@ import {
   SPREAD_MIN_HEIGHT,
   spreadFits,
 } from "./bookMath.js";
-import { clipOf, constrain, fold, foldShading, type Pt } from "./paperFold.js";
+import { clipOf, constrain, fold, paintFold, type Pt } from "./paperFold.js";
 import grainLight from "./paper-grain.png";
 import grainNight from "./paper-grain-night.png";
 import {
@@ -54,7 +54,8 @@ const EDGE = 20;
 const EASE = "cubic-bezier(.2,.8,.2,1)";
 const SLIDE_MS = 300;
 /** The paper turn, from the corner to the spine: a phone's page, and a book's on a computer. */
-const PAPER_MS = 560;
+// SP5: a little quicker than 560 ms (Pavlo, 1 Dec: "a bit sluggish").
+const PAPER_MS = 460;
 const PAPER_SPREAD_MS = 760;
 const FADE_MS = 180;
 /** Taps on these are the element's own (a word, a blank, a link, the practise card). */
@@ -153,6 +154,14 @@ export function BookPages(props: Props) {
   useEffect(() => {
     latest.current = props;
   });
+  // SP5: the paper's grain decoded now, not in the first turn's first frame.
+  useEffect(() => {
+    for (const src of [grainLight, grainNight]) {
+      const img = new Image();
+      img.src = src;
+      void img.decode?.().catch(() => {});
+    }
+  }, []);
   const st = useRef({
     layout: null as BookLayout | null,
     stageW: 0,
@@ -447,7 +456,8 @@ export function BookPages(props: Props) {
       const S = r.spine;
       r.back.style.transform = `matrix(${-a}, ${-b}, ${b}, ${e}, ${2 * S * a + 2 * d * nx}, ${2 * S * b + 2 * d * ny})`;
     }
-    r.svg.innerHTML = foldShading(
+    paintFold(
+      r.svg,
       f,
       r.back ? null : r.paper,
       r.dark,

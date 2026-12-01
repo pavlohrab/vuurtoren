@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { constrain, fold } from "./paperFold.js";
+import { constrain, fold, foldShading, paintFold } from "./paperFold.js";
 
 describe("the paper fold", () => {
   it("cuts the corner off and mirrors it over the fold", () => {
@@ -30,5 +30,24 @@ describe("the paper fold", () => {
     expect(Math.hypot(x - 0, y - 0)).toBeLessThanOrEqual(Math.hypot(100, 200) + 0.001);
     // A corner within reach stays where it is.
     expect(constrain([60, 190], [100, 200], 0, 100, 200)).toEqual([60, 190]);
+  });
+
+  it("draws the fold once and then only moves it, frame to frame (SP5)", () => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const a = fold(100, 200, 0, [100, 200], [60, 190]);
+    const b = fold(100, 200, 0, [100, 200], [30, 180]);
+    paintFold(svg, a, "#eee", false, 0.5, "grain.png");
+    expect(svg.querySelectorAll("polygon").length).toBeGreaterThan(2);
+    const first = [...svg.querySelectorAll("polygon")];
+    paintFold(svg, b, "#eee", false, 0.8, "grain.png");
+    const again = [...svg.querySelectorAll("polygon")];
+    // The same nodes, new points: the grain's image isn't made again.
+    expect(again).toEqual(first);
+    expect(svg.querySelectorAll("image")).toHaveLength(1);
+    const fresh = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    fresh.innerHTML = foldShading(b, "#eee", false, 0.8, "grain.png");
+    expect(again.map((p) => p.getAttribute("points"))).toEqual(
+      [...fresh.querySelectorAll("polygon")].map((p) => p.getAttribute("points")),
+    );
   });
 });

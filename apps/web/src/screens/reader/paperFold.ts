@@ -125,3 +125,49 @@ export function foldShading(
   const grainFill = back && grain ? `<polygon points="${flap}" fill="url(#pf-g)"/>` : "";
   return `<defs>${defs}${grainDef}</defs><polygon points="${pts(f.cut)}" fill="url(#pf-s)"/>${back ? `<polygon points="${flap}" fill="${back}"/>${grainFill}<polygon points="${flap}" fill="url(#pf-e)"/>` : ""}<polygon points="${flap}" fill="url(#pf-c)"/>`;
 }
+
+/**
+ * SP5: the fold's shading drawn into `svg` for this frame. The first frame builds the nodes
+ * (`foldShading`); later frames only move their points and gradients, instead of parsing new
+ * markup (and its paper-grain image) on every frame.
+ */
+export function paintFold(
+  svg: SVGSVGElement,
+  f: Fold,
+  back: string | null,
+  dark: boolean,
+  lift = 0.5,
+  grain: string | null = null,
+): void {
+  if (f.cut.length < 3) {
+    svg.style.visibility = "hidden";
+    return;
+  }
+  svg.style.visibility = "";
+  if (!svg.firstChild) {
+    svg.innerHTML = foldShading(f, back, dark, lift, grain);
+    return;
+  }
+  const [mx, my] = f.m;
+  const [nx, ny] = f.n;
+  const k = Math.max(0, Math.min(1, lift));
+  const sh = (dark ? 0.5 : 0.22) * (0.55 + 0.45 * k);
+  const line = (id: string, d: number) => {
+    const g = svg.querySelector(`#${id}`);
+    if (!g) return;
+    g.setAttribute("x1", mx.toFixed(1));
+    g.setAttribute("y1", my.toFixed(1));
+    g.setAttribute("x2", (mx + nx * d).toFixed(1));
+    g.setAttribute("y2", (my + ny * d).toFixed(1));
+  };
+  line("pf-s", 24 + 70 * k);
+  line("pf-c", -60);
+  line("pf-e", -200);
+  const stops = svg.querySelectorAll("#pf-s stop");
+  stops[0]?.setAttribute("stop-opacity", sh.toFixed(3));
+  stops[1]?.setAttribute("stop-opacity", (sh * 0.45).toFixed(3));
+  const polys = svg.querySelectorAll("polygon");
+  const cut = pts(f.cut);
+  const flap = pts(f.flap);
+  polys.forEach((poly, i) => poly.setAttribute("points", i === 0 ? cut : flap));
+}

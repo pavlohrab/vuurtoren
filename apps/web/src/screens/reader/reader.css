@@ -1467,6 +1467,12 @@ dl.card-meaning dd,
   position: absolute;
   inset: 0;
 }
+/* SP5: the turning leaf and the fold draw on their own layers, so the page under them isn't
+   painted again on every frame of a turn. */
+.book-leaf {
+  contain: strict;
+  will-change: clip-path;
+}
 .book-vp {
   position: absolute;
   top: var(--book-pad-y, 0px);
@@ -1752,6 +1758,7 @@ dl.card-meaning dd,
 
 /* The paper turn's light and shade (paperFold.ts), over the leaves. */
 .book-fold {
+  will-change: transform;
   position: absolute;
   inset: 0;
   width: 100%;
