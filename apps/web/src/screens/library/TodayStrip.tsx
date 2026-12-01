@@ -176,22 +176,37 @@ function TodayRow() {
   const { cards, exercises } = today;
   return (
     <div className="today-line" role="group" aria-label="Today">
-      <span className="today-line-k">Today</span>
-      {cards ? (
-        <Link to="/review" search={{ from: "read" }} className="today-line-go">
-          Review {plural(cards, "card")}
-        </Link>
-      ) : null}
-      {exercises > 0 ? (
-        <Link to="/practice" search={{ from: "read" }} className="today-line-go">
-          Practise {plural(exercises, "exercise")}
-        </Link>
-      ) : null}
-      {!cards && !exercises ? (
-        <span className="today-line-done">
-          <Check size={14} aria-hidden /> All done
+      {/* Two tiles (mock 14, A): a number each; the one with work is outlined. */}
+      <Link
+        to="/review"
+        search={{ from: "read" }}
+        className="today-tile"
+        aria-label={cards ? `Review ${plural(cards, "card")}` : "No cards to review"}
+        {...(cards ? { "data-due": "" } : {})}
+      >
+        <span className="today-tile-n">{cards ? fmt(cards) : <Check size={20} aria-hidden />}</span>
+        <span className="today-tile-l">
+          {cards ? (cards === 1 ? "card to review" : "cards to review") : "cards done"}
         </span>
-      ) : null}
+      </Link>
+      <Link
+        to="/practice"
+        search={{ from: "read" }}
+        className="today-tile"
+        aria-label={exercises > 0 ? `Practise ${plural(exercises, "exercise")}` : "Practice done"}
+        {...(exercises > 0 ? { "data-due": "" } : {})}
+      >
+        <span className="today-tile-n">
+          {exercises > 0 ? fmt(exercises) : <Check size={20} aria-hidden />}
+        </span>
+        <span className="today-tile-l">
+          {exercises > 0
+            ? exercises === 1
+              ? "exercise today"
+              : "exercises today"
+            : "practice done"}
+        </span>
+      </Link>
       {today.limit ? <span className="today-line-limit">{today.limit}</span> : null}
     </div>
   );
