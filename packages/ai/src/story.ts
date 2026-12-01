@@ -90,6 +90,8 @@ export interface StoryResult {
   rewritten: boolean;
   /** Edits the editor made (Check the Dutch); 0 when it passed, was off or was not kept. */
   edits: number;
+  /** Check the Dutch asked for a rewrite and it was kept (AI3b). */
+  revised: boolean;
   /** The model did not return valid JSON; `text` is its raw answer. */
   parseFailed: boolean;
   usage: Usage;
@@ -393,6 +395,7 @@ export async function generateStory(deps: StoryDeps, setup: StorySetup): Promise
 
   // Check the Dutch (AI3): exact edits on the draft, kept when the local checks still hold.
   let edits = 0;
+  let revised = false;
   if (setup.checkDutch && final.ok) {
     deps.onProgress?.("editing");
     const res = await deps.provider.chat({
@@ -412,6 +415,39 @@ export async function generateStory(deps: StoryDeps, setup: StorySetup): Promise
     });
     usage = addUsage(usage, res.usage);
     const answer = parseEditorAnswer(res.text);
+    // AI3b: the editor says edits can't fix it: the writer rewrites once with what it found,
+    // kept on the same terms as edits (no practice word lost, the level held).
+    if (answer?.status === "rewrite_needed") {
+      const problems = [
+        ...answer.issues,
+        ...answer.edits.map((e) => e.reason).filter(Boolean),
+      ].slice(0, 8);
+      deps.onProgress?.("rewriting");
+      const again = await ask([
+        request,
+        { role: "assistant", content: JSON.stringify({ title: final.title, text: final.text }) },
+        {
+          role: "user",
+          content:
+            `An editor read the text and found problems that need a rewrite${problems.length ? `: ${problems.join("; ")}` : ""}. ` +
+            "Rewrite it to fix them; keep the story, its length, the practice words and the simple words. Answer with the same JSON object only.",
+        },
+      ]);
+      if (again.parsed.ok) {
+        const c4 = await check(again.parsed.text);
+        const keeps =
+          !checked ||
+          (c4 &&
+            missingIn(c4).length <= missingIn(checked).length &&
+            c4.report.coverage >= Math.min(threshold, checked.report.coverage) - 0.01);
+        if (keeps) {
+          final = again.parsed;
+          if (c4) checked = c4;
+          rewritten = true;
+          revised = true;
+        }
+      }
+    }
     if (answer?.status === "edit" && answer.edits.length) {
       const { text, applied } = applyEdits(final.text, answer.edits);
       if (applied.length) {
@@ -441,6 +477,7 @@ export async function generateStory(deps: StoryDeps, setup: StorySetup): Promise
     unknown: checked ? checked.report.unknown : [],
     rewritten,
     edits,
+    revised,
     parseFailed: !final.ok,
     usage,
   };

@@ -30,7 +30,12 @@ describe("Check the Dutch (AI3)", () => {
     expect(a).toEqual({
       status: "edit",
       edits: [{ original: "a", replacement: "b", reason: "c" }],
+      issues: [],
     });
+    expect(
+      parseEditorAnswer('{"status":"rewrite_needed","edits":[],"remaining_issues":["x", 3, " "]}')
+        ?.issues,
+    ).toEqual(["x"]);
     expect(parseEditorAnswer("no json")).toBeNull();
     const p = buildEditorPrompt({
       format: "story",

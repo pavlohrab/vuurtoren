@@ -181,6 +181,35 @@ describe("generateStory", () => {
     expect(r.text).toBe("Ik ga naar de markt en koop een brood bij de kraam");
   });
 
+  it("a rewrite_needed from the editor gets one rewrite with what it found (AI3b)", async () => {
+    const editor = JSON.stringify({
+      status: "rewrite_needed",
+      edits: [],
+      remaining_issues: ["The ending doesn't follow from the story."],
+    });
+    const p = fakeProvider([
+      story("Ik ga naar de markt en koop brood bij de kraam"),
+      editor,
+      story("Ik ga naar de markt en koop brood bij een kraam"),
+    ]);
+    const steps: string[] = [];
+    const r = await generateStory(
+      {
+        provider: p,
+        analyze: fakeAnalyze,
+        model: modelOf([...model.keys(), "kraam"]),
+        onProgress: (s) => steps.push(s),
+      },
+      { ...setup, checkDutch: true },
+    );
+    expect(p.calls).toHaveLength(3);
+    const ask = p.calls[2]!.messages.at(-1)!.content;
+    expect(ask).toContain("The ending doesn't follow from the story.");
+    expect(r).toMatchObject({ revised: true, rewritten: true, edits: 0 });
+    expect(r.text).toBe("Ik ga naar de markt en koop brood bij een kraam");
+    expect(steps).toEqual(["writing", "checking", "editing", "rewriting"]);
+  });
+
   it("without Check the Dutch there is no second call", async () => {
     const p = fakeProvider([story("Ik ga naar de markt en koop brood bij de kraam")]);
     const r = await generateStory(

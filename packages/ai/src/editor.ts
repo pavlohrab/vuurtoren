@@ -25,6 +25,8 @@ export interface EditorEdit {
 export interface EditorAnswer {
   status: "pass" | "edit" | "rewrite_needed";
   edits: EditorEdit[];
+  /** What the editor couldn't fix with edits (`remaining_issues`), for a rewrite. */
+  issues: string[];
 }
 
 const EDITOR_RULES = `You are a Dutch-language editor reviewing a reading text for an adult
@@ -120,7 +122,10 @@ export function parseEditorAnswer(text: string): EditorAnswer | null {
         return original ? [{ original, replacement, reason: asString(r["reason"]) }] : [];
       })
     : [];
-  return { status, edits };
+  const issues = Array.isArray(j["remaining_issues"])
+    ? j["remaining_issues"].flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim()] : []))
+    : [];
+  return { status, edits, issues };
 }
 
 const occurrences = (text: string, part: string) => {
