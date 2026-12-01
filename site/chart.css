@@ -1451,3 +1451,38 @@ sup.gm {
     padding: 8px 12px;
   }
 }
+
+/* Words: the word from the Texel sentence, now a card, above its memory curve. */
+.flash {
+  display: grid;
+  gap: 8px;
+  max-width: 420px;
+  margin-bottom: var(--stack);
+  padding: 16px 18px;
+  border: 1.5px solid var(--ink);
+  background: var(--sheet);
+  box-shadow: 0 6px 16px rgb(46 39 33 / 0.1);
+}
+.flash-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.flash-head b {
+  font: 600 24px/1.2 var(--f-read);
+}
+.flash-head span {
+  color: var(--accent);
+  font-weight: 600;
+}
+.flash-sen {
+  font: 400 17px/1.55 var(--f-read);
+}
+.flash-sen .new {
+  background: var(--learn-soft);
+  box-shadow: inset 0 -2px 0 var(--learn);
+  padding: 0 2px;
+}
