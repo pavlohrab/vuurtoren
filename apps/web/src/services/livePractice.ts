@@ -288,6 +288,9 @@ function sentencesFromTexts(
 }
 
 /** Create the practice part of AppServices. */
+/** Below this many known words a learner is a beginner: no perfect or past tense yet (P2). */
+const BEGINNER_KNOWN = 800;
+
 export function createLivePractice(deps: LivePracticeDeps) {
   /** The running lesson's input, for a missed word's second go. */
   let lastLesson: Omit<LessonInput, "size" | "only"> | null = null;
@@ -621,7 +624,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
     );
     const speaking = (await deps.canListen?.().catch(() => false)) ?? false;
     const writing = deps.aiUse?.ready() ?? false;
-    lastLesson = { words, signals, states, answers, now, speaking, writing };
+    // P2: a beginner gets no perfect or past-tense exercises (fewer than 800 words known).
+    let knownCount = 0;
+    for (const k of model.values()) if (k.state === "known") knownCount++;
+    const beginner = knownCount < BEGINNER_KNOWN;
+    lastLesson = { words, signals, states, answers, now, speaking, writing, beginner };
     const exercises = buildLesson(
       {
         words,
@@ -632,6 +639,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         now,
         speaking,
         writing,
+        beginner,
         ...(opts.dueOnly ? { dueOnly: true } : {}),
         ...(stair ? { coverage: stair.targetCoverage } : {}),
         ...(focus ? { only: focus } : {}),

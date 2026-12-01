@@ -110,6 +110,42 @@ describe("a lesson (4.7)", () => {
     expect(a[0]!.key === "huis" || a.some((e) => e.key === "huis")).toBe(true);
   });
 
+  it("a beginner gets no perfect or past-tense exercises (P2)", () => {
+    const lezen = word("lezen", {
+      pos: "VERB",
+      state: "learning",
+      pKnown: 0.9,
+      forms: {
+        participle: "gelezen",
+        aux: "hebben",
+        past: ["las", "lazen"],
+        present: { ik: "lees" },
+      },
+      sentences: [
+        sentence("Ik lees elke dag een boek.", "lees", { translation: "I read a book every day." }),
+      ],
+    });
+    const all = [lezen, ...words];
+    const states = [itemState("lezen", "form", { due: NOW - 1 })];
+    for (let seed = 1; seed < 30; seed++) {
+      const lesson = buildLesson(
+        {
+          words: all,
+          signals: [...signals, sig("lezen", { pKnown: 0.9 })],
+          states,
+          answers: [],
+          now: NOW,
+          beginner: true,
+        },
+        createRng(seed),
+      );
+      for (const e of lesson.filter((x) => x.key === "lezen")) {
+        expect(e.kind).not.toBe("perfect");
+        expect(e.instruction).not.toMatch(/past tense/);
+      }
+    }
+  });
+
   it("brings a missed word back one step easier, with another kind", () => {
     const lesson = buildLesson({ words, signals, states: [], answers: [], now: NOW }, createRng(5));
     const missed = lesson.find((e) => e.key === "huis")!;

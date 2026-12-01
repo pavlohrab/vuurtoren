@@ -34,6 +34,11 @@ export interface LessonInput {
   writing?: boolean;
   /** The reader's target share of known words (the staircase, 3.6); default 0.95. */
   coverage?: number;
+  /**
+   * P2: a beginner (few words known yet): no perfect-tense and no past-tense exercises, grammar
+   * that comes later in the course.
+   */
+  beginner?: boolean;
   /** Only these words (a lesson's source: this page, mistakes…); default all. */
   only?: ReadonlySet<string>;
   dueOnly?: boolean;
@@ -77,13 +82,16 @@ function candidates(
   speaking = false,
   coverage?: number,
   writing = false,
+  beginner = false,
 ): Exercise[] {
   const out: Exercise[] = [];
   for (const kind of KINDS) {
     if (kind === "say" && !speaking) continue;
     if (kind === "use" && !writing) continue;
+    if (kind === "perfect" && beginner) continue;
     const ex = generate(kind, forKind(word, kind, coverage), pool, rng);
     // Building needs the sentence's English on top (4.7.4); without it, no building.
+    if (ex && beginner && ex.kind === "verb-form" && /past tense/.test(ex.instruction)) continue;
     if (ex && !((ex.kind === "scramble" || ex.kind === "listen-build") && !ex.prompt.translation))
       out.push(ex);
   }
@@ -248,6 +256,7 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
       input.speaking,
       input.coverage,
       input.writing,
+      input.beginner,
     );
     const choices = scheduled ? available.filter((ex) => ex.skill === scheduled.skill) : available;
     const ex =
@@ -314,9 +323,15 @@ export function anotherExample(
   const same = generate(shown.kind, forKind(rest, shown.kind, input.coverage), input.words, rng);
   const ex = fresh(same)
     ? same
-    : candidates(rest, input.words, rng, input.speaking, input.coverage, input.writing).find(
-        (c) => fresh(c) && STEP_OF[c.kind] <= step && c.kind !== "use",
-      );
+    : candidates(
+        rest,
+        input.words,
+        rng,
+        input.speaking,
+        input.coverage,
+        input.writing,
+        input.beginner,
+      ).find((c) => fresh(c) && STEP_OF[c.kind] <= step && c.kind !== "use");
   return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
 }
 
@@ -335,7 +350,15 @@ export function comeBack(
     state: word.state,
     hasCard: s?.hasCard ?? false,
     start,
-    candidates: candidates(word, input.words, rng, input.speaking, input.coverage, input.writing),
+    candidates: candidates(
+      word,
+      input.words,
+      rng,
+      input.speaking,
+      input.coverage,
+      input.writing,
+      input.beginner,
+    ),
     elo: replay(input.answers, new Map([[missed.key, start]])),
     answers: input.answers,
     cap: STEP_OF[missed.kind] - 1,
