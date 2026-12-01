@@ -183,6 +183,8 @@ jobs:
         env:
           VUURTOREN_NLP_VARIANT: -full
           VUURTOREN_COOKIE_SECURE: "0"
+          # -full works from what is inside it: no downloads (ARCH3).
+          VUURTOREN_PACKS_URL: none
         run: docker compose -f deploy/compose.yml up -d --pull never --wait --wait-timeout 420
       - name: Smoke test
         env:
@@ -195,3 +197,28 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose -f deploy/compose.yml down -v
+      # What the self-host guide promises of standard and -slim (ARCH3): both analyse Dutch;
+      # standard reads photos, -slim doesn't (its OCR answer is a plain 503).
+      - name: Build vuurtoren-nlp (-slim)
+        uses: docker/build-push-action@v6
+        with:
+          context: server/nlp
+          load: true
+          build-args: OCR=0
+          tags: ghcr.io/ci-local/vuurtoren-nlp:ci-slim
+          cache-from: type=gha,scope=ci-nlp-slim
+          cache-to: type=gha,mode=max,scope=ci-nlp-slim
+      - name: Standard and -slim do what the guide says
+        run: |
+          check() {
+            img=$1; ocr=$2; port=$3
+            docker run -d --name "v$port" -p "$port:8000" -e VUURTOREN_PACKS=off "$img" >/dev/null
+            for i in $(seq 60); do curl -fsS "http://127.0.0.1:$port/health" >/tmp/h.json 2>/dev/null && break; sleep 2; done
+            jq -e ".ocr == $ocr" /tmp/h.json >/dev/null || { echo "::error::$img: ocr is not $ocr"; cat /tmp/h.json; exit 1; }
+            curl -fsS -X POST "http://127.0.0.1:$port/analyze/text" -H 'content-type: application/json' \
+              -d '{"lang":"nl","texts":["Ik zie de kerk in de stad."]}' >/tmp/a.json
+            jq -e '.[0].tokens | length > 5' /tmp/a.json >/dev/null || { echo "::error::$img: no analysis"; head -c 400 /tmp/a.json; exit 1; }
+            docker rm -f "v$port" >/dev/null
+          }
+          check ghcr.io/ci-local/vuurtoren-nlp:ci true 8101
+          check ghcr.io/ci-local/vuurtoren-nlp:ci-slim false 8102
