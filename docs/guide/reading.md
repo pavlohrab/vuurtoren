@@ -24,7 +24,9 @@ to fill-in-the-blank exercises can change how many words the app picks. To set t
 yourself, open **Aa → New words**.
 
 Tap a word to see what it means in this sentence. **Add to my words** adds it to your review, and
-**I know it** tells Vuurtoren you already know it.
+**I know it** tells Vuurtoren you already know it. For a word with more than one meaning, the
+button names the one in this sentence, like **Study “bench”** (see
+[Your words](words.md#a-word-with-more-than-one-meaning)).
 
 ## Turning pages
 

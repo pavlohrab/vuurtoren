@@ -76,18 +76,6 @@ function sentenceSpans(tokens: AnalyzedToken[]): Map<number, [number, number]> {
   return spans;
 }
 
-/**
- * MEANING-1 is built in steps; until Words and the reader show meanings it stays behind
- * `vuurtoren.flags.meanings` = "1" in this device's storage.
- */
-function meaningsOn(): boolean {
-  try {
-    return globalThis.localStorage?.getItem("vuurtoren.flags.meanings") === "1";
-  } catch {
-    return false;
-  }
-}
-
 /** The inspector entry of one word occurrence; shared by `inspect` and `textWords`. */
 function describeWord(
   v: ReadingView,
@@ -492,7 +480,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
         !info.overridden &&
         entry.anki.status === "new" &&
         !entry.anki.reviews?.length;
-      if (senseHere && (noCard || untouched) && meaningsOn() && (await native())) {
+      if (senseHere && (noCard || untouched) && (await native())) {
         const mk = meaningKey(key, senseHere);
         if (mk !== key) {
           entry.meaning = { gloss: senseHere, wordKey: key };

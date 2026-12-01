@@ -44,6 +44,14 @@ reviews went.
 If you already know a word, press **I know it**, here or while reading, and it leaves your review.
 If you pressed it by mistake, press **Undo**, or later **Learn it again** on the word's card.
 
+## A word with more than one meaning
+
+_Bank_ can be a bench or a bank for money. When the sentence shows which one you met, the word
+card says **Study “bench”**, and you learn that meaning on its own card with its own reviews.
+Later you can study the other meaning too. In Words, a word's meanings sit under it.
+
+A word you have already reviewed keeps its one card.
+
 ## Words you have twice
 
 When you bring in an Anki deck, a word can end up twice. **Settings → Your words → Merge your
