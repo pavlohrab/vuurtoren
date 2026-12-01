@@ -142,7 +142,7 @@ test("native mode: start with the most common words, offline data in the app", a
   await page.getByRole("button", { name: "Next" }).click();
   await checkLevel(page);
   // The walkthrough follows the welcome once, in the story (D4); it can be skipped.
-  await expect(page.getByRole("dialog", { name: "Tap a word" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible();
   await page.getByRole("button", { name: "Skip the tour" }).click();
   // Skipping it leaves you in the story.
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
@@ -161,7 +161,7 @@ test("native mode: a word added while reading waits for the next daily plan", as
   await page.getByRole("button", { name: "Next" }).click();
   await checkLevel(page);
   // The walkthrough follows the welcome once, in the story (D4); it can be skipped.
-  await expect(page.getByRole("dialog", { name: "Tap a word" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible();
   await page.getByRole("button", { name: "Skip the tour" }).click();
   await importAndRead(page);
   await inspectWord(page);
