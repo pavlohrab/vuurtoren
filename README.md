@@ -23,8 +23,8 @@
 </p>
 
 <p align="center">
-  Or <a href="https://demo.vuurtoren.app">try the demo</a> first. What you do there stays
-  in your browser.
+  Or use it in your browser at <a href="https://app.vuurtoren.app">app.vuurtoren.app</a>:
+  your words stay in the browser.
 </p>
 
 <p align="center">

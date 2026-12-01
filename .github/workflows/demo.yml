@@ -1,4 +1,4 @@
-# The demo, demo.vuurtoren.app: on a release tag (or by hand) the web app is built in demo mode
+# The web app, app.vuurtoren.app (demo.vuurtoren.app redirects there): on a release tag (or by hand) the web app is built in demo mode
 # and uploaded to Cloudflare Pages (Direct Upload, the project `vuurtoren-demo`; the website's
 # project keeps the repository). No server behind it: each visitor's data stays in their browser.
 #
@@ -38,7 +38,7 @@ jobs:
         run: |
           npx --yes wrangler@3.114.0 pages project create vuurtoren-demo --production-branch main || true
           npx --yes wrangler@3.114.0 pages deploy apps/web/dist --project-name vuurtoren-demo --branch main
-      # demo.vuurtoren.app on the project (once; later runs see it there), and what the account has.
+      # app.vuurtoren.app on the project (once; later runs see it there), and what the account has.
       - name: The address
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -48,5 +48,5 @@ jobs:
           auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           echo "Pages projects in this account:"
           curl -s "${auth[@]}" "$api" | jq -r '.result[] | "  \(.name): \(.subdomain) \(.domains)"'
-          curl -s "${auth[@]}" -X POST "$api/vuurtoren-demo/domains" -d '{"name":"demo.vuurtoren.app"}' \
+          curl -s "${auth[@]}" -X POST "$api/vuurtoren-demo/domains" -d '{"name":"app.vuurtoren.app"}' \
             | jq '{success, errors, status: .result.status, validation: .result.validation_data}'

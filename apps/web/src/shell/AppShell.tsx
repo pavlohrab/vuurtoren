@@ -526,9 +526,10 @@ export function AppShell() {
                 <div className="shell-notices">
                   {DEMO_SITE && !demo ? (
                     <div className="shell-notice shell-notice--demo" role="note">
-                      <Chip tone="accent">Demo</Chip>
+                      <Chip tone="accent">In your browser</Chip>
                       <span className="shell-notice-text">
-                        Your data stays in your browser.
+                        Your words stay in this browser. Your own texts need the computer app or a
+                        server.
                         {FIREFOX
                           ? " If you run the demo in Firefox, it lags. Try opening it in Chrome."
                           : ""}

@@ -45,7 +45,7 @@ Android: download the `.apk` from the
 [latest release](https://github.com/pavlohrab/Vuurtoren/releases/latest) and open it. Your phone
 asks once if your browser may install apps.
 
-iPhone or iPad: open [demo.vuurtoren.app](https://demo.vuurtoren.app) in Safari, tap **Share**,
+iPhone or iPad: open [app.vuurtoren.app](https://app.vuurtoren.app) in Safari, tap **Share**,
 then **Add to Home Screen**. It keeps your words on the phone. For your own texts, add your
 server's address to the Home Screen instead.
 

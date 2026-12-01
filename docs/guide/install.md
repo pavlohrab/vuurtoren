@@ -37,7 +37,7 @@ Vuurtoren works on Android. Download `Vuurtoren-android.apk` from the
 Android asks once if your browser may install apps. Allow it. What the phone can do by itself is
 on [On your phone](../phones.md).
 
-On an iPhone or iPad, open [demo.vuurtoren.app](https://demo.vuurtoren.app) in Safari, then tap
+On an iPhone or iPad, open [app.vuurtoren.app](https://app.vuurtoren.app) in Safari, then tap
 **Share** and **Add to Home Screen**. It opens full screen from there, with the stories, your
 words, reviews and practice; your data stays on the phone. To add your own texts, open your
 [Vuurtoren server](self-host.md)'s address instead and install that one. Keep it on the Home

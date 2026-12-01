@@ -1,4 +1,4 @@
-# Cloudflare Pages (the demo, demo.vuurtoren.app): the same safety headers as the server's page
+# Cloudflare Pages (the demo, app.vuurtoren.app): the same safety headers as the server's page
 # (deploy/nginx.conf.template). Other ways of serving the app ignore this file.
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src * data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
