@@ -8,6 +8,7 @@
  * Vocabulary cards say their word (R replays it) and sentence: the audio pack's clip, else the
  * system voice; the word plays as the front shows, the sentence on reveal (Settings).
  */
+import { type Retries, keepRetries, keptRetries } from "./reviewRetries.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { Undo2, Volume2, X } from "lucide-react";
@@ -74,7 +75,9 @@ export function Review() {
   // Read when the queue is fetched, not part of its key: a key that changes with every answer
   // showed the loading placeholder between cards (the counter and Show answer blinked).
   const extraRef = useRef(extra);
-  const retries = useRef<{ day: number; ids: readonly number[] } | undefined>(undefined);
+  // The cards answered this session (P3): kept while the app is open, so leaving the review
+  // (Feedback, Back) and coming back still brings the missed ones back after their short wait.
+  const retries = useRef<Retries>(keptRetries());
   useLayoutEffect(() => {
     extraRef.current = extra;
   });
@@ -158,7 +161,8 @@ export function Review() {
 
   const refresh = useCallback(async () => {
     const { data } = await queue.refetch();
-    if (data && data.cards.length === 0 && !data.waiting) retries.current = undefined;
+    if (data && data.cards.length === 0 && !data.waiting)
+      keepRetries((retries.current = undefined));
     void qc.invalidateQueries({ queryKey: ["review", "overview"] });
   }, [queue, qc]);
 
@@ -211,7 +215,7 @@ export function Review() {
         );
         const previous = retries.current?.day === day ? retries.current.ids : [];
         const firstAnswer = !previous.includes(answered);
-        if (firstAnswer) retries.current = { day, ids: [...previous, answered] };
+        if (firstAnswer) keepRetries((retries.current = { day, ids: [...previous, answered] }));
         setUndo((u) => [...u.slice(-19), { cardId: card.cardId, reviewId }]);
         setAnswerCount((n) => n + 1);
         if (more && firstAnswer && (more === "learning" || card.isNew)) {
@@ -420,13 +424,15 @@ export function Review() {
       ) : (
         <section className="review-end" aria-labelledby="review-end-title">
           <h1 id="review-end-title" className="review-end-title">
-            {answerCount ? "Done for today" : "Nothing due"}
+            {waiting > 0 ? "Almost done" : answerCount ? "Done for today" : "Nothing due"}
           </h1>
           <p className="review-end-lede">
             {answerCount ? `${plural(answerCount, "answer")} this session. ` : null}
-            {deferred > 0
-              ? `${plural(deferred, "review")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit).`
-              : "More cards are optional."}
+            {waiting > 0
+              ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
+              : deferred > 0
+                ? `${plural(deferred, "review")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit).`
+                : "More cards are optional."}
           </p>
           <div className="review-end-actions">
             <Link to={home.to} className="k-btn k-btn--primary">

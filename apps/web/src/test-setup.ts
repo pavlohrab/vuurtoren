@@ -2,11 +2,13 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { clearLesson } from "./screens/practiceReturn.js";
+import { forgetRetries } from "./screens/review/reviewRetries.js";
 
 // A lesson kept for coming back (P4) is the app's memory: each test starts without one.
 afterEach(() => {
   cleanup();
   clearLesson();
+  forgetRetries();
 });
 
 // The DOM shims apply to jsdom suites only (a few suites run in plain Node).
