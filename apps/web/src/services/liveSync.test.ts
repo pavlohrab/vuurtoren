@@ -212,6 +212,39 @@ describe("sync on a device", () => {
   });
 });
 
+describe("starting sync again (SY-R)", () => {
+  it("keeps the old data as a backup, and a clean device gets the whole library", async () => {
+    const clock = { t: Date.UTC(2026, 11, 1, 9) };
+    const files = new Map<string, Uint8Array>();
+    const fetch = fakeServer(files, "ksync_t");
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock);
+    const phone = await device("bbbbbbbbbbbb", fetch, clock);
+    await laptop.repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
+    await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
+    await phone.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
+
+    const NEW = "nieuwe zinnen lezen";
+    const again = await phone.sync.services.replaceSyncData!(place, NEW, "Phone");
+    expect(again).toMatchObject({ created: true, backup: "vuurtoren-replaced-1", error: null });
+    expect(again.recoveryKey).toBeTruthy();
+    // The old data is still there, aside.
+    expect(files.has("vuurtoren-replaced-1/vault.json")).toBe(true);
+
+    const tablet = await device("cccccccccccc", fetch, clock);
+    const joined = await tablet.sync.services.setUpSync(place, "join", NEW, "Tablet");
+    expect(joined.devices.map((d) => d.name).sort()).toEqual(["Laptop", "Phone", "Tablet"]);
+    expect((await tablet.repo.word("nl", "fiets"))?.state).toBe("known");
+    expect((await tablet.repo.word("nl", "huis"))?.state).toBe("known");
+    // The old passphrase no longer opens it.
+    const late = await device("dddddddddddd", fetch, clock);
+    await expect(late.sync.services.setUpSync(place, "join", PASS, "Late")).rejects.toThrow(
+      /passphrase/,
+    );
+  });
+});
+
 describe("joining or starting", () => {
   const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
   const start = () => ({ t: Date.UTC(2026, 10, 20, 9) });

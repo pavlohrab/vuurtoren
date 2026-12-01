@@ -191,9 +191,45 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     expect(
       await screen.findByRole("heading", { name: "This server already has synced data." }),
     ).toBeVisible();
+    // Replacing the data waits behind a flag (SY-R).
+    expect(screen.queryByRole("button", { name: /Replace it/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Join this data" }));
     expect(screen.getByLabelText("Passphrase or recovery key")).toHaveValue("");
     expect(screen.getByRole("button", { name: "Join and sync" })).toBeVisible();
+  });
+  it("Replace it with this device's library: only with the flag, after a confirm (SY-R)", async () => {
+    const setUpSync = vi.fn(async () => {
+      throw new Error(
+        "This place already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
+      );
+    });
+    const replaceSyncData = vi.fn(async () => ({
+      ...OFF,
+      created: true,
+      recoveryKey: "AAAA-BBBB",
+      backup: "vuurtoren-replaced-1",
+    }));
+    localStorage.setItem("vuurtoren.flags.replaceSync", "1");
+    const { user } = setup(
+      {
+        syncStatus: async () => ({ ...OFF, thisServer: "https://vuurtoren.example.org" }),
+        setUpSync,
+        replaceSyncData,
+      } as never,
+      anna,
+    );
+    await user.click(await screen.findByRole("radio", { name: /Start new sync data/ }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.type(screen.getByLabelText("Passphrase"), "lange zinnen lezen");
+    await user.click(screen.getByRole("button", { name: "Start syncing" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Replace it with this device’s library" }),
+    );
+    expect(await screen.findByText(/The old data stays on the server as a backup/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Replace it" }));
+    await waitFor(() => expect(replaceSyncData).toHaveBeenCalled());
+    expect(replaceSyncData.mock.calls[0]!.slice(1, 2)).toEqual(["lange zinnen lezen"]);
+    localStorage.removeItem("vuurtoren.flags.replaceSync");
   });
 
   it("on a page of a Vuurtoren server offers This server, and makes tokens for other devices", async () => {

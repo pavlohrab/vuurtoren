@@ -64,5 +64,12 @@ export function serverStore(url: string, token: string, fetch: typeof globalThis
       const res = await call(file(path), { method: "DELETE" });
       if (!res.ok && res.status !== 404) throw await readError(res);
     },
+    async archive() {
+      const res = await call("/api/sync/archive", { method: "POST" });
+      if (res.status === 403)
+        throw new SyncPlaceError("Only the server's owner can start sync again there.");
+      if (!res.ok) throw await readError(res);
+      return ((await res.json()) as { archive: string | null }).archive;
+    },
   };
 }

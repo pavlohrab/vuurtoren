@@ -22,6 +22,8 @@ import {
   createVault,
   fromBase64,
   keyFromRaw,
+  listDevices,
+  seedSyncData,
   toBase64,
   newRecoveryKey,
   readVault,
@@ -553,6 +555,53 @@ export function createLiveSync(deps: LiveSyncDeps) {
           // Kept in the saved status.
         }
         return { ...status(read()), created: recoveryKey !== null, recoveryKey };
+      });
+    },
+
+    async replaceSyncData(place, passphrase, deviceName, onProgress) {
+      setups++;
+      return exclusive(async () => {
+        const name = deviceName.trim().slice(0, 60) || defaultName();
+        const kept = await keepSecret(await keptPlace(place, name));
+        const store = await storeOf(kept);
+        if (!store.archive)
+          throw new Error("Starting sync again works with a Vuurtoren server for now.");
+        // The other devices' names, when this device can still read the old data.
+        let names: Record<string, string> = {};
+        const before = read();
+        if (before && placeLabel(before.place) === placeLabel(kept)) {
+          try {
+            const old = await loadKey(before);
+            names = Object.fromEntries(
+              (await listDevices(store, old, deps.repo.deviceId)).map((d) => [d.id, d.name]),
+            );
+          } catch {
+            // Without them the devices are called "A device" until they join again.
+          }
+        }
+        onProgress?.("Keeping the old sync data as a backup");
+        const backup = await store.archive();
+        onProgress?.("Starting your sync data");
+        const { key, recoveryKey } = await connect(store, "start", passphrase);
+        await seedSyncData(deps.repo, store, key, {
+          names,
+          ...(onProgress ? { onProgress } : {}),
+        });
+        const saved: Saved = {
+          place: kept,
+          deviceName: name,
+          last: null,
+          error: null,
+          devices: [],
+        };
+        write(saved);
+        writePaired(null);
+        try {
+          await run(saved, key, onProgress);
+        } catch {
+          // Kept in the saved status.
+        }
+        return { ...status(read()), created: true, recoveryKey, backup };
       });
     },
 

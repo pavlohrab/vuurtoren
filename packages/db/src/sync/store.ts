@@ -18,4 +18,10 @@ export interface SyncStore {
   create?(path: string, bytes: Uint8Array): Promise<boolean>;
   /** Remove a file; nothing happens when it does not exist. */
   remove(path: string): Promise<void>;
+  /**
+   * SY-R: move the place's Vuurtoren data aside (kept as a backup, never deleted), so sync can
+   * start again there. The backup's name, or null when there was nothing. Places that can't
+   * leave it out.
+   */
+  archive?(): Promise<string | null>;
 }

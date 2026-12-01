@@ -89,6 +89,18 @@ export interface SyncServices {
     deviceName: string,
     onProgress?: (msg: string) => void,
   ): Promise<SyncStatus & { created: boolean; recoveryKey: string | null }>;
+  /**
+   * SY-R, behind a flag: start sync again on a place that holds other sync data. The old data
+   * moves aside as a backup (a Vuurtoren server only, for now), new sync data is made with this
+   * passphrase and filled with this device's whole library, every device's events under its
+   * own name. Other devices join again with the new passphrase.
+   */
+  replaceSyncData?(
+    place: SyncPlace,
+    passphrase: string,
+    deviceName: string,
+    onProgress?: (msg: string) => void,
+  ): Promise<SyncStatus & { created: boolean; recoveryKey: string | null; backup: string | null }>;
   /** Sync now (sync also runs by itself while the app is open). */
   syncNow(onProgress?: (msg: string) => void): Promise<SyncStatus>;
   /**

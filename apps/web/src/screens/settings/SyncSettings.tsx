@@ -49,6 +49,15 @@ const HOWS: { how: SetUpHow; title: string; sub: string }[] = [
     sub: "This is your first device to sync. You choose a passphrase and get a recovery key.",
   },
 ];
+/** SY-R's button shows only with this device's flag set (until the three-device check). */
+function replaceFlag(): boolean {
+  try {
+    return localStorage.getItem("vuurtoren.flags.replaceSync") === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** The places this device can choose. */
 function choices(status: SyncStatus): { id: Choice; title: string; sub: string }[] {
   const here = status.thisServer ? new URL(status.thisServer).host : null;
@@ -470,6 +479,23 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
           ? /^https?:\/\/./.test(f("url").trim()) && !!f("user").trim()
           : !!f("path"));
 
+  // SY-R: replace the place's data with this device's library. Behind a flag until the
+  // three-device check has passed (vuurtoren.flags.replaceSync = "1" in this device's storage).
+  const canReplace = !!services.replaceSyncData && kind === "server" && replaceFlag();
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  const replace = useMutation({
+    mutationFn: () => services.replaceSyncData!(place(), passphrase, name, setProgress),
+    onSuccess: async (r) => {
+      setPassphrase("");
+      setConfirmReplace(false);
+      if (r.recoveryKey) onRecovery(r.recoveryKey);
+      toast(
+        "Sync started again",
+        "The old data is kept on the server. Your other devices join again with the new passphrase.",
+      );
+      await qc.invalidateQueries();
+    },
+  });
   const start = useMutation({
     mutationFn: () => services.setUpSync(place(), how!, passphrase, name, setProgress),
     onSuccess: async (r) => {
@@ -551,6 +577,33 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
     /already holds Vuurtoren sync data|started sync data in this place/.test(
       errorText(start.error),
     );
+  if (occupied && confirmReplace) {
+    return (
+      <section className="stack" aria-labelledby="sync-replace-h">
+        <h3 className="settings-h3" id="sync-replace-h">
+          Replace it with this device&rsquo;s library?
+        </h3>
+        <p className="k-hint" style={{ margin: 0 }}>
+          The old data stays on the server as a backup. Your other devices join again with the new
+          passphrase; changes they haven&rsquo;t synced yet come when they join.
+        </p>
+        {replace.isPending ? <p className="k-hint">{progress ?? "Starting again…"}</p> : null}
+        {replace.isError ? (
+          <p className="error-text" role="alert">
+            {errorText(replace.error)}
+          </p>
+        ) : null}
+        <div className="row">
+          <Button variant="primary" disabled={replace.isPending} onClick={() => replace.mutate()}>
+            Replace it
+          </Button>
+          <Button disabled={replace.isPending} onClick={() => setConfirmReplace(false)}>
+            Cancel
+          </Button>
+        </div>
+      </section>
+    );
+  }
   if (occupied) {
     return (
       <section className="stack" aria-labelledby="sync-occupied-h">
@@ -581,6 +634,11 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
             Change destination
           </Button>
         </div>
+        {canReplace ? (
+          <button type="button" className="link-button" onClick={() => setConfirmReplace(true)}>
+            Replace it with this device&rsquo;s library
+          </button>
+        ) : null}
       </section>
     );
   }

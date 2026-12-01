@@ -18,6 +18,17 @@ export function fakeServer(files: Files, token: string): typeof fetch {
       return new Response("{}", { status: 401 });
     }
     const path = url.searchParams.get("path") ?? "";
+    // SY-R: the data moves aside, never deleted.
+    if (url.pathname === "/api/sync/archive") {
+      const live = [...files.keys()].filter((k) => k.startsWith("vuurtoren/"));
+      if (!live.length) return Response.json({ ok: true, archive: null });
+      const name = `vuurtoren-replaced-${[...files.keys()].filter((k) => k.endsWith("/vault.json") && k !== "vuurtoren/vault.json").length + 1}`;
+      for (const k of live) {
+        files.set(`${name}/${k.slice("vuurtoren/".length)}`, files.get(k)!);
+        files.delete(k);
+      }
+      return Response.json({ ok: true, archive: name });
+    }
     if (url.pathname === "/api/sync/list") {
       return Response.json({ ok: true, names: names(files, url.searchParams.get("dir") ?? "") });
     }
