@@ -97,5 +97,20 @@ export function webdavStore(
       const res = await call(at(path), { method: "DELETE" });
       if (!res.ok && res.status !== 404) throw await readError(res);
     },
+    // SY-R: the vuurtoren folder moves aside (WebDAV MOVE), never deleted.
+    async archive() {
+      const stamp = new Date()
+        .toISOString()
+        .replace(/[-:]/g, "")
+        .replace(/\.\d+Z$/, "Z");
+      const name = `vuurtoren-replaced-${stamp}`;
+      const res = await call(`${at("vuurtoren")}/`, {
+        method: "MOVE",
+        headers: { destination: `${at(name)}/`, overwrite: "F" },
+      });
+      if (res.status === 404) return null;
+      if (!res.ok) throw await readError(res);
+      return name;
+    },
   };
 }

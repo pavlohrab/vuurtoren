@@ -79,6 +79,21 @@ export function fakeDav(files: Files, dirs: Set<string>): typeof fetch {
       case "DELETE":
         files.delete(rel);
         return new Response(null, { status: 204 });
+      case "MOVE": {
+        const to = decodeURIComponent(
+          new URL(new Headers(init.headers).get("destination")!).pathname.slice(ROOT.length),
+        ).replace(/^\/|\/$/g, "");
+        const moved = [...files.keys()].filter((k) => k === rel || k.startsWith(`${rel}/`));
+        if (!moved.length) return new Response("", { status: 404 });
+        for (const k of moved) {
+          files.set(to + k.slice(rel.length), files.get(k)!);
+          files.delete(k);
+        }
+        for (const d of [...dirs])
+          if (d === rel || d.startsWith(`${rel}/`))
+            (dirs.add(to + d.slice(rel.length)), dirs.delete(d));
+        return new Response("", { status: 201 });
+      }
       default: {
         const b = files.get(rel);
         return b ? new Response(b as BodyInit) : new Response("", { status: 404 });

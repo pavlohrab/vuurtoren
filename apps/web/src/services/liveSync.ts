@@ -565,7 +565,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         const kept = await keepSecret(await keptPlace(place, name));
         const store = await storeOf(kept);
         if (!store.archive)
-          throw new Error("Starting sync again works with a Vuurtoren server for now.");
+          throw new Error("Starting sync again works with a Vuurtoren server or WebDAV for now.");
         // The other devices' names, when this device can still read the old data.
         let names: Record<string, string> = {};
         const before = read();

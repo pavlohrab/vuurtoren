@@ -481,7 +481,7 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
 
   // SY-R: replace the place's data with this device's library. Behind a flag until the
   // three-device check has passed (vuurtoren.flags.replaceSync = "1" in this device's storage).
-  const canReplace = !!services.replaceSyncData && kind === "server" && replaceFlag();
+  const canReplace = !!services.replaceSyncData && kind !== "folder" && replaceFlag();
   const [confirmReplace, setConfirmReplace] = useState(false);
   const replace = useMutation({
     mutationFn: () => services.replaceSyncData!(place(), passphrase, name, setProgress),

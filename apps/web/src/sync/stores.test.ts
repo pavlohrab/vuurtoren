@@ -43,6 +43,21 @@ describe.each(places)("%s", (_name, make) => {
     expect(await store.get("vuurtoren/devices/abc/1.kev")).toBeNull();
   });
 
+  it("moves its Vuurtoren data aside, never deleting it (SY-R)", async () => {
+    const store = make();
+    expect(await store.archive!()).toBeNull();
+    await store.put("vuurtoren/vault.json", new Uint8Array([1]));
+    await store.put("vuurtoren/devices/abc/1.kev", new Uint8Array([2]));
+    const name = await store.archive!();
+    expect(name).toMatch(/^vuurtoren-replaced-/);
+    expect(await store.get("vuurtoren/vault.json")).toBeNull();
+    expect(await store.get(`${name}/vault.json`)).toEqual(new Uint8Array([1]));
+    expect(await store.get(`${name}/devices/abc/1.kev`)).toEqual(new Uint8Array([2]));
+    // The place is free for new sync data.
+    await store.put("vuurtoren/vault.json", new Uint8Array([3]));
+    expect(await store.get("vuurtoren/vault.json")).toEqual(new Uint8Array([3]));
+  });
+
   it("carries two devices' changes with the sync engine", async () => {
     const store = make();
     const a = await createRepository(await createNodeDriver(), { deviceId: "aaaaaaaaaaaa" });
