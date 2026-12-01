@@ -65,6 +65,10 @@ export function createLiveServices(
     platform,
     changed,
     languageServer: () => sync.languageServer(),
+    // A computer with its own language server still analyses on the synced server (B6).
+    ...(currentDevice().languageServer === "bundled"
+      ? { serverLanguageServer: () => sync.languageServer({ evenWithOwn: true }) }
+      : {}),
     localClip: localClipOf(currentDevice().bridge?.audio),
     noOwnLanguageServer:
       currentDevice().languageServer !== "bundled" && currentDevice().kind === "android",

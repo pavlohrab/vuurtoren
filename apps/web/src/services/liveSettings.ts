@@ -90,6 +90,15 @@ export interface LiveSettingsDeps {
    * `/nlp` is only the app's own page. Its calls then fail at once with a plain reason.
    */
   noOwnLanguageServer?: boolean;
+  /**
+   * A computer with its own language server: the synced server's, when there is one (it
+   * analyses unless Settings say this computer).
+   */
+  serverLanguageServer?: () => Promise<{
+    url: string;
+    token: string;
+    fetch?: typeof globalThis.fetch;
+  } | null>;
   /** A recorded clip kept on this device (a phone's recordings pack), else null. */
   localClip?: ((voice: string, id: string) => Promise<Blob | null>) | undefined;
 }
@@ -115,11 +124,38 @@ function withBearer(fetch: typeof globalThis.fetch, base: string, token: string)
   }) as typeof globalThis.fetch;
 }
 
+/**
+ * `fetch` to the server's language server that falls back to this computer's when the server
+ * can't be reached or is down (a network error, 502–504): the same path on `local`.
+ */
+function withFallback(
+  fetch: typeof globalThis.fetch,
+  base: string,
+  local: string,
+  localFetch: typeof globalThis.fetch,
+): typeof globalThis.fetch {
+  const root = base.replace(/\/+$/, "");
+  const here = local.replace(/\/+$/, "");
+  return (async (input, init) => {
+    const target = input instanceof Request ? input.url : String(input);
+    if (target !== root && !target.startsWith(`${root}/`)) return fetch(input, init);
+    const toLocal = () => localFetch(here + target.slice(root.length), init);
+    try {
+      const r = await fetch(input, init);
+      return r.status >= 502 && r.status <= 504 ? toLocal() : r;
+    } catch (e) {
+      if (init?.signal?.aborted) throw e;
+      return toLocal();
+    }
+  }) as typeof globalThis.fetch;
+}
+
 export function createLiveSettings({
   repo,
   platform,
   changed,
   languageServer,
+  serverLanguageServer,
   noOwnLanguageServer = false,
   localClip,
 }: LiveSettingsDeps) {
@@ -147,7 +183,26 @@ export function createLiveSettings({
 
   // Every language-server call feeds the shared degraded signal.
   const nlp = async () => {
-    const url = (await settings()).nlpUrl;
+    const s = await settings();
+    const url = s.nlpUrl;
+    // A computer with a server to sync with analyses there (B6), itself when it can't.
+    const server =
+      serverLanguageServer && s.analyseOnServer !== false ? await serverLanguageServer() : null;
+    if (server)
+      return watchClient(
+        new NlpClient({
+          url: server.url,
+          fetch: withFallback(
+            withBearer(server.fetch ?? platform.fetch, server.url, server.token),
+            server.url,
+            url,
+            platform.fetch,
+          ),
+        }),
+        "nlp",
+        nlpOutage,
+        DEGRADED_MESSAGES.nlp,
+      );
     // A synced Settings event can carry the computer's custom URL (including localhost).
     // On a paired phone the server connection and its token belong to this device.
     const theirs =
@@ -196,11 +251,19 @@ export function createLiveSettings({
     | "ankiStatus"
     | "connectAnki"
     | "ocrAvailable"
+    | "analysisPlace"
     | "audioClip"
     | "ownVoice"
     | "listening"
   > = {
     getSettings: settings,
+
+    async analysisPlace() {
+      const s = await settings();
+      const server =
+        serverLanguageServer && s.analyseOnServer !== false ? await serverLanguageServer() : null;
+      return server ? { where: "server" as const, url: server.url } : { where: "here" as const };
+    },
 
     async saveSettings(patch: Partial<Settings>): Promise<void> {
       const next = { ...(await settings()), ...patch };

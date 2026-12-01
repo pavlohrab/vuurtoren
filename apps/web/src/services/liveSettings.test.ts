@@ -1,0 +1,65 @@
+import { describe, expect, it, vi } from "vitest";
+import type { VuurtorenRepository } from "@app/db";
+import { createLiveSettings } from "./liveSettings.js";
+
+const health = { status: "ok", version: "1" };
+const ok = () =>
+  new Response(JSON.stringify(health), { headers: { "content-type": "application/json" } });
+
+function setup(saved: Record<string, unknown>, serverFetch: typeof fetch) {
+  const local = vi.fn(async () => ok());
+  const repo = { setting: async () => ({ nlpUrl: "http://127.0.0.1:9000", ...saved }) };
+  const config = createLiveSettings({
+    repo: repo as unknown as VuurtorenRepository,
+    platform: {
+      fetch: local as unknown as typeof fetch,
+      storage: {
+        getItem: () => null,
+        setItem: () => undefined,
+        removeItem: () => undefined,
+      } as never,
+    },
+    changed: () => undefined,
+    serverLanguageServer: async () => ({
+      url: "https://srv.example/nlp",
+      token: "t",
+      fetch: serverFetch,
+    }),
+  });
+  return { config, local };
+}
+
+describe("analysis on the synced server (B6)", () => {
+  it("a computer asks its server, with the sync token", async () => {
+    const server = vi.fn<(u: RequestInfo | URL, i?: RequestInit) => Promise<Response>>(async () =>
+      ok(),
+    );
+    const { config, local } = setup({}, server as unknown as typeof fetch);
+    await (await config.nlp()).health();
+    expect(String(server.mock.calls[0]![0])).toBe("https://srv.example/nlp/health");
+    expect(new Headers(server.mock.calls[0]![1]?.headers).get("authorization")).toBe("Bearer t");
+    expect(local).not.toHaveBeenCalled();
+    expect(await config.services.analysisPlace!()).toEqual({
+      where: "server",
+      url: "https://srv.example/nlp",
+    });
+  });
+
+  it("falls back to this computer when the server can't be reached", async () => {
+    const server = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    const { config, local } = setup({}, server as unknown as typeof fetch);
+    await (await config.nlp()).health();
+    expect(String((local.mock.calls[0] as unknown[])[0])).toBe("http://127.0.0.1:9000/health");
+  });
+
+  it("analyses here when the setting is off", async () => {
+    const server = vi.fn(async () => ok());
+    const { config, local } = setup({ analyseOnServer: false }, server as unknown as typeof fetch);
+    await (await config.nlp()).health();
+    expect(server).not.toHaveBeenCalled();
+    expect(local).toHaveBeenCalled();
+    expect(await config.services.analysisPlace!()).toEqual({ where: "here" });
+  });
+});

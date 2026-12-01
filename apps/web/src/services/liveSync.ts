@@ -905,12 +905,12 @@ export function createLiveSync(deps: LiveSyncDeps) {
    * same server (it reaches `/nlp` with its sign-in), and for the user's own computer (SY6: a
    * phone linked to its computer reads what the computer sends; it adds no texts itself).
    */
-  async function languageServer(): Promise<{
+  async function languageServer(opts: { evenWithOwn?: boolean } = {}): Promise<{
     url: string;
     token: string;
     fetch?: typeof globalThis.fetch;
   } | null> {
-    if (bundledNlp) return null;
+    if (bundledNlp && !opts.evenWithOwn) return null;
     const saved = read()?.place;
     const pairedUrl = saved ? null : readPaired();
     const place: SyncPlace | undefined =

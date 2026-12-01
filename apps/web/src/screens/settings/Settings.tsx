@@ -420,11 +420,27 @@ function SpeedReport() {
 
 function AdvancedSettings() {
   const { form, set, setDraft, save } = useSettingsDraft();
+  const { data } = useAppInfo();
   if (!form) return <Skeleton style={{ height: 160 }} />;
   return (
     <div className="stack settings-stack">
       <SavedNote status={save.status} error={save.error} />
       <SpeedReport />
+      {data?.mode === "desktop" ? (
+        <label className="settings-check">
+          <input
+            type="checkbox"
+            checked={form.analyseOnServer !== false}
+            onChange={(e) => set({ analyseOnServer: e.target.checked })}
+          />
+          <span>
+            Analyse texts on your server
+            <small>
+              When you sync with a Vuurtoren server. If it can't be reached, this computer does it.
+            </small>
+          </span>
+        </label>
+      ) : null}
       <Input
         label="Language server address"
         value={form.nlpUrl}

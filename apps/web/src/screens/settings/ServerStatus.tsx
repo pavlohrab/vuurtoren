@@ -77,6 +77,12 @@ export function ServerStatus({ nlpUrl }: { nlpUrl: string }) {
     queryFn: () => (data ? data.admin.info() : Promise.reject(new Error("no data"))),
     enabled: Boolean(data),
   });
+  // Where texts are analysed (B6): the synced server, or this language server.
+  const place = useQuery({
+    queryKey: ["server-status", "place"],
+    queryFn: () => services.analysisPlace?.() ?? Promise.resolve({ where: "here" as const }),
+    enabled: !demo,
+  });
   const anki = useQuery({
     queryKey: ["anki-status"],
     queryFn: () => services.ankiStatus(),
@@ -152,13 +158,20 @@ export function ServerStatus({ nlpUrl }: { nlpUrl: string }) {
         p.activity?.startsWith("error"),
       );
       // Where texts are analysed: the desktop app's own helper, or a server at an address.
+      const onServer = place.data?.where === "server" ? place.data.url : null;
+      if (onServer)
+        rows.push({
+          label: "Texts are analysed",
+          tone: "ok",
+          value: `At ${hostOf(onServer)} · this computer when it can't be reached`,
+        });
       const where = isLocal(nlp)
         ? data?.mode === "desktop"
           ? "On this computer"
           : "On this computer (localhost)"
         : `At ${hostOf(nlp)}`;
       rows.push({
-        label: "Texts are analysed",
+        label: onServer ? "This computer's language server" : "Texts are analysed",
         tone: missing.length || failed.length ? (busy ? "pending" : "warn") : "ok",
         value: `${where} · version ${lang.data.version}${
           missing.length

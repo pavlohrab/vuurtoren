@@ -75,6 +75,12 @@ export interface Settings {
   ankiUrl: string;
   ankiKey?: string;
   nlpUrl: string;
+  /**
+   * A computer with its own language server and a Vuurtoren server to sync with: texts are
+   * analysed on the server (its SyntaxDot, the same analysis as the phone's), this computer
+   * when the server can't be reached. Off: always this computer. Default on.
+   */
+  analyseOnServer?: boolean;
   lang: "nl";
   /**
    * @deprecated Kept to migrate older users: the language profile's destinations decide where
@@ -437,6 +443,8 @@ export interface AppServices
   };
   /** Can the language server read photos and scanned pages? (its `/health` says; false when unreachable) */
   ocrAvailable(): Promise<boolean>;
+  /** Where texts are analysed now: the synced server (with this computer behind it) or here. */
+  analysisPlace?(): Promise<{ where: "server"; url: string } | { where: "here" }>;
   syncAnki(onProgress?: (msg: string) => void): Promise<LearnerSummary>;
   learnerSummary(): Promise<LearnerSummary>;
   /** The last `days` (default 7) local days of pages read, exercises answered and words added. */
