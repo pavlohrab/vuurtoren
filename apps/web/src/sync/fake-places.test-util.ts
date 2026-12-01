@@ -89,9 +89,11 @@ export function fakeDav(files: Files, dirs: Set<string>): typeof fetch {
           files.set(to + k.slice(rel.length), files.get(k)!);
           files.delete(k);
         }
-        for (const d of [...dirs])
-          if (d === rel || d.startsWith(`${rel}/`))
-            (dirs.add(to + d.slice(rel.length)), dirs.delete(d));
+        for (const d of [...dirs]) {
+          if (d !== rel && !d.startsWith(`${rel}/`)) continue;
+          dirs.add(to + d.slice(rel.length));
+          dirs.delete(d);
+        }
         return new Response("", { status: 201 });
       }
       default: {
