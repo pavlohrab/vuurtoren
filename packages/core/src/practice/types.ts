@@ -148,6 +148,11 @@ export interface Exercise {
      * as a step before writing alone (WRITE-1); taking it counts as help.
      */
     starter?: string;
+    /**
+     * "Use it": a few words from an example sentence to build with, a lighter help than the
+     * starter (WRITE-1b); taking them counts as help too.
+     */
+    blocks?: string[];
   };
   /** Multiple choice options (shuffled, include the answer); absent for typed exercises. */
   choices?: string[];

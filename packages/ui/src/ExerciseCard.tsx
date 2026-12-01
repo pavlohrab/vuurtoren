@@ -183,6 +183,9 @@ export function ExerciseCard({
   const answered = feedback !== null;
   const [text, setText] = useState("");
   const [hints, setHints] = useState(0);
+  // "Use it": the building blocks shown, and Help me start taken (WRITE-1, WRITE-1b).
+  const [blocksShown, setBlocksShown] = useState(false);
+  const [starterUsed, setStarterUsed] = useState(false);
   const [picked, setPicked] = useState<number[]>([]);
   /** A tile just taken back (and a count, so it flies down again each time). */
   const [back, setBack] = useState<{ i: number; n: number } | null>(null);
@@ -737,6 +740,16 @@ export function ExerciseCard({
               {hintText}
             </p>
           ) : null}
+          {blocksShown && e.prompt.blocks ? (
+            <p className="ex-blocks" aria-live="polite">
+              <span className="ex-blocks-k">Words you could use:</span>{" "}
+              {e.prompt.blocks.map((b) => (
+                <span key={b} className="ex-block ex-dutch" lang="nl">
+                  {b}
+                </span>
+              ))}
+            </p>
+          ) : null}
           <input
             ref={inputRef}
             className="k-input ex-input ex-dutch"
@@ -783,7 +796,20 @@ export function ExerciseCard({
             >
               {hintLabel} <kbd className="ex-key">?</kbd>
             </Button>
-          ) : e.prompt.starter && hints === 0 ? (
+          ) : e.prompt.blocks && !blocksShown && !starterUsed ? (
+            // The lighter help first (WRITE-1b): a few words to build with. It counts as help.
+            <Button
+              variant="secondary"
+              className="ex-hint-btn"
+              onClick={() => {
+                setBlocksShown(true);
+                setHints((h) => Math.max(h, 1));
+                inputRef.current?.focus();
+              }}
+            >
+              Give me some words
+            </Button>
+          ) : e.prompt.starter && !starterUsed ? (
             // A step before writing alone (WRITE-1): the start of a sentence to finish. Taking
             // it counts as help, so the answer counts less than one written alone.
             <Button
@@ -791,7 +817,8 @@ export function ExerciseCard({
               className="ex-hint-btn"
               onClick={() => {
                 setText(`${e.prompt.starter} `);
-                setHints(1);
+                setStarterUsed(true);
+                setHints((h) => h + 1);
                 inputRef.current?.focus();
               }}
             >

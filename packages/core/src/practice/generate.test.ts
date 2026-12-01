@@ -445,4 +445,19 @@ describe("use: a sentence starter on request (WRITE-1)", () => {
     const none = word("tafel", { glosses: ["table"], sentences: [] });
     expect(generate("use", none, nounPool(), createRng(1))!.prompt.starter).toBeUndefined();
   });
+
+  it("offers a few words of the sentence to build with, not the word or little words (WRITE-1b)", () => {
+    const w = word("fiets", {
+      glosses: ["bicycle"],
+      article: "de",
+      sentences: [sentence("Mijn oude fiets staat in de schuur.", "fiets")],
+    });
+    const blocks = generate("use", w, nounPool(), createRng(1))!.prompt.blocks!;
+    expect([...blocks].sort()).toEqual(["oude", "schuur", "staat"]);
+    const short = word("fiets", {
+      glosses: ["bicycle"],
+      sentences: [sentence("De fiets is van mij.", "fiets")],
+    });
+    expect(generate("use", short, nounPool(), createRng(1))!.prompt.blocks).toBeUndefined();
+  });
 });

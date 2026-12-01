@@ -2194,6 +2194,23 @@ svg.lucide {
   letter-spacing: 0.08em;
   color: var(--ink-muted);
 }
+/* WRITE-1b: the words to build with, quiet chips above the field. */
+.ex-blocks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+.ex-block {
+  padding: 2px 10px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 16px;
+}
 .ex-actions {
   display: flex;
   flex-wrap: wrap;

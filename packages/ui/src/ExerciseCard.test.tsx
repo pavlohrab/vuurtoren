@@ -33,6 +33,28 @@ describe("ExerciseCard feedback", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it("Give me some words shows words to build with first, then Help me start (WRITE-1b)", () => {
+    const exercise: Exercise = {
+      ...cloze,
+      kind: "use",
+      prompt: { text: "de brug", starter: "Wij lopen over de brug", blocks: ["lopen", "huis"] },
+    };
+    const onSubmit = vi.fn();
+    render(
+      <ExerciseCard exercise={exercise} onSubmit={onSubmit} onContinue={vi.fn()} feedback={null} />,
+    );
+    expect(screen.queryByRole("button", { name: "Help me start" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Give me some words" }));
+    expect(screen.getByText("Words you could use:")).toBeInTheDocument();
+    expect(screen.getByText("lopen")).toBeInTheDocument();
+    // The stronger help is still there after the words.
+    fireEvent.click(screen.getByRole("button", { name: "Help me start" }));
+    const answer = screen.getByRole("textbox", { name: "Your answer" });
+    fireEvent.change(answer, { target: { value: "Wij lopen over de brug naar huis." } });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ hintsUsed: 2 }));
+  });
+
   it("Help me start puts the start of a sentence in the field, and counts as help", () => {
     const exercise: Exercise = {
       ...cloze,

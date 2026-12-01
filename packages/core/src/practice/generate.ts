@@ -150,13 +150,41 @@ function starterOf(word: WordData): string | null {
   return start.length < s.text.replace(/[.!?]+$/, "").length ? start : null;
 }
 
+/** Small words that make poor building blocks (articles, pronouns, little linking words). */
+const LITTLE = new Set(
+  "de het een en of maar dat die dit deze is zijn was waren ik je jij u hij zij ze we wij jullie mijn jouw zijn haar ons onze hun er niet ook al nog wel dan als om te in op aan van met voor naar bij uit tot door over".split(
+    " ",
+  ),
+);
+
+/** Up to three words of an example sentence to build with, the word itself left out. */
+function blocksOf(word: WordData, rng: Rng): string[] {
+  const s = clozeSentence(word);
+  if (!s) return [];
+  const target = s.text.slice(s.target[0], s.target[1]).toLowerCase();
+  const words = [
+    ...new Set(
+      (s.text.match(/\p{L}+/gu) ?? [])
+        .map((w) => w.toLowerCase())
+        .filter((w) => w.length >= 3 && w !== target && !LITTLE.has(w)),
+    ),
+  ];
+  return shuffle(words, rng).slice(0, 3);
+}
+
 /** use: make your own sentence with the word (the AI checks it, not `checkAnswer`). */
 const use: Generator = (word, _pool, rng) => {
   if (!word.glosses[0]) return null;
   const starter = starterOf(word);
+  const blocks = blocksOf(word, rng);
   return base("use", word, rng, {
     instruction: "Make a sentence with this word",
-    prompt: { text: withArticle(word), hint: word.glosses[0], ...(starter ? { starter } : {}) },
+    prompt: {
+      text: withArticle(word),
+      hint: word.glosses[0],
+      ...(starter ? { starter } : {}),
+      ...(blocks.length >= 2 ? { blocks } : {}),
+    },
     answer: word.lemma,
   });
 };
