@@ -43,6 +43,22 @@ export function applyUpdate(): void {
   else location.reload();
 }
 
+/**
+ * IOS7: Safari on an iPhone or iPad, not opened from the Home Screen. Safari has no install
+ * prompt (Share → Add to Home Screen), and it may clear a site's data after seven days without
+ * a visit unless the site is on the Home Screen.
+ */
+export function iosBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ios =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone =
+    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    (typeof matchMedia !== "undefined" && matchMedia("(display-mode: standalone)").matches);
+  return ios && !standalone && !("__TAURI_INTERNALS__" in window);
+}
+
 /** Show the browser's install dialog (only after `beforeinstallprompt`). */
 export async function promptInstall(): Promise<boolean> {
   const ev = installPrompt;

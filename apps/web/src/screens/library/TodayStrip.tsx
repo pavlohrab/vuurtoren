@@ -7,7 +7,7 @@ import { storyCoverUrl } from "../../services/storyCovers.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, Check } from "lucide-react";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useState } from "react";
 import { Button, Skeleton, TextCover } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
@@ -17,6 +17,9 @@ import { plural } from "../../format.js";
 import { useOpenStory, useStoryShelf } from "./StoriesShelf.js";
 import { LibraryTextCover } from "./LibraryTextCover.js";
 import { useToday } from "../../today.js";
+import { iosBrowser } from "../../pwa/pwa.js";
+import { IosInstall } from "../../pwa/PwaControls.js";
+import { readLocal, writeLocal } from "../../storage/local.js";
 import { DEFAULT_WPM, minutesFor } from "../reader/bookMath.js";
 import "./today.css";
 
@@ -52,6 +55,7 @@ export function TodayStrip() {
           <ArrowRight size={16} aria-hidden />
         </Link>
       ) : null}
+      <IosHint />
       <section className="today" aria-labelledby="today-h">
         <h2 className="k-sr" id="today-h">
           Today
@@ -209,5 +213,21 @@ function TodayRow() {
       </Link>
       {today.limit ? <span className="today-line-limit">{today.limit}</span> : null}
     </div>
+  );
+}
+
+const IOS_HINT = "vuurtoren.iosHint";
+
+/** IOS7: once, on an iPhone or iPad in Safari: add it to the Home Screen (Settings has it too). */
+function IosHint() {
+  const [shown, setShown] = useState(() => iosBrowser() && readLocal(IOS_HINT) !== "done");
+  if (!shown) return null;
+  return (
+    <IosInstall
+      onDismiss={() => {
+        writeLocal(IOS_HINT, "done");
+        setShown(false);
+      }}
+    />
   );
 }

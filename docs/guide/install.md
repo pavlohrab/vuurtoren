@@ -37,6 +37,11 @@ Vuurtoren works on Android. Download `Vuurtoren-android.apk` from the
 Android asks once if your browser may install apps. Allow it. What the phone can do by itself is
 on [On your phone](../phones.md).
 
+On an iPhone or iPad, open Vuurtoren in Safari, tap **Share**, then **Add to Home Screen**. It
+opens full screen from there. Keep it on the Home Screen: Safari may clear a website's data after
+seven days without a visit, but not an app's on the Home Screen. Sync keeps a copy of your words
+and texts too. New texts need a computer or a server to read them, as on Android.
+
 ## The first start
 
 Vuurtoren first asks: **Do you use Anki?**

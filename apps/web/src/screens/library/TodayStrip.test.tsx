@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, TextListItem } from "../../services/types.js";
@@ -112,6 +112,20 @@ describe("Read: the Today strip", () => {
     // Then the stories at the learner's level, then the learner's own texts.
     expect(screen.getByRole("heading", { level: 2, name: "Stories for you" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 2, name: "Your texts" })).toBeVisible();
+  });
+
+  it("on an iPhone in Safari: add it to the Home Screen, once (IOS7)", async () => {
+    const ua = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1",
+      );
+    setup();
+    expect(await screen.findByText("Add Vuurtoren to your Home Screen")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByText("Add Vuurtoren to your Home Screen")).toBeNull();
+    expect(localStorage.getItem("vuurtoren.iosHint")).toBeTruthy();
+    ua.mockRestore();
   });
 
   it("shows the cards due today as Review N cards (native)", async () => {

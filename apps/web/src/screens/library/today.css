@@ -236,3 +236,14 @@ a.today-text-title:hover {
     width: 100%;
   }
 }
+
+/* IOS7: the Home Screen hint on an iPhone or iPad in Safari (once on Read, always in Settings). */
+.ios-install {
+  display: grid;
+  gap: 4px;
+  margin-bottom: var(--s-4);
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
