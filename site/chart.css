@@ -169,6 +169,9 @@ p {
   margin: 0;
   text-wrap: pretty;
 }
+figure {
+  margin: 0;
+}
 h1,
 h2,
 h3 {
@@ -505,18 +508,25 @@ h3 {
 }
 .caption-strip {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 16px 32px;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "title page" "text text";
+  gap: 6px 24px;
   align-items: baseline;
   padding: 16px var(--pad);
   border-top: 2px solid var(--tower);
   font-size: 14px;
   color: var(--muted);
 }
+.caption-strip > span:first-child {
+  grid-area: title;
+}
+.caption-strip > span:last-child {
+  grid-area: page;
+}
 .caption-strip .page-text {
-  font: 400 20px/1.6 var(--f-read);
+  grid-area: text;
+  font: 400 clamp(18px, 1.7vw, 21px)/1.6 var(--f-read);
   color: var(--ink);
-  text-align: center;
 }
 .caption-strip .new {
   background: var(--learn-soft);
@@ -589,34 +599,27 @@ h3 {
   fill: var(--accent);
 }
 
-/* The one authored moment: tags pin themselves on, the beam turns once. */
+/* The one authored moment: the hero's tags pin themselves on, the beam breathes.
+   Everything is visible by default; the animation only plays it in. */
+.leader {
+  stroke-dasharray: 1;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .js .pinned .leader {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-    animation: draw 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  .pinned .leader {
+    animation: draw 0.7s cubic-bezier(0.16, 1, 0.3, 1) backwards;
     animation-delay: calc(var(--i, 0) * 0.16s + 0.3s);
   }
-  .js .pinned .tagcard {
-    opacity: 0;
-    animation: rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  .pinned .tagcard {
+    animation: rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
     animation-delay: calc(var(--i, 0) * 0.16s + 0.55s);
   }
-  .js [data-pin]:not(.pinned) .leader {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-  }
-  .js [data-pin]:not(.pinned) .tagcard {
-    opacity: 0;
-  }
   .beamshape {
-    transform-box: view-box;
     animation: beam 9s ease-in-out infinite;
   }
 }
 @keyframes draw {
-  to {
-    stroke-dashoffset: 0;
+  from {
+    stroke-dashoffset: 1;
   }
 }
 @keyframes rise {
@@ -664,6 +667,10 @@ h3 {
 .copy > ul {
   max-width: 34em;
 }
+.copy > p:not(.sources) {
+  font-size: 19px;
+  line-height: 1.55;
+}
 .big {
   font-size: 19px;
   line-height: 1.55;
@@ -676,6 +683,7 @@ h3 {
   gap: 10px;
 }
 .facts li {
+  text-wrap: pretty;
   display: grid;
   grid-template-columns: 22px 1fr;
   gap: 10px;
@@ -934,24 +942,6 @@ sup.gm {
   font-size: 15px;
   line-height: 1.45;
 }
-.gnote::before {
-  content: "";
-  position: absolute;
-  left: 24px;
-  top: -22px;
-  height: 20px;
-  border-left: 1.3px solid var(--ink);
-}
-.gnote::after {
-  content: "";
-  position: absolute;
-  left: 21px;
-  top: -26px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ink);
-}
 .gnote b {
   font-weight: 700;
   color: var(--accent);
@@ -1071,7 +1061,7 @@ sup.gm {
   grid-column: 2;
   width: clamp(88px, 10vw, 128px);
   height: auto;
-  align-self: center;
+  align-self: start;
 }
 .dev-card .txt {
   display: grid;
@@ -1159,13 +1149,13 @@ sup.gm {
 .support-ways {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: var(--stack);
   align-items: flex-start;
 }
 .way {
   display: flex;
-  gap: 16px;
-  align-items: center;
+  gap: var(--stack);
+  align-items: flex-start;
 }
 .qr {
   margin: 0;
@@ -1190,7 +1180,7 @@ sup.gm {
   position: relative;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--colgap);
+  gap: var(--stack) clamp(16px, 2.4vw, 32px);
   margin-top: calc(var(--stack) * 2);
   padding-top: 40px;
 }
@@ -1410,15 +1400,6 @@ sup.gm {
   .plate .scene-phone {
     display: block;
   }
-  .caption-strip {
-    grid-template-columns: 1fr auto;
-  }
-  .caption-strip .page-text {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    text-align: left;
-    font-size: 18px;
-  }
   .dev-cards {
     grid-template-columns: 1fr;
   }
@@ -1438,6 +1419,12 @@ sup.gm {
   }
   .way {
     flex-wrap: wrap;
+  }
+  .qr {
+    justify-items: start;
+  }
+  .curve text {
+    font-size: 21px;
   }
 }
 @media (max-width: 420px) {
@@ -1461,7 +1448,6 @@ sup.gm {
   padding: 16px 18px;
   border: 1.5px solid var(--ink);
   background: var(--sheet);
-  box-shadow: 0 6px 16px rgb(46 39 33 / 0.1);
 }
 .flash-head {
   display: flex;
@@ -1485,4 +1471,179 @@ sup.gm {
   background: var(--learn-soft);
   box-shadow: inset 0 -2px 0 var(--learn);
   padding: 0 2px;
+}
+
+/* Reading: on a wide screen the section holds still while you scroll past it and the
+   modes change with the scroll; the room below gives that scroll its length. */
+@media (min-width: 900px) {
+  .scrolly .pin-wrap {
+    position: sticky;
+    top: max(96px, calc(50vh - 200px));
+  }
+  .scroll-room {
+    height: 110vh;
+  }
+}
+
+/* Motion. Every element is complete without it; each moment plays once as its plate
+   scrolls in, scrubbed by the scroll itself, and browsers without scroll timelines or
+   with reduced motion show the finished state. */
+@media (prefers-reduced-motion: no-preference) {
+  /* Hero: Jan's word is tapped and its card answers, on a slow loop. */
+  .tapw {
+    position: relative;
+  }
+  .tapw::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 2.2em;
+    height: 2.2em;
+    margin: -1.1em 0 0 -1.1em;
+    border: 2px solid var(--learn);
+    border-radius: 50%;
+    opacity: 0;
+    animation: tap 9s ease-out infinite;
+  }
+  .hero .legend {
+    animation: answer 9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  }
+
+  @supports (animation-timeline: view()) {
+    .drawn {
+      stroke-dasharray: 1;
+      animation: draw linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 80%;
+    }
+    .namev .fill-fire,
+    .namev .wash {
+      animation: glow linear both;
+      animation-timeline: view();
+      animation-range: entry 40% entry 90%;
+    }
+    .namev .tagcard,
+    .namev .leader {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 50% entry 100%;
+    }
+    .c-mem {
+      stroke-dasharray: 1;
+      animation: draw linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 85%;
+    }
+    .c-rv {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pop linear both;
+      animation-timeline: view();
+      animation-range: entry 50% entry 100%;
+    }
+    .flash {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+    .gmark {
+      background-image: linear-gradient(var(--accent-soft), var(--accent-soft));
+      background-color: transparent;
+      background-repeat: no-repeat;
+      animation: mark linear both;
+      animation-timeline: view();
+      animation-range: entry 20% entry 90%;
+    }
+    .gnote {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 10% entry 70%;
+    }
+    .gnote + .gnote {
+      animation-range: entry 30% entry 90%;
+    }
+    .gap {
+      animation: fill linear both;
+      animation-timeline: view();
+      animation-range: entry 20% entry 90%;
+    }
+    .msg {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+    .msg.ai {
+      animation-range: entry 20% entry 80%;
+    }
+    .msg.ai + .msg {
+      animation-range: entry 40% entry 100%;
+    }
+    .msg .fix {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 40% entry 100%;
+    }
+    .stop::before {
+      animation: pop linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
+    }
+  }
+}
+@keyframes tap {
+  0%,
+  62% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  66% {
+    opacity: 0.9;
+    transform: scale(0.8);
+  }
+  76%,
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+@keyframes answer {
+  0%,
+  56% {
+    opacity: 1;
+    transform: none;
+  }
+  60%,
+  66% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  74%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes glow {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes mark {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+@keyframes fill {
+  from {
+    color: transparent;
+  }
 }

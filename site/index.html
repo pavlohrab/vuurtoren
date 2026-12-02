@@ -200,7 +200,7 @@
             <div class="caption-strip">
               <span>De vuurtoren van Texel</span>
               <p class="page-text" lang="nl">
-                Op het eiland staat een oude vuurtoren. Elke avond <span class="new">beklimt</span> Jan de trap
+                Op het eiland staat een oude vuurtoren. Elke avond <span class="new tapw">beklimt</span> Jan de trap
                 en kijkt naar de zee.
               </p>
               <span>A2 · page 1 of 4</span>
@@ -210,7 +210,8 @@
       </div>
     </header>
 
-    <section class="sec" id="read" aria-labelledby="read-h">
+    <section class="sec scrolly" id="read" aria-labelledby="read-h">
+      <div class="pin-wrap">
         <div class="in split">
           <div class="copy">
             <h2 id="read-h">Four ways to read the same page.</h2>
@@ -232,6 +233,8 @@
             <p class="mode-say" id="mode-say"></p>
           </div>
         </div>
+      </div>
+      <div class="scroll-room" aria-hidden="true"></div>
     </section>
 
     <section class="sec" id="words" aria-labelledby="words-h">
@@ -250,6 +253,7 @@
               <text x="40" y="244">day 0</text>
               <text x="456" y="244">day 30</text>
               <path
+                pathLength="1"
                 class="c-mem"
                 d="M40 40 C 60 110, 70 150, 80 160 L80 40 C 110 110, 125 150, 140 160 L140 40 C 190 110, 215 150, 240 160 L240 40 C 330 110, 370 150, 410 160 L410 40 C 450 80, 480 100, 500 112"
               />
@@ -464,19 +468,19 @@
 
     <section class="sec namev" id="name" aria-labelledby="name-h">
       <div class="in split rev">
-        <figure class="chart fig" data-pin aria-label="A blueprint of a lighthouse: the fire, vuur, on top of the tower, toren">
+        <figure class="chart fig" aria-label="A blueprint of a lighthouse: the fire, vuur, on top of the tower, toren">
           <div class="frame">
             <svg viewBox="0 0 440 360" aria-hidden="true">
               <path class="wash beamshape" d="M176 92 L440 40 L440 150 L176 108 Z" />
-              <path class="ink fill-sheet" d="M118 316 L132 128 L168 128 L182 316 Z" />
+              <path pathLength="1" class="ink fill-sheet drawn" d="M118 316 L132 128 L168 128 L182 316 Z" />
               <path d="M150 128 L168 128 L182 316 L150 316 Z" fill="url(#hatch)" />
-              <path class="ink fill-soft" d="M128 176 L172 176 L174 204 L126 204 Z" />
-              <path class="ink fill-soft" d="M123 250 L177 250 L179 278 L121 278 Z" />
-              <path class="ink fill-sheet" d="M120 128 H180 V118 H120 Z" />
-              <rect class="ink fill-sheet" x="128" y="78" width="44" height="40" />
+              <path pathLength="1" class="ink fill-soft drawn" d="M128 176 L172 176 L174 204 L126 204 Z" />
+              <path pathLength="1" class="ink fill-soft drawn" d="M123 250 L177 250 L179 278 L121 278 Z" />
+              <path pathLength="1" class="ink fill-sheet drawn" d="M120 128 H180 V118 H120 Z" />
+              <rect pathLength="1" class="ink fill-sheet drawn" x="128" y="78" width="44" height="40" />
               <rect class="fill-fire" x="139" y="86" width="22" height="24" />
-              <path class="ink fill-sheet" d="M122 78 L150 54 L178 78 Z" />
-              <path class="ink" d="M150 54 V42 M96 316 H204 V330 H96 Z" />
+              <path pathLength="1" class="ink fill-sheet drawn" d="M122 78 L150 54 L178 78 Z" />
+              <path pathLength="1" class="ink drawn" d="M150 54 V42 M96 316 H204 V330 H96 Z" />
               <path class="sea" d="M20 344 q12 -5 24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0" />
               <g style="--i: 0">
                 <path class="leader" pathLength="1" d="M152 98 L236 70" /><circle class="pin" cx="152" cy="98" r="3.5" />
@@ -728,34 +732,36 @@
         document.addEventListener("click", hide);
         document.addEventListener("keydown", (e) => e.key === "Escape" && hide());
         addEventListener("scroll", hide, { passive: true });
-        // The modes take turns by themselves while the section is on screen, until someone
+        // On a wide screen the modes follow the scroll while the section holds still; on a
+        // phone they take turns by themselves while on screen. Either stops once someone
         // picks one.
         const order = ["read", "gloss", "cloze", "sbs"];
-        let seen = false;
-        new IntersectionObserver(([e]) => (seen = e.isIntersecting), { threshold: 0.5 }).observe(
-          document.getElementById("read"),
+        const wide = matchMedia("(min-width: 900px)");
+        const section = document.getElementById("read");
+        const room = section.querySelector(".scroll-room");
+        const pin = section.querySelector(".pin-wrap");
+        addEventListener(
+          "scroll",
+          () => {
+            if (touched || !wide.matches || !room.offsetHeight) return;
+            const top = parseFloat(getComputedStyle(pin).top) || 0;
+            const pad = parseFloat(getComputedStyle(section).paddingTop) || 0;
+            const p = (top - (section.getBoundingClientRect().top + pad)) / room.offsetHeight;
+            const k = Math.min(3, Math.max(0, Math.floor(p * 4)));
+            if (order[k] !== mode) show(order[k]);
+          },
+          { passive: true },
         );
+        let seen = false;
+        new IntersectionObserver(([e]) => (seen = e.isIntersecting), { threshold: 0.3 }).observe(pin);
         if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
           setInterval(() => {
-            if (!touched && seen) show(order[(order.indexOf(mode) + 1) % order.length]);
+            if (!touched && seen && !wide.matches) show(order[(order.indexOf(mode) + 1) % order.length]);
           }, 4200);
         }
       })();
     </script>
     <script>
-      // Figures marked data-pin pin their word tags on once, when they come into view.
-      (() => {
-        const io = new IntersectionObserver(
-          (es) =>
-            es.forEach((e) => {
-              if (!e.isIntersecting) return;
-              io.unobserve(e.target);
-              e.target.classList.add("pinned");
-            }),
-          { threshold: 0.4 },
-        );
-        document.querySelectorAll("[data-pin]").forEach((el) => io.observe(el));
-      })();
       document.querySelectorAll(".dl").forEach((d) =>
         d.addEventListener("toggle", () => {
           if (d.open) document.querySelectorAll(".dl[open]").forEach((o) => o !== d && (o.open = false));
