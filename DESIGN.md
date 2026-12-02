@@ -141,6 +141,7 @@ The material is paper and ink. Line drawings in ink stroke, hatching for shade, 
 All words on the site are the owner's. Design never adds copy to fill a layout: no labels above headings, no invented captions or eyebrows.
 
 **Key Characteristics:**
+
 - Mounted plates: sheet on paper, double tower-brown rule, title strip then body.
 - One alignment line: text sits on the gutter, chart frames hang outside it.
 - Printed word tags: Dutch in Literata, English in amber, a leader and a pin.
@@ -152,18 +153,22 @@ All words on the site are the owner's. Design never adds copy to fill a layout: 
 Warm paper and brown ink, one amber accent, and a small set of learning-state colors that come from the app itself. Light values are in the frontmatter; the dark set lives in `site/chart.css` (`prefers-color-scheme: dark` and `[data-theme="dark"]`) and in the sidecar.
 
 ### Primary
+
 - **Lantern Amber** (amber): the one accent. Primary button, English half of a word tag, current nav underline, focus ring, link underlines, filled roadmap stops, the lighthouse fire.
 
 ### Secondary
+
 - **Tower Brown** (tower): the frame color. The double rule of every chart, the title-strip rule, the nav's bottom rule, index tabs, the phone bezel, primary-button hover.
 
 ### Tertiary
+
 - **Learning Rust** (learning) with **Learning Blush** (learning-soft): a word being learned. Highlighted new words in text, the "new" tag variant, the tap ring in the hero.
 - **Known Green** (known): words already known, in demos only.
 - **Pair Ochre / Pair Blue / Pair Green** (pair1-3): side-by-side alignment underlines, in demos only.
 - **Beam** (beam): the translucent amber wash of the lighthouse beam and its light.
 
 ### Neutral
+
 - **Wall Paper** (paper): page background; the wall the charts hang on.
 - **Chart Sheet** (sheet): the face of every chart, tag and menu.
 - **Surface / Surface 2** (surface, surface-2): quiet fills inside demos (chat bubbles, stages).
@@ -173,6 +178,7 @@ Warm paper and brown ink, one amber accent, and a small set of learning-state co
 - **Amber Wash** (amber-soft): selection, menu hover, grammar marks, flat drawing fills.
 
 ### Named Rules
+
 **The Owner's Palette Rule.** The palette is the owner's original, light and dark. Do not add, tune or replace a color; new needs are met with existing tokens or `color-mix` of them.
 
 **The One Accent Rule.** Amber is the only accent. Learning and pair colors belong to the app's reading states and appear only where those states are shown.
@@ -186,6 +192,7 @@ Warm paper and brown ink, one amber accent, and a small set of learning-state co
 **Character:** A tight, heavy grotesque for the chart's printed titles, and a bookish serif for anything that is Dutch text to be read. The split is semantic: Literata means "this is the language you read".
 
 ### Hierarchy
+
 - **Display** (800, clamp(44px, 5.6vw, 80px), 0.95): the h1 in the hero's title strip only.
 - **Headline** (800, clamp(30px, 3.6vw, 48px), 1.0): each plate's h2, left in the title strip. A free-standing h2 on a letter or closing sheet (Why I made it, Start reading) uses the base h2, clamp(32px, 4.2vw, 56px).
 - **Title** (700, 20px, 1.2): h3 inside plates.
@@ -196,6 +203,7 @@ Warm paper and brown ink, one amber accent, and a small set of learning-state co
 - **Label** (600, 12px, 0.02em): small bordered chips such as Beta and Planned.
 
 ### Named Rules
+
 **The Literata Is Dutch Rule.** Literata is for text being read: Dutch sentences, the Dutch half of a tag, the signed letter. Interface text and English stay in Bricolage.
 
 **The No Kicker Rule.** Nothing sits above a heading. A heading starts its plate.
@@ -215,10 +223,12 @@ Title strips and splits are a 5fr / 7fr grid (heading left, copy right), aligned
 Flat. Depth is made by rules and paper: a chart is a lighter sheet on the darker wall, framed by a double rule. No shadow is used to lift a plate, card or button.
 
 ### Shadow Vocabulary
+
 - **Floating overlay** (`box-shadow: 0 12px 28px rgb(46 39 33 / 0.16)`; word tip `0 8px 24px rgb(0 0 0 / 0.14)`): only on things that float over the page, the Products menu and the word tooltip.
 - **Underline as inset** (`box-shadow: inset 0 -2px 0 <color>`): marks words in text (new, grammar, pair colors). This is a printed underline, not elevation.
 
 ### Named Rules
+
 **The Mounted Not Lifted Rule.** Plates are mounted on the wall, never floating above it. If something needs emphasis, give it a rule or the amber wash, not a shadow.
 
 ## Shapes
@@ -228,6 +238,7 @@ Square-cut. Charts, buttons, tags, chips, menus, cards, panels, tables and tabs 
 ## Components
 
 ### Buttons
+
 - **Shape:** square-cut (0), 2px border, min-height 48px, 12px 22px, Bricolage 700 17px.
 - **Primary:** amber fill, amber-ink text. One per group: Download.
 - **Secondary:** transparent with an ink border.
@@ -235,30 +246,39 @@ Square-cut. Charts, buttons, tags, chips, menus, cards, panels, tables and tabs 
 - **Small:** 40px, 8px 16px, 15px (nav Download).
 
 ### Chart (signature)
+
 The mounted sheet. Sheet background, 2px tower border, 5px padding, then an inner frame with a 1px tower rule. It hangs outside the gutter by `--bleed`. Hover on a linked chart turns the outer rule amber.
 
 ### Plate (signature)
+
 A chart used as a section: double tower rule, then the **title strip** (h2 left, copy right on a 5/7 grid, `--pad` inside), a 2px tower rule, then the **plate body** (`--pad` inside, same 5/7 grid) holding the drawing, demo, list or route in the right column, or across the sheet when it is wide. Demos start on the plate's text line, left-aligned, not centered. The hero plate is the same with the h1 and a caption strip under the drawing. A tabbed panel or column split inside a plate uses single rules, never a second double frame.
 
 ### Printed Word Tag (signature)
+
 A square sheet box with a 1.5px ink rule: the Dutch word in Literata 600 on top, the English in Bricolage 500 amber under it. A hairline ink leader (1.3px) runs from the box to a pin dot on the thing it names. The "new" variant is learning-soft with a 2px learning rule. In the Gloss mode of the reading demo the same tag sits on words in running text.
 
 ### Navigation
+
 A sticky rail with a 2px tower rule under it, 64px tall, paper at 94% so content passes faintly behind. Wordmark in Bricolage 800 23px with the drawn logo and an amber Beta chip; links at 16px; the current page underlined in amber 2px, offset 6px. Products opens a square sheet menu framed in tower.
 
 ### Index Tabs
+
 Mode switches (Read, Gloss, Cloze, Side by side) and the Desktop / Phone switch are tabs hung off the top of a panel: 2px tower border, the selected tab's bottom merges into the sheet.
 
 ### Chips and Lists
+
 - **Label chip:** 12px 600, 1.5px border in currentColor (amber for Beta, line-strong for Planned), square.
 - **Facts list:** a 12px amber ring for the bullet, never a glyph.
 - **Places / route:** rows on hairlines with ink dot markers; planned items dashed in muted.
 
 ### Drawings
+
 SVG line art in the chart's own strokes: ink 2.2px round caps, ink-thin 1.3px, sea lines 1.6px, hatching at 1px / 45% opacity, fills in sheet, amber-soft and amber, the beam in `beam`. Marks such as ticks and arrows are drawn in this language, never set as glyphs or emoji.
 
 ### Motion
+
 Everything is complete without motion. Where it plays:
+
 - **Draw and reveal on scroll:** `view()` timelines scrub drawings (stroke dash), the memory curve, grammar marks, gaps, messages and roadmap stops in as their plate enters; ease `cubic-bezier(0.16, 1, 0.3, 1)` for timed entrances.
 - **Hero:** the tags pin themselves on once; a 9s loop taps a word and its legend answers; the beam breathes over 9s.
 - **Reading:** on screens 900px and wider the reading plate is sticky and the modes change with the scroll.
@@ -267,6 +287,7 @@ Everything is complete without motion. Where it plays:
 ## Do's and Don'ts
 
 ### Do:
+
 - **Do** put every new section on a plate: double tower rule, title strip (h2 left, copy right), rule, body.
 - **Do** keep text on the gutter line and hang frames outside it by `--bleed`.
 - **Do** space with `--sec`, `--stack`, `--colgap` and `--pad` only.
@@ -276,6 +297,7 @@ Everything is complete without motion. Where it plays:
 - **Do** use the owner's words exactly as written.
 
 ### Don't:
+
 - **Don't** put a label, kicker or eyebrow above a heading.
 - **Don't** add, reword or remove copy to make a layout work.
 - **Don't** change or extend the palette.

@@ -6,7 +6,9 @@
   font-weight: 200 800;
   font-display: swap;
   src: url("fonts/bricolage-grotesque-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: "Bricolage Grotesque";
@@ -14,7 +16,9 @@
   font-weight: 200 800;
   font-display: swap;
   src: url("fonts/bricolage-grotesque-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2020,
+    U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
   font-family: "Literata";
@@ -22,7 +26,9 @@
   font-weight: 200 900;
   font-display: swap;
   src: url("fonts/literata-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: "Literata";
@@ -30,7 +36,9 @@
   font-weight: 200 900;
   font-display: swap;
   src: url("fonts/literata-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2020,
+    U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
   font-family: "Literata";
@@ -38,7 +46,9 @@
   font-weight: 200 900;
   font-display: swap;
   src: url("fonts/literata-italic-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC,
+    U+2122, U+2212, U+FEFF, U+FFFD;
 }
 
 /* The palette is the site's own, unchanged. */
@@ -1939,15 +1949,15 @@ sup.gm {
   }
 }
 @media (max-width: 900px) {
-.plate-head {
+  .plate-head {
     grid-template-columns: 1fr;
   }
-.dev-card + .dev-card .panel {
+  .dev-card + .dev-card .panel {
     border-left: 0;
     border-top: 1px solid var(--line-strong);
     padding: var(--stack) 0 0;
   }
-.dev-card:first-child .panel {
+  .dev-card:first-child .panel {
     padding-right: 0;
   }
 }
@@ -2017,7 +2027,19 @@ h2 {
   min-width: 0;
 }
 /* Wide things use the whole sheet. */
-.plate-body > :is(.dev-cards, .path, .steps-grid, .tbl-tabs, .table-chart, .end-grid, .foot-notes, .sub, .cta, p.muted) {
+.plate-body
+  > :is(
+    .dev-cards,
+    .path,
+    .steps-grid,
+    .tbl-tabs,
+    .table-chart,
+    .end-grid,
+    .foot-notes,
+    .sub,
+    .cta,
+    p.muted
+  ) {
   grid-column: 1 / -1;
 }
 .plate-head h2 {
@@ -2108,11 +2130,13 @@ h2 {
 /* Finish review, round 3. On a wide screen a split plate keeps its heading column as one
    hanging margin: the rule under the title strip runs over the right column only. */
 @media (min-width: 901px) {
-  .plate-sec:not(:has(.plate-body > :is(.dev-cards, .path, .steps-grid, .table-chart, .end-grid))) .plate-head {
+  .plate-sec:not(:has(.plate-body > :is(.dev-cards, .path, .steps-grid, .table-chart, .end-grid)))
+    .plate-head {
     border-bottom: 0;
     padding-bottom: 0;
   }
-  .plate-sec:not(:has(.plate-body > :is(.dev-cards, .path, .steps-grid, .table-chart, .end-grid))) .plate-body::before {
+  .plate-sec:not(:has(.plate-body > :is(.dev-cards, .path, .steps-grid, .table-chart, .end-grid)))
+    .plate-body::before {
     content: "";
     grid-column: 2;
     border-top: 2px solid var(--tower);

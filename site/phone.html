@@ -1,404 +1,929 @@
-<!DOCTYPE html>
+<!doctype html>
 
 <html lang="en">
-<head>
-<meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
-<title>Vuurtoren for Phone</title>
-<meta content="#ece5d9" media="(prefers-color-scheme: light)" name="theme-color"/>
-<meta content="#151210" media="(prefers-color-scheme: dark)" name="theme-color"/>
-<link href="/favicon.svg" rel="icon" type="image/svg+xml"/>
-<link as="font" crossorigin="" href="fonts/bricolage-grotesque-latin.woff2" rel="preload" type="font/woff2"/>
-<link as="font" crossorigin="" href="fonts/literata-latin.woff2" rel="preload" type="font/woff2"/>
-<link href="chart.css" rel="stylesheet"/>
-<link href="demos.css" rel="stylesheet"/>
-<script>
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport" />
+    <title>Vuurtoren for Phone</title>
+    <meta content="#ece5d9" media="(prefers-color-scheme: light)" name="theme-color" />
+    <meta content="#151210" media="(prefers-color-scheme: dark)" name="theme-color" />
+    <link href="/favicon.svg" rel="icon" type="image/svg+xml" />
+    <link
+      as="font"
+      crossorigin=""
+      href="fonts/bricolage-grotesque-latin.woff2"
+      rel="preload"
+      type="font/woff2"
+    />
+    <link
+      as="font"
+      crossorigin=""
+      href="fonts/literata-latin.woff2"
+      rel="preload"
+      type="font/woff2"
+    />
+    <link href="chart.css" rel="stylesheet" />
+    <link href="demos.css" rel="stylesheet" />
+    <script>
       document.documentElement.classList.add("js");
       try {
         const t = localStorage.getItem("vuurtoren-theme");
         if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
       } catch {}
     </script>
-</head>
-<body data-page="phone">
-<svg aria-hidden="true" height="0" style="position: absolute" width="0">
-<symbol id="mark" viewbox="0 0 64 64">
-<rect height="13" rx="2.5" style="fill: var(--tower)" width="12" x="10" y="8"></rect>
-<rect height="7" rx="1.2" style="fill: var(--accent)" width="6" x="13" y="11"></rect>
-<rect height="6" rx="3" style="fill: var(--accent)" width="35" x="25" y="11.5"></rect>
-<path d="M9 24h14l3.5 33h-21z" style="fill: var(--tower)"></path>
-<rect height="3.5" rx="1.2" style="fill: var(--tower)" width="26" x="3" y="57"></rect>
-<rect height="3.5" rx="1.75" style="fill: var(--tower); opacity: 0.32" width="28" x="32" y="28"></rect>
-<rect height="3.5" rx="1.75" style="fill: var(--tower); opacity: 0.32" width="10" x="32" y="37"></rect>
-<rect height="5.5" rx="2.75" style="fill: var(--accent)" width="15.5" x="44.5" y="36"></rect>
-<rect height="3.5" rx="1.75" style="fill: var(--tower); opacity: 0.32" width="23" x="32" y="46"></rect>
-</symbol>
-<defs>
-<pattern height="6" id="hatch" patterntransform="rotate(45)" patternunits="userSpaceOnUse" width="6">
-<path class="hatch-line" d="M0 0V6"></path>
-</pattern>
-</defs>
-</svg>
-<nav aria-label="Main" class="nav">
-<div class="in">
-<a class="brand" href="index.html"><svg aria-hidden="true" class="logo"><use href="#mark"></use></svg>vuurtoren<span class="beta">Beta</span></a>
-<div class="nav-links">
-<details class="prod here">
-<summary>Products</summary>
-<div class="menu">
-<a href="desktop.html"><b>Desktop</b><span>Windows, macOS, Linux. All the functionality.</span></a>
-<a href="phone.html"><b>Phone</b><span>Android and iPhone. Read and review on the go.</span></a>
-<a class="soon" href="index.html#roadmap"><b>Vuurtoren Sync<span class="tag">Planned</span></b><span>Sign in and your devices sync.</span></a>
-</div>
-</details>
-<a href="how.html">How it works</a><a href="docs/index.html">Docs</a><a href="about.html">About</a>
-</div>
-<button aria-label="Theme: as your device" class="theme-btn" id="theme-btn" title="Theme: as your device" type="button">
-<svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24">
-<g class="ti ti-system"><rect height="12" rx="2" width="18" x="3" y="4"></rect><path d="M8 20h8M12 16v4"></path></g>
-<g class="ti ti-light">
-<circle cx="12" cy="12" r="4"></circle>
-<path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
-</g>
-<g class="ti ti-dark"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"></path></g>
-</svg>
-</button>
-<a class="btn primary small" href="#install">Download</a>
-</div>
-</nav>
-<header class="hero" id="top">
-<div class="in">
-<div class="chart">
-<div class="frame">
-<div class="title-strip"><div class="hero-head"><div aria-label="Product" class="switch">
-<a href="desktop.html">Desktop</a><a class="on" href="phone.html">Phone</a>
-</div><h1>Use it on your phone.</h1></div><div><p class="lede">
-            Read stories and review your cards on Android. You can do both offline once the texts
-            are on your phone.
-          </p><div class="cta">
-<a class="btn primary" href="#install">Download</a><span class="muted" style="font-size: 14px">Android · iPhone in Safari · free</span>
-</div></div></div>
-<div class="plate demo-plate"><div class="demo" data-loop="">
-<div class="phone withsheet" style="position: relative">
-<div class="bar"></div>
-<div class="scr">
-<div class="read">
-<div class="title">De vuurtoren van Texel</div>
-                Op het eiland staat een oude
-                <span class="w new tapme">vuurtoren<i class="tap"></i></span>. Elke avond
-                <ruby class="w">beklimt<rt class="g">climbs</rt></ruby> Jan de trap en kijkt naar de
-                zee.
-                <p style="margin-top: 10px">
-                  Vannacht is het stil, maar in de verte ziet hij een klein
-                  <ruby class="w">schip<rt class="g">ship</rt></ruby>.
+  </head>
+  <body data-page="phone">
+    <svg aria-hidden="true" height="0" style="position: absolute" width="0">
+      <symbol id="mark" viewbox="0 0 64 64">
+        <rect height="13" rx="2.5" style="fill: var(--tower)" width="12" x="10" y="8"></rect>
+        <rect height="7" rx="1.2" style="fill: var(--accent)" width="6" x="13" y="11"></rect>
+        <rect height="6" rx="3" style="fill: var(--accent)" width="35" x="25" y="11.5"></rect>
+        <path d="M9 24h14l3.5 33h-21z" style="fill: var(--tower)"></path>
+        <rect height="3.5" rx="1.2" style="fill: var(--tower)" width="26" x="3" y="57"></rect>
+        <rect
+          height="3.5"
+          rx="1.75"
+          style="fill: var(--tower); opacity: 0.32"
+          width="28"
+          x="32"
+          y="28"
+        ></rect>
+        <rect
+          height="3.5"
+          rx="1.75"
+          style="fill: var(--tower); opacity: 0.32"
+          width="10"
+          x="32"
+          y="37"
+        ></rect>
+        <rect
+          height="5.5"
+          rx="2.75"
+          style="fill: var(--accent)"
+          width="15.5"
+          x="44.5"
+          y="36"
+        ></rect>
+        <rect
+          height="3.5"
+          rx="1.75"
+          style="fill: var(--tower); opacity: 0.32"
+          width="23"
+          x="32"
+          y="46"
+        ></rect>
+      </symbol>
+      <defs>
+        <pattern
+          height="6"
+          id="hatch"
+          patterntransform="rotate(45)"
+          patternunits="userSpaceOnUse"
+          width="6"
+        >
+          <path class="hatch-line" d="M0 0V6"></path>
+        </pattern>
+      </defs>
+    </svg>
+    <nav aria-label="Main" class="nav">
+      <div class="in">
+        <a class="brand" href="index.html"
+          ><svg aria-hidden="true" class="logo"><use href="#mark"></use></svg>vuurtoren<span
+            class="beta"
+            >Beta</span
+          ></a
+        >
+        <div class="nav-links">
+          <details class="prod here">
+            <summary>Products</summary>
+            <div class="menu">
+              <a href="desktop.html"
+                ><b>Desktop</b><span>Windows, macOS, Linux. All the functionality.</span></a
+              >
+              <a href="phone.html"
+                ><b>Phone</b><span>Android and iPhone. Read and review on the go.</span></a
+              >
+              <a class="soon" href="index.html#roadmap"
+                ><b>Vuurtoren Sync<span class="tag">Planned</span></b
+                ><span>Sign in and your devices sync.</span></a
+              >
+            </div>
+          </details>
+          <a href="how.html">How it works</a><a href="docs/index.html">Docs</a
+          ><a href="about.html">About</a>
+        </div>
+        <button
+          aria-label="Theme: as your device"
+          class="theme-btn"
+          id="theme-btn"
+          title="Theme: as your device"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            viewbox="0 0 24 24"
+          >
+            <g class="ti ti-system">
+              <rect height="12" rx="2" width="18" x="3" y="4"></rect>
+              <path d="M8 20h8M12 16v4"></path>
+            </g>
+            <g class="ti ti-light">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path
+                d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+              ></path>
+            </g>
+            <g class="ti ti-dark"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"></path></g>
+          </svg>
+        </button>
+        <a class="btn primary small" href="#install">Download</a>
+      </div>
+    </nav>
+    <header class="hero" id="top">
+      <div class="in">
+        <div class="chart">
+          <div class="frame">
+            <div class="title-strip">
+              <div class="hero-head">
+                <div aria-label="Product" class="switch">
+                  <a href="desktop.html">Desktop</a><a class="on" href="phone.html">Phone</a>
+                </div>
+                <h1>Use it on your phone.</h1>
+              </div>
+              <div>
+                <p class="lede">
+                  Read stories and review your cards on Android. You can do both offline once the
+                  texts are on your phone.
                 </p>
-</div>
-</div>
-<div class="tabs"><b>Read</b><span>Words</span><span>More</span></div>
-<div class="sheet">
-<span class="hw">de vuurtoren</span><span class="pos">noun · lighthouse</span><span class="sen">Op het eiland staat een oude vuurtoren.</span><span class="keep">Keep</span>
-</div>
-</div>
-</div></div>
-</div>
-</div>
-</div>
-</header>
-<section class="sec"><div class="in"><div class="chart plate-sec"><div class="frame"><div class="title-strip plate-head"><div><h2>Swipe through your words.</h2></div><div class="copy"><p>Right if you know it, left if you don't, and up if you can recall it easily.</p></div></div><figure class="plate-body"><div class="demo" data-loop="">
-<div class="stage">
-<div>
-<div class="deck">
-<div class="card back">
-<span class="word">de trap</span><span class="sent">Jan beklimt de trap.</span>
-</div>
-<div class="card front">
-<span class="stamp">GOOD</span><span class="word">het schip</span><span class="sent">In de verte ziet hij een klein schip.</span>
-</div>
-<span class="hand"></span>
-</div>
-<div class="grades">
-<span>Again</span><span>Hard</span><span>Good</span><span>Easy</span>
-</div>
-</div>
-</div>
-</div></figure></div></div></div></section>
-<section class="sec"><div class="in"><div class="chart plate-sec"><div class="frame"><div class="title-strip plate-head"><div><h2>Practise what you've seen.</h2></div><div class="copy"><p>
-              Put a sentence in order, or try saying it aloud if your phone has Dutch speech
-              recognition.
-            </p></div></div><figure class="plate-body"><div class="demo" data-loop="">
-<div class="stage">
-<div aria-label="A practice exercise: build the sentence" class="ld">
-<p class="ld-ask">Write this in Dutch</p>
-<p class="ld-en">I climb the stairs.</p>
-<div class="ld-slot" lang="nl">
-<span class="t" style="--i: 0">Ik</span>
-<span class="t" style="--i: 1">beklim</span>
-<span class="t" style="--i: 2">de</span>
-<span class="t" style="--i: 3">trap</span>
-</div>
-<div class="ld-bank" lang="nl">
-<span class="t used" style="--i: 2">de</span>
-<span class="t used" style="--i: 3">trap</span>
-<span class="t">het</span>
-<span class="t used" style="--i: 0">ik</span>
-<span class="t used" style="--i: 1">beklim</span>
-</div>
-<p class="ld-strip"><b>Right</b> <span lang="nl">Ik beklim de trap.</span></p>
-</div>
-</div>
-</div></figure></div></div></div></section>
-<section class="sec"><div class="in"><div class="chart plate-sec"><div class="frame"><div class="title-strip plate-head"><div><h2>35 prewritten stories, offline.</h2></div><div class="copy"><p>Roughly matched to the levels from A1 to B2.</p></div></div><figure class="plate-body"><div class="demo" data-loop="">
-<div class="stage"><div class="sbs-panel"><div class="sbs" data-pairs="">
-<div class="nl">
-<span data-p="1">Op het eiland</span> <span data-p="2">staat</span> een oude
-                      <span data-p="3">vuurtoren</span>.
+                <div class="cta">
+                  <a class="btn primary" href="#install">Download</a
+                  ><span class="muted" style="font-size: 14px"
+                    >Android · iPhone in Safari · free</span
+                  >
+                </div>
+              </div>
+            </div>
+            <div class="plate demo-plate">
+              <div class="demo" data-loop="">
+                <div class="phone withsheet" style="position: relative">
+                  <div class="bar"></div>
+                  <div class="scr">
+                    <div class="read">
+                      <div class="title">De vuurtoren van Texel</div>
+                      Op het eiland staat een oude
+                      <span class="w new tapme">vuurtoren<i class="tap"></i></span>. Elke avond
+                      <ruby class="w">beklimt<rt class="g">climbs</rt></ruby> Jan de trap en kijkt
+                      naar de zee.
+                      <p style="margin-top: 10px">
+                        Vannacht is het stil, maar in de verte ziet hij een klein
+                        <ruby class="w">schip<rt class="g">ship</rt></ruby
+                        >.
+                      </p>
                     </div>
-<div class="en">
-<span data-p="1">On the island</span> <span data-p="2">stands</span> an old
-                      <span data-p="3">lighthouse</span>.
+                  </div>
+                  <div class="tabs"><b>Read</b><span>Words</span><span>More</span></div>
+                  <div class="sheet">
+                    <span class="hw">de vuurtoren</span><span class="pos">noun · lighthouse</span
+                    ><span class="sen">Op het eiland staat een oude vuurtoren.</span
+                    ><span class="keep">Keep</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+    <section class="sec">
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="title-strip plate-head">
+              <div><h2>Swipe through your words.</h2></div>
+              <div class="copy">
+                <p>Right if you know it, left if you don't, and up if you can recall it easily.</p>
+              </div>
+            </div>
+            <figure class="plate-body">
+              <div class="demo" data-loop="">
+                <div class="stage">
+                  <div>
+                    <div class="deck">
+                      <div class="card back">
+                        <span class="word">de trap</span
+                        ><span class="sent">Jan beklimt de trap.</span>
+                      </div>
+                      <div class="card front">
+                        <span class="stamp">GOOD</span><span class="word">het schip</span
+                        ><span class="sent">In de verte ziet hij een klein schip.</span>
+                      </div>
+                      <span class="hand"></span>
                     </div>
-<div class="div"></div>
-<div class="nl">Elke avond beklimt Jan de trap.</div>
-<div class="en">Every evening Jan climbs the stairs.</div>
-</div></div></div>
-</div></figure></div></div></div></section>
-<section class="sec"><div class="in"><div class="chart plate-sec"><div class="frame"><div class="title-strip plate-head"><div><h2>Read your own texts on Android.</h2></div><div class="copy"><p>
-              Add a text on your computer and sync it to your phone. If you want to add a text
-              directly on the phone, connect it to your own Vuurtoren server.
-            </p></div></div><figure class="plate-body"><div class="demo" data-loop="">
-<div class="stage peek">
-<div class="phone" style="position: relative">
-<div class="bar"></div>
-<div class="scr gem">
-<div class="gem-wait">
-<div class="note-card">
-<b>Brief van de gemeente</b><span>Waiting for your computer to prepare it.</span><span class="gem-sync"><svg aria-hidden="true" class="sync-ico" viewbox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"></path></svg>Prepared on your computer. Syncing…</span>
-</div>
-</div>
-<div class="gem-ready">
-<b class="gem-t">Brief van de gemeente</b>
-<div class="read">
-                      Uw <span class="w new">afspraak</span> is op dinsdag om tien uur. Neem uw
-                      paspoort <span class="gm">mee</span>.
+                    <div class="grades">
+                      <span>Again</span><span>Hard</span><span>Good</span><span>Easy</span>
                     </div>
-</div>
-</div>
-</div>
-</div>
-</div></figure></div></div></div></section>
-<section class="sec"><div class="in"><div class="chart more-plate"><div class="frame">
-<div>
-<h2>More than a library and a reader.</h2>
-<p>Vuurtoren also helps you learn the words you meet.</p>
-</div>
-<a class="btn primary" href="how.html">How it works →</a>
-</div></div></div></section>
-<section class="sec" id="compare">
-<div class="in"><div class="chart plate-sec"><div class="frame"><div class="title-strip plate-head"><div><h2>What works where</h2></div><div class="copy"><p class="sub">
-          You can read the bundled stories and review words on Android without connecting another
-          device. To add a text directly on the phone, connect it to a Vuurtoren server.
-        </p></div></div><div class="plate-body">
-<div aria-label="Show the column of" class="tbl-tabs" role="group">
-<button data-col="1" type="button">Computer</button><button data-col="2" type="button">Phone alone</button><button data-col="3" type="button">Your server</button><button class="soon" data-col="4" type="button">
-            Vuurtoren Sync <span class="tag">Planned</span>
-</button>
-</div>
-<div class="table-chart panel scrollx"><table>
-<thead>
-<tr>
-<th></th>
-<th data-col="desktop">Computer<small>Windows, macOS, Linux</small></th>
-<th data-col="phone">Phone alone<small>Android · iPhone in Safari</small></th>
-<th>Phone + your server<small>self-hosted</small></th>
-<th class="soon">Vuurtoren Sync<br/><span class="tag">Planned</span></th>
-</tr>
-</thead>
-<tbody>
-<tr class="grp">
-<td colspan="5">Reading</td>
-</tr>
-<tr>
-<td>Prewritten stories to read (A1–B2 level)</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr>
-<td>Reading modes</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr>
-<td>Recorded words, sentences and stories</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="t">download</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr>
-<td>Paste text or add a web link</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="n">—</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr>
-<td>Add PDFs and photos of pages</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="n">—</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr>
-<td>Translation and grammar in your texts</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y">Android*</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr class="grp">
-<td colspan="5">Words</td>
-</tr>
-<tr>
-<td>Daily review with FSRS</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr>
-<td>Import data from Anki</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr>
-<td>Keep the words in Anki</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="t">later</td>
-<td class="t">later</td>
-<td class="t soon">later</td>
-</tr>
-<tr class="grp">
-<td colspan="5">Practice</td>
-</tr>
-<tr>
-<td>Grammar lessons, A1 to C1</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr>
-<td>Exercises from what you read</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="n">—</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr>
-<td>A2 inburgeringsexamen practice</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr>
-<td>AI with your own key</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr class="grp">
-<td colspan="5">Your data</td>
-</tr>
-<tr>
-<td>Works offline</td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-<td class="y soon"><span class="visually-hidden">✓</span><svg aria-hidden="true" class="tick" viewbox="0 0 14 14"><path d="M2 7.5l3.2 3.2L12 3.5"></path></svg></td>
-</tr>
-<tr>
-<td>Cost</td>
-<td class="t">free</td>
-<td class="t">free</td>
-<td class="t">your server</td>
-<td class="t soon">planned</td>
-</tr>
-</tbody>
-</table></div>
-<div class="foot-notes"><p class="foot-note">
-          * For texts prepared on your computer and synced (the iPhone in Safari can't pair with a
-          computer).
-        </p><p class="foot-note">
-          In a browser at <a href="https://app.vuurtoren.app">app.vuurtoren.app</a> you can't add
-          your own texts: install the app or host your own server.
-        </p></div>
-</div></div></div></div>
-</section>
-<section class="sec"><div class="in"><div class="chart plate-sec"><div class="frame"><div class="plate-body end-body"><div class="end-grid"><div class="end-blk panel">
-<svg class="ico" viewbox="0 0 24 24">
-<rect fill="none" height="11" rx="2.5" stroke="currentColor" stroke-width="2" width="16" x="4" y="10"></rect>
-<path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"></path>
-</svg>
-<h3>Keep a copy of your words.</h3>
-<p>
-            Vuurtoren keeps your texts and cards on your device. You can export your cards and open
-            them in Anki.
+                  </div>
+                </div>
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="title-strip plate-head">
+              <div><h2>Practise what you've seen.</h2></div>
+              <div class="copy">
+                <p>
+                  Put a sentence in order, or try saying it aloud if your phone has Dutch speech
+                  recognition.
+                </p>
+              </div>
+            </div>
+            <figure class="plate-body">
+              <div class="demo" data-loop="">
+                <div class="stage">
+                  <div aria-label="A practice exercise: build the sentence" class="ld">
+                    <p class="ld-ask">Write this in Dutch</p>
+                    <p class="ld-en">I climb the stairs.</p>
+                    <div class="ld-slot" lang="nl">
+                      <span class="t" style="--i: 0">Ik</span>
+                      <span class="t" style="--i: 1">beklim</span>
+                      <span class="t" style="--i: 2">de</span>
+                      <span class="t" style="--i: 3">trap</span>
+                    </div>
+                    <div class="ld-bank" lang="nl">
+                      <span class="t used" style="--i: 2">de</span>
+                      <span class="t used" style="--i: 3">trap</span>
+                      <span class="t">het</span>
+                      <span class="t used" style="--i: 0">ik</span>
+                      <span class="t used" style="--i: 1">beklim</span>
+                    </div>
+                    <p class="ld-strip"><b>Right</b> <span lang="nl">Ik beklim de trap.</span></p>
+                  </div>
+                </div>
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="title-strip plate-head">
+              <div><h2>35 prewritten stories, offline.</h2></div>
+              <div class="copy"><p>Roughly matched to the levels from A1 to B2.</p></div>
+            </div>
+            <figure class="plate-body">
+              <div class="demo" data-loop="">
+                <div class="stage">
+                  <div class="sbs-panel">
+                    <div class="sbs" data-pairs="">
+                      <div class="nl">
+                        <span data-p="1">Op het eiland</span> <span data-p="2">staat</span> een oude
+                        <span data-p="3">vuurtoren</span>.
+                      </div>
+                      <div class="en">
+                        <span data-p="1">On the island</span> <span data-p="2">stands</span> an old
+                        <span data-p="3">lighthouse</span>.
+                      </div>
+                      <div class="div"></div>
+                      <div class="nl">Elke avond beklimt Jan de trap.</div>
+                      <div class="en">Every evening Jan climbs the stairs.</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="title-strip plate-head">
+              <div><h2>Read your own texts on Android.</h2></div>
+              <div class="copy">
+                <p>
+                  Add a text on your computer and sync it to your phone. If you want to add a text
+                  directly on the phone, connect it to your own Vuurtoren server.
+                </p>
+              </div>
+            </div>
+            <figure class="plate-body">
+              <div class="demo" data-loop="">
+                <div class="stage peek">
+                  <div class="phone" style="position: relative">
+                    <div class="bar"></div>
+                    <div class="scr gem">
+                      <div class="gem-wait">
+                        <div class="note-card">
+                          <b>Brief van de gemeente</b
+                          ><span>Waiting for your computer to prepare it.</span
+                          ><span class="gem-sync"
+                            ><svg aria-hidden="true" class="sync-ico" viewbox="0 0 24 24">
+                              <path
+                                d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"
+                              ></path></svg
+                            >Prepared on your computer. Syncing…</span
+                          >
+                        </div>
+                      </div>
+                      <div class="gem-ready">
+                        <b class="gem-t">Brief van de gemeente</b>
+                        <div class="read">
+                          Uw <span class="w new">afspraak</span> is op dinsdag om tien uur. Neem uw
+                          paspoort <span class="gm">mee</span>.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="in">
+        <div class="chart more-plate">
+          <div class="frame">
+            <div>
+              <h2>More than a library and a reader.</h2>
+              <p>Vuurtoren also helps you learn the words you meet.</p>
+            </div>
+            <a class="btn primary" href="how.html">How it works →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec" id="compare">
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="title-strip plate-head">
+              <div><h2>What works where</h2></div>
+              <div class="copy">
+                <p class="sub">
+                  You can read the bundled stories and review words on Android without connecting
+                  another device. To add a text directly on the phone, connect it to a Vuurtoren
+                  server.
+                </p>
+              </div>
+            </div>
+            <div class="plate-body">
+              <div aria-label="Show the column of" class="tbl-tabs" role="group">
+                <button data-col="1" type="button">Computer</button
+                ><button data-col="2" type="button">Phone alone</button
+                ><button data-col="3" type="button">Your server</button
+                ><button class="soon" data-col="4" type="button">
+                  Vuurtoren Sync <span class="tag">Planned</span>
+                </button>
+              </div>
+              <div class="table-chart panel scrollx">
+                <table>
+                  <thead>
+                    <tr>
+                      <th></th>
+                      <th data-col="desktop">Computer<small>Windows, macOS, Linux</small></th>
+                      <th data-col="phone">Phone alone<small>Android · iPhone in Safari</small></th>
+                      <th>Phone + your server<small>self-hosted</small></th>
+                      <th class="soon">Vuurtoren Sync<br /><span class="tag">Planned</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="grp">
+                      <td colspan="5">Reading</td>
+                    </tr>
+                    <tr>
+                      <td>Prewritten stories to read (A1–B2 level)</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Reading modes</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Recorded words, sentences and stories</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="t">download</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Paste text or add a web link</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="n">—</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Add PDFs and photos of pages</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="n">—</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Translation and grammar in your texts</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">Android*</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr class="grp">
+                      <td colspan="5">Words</td>
+                    </tr>
+                    <tr>
+                      <td>Daily review with FSRS</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Import data from Anki</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Keep the words in Anki</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="t">later</td>
+                      <td class="t">later</td>
+                      <td class="t soon">later</td>
+                    </tr>
+                    <tr class="grp">
+                      <td colspan="5">Practice</td>
+                    </tr>
+                    <tr>
+                      <td>Grammar lessons, A1 to C1</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Exercises from what you read</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="n">—</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>A2 inburgeringsexamen practice</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>AI with your own key</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr class="grp">
+                      <td colspan="5">Your data</td>
+                    </tr>
+                    <tr>
+                      <td>Works offline</td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                      <td class="y soon">
+                        <span class="visually-hidden">✓</span
+                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
+                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
+                        </svg>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Cost</td>
+                      <td class="t">free</td>
+                      <td class="t">free</td>
+                      <td class="t">your server</td>
+                      <td class="t soon">planned</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="foot-notes">
+                <p class="foot-note">
+                  * For texts prepared on your computer and synced (the iPhone in Safari can't pair
+                  with a computer).
+                </p>
+                <p class="foot-note">
+                  In a browser at <a href="https://app.vuurtoren.app">app.vuurtoren.app</a> you
+                  can't add your own texts: install the app or host your own server.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="plate-body end-body">
+              <div class="end-grid">
+                <div class="end-blk panel">
+                  <svg class="ico" viewbox="0 0 24 24">
+                    <rect
+                      fill="none"
+                      height="11"
+                      rx="2.5"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      width="16"
+                      x="4"
+                      y="10"
+                    ></rect>
+                    <path
+                      d="M8 10V7a4 4 0 0 1 8 0v3"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    ></path>
+                  </svg>
+                  <h3>Keep a copy of your words.</h3>
+                  <p>
+                    Vuurtoren keeps your texts and cards on your device. You can export your cards
+                    and open them in Anki.
+                  </p>
+                </div>
+                <div class="end-blk panel">
+                  <svg class="ico" viewbox="0 0 24 24">
+                    <path
+                      d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-width="2"
+                    ></path>
+                  </svg>
+                  <h3>Read on another device.</h3>
+                  <p>
+                    Scan a QR code to pair your phone with your computer on the same Wi-Fi. To sync
+                    away from home, connect your devices to WebDAV or a Vuurtoren server they can
+                    reach.
+                    <span style="opacity: 0.6">Vuurtoren Sync: planned.</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec install" id="install">
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="title-strip plate-head">
+              <div><h2>Three steps on Android.</h2></div>
+              <div class="copy"></div>
+            </div>
+            <div class="plate-body">
+              <div class="steps-grid">
+                <div class="os panel">
+                  <b>1 · Download</b><span>Download the <code>.apk</code> file on your phone.</span>
+                  <div class="os-dl">
+                    <a
+                      class="btn primary"
+                      href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-android.apk"
+                      >Get the APK</a
+                    >
+                  </div>
+                </div>
+                <div class="os panel">
+                  <b>2 · Install</b
+                  ><span
+                    >Open the file. Android asks once to allow installs from your browser: allow
+                    it.</span
+                  >
+                </div>
+                <div class="os panel">
+                  <b>3 · Connect <span class="badge">Optional</span></b
+                  ><span
+                    >To read the texts from your computer, scan the QR code it shows in Settings →
+                    Your devices → Connect a phone. Both need the same Wi-Fi.</span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="title-strip plate-head">
+              <div><h2 id="iphone">iPhone and iPad.</h2></div>
+              <div class="copy">
+                <p class="muted">
+                  Open <a href="https://app.vuurtoren.app">app.vuurtoren.app</a> in Safari, tap
+                  Share, then Add to Home Screen. For your own texts, add your server's address
+                  instead. A native iPhone app is coming.
+                </p>
+              </div>
+            </div>
+            <div class="plate-body">
+              <div class="cta cta-col">
+                <a class="btn primary" href="https://app.vuurtoren.app">Open app.vuurtoren.app</a>
+                <a class="btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest"
+                  >All downloads</a
+                ><a class="btn" href="docs/phones.html">Phone guide</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec support">
+      <div class="in">
+        <div class="support-row">
+          <p>
+            <b>Vuurtoren is made by one person.</b>
+            <span class="muted">If it helps you learn, you can support it.</span>
           </p>
-</div><div class="end-blk panel">
-<svg class="ico" viewbox="0 0 24 24">
-<path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"></path>
-</svg>
-<h3>Read on another device.</h3>
-<p>
-            Scan a QR code to pair your phone with your computer on the same Wi-Fi. To sync away
-            from home, connect your devices to WebDAV or a Vuurtoren server they can reach.
-            <span style="opacity: 0.6">Vuurtoren Sync: planned.</span>
-</p>
-</div></div></div></div></div></div></section>
-<section class="sec install" id="install"><div class="in"><div class="chart plate-sec"><div class="frame"><div class="title-strip plate-head"><div><h2>Three steps on Android.</h2></div><div class="copy"></div></div><div class="plate-body"><div class="steps-grid">
-<div class="os panel">
-<b>1 · Download</b><span>Download the <code>.apk</code> file on your phone.</span>
-<div class="os-dl">
-<a class="btn primary" href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-android.apk">Get the APK</a>
-</div>
-</div>
-<div class="os panel">
-<b>2 · Install</b><span>Open the file. Android asks once to allow installs from your browser: allow it.</span>
-</div>
-<div class="os panel">
-<b>3 · Connect <span class="badge">Optional</span></b><span>To read the texts from your computer, scan the QR code it shows in Settings → Your
-              devices → Connect a phone. Both need the same Wi-Fi.</span>
-</div>
-</div></div></div></div></div><div class="in"><div class="chart plate-sec"><div class="frame"><div class="title-strip plate-head"><div><h2 id="iphone">iPhone and iPad.</h2></div><div class="copy"><p class="muted">
-          Open <a href="https://app.vuurtoren.app">app.vuurtoren.app</a> in Safari, tap Share, then
-          Add to Home Screen. For your own texts, add your server's address instead. A native iPhone
-          app is coming.
-        </p></div></div><div class="plate-body"><div class="cta cta-col">
-<a class="btn primary" href="https://app.vuurtoren.app">Open app.vuurtoren.app</a>
-<a class="btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest">All downloads</a><a class="btn" href="docs/phones.html">Phone guide</a></div></div></div></div></div></section>
-<section class="sec support"><div class="in"><div class="support-row">
-<p>
-<b>Vuurtoren is made by one person.</b>
-<span class="muted">If it helps you learn, you can support it.</span>
-</p>
-<div class="support-ways">
-<a class="btn" href="https://bunq.me/vuurtorenapp">iDEAL or card (bunq.me)</a><a class="btn" href="https://ko-fi.com/pavlohrab">PayPal (Ko-fi)</a>
-</div>
-</div></div></section>
-<footer class="foot">
-<div class="in">
-<span class="foot-links"><a href="index.html">vuurtoren.app</a><a href="desktop.html">Desktop</a><a href="phone.html">Phone</a><a href="how.html">How it works</a><a href="docs/index.html">Docs</a><a href="about.html">About</a><a href="https://github.com/pavlohrab/Vuurtoren">GitHub</a></span><span>MIT · content CC BY-SA</span>
-</div>
-</footer>
-<script>
+          <div class="support-ways">
+            <a class="btn" href="https://bunq.me/vuurtorenapp">iDEAL or card (bunq.me)</a
+            ><a class="btn" href="https://ko-fi.com/pavlohrab">PayPal (Ko-fi)</a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <footer class="foot">
+      <div class="in">
+        <span class="foot-links"
+          ><a href="index.html">vuurtoren.app</a><a href="desktop.html">Desktop</a
+          ><a href="phone.html">Phone</a><a href="how.html">How it works</a
+          ><a href="docs/index.html">Docs</a><a href="about.html">About</a
+          ><a href="https://github.com/pavlohrab/Vuurtoren">GitHub</a></span
+        ><span>MIT · content CC BY-SA</span>
+      </div>
+    </footer>
+    <script>
       // Theme: as your device, light or dark; remembered on this browser only.
       (() => {
         const root = document.documentElement,
@@ -427,7 +952,7 @@
         });
       })();
     </script>
-<script>
+    <script>
       (() => {
         // Demos play only while on screen.
         const io = new IntersectionObserver(
@@ -509,5 +1034,5 @@
         });
       })();
     </script>
-</body>
+  </body>
 </html>

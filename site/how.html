@@ -1,258 +1,507 @@
-<!DOCTYPE html>
+<!doctype html>
 
 <html lang="en">
-<head>
-<meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
-<title>How Vuurtoren works</title>
-<meta content="#ece5d9" media="(prefers-color-scheme: light)" name="theme-color"/>
-<meta content="#151210" media="(prefers-color-scheme: dark)" name="theme-color"/>
-<link href="/favicon.svg" rel="icon" type="image/svg+xml"/>
-<link as="font" crossorigin="" href="fonts/bricolage-grotesque-latin.woff2" rel="preload" type="font/woff2"/>
-<link as="font" crossorigin="" href="fonts/literata-latin.woff2" rel="preload" type="font/woff2"/>
-<link href="chart.css" rel="stylesheet"/>
-<link href="demos.css" rel="stylesheet"/>
-<script>
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport" />
+    <title>How Vuurtoren works</title>
+    <meta content="#ece5d9" media="(prefers-color-scheme: light)" name="theme-color" />
+    <meta content="#151210" media="(prefers-color-scheme: dark)" name="theme-color" />
+    <link href="/favicon.svg" rel="icon" type="image/svg+xml" />
+    <link
+      as="font"
+      crossorigin=""
+      href="fonts/bricolage-grotesque-latin.woff2"
+      rel="preload"
+      type="font/woff2"
+    />
+    <link
+      as="font"
+      crossorigin=""
+      href="fonts/literata-latin.woff2"
+      rel="preload"
+      type="font/woff2"
+    />
+    <link href="chart.css" rel="stylesheet" />
+    <link href="demos.css" rel="stylesheet" />
+    <script>
       document.documentElement.classList.add("js");
       try {
         const t = localStorage.getItem("vuurtoren-theme");
         if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
       } catch {}
     </script>
-</head>
-<body data-page="how">
-<svg aria-hidden="true" height="0" style="position: absolute" width="0">
-<symbol id="mark" viewbox="0 0 64 64">
-<rect height="13" rx="2.5" style="fill: var(--tower)" width="12" x="10" y="8"></rect>
-<rect height="7" rx="1.2" style="fill: var(--accent)" width="6" x="13" y="11"></rect>
-<rect height="6" rx="3" style="fill: var(--accent)" width="35" x="25" y="11.5"></rect>
-<path d="M9 24h14l3.5 33h-21z" style="fill: var(--tower)"></path>
-<rect height="3.5" rx="1.2" style="fill: var(--tower)" width="26" x="3" y="57"></rect>
-<rect height="3.5" rx="1.75" style="fill: var(--tower); opacity: 0.32" width="28" x="32" y="28"></rect>
-<rect height="3.5" rx="1.75" style="fill: var(--tower); opacity: 0.32" width="10" x="32" y="37"></rect>
-<rect height="5.5" rx="2.75" style="fill: var(--accent)" width="15.5" x="44.5" y="36"></rect>
-<rect height="3.5" rx="1.75" style="fill: var(--tower); opacity: 0.32" width="23" x="32" y="46"></rect>
-</symbol>
-<defs>
-<pattern height="6" id="hatch" patterntransform="rotate(45)" patternunits="userSpaceOnUse" width="6">
-<path class="hatch-line" d="M0 0V6"></path>
-</pattern>
-</defs>
-</svg>
-<nav aria-label="Main" class="nav">
-<div class="in">
-<a class="brand" href="index.html"><svg aria-hidden="true" class="logo"><use href="#mark"></use></svg>vuurtoren<span class="beta">Beta</span></a>
-<div class="nav-links">
-<details class="prod">
-<summary>Products</summary>
-<div class="menu">
-<a href="desktop.html"><b>Desktop</b><span>Windows, macOS, Linux. All the functionality.</span></a>
-<a href="phone.html"><b>Phone</b><span>Android and iPhone. Read and review on the go.</span></a>
-<a class="soon" href="index.html#roadmap"><b>Vuurtoren Sync<span class="tag">Planned</span></b><span>Sign in and your devices sync.</span></a>
-</div>
-</details>
-<a aria-current="page" href="how.html">How it works</a><a href="docs/index.html">Docs</a><a href="about.html">About</a>
-</div>
-<button aria-label="Theme: as your device" class="theme-btn" id="theme-btn" title="Theme: as your device" type="button">
-<svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24">
-<g class="ti ti-system"><rect height="12" rx="2" width="18" x="3" y="4"></rect><path d="M8 20h8M12 16v4"></path></g>
-<g class="ti ti-light">
-<circle cx="12" cy="12" r="4"></circle>
-<path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
-</g>
-<g class="ti ti-dark"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"></path></g>
-</svg>
-</button>
-<a class="btn primary small" href="index.html#get">Download</a>
-</div>
-</nav>
-<header class="hero" id="top">
-<div class="in">
-<div class="chart">
-<div class="frame">
-<div class="title-strip"><div class="hero-head"><h1>How Vuurtoren helps you read Dutch</h1></div><div><p class="lede">
-            Vuurtoren estimates which Dutch words you're likely to remember. It uses that to pick a
-            few words to learn while you read. If you get stuck, tap a word to see what it means in
-            that sentence.
-          </p></div></div>
-<div class="plate demo-plate"><div class="demo">
-<div class="stage">
-<figure aria-label="Example of a reading estimate. The meter shows 97%, and three words are marked to learn." class="measure">
-<div class="meter-num" data-m-pct="">97%</div>
-<div class="meter-bar"><i data-m-bar="" style="width: 97%"></i></div>
-<p class="m-text" data-m-text="" lang="nl">
-                Op het eiland staat een oude vuurtoren. Elke avond beklimt Jan de trap en kijkt naar
-                de zee. In de verte ziet hij een klein schip.
-              </p>
-<figcaption class="meter-keys">
-<span><b class="k-known"></b>words likely familiar</span><span><b class="k-new"></b>3 new words to learn</span>
-</figcaption>
-</figure>
-</div>
-</div></div>
-</div>
-</div>
-</div>
-</header>
-<section class="sec"><div class="in"><div class="chart plate-sec"><div class="frame"><div class="title-strip plate-head"><div><h2>How Vuurtoren picks new words</h2></div><div class="copy"><p>
-              Vuurtoren marks a few words to learn. It favours common words<sup>1</sup> and words
-              that come back later in the story, so you meet them again<sup>6</sup>. If you want
-              more help, switch to Gloss to see English above words you may not know<sup>2</sup>.
-            </p>
-<p class="why">
-              Reading studies found that people generally understood more when they knew a larger
-              share of a text's words. The figures of 95% and 98% are rough guides<sup>3–5</sup>.
-            </p>
-<p class="sources">
-<sup>1</sup><a href="https://files.eric.ed.gov/fulltext/EJ1044345.pdf">Nation 2014</a> ·
-              <sup>2</sup><a href="https://doi.org/10.1017/S0272263119000688">Yanagisawa, Webb &amp; Uchihara 2020</a>
-              · <sup>3</sup><a href="https://hdl.handle.net/10125/66648">Laufer &amp; Ravenhorst-Kalovski 2010</a>
-              · <sup>4</sup><a href="https://doi.org/10.1111/j.1540-4781.2011.01146.x">Schmitt, Jiang &amp; Grabe 2011</a>
-              · <sup>5</sup><a href="https://doi.org/10.1111/lang.12622">Kremmel et al. 2023</a>,
-              <a href="https://hdl.handle.net/10125/67517">Webb et al. 2025</a> · <sup>6</sup><a href="https://doi.org/10.1093/applin/aml048">Webb 2007</a>,
-              <a href="https://doi.org/10.1111/lang.12343">Uchihara et al. 2019</a>. Mostly English;
-              for Dutch:
-              <a href="https://doi.org/10.1093/applin/17.2.145">Hazenberg &amp; Hulstijn 1996</a>.
-            </p>
-<a class="more-link" href="https://github.com/pavlohrab/Vuurtoren/blob/main/docs/dev/algorithms.md#3-reading">How it works in detail →</a></div></div><figure class="plate-body"><div class="demo">
-<div class="stage">
-<figure aria-label="Example page of 150 words. The meter shows an estimate of 98% familiar." class="dots-demo">
-<div class="dots-meter">
-<b data-dots-pct="">98%</b><span>of the words look familiar</span>
-</div>
-<div class="dots" data-dots=""></div>
-<figcaption class="dots-legend">
-<span style="--c: var(--known)">likely familiar</span><span style="--c: var(--learn)">new, to learn</span><span style="--c: var(--line-strong)">helped with</span>
-</figcaption>
-</figure>
-</div>
-</div></figure></div></div></div></section>
-<section class="sec"><div class="in"><div class="chart plate-sec"><div class="frame"><div class="title-strip plate-head"><div><h2>What your reviews tell the app</h2></div><div class="copy"><p>
-              Every flashcard review tells Vuurtoren a bit more about what you remember. Its
-              built-in reviews use FSRS, a method Anki also offers, to decide when a word should
-              come back<sup>1–4</sup>. If you review in Anki, Vuurtoren can read that history too.
-            </p>
-<p class="sources">
-<sup>1</sup><a href="https://doi.org/10.1037/0033-2909.132.3.354">Cepeda et al. 2006</a> ·
-              <sup>2</sup><a href="https://doi.org/10.1145/3534678.3539081">Ye et al. 2022</a> ·
-              <sup>3</sup><a href="https://doi.org/10.1109/TKDE.2023.3251721">Su et al. 2023</a> ·
-              <sup>4</sup><a href="https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm">FSRS-6</a>
-</p>
-<a class="more-link" href="https://github.com/pavlohrab/Vuurtoren/blob/main/docs/dev/algorithms.md#1-your-words--learner-model">How it works in detail →</a></div></div><figure class="plate-body"><div class="demo">
-<div class="stage">
-<ul aria-label="Example estimates of how likely you are to remember four Dutch words" class="recall">
-<li>
-<span lang="nl">de vuurtoren</span><i><b style="width: 96%"></b></i><em>96%</em>
-</li>
-<li>
-<span lang="nl">vergeten</span><i><b style="width: 81%"></b></i><em>81%</em>
-</li>
-<li>
-<span lang="nl">de sleutel</span><i><b style="width: 64%"></b></i><em>64%</em>
-</li>
-<li>
-<span lang="nl">de verte</span><i><b class="low" style="width: 22%"></b></i><em>22%</em>
-</li>
-</ul>
-</div>
-</div></figure></div></div></div></section>
-<section class="sec"><div class="in"><div class="chart plate-sec"><div class="frame"><div class="title-strip plate-head"><div><h2>How Practice picks an exercise</h2></div><div class="copy"><p>
-              Practice brings back words you've met so you can recall them from memory<sup>1</sup>.
-              You might put a sentence in order or type a Dutch word. On Android you can also say
-              the sentence aloud if Dutch speech recognition is available.
-            </p>
-<p>
-              Vuurtoren uses your answers to choose an exercise at a level you can manage<sup>2–3</sup>
-              and decide when to bring it back<sup>4</sup>.
-            </p>
-<p class="sources">
-<sup>1</sup><a href="https://doi.org/10.1126/science.1152408">Karpicke &amp; Roediger 2008</a> ·
-              <sup>2</sup><a href="https://doi.org/10.1016/j.compedu.2016.03.017">Pelánek 2016</a> ·
-              <sup>3</sup><a href="https://doi.org/10.1038/s41467-019-12552-4">Wilson et al. 2019</a> ·
-              <sup>4</sup><a href="https://aclanthology.org/P16-1174">Settles &amp; Meeder 2016</a>
-</p>
-<a class="more-link" href="https://github.com/pavlohrab/Vuurtoren/blob/main/docs/dev/algorithms.md#47-lessons">How it works in detail →</a></div></div><figure class="plate-body"><div class="demo">
-<div class="stage">
-<div aria-label="A practice exercise: build the sentence" class="ld" data-ld="">
-<p class="ld-ask">Put the Dutch words in order</p>
-<p class="ld-en">She buys the bread.</p>
-<div class="ld-slot" lang="nl">
-<span class="t" style="--i: 0">Zij</span>
-<span class="t" style="--i: 1">koopt</span>
-<span class="t" style="--i: 2">het</span>
-<span class="t" style="--i: 3">brood</span>
-</div>
-<div class="ld-bank" lang="nl">
-<span class="t used" style="--i: 2">het</span>
-<span class="t used" style="--i: 3">brood</span>
-<span class="t">de</span>
-<span class="t used" style="--i: 0">zij</span>
-<span class="t used" style="--i: 1">koopt</span>
-</div>
-<p class="ld-strip"><b>Right</b> <span lang="nl">Zij koopt het brood.</span></p>
-</div>
-</div>
-</div></figure></div></div></div></section>
-<section class="sec"><div class="in"><div class="chart plate-sec"><div class="frame"><div class="title-strip plate-head"><div><h2>How a text is prepared</h2></div><div class="copy"><p>
-              When you add a text, the language tools find the dictionary forms of its words, look
-              for grammar patterns and translate the sentences. On a computer this can run offline
-              once the language data is installed. On Android you can read the bundled stories and
-              texts already prepared for you.
-            </p>
-<p class="sources">
-<a href="https://spacy.io/">spaCy</a> ·
-              <a href="https://github.com/tensordot/syntaxdot">SyntaxDot</a>
-              (<a href="https://hdl.handle.net/10900/119167">de Kok et al. 2020</a>) ·
-              <a href="https://github.com/Helsinki-NLP/Opus-MT">OPUS-MT</a> ·
-              <a href="https://kaikki.org/">Wiktionary via Kaikki</a> ·
-              <a href="https://tatoeba.org/">Tatoeba</a> ·
-              <a href="https://github.com/rspeer/wordfreq">wordfreq</a>
-</p>
-<a class="more-link" href="https://github.com/pavlohrab/Vuurtoren/blob/main/docs/dev/algorithms.md#2-dutch-analysis-nlp-service">How it works in detail →</a></div></div><figure class="plate-body"><div class="demo" data-loop="">
-<div class="stage">
-<ul aria-label="What runs offline" class="ready">
-<li><b>Analysis</b><span>spaCy, Dutch model</span></li>
-<li><b>Translation</b><span>OPUS-MT, Dutch to English</span></li>
-<li><b>Dictionary</b><span>Wiktionary, Tatoeba, wordfreq</span></li>
-</ul>
-</div>
-</div></figure></div></div></div></section>
-<section class="sec" id="ai-stories"><div class="in"><div class="chart plate-sec"><div class="frame"><div class="title-strip plate-head"><div><h2>How AI writes a story</h2></div><div class="copy"><p>
-              If you add your own AI key, you can ask for a story about something you want to read.
-              Vuurtoren sends your provider a sample of your vocabulary, then checks the words in
-              the story it gets back.
-            </p>
-<a class="more-link" href="https://github.com/pavlohrab/Vuurtoren/blob/main/docs/dev/algorithms.md#8-where-ai-is-optional">How it works in detail →</a></div></div><figure class="plate-body"><div class="demo" data-loop="">
-<div class="stage">
-<ul aria-label="How a story is made" class="ready steps-ai">
-<li><b>Your words</b><span>a sample goes to your AI provider</span></li>
-<li><b>Draft</b><span>the provider writes the story</span></li>
-<li><b>Word check</b><span>Vuurtoren checks the vocabulary</span></li>
-</ul>
-</div>
-</div></figure></div></div></div></section>
-<section class="sec get"><div class="in"><div class="chart"><div class="frame">
-<h2>Try it with a story</h2>
-<p class="sub">The app comes with Dutch stories you can open without an AI key.</p>
-<div class="cta">
-<a class="btn" href="https://github.com/pavlohrab/Vuurtoren/blob/main/docs/dev/algorithms.md">The full write-up for developers</a><a class="btn primary" href="index.html#get">Download Vuurtoren</a>
-</div>
-</div></div></div></section>
-<section class="sec support"><div class="in"><div class="support-row">
-<p>
-<b>Vuurtoren is made by one person.</b>
-<span class="muted">If it helps you learn, you can support it.</span>
-</p>
-<div class="support-ways">
-<a class="btn" href="https://bunq.me/vuurtorenapp">iDEAL or card (bunq.me)</a><a class="btn" href="https://ko-fi.com/pavlohrab">PayPal (Ko-fi)</a>
-</div>
-</div></div></section>
-<footer class="foot">
-<div class="in">
-<span class="foot-links"><a href="index.html">vuurtoren.app</a><a href="desktop.html">Desktop</a><a href="phone.html">Phone</a><a href="how.html">How it works</a><a href="docs/index.html">Docs</a><a href="about.html">About</a><a href="https://github.com/pavlohrab/Vuurtoren">GitHub</a></span><span>MIT · content CC BY-SA</span>
-</div>
-</footer>
-<script>
+  </head>
+  <body data-page="how">
+    <svg aria-hidden="true" height="0" style="position: absolute" width="0">
+      <symbol id="mark" viewbox="0 0 64 64">
+        <rect height="13" rx="2.5" style="fill: var(--tower)" width="12" x="10" y="8"></rect>
+        <rect height="7" rx="1.2" style="fill: var(--accent)" width="6" x="13" y="11"></rect>
+        <rect height="6" rx="3" style="fill: var(--accent)" width="35" x="25" y="11.5"></rect>
+        <path d="M9 24h14l3.5 33h-21z" style="fill: var(--tower)"></path>
+        <rect height="3.5" rx="1.2" style="fill: var(--tower)" width="26" x="3" y="57"></rect>
+        <rect
+          height="3.5"
+          rx="1.75"
+          style="fill: var(--tower); opacity: 0.32"
+          width="28"
+          x="32"
+          y="28"
+        ></rect>
+        <rect
+          height="3.5"
+          rx="1.75"
+          style="fill: var(--tower); opacity: 0.32"
+          width="10"
+          x="32"
+          y="37"
+        ></rect>
+        <rect
+          height="5.5"
+          rx="2.75"
+          style="fill: var(--accent)"
+          width="15.5"
+          x="44.5"
+          y="36"
+        ></rect>
+        <rect
+          height="3.5"
+          rx="1.75"
+          style="fill: var(--tower); opacity: 0.32"
+          width="23"
+          x="32"
+          y="46"
+        ></rect>
+      </symbol>
+      <defs>
+        <pattern
+          height="6"
+          id="hatch"
+          patterntransform="rotate(45)"
+          patternunits="userSpaceOnUse"
+          width="6"
+        >
+          <path class="hatch-line" d="M0 0V6"></path>
+        </pattern>
+      </defs>
+    </svg>
+    <nav aria-label="Main" class="nav">
+      <div class="in">
+        <a class="brand" href="index.html"
+          ><svg aria-hidden="true" class="logo"><use href="#mark"></use></svg>vuurtoren<span
+            class="beta"
+            >Beta</span
+          ></a
+        >
+        <div class="nav-links">
+          <details class="prod">
+            <summary>Products</summary>
+            <div class="menu">
+              <a href="desktop.html"
+                ><b>Desktop</b><span>Windows, macOS, Linux. All the functionality.</span></a
+              >
+              <a href="phone.html"
+                ><b>Phone</b><span>Android and iPhone. Read and review on the go.</span></a
+              >
+              <a class="soon" href="index.html#roadmap"
+                ><b>Vuurtoren Sync<span class="tag">Planned</span></b
+                ><span>Sign in and your devices sync.</span></a
+              >
+            </div>
+          </details>
+          <a aria-current="page" href="how.html">How it works</a><a href="docs/index.html">Docs</a
+          ><a href="about.html">About</a>
+        </div>
+        <button
+          aria-label="Theme: as your device"
+          class="theme-btn"
+          id="theme-btn"
+          title="Theme: as your device"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            viewbox="0 0 24 24"
+          >
+            <g class="ti ti-system">
+              <rect height="12" rx="2" width="18" x="3" y="4"></rect>
+              <path d="M8 20h8M12 16v4"></path>
+            </g>
+            <g class="ti ti-light">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path
+                d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+              ></path>
+            </g>
+            <g class="ti ti-dark"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"></path></g>
+          </svg>
+        </button>
+        <a class="btn primary small" href="index.html#get">Download</a>
+      </div>
+    </nav>
+    <header class="hero" id="top">
+      <div class="in">
+        <div class="chart">
+          <div class="frame">
+            <div class="title-strip">
+              <div class="hero-head"><h1>How Vuurtoren helps you read Dutch</h1></div>
+              <div>
+                <p class="lede">
+                  Vuurtoren estimates which Dutch words you're likely to remember. It uses that to
+                  pick a few words to learn while you read. If you get stuck, tap a word to see what
+                  it means in that sentence.
+                </p>
+              </div>
+            </div>
+            <div class="plate demo-plate">
+              <div class="demo">
+                <div class="stage">
+                  <figure
+                    aria-label="Example of a reading estimate. The meter shows 97%, and three words are marked to learn."
+                    class="measure"
+                  >
+                    <div class="meter-num" data-m-pct="">97%</div>
+                    <div class="meter-bar"><i data-m-bar="" style="width: 97%"></i></div>
+                    <p class="m-text" data-m-text="" lang="nl">
+                      Op het eiland staat een oude vuurtoren. Elke avond beklimt Jan de trap en
+                      kijkt naar de zee. In de verte ziet hij een klein schip.
+                    </p>
+                    <figcaption class="meter-keys">
+                      <span><b class="k-known"></b>words likely familiar</span
+                      ><span><b class="k-new"></b>3 new words to learn</span>
+                    </figcaption>
+                  </figure>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+    <section class="sec">
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="title-strip plate-head">
+              <div><h2>How Vuurtoren picks new words</h2></div>
+              <div class="copy">
+                <p>
+                  Vuurtoren marks a few words to learn. It favours common words<sup>1</sup> and
+                  words that come back later in the story, so you meet them again<sup>6</sup>. If
+                  you want more help, switch to Gloss to see English above words you may not
+                  know<sup>2</sup>.
+                </p>
+                <p class="why">
+                  Reading studies found that people generally understood more when they knew a
+                  larger share of a text's words. The figures of 95% and 98% are rough
+                  guides<sup>3–5</sup>.
+                </p>
+                <p class="sources">
+                  <sup>1</sup
+                  ><a href="https://files.eric.ed.gov/fulltext/EJ1044345.pdf">Nation 2014</a> ·
+                  <sup>2</sup
+                  ><a href="https://doi.org/10.1017/S0272263119000688"
+                    >Yanagisawa, Webb &amp; Uchihara 2020</a
+                  >
+                  · <sup>3</sup
+                  ><a href="https://hdl.handle.net/10125/66648"
+                    >Laufer &amp; Ravenhorst-Kalovski 2010</a
+                  >
+                  · <sup>4</sup
+                  ><a href="https://doi.org/10.1111/j.1540-4781.2011.01146.x"
+                    >Schmitt, Jiang &amp; Grabe 2011</a
+                  >
+                  · <sup>5</sup
+                  ><a href="https://doi.org/10.1111/lang.12622">Kremmel et al. 2023</a>,
+                  <a href="https://hdl.handle.net/10125/67517">Webb et al. 2025</a> · <sup>6</sup
+                  ><a href="https://doi.org/10.1093/applin/aml048">Webb 2007</a>,
+                  <a href="https://doi.org/10.1111/lang.12343">Uchihara et al. 2019</a>. Mostly
+                  English; for Dutch:
+                  <a href="https://doi.org/10.1093/applin/17.2.145">Hazenberg &amp; Hulstijn 1996</a
+                  >.
+                </p>
+                <a
+                  class="more-link"
+                  href="https://github.com/pavlohrab/Vuurtoren/blob/main/docs/dev/algorithms.md#3-reading"
+                  >How it works in detail →</a
+                >
+              </div>
+            </div>
+            <figure class="plate-body">
+              <div class="demo">
+                <div class="stage">
+                  <figure
+                    aria-label="Example page of 150 words. The meter shows an estimate of 98% familiar."
+                    class="dots-demo"
+                  >
+                    <div class="dots-meter">
+                      <b data-dots-pct="">98%</b><span>of the words look familiar</span>
+                    </div>
+                    <div class="dots" data-dots=""></div>
+                    <figcaption class="dots-legend">
+                      <span style="--c: var(--known)">likely familiar</span
+                      ><span style="--c: var(--learn)">new, to learn</span
+                      ><span style="--c: var(--line-strong)">helped with</span>
+                    </figcaption>
+                  </figure>
+                </div>
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="title-strip plate-head">
+              <div><h2>What your reviews tell the app</h2></div>
+              <div class="copy">
+                <p>
+                  Every flashcard review tells Vuurtoren a bit more about what you remember. Its
+                  built-in reviews use FSRS, a method Anki also offers, to decide when a word should
+                  come back<sup>1–4</sup>. If you review in Anki, Vuurtoren can read that history
+                  too.
+                </p>
+                <p class="sources">
+                  <sup>1</sup
+                  ><a href="https://doi.org/10.1037/0033-2909.132.3.354">Cepeda et al. 2006</a> ·
+                  <sup>2</sup><a href="https://doi.org/10.1145/3534678.3539081">Ye et al. 2022</a> ·
+                  <sup>3</sup
+                  ><a href="https://doi.org/10.1109/TKDE.2023.3251721">Su et al. 2023</a> ·
+                  <sup>4</sup
+                  ><a href="https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm"
+                    >FSRS-6</a
+                  >
+                </p>
+                <a
+                  class="more-link"
+                  href="https://github.com/pavlohrab/Vuurtoren/blob/main/docs/dev/algorithms.md#1-your-words--learner-model"
+                  >How it works in detail →</a
+                >
+              </div>
+            </div>
+            <figure class="plate-body">
+              <div class="demo">
+                <div class="stage">
+                  <ul
+                    aria-label="Example estimates of how likely you are to remember four Dutch words"
+                    class="recall"
+                  >
+                    <li>
+                      <span lang="nl">de vuurtoren</span><i><b style="width: 96%"></b></i
+                      ><em>96%</em>
+                    </li>
+                    <li>
+                      <span lang="nl">vergeten</span><i><b style="width: 81%"></b></i><em>81%</em>
+                    </li>
+                    <li>
+                      <span lang="nl">de sleutel</span><i><b style="width: 64%"></b></i><em>64%</em>
+                    </li>
+                    <li>
+                      <span lang="nl">de verte</span><i><b class="low" style="width: 22%"></b></i
+                      ><em>22%</em>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="title-strip plate-head">
+              <div><h2>How Practice picks an exercise</h2></div>
+              <div class="copy">
+                <p>
+                  Practice brings back words you've met so you can recall them from
+                  memory<sup>1</sup>. You might put a sentence in order or type a Dutch word. On
+                  Android you can also say the sentence aloud if Dutch speech recognition is
+                  available.
+                </p>
+                <p>
+                  Vuurtoren uses your answers to choose an exercise at a level you can manage<sup
+                    >2–3</sup
+                  >
+                  and decide when to bring it back<sup>4</sup>.
+                </p>
+                <p class="sources">
+                  <sup>1</sup
+                  ><a href="https://doi.org/10.1126/science.1152408"
+                    >Karpicke &amp; Roediger 2008</a
+                  >
+                  · <sup>2</sup
+                  ><a href="https://doi.org/10.1016/j.compedu.2016.03.017">Pelánek 2016</a> ·
+                  <sup>3</sup
+                  ><a href="https://doi.org/10.1038/s41467-019-12552-4">Wilson et al. 2019</a> ·
+                  <sup>4</sup
+                  ><a href="https://aclanthology.org/P16-1174">Settles &amp; Meeder 2016</a>
+                </p>
+                <a
+                  class="more-link"
+                  href="https://github.com/pavlohrab/Vuurtoren/blob/main/docs/dev/algorithms.md#47-lessons"
+                  >How it works in detail →</a
+                >
+              </div>
+            </div>
+            <figure class="plate-body">
+              <div class="demo">
+                <div class="stage">
+                  <div aria-label="A practice exercise: build the sentence" class="ld" data-ld="">
+                    <p class="ld-ask">Put the Dutch words in order</p>
+                    <p class="ld-en">She buys the bread.</p>
+                    <div class="ld-slot" lang="nl">
+                      <span class="t" style="--i: 0">Zij</span>
+                      <span class="t" style="--i: 1">koopt</span>
+                      <span class="t" style="--i: 2">het</span>
+                      <span class="t" style="--i: 3">brood</span>
+                    </div>
+                    <div class="ld-bank" lang="nl">
+                      <span class="t used" style="--i: 2">het</span>
+                      <span class="t used" style="--i: 3">brood</span>
+                      <span class="t">de</span>
+                      <span class="t used" style="--i: 0">zij</span>
+                      <span class="t used" style="--i: 1">koopt</span>
+                    </div>
+                    <p class="ld-strip"><b>Right</b> <span lang="nl">Zij koopt het brood.</span></p>
+                  </div>
+                </div>
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="title-strip plate-head">
+              <div><h2>How a text is prepared</h2></div>
+              <div class="copy">
+                <p>
+                  When you add a text, the language tools find the dictionary forms of its words,
+                  look for grammar patterns and translate the sentences. On a computer this can run
+                  offline once the language data is installed. On Android you can read the bundled
+                  stories and texts already prepared for you.
+                </p>
+                <p class="sources">
+                  <a href="https://spacy.io/">spaCy</a> ·
+                  <a href="https://github.com/tensordot/syntaxdot">SyntaxDot</a>
+                  (<a href="https://hdl.handle.net/10900/119167">de Kok et al. 2020</a>) ·
+                  <a href="https://github.com/Helsinki-NLP/Opus-MT">OPUS-MT</a> ·
+                  <a href="https://kaikki.org/">Wiktionary via Kaikki</a> ·
+                  <a href="https://tatoeba.org/">Tatoeba</a> ·
+                  <a href="https://github.com/rspeer/wordfreq">wordfreq</a>
+                </p>
+                <a
+                  class="more-link"
+                  href="https://github.com/pavlohrab/Vuurtoren/blob/main/docs/dev/algorithms.md#2-dutch-analysis-nlp-service"
+                  >How it works in detail →</a
+                >
+              </div>
+            </div>
+            <figure class="plate-body">
+              <div class="demo" data-loop="">
+                <div class="stage">
+                  <ul aria-label="What runs offline" class="ready">
+                    <li><b>Analysis</b><span>spaCy, Dutch model</span></li>
+                    <li><b>Translation</b><span>OPUS-MT, Dutch to English</span></li>
+                    <li><b>Dictionary</b><span>Wiktionary, Tatoeba, wordfreq</span></li>
+                  </ul>
+                </div>
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec" id="ai-stories">
+      <div class="in">
+        <div class="chart plate-sec">
+          <div class="frame">
+            <div class="title-strip plate-head">
+              <div><h2>How AI writes a story</h2></div>
+              <div class="copy">
+                <p>
+                  If you add your own AI key, you can ask for a story about something you want to
+                  read. Vuurtoren sends your provider a sample of your vocabulary, then checks the
+                  words in the story it gets back.
+                </p>
+                <a
+                  class="more-link"
+                  href="https://github.com/pavlohrab/Vuurtoren/blob/main/docs/dev/algorithms.md#8-where-ai-is-optional"
+                  >How it works in detail →</a
+                >
+              </div>
+            </div>
+            <figure class="plate-body">
+              <div class="demo" data-loop="">
+                <div class="stage">
+                  <ul aria-label="How a story is made" class="ready steps-ai">
+                    <li><b>Your words</b><span>a sample goes to your AI provider</span></li>
+                    <li><b>Draft</b><span>the provider writes the story</span></li>
+                    <li><b>Word check</b><span>Vuurtoren checks the vocabulary</span></li>
+                  </ul>
+                </div>
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec get">
+      <div class="in">
+        <div class="chart">
+          <div class="frame">
+            <h2>Try it with a story</h2>
+            <p class="sub">The app comes with Dutch stories you can open without an AI key.</p>
+            <div class="cta">
+              <a
+                class="btn"
+                href="https://github.com/pavlohrab/Vuurtoren/blob/main/docs/dev/algorithms.md"
+                >The full write-up for developers</a
+              ><a class="btn primary" href="index.html#get">Download Vuurtoren</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec support">
+      <div class="in">
+        <div class="support-row">
+          <p>
+            <b>Vuurtoren is made by one person.</b>
+            <span class="muted">If it helps you learn, you can support it.</span>
+          </p>
+          <div class="support-ways">
+            <a class="btn" href="https://bunq.me/vuurtorenapp">iDEAL or card (bunq.me)</a
+            ><a class="btn" href="https://ko-fi.com/pavlohrab">PayPal (Ko-fi)</a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <footer class="foot">
+      <div class="in">
+        <span class="foot-links"
+          ><a href="index.html">vuurtoren.app</a><a href="desktop.html">Desktop</a
+          ><a href="phone.html">Phone</a><a href="how.html">How it works</a
+          ><a href="docs/index.html">Docs</a><a href="about.html">About</a
+          ><a href="https://github.com/pavlohrab/Vuurtoren">GitHub</a></span
+        ><span>MIT · content CC BY-SA</span>
+      </div>
+    </footer>
+    <script>
       // Theme: as your device, light or dark; remembered on this browser only.
       (() => {
         const root = document.documentElement,
@@ -281,7 +530,7 @@
         });
       })();
     </script>
-<script>
+    <script>
       (() => {
         // Demos play only while on screen.
         const io = new IntersectionObserver(
@@ -362,7 +611,7 @@
         });
       })();
     </script>
-<script>
+    <script>
       // Every page: the dots fill in, the share counts up to 98%, three stay new. Still at rest
       // for reduced motion and before it is seen (the final state is in the page from the start).
       (() => {
@@ -444,7 +693,7 @@
         seen.observe(box);
       })();
     </script>
-<script>
+    <script>
       // Practice: the sentence builds itself once, when the demo is in view.
       (() => {
         const ld = document.querySelector("[data-ld]");
@@ -460,7 +709,7 @@
         seen.observe(ld);
       })();
     </script>
-<script>
+    <script>
       // The hero: a beam passes over the text; known words turn dark, three new ones light up,
       // and the share counts up to 97%. The page starts in the end state (reduced motion too).
       (() => {
@@ -577,5 +826,5 @@
         });
       })();
     </script>
-</body>
+  </body>
 </html>

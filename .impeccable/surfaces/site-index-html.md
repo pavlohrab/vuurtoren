@@ -2,7 +2,7 @@
 version: 1
 slug: "site-index-html"
 primary_target: "site/index.html"
-related_targets: ["site/desktop.html","site/phone.html","site/how.html","site/about.html"]
+related_targets: ["site/desktop.html", "site/phone.html", "site/how.html", "site/about.html"]
 ---
 
 # Home (site/index.html)
