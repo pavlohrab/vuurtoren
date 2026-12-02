@@ -60,15 +60,20 @@ export function createRequestHandler(
           checkBackupHeader(req.bytes); // reject obvious non-backups before touching anything
           const previous = opened.exportFile();
           opened.db.close();
-          let db = await opened.importFile(req.bytes);
+          let db: SyncDb | null = null;
           try {
+            db = await opened.importFile(req.bytes);
             inspectBackup(db);
             prepareImported(db);
           } catch (err) {
-            // Put the old data back so a bad file never costs the user their database.
-            db.close();
-            db = await opened.importFile(previous);
-            opened = { ...opened, db };
+            // Put the old data back so a bad file, or one that fails to open, never costs the
+            // user their database (the live connection was closed above).
+            try {
+              db?.close();
+            } catch {
+              // already unusable
+            }
+            opened = { ...opened, db: await opened.importFile(previous) };
             throw err;
           }
           opened = { ...opened, db };

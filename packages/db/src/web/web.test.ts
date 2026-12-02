@@ -14,7 +14,11 @@ import {
 } from "./protocol.js";
 
 /** Fake worker: runs the real request handler (on node:sqlite) with async message delivery. */
-function fakeWorker(persistent: boolean): WorkerLike & { requests: WorkerRequest[] } {
+function fakeWorker(
+  persistent: boolean,
+  /** Make the next import fail to open (storage trouble), once. */
+  failNextImport?: { on: boolean },
+): WorkerLike & { requests: WorkerRequest[] } {
   const file = join(mkdtempSync(join(tmpdir(), "vuurtoren-w-")), "db.sqlite3");
   const handle = createRequestHandler(() =>
     Promise.resolve({
@@ -22,6 +26,10 @@ function fakeWorker(persistent: boolean): WorkerLike & { requests: WorkerRequest
       persistent,
       exportFile: () => new Uint8Array(readFileSync(file)),
       importFile: (bytes) => {
+        if (failNextImport?.on) {
+          failNextImport.on = false;
+          return Promise.reject(new Error("storage failed"));
+        }
         writeFileSync(file, bytes);
         return Promise.resolve(createNodeSyncDb(file));
       },
@@ -155,6 +163,24 @@ describe("web driver message protocol", () => {
         /not a SQLite/,
       );
       expect(await repo.setting("k")).toBe(1);
+    });
+
+    it("keeps the old library when the restored file fails to open (reliability)", async () => {
+      const donor = await createWorkerDriver(fakeWorker(true), "donor");
+      const donorRepo = await createRepository(donor);
+      await donorRepo.append({ type: "SettingChanged", key: "k", value: 9 });
+      const backup = await donor.exportFile();
+
+      const fail = { on: false };
+      const d = await createWorkerDriver(fakeWorker(true, fail), "x");
+      const repo = await createRepository(d);
+      await repo.append({ type: "SettingChanged", key: "k", value: 1 });
+      fail.on = true;
+      await expect(d.importFile(backup)).rejects.toThrow(/storage failed/);
+      // Still readable and writable: the old data was put back.
+      expect(await repo.setting("k")).toBe(1);
+      await repo.append({ type: "SettingChanged", key: "k", value: 2 });
+      expect(await repo.setting("k")).toBe(2);
     });
 
     it("rejects a newer or foreign database and restores the old one", async () => {

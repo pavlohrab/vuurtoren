@@ -605,7 +605,13 @@ async fn db_import(
         );
         drop(old);
         let _ = std::fs::remove_file(&before);
-        std::fs::rename(&open.path, &before).map_err(|e| e.to_string())?;
+        // The live file stays where it is if it can't be moved aside: reopen it, never leave the
+        // app on the empty stand-in connection above.
+        if let Err(e) = std::fs::rename(&open.path, &before) {
+            let _ = std::fs::remove_file(&restore);
+            open.conn = db::open_conn(&open.path)?;
+            return Err(e.to_string());
+        }
         if let Err(e) = std::fs::rename(&restore, &open.path) {
             let _ = std::fs::rename(&before, &open.path);
             open.conn = db::open_conn(&open.path)?;
@@ -888,12 +894,21 @@ fn open_external(url: &Url) {
         // The search paths without the AppImage's own folders.
         let clean = |var: &str, fallback: &str| {
             let v = std::env::var(var).unwrap_or_default();
-            let kept: Vec<&str> =
-                v.split(':').filter(|p| !p.is_empty() && !p.starts_with(&appdir)).collect();
-            if kept.is_empty() { fallback.to_string() } else { kept.join(":") }
+            let kept: Vec<&str> = v
+                .split(':')
+                .filter(|p| !p.is_empty() && !p.starts_with(&appdir))
+                .collect();
+            if kept.is_empty() {
+                fallback.to_string()
+            } else {
+                kept.join(":")
+            }
         };
         cmd.env("PATH", clean("PATH", "/usr/local/bin:/usr/bin:/bin"));
-        cmd.env("XDG_DATA_DIRS", clean("XDG_DATA_DIRS", "/usr/local/share:/usr/share"));
+        cmd.env(
+            "XDG_DATA_DIRS",
+            clean("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
+        );
         if cmd.spawn().is_ok() {
             return;
         }
