@@ -300,7 +300,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** In-memory copy of practice_items per language (avoids re-reading every answer). */
   const itemCache = new Map<string, Map<string, ItemState>>();
   const itemId = (key: string, skill: Skill) => `${key}\u0000${skill}`;
-  const dayPlan = createStudyDayPlan<string[]>("practice", deps.storage, deps.studyReady);
+  const dayPlan = createStudyDayPlan<string[]>(
+    "practice",
+    deps.storage,
+    deps.studyReady,
+    () => repo.deviceId,
+  );
 
   async function plannedItems(lang: string, items: ItemState[], now: number) {
     const day = studyDayStart(now);

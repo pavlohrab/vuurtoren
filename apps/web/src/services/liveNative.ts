@@ -158,7 +158,12 @@ const stripTags = (s: string) => stripHtml(s).trim();
 export function createLiveNative(deps: LiveNativeDeps) {
   const { repo } = deps;
   const now = deps.now ?? Date.now;
-  const dayPlan = createStudyDayPlan<NativeDayPlan>("words", deps.storage, deps.studyReady);
+  const dayPlan = createStudyDayPlan<NativeDayPlan>(
+    "words",
+    deps.storage,
+    deps.studyReady,
+    () => deps.repo.deviceId,
+  );
   const opened = new Map<string, AnkiCollection>();
   let ownIndex: { lang: string; map: Map<string, ReviewCard["ownSentence"]> } | null = null;
 
