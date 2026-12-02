@@ -102,6 +102,15 @@
   background: var(--ink);
   color: var(--bg);
 }
+/* Ctrl K in the top bar is a quiet key, not an ink button. */
+:root .topbar-palette {
+  border: 1px solid var(--line-strong);
+  font-weight: 500;
+}
+:root .topbar-palette:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
 
 /* ---------- The page title: a title strip with a tower rule under it ---------- */
 :root .page .page-head {
@@ -198,7 +207,7 @@
 @media (min-width: 1100px) {
   :root .today {
     display: grid;
-    grid-template-columns: minmax(0, 44rem) minmax(200px, 18rem);
+    grid-template-columns: minmax(0, 44rem) minmax(200px, 1fr);
     column-gap: var(--s-6);
     align-items: start;
   }
@@ -338,4 +347,33 @@
 /* The book's paper is the site's sheet (its grain stays). */
 :root .book[data-spread] .book-paper {
   background-color: var(--sheet);
+}
+/* Focus on a mode sits inside its cell, not around the frame. */
+:root .k-tabs-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+/* The tapped word and its partner: a square box, like the rest of the page. */
+:root .k-tok[data-selected="true"],
+:root .k-tok[data-selected="true"]:focus,
+:root .k-tok[data-selected="true"][data-partner],
+:root .k-tok[data-selected="true"][data-partner]:focus {
+  border-radius: 0;
+}
+/* Cloze's note is ruled like the help box, not a soft panel. */
+:root .reader-cloze-empty {
+  border-radius: 0;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+}
+/* The word sheet: the headword is Dutch, so Literata; the play button a small ruled square. */
+:root h2.k-inspector-surface {
+  font-family: var(--font-reading);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+:root .inspector-panel .play-btn,
+:root .inspector .play-btn {
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
 }
