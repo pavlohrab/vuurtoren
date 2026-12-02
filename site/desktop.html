@@ -4,2549 +4,448 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Vuurtoren for Desktop</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=Literata:opsz,wght@7..72,400;7..72,500&family=Inter:wght@400;500;600&display=swap"
-    />
-    <style>
-      /* Vuurtoren website tokens (copied from site/index.html), shared by every mock. */
-      :root {
-        --bg: #ece5d9;
-        --surface: #f3ede3;
-        --sheet: #f7f2ea;
-        --ink: #2e2721;
-        --muted: #6e6457;
-        --line: #ddd3c3;
-        --line-strong: #cbbfac;
-        --accent: #8f5a1f;
-        --accent-ink: #f6f0e6;
-        --accent-soft: #efe2cc;
-        --tower: #5b4636;
-        --known: #4a7a52;
-        --learn: #b5643f;
-        --learn-soft: #f1dccd;
-        --again: #a83a31;
-        --good: #3d6a45;
-        --pair1: #c98a2e;
-        --pair2: #3f73c0;
-        --pair3: #5b8f3f;
-        --beam: rgb(255 214 140 / 0.5);
-        --f-display: "Instrument Sans", system-ui, sans-serif;
-        --f-read: "Literata", Georgia, serif;
-        --f-ui: "Inter", system-ui, sans-serif;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root:not([data-theme="light"]) {
-          --bg: #151210;
-          --surface: #1b1714;
-          --sheet: #211c18;
-          --ink: #d6cdbf;
-          --muted: #958b7e;
-          --line: #2b2520;
-          --line-strong: #3a332c;
-          --accent: #c99a5b;
-          --accent-ink: #1a140e;
-          --accent-soft: #2f2519;
-          --tower: #cbb9a2;
-          --known: #8fb18c;
-          --learn: #d4906f;
-          --learn-soft: #33231c;
-          --again: #e0877a;
-          --good: #8fb18c;
-          --pair1: #e0a552;
-          --pair2: #6f9fe0;
-          --pair3: #8cc46c;
-          --beam: rgb(255 200 120 / 0.2);
-          color-scheme: dark;
-        }
-      }
-      :root[data-theme="dark"] {
-        --bg: #151210;
-        --surface: #1b1714;
-        --sheet: #211c18;
-        --ink: #d6cdbf;
-        --muted: #958b7e;
-        --line: #2b2520;
-        --line-strong: #3a332c;
-        --accent: #c99a5b;
-        --accent-ink: #1a140e;
-        --accent-soft: #2f2519;
-        --tower: #cbb9a2;
-        --known: #8fb18c;
-        --learn: #d4906f;
-        --learn-soft: #33231c;
-        --again: #e0877a;
-        --good: #8fb18c;
-        --pair1: #e0a552;
-        --pair2: #6f9fe0;
-        --pair3: #8cc46c;
-        --beam: rgb(255 200 120 / 0.2);
-        color-scheme: dark;
-      }
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--ink);
-        font-family: var(--f-ui);
-        font-size: 17px;
-        line-height: 1.6;
-      }
-      a {
-        color: inherit;
-      }
-      p {
-        margin: 0;
-      }
-      .band {
-        padding-left: max(16px, env(safe-area-inset-left, 0px));
-        padding-right: max(16px, env(safe-area-inset-right, 0px));
-      }
-      .in {
-        max-width: 1120px;
-        margin: 0 auto;
-      }
-      h1,
-      h2,
-      h3 {
-        font-family: var(--f-display);
-        letter-spacing: -0.022em;
-        margin: 0;
-        text-wrap: balance;
-      }
-      h1 {
-        font-size: clamp(38px, 5.6vw, 66px);
-        line-height: 1.02;
-        font-weight: 700;
-      }
-      h2 {
-        font-size: clamp(28px, 3.8vw, 44px);
-        line-height: 1.06;
-        font-weight: 700;
-      }
-      h3 {
-        font-size: 19px;
-        font-weight: 600;
-        letter-spacing: -0.01em;
-      }
-      .muted {
-        color: var(--muted);
-      }
-      .eyebrow {
-        font-size: 13px;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-        color: var(--accent);
-        font-weight: 600;
-      }
-      body::before {
-        content: "";
-        position: fixed;
-        inset: 0 0 auto;
-        height: env(safe-area-inset-top, 0px);
-        z-index: 21;
-        background: var(--bg);
-      }
-      .nav {
-        position: sticky;
-        top: env(safe-area-inset-top, 0px);
-        z-index: 20;
-        background: color-mix(in srgb, var(--bg) 90%, transparent);
-        backdrop-filter: blur(8px);
-        border-bottom: 1px solid var(--line);
-      }
-      .nav .in {
-        display: flex;
-        align-items: center;
-        gap: 22px;
-        height: 64px;
-      }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-family: var(--f-read);
-        font-size: 22px;
-        font-weight: 500;
-        text-decoration: none;
-      }
-      .brand svg {
-        width: 28px;
-        height: 28px;
-      }
-      .nav-links {
-        display: flex;
-        gap: 20px;
-        margin-left: auto;
-        font-size: 15px;
-      }
-      .nav-links a {
-        text-decoration: none;
-        color: var(--muted);
-      }
-      .nav-links a:hover,
-      .nav-links a[aria-current="page"] {
-        color: var(--ink);
-      }
-      .nav-links a[aria-current="page"] {
-        text-decoration: underline;
-        text-decoration-color: var(--accent);
-        text-underline-offset: 6px;
-        text-decoration-thickness: 2px;
-      }
-      .btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        min-height: 46px;
-        padding: 0 20px;
-        border-radius: 10px;
-        font-weight: 600;
-        font-size: 16px;
-        text-decoration: none;
-        border: 1px solid var(--line-strong);
-        background: transparent;
-        color: var(--ink);
-        cursor: pointer;
-        font-family: inherit;
-      }
-      .btn:hover {
-        background: var(--surface);
-      }
-      .btn.primary {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: var(--accent-ink);
-      }
-      .btn:focus-visible,
-      a:focus-visible,
-      button:focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: 3px;
-      }
-      .note {
-        font-size: 13px;
-        color: var(--muted);
-        border: 1px dashed var(--line-strong);
-        border-radius: 8px;
-        padding: 8px 12px;
-        background: color-mix(in srgb, var(--accent-soft) 50%, transparent);
-      }
-      .note b {
-        color: var(--accent);
-      }
-      @media (max-width: 760px) {
-        .nav-links {
-          display: none;
-        }
-        .nav .btn {
-          margin-left: auto;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        *,
-        *::before,
-        *::after {
-          animation: none !important;
-          transition: none !important;
-        }
-      }
-
-      /* The theme button in the top bar: as your device, light, dark. */
-      .theme-btn {
-        flex: none;
-        display: grid;
-        place-items: center;
-        width: 40px;
-        height: 40px;
-        padding: 0;
-        border: 1px solid var(--line-strong);
-        border-radius: 999px;
-        background: transparent;
-        color: var(--ink);
-        cursor: pointer;
-      }
-      .theme-btn:hover {
-        border-color: var(--accent);
-      }
-      .theme-btn:focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: 2px;
-      }
-      .theme-btn svg {
-        width: 18px;
-        height: 18px;
-      }
-      .theme-btn .ti {
-        display: none;
-      }
-      .theme-btn:not([data-mode]) .ti-system,
-      .theme-btn[data-mode="system"] .ti-system,
-      .theme-btn[data-mode="light"] .ti-light,
-      .theme-btn[data-mode="dark"] .ti-dark {
-        display: inline;
-      }
-
-      /* Narrow phones: the top bar keeps the wordmark, the menu, the theme and the download. */
-      @media (max-width: 430px) {
-        html .nav .in {
-          gap: 6px;
-        }
-        .brand {
-          font-size: 18px;
-          gap: 7px;
-        }
-        .brand svg {
-          width: 26px;
-          height: 26px;
-        }
-        .theme-btn {
-          width: 36px;
-          height: 36px;
-        }
-        html .nav .btn {
-          padding: 0 10px;
-          font-size: 14px;
-        }
-      }
-
-      /* Product pages (Desktop, Phone). Layout: hero with the device; feature rows whose demos play
-   only while on screen (at rest they show a finished frame); the reading modes as a
-   scroll-driven sequence; a fair feature table; the shared ending. */
-      .mocknote {
-        background: var(--ink);
-        color: var(--bg);
-        font-size: 13px;
-      }
-      .mocknote .in {
-        padding-block: 8px;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px 14px;
-      }
-      .mocknote a {
-        color: var(--bg);
-      }
-
-      /* Products menu */
-      .prod {
-        position: relative;
-      }
-      .prod summary {
-        list-style: none;
-        cursor: pointer;
-        color: var(--muted);
-        display: flex;
-        align-items: center;
-        gap: 4px;
-      }
-      .prod summary::-webkit-details-marker {
-        display: none;
-      }
-      .prod summary::after {
-        content: "▾";
-        font-size: 11px;
-      }
-      .prod[open] summary,
-      .prod summary:hover,
-      .prod.here summary {
-        color: var(--ink);
-      }
-      .prod .menu {
-        position: absolute;
-        top: calc(100% + 14px);
-        left: -16px;
-        width: 290px;
-        background: var(--sheet);
-        border: 1px solid var(--line-strong);
-        border-radius: 14px;
-        padding: 8px;
-        display: grid;
-        gap: 2px;
-        box-shadow: 0 18px 40px -20px rgb(0 0 0 / 0.4);
-        z-index: 30;
-      }
-      .prod .menu a {
-        display: grid;
-        gap: 1px;
-        padding: 10px 12px;
-        border-radius: 10px;
-        text-decoration: none;
-        color: var(--ink);
-      }
-      .prod .menu a:hover {
-        background: var(--surface);
-      }
-      .prod .menu a span {
-        font-size: 13.5px;
-        color: var(--muted);
-      }
-      .prod .menu a.soon {
-        opacity: 0.55;
-        pointer-events: none;
-      }
-      /* Phones: the Products menu stays; the page links go. */
-      @media (max-width: 760px) {
-        .nav-links:has(.prod) {
-          display: flex;
-          margin-left: auto;
-        }
-        .nav-links:has(.prod) > a {
-          display: none;
-        }
-        .nav .nav-links:has(.prod) ~ .btn {
-          margin-left: 0;
-        }
-        .prod .menu {
-          position: fixed;
-          top: calc(env(safe-area-inset-top, 0px) + 64px);
-          left: max(16px, env(safe-area-inset-left, 0px));
-          right: max(16px, env(safe-area-inset-right, 0px));
-          width: auto;
-        }
-        .nav .in {
-          gap: 10px;
-        }
-        .nav .btn {
-          padding: 0 14px;
-          min-height: 40px;
-          font-size: 15px;
-        }
-        .brand {
-          font-size: 20px;
-        }
-        .prod summary {
-          font-size: 15px;
-        }
-      }
-      .prod .menu .tag {
-        font-size: 11px;
-        border: 1px solid var(--line-strong);
-        border-radius: 999px;
-        padding: 0 7px;
-        margin-left: 6px;
-        color: var(--muted);
-      }
-
-      :root {
-        --sec: 96px;
-        --sec-s: 64px;
-        --row: 48px;
-      }
-      @media (max-width: 860px) {
-        :root {
-          --sec: 64px;
-          --sec-s: 48px;
-          --row: 32px;
-        }
-      }
-      .hero {
-        padding-block: 72px var(--sec);
-      }
-      /* The same faint blueprint grid as the home hero; the app window stays the picture. */
-      .hero {
-        --bp-a: color-mix(in srgb, var(--line) 70%, transparent);
-        --bp-b: color-mix(in srgb, var(--line-strong) 55%, transparent);
-        background:
-          linear-gradient(var(--bp-b) 1px, transparent 1px) 0 0 / 120px 120px,
-          linear-gradient(90deg, var(--bp-b) 1px, transparent 1px) 0 0 / 120px 120px,
-          linear-gradient(var(--bp-a) 1px, transparent 1px) 0 0 / 24px 24px,
-          linear-gradient(90deg, var(--bp-a) 1px, transparent 1px) 0 0 / 24px 24px,
-          var(--bg);
-      }
-      @media (max-width: 860px) {
-        .hero {
-          padding-block: 48px var(--sec);
-        }
-      }
-      .hero .in {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        gap: 56px;
-        align-items: center;
-      }
-      .hero .copy {
-        display: grid;
-        gap: 18px;
-      }
-      .hero .lead {
-        font-size: 19px;
-        color: var(--muted);
-        max-width: 44ch;
-      }
-      .cta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
-        align-items: center;
-        margin-top: 6px;
-      }
-      .switch {
-        display: inline-flex;
-        gap: 4px;
-        padding: 4px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: var(--surface);
-        font-size: 14px;
-        width: fit-content;
-      }
-      .switch a {
-        text-decoration: none;
-        padding: 6px 14px;
-        border-radius: 9px;
-        color: var(--muted);
-      }
-      .switch a.on {
-        background: var(--sheet);
-        color: var(--ink);
-        box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
-        font-weight: 600;
-      }
-      /* Both heroes are as tall as the phone picture, so the text stays in the same place when
-   switching between Desktop and Phone. */
-      @media (min-width: 861px) {
-        .hero .in {
-          min-height: 540px;
-        }
-      }
-      @media (max-width: 860px) {
-        .hero .in {
-          grid-template-columns: 1fr;
-          gap: 36px;
-        }
-      }
-
-      .rows {
-        padding-block: 0 var(--sec);
-      }
-      .row {
-        display: grid;
-        grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-        gap: 56px;
-        align-items: center;
-        padding-block: var(--row);
-        border-top: 1px solid var(--line);
-      }
-      .row:nth-child(even) .demo {
-        order: -1;
-      }
-      .row .copy {
-        display: grid;
-        gap: 12px;
-      }
-      .row .copy p {
-        color: var(--muted);
-        max-width: 46ch;
-      }
-      .req {
-        font-size: 13px;
-        color: var(--muted);
-        display: inline-flex;
-        gap: 6px;
-        align-items: center;
-        border: 1px solid var(--line-strong);
-        border-radius: 999px;
-        padding: 2px 10px;
-        width: fit-content;
-      }
-      @media (max-width: 860px) {
-        .row {
-          grid-template-columns: 1fr;
-          gap: 24px;
-        }
-        .row:nth-child(even) .demo {
-          order: 0;
-        }
-      }
-
-      .demo {
-        display: grid;
-        place-items: center;
-        min-width: 0;
-      }
-      .stage {
-        width: 100%;
-        max-width: 480px;
-        height: 360px;
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        display: grid;
-        place-items: center;
-        position: relative;
-        overflow: hidden;
-      }
-      .stage.peek {
-        place-items: start center;
-        padding-top: 30px;
-      }
-
-      /* phone: a fixed, readable width; in a stage it peeks up from the bottom edge */
-      .phone {
-        width: 268px;
-        max-width: 100%;
-        aspect-ratio: 9 / 18;
-        border-radius: 34px;
-        background: var(--sheet);
-        border: 8px solid var(--tower);
-        box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.35);
-        overflow: hidden;
-        display: flex;
-        flex-direction: column;
-        flex: none;
-      }
-      .phone .bar {
-        height: 26px;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        flex: none;
-      }
-      .phone .bar::before {
-        content: "";
-        width: 60px;
-        height: 6px;
-        border-radius: 3px;
-        background: var(--line-strong);
-      }
-      .phone .scr {
-        flex: 1;
-        padding: 12px 18px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        min-height: 0;
-      }
-      .phone .tabs {
-        display: flex;
-        justify-content: space-around;
-        border-top: 1px solid var(--line);
-        padding: 8px 0 14px;
-        font-size: 11px;
-        color: var(--muted);
-        flex: none;
-      }
-      .phone .tabs b {
-        color: var(--accent);
-        font-weight: 600;
-      }
-      .stage .phone {
-        width: 292px;
-      }
-
-      /* reading text */
-      .read {
-        font-family: var(--f-read);
-        font-size: 16px;
-        line-height: 2.4;
-      }
-      .phone .read {
-        font-size: 15px;
-        line-height: 2.4;
-      }
-      .read .title {
-        font-family: var(--f-display);
-        font-weight: 700;
-        font-size: 18px;
-        line-height: 1.25;
-        margin-bottom: 4px;
-      }
-      .w {
-        ruby-align: center;
-      }
-      .g {
-        font: 500 10px/1.3 var(--f-ui);
-        color: var(--muted);
-        padding-bottom: 1px;
-      }
-      .new {
-        background: linear-gradient(var(--beam), var(--beam)) no-repeat 0 85% / 100% 40%;
-        border-bottom: 2px solid var(--accent);
-      }
-      .play .new {
-        animation: sweep 4.5s ease-in-out infinite;
-      }
-      @keyframes sweep {
-        0%,
-        12% {
-          background-size: 0% 40%;
-        }
-        38%,
-        100% {
-          background-size: 100% 40%;
-        }
-      }
-      .gm {
-        border-bottom: 2px dotted var(--pair2);
-      }
-      .blank {
-        display: inline-block;
-        min-width: 3.2em;
-        border-bottom: 2px solid var(--accent);
-        text-align: center;
-        color: var(--accent);
-        font: 600 12px var(--f-ui);
-      }
-
-      /* word sheet rising over the text */
-      .sheet {
-        position: absolute;
-        left: 8px;
-        right: 8px;
-        bottom: 0;
-        background: var(--sheet);
-        border: 1px solid var(--line-strong);
-        border-bottom: 0;
-        border-radius: 18px 18px 0 0;
-        padding: 10px 16px 18px;
-        box-shadow: 0 -10px 30px -16px rgb(0 0 0 / 0.4);
-        display: grid;
-        gap: 4px;
-      }
-      .sheet::before {
-        content: "";
-        width: 40px;
-        height: 4px;
-        border-radius: 2px;
-        background: var(--line-strong);
-        justify-self: center;
-        margin-bottom: 4px;
-      }
-      .sheet .hw {
-        font: 700 20px var(--f-display);
-      }
-      .sheet .pos {
-        font-size: 12px;
-        color: var(--muted);
-      }
-      .sheet .ctx {
-        font-size: 13px;
-      }
-      .sheet .sen {
-        font: 13px/1.5 var(--f-read);
-        color: var(--muted);
-        border-left: 2px solid var(--accent);
-        padding-left: 8px;
-      }
-      .sheet .keep {
-        justify-self: start;
-        margin-top: 6px;
-        font: 600 12px var(--f-ui);
-        background: var(--accent);
-        color: var(--accent-ink);
-        border-radius: 8px;
-        padding: 5px 12px;
-      }
-      .phone.withsheet {
-        position: relative;
-      }
-      .play .sheet {
-        animation: sheetup 5s cubic-bezier(0.3, 0.7, 0.3, 1) infinite;
-      }
-      @keyframes sheetup {
-        0%,
-        22% {
-          transform: translateY(105%);
-        }
-        36%,
-        88% {
-          transform: none;
-        }
-        100% {
-          transform: translateY(105%);
-        }
-      }
-
-      /* side by side */
-      .sbs {
-        display: grid;
-        gap: 4px;
-        font-size: 13.5px;
-      }
-      .sbs .nl {
-        font-family: var(--f-read);
-        font-size: 16px;
-        line-height: 1.6;
-      }
-      .sbs .en {
-        color: var(--muted);
-        line-height: 1.5;
-      }
-      .sbs .div {
-        height: 1px;
-        background: var(--line);
-        margin: 8px 0;
-      }
-      .sbs span[data-p] {
-        border-radius: 4px;
-        padding: 0 2px;
-        transition: background 0.3s;
-      }
-      .p1 {
-        background: color-mix(in srgb, var(--pair1) 30%, transparent);
-      }
-      .p2 {
-        background: color-mix(in srgb, var(--pair2) 28%, transparent);
-      }
-      .p3 {
-        background: color-mix(in srgb, var(--pair3) 30%, transparent);
-      }
-
-      /* review card */
-      .deck {
-        position: relative;
-        width: 210px;
-        height: 260px;
-      }
-      .card {
-        position: absolute;
-        inset: 0;
-        background: var(--sheet);
-        border: 1px solid var(--line-strong);
-        border-radius: 18px;
-        display: grid;
-        place-items: center;
-        align-content: center;
-        gap: 8px;
-        text-align: center;
-        padding: 16px;
-        box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.35);
-      }
-      .card .word {
-        font-family: var(--f-display);
-        font-size: 28px;
-        font-weight: 700;
-      }
-      .card .sent {
-        font-family: var(--f-read);
-        font-size: 13px;
-        color: var(--muted);
-      }
-      .card.back {
-        transform: scale(0.94) translateY(12px);
-        opacity: 0.85;
-      }
-      .card .stamp {
-        position: absolute;
-        top: 16px;
-        left: 14px;
-        font: 700 12px var(--f-ui);
-        letter-spacing: 0.1em;
-        color: var(--good);
-        border: 2px solid var(--good);
-        border-radius: 6px;
-        padding: 2px 6px;
-        transform: rotate(-10deg);
-        opacity: 0;
-      }
-      .hand {
-        position: absolute;
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        background: color-mix(in srgb, var(--ink) 18%, transparent);
-        border: 2px solid color-mix(in srgb, var(--ink) 35%, transparent);
-        left: 50%;
-        top: 58%;
-        opacity: 0;
-      }
-      .play .card.front {
-        animation: fling 3.8s cubic-bezier(0.5, 0, 0.3, 1) infinite;
-      }
-      .play .card.front .stamp {
-        animation: stamp 3.8s infinite;
-      }
-      .play .card.back {
-        animation: rise 3.8s cubic-bezier(0.5, 0, 0.3, 1) infinite;
-      }
-      .play .hand {
-        animation: hand 3.8s cubic-bezier(0.5, 0, 0.3, 1) infinite;
-      }
-      @keyframes fling {
-        0%,
-        22% {
-          transform: none;
-        }
-        48% {
-          transform: translateX(46px) rotate(6deg);
-        }
-        56%,
-        100% {
-          transform: translateX(300px) rotate(20deg);
-          opacity: 0;
-        }
-      }
-      @keyframes hand {
-        0%,
-        14% {
-          opacity: 0;
-          transform: translate(-50%, 0);
-        }
-        22% {
-          opacity: 1;
-          transform: translate(-50%, 0);
-        }
-        48% {
-          opacity: 1;
-          transform: translate(calc(-50% + 46px), 0);
-        }
-        56%,
-        100% {
-          opacity: 0;
-          transform: translate(calc(-50% + 90px), 0);
-        }
-      }
-      @keyframes stamp {
-        0%,
-        32% {
-          opacity: 0;
-        }
-        42%,
-        58% {
-          opacity: 1;
-        }
-        70%,
-        100% {
-          opacity: 0;
-        }
-      }
-      @keyframes rise {
-        0%,
-        54% {
-          transform: scale(0.94) translateY(12px);
-          opacity: 0.85;
-        }
-        78%,
-        100% {
-          transform: none;
-          opacity: 1;
-        }
-      }
-      .grades {
-        display: flex;
-        gap: 6px;
-        justify-content: center;
-        margin-top: 14px;
-        font-size: 12px;
-      }
-      .grades span {
-        border: 1px solid var(--line-strong);
-        border-radius: 7px;
-        padding: 3px 9px;
-        background: var(--sheet);
-      }
-
-      /* desktop window */
-      .win {
-        width: 100%;
-        max-width: 580px;
-        aspect-ratio: 16 / 10.5;
-        border: 1px solid var(--line-strong);
-        border-radius: 12px;
-        background: var(--sheet);
-        overflow: hidden;
-        display: grid;
-        grid-template-columns: 120px minmax(0, 1fr);
-        grid-template-rows: 28px 1fr;
-        box-shadow: 0 24px 50px -24px rgb(0 0 0 / 0.4);
-      }
-      .win .tb {
-        grid-column: 1 / -1;
-        background: var(--surface);
-        border-bottom: 1px solid var(--line);
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        padding-left: 10px;
-      }
-      .win .tb i {
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        background: var(--line-strong);
-      }
-      .win .side {
-        border-right: 1px solid var(--line);
-        padding: 12px;
-        display: grid;
-        align-content: start;
-        gap: 9px;
-        font-size: 12px;
-        color: var(--muted);
-      }
-      .win .side b {
-        color: var(--accent);
-      }
-      .win .main {
-        padding: 18px 24px;
-        min-width: 0;
-        overflow: hidden;
-      }
-      .modes {
-        display: flex;
-        gap: 6px;
-        margin-bottom: 14px;
-        flex-wrap: wrap;
-      }
-      .modes span {
-        font-size: 11.5px;
-        border: 1px solid var(--line-strong);
-        border-radius: 999px;
-        padding: 2px 10px;
-        color: var(--muted);
-      }
-      .modes span.on {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: var(--accent-ink);
-      }
-      @media (max-width: 560px) {
-        .win {
-          grid-template-columns: minmax(0, 1fr);
-          aspect-ratio: auto;
-          min-height: 280px;
-        }
-        .win .side {
-          display: none;
-        }
-      }
-
-      /* scroll-driven reading modes */
-      .scrolly {
-        position: relative;
-        height: 300vh;
-      }
-      .scrolly .pin {
-        position: sticky;
-        top: calc(env(safe-area-inset-top, 0px) + 84px);
-        display: grid;
-        grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
-        gap: 48px;
-        align-items: center;
-        padding-block: 20px;
-      }
-      .scrolly .steps {
-        display: grid;
-        gap: 8px;
-      }
-      .scrolly .steps h2 {
-        margin-bottom: 10px;
-      }
-      .step {
-        padding: 12px 16px;
-        border-left: 3px solid var(--line);
-        color: var(--muted);
-        transition:
-          background 0.3s,
-          border-color 0.3s,
-          color 0.3s;
-        font-size: 15px;
-      }
-      .step.on {
-        border-color: var(--accent);
-        color: var(--ink);
-        background: var(--surface);
-        border-radius: 0 12px 12px 0;
-      }
-      .step b {
-        display: block;
-        font-family: var(--f-display);
-        font-size: 17px;
-        color: var(--ink);
-      }
-      .pane {
-        display: none;
-      }
-      .pane.on {
-        display: block;
-        animation: fadein 0.35s ease;
-      }
-      @keyframes fadein {
-        from {
-          opacity: 0;
-          transform: translateY(4px);
-        }
-      }
-      @media (max-width: 860px) {
-        .scrolly {
-          height: auto;
-        }
-        .scrolly .pin {
-          position: static;
-          grid-template-columns: 1fr;
-        }
-        .scrolly .step {
-          display: none;
-        }
-      }
-
-      /* tables */
-      .tbl-sec {
-        padding-block: var(--sec);
-        background: var(--surface);
-        border-block: 1px solid var(--line);
-      }
-      .tbl-sec .in {
-        display: grid;
-        gap: 20px;
-      }
-      .tbl-sec .sub {
-        color: var(--muted);
-        max-width: 62ch;
-        margin-top: -6px;
-      }
-      .scrollx {
-        overflow-x: auto;
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        background: var(--sheet);
-      }
-      table {
-        border-collapse: collapse;
-        width: 100%;
-        font-size: 15px;
-        min-width: 640px;
-      }
-      th,
-      td {
-        padding: 11px 14px;
-        text-align: center;
-        border-bottom: 1px solid var(--line);
-      }
-      th:first-child,
-      td:first-child {
-        text-align: left;
-      }
-      thead th {
-        font-family: var(--f-display);
-        font-size: 14px;
-        font-weight: 600;
-        color: var(--muted);
-        vertical-align: bottom;
-        line-height: 1.3;
-      }
-      thead th small {
-        display: block;
-        font: 500 12px var(--f-ui);
-        color: var(--muted);
-      }
-      tr.grp td {
-        background: var(--surface);
-        font: 600 12px var(--f-ui);
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: var(--muted);
-        text-align: left;
-        padding-block: 8px;
-      }
-      tbody tr:last-child td {
-        border-bottom: 0;
-      }
-      .y {
-        color: var(--known);
-        font-weight: 700;
-      }
-      .n {
-        color: var(--line-strong);
-      }
-      .t {
-        font-size: 13px;
-        color: var(--muted);
-      }
-      .q {
-        color: var(--learn);
-        font-weight: 700;
-      }
-      .soon {
-        opacity: 0.42;
-      }
-      .foot-note {
-        font-size: 14px;
-        color: var(--muted);
-        margin-top: -6px;
-      }
-      th.soon .tag {
-        display: inline-block;
-        font: 600 10.5px var(--f-ui);
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        border: 1px solid var(--line-strong);
-        border-radius: 999px;
-        padding: 1px 7px;
-        margin-top: 4px;
-      }
-      .here-col {
-        background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
-      }
-
-      /* ending */
-      .end {
-        padding-block: var(--sec);
-      }
-      .end .in {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 22px;
-      }
-      .end .blk {
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        padding: 26px;
-        display: grid;
-        gap: 10px;
-        align-content: start;
-        background: var(--sheet);
-      }
-      .end .blk p {
-        color: var(--muted);
-      }
-      .ico {
-        width: 40px;
-        height: 40px;
-        color: var(--accent);
-      }
-      @media (max-width: 760px) {
-        .end .in {
-          grid-template-columns: 1fr;
-        }
-      }
-      .support {
-        padding-block: var(--sec-s);
-        border-top: 1px solid var(--line);
-      }
-      .support .in {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 16px 28px;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .support-ways {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px 12px;
-      }
-      footer.ft {
-        padding-block: 28px;
-        border-top: 1px solid var(--line);
-        font-size: 14px;
-        color: var(--muted);
-      }
-      footer.ft .in {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 20px;
-      }
-
-      /* hero: the tap on a word, just before its sheet rises */
-      .tapme {
-        position: relative;
-      }
-      .tap {
-        position: absolute;
-        left: 50%;
-        top: 55%;
-        width: 30px;
-        height: 30px;
-        margin: -15px 0 0 -15px;
-        border-radius: 50%;
-        background: color-mix(in srgb, var(--accent) 35%, transparent);
-        opacity: 0;
-        pointer-events: none;
-      }
-      .play .tap {
-        animation: tap 5s ease-out infinite;
-      }
-      @keyframes tap {
-        0%,
-        16% {
-          opacity: 0;
-          transform: scale(0.4);
-        }
-        20% {
-          opacity: 1;
-          transform: scale(0.8);
-        }
-        30% {
-          opacity: 0;
-          transform: scale(1.6);
-        }
-        100% {
-          opacity: 0;
-        }
-      }
-
-      /* Device pages: what the app has on board, the bridge to the phone, notes, install steps */
-      .ready {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        gap: 10px;
-        width: 82%;
-      }
-      .ready li {
-        display: grid;
-        grid-template-columns: 26px minmax(0, 1fr);
-        gap: 2px 10px;
-        align-items: baseline;
-        background: var(--sheet);
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        padding: 10px 14px;
-      }
-      .ready li::before {
-        content: "✓";
-        color: var(--known);
-        font-weight: 700;
-        grid-row: span 2;
-      }
-      .ready li b {
-        font-family: var(--f-display);
-      }
-      .ready li span {
-        grid-column: 2;
-        font-size: 13.5px;
-        color: var(--muted);
-      }
-      .play .ready li::before {
-        animation: tick 3.2s ease-out infinite;
-      }
-      .play .ready li:nth-child(2)::before {
-        animation-delay: 0.25s;
-      }
-      .play .ready li:nth-child(3)::before {
-        animation-delay: 0.5s;
-      }
-      .play .ready li:nth-child(4)::before {
-        animation-delay: 0.75s;
-      }
-      @keyframes tick {
-        0% {
-          opacity: 0.2;
-          transform: scale(0.6);
-        }
-        20%,
-        100% {
-          opacity: 1;
-          transform: none;
-        }
-      }
-      .bridge {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        padding: 0 18px;
-        flex-wrap: wrap;
-        justify-content: center;
-      }
-      .bcard {
-        display: grid;
-        gap: 4px;
-        background: var(--sheet);
-        border: 1px solid var(--line-strong);
-        border-radius: 14px;
-        padding: 14px 16px;
-        min-width: 0;
-        max-width: 180px;
-      }
-      .bcard .pos {
-        font-size: 12px;
-        color: var(--muted);
-      }
-      .bcard b {
-        font-family: var(--f-display);
-        font-size: 15px;
-      }
-      .bcard .ok {
-        font-size: 13px;
-        color: var(--known);
-        font-weight: 600;
-      }
-      .bcard .ok::before {
-        content: "✓ ";
-      }
-      .barrow {
-        font-size: 26px;
-        color: var(--accent);
-      }
-      .play .barrow {
-        animation: nudge 1.6s ease-in-out infinite;
-      }
-      @keyframes nudge {
-        0%,
-        100% {
-          transform: translateX(-4px);
-        }
-        50% {
-          transform: translateX(4px);
-        }
-      }
-      .note-card {
-        display: grid;
-        gap: 8px;
-        width: 80%;
-        background: var(--sheet);
-        border: 1px solid var(--line-strong);
-        border-left: 4px solid var(--accent);
-        border-radius: 12px;
-        padding: 16px 18px;
-        font-size: 14.5px;
-        color: var(--muted);
-      }
-      .note-card b {
-        color: var(--ink);
-        font-family: var(--f-display);
-      }
-      .more {
-        color: var(--accent);
-        font-weight: 600;
-        text-decoration: none;
-      }
-      .see {
-        color: var(--muted);
-        padding-top: var(--row);
-        border-top: 1px solid var(--line);
-      }
-      .see a {
-        color: var(--accent);
-      }
-      .steps-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 14px;
-      }
-      .os {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        background: var(--sheet);
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        padding: 18px;
-        font-size: 15px;
-        color: var(--muted);
-      }
-      .os b {
-        color: var(--ink);
-        font-family: var(--f-display);
-        font-size: 17px;
-      }
-      .os code,
-      .tbl-sec .sub code {
-        font-size: 0.9em;
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: 5px;
-        padding: 0 4px;
-      }
-      @media (max-width: 760px) {
-        .steps-grid {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      /* Phones: demo boxes grow with their content (a peeking phone keeps its crop) */
-      @media (max-width: 860px) {
-        .stage:not(.peek) {
-          height: auto;
-          min-height: 240px;
-          padding-block: 28px;
-        }
-        .stage:not(.peek) .ready,
-        .stage:not(.peek) .note-card {
-          width: calc(100% - 32px);
-        }
-        .stage:not(.peek) > div[style*="width:78%"] {
-          width: calc(100% - 32px) !important;
-        }
-      }
-      @media (max-width: 560px) {
-        .bridge {
-          flex-direction: column;
-        }
-        .barrow {
-          transform: rotate(90deg);
-        }
-        .play .barrow {
-          animation: none;
-        }
-      }
-      /* The table on a phone: one device at a time, chosen with the tabs above it */
-      .tbl-tabs {
-        display: none;
-      }
-      @media (max-width: 760px) {
-        .tbl-tabs {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 6px;
-        }
-        .tbl-tabs button {
-          font: 600 14px var(--f-ui);
-          border: 1px solid var(--line-strong);
-          background: var(--sheet);
-          color: var(--muted);
-          border-radius: 999px;
-          padding: 7px 14px;
-          cursor: pointer;
-        }
-        .tbl-tabs button[aria-pressed="true"] {
-          background: var(--accent);
-          border-color: var(--accent);
-          color: var(--accent-ink);
-        }
-        .tbl-tabs button .tag {
-          display: inline-block;
-          margin-left: 6px;
-          font: 600 10px var(--f-ui);
-          letter-spacing: 0.06em;
-          text-transform: uppercase;
-          border: 1px solid currentColor;
-          border-radius: 999px;
-          padding: 0 6px;
-          vertical-align: 1px;
-          opacity: 0.8;
-        }
-        #compare table {
-          min-width: 0;
-        }
-        #compare th.off,
-        #compare td.off {
-          display: none;
-        }
-        #compare th:first-child,
-        #compare td:first-child {
-          width: 62%;
-        }
-        #compare .soon {
-          opacity: 1;
-        }
-      }
-
-      /* A small aside under a row's text. */
-      .note-sm {
-        font-size: 14px;
-        color: var(--muted);
-      }
-      .tbl-sec .sub.everywhere {
-        font-size: 15px;
-        margin-top: 0;
-      }
-
-      /* Each install card ends with its download buttons, level on all three. */
-      .os-dl {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-top: auto;
-        padding-top: 10px;
-      }
-      .os-dl .btn {
-        min-height: 40px;
-        padding: 0 14px;
-        font-size: 15px;
-      }
-
-      /* Your own texts (Phone): a letter added on the phone waits, the computer prepares it, sync
-   brings it, and it opens with every help. At rest (and with reduced motion) it shows ready. */
-      .gem {
-        position: relative;
-        padding: 0;
-      }
-      .gem-wait,
-      .gem-ready {
-        position: absolute;
-        inset: 0;
-        padding: 14px 16px;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-      .gem-wait {
-        justify-content: flex-start;
-        padding-top: 22px;
-        opacity: 0;
-      }
-      .gem-wait .note-card {
-        width: 100%;
-      }
-      .gem-sync {
-        color: var(--known);
-        font-weight: 600;
-        opacity: 0;
-      }
-      .gem-t {
-        font-family: var(--f-display);
-        font-size: 17px;
-        color: var(--ink);
-      }
-      .play .gem-wait {
-        animation: gemwait 8s ease infinite;
-      }
-      .play .gem-ready {
-        animation: gemready 8s ease infinite;
-      }
-      .play .gem-sync {
-        animation: gemsync 8s ease infinite;
-      }
-      @keyframes gemwait {
-        0%,
-        42% {
-          opacity: 1;
-        }
-        50%,
-        96% {
-          opacity: 0;
-        }
-        100% {
-          opacity: 1;
-        }
-      }
-      @keyframes gemready {
-        0%,
-        44% {
-          opacity: 0;
-          transform: translateY(8px);
-        }
-        52%,
-        94% {
-          opacity: 1;
-          transform: none;
-        }
-        100% {
-          opacity: 0;
-        }
-      }
-      @keyframes gemsync {
-        0%,
-        18% {
-          opacity: 0;
-        }
-        24%,
-        42% {
-          opacity: 1;
-        }
-        48%,
-        100% {
-          opacity: 0;
-        }
-      }
-
-      /* A small pill next to a heading, e.g. Optional. */
-      .badge {
-        display: inline-block;
-        margin-left: 8px;
-        font: 600 10.5px var(--f-ui);
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--muted);
-        border: 1px solid var(--line-strong);
-        border-radius: 999px;
-        padding: 1px 8px;
-        vertical-align: 2px;
-      }
-
-      /* How it works */
-      .how-hero .in {
-        min-height: 0;
-      }
-      .pts {
-        margin: 0;
-        padding-left: 18px;
-        display: grid;
-        gap: 8px;
-        color: var(--muted);
-        max-width: 48ch;
-      }
-      .pts li::marker {
-        color: var(--accent);
-      }
-      .why {
-        font-size: 15px;
-        color: var(--muted);
-        max-width: 52ch;
-      }
-      .why sup,
-      .src sup {
-        font-size: 0.7em;
-        color: var(--accent);
-      }
-      .src {
-        font-size: 13px;
-        color: var(--muted);
-        max-width: 56ch;
-        line-height: 1.6;
-      }
-      .src a {
-        color: inherit;
-      }
-      .meter {
-        width: 80%;
-        display: grid;
-        gap: 10px;
-      }
-      .meter-num {
-        font: 700 64px/1 var(--f-display);
-        letter-spacing: -0.03em;
-        color: var(--ink);
-      }
-      .meter-bar {
-        height: 12px;
-        border-radius: 6px;
-        background: var(--learn-soft);
-        overflow: hidden;
-      }
-      .meter-bar i {
-        display: block;
-        height: 100%;
-        background: var(--known);
-        border-radius: 6px;
-      }
-      .meter-cap {
-        color: var(--muted);
-        font-size: 15px;
-      }
-      .meter-keys {
-        display: grid;
-        gap: 6px;
-        margin-top: 8px;
-        font-size: 14px;
-        color: var(--muted);
-      }
-      .meter-keys span {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .meter-keys b {
-        width: 12px;
-        height: 12px;
-        border-radius: 3px;
-        flex: none;
-      }
-      .k-known {
-        background: var(--known);
-      }
-      .k-new {
-        background: var(--learn-soft);
-        box-shadow: inset 0 -2px 0 var(--learn);
-      }
-      .k-gloss {
-        border: 1px dashed var(--accent);
-      }
-      .recall {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        width: 82%;
-        display: grid;
-        gap: 14px;
-      }
-      .recall li {
-        display: grid;
-        grid-template-columns: 7.5em minmax(0, 1fr) 3em;
-        gap: 12px;
-        align-items: center;
-        font-size: 15px;
-      }
-      .recall span {
-        font-family: var(--f-read);
-        color: var(--ink);
-      }
-      .recall i {
-        height: 10px;
-        border-radius: 5px;
-        background: var(--line);
-        overflow: hidden;
-      }
-      .recall i b {
-        display: block;
-        height: 100%;
-        background: var(--known);
-        border-radius: 5px;
-      }
-      .recall i b.low {
-        background: var(--learn);
-      }
-      .recall em {
-        font-style: normal;
-        color: var(--muted);
-        font-variant-numeric: tabular-nums;
-        text-align: right;
-      }
-      .page-demo {
-        width: 84%;
-      }
-      .how-end {
-        text-align: left;
-      }
-
-      /* Phones: the desktop demo's window grows with its text, and the word sheet rises into room
-   below the text instead of covering it. Button pairs that stack are one width. */
-      @media (max-width: 560px) {
-        .win {
-          aspect-ratio: auto;
-        }
-        .win .main {
-          padding-bottom: 150px;
-        }
-        .support-ways .btn,
-        section .cta .btn {
-          flex: 1 1 100%;
-          justify-content: center;
-          text-align: center;
-        }
-      }
-      /* "Beta" beside the name: we are still testing everything. */
-      .beta {
-        display: inline-block;
-        margin-left: 7px;
-        padding: 1px 7px;
-        border: 1px solid var(--line-strong);
-        border-radius: 999px;
-        font: 600 11px/1.5 var(--f-ui, Inter, sans-serif);
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        color: var(--accent);
-        vertical-align: 3px;
-      }
-      @media (max-width: 430px) {
-        .beta {
-          margin-left: 3px;
-          padding: 0;
-          border: 0;
-          font-size: 9.5px;
-          vertical-align: 8px;
-        }
-        .nav .btn.primary {
-          padding-inline: 12px;
-        }
-        .nav .in {
-          gap: 8px;
-        }
-        .nav .brand {
-          font-size: 18px;
-          gap: 6px;
-        }
-        /* No room for the theme button: a phone follows its own light or dark setting. */
-        .nav .in .theme-btn {
-          display: none;
-        }
-      }
-      /* Phones: the header has no room for About; the footer has it. */
-      @media (max-width: 560px) {
-        .nav-links a[href="about.html"] {
-          display: none;
-        }
-      }
-      /* Practice: a sentence builds itself from tiles, then the green strip (plays when in view). */
-      .ld {
-        width: 84%;
-        display: grid;
-        gap: 12px;
-      }
-      .ld p {
-        margin: 0;
-      }
-      .ld-ask {
-        font: 600 16px var(--f-display);
-        color: var(--ink);
-      }
-      .ld-en {
-        color: var(--muted);
-        font-size: 15px;
-      }
-      .ld-slot,
-      .ld-bank {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        min-height: 40px;
-      }
-      .ld-slot {
-        padding-bottom: 8px;
-        border-bottom: 2px solid var(--line);
-      }
-      .ld-bank {
-        justify-content: center;
-      }
-      .ld .t {
-        font: 16px var(--f-read);
-        color: var(--ink);
-        padding: 6px 11px;
-        border-radius: 10px;
-        background: var(--sheet);
-        border: 1px solid var(--line-strong);
-        box-shadow: 0 2px 0 var(--line-strong);
-      }
-      .ld-bank .t.used {
-        opacity: 0.25;
-      }
-      .ld-strip {
-        padding: 10px 12px;
-        border-radius: 10px;
-        background: color-mix(in srgb, var(--good) 14%, var(--surface));
-        font-size: 15px;
-      }
-      .ld-strip b {
-        color: var(--good);
-        margin-right: 6px;
-      }
-      .ld-strip span {
-        font-family: var(--f-read);
-      }
-      @media (prefers-reduced-motion: no-preference) {
-        .play .ld-slot .t {
-          animation: ld-in 0.35s calc(0.4s + var(--i) * 0.7s) both;
-        }
-        .play .ld-bank .t.used {
-          animation: ld-used 0.35s calc(0.4s + var(--i) * 0.7s) both;
-        }
-        .play .ld-strip {
-          animation: ld-in 0.4s 3.4s both;
-        }
-        @keyframes ld-in {
-          from {
-            opacity: 0;
-            transform: translateY(6px);
-          }
-        }
-        @keyframes ld-used {
-          from {
-            opacity: 1;
-          }
-        }
-      }
-      /* More than a reader: one band after the cards, with the way to How it works. */
-      .more-band .more {
-        border-radius: 18px;
-        background: var(--surface);
-        border: 1px solid var(--line);
-        padding: clamp(22px, 4vw, 40px);
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 20px;
-        align-items: center;
-      }
-      .more-band h2 {
-        margin: 0;
-      }
-      .more-band p {
-        margin: 8px 0 0;
-        max-width: 52ch;
-        color: var(--muted);
-      }
-      @media (max-width: 700px) {
-        .more-band .more {
-          grid-template-columns: 1fr;
-        }
-      }
-    </style>
+    <meta name="theme-color" content="#ece5d9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#151210" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/literata-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="chart.css" />
+    <link rel="stylesheet" href="demos.css" />
+    <script>
+      document.documentElement.classList.add("js");
+      try {
+        const t = localStorage.getItem("vuurtoren-theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch {}
+    </script>
   </head>
   <body data-page="desktop">
-    <nav class="nav band" aria-label="Main">
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="mark" viewBox="0 0 64 64">
+        <rect style="fill: var(--tower)" x="10" y="8" width="12" height="13" rx="2.5" />
+        <rect style="fill: var(--accent)" x="13" y="11" width="6" height="7" rx="1.2" />
+        <rect style="fill: var(--accent)" x="25" y="11.5" width="35" height="6" rx="3" />
+        <path style="fill: var(--tower)" d="M9 24h14l3.5 33h-21z" />
+        <rect style="fill: var(--tower)" x="3" y="57" width="26" height="3.5" rx="1.2" />
+        <rect style="fill: var(--tower); opacity: 0.32" x="32" y="28" width="28" height="3.5" rx="1.75" />
+        <rect style="fill: var(--tower); opacity: 0.32" x="32" y="37" width="10" height="3.5" rx="1.75" />
+        <rect style="fill: var(--accent)" x="44.5" y="36" width="15.5" height="5.5" rx="2.75" />
+        <rect style="fill: var(--tower); opacity: 0.32" x="32" y="46" width="23" height="3.5" rx="1.75" />
+      </symbol>
+      <defs>
+        <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <path class="hatch-line" d="M0 0V6" />
+        </pattern>
+      </defs>
+    </svg>
+    <nav class="nav" aria-label="Main">
       <div class="in">
         <a class="brand" href="index.html"
-          ><svg aria-hidden="true" viewBox="0 0 64 64">
-            <rect style="fill: var(--tower)" x="10" y="8" width="12" height="13" rx="2.5" />
-            <rect style="fill: var(--accent)" x="13" y="11" width="6" height="7" rx="1.2" />
-            <rect style="fill: var(--accent)" x="25" y="11.5" width="35" height="6" rx="3" />
-            <path style="fill: var(--tower)" d="M9 24h14l3.5 33h-21z" />
-            <rect style="fill: var(--tower)" x="3" y="57" width="26" height="3.5" rx="1.2" />
-            <rect
-              style="fill: var(--tower); opacity: 0.32"
-              x="32"
-              y="28"
-              width="28"
-              height="3.5"
-              rx="1.75"
-            />
-            <rect
-              style="fill: var(--tower); opacity: 0.32"
-              x="32"
-              y="37"
-              width="10"
-              height="3.5"
-              rx="1.75"
-            />
-            <rect style="fill: var(--accent)" x="44.5" y="36" width="15.5" height="5.5" rx="2.75" />
-            <rect
-              style="fill: var(--tower); opacity: 0.32"
-              x="32"
-              y="46"
-              width="23"
-              height="3.5"
-              rx="1.75"
-            /></svg
-          >vuurtoren<span class="beta">Beta</span></a
+          ><svg class="logo" aria-hidden="true"><use href="#mark" /></svg>vuurtoren<span class="beta">Beta</span></a
         >
         <div class="nav-links">
-          <details class="prod">
+          <details class="prod here">
             <summary>Products</summary>
             <div class="menu">
-              <a href="desktop.html"
-                ><b>Desktop</b><span>Windows, macOS, Linux. All the functionality.</span></a
-              >
-              <a href="phone.html"
-                ><b>Phone</b><span>Android and iPhone. Read and review on the go.</span></a
-              >
+              <a href="desktop.html"><b>Desktop</b><span>Windows, macOS, Linux. All the functionality.</span></a>
+              <a href="phone.html"><b>Phone</b><span>Android and iPhone. Read and review on the go.</span></a>
               <a class="soon" href="index.html#roadmap"
-                ><b>Vuurtoren Sync<span class="tag">Planned</span></b
-                ><span>Sign in and your devices sync.</span></a
+                ><b>Vuurtoren Sync<span class="tag">Planned</span></b><span>Sign in and your devices sync.</span></a
               >
             </div>
           </details>
-          <a href="how.html">How it works</a>
-          <a href="docs/index.html">Docs</a><a href="about.html">About</a>
+          <a href="how.html">How it works</a><a href="docs/index.html">Docs</a><a href="about.html">About</a>
         </div>
-        <button
-          class="theme-btn"
-          type="button"
-          id="theme-btn"
-          aria-label="Theme: as your device"
-          title="Theme: as your device"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <g class="ti ti-system">
-              <rect x="3" y="4" width="18" height="12" rx="2" />
-              <path d="M8 20h8M12 16v4" />
-            </g>
+        <button class="theme-btn" type="button" id="theme-btn" aria-label="Theme: as your device" title="Theme: as your device">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <g class="ti ti-system"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></g>
             <g class="ti ti-light">
               <circle cx="12" cy="12" r="4" />
-              <path
-                d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
-              />
+              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
             </g>
             <g class="ti ti-dark"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" /></g>
           </svg>
         </button>
-        <script>
-          // Theme: as your device, light or dark; remembered on this browser only.
-          (() => {
-            const root = document.documentElement,
-              btn = document.getElementById("theme-btn");
-            const names = { system: "as your device", light: "light", dark: "dark" };
-            const next = { system: "light", light: "dark", dark: "system" };
-            let t = "system";
-            try {
-              t = localStorage.getItem("vuurtoren-theme") || "system";
-            } catch {}
-            if (!(t in names)) t = "system";
-            const show = () => {
-              if (t === "system") delete root.dataset.theme;
-              else root.dataset.theme = t;
-              btn.dataset.mode = t;
-              btn.setAttribute("aria-label", "Theme: " + names[t]);
-              btn.title = "Theme: " + names[t];
-            };
-            show();
-            btn.addEventListener("click", () => {
-              t = next[t];
-              try {
-                localStorage.setItem("vuurtoren-theme", t);
-              } catch {}
-              show();
-            });
-          })();
-        </script>
-        <a class="btn primary" href="#install">Download</a>
+        <a class="btn primary small" href="#install">Download</a>
       </div>
     </nav>
-
-    <header class="hero band">
+    <header class="hero" id="top">
       <div class="in">
-        <div class="copy">
-          <div class="switch" aria-label="Product">
-            <a class="on" href="desktop.html">Desktop</a><a href="phone.html">Phone</a>
-          </div>
-          <h1>Use it on your computer.</h1>
-          <p class="lead">
+        <div class="chart">
+          <div class="frame">
+            <div class="title-strip"><div class="hero-head"><div aria-label="Product" class="switch">
+<a class="on" href="desktop.html">Desktop</a><a href="phone.html">Phone</a>
+</div><h1>Use it on your computer.</h1></div><div><p class="lede">
             Read your own Dutch texts and look up words as you go. Vuurtoren can keep your
             flashcards, or you can keep reviewing in Anki. You can start without an account.
-          </p>
-          <div class="cta">
-            <a class="btn primary" href="#install">Download</a
-            ><span class="muted" style="font-size: 14px">Windows · macOS · Linux · free</span>
-          </div>
-        </div>
-        <div class="demo" data-loop>
-          <div class="win">
-            <div class="tb"><i></i><i></i><i></i></div>
-            <div class="side">
-              <b>Read</b><span>Words</span><span>Grammar</span><span>Exam</span
-              ><span>Progress</span>
-            </div>
-            <div class="main" style="position: relative">
-              <div class="read">
-                <div class="title">De vuurtoren van Texel</div>
+          </p><div class="cta">
+<a class="btn primary" href="#install">Download</a><span class="muted" style="font-size: 14px">Windows · macOS · Linux · free</span>
+</div></div></div>
+            <div class="plate demo-plate"><div class="demo" data-loop="">
+<div class="win">
+<div class="tb"><i></i><i></i><i></i></div>
+<div class="side">
+<b>Read</b><span>Words</span><span>Grammar</span><span>Exam</span><span>Progress</span>
+</div>
+<div class="main" style="position: relative">
+<div class="read">
+<div class="title">De vuurtoren van Texel</div>
                 Op het eiland staat een oude <span class="w new">vuurtoren</span>. Elke avond
                 <ruby class="w">beklimt<rt class="g">climbs</rt></ruby> Jan de trap en kijkt naar de
                 zee.
               </div>
-              <div class="sheet" style="left: 14px; right: 14px">
-                <span class="hw">de vuurtoren</span><span class="pos">noun · lighthouse</span
-                ><span class="sen">Op het eiland staat een oude vuurtoren.</span
-                ><span class="keep">+ Add to my words</span>
-              </div>
-            </div>
+<div class="sheet" style="left: 14px; right: 14px">
+<span class="hw">de vuurtoren</span><span class="pos">noun · lighthouse</span><span class="sen">Op het eiland staat een oude vuurtoren.</span><span class="keep">+ Add to my words</span>
+</div>
+</div>
+</div>
+</div></div>
           </div>
         </div>
       </div>
     </header>
-
-    <section class="rows band">
-      <div class="in">
-        <div class="row">
-          <div class="copy">
-            <span class="eyebrow">Offline</span>
-            <h2>Read offline.</h2>
-            <p>Once the language data is installed, you can read and look up words offline.</p>
-          </div>
-          <div class="demo" data-loop>
-            <div class="stage">
-              <ul class="ready" aria-label="What the desktop app has on board">
-                <li><b>Reading</b><span>highlights the words and the grammar in any text</span></li>
-                <li><b>Dictionary</b><span>shows what a word means in its sentence</span></li>
-                <li>
-                  <b>Recordings</b
-                  ><span>of the common Dutch words, their example sentences and the stories</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-        <div class="row">
-          <div class="copy">
-            <span class="eyebrow">Any text</span>
-            <h2>Read what you want to read.</h2>
-            <p>A web page, a PDF, a photo of a page, or your course book, unit by unit.</p>
-          </div>
-          <div class="demo" data-loop>
-            <div class="stage">
-              <div style="display: grid; gap: 10px; width: 78%">
-                <div
-                  class="card"
-                  style="position: static; justify-items: start; text-align: left; gap: 4px"
-                >
-                  <span class="pos" style="font-size: 12px; color: var(--muted)">nos.nl</span
-                  ><b style="font-family: var(--f-display)">De trein heeft vertraging</b>
-                </div>
-                <div
-                  class="card"
-                  style="position: static; justify-items: start; text-align: left; gap: 4px"
-                >
-                  <span class="pos" style="font-size: 12px; color: var(--muted)"
-                    >Course book · Unit 4</span
-                  ><b style="font-family: var(--f-display)">Op de markt</b>
-                </div>
-                <div
-                  class="card"
-                  style="position: static; justify-items: start; text-align: left; gap: 4px"
-                >
-                  <span class="pos" style="font-size: 12px; color: var(--muted)"
-                    >Photo of a page</span
-                  ><b style="font-family: var(--f-display)">Brief van de gemeente</b>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="row">
-          <div class="copy">
-            <span class="eyebrow">Anki</span>
-            <h2>Bring your decks, or keep Anki.</h2>
-            <p>Import your .apkg decks, or keep reviewing in Anki through AnkiConnect.</p>
-            <p class="note-sm">AnkiConnect works only on the computer for now.</p>
-          </div>
-          <div class="demo" data-loop>
-            <div class="stage">
-              <div style="display: grid; gap: 10px; justify-items: center">
-                <span class="req" style="font-size: 14px">Dutch::Woorden · 1,240 cards</span
-                ><span style="font-size: 28px; color: var(--muted)">↓</span>
-                <div class="read" style="text-align: center; padding: 0 24px; line-height: 1.8">
+    <section class="sec"><div class="in split"><div class="copy"><h2>Read offline.</h2>
+<p>Once the language data is installed, you can read and look up words offline.</p></div><div class="chart fig demo-chart"><div class="frame"><div class="demo" data-loop="">
+<div class="stage">
+<ul aria-label="What the desktop app has on board" class="ready">
+<li><b>Reading</b><span>highlights the words and the grammar in any text</span></li>
+<li><b>Dictionary</b><span>shows what a word means in its sentence</span></li>
+<li>
+<b>Recordings</b><span>of the common Dutch words, their example sentences and the stories</span>
+</li>
+</ul>
+</div>
+</div></div></div></div></section>
+    <section class="sec"><div class="in split rev"><div class="chart fig demo-chart"><div class="frame"><div class="demo" data-loop="">
+<div class="stage">
+<div style="display: grid; gap: 10px; width: 78%">
+<div class="card" style="position: static; justify-items: start; text-align: left; gap: 4px">
+<span class="pos" style="font-size: 12px; color: var(--muted)">nos.nl</span><b style="font-family: var(--f-display)">De trein heeft vertraging</b>
+</div>
+<div class="card" style="position: static; justify-items: start; text-align: left; gap: 4px">
+<span class="pos" style="font-size: 12px; color: var(--muted)">Course book · Unit 4</span><b style="font-family: var(--f-display)">Op de markt</b>
+</div>
+<div class="card" style="position: static; justify-items: start; text-align: left; gap: 4px">
+<span class="pos" style="font-size: 12px; color: var(--muted)">Photo of a page</span><b style="font-family: var(--f-display)">Brief van de gemeente</b>
+</div>
+</div>
+</div>
+</div></div></div><div class="copy"><h2>Read what you want to read.</h2>
+<p>A web page, a PDF, a photo of a page, or your course book, unit by unit.</p></div></div></section>
+    <section class="sec"><div class="in split"><div class="copy"><h2>Bring your decks, or keep Anki.</h2>
+<p>Import your .apkg decks, or keep reviewing in Anki through AnkiConnect.</p>
+<p class="note-sm">AnkiConnect works only on the computer for now.</p></div><div class="chart fig demo-chart"><div class="frame"><div class="demo" data-loop="">
+<div class="stage">
+<div style="display: grid; gap: 10px; justify-items: center">
+<span class="req" style="font-size: 14px">Dutch::Woorden · 1,240 cards</span><span style="font-size: 28px; color: var(--muted)">↓</span>
+<div class="read" style="text-align: center; padding: 0 24px; line-height: 1.8">
                   You know <b>1,240</b> words. This story is <b>94%</b> words you know.
                 </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="row">
-          <div class="copy">
-            <span class="eyebrow">Practice</span>
-            <h2>Practise what you've seen.</h2>
-            <p>Try putting a Dutch sentence in order or typing a word from the text.</p>
-          </div>
-          <div class="demo" data-loop>
-            <div class="stage">
-              <div class="ld" aria-label="A practice exercise: build the sentence">
-                <p class="ld-ask">Write this in Dutch</p>
-                <p class="ld-en">I climb the stairs.</p>
-                <div class="ld-slot" lang="nl">
-                  <span class="t" style="--i: 0">Ik</span>
-                  <span class="t" style="--i: 1">beklim</span>
-                  <span class="t" style="--i: 2">de</span>
-                  <span class="t" style="--i: 3">trap</span>
-                </div>
-                <div class="ld-bank" lang="nl">
-                  <span class="t used" style="--i: 2">de</span>
-                  <span class="t used" style="--i: 3">trap</span>
-                  <span class="t">het</span>
-                  <span class="t used" style="--i: 0">ik</span>
-                  <span class="t used" style="--i: 1">beklim</span>
-                </div>
-                <p class="ld-strip"><b>Right</b> <span lang="nl">Ik beklim de trap.</span></p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="row">
-          <div class="copy">
-            <span class="eyebrow">For your phone</span>
-            <h2>It prepares your texts for your phone.</h2>
-            <p>
+</div>
+</div>
+</div></div></div></div></section>
+    <section class="sec"><div class="in split rev"><div class="chart fig demo-chart"><div class="frame"><div class="demo" data-loop="">
+<div class="stage">
+<div aria-label="A practice exercise: build the sentence" class="ld">
+<p class="ld-ask">Write this in Dutch</p>
+<p class="ld-en">I climb the stairs.</p>
+<div class="ld-slot" lang="nl">
+<span class="t" style="--i: 0">Ik</span>
+<span class="t" style="--i: 1">beklim</span>
+<span class="t" style="--i: 2">de</span>
+<span class="t" style="--i: 3">trap</span>
+</div>
+<div class="ld-bank" lang="nl">
+<span class="t used" style="--i: 2">de</span>
+<span class="t used" style="--i: 3">trap</span>
+<span class="t">het</span>
+<span class="t used" style="--i: 0">ik</span>
+<span class="t used" style="--i: 1">beklim</span>
+</div>
+<p class="ld-strip"><b>Right</b> <span lang="nl">Ik beklim de trap.</span></p>
+</div>
+</div>
+</div></div></div><div class="copy"><h2>Practise what you've seen.</h2>
+<p>Try putting a Dutch sentence in order or typing a word from the text.</p></div></div></section>
+    <section class="sec"><div class="in split"><div class="copy"><h2>It prepares your texts for your phone.</h2>
+<p>
               Vuurtoren translates the words and matches the grammar locally. Preparing a text needs
               language data that only runs on a computer (or your own server). So, the phone gets
               the prepared text only if you sync.
             </p>
-            <a class="more" href="phone.html">Vuurtoren on your phone →</a>
-          </div>
-          <div class="demo" data-loop>
-            <div class="stage">
-              <div class="bridge">
-                <div class="bcard">
-                  <span class="pos">On your computer</span><b>Brief van de gemeente</b
-                  ><span class="ok">prepared</span>
-                </div>
-                <span class="barrow" aria-hidden="true">→</span>
-                <div class="bcard">
-                  <span class="pos">On your phone</span><b>Brief van de gemeente</b
-                  ><span class="ok">ready to read, offline</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="band more-band">
+<a class="more-link" href="phone.html">Vuurtoren on your phone →</a></div><div class="chart fig demo-chart"><div class="frame"><div class="demo" data-loop="">
+<div class="stage">
+<div class="bridge">
+<div class="bcard">
+<span class="pos">On your computer</span><b>Brief van de gemeente</b><span class="ok">prepared</span>
+</div>
+<span aria-hidden="true" class="barrow">→</span>
+<div class="bcard">
+<span class="pos">On your phone</span><b>Brief van de gemeente</b><span class="ok">ready to read, offline</span>
+</div>
+</div>
+</div>
+</div></div></div></div></section>
+    <section class="sec"><div class="in"><div class="chart more-plate"><div class="frame">
+<div>
+<h2>More than a library and a reader.</h2>
+<p>Vuurtoren also helps you learn the words you meet.</p>
+</div>
+<a class="btn primary" href="how.html">How it works →</a>
+</div></div></div></section>
+    <section class="sec" id="compare">
       <div class="in">
-        <div class="more">
-          <div>
-            <h2>More than a library and a reader.</h2>
-            <p>Vuurtoren also helps you learn the words you meet.</p>
-          </div>
-          <a class="btn primary" href="how.html">How it works →</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="tbl-sec band" id="compare">
-      <div class="in">
-        <span class="eyebrow">Compare</span>
-        <h2>What works where</h2>
-        <p class="sub">
+        <div class="sec-head"><h2>What works where</h2><p class="sub">
           You can read the bundled stories and review words on Android without connecting another
           device. To add a text directly on the phone, connect it to a Vuurtoren server.
-        </p>
-        <div class="tbl-tabs" role="group" aria-label="Show the column of">
-          <button type="button" data-col="1">Computer</button
-          ><button type="button" data-col="2">Phone alone</button
-          ><button type="button" data-col="3">Your server</button
-          ><button type="button" data-col="4" class="soon">
+        </p></div>
+        <div aria-label="Show the column of" class="tbl-tabs" role="group">
+<button data-col="1" type="button">Computer</button><button data-col="2" type="button">Phone alone</button><button data-col="3" type="button">Your server</button><button class="soon" data-col="4" type="button">
             Vuurtoren Sync <span class="tag">Planned</span>
-          </button>
-        </div>
-        <div class="scrollx">
-          <table>
-            <thead>
-              <tr>
-                <th></th>
-                <th data-col="desktop">Computer<small>Windows, macOS, Linux</small></th>
-                <th data-col="phone">Phone alone<small>Android · iPhone in Safari</small></th>
-                <th>Phone + your server<small>self-hosted</small></th>
-                <th class="soon">Vuurtoren Sync<br /><span class="tag">Planned</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr class="grp">
-                <td colspan="5">Reading</td>
-              </tr>
-              <tr>
-                <td>Prewritten stories to read (A1–B2 level)</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr>
-                <td>Reading modes</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr>
-                <td>Recorded words, sentences and stories</td>
-                <td class="y">✓</td>
-                <td class="t">download</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr>
-                <td>Paste text or add a web link</td>
-                <td class="y">✓</td>
-                <td class="n">—</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr>
-                <td>Add PDFs and photos of pages</td>
-                <td class="y">✓</td>
-                <td class="n">—</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr>
-                <td>Translation and grammar in your texts</td>
-                <td class="y">✓</td>
-                <td class="y">Android*</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr class="grp">
-                <td colspan="5">Words</td>
-              </tr>
-              <tr>
-                <td>Daily review with FSRS</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr>
-                <td>Import data from Anki</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr>
-                <td>Keep the words in Anki</td>
-                <td class="y">✓</td>
-                <td class="t">later</td>
-                <td class="t">later</td>
-                <td class="t soon">later</td>
-              </tr>
-              <tr class="grp">
-                <td colspan="5">Practice</td>
-              </tr>
-              <tr>
-                <td>Grammar lessons, A1 to C1</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr>
-                <td>Exercises from what you read</td>
-                <td class="y">✓</td>
-                <td class="n">—</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr>
-                <td>A2 inburgeringsexamen practice</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr>
-                <td>AI with your own key</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr class="grp">
-                <td colspan="5">Your data</td>
-              </tr>
-              <tr>
-                <td>Works offline</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y">✓</td>
-                <td class="y soon">✓</td>
-              </tr>
-              <tr>
-                <td>Cost</td>
-                <td class="t">free</td>
-                <td class="t">free</td>
-                <td class="t">your server</td>
-                <td class="t soon">planned</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="foot-note">
+</button>
+</div>
+        <div class="chart table-chart"><div class="frame scrollx"><table>
+<thead>
+<tr>
+<th></th>
+<th data-col="desktop">Computer<small>Windows, macOS, Linux</small></th>
+<th data-col="phone">Phone alone<small>Android · iPhone in Safari</small></th>
+<th>Phone + your server<small>self-hosted</small></th>
+<th class="soon">Vuurtoren Sync<br/><span class="tag">Planned</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="grp">
+<td colspan="5">Reading</td>
+</tr>
+<tr>
+<td>Prewritten stories to read (A1–B2 level)</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr>
+<td>Reading modes</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr>
+<td>Recorded words, sentences and stories</td>
+<td class="y">✓</td>
+<td class="t">download</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr>
+<td>Paste text or add a web link</td>
+<td class="y">✓</td>
+<td class="n">—</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr>
+<td>Add PDFs and photos of pages</td>
+<td class="y">✓</td>
+<td class="n">—</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr>
+<td>Translation and grammar in your texts</td>
+<td class="y">✓</td>
+<td class="y">Android*</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr class="grp">
+<td colspan="5">Words</td>
+</tr>
+<tr>
+<td>Daily review with FSRS</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr>
+<td>Import data from Anki</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr>
+<td>Keep the words in Anki</td>
+<td class="y">✓</td>
+<td class="t">later</td>
+<td class="t">later</td>
+<td class="t soon">later</td>
+</tr>
+<tr class="grp">
+<td colspan="5">Practice</td>
+</tr>
+<tr>
+<td>Grammar lessons, A1 to C1</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr>
+<td>Exercises from what you read</td>
+<td class="y">✓</td>
+<td class="n">—</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr>
+<td>A2 inburgeringsexamen practice</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr>
+<td>AI with your own key</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr class="grp">
+<td colspan="5">Your data</td>
+</tr>
+<tr>
+<td>Works offline</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y">✓</td>
+<td class="y soon">✓</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td class="t">free</td>
+<td class="t">free</td>
+<td class="t">your server</td>
+<td class="t soon">planned</td>
+</tr>
+</tbody>
+</table></div></div>
+        <div class="foot-notes"><p class="foot-note">
           * For texts prepared on your computer and synced (the iPhone in Safari can't pair with a
           computer).
-        </p>
-        <p class="foot-note">
+        </p><p class="foot-note">
           In a browser at <a href="https://app.vuurtoren.app">app.vuurtoren.app</a> you can't add
           your own texts: install the app or host your own server.
-        </p>
+        </p></div>
       </div>
     </section>
-
-    <section class="end band">
-      <div class="in">
-        <div class="blk">
-          <svg class="ico" viewBox="0 0 24 24">
-            <rect
-              x="4"
-              y="10"
-              width="16"
-              height="11"
-              rx="2.5"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            />
-            <path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" />
-          </svg>
-          <h3>Keep a copy of your words.</h3>
-          <p>
+    <section class="sec"><div class="in"><div class="end-grid"><div class="chart end-blk"><div class="frame">
+<svg class="ico" viewbox="0 0 24 24">
+<rect fill="none" height="11" rx="2.5" stroke="currentColor" stroke-width="2" width="16" x="4" y="10"></rect>
+<path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"></path>
+</svg>
+<h3>Keep a copy of your words.</h3>
+<p>
             Vuurtoren keeps your texts and cards on your device. You can export your cards and open
             them in Anki.
           </p>
-        </div>
-        <div class="blk">
-          <svg class="ico" viewBox="0 0 24 24">
-            <path
-              d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
-          <h3>Read on another device.</h3>
-          <p>
+</div></div><div class="chart end-blk"><div class="frame">
+<svg class="ico" viewbox="0 0 24 24">
+<path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"></path>
+</svg>
+<h3>Read on another device.</h3>
+<p>
             Pair your Android phone to send it texts you've added on your computer. Between
             computers, you can also sync through WebDAV, your own server or a folder shared through
             Syncthing.
             <span style="opacity: 0.6">Vuurtoren Sync: planned.</span>
-          </p>
-        </div>
-      </div>
-    </section>
+</p>
+</div></div></div></div></section>
+    <section class="sec install" id="install"><div class="in">
 
-    <section class="tbl-sec band" id="install">
-      <div class="in">
-        <span class="eyebrow">Install</span>
-        <h2>Download and open it.</h2>
-        <div class="steps-grid">
-          <div class="os">
-            <b>Windows</b
-            ><span
-              >Windows may warn you, because the app is not signed yet: click <i>More info</i>, then
-              <i>Run anyway</i>.</span
-            >
-            <div class="os-dl">
-              <a
-                class="btn primary"
-                href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-windows-setup.exe"
-                >Download for Windows</a
-              >
-            </div>
-          </div>
-          <div class="os">
-            <b>macOS</b
-            ><span
-              >The first time, macOS blocks it: close the warning, then go to
-              <i>System Settings → Privacy &amp; Security</i> and click <i>Open Anyway</i>.</span
-            >
-            <div class="os-dl">
-              <a
-                class="btn primary"
-                href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-macos-apple-silicon.dmg"
-                >Apple chip</a
-              ><a
-                class="btn"
-                href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-macos-intel.dmg"
-                >Intel</a
-              >
-            </div>
-          </div>
-          <div class="os">
-            <b>Linux</b
-            ><span
-              >Make the AppImage executable, then run it. The <code>.deb</code> installs like any
-              other package.</span
-            >
-            <div class="os-dl">
-              <a
-                class="btn primary"
-                href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-linux.AppImage"
-                >AppImage</a
-              ><a
-                class="btn"
-                href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-linux.deb"
-                >.deb</a
-              >
-            </div>
-          </div>
-        </div>
-        <p class="sub">
+<h2>Download and open it.</h2>
+<div class="steps-grid">
+<div class="os chart"><div class="frame">
+<b>Windows</b><span>Windows may warn you, because the app is not signed yet: click <i>More info</i>, then
+              <i>Run anyway</i>.</span>
+<div class="os-dl">
+<a class="btn primary" href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-windows-setup.exe">Download for Windows</a>
+</div>
+</div></div>
+<div class="os chart"><div class="frame">
+<b>macOS</b><span>The first time, macOS blocks it: close the warning, then go to
+              <i>System Settings → Privacy &amp; Security</i> and click <i>Open Anyway</i>.</span>
+<div class="os-dl">
+<a class="btn primary" href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-macos-apple-silicon.dmg">Apple chip</a><a class="btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-macos-intel.dmg">Intel</a>
+</div>
+</div></div>
+<div class="os chart"><div class="frame">
+<b>Linux</b><span>Make the AppImage executable, then run it. The <code>.deb</code> installs like any
+              other package.</span>
+<div class="os-dl">
+<a class="btn primary" href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-linux.AppImage">AppImage</a><a class="btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-linux.deb">.deb</a>
+</div>
+</div></div>
+</div>
+<p class="sub">
           We also offer offline installers, with the language data bundled in. Otherwise those are
           downloaded on the first launch (about 390 MB).
         </p>
-        <div class="cta">
-          <a class="btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest"
-            >All downloads</a
-          ><a class="btn" href="docs/install.html">Install guide</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="support band">
+<div class="cta">
+<a class="btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest">All downloads</a><a class="btn" href="docs/install.html">Install guide</a>
+</div>
+</div></section>
+    <section class="sec support"><div class="in"><div class="support-row">
+<p>
+<b>Vuurtoren is made by one person.</b>
+<span class="muted">If it helps you learn, you can support it.</span>
+</p>
+<div class="support-ways">
+<a class="btn" href="https://bunq.me/vuurtorenapp">iDEAL or card (bunq.me)</a><a class="btn" href="https://ko-fi.com/pavlohrab">PayPal (Ko-fi)</a>
+</div>
+</div></div></section>
+    <footer class="foot">
       <div class="in">
-        <p>
-          <b>Vuurtoren is made by one person.</b>
-          <span class="muted">If it helps you learn, you can support it.</span>
-        </p>
-        <div class="support-ways">
-          <a class="btn" href="https://bunq.me/vuurtorenapp">iDEAL or card (bunq.me)</a
-          ><a class="btn" href="https://ko-fi.com/pavlohrab">PayPal (Ko-fi)</a>
-        </div>
-      </div>
-    </section>
-    <footer class="ft band">
-      <div class="in">
-        <a href="index.html">vuurtoren.app</a><a href="desktop.html">Desktop</a
-        ><a href="phone.html">Phone</a><a href="how.html">How it works</a
-        ><a href="docs/index.html">Docs</a><a href="about.html">About</a
-        ><a href="https://github.com/pavlohrab/Vuurtoren">GitHub</a
+        <span class="foot-links"
+          ><a href="index.html">vuurtoren.app</a><a href="desktop.html">Desktop</a><a href="phone.html">Phone</a
+          ><a href="how.html">How it works</a><a href="docs/index.html">Docs</a><a href="about.html">About</a
+          ><a href="https://github.com/pavlohrab/Vuurtoren">GitHub</a></span
         ><span>MIT · content CC BY-SA</span>
       </div>
     </footer>
-
+    <script>
+      // Theme: as your device, light or dark; remembered on this browser only.
+      (() => {
+        const root = document.documentElement,
+          btn = document.getElementById("theme-btn");
+        const names = { system: "as your device", light: "light", dark: "dark" };
+        const next = { system: "light", light: "dark", dark: "system" };
+        let t = "system";
+        try {
+          t = localStorage.getItem("vuurtoren-theme") || "system";
+        } catch {}
+        if (!(t in names)) t = "system";
+        const show = () => {
+          if (t === "system") delete root.dataset.theme;
+          else root.dataset.theme = t;
+          btn.dataset.mode = t;
+          btn.setAttribute("aria-label", "Theme: " + names[t]);
+          btn.title = "Theme: " + names[t];
+        };
+        show();
+        btn.addEventListener("click", () => {
+          t = next[t];
+          try {
+            localStorage.setItem("vuurtoren-theme", t);
+          } catch {}
+          show();
+        });
+      })();
+    </script>
     <script>
       (() => {
         // Demos play only while on screen.

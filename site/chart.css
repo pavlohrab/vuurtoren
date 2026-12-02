@@ -1647,3 +1647,227 @@ sup.gm {
     color: transparent;
   }
 }
+
+/* ---- Product, How it works and About pages: the same wall, more plates. ---- */
+
+:root {
+  --again: #a83a31;
+  --hard: #b7791f;
+  --good: #3d6a45;
+  --easy: #2f6fa8;
+}
+:root[data-theme="dark"] {
+  --again: #e0877a;
+  --hard: #d9a35c;
+  --good: #8fb18c;
+  --easy: #8db6d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --again: #e0877a;
+    --hard: #d9a35c;
+    --good: #8fb18c;
+    --easy: #8db6d6;
+  }
+}
+
+.prod.here summary {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+/* Hero head: the Desktop / Phone switch sits with the heading, as index tabs. */
+.hero-head {
+  display: grid;
+  gap: var(--stack);
+  justify-items: start;
+}
+.switch {
+  display: inline-flex;
+}
+.switch a {
+  padding: 8px 16px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  border: 1.5px solid var(--tower);
+  margin-right: -1.5px;
+  background: var(--surface-2);
+  color: var(--tower);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+}
+.switch a.on {
+  background: var(--sheet);
+  color: var(--ink);
+}
+.switch a:hover {
+  color: var(--ink);
+}
+.hero .cta {
+  align-items: center;
+}
+.hero .cta .muted {
+  font-size: 15px !important;
+}
+
+/* A demo on a plate takes the plate's width and sits in its middle. */
+.demo-chart .frame {
+  display: grid;
+  place-items: center;
+  min-height: 360px;
+}
+.demo-chart .demo {
+  display: grid;
+  place-items: center;
+}
+.copy .note-sm {
+  font-size: 15px;
+  color: var(--muted);
+}
+.copy .why {
+  font-size: 16px;
+  color: var(--muted);
+}
+
+/* The way on to How it works: a slim plate, heading left, button right. */
+.more-plate .frame {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stack) var(--colgap);
+}
+.more-plate h2 {
+  margin-bottom: 8px;
+}
+.more-plate p {
+  font-size: 19px;
+}
+
+/* A section whose heading stands over the full width. */
+.sec-head {
+  display: grid;
+  gap: var(--stack);
+  margin-bottom: calc(var(--stack) * 1.5);
+}
+.sec-head p {
+  font-size: 19px;
+  line-height: 1.55;
+  max-width: 40em;
+}
+.foot-notes {
+  display: grid;
+  gap: 8px;
+  margin-top: var(--stack);
+  font-size: 14px;
+  color: var(--muted);
+  max-width: 60em;
+}
+
+/* Keep a copy / read on another device: two plates side by side. */
+.end-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--stack) * 2) var(--colgap);
+}
+.end-blk .frame {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  height: 100%;
+}
+.end-blk .chart,
+.end-blk {
+  display: grid;
+}
+.end-blk .ico {
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+.end-blk p {
+  color: var(--ink);
+  line-height: 1.6;
+}
+
+/* Install. */
+.install h2 + .steps-grid {
+  margin-top: calc(var(--stack) * 1.5);
+}
+.install .sub,
+.install p.muted {
+  margin-top: calc(var(--stack) * 1.5);
+  font-size: 17px;
+  max-width: 44em;
+}
+.install .cta {
+  margin-top: var(--stack);
+}
+.install #iphone {
+  margin-top: var(--sec) !important;
+}
+
+/* Support: one line and two buttons, on the paper. */
+.support-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stack) var(--colgap);
+  padding-top: calc(var(--stack) * 1.5);
+  border-top: 2px solid var(--tower);
+}
+.support-row p {
+  font-size: 19px;
+}
+.support-row .muted {
+  display: block;
+}
+.support-row .support-ways .btn + .btn {
+  margin-left: 0;
+}
+
+/* About: the greeting on the chart, the ways to reach me under it, the form below. */
+.about-strip {
+  border-bottom: 0;
+  align-items: start;
+}
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: var(--stack);
+  font-weight: 600;
+}
+.ways a {
+  color: var(--accent);
+}
+.form-chart {
+  max-width: calc(760px + 2 * var(--bleed));
+}
+.contact h2 {
+  margin-bottom: var(--stack);
+}
+
+@media (max-width: 900px) {
+  .end-grid,
+  .steps-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .demo-chart .frame {
+    min-height: 0;
+  }
+  .more-plate .btn,
+  .support-row .btn {
+    flex: 1 1 100%;
+  }
+  .support-ways {
+    width: 100%;
+  }
+}
