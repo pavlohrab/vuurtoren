@@ -2104,3 +2104,26 @@ h2 {
     animation-name: glow;
   }
 }
+
+/* Finish review, round 3. On a wide screen a split plate keeps its heading column as one
+   hanging margin: the rule under the title strip runs over the right column only. */
+@media (min-width: 901px) {
+  .plate-sec:not(:has(.plate-body > :is(.dev-cards, .path, .steps-grid, .table-chart, .end-grid))) .plate-head {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .plate-sec:not(:has(.plate-body > :is(.dev-cards, .path, .steps-grid, .table-chart, .end-grid))) .plate-body::before {
+    content: "";
+    grid-column: 2;
+    border-top: 2px solid var(--tower);
+  }
+  .plate-body:has(> .table-chart) {
+    padding-top: 0;
+  }
+  .plate-body:has(> .table-chart) .table-chart {
+    border-top: 0;
+  }
+}
+.stage-chart.panel:has(.gloss-reader) {
+  padding-bottom: calc(var(--pad) + 30px);
+}
