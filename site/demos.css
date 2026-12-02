@@ -1707,3 +1707,26 @@ rt.g {
   padding: 0;
   margin: 0;
 }
+
+/* Round 4: a phone drawn inside a plate is one example, not the page: one size, one crop. */
+.plate-body .phone {
+  width: 220px;
+  border-width: 6px;
+  border-radius: 28px;
+}
+.plate-body .stage.peek {
+  height: 300px;
+}
+.plate-body .phone .read,
+.plate-body .phone .sbs {
+  font-size: 14px;
+}
+.plate-body .stage > .phone {
+  width: 220px !important;
+}
+.plate-body .deck {
+  height: 230px;
+}
+.plate-body .stage > .phone[style] {
+  width: 220px !important;
+}

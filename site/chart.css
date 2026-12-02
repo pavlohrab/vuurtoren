@@ -2127,3 +2127,64 @@ h2 {
 .stage-chart.panel:has(.gloss-reader) {
   padding-bottom: calc(var(--pad) + 30px);
 }
+
+/* ---- Round 4: the reading plate holds on a phone too; the beam is a real moment. ---- */
+.scrolly .pin-wrap {
+  position: sticky;
+  top: max(72px, calc(50vh - 280px));
+}
+.scroll-room {
+  height: 120vh;
+}
+@media (min-width: 900px) {
+  .scrolly .pin-wrap {
+    top: max(96px, calc(50vh - 200px));
+  }
+  .scroll-room {
+    height: 110vh;
+  }
+}
+
+/* The lighthouse beam: it switches on from the lamp, then sweeps slowly over the sea.
+   On Home's name plate it switches on as the plate scrolls into view. */
+@media (prefers-reduced-motion: no-preference) {
+  .beamshape {
+    transform-box: view-box;
+  }
+  #scene .beamshape {
+    transform-origin: 664px 120px;
+    animation:
+      beam-on 1.8s cubic-bezier(0.16, 1, 0.3, 1) 0.5s backwards,
+      beam-sweep 11s ease-in-out 2.3s infinite;
+  }
+  .namev .beamshape {
+    transform-origin: 176px 100px;
+    animation: beam-sweep 11s ease-in-out infinite;
+  }
+  @supports (animation-timeline: view()) {
+    .namev .beamshape {
+      animation:
+        beam-on linear both,
+        beam-sweep 11s ease-in-out infinite;
+      animation-timeline: view(), auto;
+      animation-range:
+        entry 30% entry 100%,
+        normal;
+    }
+  }
+}
+@keyframes beam-on {
+  from {
+    scale: 0 0.4;
+    opacity: 0;
+  }
+}
+@keyframes beam-sweep {
+  0%,
+  100% {
+    rotate: -3deg;
+  }
+  50% {
+    rotate: 4deg;
+  }
+}
