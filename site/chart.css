@@ -1807,9 +1807,6 @@ sup.gm {
 .install .cta {
   margin-top: var(--stack);
 }
-.install #iphone {
-  margin-top: var(--sec) !important;
-}
 
 /* Support: one line and two buttons, on the paper. */
 .support-row {
@@ -1870,4 +1867,138 @@ sup.gm {
   .support-ways {
     width: 100%;
   }
+}
+
+/* ---- Finish review: every section is a plate of the same chart. ---- */
+/* ---- Finish review fixes: every section is a plate; one inner line; drawn marks. ---- */
+/* A plate: heading and text in its title strip, the figure below the rule. */
+.plate-sec > .frame {
+  padding: 0;
+}
+.plate-head {
+  align-items: start;
+}
+.plate-head .copy {
+  gap: 14px;
+}
+.plate-head .copy:empty {
+  display: none;
+}
+.plate-head:has(.copy:empty) {
+  grid-template-columns: 1fr;
+}
+/* A tabbed panel inside a plate: one rule, no second double frame. */
+.stage-chart.panel {
+  border: 1.5px solid var(--tower);
+  background: var(--sheet);
+  padding: var(--pad);
+  min-height: 0;
+}
+/* Device links and install steps: columns divided by a rule, not boxes in a box. */
+.dev-cards {
+  gap: var(--stack) 0;
+}
+.dev-card .panel {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px var(--stack);
+  height: 100%;
+}
+.dev-card + .dev-card .panel {
+  border-left: 1px solid var(--line-strong);
+  padding-left: var(--pad);
+}
+.dev-card:first-child .panel {
+  padding-right: var(--pad);
+}
+.dev-card .txt {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.dev-card:hover .go {
+  text-decoration: underline;
+}
+.plate-body .path {
+  margin-top: 0;
+}
+/* Gloss: the translations sit on the words as printed tags, as on the hero. */
+#stage sup.gm {
+  display: inline-block;
+  margin: 0 4px 0 6px;
+  padding: 2px 7px 3px;
+  border: 1.3px solid var(--ink);
+  background: var(--sheet);
+  color: var(--accent);
+  font: 500 13px/1.1 var(--f-ui);
+  vertical-align: 0.75em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #stage sup.gm {
+    animation: rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards 0.1s;
+  }
+}
+@media (max-width: 900px) {
+.plate-head {
+    grid-template-columns: 1fr;
+  }
+.dev-card + .dev-card .panel {
+    border-left: 0;
+    border-top: 1px solid var(--line-strong);
+    padding: var(--stack) 0 0;
+  }
+.dev-card:first-child .panel {
+    padding-right: 0;
+  }
+}
+/* Citation numbers sit on the line without pushing it apart; headings break evenly. */
+sup,
+sup.cite {
+  line-height: 0;
+  vertical-align: baseline;
+  position: relative;
+  top: -0.45em;
+  font-size: 0.68em;
+}
+h2 {
+  text-wrap: pretty;
+}
+/* Tab strips stay one row on a phone and scroll inside themselves if they must. */
+.modes,
+.tbl-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+@media (max-width: 420px) {
+  .modes button,
+  .tbl-tabs button {
+    padding: 10px 11px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+}
+#stage sup.gm {
+  top: 0;
+  line-height: 1.1;
+}
+.plate-body {
+  display: block;
+  margin: 0;
+  padding: var(--pad);
+}
+.plate-body .curve,
+.plate-body .flash {
+  max-width: 640px;
+}
+.plate-body .reader,
+.plate-body .gram-notes,
+.plate-body .book-ex {
+  max-width: 760px;
+}
+.plate-body .places {
+  border-top: 0;
+}
+.plate-body .place:first-child {
+  padding-top: 0;
 }

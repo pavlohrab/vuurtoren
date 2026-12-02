@@ -1501,3 +1501,157 @@ rt.g {
 .badge {
   font-size: 12px;
 }
+
+/* ---- Finish review: demos on the plates, drawn marks, square-cut. ---- */
+.plate-body > .demo,
+.plate-body .demo {
+  display: block;
+}
+.plate-body .stage {
+  display: grid;
+  justify-items: start;
+  align-items: start;
+  min-height: 0;
+  padding: 0;
+  height: auto;
+}
+.plate-body .stage.peek {
+  height: 340px;
+  margin-bottom: calc(-1 * var(--pad));
+  overflow: hidden;
+  justify-items: start;
+}
+.plate-body .ready,
+.plate-body .ld,
+.plate-body .recall,
+.plate-body .dots-demo,
+.plate-body .bridge {
+  width: 100%;
+  max-width: 620px;
+  margin: 0;
+}
+.plate-body .ready li {
+  width: auto;
+}
+.demo-plate .stage {
+  justify-items: center;
+}
+.table-chart.panel {
+  border-top: 2px solid var(--tower);
+  margin: 0 calc(-1 * var(--pad));
+}
+.plate-body > .tbl-tabs {
+  margin-top: 0;
+}
+.plate-body .steps-grid {
+  gap: var(--stack) 0;
+  margin-top: 0;
+}
+.os.panel {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 10px;
+  align-content: start;
+  background: transparent;
+  border: 0;
+  padding: 0 var(--pad);
+}
+.os.panel:first-child {
+  padding-left: 0;
+}
+.os.panel:last-child {
+  padding-right: 0;
+}
+.os.panel + .os.panel {
+  border-left: 1px solid var(--line-strong);
+}
+.os.panel > span {
+  font-size: 15px;
+  line-height: 1.55;
+}
+.plate-body > .sub,
+.plate-body > p.muted {
+  margin-top: calc(var(--stack) * 1.5);
+}
+/* Drawn marks in the chart's ink, in place of glyphs. */
+.ready li::before,
+.bcard .ok::before {
+  content: "" !important;
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2 7.5l3.2 3.2L12 3.5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2 7.5l3.2 3.2L12 3.5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  color: color-mix(in srgb, var(--known) 78%, var(--ink));
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+.arrow-down,
+.barrow svg {
+  width: 22px;
+  height: 22px;
+  color: var(--ink);
+}
+.barrow {
+  display: inline-grid;
+  place-items: center;
+}
+/* Square-cut everywhere but the phone bezel; no traffic lights on the window. */
+.grades span,
+.req,
+.sbs span[data-p],
+#compare table,
+.scrollx {
+  border-radius: 0;
+}
+.win .tb i {
+  display: none;
+}
+/* Stories demo: highlighted words keep the text's own spacing. */
+.sbs span[data-p] {
+  padding: 0;
+}
+@media (max-width: 900px) {
+.os.panel,
+  .os.panel:first-child,
+  .os.panel:last-child {
+    padding: 0;
+  }
+.os.panel + .os.panel {
+    border-left: 0;
+    border-top: 1px solid var(--line-strong);
+    padding-top: var(--stack);
+  }
+}
+.tbl-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tbl-tabs button {
+  white-space: nowrap;
+  flex: none;
+}
+.os,
+.os.panel {
+  border-radius: 0;
+}
+.tbl-tabs button.soon {
+  color: var(--tower);
+  padding-inline: 14px;
+  gap: 6px;
+  display: inline-flex;
+  align-items: center;
+}
+.tbl-tabs .tag {
+  color: var(--tower);
+  border-color: currentColor;
+}
+#compare .tbl-tabs button.soon {
+  color: var(--tower);
+}
+#compare .tbl-tabs button.soon[aria-pressed="true"] {
+  color: var(--ink);
+}
