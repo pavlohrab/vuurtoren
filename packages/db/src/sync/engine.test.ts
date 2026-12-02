@@ -186,6 +186,42 @@ describe("sync engine", () => {
 });
 
 describe("sync crypto", () => {
+  it("a cover whose download failed comes on a later sync, and counts as a change (reliability)", async () => {
+    const store = memoryStore();
+    const a = await device("aaaaaaaaaaaa", T0);
+    const b = await device("bbbbbbbbbbbb", T0 + 1000);
+    const keyA = (await openVault(store, PASS, true, LIGHT_ARGON2)).key;
+    const keyB = (await openVault(store, PASS, false)).key;
+    await a.append({
+      type: "TextImported",
+      textId: "t1",
+      title: "De verloren fiets",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: "Een oude man wijst naar de gracht.",
+    });
+    const cover = await a.putBlob(PNG, "image/png");
+    await a.append({ type: "TextCoverSet", textId: "t1", blobId: cover });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+
+    // The first download of the cover fails (the place doesn't answer).
+    let failing = true;
+    const flaky: SyncStore = {
+      ...store,
+      get: async (path) => {
+        if (failing && path.includes("/blobs/")) throw new Error("network down");
+        return store.get(path);
+      },
+    };
+    await syncOnce(b, flaky, keyB, { deviceName: "Phone" });
+    expect(await b.getBlob(cover)).toBeNull();
+
+    failing = false;
+    const later = await syncOnce(b, flaky, keyB, { deviceName: "Phone" });
+    expect((await b.getBlob(cover))?.bytes).toEqual(PNG);
+    expect(later.received).toBeGreaterThan(0);
+  });
+
   it("seals and opens, names blobs without revealing them, refuses other keys", async () => {
     const { key, vault } = await createVault(PASS, LIGHT_ARGON2);
     expect(vault).toMatchObject({

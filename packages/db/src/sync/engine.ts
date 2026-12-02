@@ -635,6 +635,9 @@ export async function syncOnce(
         noteFailed(r.failed);
         cursor = file.last;
         state.received[dev] = cursor;
+        // The files these events need are saved with the checkpoint: a sync that stops before
+        // fetching them still fetches them next time (a cover that failed once came back never).
+        state.missing = missing;
         await repo.setSyncState(state);
       }
       // Files waited on that what was read since has passed.
@@ -650,7 +653,10 @@ export async function syncOnce(
     noteFailed(r.failed);
   }
 
-  await fetchMissing(repo, store, key, missing, known, now());
+  // A file that arrives on its own (its event came in an earlier sync) counts, so its screen
+  // refreshes; with this sync's events it is already counted with them.
+  const fetched = await fetchMissing(repo, store, key, missing, known, now());
+  if (received === 0) received += fetched;
   state.missing = missing;
   state.blobs = [...known].slice(-KNOWN_BLOBS);
   await repo.setSyncState(state);
@@ -927,8 +933,9 @@ async function fetchMissing(
   missing: Record<string, number>,
   known: Set<string>,
   now: number,
-): Promise<void> {
+): Promise<number> {
   let tries = 0;
+  let fetched = 0;
   for (const id of Object.keys(missing)) {
     if (await repo.getBlob(id)) {
       delete missing[id];
@@ -936,11 +943,20 @@ async function fetchMissing(
     }
     if (++tries > MISSING_PER_SYNC) break;
     const path = `${BLOBS}/${await hiddenName(key, id)}.kbl`;
-    const bytes = await store.get(path);
+    let bytes: Uint8Array | null;
+    try {
+      bytes = await store.get(path);
+    } catch {
+      // The place didn't answer: it stays missing and is tried on the next sync.
+      continue;
+    }
     if (!bytes) continue;
     try {
       const blob = await unpackBlob(key, path, bytes);
-      if ((await repo.putBlob(blob.bytes, blob.type)) === id) known.add(id);
+      if ((await repo.putBlob(blob.bytes, blob.type)) === id) {
+        known.add(id);
+        fetched++;
+      }
     } catch {
       // Damaged, or not a kind of file this device keeps: left out.
     }
@@ -950,6 +966,7 @@ async function fetchMissing(
   for (const [id, since] of Object.entries(missing)) {
     if (now - since >= MISSING_MS) delete missing[id];
   }
+  return fetched;
 }
 
 /**
