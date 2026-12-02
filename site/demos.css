@@ -1655,3 +1655,55 @@ rt.g {
 #compare .tbl-tabs button.soon[aria-pressed="true"] {
   color: var(--ink);
 }
+
+/* ---- Finish review, round 2: every demo starts on the plate's text line. ---- */
+.plate-body .stage > div,
+.plate-body .stage > div[style] {
+  justify-items: start !important;
+  text-align: left !important;
+  width: 100% !important;
+}
+.plate-body .stage .read {
+  padding-left: 0 !important;
+}
+.plate-body .ld-bank,
+.plate-body .ld-slot {
+  justify-content: flex-start;
+}
+.plate-body .dots-demo,
+.plate-body .dots-meter {
+  margin-left: 0;
+  justify-self: start;
+}
+.plate-body .bridge {
+  justify-content: flex-start;
+  align-items: stretch;
+}
+.plate-body .bcard {
+  max-width: 220px;
+  flex: 1 1 0;
+}
+/* Column tabs only where the table shows one column at a time. */
+@media (min-width: 761px) {
+  .tbl-tabs {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .tbl-tabs {
+    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+    mask-image: linear-gradient(90deg, #000 85%, transparent);
+  }
+  .tbl-tabs button {
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+}
+.plate-body .stage > div > .card {
+  width: 100%;
+  max-width: 420px;
+}
+.plate-body .bridge {
+  padding: 0;
+  margin: 0;
+}

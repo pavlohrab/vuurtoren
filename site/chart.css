@@ -2002,3 +2002,105 @@ h2 {
 .plate-body .place:first-child {
   padding-top: 0;
 }
+
+/* ---- Finish review, round 2: a plate's body follows its title strip's two columns. ---- */
+.plate-body {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  column-gap: var(--colgap);
+  row-gap: var(--stack);
+  align-items: start;
+}
+/* The figure sits in the right column, on the same line as the text above it. */
+.plate-body > * {
+  grid-column: 2;
+  min-width: 0;
+}
+/* Wide things use the whole sheet. */
+.plate-body > :is(.dev-cards, .path, .steps-grid, .tbl-tabs, .table-chart, .end-grid, .foot-notes, .sub, .cta, p.muted) {
+  grid-column: 1 / -1;
+}
+.plate-head h2 {
+  font-size: clamp(30px, 3.6vw, 48px);
+  text-wrap: balance;
+}
+.namev .plate-body svg {
+  max-width: 520px;
+}
+.plate-body figcaption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.c-dot {
+  display: inline-block;
+  flex: none;
+}
+.sec .in + .in {
+  margin-top: calc(var(--stack) * 2);
+}
+.end-grid {
+  gap: var(--stack) 0;
+}
+.end-blk.panel {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.end-blk.panel:first-child {
+  padding-right: var(--pad);
+}
+.end-blk.panel + .end-blk.panel {
+  border-left: 1px solid var(--line-strong);
+  padding-left: var(--pad);
+}
+@media (max-width: 900px) {
+  .plate-body {
+    grid-template-columns: 1fr;
+  }
+  .plate-body > * {
+    grid-column: 1;
+  }
+  .end-blk.panel:first-child {
+    padding-right: 0;
+  }
+  .end-blk.panel + .end-blk.panel {
+    border-left: 0;
+    border-top: 1px solid var(--line-strong);
+    padding: var(--stack) 0 0;
+  }
+}
+/* Gloss: the English hangs under its word as a printed tag, as in the app. */
+.gloss-reader {
+  line-height: 2.7;
+}
+.gw {
+  position: relative;
+  display: inline-block;
+  line-height: 1.4;
+}
+#stage .gw sup.gm {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin: 0;
+  transform: translate(-50%, 7px);
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+#stage .gw sup.gm::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  height: 7px;
+  border-left: 1.3px solid var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #stage .gw sup.gm {
+    animation-name: glow;
+  }
+}

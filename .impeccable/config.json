@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-12-02T10:56:48.528Z",
+        "reason": "Claude, verified: the dev-card panel's inset comes from a sibling selector (.dev-card + .dev-card .panel { padding-left: var(--pad) }) the source scan cannot resolve; the rendered-page detect of index.html reports no cramped padding"
+      }
+    ]
+  }
+}
