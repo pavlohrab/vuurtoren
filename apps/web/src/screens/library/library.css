@@ -218,6 +218,19 @@
     opacity: 1;
   }
 }
+/* On a cover the button stays small on a phone too, so it doesn't cover the title; the finger
+   gets its 44px from an invisible ring around it. */
+@media (pointer: coarse) {
+  .lib-menu-btn.lib-item-menu {
+    width: 28px;
+    height: 28px;
+  }
+  .lib-menu-btn.lib-item-menu::before {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+}
 /* The kind label keeps clear of the menu button. */
 .lib-item .k-cover-top {
   padding-right: 30px;

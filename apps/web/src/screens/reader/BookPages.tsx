@@ -240,26 +240,38 @@ export function BookPages(props: Props) {
         margin,
         minPage: MIN_SPREAD_PAGE,
       });
-    const maxPage = spread ? SPREAD_PAGES[p.margins] : phone ? w : remPx(MEASURES[p.margins]);
-    const l = bookLayout({ stage: w, spread, margin, maxPage, fold: FOLD });
-    s.layout = l;
-    s.stageW = w;
-    stage.style.setProperty("--book-col", `${l.col}px`);
-    stage.style.setProperty("--book-gap", `${l.gap}px`);
-    stage.style.setProperty("--book-vw", `${l.viewport}px`);
-    stage.style.setProperty("--book-side", `${l.side}px`);
-    stage.style.setProperty("--book-per", String(l.perScreen));
-    if (spread) stage.dataset["spread"] = "";
-    else delete stage.dataset["spread"];
+    const lay = (two: boolean): BookLayout => {
+      const maxPage = two ? SPREAD_PAGES[p.margins] : phone ? w : remPx(MEASURES[p.margins]);
+      const l = bookLayout({ stage: w, spread: two, margin, maxPage, fold: FOLD });
+      stage.style.setProperty("--book-col", `${l.col}px`);
+      stage.style.setProperty("--book-gap", `${l.gap}px`);
+      stage.style.setProperty("--book-vw", `${l.viewport}px`);
+      stage.style.setProperty("--book-side", `${l.side}px`);
+      stage.style.setProperty("--book-per", String(l.perScreen));
+      if (two) stage.dataset["spread"] = "";
+      else delete stage.dataset["spread"];
+      return l;
+    };
     // Where the text ends: the end marker, or the last word if it reaches further (in Gloss
     // the English under a word can leave the marker before it).
-    const f0 = flow.getBoundingClientRect().left;
-    const toks = flow.querySelectorAll(".k-tok");
-    const lastWord = toks[toks.length - 1];
-    const x = Math.max(
-      end.getBoundingClientRect().left - f0,
-      lastWord ? lastWord.getBoundingClientRect().left - f0 : 0,
-    );
+    const textEnd = (): number => {
+      const f0 = flow.getBoundingClientRect().left;
+      const toks = flow.querySelectorAll(".k-tok");
+      const lastWord = toks[toks.length - 1];
+      return Math.max(
+        end.getBoundingClientRect().left - f0,
+        lastWord ? lastWord.getBoundingClientRect().left - f0 : 0,
+      );
+    };
+    let l = lay(spread);
+    let x = textEnd();
+    // A text that ends on the first left page gets one page, not a spread with an empty right one.
+    if (spread && x < l.col) {
+      l = lay(false);
+      x = textEnd();
+    }
+    s.layout = l;
+    s.stageW = w;
     s.screens = screenCount(x, l.step);
     let target = s.screen;
     if (s.pending) {

@@ -614,6 +614,8 @@
     position: relative;
   }
   .topbar:not([data-reader]) {
+    /* On the page's 16px edge, like the heading it stands in for. */
+    padding-inline: 16px;
     position: absolute;
     top: var(--safe-top);
     left: 0;
@@ -1396,12 +1398,9 @@
   margin-inline: auto;
 }
 .practice-count {
-  /* Phones: for screen readers only (the bar shows it). */
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  font-size: 13px;
+  color: var(--ink-muted);
+  white-space: nowrap;
 }
 /* A lesson on any screen (mock-practice-polish.html): no card around the exercise, its content
    in the middle, and the band with Check and the result at the bottom, as on a computer. */
@@ -1567,15 +1566,6 @@
   .practice-top,
   .practice-card {
     max-width: 720px;
-  }
-  .practice-count {
-    position: static;
-    width: auto;
-    height: auto;
-    clip-path: none;
-    font-size: 13px;
-    color: var(--ink-muted);
-    white-space: nowrap;
   }
   .practice-card .ex-card {
     padding-top: 36px;
