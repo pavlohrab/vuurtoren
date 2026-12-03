@@ -65,21 +65,21 @@ export function useSwipe(opts: {
     actions.current = opts;
   });
 
+  /** The card has gone: clear it and give its answer. */
+  const land = (dir: Direction) => {
+    setLeaving(null);
+    setOffset(null);
+    const a = actions.current;
+    if (dir === "left") a.onLeft();
+    else if (dir === "right") a.onRight();
+    else if (dir === "down") a.onDown?.();
+    else a.onUp();
+  };
+
   useEffect(() => {
     if (!leaving) return;
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const t = window.setTimeout(
-      () => {
-        setLeaving(null);
-        setOffset(null);
-        const a = actions.current;
-        if (leaving.dir === "left") a.onLeft();
-        else if (leaving.dir === "right") a.onRight();
-        else if (leaving.dir === "down") a.onDown?.();
-        else a.onUp();
-      },
-      still ? 0 : LEAVE_MS,
-    );
+    const t = window.setTimeout(() => land(leaving.dir), still ? 0 : LEAVE_MS);
     return () => window.clearTimeout(t);
   }, [leaving]);
 
@@ -154,7 +154,13 @@ export function useSwipe(opts: {
    * same flight, then the same action. Hard goes down.
    */
   const fling = (dir: Direction) => {
-    if (!opts.enabled || leaving) return;
+    // A quick second answer: the card in flight lands now, so the next one is there for the
+    // next tap. Not a second answer: that one is for a card not seen yet (review 3 Dec, M12).
+    if (leaving) {
+      land(leaving.dir);
+      return;
+    }
+    if (!opts.enabled) return;
     const far = Math.max(window.innerWidth, window.innerHeight) * 1.1;
     setOffset(null);
     setLeaving(

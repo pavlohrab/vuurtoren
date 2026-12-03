@@ -105,6 +105,21 @@ describe("swiping a card", () => {
     expect(on.onRight).not.toHaveBeenCalled();
   });
 
+  it("a second answer during the flight lands the card at once, answered once (M12)", () => {
+    const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn() };
+    const { result } = renderHook(() => useSwipe({ enabled: true, ...on }));
+    act(() => result.current.fling("right"));
+    expect(result.current.leaving).toBe(true);
+    // Tapped again 50 ms into the 220 ms flight.
+    act(() => vi.advanceTimersByTime(50));
+    act(() => result.current.fling("right"));
+    expect(on.onRight).toHaveBeenCalledOnce();
+    expect(result.current.leaving).toBe(false);
+    // Nothing more lands later.
+    act(() => vi.advanceTimersByTime(500));
+    expect(on.onRight).toHaveBeenCalledOnce();
+  });
+
   it("does nothing while it is turned off", () => {
     const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn() };
     const { result } = renderHook(() => useSwipe({ enabled: false, ...on }));
