@@ -14,6 +14,7 @@ import json
 import sys
 from pathlib import Path
 
+from vuurtoren_nlp.errors import ServiceError
 from vuurtoren_nlp.news import news_entry, publish
 
 
@@ -27,10 +28,18 @@ def main(argv: list[str]) -> int:
         items = list(drafts["items"])
         if drafts.get("lang") != "nl" or not all(isinstance(i, dict) for i in items):
             raise ValueError("not a nl drafts file")
-        entries = [news_entry(i) for i in items]
     except (OSError, ValueError, KeyError, TypeError) as e:
         print(f"bad drafts file: {e}", file=sys.stderr)
         return 1
+    entries = []
+    for item in items:
+        try:
+            entries.append(news_entry(item))
+        except ServiceError as e:
+            print(f"cannot build the news: {e}", file=sys.stderr)
+            return 1
+        except (ValueError, KeyError, TypeError) as e:
+            print(f"dropped {item.get('slug', '?')}: {e!r}", file=sys.stderr)
     if publish(Path(argv[1]), date, entries):
         print(f"published {len(entries)} items for {date}")
     else:

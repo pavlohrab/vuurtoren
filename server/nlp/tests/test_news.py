@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -13,6 +14,9 @@ from vuurtoren_nlp import translate as mt
 from vuurtoren_nlp.align import AttentionResult
 from vuurtoren_nlp.pipeline import analyze_texts
 from vuurtoren_nlp.story_extras import pack_tokens
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import build_news  # noqa: E402
 
 BUNDLE = Path(__file__).resolve().parents[3] / "content" / "stories" / "stories.json"
 
@@ -120,3 +124,43 @@ def test_publish_writes_day_and_index_and_prunes(tmp_path: Path):
     assert index["days"][0]["items"] == 3
     assert not (folder / "2026-11-25.json").exists()
     assert not list(folder.glob("*.tmp"))
+
+
+def write_drafts(tmp_path: Path, items: list[dict]) -> Path:
+    path = tmp_path / "drafts.json"
+    path.write_text(json.dumps({"date": "2026-12-03", "lang": "nl", "items": items}))
+    return path
+
+
+def test_build_drops_a_bad_item_and_goes_on(
+    engine: DiagonalEngine, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    emoji = {**DRAFT, "slug": "emoji", "content": "In Kampen staat een kerk \U0001f600."}
+    missing = {k: v for k, v in DRAFT.items() if k != "title"} | {"slug": "no-title"}
+    items = [{**DRAFT, "slug": f"ok{i}"} for i in range(3)] + [emoji, missing]
+    out = tmp_path / "out"
+    assert build_news.main([str(write_drafts(tmp_path, items)), str(out)]) == 0
+    day = json.loads((out / "news" / "nl" / "2026-12-03.json").read_text())
+    assert [i["slug"] for i in day["items"]] == ["ok0", "ok1", "ok2"]
+    err = capsys.readouterr().err
+    assert "emoji" in err
+    assert "no-title" in err
+
+
+def test_build_exits_1_on_a_bad_file(tmp_path: Path):
+    bad = tmp_path / "bad.json"
+    bad.write_text("not json")
+    assert build_news.main([str(bad), str(tmp_path / "out")]) == 1
+
+
+def test_build_exits_1_without_the_model(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    from vuurtoren_nlp.errors import ServiceError
+
+    def boom(_: dict) -> dict:
+        raise ServiceError(503, "no model")
+
+    monkeypatch.setattr(build_news, "news_entry", boom)
+    assert build_news.main([str(write_drafts(tmp_path, [DRAFT])), str(tmp_path / "out")]) == 1
+    assert "no model" in capsys.readouterr().err
