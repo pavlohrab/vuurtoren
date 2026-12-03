@@ -71,6 +71,7 @@ import "./reader/reader.css";
 import { SentencePanel, SimplifyPage } from "./ReaderAI.js";
 import { useAIReady } from "./StoryForm.js";
 import { writeLastText } from "../lastText.js";
+import { useStableHandler } from "../useStableHandler.js";
 import { useWordActions } from "./useWordActions.js";
 import { TextComplete } from "./TextComplete.js";
 import { errorText } from "../services/errors.js";
@@ -989,7 +990,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   /** The Sentence tab asked for (Side by side's English, Ctrl-click). */
   const [sentenceFor, setSentenceFor] = useState<{ n: number; token: number }>();
-  const onTokenClick = (i: number) => {
+  // Stable for the memo'd Reader: a tap draws the text once, not again per lookup (P1).
+  const onTokenClick = useStableHandler((i: number) => {
     setSelected(i);
     card.restart();
     setInspectorOpen(true);
@@ -1013,9 +1015,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         console.warn("Could not record the lookup:", e);
       });
     }
-  };
+  });
 
-  const onClozeAnswer = (i: number, answer: string, hints: number) => {
+  const onClozeAnswer = useStableHandler((i: number, answer: string, hints: number) => {
     const tok = data?.tokens[i];
     if (!tok) return;
     // Credit by help used: unaided 1, first letter 0.5, half the word 0.25, revealed 0.
@@ -1029,7 +1031,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         console.warn("Could not record the cloze answer:", e);
       });
     }
-  };
+  });
+  const onMarkClick = useStableHandler((sent: number, el: HTMLElement) =>
+    setOpenMark((cur) => (cur?.sent === sent ? null : { sent, el })),
+  );
 
   const actions = useWordActions(
     reading.data?.text.sourceKind === "ai" ? "ai" : "reading",
@@ -1462,9 +1467,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             spotlightCurrent={currentHitTokens}
             marks={markLabels}
             openMark={openMark?.sent ?? null}
-            onMarkClick={(sent, el) =>
-              setOpenMark((cur) => (cur?.sent === sent ? null : { sent, el }))
-            }
+            onMarkClick={onMarkClick}
             focusParagraphs={readingFocus && !book}
             onTokenClick={onTokenClick}
             onClozeAnswer={onClozeAnswer}

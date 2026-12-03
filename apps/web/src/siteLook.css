@@ -386,3 +386,14 @@
   border: 1px solid var(--line-strong);
   border-radius: 0;
 }
+
+/* Forced colours (Windows high contrast) drop shadows and fills: the current mode and page
+   keep a real outline (review 3 Dec, U8). */
+@media (forced-colors: active) {
+  :root .k-tabs-trigger[data-state="active"],
+  :root .nav-link[data-status="active"],
+  :root .nav-link[data-active] {
+    outline: 2px solid CanvasText;
+    outline-offset: -3px;
+  }
+}

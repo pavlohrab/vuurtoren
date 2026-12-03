@@ -784,9 +784,9 @@ function ShelfRowView({
         {...dropProps}
       >
         <header className="lib-shelf-head">
-          <h2 className="lib-shelf-title" id={headingId}>
+          <h3 className="lib-shelf-title" id={headingId}>
             {row.name}
-          </h2>
+          </h3>
           <span className="lib-shelf-count">{plural(row.texts.length, "text", "texts")}</span>
           {over ? (
             <span className="lib-drop-hint" role="status">

@@ -382,6 +382,10 @@ export function AppShell() {
               } as CSSProperties
             }
           >
+            {/* The first Tab stop: past the sidebar to the page (review 3 Dec, U7). */}
+            <a className="skip-link" href="#content">
+              Skip to the page
+            </a>
             <nav className="sidebar" aria-label="Main">
               {sidebarCollapsed ? null : (
                 <ResizeHandle
@@ -613,7 +617,7 @@ export function AppShell() {
                 </div>
               </header>
               <div className="main-body">
-                <main className="content" id="content" ref={setContentEl}>
+                <main className="content" id="content" ref={setContentEl} tabIndex={-1}>
                   <Outlet />
                 </main>
                 {/* Over the content, not beside it: closed it takes no space, open it slides in and

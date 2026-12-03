@@ -333,6 +333,8 @@ export function Review() {
       data-answering={card && shown ? "" : undefined}
       {...swipe.handlers}
     >
+      {/* The page's heading for screen readers while cards are shown (review 3 Dec, U10). */}
+      {card ? <h1 className="k-sr">Review</h1> : null}
       <div className="review-top">
         <Link to={home.to} className="review-close" aria-label="Close the review">
           <X size={22} aria-hidden />
