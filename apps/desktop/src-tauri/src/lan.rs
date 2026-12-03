@@ -22,6 +22,9 @@ use sha2::{Digest, Sha256};
 
 /// Largest file a phone may put (the server's `MAX_SYNC_FILE_BYTES`).
 pub const MAX_FILE: usize = 64 * 1024 * 1024;
+/// The body of anything but a paired phone's upload: pairing and proof are a few hundred bytes
+/// (review 3 Dec, R2: the listener read 64 MiB from anyone before it looked who asked).
+pub const SMALL_BODY: usize = 16 * 1024;
 /// How long the computer waits for the yes once a phone used the code (the phone waits as long).
 const ASK_SECONDS: u64 = 600;
 /// How long a pairing code works, and how many wrong tries it takes.
@@ -329,8 +332,26 @@ impl Lan {
         !self.phones.is_empty()
     }
 
-    fn file(&self, parts: &[String]) -> PathBuf {
-        parts.iter().fold(self.root.clone(), |p, part| p.join(part))
+    /// `parts` inside the folder, refusing links on the way, as the folder commands do
+    /// (`sync::inside`; review 3 Dec, R3).
+    fn file(&self, parts: &[String], allow_empty: bool) -> Result<PathBuf, Reply> {
+        // The phones' own place in the app's data may not be there before the first file.
+        let _ = fs::create_dir_all(&self.root);
+        crate::sync::inside(&self.root, &parts.join("/"), allow_empty)
+            .map_err(|e| Reply::fail(403, &e))
+    }
+
+    /// How much body to read before `dispatch`: a file only from a paired phone (R2).
+    pub fn body_limit(&self, method: &str, path: &str, bearer: Option<&str>) -> usize {
+        let known = bearer.is_some_and(|t| {
+            let h = hash(t);
+            self.phones.iter().any(|p| p.hash == h)
+        });
+        if known && method == "PUT" && path == "/api/sync/file" {
+            MAX_FILE
+        } else {
+            SMALL_BODY
+        }
     }
 
     /// A new pairing code for a phone, `ABCDE-FGHJK`, valid for ten minutes from `now` (s).
@@ -498,6 +519,22 @@ impl Lan {
         body: &[u8],
         now: u64,
     ) -> Reply {
+        self.dispatch_request(method, path, query, bearer, false, body, now)
+    }
+
+    /// One request; `only_new`: `If-None-Match: *`, a create that must not overwrite (409 when
+    /// the file is there, as server/api; review 3 Dec, A2).
+    #[allow(clippy::too_many_arguments)]
+    pub fn dispatch_request(
+        &mut self,
+        method: &str,
+        path: &str,
+        query: &HashMap<String, String>,
+        bearer: Option<&str>,
+        only_new: bool,
+        body: &[u8],
+        now: u64,
+    ) -> Reply {
         // Only a paired phone learns what answers here: on a café's Wi-Fi nobody else should
         // see a Vuurtoren computer (security review, SY13).
         if path == "/api/health" && method == "GET" {
@@ -538,7 +575,11 @@ impl Lan {
                     Ok(p) => p,
                     Err(r) => return r,
                 };
-                let mut names: Vec<String> = fs::read_dir(self.file(&parts))
+                let dir = match self.file(&parts, true) {
+                    Ok(d) => d,
+                    Err(r) => return r,
+                };
+                let mut names: Vec<String> = fs::read_dir(dir)
                     .map(|rd| {
                         rd.filter_map(Result::ok)
                             .map(|e| e.file_name().to_string_lossy().into_owned())
@@ -554,7 +595,10 @@ impl Lan {
                     Ok(p) => p,
                     Err(r) => return r,
                 };
-                let target = self.file(&parts);
+                let target = match self.file(&parts, false) {
+                    Ok(t) => t,
+                    Err(r) => return r,
+                };
                 match m {
                     "GET" => match fs::read(&target) {
                         Ok(bytes) if target.is_file() => Reply {
@@ -574,6 +618,9 @@ impl Lan {
                             };
                         if put && body.len() > MAX_FILE {
                             return Reply::fail(413, "This file is too big to sync.");
+                        }
+                        if put && only_new && target.exists() {
+                            return Reply::fail(409, "That file is already there.");
                         }
                         let done = if put {
                             write_atomic(&target, body)
@@ -949,6 +996,77 @@ mod tests {
             .path()
             .join("vuurtoren/devices/phone1/seg-1.kan")
             .exists());
+    }
+
+    /// Review 3 Dec (R3): a link planted in the shared folder (a Syncthing peer) must not send a
+    /// phone's reads or writes outside it, as `sync::inside` already guards the folder commands.
+    #[cfg(unix)]
+    #[test]
+    fn links_in_the_folder_are_not_followed() {
+        let (root, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        fs::write(outside.path().join("secret"), b"s").unwrap();
+        fs::create_dir_all(root.path().join("vuurtoren/devices")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), root.path().join("vuurtoren/devices/phone1"))
+            .unwrap();
+        let mut lan = Lan::new(root.path());
+        let t = paired(&mut lan);
+        let tok = Some(t.as_str());
+        let get = lan.dispatch(
+            "GET",
+            "/api/sync/file",
+            &q("path", "vuurtoren/devices/phone1/secret"),
+            tok,
+            b"",
+            5,
+        );
+        assert_ne!(get.status, 200);
+        let list = lan.dispatch(
+            "GET",
+            "/api/sync/list",
+            &q("dir", "vuurtoren/devices/phone1"),
+            tok,
+            b"",
+            5,
+        );
+        assert_ne!(list.status, 200);
+        let put = lan.dispatch(
+            "PUT",
+            "/api/sync/file",
+            &q("path", "vuurtoren/devices/phone1/seg-1.kan"),
+            tok,
+            b"x",
+            5,
+        );
+        assert_ne!(put.status, 200);
+        assert!(!outside.path().join("seg-1.kan").exists());
+    }
+
+    /// Review 3 Dec (A2): `create` sends `If-None-Match: *` and needs a 409 when the file is
+    /// there, as server/api answers; without it a create quietly overwrote.
+    #[test]
+    fn a_create_does_not_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lan = Lan::new(dir.path());
+        let t = paired(&mut lan);
+        let tok = Some(t.as_str());
+        let path = q("path", "vuurtoren/vault.json");
+        let first = lan.dispatch_request("PUT", "/api/sync/file", &path, tok, true, b"one", 5);
+        assert_eq!(first.status, 200);
+        let again = lan.dispatch_request("PUT", "/api/sync/file", &path, tok, true, b"two", 5);
+        assert_eq!(again.status, 409);
+        assert_eq!(fs::read(dir.path().join("vuurtoren/vault.json")).unwrap(), b"one");
+    }
+
+    /// Review 3 Dec (R2): only a paired phone's file upload may send a big body.
+    #[test]
+    fn a_big_body_only_for_a_paired_upload() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lan = Lan::new(dir.path());
+        let t = paired(&mut lan);
+        assert_eq!(lan.body_limit("PUT", "/api/sync/file", Some(t.as_str())), MAX_FILE);
+        assert_eq!(lan.body_limit("PUT", "/api/sync/file", None), SMALL_BODY);
+        assert_eq!(lan.body_limit("PUT", "/api/sync/file", Some("nope")), SMALL_BODY);
+        assert_eq!(lan.body_limit("POST", "/api/sync/pair", None), SMALL_BODY);
     }
 
     /// SY5: a computer that moved to another place tells its phones, and serves them nothing.

@@ -22,12 +22,14 @@ import {
   NoVaultError,
   VAULT_PATH,
   changeVaultPassphrase,
+  holdsVuurtorenData,
   listDevices,
   openVault,
   renewRecoveryKey,
   seedSyncData,
   syncOnce,
   toImport,
+  writeVault,
 } from "./engine.js";
 import { LIGHT_ARGON2, memoryStore } from "../testing.js";
 import type { SyncStore } from "./store.js";
@@ -695,5 +697,66 @@ describe("sync vault", () => {
     const keyC = (await openVault(fresh, "nieuwe zinnen lezen", false)).key;
     expect(await syncOnce(c, fresh, keyC, { deviceName: "Tablet" })).toMatchObject({ sent: 0 });
     expect((await c.listTexts()).map((t) => t.title).sort()).toEqual(["ta", "tb", "tb2", "tc"]);
+  });
+});
+
+/**
+ * Review 3 Dec (A1): the vault is written one way, the app's (create, then read back), so these
+ * tests check what the app runs.
+ */
+describe("writing the vault", () => {
+  it("a new vault doesn't overwrite one another device made at the same moment", async () => {
+    const store = memoryStore();
+    const theirs = await createVault("their passphrase", LIGHT_ARGON2);
+    const racing: SyncStore = {
+      ...store,
+      async create(path, bytes) {
+        // The other device's vault lands first.
+        store.files.set(path, new TextEncoder().encode(JSON.stringify(theirs.vault)));
+        void bytes;
+        return false;
+      },
+    };
+    await expect(openVault(racing, PASS, true, LIGHT_ARGON2)).rejects.toThrow(
+      /Another device started sync data/,
+    );
+  });
+
+  it("a place that doesn't keep the file says so", async () => {
+    const store = memoryStore();
+    // A place that takes the write and keeps nothing.
+    const forgetful: SyncStore = {
+      ...store,
+      async put() {},
+      async get() {
+        return null;
+      },
+    };
+    const { vault } = await createVault(PASS, LIGHT_ARGON2);
+    await expect(writeVault(forgetful, vault)).rejects.toThrow(/did not keep the file/);
+  });
+
+  it("a passphrase change reads the vault back", async () => {
+    const store = memoryStore();
+    const { key } = await openVault(store, PASS, true, LIGHT_ARGON2);
+    // Another device's change lands between the write and the read.
+    const other = await createVault("other passphrase", LIGHT_ARGON2);
+    const overwritten: SyncStore = {
+      ...store,
+      async put(path, bytes) {
+        await store.put(path, bytes);
+        store.files.set(path, new TextEncoder().encode(JSON.stringify(other.vault)));
+      },
+    };
+    await expect(
+      changeVaultPassphrase(overwritten, key, "new passphrase", LIGHT_ARGON2),
+    ).rejects.toThrow();
+  });
+
+  it("holds Vuurtoren data: device folders or images without a vault", async () => {
+    const store = memoryStore();
+    expect(await holdsVuurtorenData(store)).toBe(false);
+    store.files.set("vuurtoren/devices/phone/seg-1.kan", new Uint8Array([1]));
+    expect(await holdsVuurtorenData(store)).toBe(true);
   });
 });

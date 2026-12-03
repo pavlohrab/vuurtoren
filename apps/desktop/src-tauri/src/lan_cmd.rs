@@ -24,6 +24,24 @@ struct Hub {
 
 static HUB: OnceLock<Hub> = OnceLock::new();
 
+/// The sync folders the user picked in the native dialog (Settings).
+fn picked_roots(app: &AppHandle) -> Vec<String> {
+    app.try_state::<crate::State>()
+        .and_then(|st| st.config.lock().ok().map(|c| c.sync_roots.clone()))
+        .unwrap_or_default()
+}
+
+/// A folder the phones may be served from: one the user picked, and there. The page names it,
+/// so without this check it could hand any folder of this computer to the network (review
+/// 3 Dec, R1), which the folder commands already refuse (`sync::allowed_root`).
+fn lan_folder(folder: &str, roots: &[String]) -> Result<PathBuf, String> {
+    let path = crate::sync::allowed_root(folder, roots)?;
+    if !path.is_dir() {
+        return Err(format!("The sync folder {folder} is not there."));
+    }
+    Ok(path)
+}
+
 fn hub(app: &AppHandle) -> Result<&'static Hub, String> {
     if let Some(h) = HUB.get() {
         return Ok(h);
@@ -32,10 +50,10 @@ fn hub(app: &AppHandle) -> Result<&'static Hub, String> {
     let place = dir.join("sync-place");
     std::fs::create_dir_all(&place).map_err(|e| e.to_string())?;
     // The folder chosen last time (the computer's own sync folder), while it is there.
+    let roots = picked_roots(app);
     let root = std::fs::read_to_string(dir.join("lan-root"))
         .ok()
-        .map(|p| PathBuf::from(p.trim()))
-        .filter(|p| p.is_dir())
+        .and_then(|p| lan_folder(p.trim(), &roots).ok())
         .unwrap_or(place);
     let mut lan = Lan::new(&root);
     if let Ok(bytes) = std::fs::read(dir.join("lan-phones.json")) {
@@ -84,10 +102,7 @@ pub const PHONE_PORT: u16 = 47120;
 pub async fn lan_start(app: AppHandle, folder: Option<String>) -> Result<LanInfo, String> {
     let hub = hub(&app)?;
     if let Some(folder) = folder {
-        let path = PathBuf::from(&folder);
-        if !path.is_dir() {
-            return Err(format!("The sync folder {folder} is not there."));
-        }
+        let path = lan_folder(&folder, &picked_roots(&app))?;
         hub.lan.lock().map_err(|e| e.to_string())?.set_root(&path);
         std::fs::write(hub.dir.join("lan-root"), &folder).map_err(|e| e.to_string())?;
     }
@@ -392,5 +407,22 @@ mod firewall_tests {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_picked_folder_is_served_to_phones() {
+        let picked = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let roots = vec![picked.path().to_string_lossy().into_owned()];
+        assert!(lan_folder(&roots[0], &roots).is_ok());
+        assert!(lan_folder(&other.path().to_string_lossy(), &roots).is_err());
+        assert!(lan_folder("/home", &roots).is_err());
+        let gone = picked.path().join("gone").to_string_lossy().into_owned();
+        assert!(lan_folder(&gone, std::slice::from_ref(&gone)).is_err());
     }
 }

@@ -237,6 +237,43 @@ export async function readVault(store: SyncStore): Promise<VaultFile | null> {
   return bytes ? parseVault(bytes) : null;
 }
 
+/** Said when two devices start sync data in one place at once. */
+export const STARTED_ELSEWHERE =
+  "Another device started sync data in this place at the same moment. Choose Join existing sync data instead.";
+
+/**
+ * Write vault.json, then read it back: a place that did not keep it, or another device that
+ * wrote its own at the same moment, shows here and not later as a lost recovery key. `isNew`:
+ * a first vault, written with `create` where the place has it, so it never overwrites one.
+ * The one way the vault is written (review 3 Dec, A1).
+ */
+export async function writeVault(store: SyncStore, vault: VaultFile, isNew = false): Promise<void> {
+  if (isNew && store.create) {
+    if (!(await store.create(VAULT_PATH, encode(vault)))) throw new Error(STARTED_ELSEWHERE);
+  } else await store.put(VAULT_PATH, encode(vault));
+  const back = await readVault(store);
+  if (!back) {
+    throw new Error(
+      "The sync place did not keep the file just written. Check that Vuurtoren may write there, then try again.",
+    );
+  }
+  if (JSON.stringify(back) !== JSON.stringify(vault)) {
+    throw new Error(
+      vaultId(back) === vaultId(vault)
+        ? "Another device changed the passphrase or recovery key at the same moment. Try again."
+        : STARTED_ELSEWHERE,
+    );
+  }
+}
+
+/** Anything Vuurtoren left in the place: device folders, images, a vault (or a copy of one). */
+export async function holdsVuurtorenData(store: SyncStore): Promise<boolean> {
+  const top = await store.list("vuurtoren");
+  if (top.some((n) => n.startsWith("vault"))) return true;
+  if (top.includes("devices") && (await store.list("vuurtoren/devices")).length > 0) return true;
+  return top.includes("blobs") && (await store.list("vuurtoren/blobs")).length > 0;
+}
+
 /**
  * The key for a place: unlock its vault with the passphrase (or a recovery key), or, with
  * `create`, make a new vault when the place has none. `recoveryKey` is set only for a new vault:
@@ -252,7 +289,7 @@ export async function openVault(
   if (vault) return { key: await unlockVault(vault, secret), recoveryKey: null };
   if (!create) throw new NoVaultError();
   const made = await createVault(secret, cost);
-  await store.put(VAULT_PATH, encode(made.vault));
+  await writeVault(store, made.vault, true);
   return { key: made.key, recoveryKey: made.recoveryKey };
 }
 
@@ -265,7 +302,7 @@ export async function changeVaultPassphrase(
 ): Promise<void> {
   const vault = await readVault(store);
   if (!vault) throw new NoVaultError();
-  await store.put(VAULT_PATH, encode(await changePassphrase(vault, key, passphrase, cost)));
+  await writeVault(store, await changePassphrase(vault, key, passphrase, cost));
 }
 
 /** A new recovery key for the place's vault (the old one stops working). */
@@ -277,7 +314,7 @@ export async function renewRecoveryKey(
   const vault = await readVault(store);
   if (!vault) throw new NoVaultError();
   const made = await newRecoveryKey(vault, key, cost);
-  await store.put(VAULT_PATH, encode(made.vault));
+  await writeVault(store, made.vault);
   return made.recoveryKey;
 }
 
