@@ -569,3 +569,51 @@ describe("live audio", () => {
     expect(asked.some((u) => u.includes("/audio/female/"))).toBe(false);
   });
 });
+
+describe("live words to decide", () => {
+  it("words to decide: the texts at once, no dictionary for a count (P8)", async () => {
+    const backend = fakeBackend({});
+    const { repo } = await setup(backend);
+    repoToClose = repo;
+    for (const id of ["t2", "t3"]) {
+      const content = `${TEXT} ${id}`;
+      await repo.append({
+        type: "TextImported",
+        textId: id,
+        title: id,
+        lang: "nl",
+        source: { kind: "paste" },
+        content,
+      });
+      await repo.append({
+        type: "TextAnalyzed",
+        textId: id,
+        contentHash: contentHash(content),
+        tokens: tokenize(content),
+      });
+    }
+    // The seam: each text view starts with `repo.getText`, so it is delayed and counted there.
+    let inFlight = 0;
+    let most = 0;
+    const slow = new Proxy(repo, {
+      get(target, prop, receiver) {
+        if (prop !== "getText") return Reflect.get(target, prop, receiver) as unknown;
+        return async (id: string) => {
+          inFlight += 1;
+          most = Math.max(most, inFlight);
+          await new Promise((r) => setTimeout(r, 20));
+          inFlight -= 1;
+          return target.getText(id);
+        };
+      },
+    });
+    const services = createLiveServices(slow);
+    backend.glossRequests.length = 0;
+    const rows = await services.wordsToDecide({ countOnly: true });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(most).toBeGreaterThanOrEqual(2);
+    // Planning the views asks about a cloze word; the open words themselves are never asked.
+    const asked = new Set(backend.glossRequests.flat());
+    expect(rows.filter((r) => asked.has(r.key))).toEqual([]);
+  });
+});

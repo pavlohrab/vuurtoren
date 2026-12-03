@@ -143,7 +143,7 @@ export function WordsDesk() {
     queryFn: async () => {
       const [all, decide, due] = await Promise.all([
         services.words({ limit: ALL_WORDS }),
-        services.wordsToDecide({ limit: ALL_WORDS }),
+        services.wordsToDecide({ limit: ALL_WORDS, countOnly: true }),
         native ? services.dueWords({ limit: ALL_WORDS }) : Promise.resolve([]),
       ]);
       const by = (s: string) => all.filter((w) => w.state === s).length;
