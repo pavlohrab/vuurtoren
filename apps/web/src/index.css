@@ -380,6 +380,19 @@
   .inspector-panel > * {
     min-width: calc(var(--inspector-w) - 1px);
   }
+  /* In the book the width would reflow both pages on every frame of the slide, so the panel
+     snaps and its insides fade in instead (review 3 Dec, M6). */
+  :root[data-book] .inspector-panel,
+  :root[data-book] .shell[data-inspector="open"] .inspector-panel {
+    transition: none;
+  }
+  :root[data-book] .inspector-panel > * {
+    opacity: 0;
+    transition: opacity var(--dur) var(--ease-out);
+  }
+  :root[data-book] .shell[data-inspector="open"] .inspector-panel > * {
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .inspector-panel,
