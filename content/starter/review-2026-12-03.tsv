@@ -1,0 +1,941 @@
+rank	word	severity	issues	gloss_before	gloss_after	sentence_before	sentence_after	translation_after	changed	note
+178	zeker	high	WRONG_GLOSS,MISSING_SENSE	probably	certainly, sure; probably	Ze is zeker al thuis.			gloss	Main sense is certainly/sure; 'probably' is the second frequent sense; sentence fits it, keep.
+268	halen	high	WRONG_GLOSS	catch (transport)	to get, fetch; to catch (train)	Ik moet de eerste trein halen.			gloss	Main sense is to get/fetch (boodschappen halen); sentence fits the second meaning.
+581	gebruik	high	WRONG_GLOSS,SENSE_MISMATCH	custom	use; custom	Dit is een oud Amerikaans gebruik.	Het gebruik van telefoons is hier verboden.	The use of phones is forbidden here.	gloss,sentence,translation,mark	Main sense is 'use'; 'custom' is secondary.
+878	terecht	high	WRONG_GLOSS	where to turn (terechtkunnen)	rightly, justified	Waar kan ik terecht met mijn vraag?	Je bent terecht boos.	You are rightly angry.	gloss,sentence,translation,mark	Main sense is rightly/justified; the gloss described one fixed phrase only.
+1463	akkoord	high	WRONG_GLOSS	chord	agreement, deal; chord	Ik speel een akkoord op de gitaar.	Ze hebben een akkoord bereikt.	They have reached an agreement.	gloss,sentence,translation,mark	Main sense is agreement (akkoord gaan, een akkoord bereiken); 'chord' is a minor sense.
+1556	maal	high	WRONG_GLOSS,HOMOGRAPH,ARTICLE	meal	time(s); (het) meal	Na de wandeling aten we een warm maal.	Ik heb het je al drie maal gezegd.	I've already told you three times.	gloss,sentence,translation,mark,article	The frequent word is 'de maal' = time(s) (drie maal, voor de eerste maal); 'het maal' = meal is rarer, maaltijd is usual.
+2176	lenen	high	MISSING_SENSE	to borrow	to borrow; to lend	Mag ik uw auto lenen?			gloss	Lenen means both borrow and lend in everyday Dutch (mag ik je fiets lenen / ik leen je mijn fiets).
+2285	gauw	high	WRONG_GLOSS,POS	easily	soon, quickly; easily	Hij is niet gauw tevreden.	Ik kom gauw weer langs.	I'll come by again soon.	gloss,sentence,translation,mark,pos	Main sense is 'soon, quickly'; 'easily' (niet gauw tevreden) is secondary.
+2528	broeder	high	WRONG_GLOSS	brother, male sibling	brother (fellow, friar); male nurse	We zijn praktisch broeders.	Hij werkt als broeder in het ziekenhuis.	He works as a nurse in the hospital.	gloss,sentence,translation,mark	A sibling is 'broer'; broeder is a fellow/religious brother or a male nurse, so 'male sibling' teaches the wrong word.
+3113	gemeen	high	WRONG_GLOSS,MISSING_SENSE	in common	mean, nasty; in common	Wij hebben iets anders gemeen.			gloss	Main sense is mean/nasty (wat gemeen!); 'gemeen hebben' (in common) is the second; sentence fits it, keep.
+3177	voeding	high	WRONG_GLOSS,SENSE_MISMATCH	power supply	food, nutrition; power supply	Wat voor voeding heeft je computer?	Gezonde voeding is belangrijk voor kinderen.	Healthy food is important for children.	gloss,sentence,translation,mark	Main sense is food/nutrition; 'power supply' is a technical second sense.
+2	zijn	medium	HOMOGRAPH	to be	to be; his	Ik ben thuis.			gloss	Possessive 'zijn' (his) is a separate, very frequent word with the same spelling.
+4	het	medium	HOMOGRAPH	the	the; it	Het boek ligt hier.			gloss	Pronoun 'het' (it) is as frequent as the article.
+13	te	medium	HOMOGRAPH	to	to (+ verb); too	Ik probeer te slapen.			gloss	Adverb 'te' = too (te groot, te laat) is very frequent.
+14	je	medium	HOMOGRAPH	you	you; your	Kom je morgen?			gloss	Possessive 'je' (je naam) is very frequent.
+28	ze	medium	MISSING_SENSE	she	she; they, them	Ze vraagt hoe dat kan.			gloss	'ze' is just as often 'they/them'.
+33	dan	medium	WRONG_GLOSS,MISSING_SENSE	than	then; than	Canada is groter dan Japan.			gloss	'dan' = then is the most frequent sense; sentence shows 'than', keep.
+39	of	medium	MISSING_SENSE	or	or; whether, if	Wil je koffie of thee?			gloss	'of' = whether (Ik weet niet of hij komt) is very frequent.
+40	over	medium	WRONG_GLOSS,MISSING_SENSE	over	about; over, across	We lopen over de brug.			gloss	Main everyday sense is 'about' (praten over); sentence shows 'across', fits the second meaning.
+46	ons	medium	HOMOGRAPH	us	us; our	Ze ziet ons.			gloss	Possessive 'ons' (ons huis) is very frequent.
+50	zo	medium	WRONG_GLOSS	like this	so; like this	Doe het zo.			gloss	Main sense is 'so' (zo groot); sentence shows 'like this', fits.
+62	vinden	medium	MISSING_SENSE	to find	to find; to think (opinion)	Ik kan mijn tas niet vinden.			gloss	'Ik vind het leuk' (opinion) is at least as frequent as 'find'.
+70	heel	medium	MISSING_SENSE	whole	whole; very	Ik lees het hele boek.			gloss	Adverb 'heel' = very (heel mooi) is very frequent.
+85	alleen	medium	MISSING_SENSE	only, exclusively	alone; only	Ik kan alleen maar wachten.			gloss	'alone' (Ik woon alleen) is a main sense; sentence shows 'only', fits.
+91	weer	medium	BAD_TRANSLATION,HOMOGRAPH	again, once more	again; (het) weather	Nu weet ik het weer.	Het regent weer.	It is raining again.	gloss,sentence,translation,mark	'Now I remember' does not render 'again'; noun 'het weer' (weather) is a frequent homograph.
+93	houden	medium	MISSING_SENSE	to keep	to keep, hold; (van) to love	Je mag het boek houden.			gloss	'houden van' = to love is very frequent.
+97	man	medium	MISSING_SENSE	man, human male	man; husband	De oude man leeft alleen.			gloss	'mijn man' = my husband is very common.
+101	toch	medium	WRONG_GLOSS	right?	still, anyway; right? (tag)	Je woont hier toch?			gloss	Main sense is 'still, anyway' (Hij kwam toch); tag use fits the sentence.
+106	zij	medium	MISSING_SENSE	she	she; they	Zij is nergens bang voor.			gloss	'zij' is also 'they'.
+108	mogen	medium	MISSING_SENSE,BAD_DUTCH	to be allowed to	may, to be allowed to; to like	Ze mogen iets anders aanbieden.	Mag ik hier zitten?	May I sit here?	gloss,sentence,translation,mark	Old sentence is vague; 'Ik mag hem wel' (to like) is common.
+111	omdat	medium	BAD_DUTCH	because		Omdat het te groot is.	Ik blijf thuis omdat ik ziek ben.	I am staying home because I am ill.	sentence,translation,mark	Old sentence was a bare subordinate-clause fragment.
+120	gewoon	medium	MISSING_SENSE,BAD_DUTCH	just, simply	just, simply; normal	Jij doet gewoon niks verkeerd.	Ik blijf gewoon thuis.	I am just staying home.	gloss,sentence,translation	Adjective 'normal, ordinary' is frequent; old sentence was odd.
+144	weg	medium	HOMOGRAPH	way, road	way, road; (adv.) away, gone	Een vrouw vroeg mij de weg.			gloss	Adverb 'weg' (away, gone: ik ga weg) is very frequent.
+148	steeds	medium	WRONG_GLOSS	increasingly	always, constantly; more and more	De trein gaat steeds sneller.			gloss	Main sense is 'constantly, all the time'; sentence shows 'steeds + comparative', fits the second meaning.
+158	erg	medium	MISSING_SENSE	very	very; bad, awful	Dat vind ik erg leuk.			gloss	'Dat is niet erg' (it doesn't matter) is very common.
+163	lijken	medium	WRONG_GLOSS,MISSING_SENSE	to resemble	to seem; (op) to look like	Jij lijkt op je zus.			gloss	'to seem' (het lijkt goed) is the main sense; sentence shows 'lijken op', fits.
+196	graag	medium	WRONG_GLOSS	willingly, gladly	gladly; to like to (+ verb)	Ik wil graag een kop koffie.			gloss	Learners need 'graag' = like to (Ik lees graag).
+197	vallen	medium	SENSE_MISMATCH	to fall, to tumble	to fall	Je hebt wat laten vallen.	Het kind valt van de fiets.	The child falls off the bike.	gloss,sentence,translation,mark	'laten vallen' = to drop does not show plain 'fall'.
+209	proberen	medium	BAD_DUTCH	to try, to attempt		Het is het proberen waard.	Ik wil het nog een keer proberen.	I want to try it again.	sentence,translation,mark	Nominalized 'het proberen waard' is a poor first example.
+210	vriend	medium	MISSING_SENSE	friend	friend; boyfriend	Ik heb een vriend in Engeland.			gloss	'mijn vriend' often means boyfriend.
+214	paar	medium	MISSING_SENSE	pair	pair; (een paar) a few	Dit paar schoenen past goed.			gloss	'een paar' = a few is the most frequent use.
+216	leren	medium	MISSING_SENSE	to learn	to learn; to teach	Ik leer Nederlands.			gloss	'leren' also means to teach (Zij leert mij Nederlands).
+226	zaak	medium	MISSING_SENSE	a thing, matter	matter, case; shop, business	Dat is mijn eigen zaak.			gloss	'zaak' = shop/business is very common; drop 'a'.
+249	stellen	medium	WRONG_GLOSS	to ask	to put, set; (een vraag) to ask	Mag ik een vraag stellen?			gloss	'to ask' only holds with 'vraag'; main sense is put/set/pose.
+269	slecht	medium	BAD_DUTCH	bad		Het klinkt zo slecht niet.	Het weer is vandaag slecht.	The weather is bad today.	sentence,translation,mark	'zo slecht niet' is dated, marked word order.
+310	lekker	medium	MISSING_SENSE	tasty	tasty; nice, pleasant	Deze wijn is erg lekker.			gloss	'lekker weer', 'lekker slapen' are very common.
+313	praten	medium	BAD_DUTCH	to talk		Hij kan goed Frans praten.	We praten over het weer.	We are talking about the weather.	sentence,translation,mark	With a language Dutch uses 'spreken'; 'Frans praten' teaches the wrong collocation.
+327	ooit	medium	WRONG_GLOSS	once	ever; once (in the past)	Ze hadden elkaar ooit geholpen.			gloss	Main sense is 'ever' (Ben je ooit...?); sentence shows 'once', fits.
+348	sommig	medium	MARK	some		Sommige winkels zijn dicht.			mark	Marked form is null; the sentence has 'Sommige'.
+381	hard	medium	WRONG_GLOSS	loud	hard; loud, fast	Het geluid staat erg hard.			gloss	Main sense is 'hard'; sentence shows 'loud', fits.
+388	anders	medium	WRONG_GLOSS	otherwise	differently; otherwise	Ik kan niet anders denken.			gloss	Main sense is 'different(ly)'; sentence fits.
+413	delen	medium	WRONG_GLOSS	to divide	to share; to divide	Laten we de rekening delen.			gloss	Main sense is 'to share'; sentence (split the bill) fits.
+429	sociaal	medium	WRONG_GLOSS	sociable	social; sociable	Ik ben niet sociaal genoeg.			gloss	Main sense is 'social' (sociale media); sentence fits the second.
+434	gelukkig	medium	MISSING_SENSE	happy	happy; fortunately	Niemand wordt gelukkig van oorlog.			gloss	'Gelukkig' = fortunately is very frequent.
+451	overlijden	medium	WRONG_GLOSS,BAD_DUTCH	to die	to die, pass away	Wat heb je aan geld als je gaat overlijden?	Zijn opa is vorig jaar overleden.	His grandpa died last year.	gloss,sentence,translation,mark	'overlijden' is formal 'pass away'; 'gaan overlijden' is odd.
+459	dienst	medium	WRONG_GLOSS	shift, duty	service; shift, duty	Hoe laat heb je dienst?			gloss	Main sense is 'service'; sentence fits the second.
+464	zorg	medium	MISSING_SENSE	care	care; worry	Zij hebben dagelijkse zorg nodig.			gloss	'zich zorgen maken' (to worry) is very common.
+468	opnemen	medium	WRONG_GLOSS,SENSE_MISMATCH	to withdraw	to answer (phone); to record	Ik zou graag geld opnemen.	Hij neemt de telefoon niet op.	He isn't answering the phone.	gloss,sentence,translation,mark	Main senses are pick up/answer and record; 'withdraw money' is narrower.
+499	raken	medium	MISSING_SENSE	to hit	to hit, touch; to get (into)	De bal raakt de deur.			gloss	'raken' + state is very common (kwijtraken, in paniek raken); sentence fits 'hit'.
+501	heerlijk	medium	MISSING_SENSE	delicious	delicious; lovely, wonderful	Het Italiaanse eten was heerlijk.			gloss	'heerlijk weer', 'heerlijk rustig' are as common as the food sense.
+507	best	medium	MISSING_SENSE,POS	rather	quite, rather; best	Het is best koud vandaag.			gloss	Also the superlative of goed (best, het beste). Sentence fits 'rather', keep.
+517	redden	medium	MISSING_SENSE	to save, rescue	to save, rescue; to manage, cope	Ik kan u niet redden.			gloss	'het redden' (to manage, cope) is very frequent.
+518	telefoon	medium	SENSE_MISMATCH	telephone		Er is telefoon voor je.	Mijn telefoon ligt op tafel.	My phone is on the table.	sentence,translation,mark	'Er is telefoon voor je' means a phone call, not the device.
+525	fout	medium	MISSING_SENSE,HOMOGRAPH	mistake	mistake; wrong (adj)	Hij heeft zijn fout erkend.			gloss	Adjective 'fout' (Dat is fout) is very common; sentence fits the noun, keep.
+526	zin	medium	MISSING_SENSE	sentence	sentence; desire (zin in)	Deze zin is niet verkeerd.			gloss	'zin hebben (in)' = feel like is A1 everyday Dutch; sentence fits 'sentence'.
+529	uitmaken	medium	WRONG_GLOSS,MISSING_SENSE	to break up	to matter; to break up	Wij zouden het moeten uitmaken.			gloss	Most frequent use is 'het maakt (niet) uit'; sentence shows the second sense, keep.
+530	gek	medium	WRONG_GLOSS	crazy about	crazy, mad; (gek op) crazy about	Ik ben gek op golf.			gloss	Main sense is 'crazy'; 'gek op' is a fixed use. Sentence fits the second, keep.
+536	kosten	medium	SENSE_MISMATCH,MISSING_SENSE	to cost	to cost; to take (time)	Dat gaat veel tijd kosten.			gloss	Sentence uses 'tijd kosten' = take time, a very common use.
+538	richten	medium	WRONG_GLOSS	focus on	to aim, direct; (zich) to focus on	Laten we ons richten op onze overeenkomsten.			gloss	Gloss lacked 'to' and gave only the reflexive use; sentence fits the second sense.
+542	bijzonder	medium	WRONG_GLOSS,POS	especially	special; especially, very	Het is vandaag bijzonder heet.			gloss	Main sense is the adjective 'special'; sentence shows the adverb, keep.
+550	uitvoeren	medium	MARK	to carry out		We voeren het plan morgen uit.			mark	Marked form missing; mark 'voeren' of the separable verb.
+553	voorstellen	medium	MISSING_SENSE	to introduce	to introduce, propose; (zich) to imagine	Ik zal me even voorstellen.			gloss	'Ik kan me dat voorstellen' and 'voorstellen' = propose are both very frequent.
+554	kop	medium	MISSING_SENSE	cup	cup; head	Ik wil graag een kop koffie.			gloss	'kop' = head (animal, informal human, headline) is as frequent as 'kop koffie'.
+559	succes	medium	MISSING_SENSE	success	success; good luck!	Het feest was een groot succes.			gloss	'Succes!' = good luck is one of the most common everyday uses.
+567	alsof	medium	BAD_TRANSLATION	as if		Doe alsof je mij bent.	Het lijkt alsof het gaat regenen.	It looks as if it's going to rain.	sentence,translation,mark	'doen alsof' = pretend; the translation does not render 'as if'.
+568	basis	medium	WRONG_GLOSS,BAD_DUTCH	base	basis, base	Ze vallen onze basis aan.	Een goed ontbijt is de basis van de dag.	A good breakfast is the basis of the day.	gloss,sentence,translation,mark	Main sense is basis/foundation; military base is a poor starter example.
+579	bank	medium	HOMOGRAPH,MISSING_SENSE	sofa	couch, sofa; bank	We zitten thuis op de bank.			gloss	'bank' = financial bank is equally frequent; sentence fits sofa, keep.
+588	vriendin	medium	MISSING_SENSE	girlfriend	girlfriend; (female) friend	Ik mag je vriendin niet.			gloss	'vriendin' is just as often a female friend.
+645	kloppen	medium	WRONG_GLOSS,MISSING_SENSE,SENSE_MISMATCH	to beat	to knock; to be right	Haar hart stopte met kloppen.	Iemand klopt op de deur.	Someone is knocking on the door.	gloss,sentence,translation,mark	Main senses are knock and 'dat klopt' (that's right); the old translation also dropped the verb.
+669	arm	medium	HOMOGRAPH	poor	poor; arm (de arm)	Hij is arm, maar eerlijk.			gloss	Noun 'arm' (body part) is equally common.
+675	eerlijk	medium	MISSING_SENSE	honest	honest; fair	Zij is helemaal niet eerlijk.			gloss	'Dat is niet eerlijk' = fair is very frequent.
+684	middel	medium	WRONG_GLOSS	medicine, remedy	means; remedy, medicine	Waarom neemt Tom dit middel?			gloss	Main sense is 'means'; sentence fits 'medicine', keep.
+699	bepaald	medium	MARK	certain		Op bepaalde dagen is de winkel dicht.			mark	Marked form missing; mark 'bepaalde'.
+704	daarnaast	medium	MISSING_SENSE	beside it	next to it; besides, in addition	Hier staat de bank en daarnaast staat een lamp.			gloss	'daarnaast' = in addition is very common.
+723	aannemen	medium	WRONG_GLOSS,MISSING_SENSE	to hire	to accept; to assume	Wie zou mij willen aannemen?	Hij wil het geld niet aannemen.	He doesn't want to accept the money.	gloss,sentence,translation,mark	Main senses are accept/take and 'ik neem aan' = assume; 'hire' is secondary.
+733	grens	medium	WRONG_GLOSS	limit	border; limit	Daar zit inderdaad een grens aan.			gloss	Main sense is border; sentence fits 'limit', keep.
+735	betreffen	medium	MARK	to concern		Uw vraag betreft de betaling.			mark	Marked form missing; mark 'betreft'.
+745	lijn	medium	WRONG_GLOSS,BAD_TRANSLATION	a line	line	We staan niet op één lijn.	Teken een rechte lijn op het papier.	Draw a straight line on the paper.	gloss,sentence,translation,mark	Idiom 'op één lijn staan' is translated freely and does not show 'line'.
+749	optreden	medium	MARK	to perform		De band treedt vanavond op.			mark	Marked form missing; mark 'treedt' of the separable verb.
+750	dik	medium	MISSING_SENSE	thick	thick; fat	De muur is twee meter dik.			gloss	'dik' = fat (of people) is very frequent.
+752	liever	medium	BAD_DUTCH	rather, preferably		Ik schrijf liever aan elkaar.	Ik drink liever thee dan koffie.	I'd rather drink tea than coffee.	sentence,translation,mark	'aan elkaar schrijven' (cursive) is obscure and hides the meaning.
+758	Russisch	medium	MARK	Russian		Ze leest een Russische roman.			mark	Marked form missing; mark 'Russische'.
+768	schuld	medium	MISSING_SENSE	fault	fault, guilt; debt	Het was zijn eigen schuld.			gloss	'schuld' = debt (schulden) is very frequent.
+785	voeren	medium	MISSING_SENSE	to feed	to feed; to conduct, carry on	Ik voer de kat.			gloss	'een gesprek/campagne voeren' is the more frequent use in running text.
+812	lucht	medium	WRONG_GLOSS	sky	air; sky	Vogels vliegen in de lucht.			gloss	Main sense is air; sentence fits 'sky', keep.
+842	geluk	medium	MISSING_SENSE	luck, good luck	luck; happiness	Maar hij heeft geluk gehad.			gloss	'geluk' = happiness is very frequent.
+886	proces	medium	SENSE_MISMATCH,MISSING_SENSE	process	process; trial	Ik wil het proces zien.	Leren is een langzaam proces.	Learning is a slow process.	gloss,sentence,translation,mark	'het proces zien' most likely means a trial; that second sense is frequent.
+892	tekenen	medium	MISSING_SENSE	to draw	to draw; to sign	Ik was aan het tekenen.			gloss	'tekenen' = sign (a contract) is very frequent.
+919	uitkomen	medium	MISSING_SENSE	to come true	to come true; to suit (goed uitkomen)	Ik hoop dat uw dromen uitkomen.			gloss	'Dat komt goed uit' (that suits) is very frequent.
+939	afspraak	medium	MISSING_SENSE	appointment	appointment; agreement	Ik heb morgen een afspraak.			gloss	'afspraak' = agreement (afspraak is afspraak) is very frequent.
+954	cijfer	medium	WRONG_GLOSS	grade, mark	number, figure; grade	Welk cijfer heb je voor Frans?			gloss	Main sense is number/figure; sentence fits 'grade', keep.
+964	daarvoor	medium	WRONG_GLOSS,SENSE_MISMATCH	about that	for that; before that	Godzijdank waarschuwde Tom me daarvoor.	Daarvoor heb ik geen tijd.	I don't have time for that.	gloss,sentence,translation,mark	'about that' only comes from 'waarschuwen voor'; main senses are for that / before that.
+972	boodschap	medium	MISSING_SENSE	message	message; (boodschappen) groceries	Hij stuurde mij een korte boodschap.			gloss	'boodschappen doen' = grocery shopping is A1 everyday Dutch.
+984	afsluiten	medium	MARK	to close off		Ze sluiten de straat af.			mark	Marked form missing; mark 'sluiten' of the separable verb.
+993	station	medium	BAD_DUTCH	station		Waar is het dichtstbije station?	Waar is het dichtstbijzijnde station?		sentence,mark	'dichtstbije' is not a Dutch word; standard is 'dichtstbijzijnde'.
+1004	schat	medium	MISSING_SENSE	treasure	treasure; darling, sweetheart	Ze vinden een schat.			gloss	'schat' as a term of endearment is extremely frequent in speech.
+1011	voorzien	medium	WRONG_GLOSS,MISSING_SENSE	to equip	to provide, to equip; to foresee	Is de kamer voorzien van een bad?			gloss	Main sense is provide/supply (voorzien van); 'foresee' is also common.
+1012	inzetten	medium	WRONG_GLOSS	to wager	to use, to deploy; to bet	Ik heb alles ingezet wat ik bezat.	We moeten meer mensen inzetten.	We need to deploy more people.	gloss,sentence,translation,mark	Main sense is deploy/use (politie inzetten); betting is secondary.
+1030	zover	medium	SENSE_MISMATCH	so far	so far; (voor zover) as far as	Voor zover ik weet, is de winkel open.			gloss	Sentence uses 'voor zover' = as far as, which the gloss lacks.
+1034	stof	medium	HOMOGRAPH,BAD_DUTCH	fabric	fabric, material; (het) dust	Deze stof houdt zich goed.	Deze jurk is van een zachte stof.	This dress is made of a soft fabric.	gloss,sentence,translation,mark	'het stof' = dust is a separate frequent word; 'Deze stof houdt zich goed' is unidiomatic.
+1040	aantrekken	medium	MISSING_SENSE,BAD_TRANSLATION	to put on	to put on; to attract	Ik zal iets anders aantrekken.		I'll put on something else.	gloss,translation	'to attract' is equally common; translation should render aantrekken as put on.
+1043	aardig	medium	MISSING_SENSE	friendly, nice	nice, kind; fairly, quite	Hij is vandaag erg aardig.			gloss	Adverbial 'aardig' (aardig goed, aardig wat) is very frequent.
+1047	hoop	medium	HOMOGRAPH,MISSING_SENSE	hope, aspiration	hope; heap, (een hoop) a lot	Hij verliest nooit de hoop.			gloss	'een hoop' = a lot/heap is very common everyday Dutch.
+1060	zich vestigen	medium	MARK	to settle		We willen ons in Utrecht vestigen.	We willen ons in deze stad vestigen.	We want to settle in this city.	sentence,translation,mark	No bolded form; new sentence also drops the proper name.
+1061	steken	medium	MISSING_SENSE	to sting	to sting, to stab; to put, to stick	Een wesp heeft me gestoken.			gloss	'steken' = put/stick (sleutel in het slot steken) is a core everyday sense.
+1065	leiding	medium	WRONG_GLOSS,MISSING_SENSE	lead, control	leadership, charge; pipe	Tom heeft nu de leiding.			gloss	'lead' is ambiguous in English; sentence is 'de leiding hebben' = be in charge; 'pipe' (waterleiding) is common.
+1071	aangeven	medium	MISSING_SENSE	to hand over	to pass, to hand; to indicate	Kun je de schaar aangeven?			gloss	'to indicate' (aangeven dat...) is the most frequent sense in text.
+1079	ongeluk	medium	BAD_DUTCH	accident		Een ongeluk zit in een klein hoekje.	Er is een ongeluk gebeurd op de weg.	There has been an accident on the road.	sentence,translation,mark	Proverb 'Een ongeluk zit in een klein hoekje' is hard, and its translation does not render ongeluk.
+1105	zak	medium	MISSING_SENSE	bag	bag; pocket	Welke zak is van jou?			gloss	'pocket' (in je zak) is a very frequent sense.
+1113	betrekking	medium	WRONG_GLOSS	job	relation, regard; position, job	Ze is niet geschikt voor de betrekking.	Ik heb een vraag met betrekking tot de huur.	I have a question with regard to the rent.	gloss,sentence,translation,mark	'met betrekking tot' is by far the most frequent use; 'job' is dated.
+1125	landelijk	medium	MISSING_SENSE	rural	national; rural	Ik woon in een landelijk gebied.			gloss	'national' (landelijk nieuws, landelijke politiek) is at least as frequent as rural; sentence fits the second sense.
+1136	doorgaan	medium	MARK,MISSING_SENSE	to continue	to continue; to go ahead, take place	We gaan morgen door, ook als het regent.			gloss,mark	No bolded form; 'het gaat door' = it takes place is very common.
+1141	duurzaam	medium	WRONG_GLOSS	durable, lasting	sustainable; durable, lasting	Het is niet erg duurzaam.	Deze energie is schoon en duurzaam.	This energy is clean and sustainable.	gloss,sentence,translation,mark	'sustainable' is now the dominant sense in Dutch.
+1161	oprichten	medium	MARK	to establish	to found, to establish	Samen hebben ze een vereniging opgericht.			gloss,mark	No bolded form; gloss aligned with the translation.
+1165	opzetten	medium	MISSING_SENSE	to put on	to set up; to put on	Ik ga wat water opzetten.			gloss	Main sense is set up (een bedrijf, tent opzetten); sentence shows 'put on', keep.
+1180	slagen	medium	MISSING_SENSE	to succeed	to succeed; to pass (an exam)	Tom gaat waarschijnlijk niet slagen.			gloss	'geslaagd' for an exam is very common.
+1184	olympisch	medium	MARK,BAD_DUTCH	Olympic		Haar droom is een olympische medaille winnen.	Haar droom is een olympische medaille te winnen.		sentence,mark	No bolded form; the infinitive needs 'te'.
+1200	geest	medium	MISSING_SENSE	mind	mind; spirit, ghost	Hart en geest moeten samenwerken.			gloss	'spirit/ghost' is a basic sense.
+1208	aanpassen	medium	SENSE_MISMATCH	to change, adjust	to adjust; (zich) to adapt	Zij heeft zich kunnen aanpassen.			gloss	Sentence is reflexive 'zich aanpassen' = adapt.
+1258	opkomen	medium	MISSING_SENSE	to stand up for	to come up, rise; (voor) to stand up for	Ik kan voor mezelf opkomen.			gloss	Literal 'come up/rise' (de zon komt op) is basic; sentence fits the second sense, keep.
+1273	overeenkomst	medium	MISSING_SENSE	similarity	similarity; agreement	We hebben meer overeenkomsten dan verschillen.			gloss	'agreement, contract' is equally frequent.
+1306	eenmaal	medium	MISSING_SENSE	once	once; (nu eenmaal) just, simply	Ik zwem eenmaal per week.			gloss	'Dat is nu eenmaal zo' is very frequent.
+1324	toenemen	medium	MARK	to increase		Het aantal auto's neemt toe.			mark	No bolded form.
+1335	loven	medium	MARK	to praise		De jury looft haar werk.			mark	No bolded form.
+1341	Turks	medium	MARK,BAD_DUTCH	Turkish		Mijn buurman leert de Turkse taal.	Mijn buurman leert Turks.	My neighbor is learning Turkish.	sentence,translation,mark	No bolded form; 'de Turkse taal leren' is stilted.
+1342	treffen	medium	MISSING_SENSE	to meet	to meet; to hit, to affect	We treffen elkaar bij het station.			gloss	'getroffen door' = hit/affected is very frequent.
+1343	instelling	medium	MISSING_SENSE	institution	institution; setting	De instelling moet beschermd worden.			gloss	'instellingen' = settings is everyday app vocabulary.
+1376	opvallen	medium	MARK	to stand out		Met die rode jas val je meteen op.			mark	No bolded form.
+1384	bakken	medium	MISSING_SENSE	to bake	to bake; to fry	Ik ben brood aan het bakken.			gloss	'to fry' (eieren bakken) is very common.
+1478	kust	medium	WRONG_GLOSS	the shoreline	coast, seaside	Wil je naar de kust?			gloss	'the shoreline' has an article and misses the usual sense; the translation says seaside.
+1484	daarop	medium	WRONG_GLOSS,MISSING_SENSE	of that	on that; after that, then	Daarop kan je trots zijn.			gloss	'Of that' only fits trots zijn op; the word means 'on that' and very often 'after that, then'.
+1508	menen	medium	MISSING_SENSE	to mean	to mean (seriously); to think	Jullie kunnen dat niet menen.			gloss	'Ik meen dat...' (to think, believe) is as frequent as 'to mean it'.
+1514	timen	medium	BAD_DUTCH	to time		Hij timede hem tijdens de marathon.	Ze timet elke ronde met haar telefoon.	She times every lap with her phone.	sentence,translation,mark	'Hij timede hem' is awkward and unclear.
+1520	knap	medium	MISSING_SENSE	attractive, handsome	good-looking; clever	Dat meisje is heel knap.			gloss	'Knap gedaan', 'een knappe leerling' (clever) is as common as good-looking.
+1532	overig	medium	MARK	remaining		De overige gasten komen later.			mark	Nothing is bolded; the form in the sentence is 'overige'.
+1553	herstellen	medium	MISSING_SENSE	to restore, repair	to repair, restore; to recover	Hij moet de klok herstellen.			gloss	'Herstellen van een ziekte' (to recover) is very frequent in NL, where 'repareren' is the usual 'fix'.
+1576	voort	medium	BAD_DUTCH	onwards	on, onward, forth	De tocht voert ons voort langs de rivier.	Het leven gaat gewoon voort.	Life simply goes on.	gloss,sentence,translation,mark	'De tocht voert ons voort' is stilted; voort is usual with gaan/zetten.
+1592	ingaan	medium	MARK,MISSING_SENSE	to take effect	to go into, enter; to take effect	De nieuwe regel gaat morgen in.			gloss,mark	Nothing bolded; mark 'gaat'. 'Ingaan op' (go into a topic) and 'to enter' are the common senses besides take effect.
+1597	zich outen	medium	MARK	to come out		Hij wilde zich pas later outen.			mark	Nothing bolded; mark 'outen'.
+1617	oproepen	medium	MARK	to call for		De bewoners roepen op tot actie.			mark	Nothing bolded; mark 'roepen'.
+1625	mate	medium	MISSING_SENSE	moderation	degree, extent; (met) moderation	Alles met mate.			gloss	Most frequent use is 'in hoge mate', 'in welke mate' = degree, extent; 'met mate' is second. Sentence fits the second sense.
+1631	alsjeblieft	medium	MISSING_SENSE	please	please; here you are	Vertel me alsjeblieft je naam.			gloss	'Alsjeblieft' when handing something over (here you are) is daily NL usage.
+1647	uitbrengen	medium	WRONG_GLOSS,MISSING_SENSE	to cast	to release; to cast (a vote)	Waar gaat u uw stem uitbrengen?			gloss	Main sense is to release/bring out (album, report); casting a vote is second. Sentence fits the second sense.
+1660	schijnen	medium	MISSING_SENSE	to shine	to shine; to seem	De zon schijnt niet altijd.			gloss	'Het schijnt dat...', 'hij schijnt ziek te zijn' (to seem, apparently) is very frequent.
+1680	verlopen	medium	MISSING_SENSE	to proceed	to go, proceed; to expire	De missie is perfect verlopen.			gloss	'Mijn paspoort is verlopen' (to expire) is very frequent.
+1681	seksueel	medium	BAD_DUTCH	sexual		Hij deed aan extreme seksuele praktijken.	Ze praten open over seksuele gezondheid.	They talk openly about sexual health.	sentence,translation,mark	'Extreme seksuele praktijken' is odd content for a starter card.
+1683	monument	medium	BAD_DUTCH	monument		Dit is vóór het monument.	Het monument staat midden op het plein.	The monument stands in the middle of the square.	sentence,translation,mark	'Dit is vóór het monument' is unnatural.
+1700	opzoeken	medium	MISSING_SENSE	to look up	to look up; to visit	Je moet dat woord eens opzoeken.			gloss	'Iemand opzoeken' (to visit) is very common.
+1701	instellen	medium	MARK	to set, to configure		Stel de klok goed in.			mark	Nothing bolded; mark 'Stel'.
+1706	blank	medium	BAD_DUTCH	white, pale		Ze kan voor blank doorgaan.	Hij heeft een heel blanke huid.	He has very pale skin.	sentence,translation,mark	'Voor blank doorgaan' (racial passing) is a poor and loaded example.
+1717	afnemen	medium	MISSING_SENSE	to take away	to take away; to decrease	Dat kunnen ze ons niet afnemen.			gloss	Afnemen = to decrease is very frequent (het aantal neemt af).
+1747	inhouden	medium	MARK,MISSING_SENSE	to entail	to involve, entail; to hold back	Wat houdt die functie in?			gloss,mark	Nothing bolded; mark 'houdt'. 'Zich inhouden' (hold back) is also common.
+1753	vastleggen	medium	MARK	to record		We leggen de afspraken schriftelijk vast.			mark	Nothing bolded; mark 'leggen'.
+1755	omkomen	medium	BAD_DUTCH	to perish	to die, perish (in an accident)	Hij gaat niet omkomen van de honger.	Twee mensen zijn bij het ongeluk omgekomen.	Two people died in the accident.	gloss,sentence,translation,mark	Omkomen means dying in an accident or disaster; 'omkomen van de honger' is odd.
+1771	nogmaals	medium	BAD_TRANSLATION,BAD_DUTCH	once again		Nee, nee en nogmaals nee!	Nogmaals bedankt voor je hulp.	Thanks again for your help.	sentence,translation,mark	Translation drops 'once again'; the idiom is a poor example.
+1777	verdedigen	medium	BAD_DUTCH	to defend		Jonathan Swift zou mij verdedigen.	Het leger moet het land verdedigen.	The army has to defend the country.	sentence,translation,mark	'Jonathan Swift zou mij verdedigen' is odd.
+1789	christelijk	medium	BAD_DUTCH	Christian		Ik ben wel christelijk, maar niet rooms.	Ze ging naar een christelijke school.	She went to a Christian school.	sentence,translation,mark	'Ik ben wel christelijk, maar niet rooms' is unnatural; one says 'christen'.
+1809	treden	medium	WRONG_GLOSS,SENSE_MISMATCH	step, enter	to step; (in werking) to take effect	De nieuwe regels treden morgen in werking.			gloss	Gloss lacks 'to'; sentence shows 'in werking treden' = come into force, which the gloss does not give.
+1810	spijten	medium	MARK,WRONG_GLOSS	be sorry	to regret, be sorry	Het spijt me dat ik te laat ben.			gloss,mark	Nothing bolded; mark 'spijt'. Verbs start with 'to'.
+1817	borst	medium	BAD_DUTCH	chest, thorax	chest; breast	Iedereen zong uit volle borst.	Ik heb pijn op mijn borst.	I have pain in my chest.	gloss,sentence,translation,mark	'Uit volle borst' idiom does not show chest; translation has 'lungs'.
+1827	pop	medium	BAD_DUTCH,HOMOGRAPH	doll	doll; pop (music)	Ik heb haar een pop gezonden.	Het meisje speelt met haar pop.	The girl is playing with her doll.	gloss,sentence,translation,mark	'Een pop gezonden' is dated; pop is also pop music.
+1850	toon	medium	BAD_DUTCH	tone		Tom valt nogal uit de toon.	Ik vind zijn toon niet prettig.	I don't like his tone.	sentence,translation,mark	'Uit de toon vallen' idiom does not show 'tone'.
+1881	uiterlijk	medium	HOMOGRAPH,MISSING_SENSE	appearance	appearance; (adv) at the latest	Kunt u haar uiterlijk beschrijven?			gloss	'Uiterlijk vrijdag' (at the latest) is very frequent in NL.
+1884	vergroten	medium	BAD_DUTCH	to enlarge		Yanni wilde zijn onafhankelijkheid van zijn vader vergroten.	Kun je deze foto vergroten?	Can you enlarge this photo?	sentence,translation,mark	Yanni sentence is odd and hard.
+1885	emotie	medium	MARK	emotion		Ik vind het belangrijk om eerlijk te zijn over mijn emoties.			mark	Nothing bolded; mark 'emoties'.
+1902	opgroeien	medium	MARK	to grow up		Mijn kinderen groeien op in Utrecht.			mark	Nothing bolded; mark 'groeien'.
+1903	bedragen	medium	MARK	to amount to		De huur bedraagt negenhonderd euro per maand.			mark	Nothing bolded; mark 'bedraagt'.
+1916	aanhouden	medium	WRONG_GLOSS,MISSING_SENSE	to sustain	to keep up, maintain; to arrest	Hij kan hoge noten niet aanhouden.			gloss	Main senses are to keep up/maintain and, very often in news, to arrest.
+1935	democratisch	medium	BAD_DUTCH	democratic		Weet je zeker dat Israël een democratisch land is?	Nederland is een democratisch land.	The Netherlands is a democratic country.	sentence,translation,mark	A politically loaded question about Israel is a poor example.
+1948	vastzitten	medium	MARK	to be stuck		Ik zit vast in een file.			mark	Nothing bolded; mark 'zit'.
+1966	onderzoeker	medium	BAD_TRANSLATION,BAD_DUTCH	researcher		De forensisch onderzoeker vond kruitsporen op de hand van het slachtoffer.	Ze werkt als onderzoeker aan de universiteit.	She works as a researcher at the university.	sentence,translation,mark	Translation says 'forensic technician', not researcher; sentence is long and grim.
+1986	zuster	medium	WRONG_GLOSS,MISSING_SENSE	nun, sister	sister; nurse	Mijn tante is zuster in een klooster.	De zuster brengt de patiënt een glas water.	The nurse brings the patient a glass of water.	gloss,sentence,translation,mark	In everyday NL usage zuster is mostly 'nurse' (and formal 'sister'); 'nun' is a narrow use of 'sister'.
+1989	langskomen	medium	MISSING_SENSE,SENSE_MISMATCH	to pass by	to drop by, come by; to pass by	Wil je langskomen voor de lunch?		Do you want to come by for lunch?	gloss,translation	Main everyday sense is 'drop by, visit', which the sentence shows; gloss only had 'pass by'.
+1993	beschadigen	medium	BAD_DUTCH	to damage		Een enkel woord kan iemand beschadigen.	De storm heeft het dak beschadigd.	The storm has damaged the roof.	sentence,translation,mark	Figurative 'a word can damage someone' is a poor first example; the translation 'do harm' does not render 'damage'.
+1994	vervelend	medium	MISSING_SENSE	annoying	annoying, unpleasant; boring	Doe toch niet zo vervelend!			gloss	'Unpleasant' (wat vervelend voor je) is very frequent; 'boring' is the second sense.
+2010	schelen	medium	MISSING_SENSE,SENSE_MISMATCH	to matter	to differ, matter; (kan schelen) to care	Kan het ons wat schelen?			gloss	Sentence uses 'het kan me (wat) schelen' = to care, the most frequent use; 'dat scheelt' = makes a difference.
+2011	aangaan	medium	WRONG_GLOSS,BAD_DUTCH	to enter, to begin	to concern; to go on (light)	Ik zal het gevecht aangaan met een ziekte.	Dat gaat jou niets aan.	That doesn't concern you.	gloss,sentence,translation,mark	Everyday senses are 'concern' (gaat je niets aan) and 'switch on' (het licht gaat aan); 'het gevecht aangaan met een ziekte' is unnatural.
+2014	congres	medium	BAD_TRANSLATION	congress	conference, congress	Ze reizen door Europa om naar het congres te gaan.		They're traveling across Europe to go to the conference.	gloss,translation	Here congres is a conference, not the US Congress; the translation misleads.
+2030	invullen	medium	MARK	to fill in		Vul de lege plekken in.			mark	No form was marked; mark the verb part of the separable verb.
+2036	geestelijk	medium	MARK	mental, concerning the mind		Voldoende slaap is goed voor je geestelijke gezondheid.			mark	No form was marked.
+2039	invoeren	medium	MISSING_SENSE	to enter	to introduce; to enter (data)	Zijn de gegevens al ingevoerd?			gloss	'Introduce' (a rule, a measure) is at least as frequent as entering data; sentence fits the second sense.
+2043	aanwijzing	medium	MISSING_SENSE	clue	clue, indication; instruction	De politie vond een aanwijzing in de schuur.			gloss	'Aanwijzingen' = instructions/directions is very common.
+2056	vermogen	medium	MISSING_SENSE	fortune, wealth	ability, power; fortune	Ik heb een aanzienlijk vermogen geërfd.			gloss	'Ability, capacity, power' is the primary sense; 'fortune' second. Sentence fits the second, keep.
+2065	garanderen	medium	BAD_TRANSLATION,BAD_DUTCH	to guarantee		Enkel dit kan garanderen dat ze het bericht krijgen.	Wij garanderen dat het pakket morgen aankomt.	We guarantee that the package arrives tomorrow.	sentence,translation,mark	Old translation renders garanderen as 'ensure'; 'enkel' is Belgian-leaning and the sentence is stiff.
+2067	aanbrengen	medium	MARK	to apply		Breng een dunne laag verf aan.			mark	No form was marked.
+2084	vliegveld	medium	WRONG_GLOSS	airfield	airport, airfield	John is op het vliegveld.			gloss	Everyday sense is 'airport', as the translation already says.
+2093	praktisch	medium	MISSING_SENSE,BAD_DUTCH	practical	practical; practically, almost	Uw ideeën zijn amper praktisch.	Een kleine auto is heel praktisch in de stad.	A small car is very practical in the city.	gloss,sentence,translation,mark	Adverb 'practically' (praktisch iedereen) is very frequent; 'amper praktisch' is unnatural.
+2110	overkomen	medium	HOMOGRAPH,MISSING_SENSE	to happen to	to happen to; to come over, seem	Het had iedereen kunnen overkomen.			gloss	Two verbs: overkómen (happen to) and óverkomen (come over, visit; come across as), both frequent.
+2118	handelen	medium	MISSING_SENSE	to trade, do business	to trade; to act	Hij zit altijd te handelen.			gloss	'To act' (snel handelen) is very frequent.
+2119	verwerken	medium	SENSE_MISMATCH	to process	to process; to cope with	Sami heeft het kunnen verwerken.			gloss	Sentence shows 'cope with, come to terms with', which the gloss lacked.
+2131	werkzaam	medium	SENSE_MISMATCH	operative, active	working, employed; effective	De vrouwen zijn werkzaam in een restaurant.			gloss	Sentence shows 'employed, working (in)', the usual sense; 'operative, active' is bookish.
+2132	immers	medium	BAD_TRANSLATION,BAD_DUTCH	indeed, after all		Dinsdag was het immers koud.	Hij kan niet komen, hij is immers ziek.	He can't come; after all, he is ill.	sentence,translation,mark	Translation 'certainly' contradicts the gloss; immers needs a reason context to make sense.
+2139	eventueel	medium	MISSING_SENSE,BAD_DUTCH	possible	possible; possibly, if need be	Elke zin uit Tatoeba is uniek, omdat eventuele duplicaten verwijderd worden.	We kunnen eventueel morgen gaan.	We could possibly go tomorrow.	gloss,sentence,translation,mark	Adverb use (if need be, possibly) is very frequent; old sentence is a long meta-sentence about Tatoeba.
+2142	toelaten	medium	MARK	to admit, allow		De school laat alleen leerlingen met een pasje toe.			mark	No form was marked.
+2149	beurs	medium	MISSING_SENSE	scholarship	fair, stock exchange; grant	Het college heeft hem een beurs toegekend.			gloss	Most frequent senses are (trade) fair and stock exchange; scholarship is studiebeurs. Sentence fits 'grant', keep.
+2151	uitzien	medium	MARK,MISSING_SENSE	to look forward to	to look forward (to); to look	Ik zie uit naar je bezoek.			gloss,mark	No form was marked; 'er moe uitzien' = to look (tired) is very frequent.
+2170	zijde	medium	HOMOGRAPH,MISSING_SENSE	silk	side; silk	Waar kan ik zijde kopen?			gloss	Zijde = side (aan de andere zijde, aan zijn zijde) is at least as frequent as silk.
+2171	afspreken	medium	MISSING_SENSE	to meet	to agree, arrange; to meet up	Laten we om half drie afspreken.			gloss	Core sense is 'agree, arrange' (zoals afgesproken); 'meet' is arranging to meet.
+2177	opschieten	medium	MISSING_SENSE	to get along	to hurry up; to get along	Ik kan goed met hem opschieten.			gloss	'Schiet op!' (hurry up) is the most frequent use.
+2181	afleggen	medium	WRONG_GLOSS	to make, deliver	to make (a statement); to cover	De voorzitter zal morgen een verklaring afleggen.			gloss	'To make, deliver' alone is vague; afleggen is used with verklaring/examen/eed and for covering a distance.
+2185	besparen	medium	MISSING_SENSE	to spare, save from	to save (money); to spare	Ik zal je de details besparen.			gloss	'Geld/energie besparen' is the main sense; sentence fits 'spare', keep.
+2190	uitschakelen	medium	MISSING_SENSE	to eliminate	to switch off; to eliminate	Duitsland werd uitgeschakeld door Zuid-Korea.			gloss	'Switch off, disable' (a device) is the basic sense.
+2197	dossier	medium	MARK	file		We spitten alle dossiers zorgvuldig door.			mark	No form was marked.
+2215	vannacht	medium	MISSING_SENSE	last night	tonight; last night	Ik had een rare droom vannacht.			gloss	Vannacht means the coming night as well as last night.
+2219	gerust	medium	WRONG_GLOSS	safely	by all means, feel free; at ease	Dat kun je gerust vergeten!	Je mag gerust binnenkomen.	Feel free to come in.	gloss,sentence,translation,mark	Main use is 'feel free, by all means' (kom gerust langs); 'safely' is a weak rendering.
+2241	bodem	medium	BAD_DUTCH	bottom		Je bent op de bodem gearriveerd.	Het muntje ligt op de bodem van het zwembad.	The coin is lying on the bottom of the pool.	sentence,translation,mark	'Je bent op de bodem gearriveerd' is unnatural.
+2254	bijdragen	medium	MARK	to contribute		We dragen allemaal bij aan de kosten.			mark	No form was marked.
+2258	drank	medium	MISSING_SENSE,BAD_TRANSLATION	beverage, drink	drink; alcohol, booze	Drank is slecht voor de gezondheid.		Alcohol is bad for your health.	gloss,translation	In everyday Dutch drank mostly means alcoholic drink, as in this sentence.
+2260	subsidie	medium	GLOSS_FORMAT,BAD_DUTCH	a subsidy, a subvention	subsidy, grant	De Vlaamse Esperantobond kreeg dit jaar meer subsidie dan gewoonlijk.	Het museum krijgt subsidie van de gemeente.	The museum gets a subsidy from the city.	gloss,sentence,translation,mark	Old sentence about the Flemish Esperanto League is long and obscure; gloss had articles.
+2262	luister	medium	HOMOGRAPH	splendour	splendour; (verb) listen! (luisteren)	Het feest kreeg extra luister door de muziek.			gloss	The frequency of 'luister' comes from the verb form (luister!); the noun 'splendour' is rare and literary.
+2271	ondergaan	medium	MARK,HOMOGRAPH	to set	to set (sun); to undergo	De zon gaat vroeg onder.			gloss,mark	No form was marked; ondergáán (to undergo, een operatie ondergaan) is a frequent second verb.
+2275	verzekeren	medium	MISSING_SENSE	to assure	to assure; to insure	Ik kan je verzekeren dat dat niet waar is.			gloss	'To insure' (verzekerd zijn) is very frequent.
+2313	haast	medium	HOMOGRAPH	hurry	hurry; (adv) almost	Er is geen haast bij.			gloss	Adverb haast = almost (haast niemand) is frequent.
+2361	fris	medium	WRONG_GLOSS,MISSING_SENSE	chilly	fresh; chilly	Het is een beetje fris hier.			gloss	Main sense is 'fresh'; 'chilly' is second. Sentence fits the second, keep.
+2363	opvolgen	medium	MISSING_SENSE	to follow	to follow (advice); to succeed	Hij moet mijn raad opvolgen.			gloss	'To succeed (someone)' is a frequent sense.
+2366	bot	medium	HOMOGRAPH	bone	bone; (adj) blunt, rude	Hij gaf de hond een bot.			gloss	Adjective bot (blunt, curt) is common; also 'bot' (software).
+2371	meevallen	medium	MARK,GLOSS_FORMAT	be easier than expected	to be better than expected	Ik zag op tegen het examen, maar het viel mee.			gloss,mark	No form was marked; verb gloss must start with 'to'.
+2375	opheffen	medium	WRONG_GLOSS,BAD_DUTCH	to lift up	to abolish, close down; to lift	Je kunt de piano niet opheffen.	De school wordt volgend jaar opgeheven.	The school will be closed down next year.	gloss,sentence,translation,mark	Main modern sense is abolish/disband; for lifting a piano Dutch says optillen.
+2377	opgaan	medium	MARK,GLOSS_FORMAT	rise	to rise, go up	De zon gaat vandaag vroeg op.			gloss,mark	No form was marked; verb gloss must start with 'to'.
+2413	opmaken	medium	MARK	to use up		We maken eerst de restjes op.			mark	No form was marked.
+2415	administratief	medium	MARK	administrative		Je kunt de administratieve kosten online betalen.			mark	No form was marked.
+2425	onderhouden	medium	WRONG_GLOSS	to support	to maintain; to support (family)	Hij heeft een gezin te onderhouden.			gloss	Main sense is 'maintain, keep up'; supporting a family is the second.
+2433	biologisch	medium	MISSING_SENSE	organic	organic; biological	Deze supermarkt verkoopt alleen biologisch eten.			gloss	'Biological' is the literal sense and also common.
+2434	bevallen	medium	MISSING_SENSE	to please, satisfy	to please; to give birth	Is de film je bevallen?			gloss	'To give birth' (ze is bevallen van een zoon) is very frequent.
+2460	afhangen	medium	MARK	to depend		Dat hangt van u af.			mark	No form was marked.
+2463	omdoen	medium	MARK	to put on		Doe je sjaal om voordat we weggaan.			mark	No form was marked.
+2477	waardevol	medium	BAD_DUTCH,BAD_TRANSLATION	valuable, useful	valuable	Niets zo waardevol als de tijd.	Niets is zo waardevol als tijd.	Nothing is as valuable as time.	gloss,sentence,translation,mark	Original sentence has no verb; 'useful' is not a real sense of waardevol.
+2491	uitzoeken	medium	MISSING_SENSE	to figure out	to figure out; to pick out	Ik moet uitzoeken hoe dat moet.			gloss	'Pick out, choose' (een jurk uitzoeken) is as frequent as 'figure out'.
+2501	bevorderen	medium	WRONG_GLOSS,BAD_DUTCH	to stimulate, to benefit	to promote, further	Dit bedrijf biedt gratis cursussen aan om uw professionele ontwikkeling te bevorderen.	Beweging bevordert de gezondheid.	Exercise promotes health.	gloss,sentence,translation,mark	Main sense is promote/further, not 'benefit'; old sentence was 13 words of business jargon.
+2505	amper	medium	BAD_DUTCH	scarcely, barely		Uw ideeën zijn amper praktisch.	Ik heb vannacht amper geslapen.	I barely slept last night.	sentence,translation,mark	'Uw ideeën zijn amper praktisch' is unnatural; amper goes with verbs or quantities.
+2512	infrastructuur	medium	BAD_DUTCH	infrastructure		De Kabylische infrastructuur is relatief goed.	De infrastructuur in dit land is goed.	The infrastructure in this country is good.	sentence,translation,mark	'Kabylische infrastructuur' is an odd, loaded Tatoeba sentence.
+2519	voorziening	medium	WRONG_GLOSS,SENSE_MISMATCH	provision, supply	facility, amenity; provision	Heb je voorzieningen getroffen?	Het dorp heeft weinig voorzieningen.	The village has few facilities.	gloss,sentence,translation,mark	Everyday sense is facility/amenity (voorzieningen in de wijk); 'supply' is marginal.
+2522	heersen	medium	MARK,MISSING_SENSE	to prevail, reign	to prevail; to rule	In de zaal heerst stilte.		Silence reigns in the hall.	gloss,translation,mark	No bolded form; the token is 'heerst'.
+2535	voorafgaan	medium	MARK	to precede		Een korte uitleg gaat vooraf aan de toets.			mark	No bolded form; separable 'gaat ... vooraf'.
+2537	aanhebben	medium	MARK	to have on	to have on, wear	Hij had een rode broek aan.			gloss,mark	No bolded form; separable 'had ... aan'.
+2545	onzeker	medium	SENSE_MISMATCH,MISSING_SENSE	uncertain	uncertain; insecure	Tom zou onzeker kunnen zijn.			gloss	Sentence and translation use 'insecure', which the gloss lacks; both senses are frequent.
+2551	nicht	medium	MISSING_SENSE,BAD_DUTCH	female cousin	niece; female cousin	Luke, ik ben je nicht.	Mijn nicht komt morgen op bezoek.	My niece is coming to visit tomorrow.	gloss,sentence,translation,mark	Nicht means both niece and cousin; the Star Wars joke sentence is a poor example.
+2562	overeenkomen	medium	MARK,MISSING_SENSE	to match, correspond	to match, correspond; to agree	De bedragen op beide bonnen komen overeen.			gloss,mark	No bolded form; 'to agree (on)' is a frequent second sense.
+2573	omzien	medium	MARK	to look back		Ze liep door zonder om te zien.			mark	No bolded form; split 'om te zien'.
+2580	jacht	medium	HOMOGRAPH,WRONG_GLOSS	yacht	hunt, chase; (het) yacht	Je mag mijn jacht gebruiken.	Mijn oom gaat elk najaar op jacht.	My uncle goes hunting every autumn.	gloss,sentence,translation,mark,article	De jacht (hunt, chase) is far more frequent than het jacht (yacht).
+2603	neerschieten	medium	MARK	to shoot down	to shoot (down)	Sami schoot de beer neer.			gloss,mark	No bolded form; separable 'schoot ... neer'. Gloss widened since the sentence is a person shooting an animal, not 'down'.
+2616	noot	medium	HOMOGRAPH,MISSING_SENSE	musical note	nut; (musical) note	Je speelt de verkeerde noten.			gloss	Noot = nut is at least as frequent as the musical note; sentence still fits.
+2637	weergeven	medium	MARK	to display		De vertrektijden worden op het scherm weergegeven.			mark	No bolded form; token is 'weergegeven'.
+2670	westelijk	medium	BAD_DUTCH	western		Van het westelijk front geen nieuws.	Het westelijke deel van het land is vlak.	The western part of the country is flat.	sentence,translation,mark	Book title without a verb, not a usable example.
+2682	achterlopen	medium	MARK,SENSE_MISMATCH	to lag	to fall behind; to be slow (clock)	De klok loopt tien minuten achter.			gloss,mark	No bolded form (loopt ... achter); the clock sense in the sentence is not in 'to lag'.
+2720	overgaan	medium	WRONG_GLOSS,MISSING_SENSE	to proceed	to pass, wear off; to ring (phone)	Het is hoog tijd dat wij tot actie overgaan.	De hoofdpijn gaat vanzelf over.	The headache will wear off by itself.	gloss,sentence,translation,mark	Everyday senses are 'pass, go away' (pijn) and 'ring' (telefoon); 'tot actie overgaan' is formal.
+2722	uitroepen	medium	MARK,BAD_TRANSLATION	to cry out	to cry out; to proclaim	De zieke riep het uit van de pijn.		The patient cried out in pain.	gloss,translation,mark	No bolded form (riep ... uit); translation should render 'cry out'.
+2764	kussen	medium	HOMOGRAPH	to kiss	to kiss; (het) pillow, cushion	Ze kussen elkaar bij het afscheid.			gloss	Het kussen (pillow) is a very frequent homograph.
+2767	grof	medium	SENSE_MISMATCH,MISSING_SENSE	rough, coarse	coarse, rough; rude	Ze behandelden hem als grof vuil.	Hij was erg grof tegen haar.	He was very rude to her.	gloss,sentence,translation,mark	'Grof vuil' is a fixed term (bulky waste) and the translation drops grof; 'rude' is a frequent sense.
+2796	koper	medium	HOMOGRAPH	copper	copper; (de) buyer	Brons bestaat uit koper en tin.			gloss	De koper (buyer) is a frequent homograph, e.g. in housing.
+2820	zout	medium	HOMOGRAPH,BAD_DUTCH	salty	salty; (het) salt	De soep is te zout.	Het water van de zee is zout.	Seawater is salty.	gloss,sentence,translation,mark	Het zout (salt) is the more frequent word; the old sentence duplicates the 'soep' card (2548).
+2835	wortel	medium	WRONG_GLOSS,MISSING_SENSE,SENSE_MISMATCH	root (here, square root)	root; carrot	Wat is de wortel van 100?	Deze boom heeft diepe wortels.	This tree has deep roots.	gloss,sentence,translation,mark	Main senses are root and carrot; the square-root example is a marginal sense.
+2879	uitrusten	medium	HOMOGRAPH,MISSING_SENSE	to rest	to rest; to equip	Tom is aan het uitrusten.			gloss	'Uitgerust met' (equipped with) is very frequent.
+2906	stam	medium	BAD_TRANSLATION,MISSING_SENSE	trunk of a tree	trunk; tribe	De appel valt niet ver van de stam.	De boom heeft een dikke stam.	The tree has a thick trunk.	gloss,sentence,translation,mark	Proverb translated as 'Like father, like son' never renders stam.
+2933	dagblad	medium	MARK	daily newspaper		Verkoopt u ook Nederlandse dagbladen?			mark	No bolded form; token is 'dagbladen'.
+2949	willekeurig	medium	MARK	random, arbitrary		Kies een willekeurige kaart uit het spel.		Pick a random card from the deck.	translation,mark	No bolded form; token is 'willekeurige'.
+2957	sportief	medium	WRONG_GLOSS,BAD_DUTCH	sporting, showing good sportsmanship	sporty; sportsmanlike, fair	Ze gaf haar tegenstander na afloop een hand. Dat vond ik sportief.	Mijn moeder is erg sportief.	My mother is very sporty.	gloss,sentence,translation,mark	Main sense is 'sporty'; old gloss was too long and the example was two sentences.
+2958	aanmaken	medium	MARK	to create		Klik hier om een account aan te maken.			mark	No bolded form; split 'aan te maken'.
+2972	bekendheid	medium	WRONG_GLOSS	celebrity	fame; celebrity	Tom werd een lokale bekendheid.			gloss	Main sense is fame, being well known (naamsbekendheid); 'a celebrity' is the second sense the sentence shows.
+3001	varken	medium	SENSE_MISMATCH	pig		Ik heb Tom een varken genoemd.	Op de boerderij woont een groot varken.	A big pig lives on the farm.	sentence,translation,mark	Sentence uses the insult sense (calling Tom a pig), not the animal.
+3032	kappen	medium	MISSING_SENSE	to chop	to chop, cut down; to quit (met)	Ze moeten twee zieke bomen kappen.			gloss	'Kappen met' / 'kap ermee!' (stop, quit) is very common everyday Dutch.
+3033	verzetten	medium	MISSING_SENSE	to move	to move; (zich) to resist	Kan je jouw auto verzetten, alsjeblieft?			gloss	'Zich verzetten' (to resist) is a frequent second sense; also 'het verzet'.
+3047	virtueel	medium	MARK	virtual		We krijgen een virtuele rondleiding door het gebouw.			mark	Marked form is missing; the word occurs as 'virtuele'.
+3067	omvatten	medium	WRONG_GLOSS	to envelop, encompass	to include, comprise	Biologie omvat veel levenswetenschappen.			gloss	Main sense is include/comprise, as in the sentence; 'envelop' is rare.
+3071	radicaal	medium	MARK	radical, fundamental		Ze moest een radicale beslissing nemen.			mark	Marked form is missing; the word occurs as 'radicale'.
+3106	duiden	medium	MISSING_SENSE	to interpret	to indicate (op); to interpret	Hoe duid jij deze verandering?			gloss	'Duiden op' (to point to, indicate) is the most frequent use; sentence shows interpret, keep.
+3109	uitoefenen	medium	MARK,WRONG_GLOSS,BAD_DUTCH	to practise	to practise (a job); to exert	Sami oefende geen godsdienst uit.	Hij kan zijn beroep niet meer uitoefenen.	He can no longer practise his profession.	gloss,sentence,translation,mark	Mark was missing (split verb); 'druk uitoefenen' (exert pressure) is a main sense; new sentence is clearer than the religion one.
+3127	verwijzing	medium	WRONG_GLOSS	referral	reference; referral	De huisarts geeft me een verwijzing voor de specialist.			gloss	Main sense is reference (to a source, a link); medical referral is the second, shown by the sentence.
+3141	opbrengen	medium	MARK	to yield, to produce		De verkoop van de fietsen bracht veel geld op.			mark	Marked form is missing; the split verb occurs as 'bracht ... op'.
+3144	bewaken	medium	BAD_DUTCH	to watch over	to guard, watch over	Gouden golems zijn bewakers die worden gebruikt om schatten te bewaken.	Twee soldaten bewaken de poort.	Two soldiers guard the gate.	gloss,sentence,translation,mark	Gold golems sentence is game jargon, not everyday Dutch.
+3164	kaartje	medium	MARK	ticket		Twee kaartjes naar Arnhem, alstublieft.			mark	Marked form is missing; the word occurs as 'kaartjes'.
+3167	onderhandeling	medium	MARK	negotiation		De onderhandelingen duurden dagen.			mark	Marked form is missing; the word occurs as 'onderhandelingen'.
+3181	glad	medium	MISSING_SENSE	smooth, polished	smooth; slippery	De zee was erg glad.			gloss	'Slippery' (gladde wegen, het is glad) is a very frequent sense.
+3182	alstublieft	medium	MISSING_SENSE	please	please; here you are	Mag ik alstublieft een glas water?			gloss	Used constantly when handing something over; learners meet it on day one.
+3192	bende	medium	MISSING_SENSE	gang, squad	gang; mess	De bende beraamde een overval.			gloss	'Wat een bende!' (what a mess) is very common everyday Dutch.
+3196	cv	medium	HOMOGRAPH	CV	CV; central heating (de cv)	Ik maak me niet al te druk over mijn cv.			gloss	In NL 'de cv' (centrale verwarming, cv-ketel) is at least as common as het cv (resume).
+3197	dol	medium	MISSING_SENSE,MARK	fond of	fond of (op); crazy, mad	Ik ben dol op auto's.			gloss,mark	Dol alone means crazy/mad; 'fond of' needs 'op'. Mark the headword only.
+3204	inrichten	medium	WRONG_GLOSS,SENSE_MISMATCH	to arrange, organize	to furnish; to arrange, organize	Ik zou het onderwijs zelf helemaal anders inrichten.	We gaan de nieuwe woonkamer samen inrichten.	We are going to furnish the new living room together.	gloss,sentence,translation,mark	Everyday main sense is furnishing a room or house.
+3217	zonnepaneel	medium	BAD_DUTCH	solar panel		Onzes inziens zijn zonnepanelen een goede investering.	We hebben zonnepanelen op het dak.	We have solar panels on the roof.	sentence,translation,mark	'Onzes inziens' is archaic and formal.
+3269	optrekken	medium	MARK	to pull up		Je trekt de deken op.			mark	Marked form is missing; the split verb occurs as 'trekt ... op'.
+3273	aanstellen	medium	MISSING_SENSE	to appoint, to commission	to appoint; (zich) to make a fuss	De president zal nieuwe directeuren aanstellen.			gloss	'Stel je niet zo aan!' (don't make such a fuss) is very common everyday Dutch.
+3276	aangifte	medium	MISSING_SENSE	tax return	tax return; police report	Tom vergat zijn aangifte in te vullen.			gloss	'Aangifte doen' (report to the police) is equally frequent.
+3305	omzetten	medium	MARK	to convert		De app zet spraak om in tekst.			mark	Marked form is missing; the split verb occurs as 'zet ... om'.
+3313	verkiezen	medium	MISSING_SENSE	to prefer	to prefer; to elect	Ik zou eer boven geld verkiezen.			gloss	'To elect' (verkiezingen, gekozen) is very frequent.
+3317	database	medium	BAD_DUTCH	database		Dat het in de database van Tatoeba.org staat, betekent niet dat het een zin is.	Alle klantgegevens staan in de database.	All customer data is in the database.	sentence,translation,mark	Tatoeba self-reference sentence, confusing for learners.
+3329	zitting	medium	MISSING_SENSE	seat	session; seat (of a chair)	De zitting van de stoel moet gerepareerd worden.			gloss	Main sense is a session or sitting (of a court, council); sentence fits the seat sense, keep.
+3334	bedienen	medium	MISSING_SENSE	to operate	to operate; to serve	Niemand kan deze machine bedienen.			gloss	Serving customers (wordt u al geholpen / bediend) is very frequent.
+3346	intensief	medium	MARK	intensive		Na een intensieve cursus kon ik beter Nederlands spreken.			mark	Marked form is missing; the word occurs as 'intensieve'.
+3356	uitlopen	medium	MARK	to run late		De vergadering loopt uit.			mark	Marked form is missing; the split verb occurs as 'loopt ... uit'.
+3394	straal	medium	WRONG_GLOSS	radius	ray, beam; radius	Wij bezorgen uw bestelling binnen een straal van 30 kilometer gratis.			gloss	Main sense is ray/beam (or jet of water); radius is the second, shown by the sentence.
+3413	duurzaamheid	medium	WRONG_GLOSS	durability	sustainability; durability	Hij controleerde de duurzaamheid van het huis voordat hij het kocht.			gloss	In current Dutch the dominant sense is sustainability; sentence fits durability, keep.
+3430	kleurrijk	medium	MARK	colorful		De markt staat vol kleurrijke kramen.			mark	Marked form is missing; the word occurs as 'kleurrijke'.
+3436	hanteren	medium	WRONG_GLOSS,BAD_DUTCH	to utilize, wield	to use, apply; to handle	Algerije heeft lange tijd een onafhankelijk buitenlands beleid gehanteerd.	Deze winkel hanteert vaste prijzen.	This shop uses fixed prices.	gloss,sentence,translation,mark	Main sense is to use/apply (a rule, price, method); Algeria policy sentence is heavy.
+3441	uitvinden	medium	MISSING_SENSE	to invent	to invent; to find out	Als je niet bestond, zou ik je uitvinden.			gloss	'Dat moet je zelf uitvinden' (find out) is very common in speech.
+3444	grafisch	medium	MARK	graphical		Gisteravond ging mijn grafische kaart kapot.			mark	Marked form is missing; the word occurs as 'grafische'.
+3449	academie	medium	BAD_DUTCH	academy		Schaken is de academie van de geest.	Na de middelbare school ging hij naar de academie.	After secondary school he went to the academy.	sentence,translation,mark	'Schaken is de academie van de geest' is an odd aphorism.
+3459	herhaling	medium	WRONG_GLOSS,BAD_DUTCH	recurrence	repetition; rerun	Er bestaat een kleine kans op herhaling.	Herhaling is belangrijk bij het leren van woorden.	Repetition is important when learning words.	gloss,sentence,translation,mark	Main sense is repetition (also TV rerun); 'recurrence' is a narrow use. New sentence shows the main sense.
+3463	ligging	medium	WRONG_GLOSS,BAD_DUTCH	geographical position	location, position	Algerije heeft een belangrijke geostrategische ligging.	Het hotel heeft een mooie ligging aan zee.	The hotel has a beautiful location by the sea.	gloss,sentence,translation,mark	Gloss is a dictionary definition, not a gloss; 'geostrategische' sentence is too hard.
+3465	onrust	medium	BAD_DUTCH	unrest		Sommige geleerden schrijven de kolonisatie van Amerika toe aan de sociale onrust in West-Europa.	Er is veel onrust in de stad.	There is a lot of unrest in the city.	sentence,translation,mark	Sentence is long and academic for a learner card.
+3468	verplicht	medium	MARK	compulsory, mandatory		Ik wil graag komen, maar ik heb vanavond een verplichte les.			mark	Nothing is marked; sentence unchanged, mark 'verplichte'.
+3473	aanstaand	medium	BAD_DUTCH,BAD_TRANSLATION	coming, next		Moeten we naar school aanstaande maandag?	Moeten we aanstaande maandag naar school?	Do we have to go to school next Monday?	sentence,translation,mark	Original word order is unnatural (time adverb after 'naar school'); translation added 'come'.
+3476	vlam	medium	BAD_DUTCH,BAD_TRANSLATION	flame		De wereld staat in vuur en vlam.	De vlam van de kaars gaat uit.	The candle's flame goes out.	sentence,translation,mark	'In vuur en vlam staan' is an idiom; the translation drops 'flame' entirely.
+3477	voorbijgaan	medium	MARK	to pass	to pass, go by	En weer ging een dag voorbij.			gloss,mark	Nothing is marked; sentence unchanged, mark the verb part.
+3482	pikken	medium	MISSING_SENSE	to put up with	to put up with; to nick, steal	Ik pik het niet meer!			gloss	Colloquial 'steal' (wie heeft mijn fiets gepikt?) is at least as frequent; sentence fits first sense, keep.
+3486	afspelen	medium	MISSING_SENSE	to play	to play; (zich) to take place	Kan deze telefoon video's afspelen?			gloss	'Zich afspelen' (het verhaal speelt zich af in...) is very frequent.
+3518	medelijden	medium	WRONG_GLOSS,BAD_DUTCH	compassion	pity, compassion	Hij voelde pijn en medelijden.	Ik heb medelijden met die arme hond.	I feel pity for that poor dog.	gloss,sentence,translation,mark	Main sense is pity ('medelijden hebben met'); original sentence is stilted.
+3530	intellectueel	medium	BAD_DUTCH	intellectual		Schaf de intellectuele eigendom af.	Hij houdt van intellectuele gesprekken.	He likes intellectual conversations.	sentence,translation,mark	Political slogan; 'het intellectueel eigendom' is the common form, so 'de intellectuele eigendom' looks wrong to learners.
+3549	pech	medium	MISSING_SENSE,BAD_DUTCH	bad luck	bad luck; breakdown	Ja, de Romeinen hadden pech.	We hadden pech met het weer.	We had bad luck with the weather.	gloss,sentence,translation,mark	Car breakdown (pech onderweg) is everyday usage; the Romans sentence is out of context.
+3561	oostelijk	medium	MARK	eastern		De ingang ligt aan de oostelijke kant van het gebouw.			mark	Nothing is marked; sentence unchanged.
+3576	opereren	medium	MARK	to operate	to operate (on)	Hoelang geleden bent u geopereerd?			gloss,mark	Nothing is marked; sentence unchanged.
+3580	stilstaan	medium	MARK,MISSING_SENSE	to stand still	to stand still; (bij) to dwell on	De tijd staat niet stil.			gloss,mark	Nothing is marked; 'stilstaan bij' (think about, dwell on) is very frequent.
+3592	ogenblik	medium	BAD_DUTCH,BAD_TRANSLATION	moment		Mary zocht u op dat ogenblik.	Een ogenblik, alstublieft.	One moment, please.	sentence,translation,mark	'Mary zocht u op dat ogenblik' is ambiguous (opzoeken = visit) and the translation uses 'time'.
+3598	versterking	medium	WRONG_GLOSS	backup	reinforcement, strengthening	Laten we om versterking vragen.		Let's call for reinforcements.	gloss,translation	'Backup' is a narrow police/military use; main sense is strengthening/reinforcement.
+3607	duif	medium	WRONG_GLOSS,BAD_DUTCH	a pigeon, dove	pigeon, dove	Anton eet duif met rijst.	Er zit een duif op het dak.	There is a pigeon on the roof.	gloss,sentence,translation,mark	Eating pigeon with rice is an odd example; gloss without article.
+3610	werpen	medium	SENSE_MISMATCH,BAD_TRANSLATION	to throw	to throw, cast	Mag ik er even een blik op werpen?		May I cast a glance at it?	gloss,translation	'Een blik werpen' is the most frequent use of werpen; gloss 'cast' and a translation that renders it make the card consistent.
+3627	daaropvolgend	medium	MARK	subsequent		De storm duurde een uur, maar de daaropvolgende stroomstoring duurde de hele nacht.			mark	Nothing is marked; sentence unchanged.
+3630	dreiging	medium	BAD_DUTCH	threat		Ik herinner me elke dreiging.	De dreiging van oorlog is groot.	The threat of war is great.	sentence,translation,mark	'Ik herinner me elke dreiging' is odd out of context.
+3651	tabel	medium	BAD_DUTCH	table		Het corpus is niet gestructureerd als een tabel maar als een grafiek.	De cijfers staan in de tabel.	The figures are in the table.	sentence,translation,mark	Corpus/graph sentence is too technical for a learner.
+3656	verhoging	medium	WRONG_GLOSS,MISSING_SENSE	mild fever	increase, raise; mild fever	Tom ligt in bed met verhoging.			gloss	Main sense is increase (loonsverhoging, prijsverhoging); fever is the second sense, sentence fits it, keep.
+3668	inslaan	medium	WRONG_GLOSS,MISSING_SENSE	turn onto	to take (a road); to stock up	Laten we een andere weg inslaan.		Let's take a different road.	gloss,translation	'Turn onto' lacks 'to' and is narrow; stocking up (voorraad inslaan) is the other everyday sense.
+3669	wederzijds	medium	BAD_TRANSLATION	mutual, reciprocal		Er zou een systeem van wederzijdse controle moeten zijn.	Het respect is wederzijds.	The respect is mutual.	sentence,translation,mark	Translation 'checks and balances' does not render 'wederzijds'.
+3671	mix	medium	BAD_DUTCH	mix, mixture		Velen in Hamburg spreken Missingsch, een mix van Nedersaksisch en Duits.	Het is een mix van oud en nieuw.	It is a mix of old and new.	sentence,translation,mark	Missingsch/Low Saxon sentence is obscure for a learner.
+3675	bezighouden	medium	WRONG_GLOSS,SENSE_MISMATCH	occupy, keep busy	to keep busy; (zich) to deal with	Daar kan Tom zich mee bezighouden.		Tom can deal with that.	gloss,translation	Sentence uses reflexive 'zich bezighouden met' (deal with, occupy oneself with), which the gloss lacked; gloss also needs 'to'.
+3681	betrappen	medium	MARK	to catch		Wat gebeurt er als we betrapt worden?			mark	Nothing is marked; sentence unchanged.
+3693	inrichting	medium	WRONG_GLOSS	arrangement, makeup	furnishing, layout; institution	De inrichting van het kantoor laat weinig ruimte over voor bezoekers.			gloss	Main sense is furnishing/layout of a room or building; 'makeup' is misleading.
+3704	veelvuldig	medium	MARK	frequent		Door de veelvuldige storingen koos het bedrijf voor een nieuw systeem.			mark	Nothing is marked; sentence unchanged.
+3710	opsporen	medium	MARK	to trace, identify	to trace, track down	Het kostte ons dagen om het probleem op te sporen.			gloss,mark	Nothing is marked; sentence unchanged, mark the verb part.
+3759	anaal	medium	MARK	anal		De arts legt uit wat anale klachten zijn.			mark	Nothing is marked; sentence unchanged.
+3776	mislukt	medium	MARK	failed		Na een mislukte poging lukte het wel.			mark	Nothing is marked; sentence unchanged.
+3810	flauw	medium	MISSING_SENSE	bland	bland; silly, lame	De soep is een beetje flauw.			gloss	'Doe niet zo flauw' / 'een flauwe grap' is a very frequent everyday sense.
+3834	stille	medium	HOMOGRAPH	undercover officer	plainclothes cop; (adj) quiet (stil)	De demonstrant herkende de stille als politieagent.			gloss	Nearly all corpus hits for 'stille' are the inflected adjective stil (de stille nacht); the noun is rare slang.
+3843	overmaken	medium	MARK	to transfer money		Ik maak de huur vanmiddag over.			mark	Nothing is marked; sentence unchanged.
+3847	toekijken	medium	MARK	to look on	to look on, watch	De hele wereld kijkt toe.			gloss,mark	Nothing is marked; sentence unchanged.
+3857	echo	medium	WRONG_GLOSS,MISSING_SENSE	ultrasound scan	echo; ultrasound scan	Lucía zag er op haar eerste echo uit als een pinda.			gloss	Literal 'echo' is the base sense and missing; sentence fits the scan sense, keep.
+3885	toestemmen	medium	MARK	to consent, agree		Na lang nadenken stemde ze toe.			mark	Nothing is marked; sentence unchanged.
+3886	hakken	medium	MARK	to hack, chop	to chop, hack	Hij hakt het hout in kleine stukken.			gloss,mark	Nothing is marked; sentence unchanged.
+3895	afzien	medium	MARK,MISSING_SENSE	to forgo	to forgo (van); to suffer	We zien af van de reis omdat die te duur is.			gloss,mark	Nothing is marked; 'afzien' = to have a hard time (dat was afzien) is very common in NL.
+3917	Indisch	medium	WRONG_GLOSS,MARK	Dutch East Indies	of the Dutch East Indies	In dit museum vertellen families over hun Indische achtergrond.			gloss,mark	Gloss was a place name, not an adjective; nothing was marked.
+3940	uitvallen	medium	MARK,MISSING_SENSE	to fall out	to fall out; to be cancelled	Eén van mijn tanden viel uit.			gloss,mark	Nothing is marked; 'de les/trein valt uit' (is cancelled) is very frequent in NL.
+3946	kleuren	medium	WRONG_GLOSS,MISSING_SENSE	turn a colour	to colour; to turn (a colour)	De hemel kleurde prachtig roze en oranje.			gloss	Main sense is transitive 'to colour'; sentence shows intransitive 'turn a colour'. Gloss also lacked 'to'.
+3954	binnenland	medium	WRONG_GLOSS	inland, hinterland	home country; interior	Hij is de eigenaar van vier heel grote boerderijen in het binnenland van Sao Paulo.			gloss	Most frequent use is 'home country, domestic' (binnenland vs buitenland); interior sense is second and matches the sentence.
+3968	opslag	medium	MISSING_SENSE	storage	storage; pay rise	De schuur biedt genoeg ruimte voor opslag.			gloss	'Opslag' = pay rise is very common in everyday Dutch.
+3970	Palestijns	medium	MARK	Palestinian		We lazen een verhaal van een Palestijnse schrijver.			mark	Bolded form missing; sentence unchanged, mark the inflected form.
+3979	vermaken	medium	SENSE_MISMATCH	to entertain, to amuse	to amuse; (zich) to have fun	Iedereen lijkt zich te vermaken.			gloss	Sentence uses reflexive 'zich vermaken' = have a good time, the most common use; add it to the gloss.
+3982	samengaan	medium	MARK	to merge		De twee clubs gaan volgend jaar samen.			mark	Bolded form missing; sentence unchanged, mark the verb part of the separable verb.
+4010	omschrijving	medium	BAD_DUTCH	description, definition		Eindtermen zijn omschrijvingen van de kennis en vaardigheden waarover een leerling of student aan het eind van ieder onderwijsniveau moet beschikken.	Geef een korte omschrijving van het probleem.	Give a short description of the problem.	sentence,translation,mark	Sentence is a 25-word policy definition, far too hard for a learner.
+4032	Romeins	medium	MARK	Roman		In het museum liggen Romeinse munten.			mark	Bolded form missing; sentence unchanged, mark the inflected form.
+4045	criticus	medium	MARK	critic		De critici waren enthousiast over de nieuwe film.			mark	Bolded form missing; mark the irregular plural 'critici'.
+4081	groeten	medium	BAD_DUTCH	to greet		Heil, Caesar! Zij die gaan sterven groeten u!	Ze groet de buren elke ochtend.	She greets the neighbours every morning.	sentence,translation,mark	Gladiator quote 'Zij die gaan sterven groeten u' is archaic and odd for a learner.
+4102	fusie	medium	WRONG_GLOSS,SENSE_MISMATCH	fusion	merger; fusion	Wat is het verschil tussen splijting en fusie?	De fusie van de twee banken is rond.	The merger of the two banks is done.	gloss,sentence,translation,mark	Everyday main sense is 'merger' (companies, schools, municipalities); physics fusion is secondary.
+4134	afmelden	medium	WRONG_GLOSS,MISSING_SENSE	to log out	to cancel, sign off; to log out	Ik moet me onmiddellijk afmelden.	Ik moet me afmelden voor de les van morgen.	I have to cancel for tomorrow's class.	gloss,sentence,translation,mark	Main sense is 'to cancel, sign off (report absence)'; logging out is a narrower sense.
+4135	uitladen	medium	MARK	to unload		Help me deze lading uit te laden.			mark	Bolded form missing; sentence unchanged, mark the verb part 'laden'.
+4139	herdenken	medium	BAD_DUTCH	to remember, to commemorate		De VN herdenken de Nakba.	Op 4 mei herdenken we de doden.	On 4 May we commemorate the dead.	sentence,translation,mark	Political UN/Nakba sentence is a poor everyday example; the 4 May remembrance is the core Dutch use.
+4145	wegnemen	medium	MARK	to take away		Je uitleg neemt mijn twijfels weg.			mark	Bolded form missing; sentence unchanged, mark the verb part of the separable verb.
+4162	geslaagd	medium	MARK	successful		Het was een geslaagde avond.			mark	Bolded form missing; sentence unchanged, mark the inflected form.
+4187	vooruitgaan	medium	MARK	to progress		Dit project gaat vlug vooruit.			mark	Bolded form missing; sentence unchanged, mark the verb part of the separable verb.
+4190	knuffel	medium	WRONG_GLOSS,MISSING_SENSE	a hug, cuddle	hug; cuddly toy	Toms moeder gaf hem een knuffel.			gloss	Gloss carries an article; 'knuffel' = cuddly toy is very common.
+4222	klaarstaan	medium	MARK	to be ready		Ik sta voor u klaar.			mark	Bolded form missing; sentence unchanged, mark the verb part of the separable verb.
+4224	voorzetten	medium	MARK	to cross (ball)		De speler zet de bal voor.			mark	Bolded form missing; sentence unchanged, mark the verb part of the separable verb.
+4277	voorlopen	medium	WRONG_GLOSS,MARK	to run fast	to walk ahead; (clock) to be fast	Die klok loopt één minuut voor.			gloss,mark	'To run fast' misleads (reads as running quickly); main sense is walk ahead, clock sense is 'be fast'. Bolded form missing.
+4322	verlenging	medium	WRONG_GLOSS,MISSING_SENSE	extra time	extension; extra time	De ploeg scoorde in de verlenging.			gloss	Main sense is 'extension' (of a contract, visa, road); extra time is the sports use shown in the sentence.
+4376	uitgroeien	medium	MARK	to develop, grow larger		Het dorp groeide uit tot een stad.			mark	Bolded form missing; sentence unchanged, mark the verb part of the separable verb.
+4379	opblazen	medium	MARK,MISSING_SENSE	to blow up	to inflate; to blow up	Ik blaas mijn ballon op.			gloss,mark	Bolded form missing; gloss should show both the inflate and explode senses.
+4472	stemmer	medium	BAD_DUTCH,BAD_TRANSLATION	voter		Een stemmer staat al vroeg bij het stembureau.	Elke stemmer moet een identiteitsbewijs laten zien.	Every voter has to show proof of identity.	sentence,translation,mark	Sentence is odd and the translation adds 'in the morning'.
+4484	opdienen	medium	BAD_DUTCH	to serve		Goed schudden voor het opdienen.	De ober dient de soep op.	The waiter serves the soup.	sentence,translation,mark	'Goed schudden voor het opdienen' is a calqued label line, odd as an example.
+4517	zalm	medium	BAD_DUTCH	salmon		De vis smaakte als zalm.	Vanavond eten we zalm met rijst.	Tonight we are having salmon with rice.	sentence,translation,mark	'smaakte als' is a calque; Dutch says 'smaken naar'.
+4520	oppassen	medium	MISSING_SENSE	to watch out, beware	to watch out; to babysit	Je moet oppassen bij het oversteken.			gloss	'To babysit' (oppassen, de oppas) is very frequent.
+4525	toedoen	medium	HOMOGRAPH	to close	to close; (het) doing, agency	Wil je de deur toedoen?			gloss	Noun 'toedoen' (door zijn toedoen = because of him) is at least as frequent as the verb.
+4527	aanvoeren	medium	MISSING_SENSE,MARK	to supply	to supply, bring in; to lead	De schepen voeren zand aan voor het strand.			gloss,mark	'To lead' (een team aanvoeren) and 'put forward' (argumenten) are very common; no form marked.
+4537	druppel	medium	SENSE_MISMATCH,BAD_TRANSLATION	drop		Dat was voor mij de laatste druppel.	Ik voelde een druppel regen op mijn hand.	I felt a drop of rain on my hand.	sentence,translation,mark	Idiom 'de laatste druppel' is rendered 'last straw', so 'drop' never appears.
+4548	kraan	medium	MISSING_SENSE	tap	tap, faucet; crane	De kraan in de keuken lekt.			gloss	'Crane' (bouwkraan) is the other very frequent sense.
+4555	ondergang	medium	BAD_DUTCH	downfall		Yanni's loslippigheid heeft tot zijn ondergang geleid.	De oorlog leidde tot de ondergang van het rijk.	The war led to the downfall of the empire.	sentence,translation,mark	Odd Tatoeba sentence with rare 'loslippigheid'.
+4573	vorst	medium	HOMOGRAPH	frost	frost; monarch, ruler	Er wordt strenge vorst verwacht.			gloss	'Vorst' = monarch, ruler is an equally common separate word.
+4601	kwalijk	medium	MISSING_SENSE	bad, undesirable	bad, harmful; (nemen) to hold against	De arts wees op de kwalijke gevolgen van roken.			gloss	'Neem me niet kwalijk' (excuse me) and 'iets kwalijk nemen' are very frequent.
+4705	boon	medium	SENSE_MISMATCH,BAD_TRANSLATION	bean		Honger maakt rauwe bonen zoet.	We eten vanavond groene bonen met aardappelen.	Tonight we are having green beans with potatoes.	sentence,translation,mark	Proverb translated 'Hunger is the best sauce' never renders 'bean'.
+4734	tuig	medium	MISSING_SENSE	equipment, harness	harness, gear; riff-raff, scum	Het tuig van de hond zit te strak.			gloss	Most frequent modern use is 'riff-raff, scum' (tuig van de richel).
+4745	sporen	medium	HOMOGRAPH	to match	to match, tally; to be sane	Die cijfers sporen niet met de gegevens uit het rapport.			gloss	Most corpus hits of 'sporen' are the plural of 'spoor' (tracks, traces); the verb is common as 'hij spoort niet' (he is crazy).
+4787	pool	medium	BAD_DUTCH,HOMOGRAPH	pole		Op de pool blijft het lang licht.	Een batterij heeft een positieve en een negatieve pool.	A battery has a positive and a negative pole.	sentence,translation,mark	'Op de pool' is unnatural (one says 'op de Noordpool'). 'Pool' with a capital = a Pole is a separate frequent word.
+4881	pony	medium	MISSING_SENSE	a pony	pony; fringe, bangs	Maria rijdt elke week op haar pony.			gloss	'Pony' = fringe, bangs is very frequent in NL.
+3	van	low	MISSING_SENSE	of	of; from	De tas is van mij.			gloss	'from' (van Amsterdam naar Utrecht) is the other everyday sense.
+12	voor	low	MISSING_SENSE	for	for; in front of, before	Dit is voor jou.			gloss	Spatial/temporal 'voor' (voor het huis, voor tien uur) is very common.
+17	die	low	MISSING_SENSE	that	that, those; who, which	Die tas is zwaar.			gloss	Relative pronoun use (de man die...) is very frequent.
+18	worden	low	MISSING_SENSE	to become	to become; to be (passive)	Het wordt koud.			gloss	Passive auxiliary is its most frequent function in text.
+19	als	low	MISSING_SENSE	if	if, when; as, like	Bel me als je tijd hebt.			gloss	'als' = as/like (als kind, als leraar) is very common.
+42	nog	low	MISSING_SENSE	still	still; yet, more (nog een)	Ben je nog thuis?			gloss	'nog een' (another) and 'nog niet' (not yet) are very common.
+84	echt	low	MISSING_SENSE	real	real; really	Is dit echt goud?			gloss	Adverb 'echt' = really is very common.
+89	hun	low	MISSING_SENSE	their	their; them	Ouders houden van hun kinderen.			gloss	Object 'hun' (ik geef hun een boek) is also common.
+99	eens	low	MISSING_SENSE	once	once; (het eens zijn) to agree	Ik ben er eens geweest.			gloss	'Ik ben het met je eens' is frequent A2 usage.
+109	toen	low	MISSING_SENSE	when	when (past); then	Ik sliep toen je belde.			gloss	Adverb 'toen' = then (in the past) is very frequent.
+124	ja	low	WRONG_GLOSS	yes!	yes	Hij heeft al ja gezegd.			gloss	Drop the exclamation mark.
+129	jou	low	BAD_DUTCH	you		Welke zak is van jou?	Welke tas is van jou?	Which bag is yours?	sentence,translation	'zak' is pocket/sack; 'tas' is the natural word for bag.
+130	liggen	low	WRONG_GLOSS	lie, be lying	to lie, be lying	De sleutels liggen op tafel.			gloss	Verb gloss should start with 'to'.
+139	af	low	MISSING_SENSE	finished	finished, done; off	Mijn werk is af.			gloss	'af' as particle 'off/down' is its most frequent use.
+155	huis	low	WRONG_GLOSS	a house, home	house, home	Laten we naar huis gaan!			gloss	Noun gloss without 'a'.
+181	volgen	low	BAD_TRANSLATION	to follow		We moeten de regels volgen.		We must follow the rules.	translation	Translation should render 'volgen' as follow.
+186	enkel	low	MISSING_SENSE	only	only; (enkele) a few	Ik ken enkel zijn naam.			gloss	'enkel' = only leans Flemish; in the Netherlands 'enkele' (a few) is more frequent.
+191	zorgen	low	WRONG_GLOSS	to care for	to take care (voor); to make sure	Ik zal voor je zorgen.			gloss	'zorgen dat' = make sure is very frequent.
+198	kennen	low	WRONG_GLOSS	to know	to know (people, places)	Hij lijkt ons te kennen.			gloss	Distinguishes it from 'weten'.
+208	film	low	WRONG_GLOSS	a film	film, movie	Ik wil de film zien.			gloss	Noun gloss without 'a'.
+218	maand	low	WRONG_GLOSS	a month	month	Hoeveel boeken lees je per maand?			gloss	Noun gloss without 'a'.
+219	brengen	low	BAD_DUTCH	to bring, to carry		Ik wil haar hier brengen.	Kun je me een glas water brengen?	Can you bring me a glass of water?	sentence,translation,mark	'haar hier brengen' is unnatural (hierheen).
+222	helemaal	low	BAD_DUTCH	completely		Je rug is helemaal wit.	Ik ben het helemaal vergeten.	I completely forgot it.	sentence,translation,mark	'Je rug is helemaal wit' is an odd example.
+225	website	low	WRONG_GLOSS	web site	website	De website werkt weer.			gloss	Spelling.
+232	familie	low	WRONG_GLOSS	family	family, relatives	Hoe groot is uw familie?			gloss	'familie' is the extended family; 'gezin' is the household.
+240	ding	low	BAD_DUTCH	thing		Kan je dat ding eten?	Wat is dat voor ding?	What kind of thing is that?	sentence,translation,mark	'Kan je dat ding eten?' is an odd example.
+246	hopen	low	WRONG_GLOSS	to hope for	to hope	Laten we dat niet hopen.			gloss	'to hope for' is too narrow; usually 'hopen dat'.
+248	online	low	BAD_DUTCH	online		Sami heeft iemand online ontmoet.	Ik heb hem online ontmoet.	I met him online.	sentence,translation,mark	Removes the proper name Sami.
+251	enig	low	MISSING_SENSE	any	any; only (enig kind)	Heb je enig idee?			gloss	'enig kind' = only child is common.
+252	soort	low	ARTICLE	sort, kind		Wie koopt dit soort kunst?			article	Woordenlijst gives both de and het soort.
+253	spreken	low	BAD_TRANSLATION	to speak		Spreken ze in Canada Engels?		Do they speak English in Canada?	translation	Translation turned the active sentence into a passive.
+263	vast	low	MISSING_SENSE	probably	surely, probably; fixed, firm	Hij is vast Toms broer.			gloss	Adjective 'vast' (een vaste baan) is common.
+282	beetje	low	WRONG_GLOSS	small amount	bit, little	Wil je een beetje melk?			gloss	'een beetje' = a bit, a little.
+286	stuk	low	MISSING_SENSE	piece	piece; (adj.) broken	Wil je een stuk kaas?			gloss	'stuk' = broken is common.
+294	niks	low	BAD_DUTCH	nothing		Jij doet gewoon niks verkeerd.	Ik heb niks gezegd.	I didn't say anything.	sentence,translation,mark	Old sentence was odd and reused from 'gewoon'.
+299	onderzoek	low	WRONG_GLOSS	investigation	research, investigation	Wij hebben een onafhankelijk onderzoek nodig.			gloss	'research, study' is the most frequent sense.
+321	jongen	low	WRONG_GLOSS	a boy	boy	Hij is geen jongen meer.			gloss	Noun gloss without 'a'.
+322	regio	low	BAD_TRANSLATION	region		Eet producten uit de regio.		Eat products from the region.	translation	'Eat local.' does not render 'regio'.
+331	prijs	low	MISSING_SENSE	price	price; prize	Wat is de prijs van deze fiets?			gloss	'prize' is common too.
+333	dragen	low	MISSING_SENSE	to wear	to wear; to carry	Moet ik dit echt dragen?			gloss	'to carry' is an equally common sense.
+350	hoeven	low	WRONG_GLOSS	have to	to have to (with niet)	Jullie hoeven niet te stoppen.			gloss	Verb gloss with 'to'; 'hoeven' goes with a negation.
+368	bijvoorbeeld	low	BAD_DUTCH	for example		Vind je Engels bijvoorbeeld mooi?	Ik eet graag fruit, bijvoorbeeld appels.	I like eating fruit, for example apples.	sentence,translation,mark	Old sentence was odd.
+387	organisatie	low	WRONG_GLOSS	an organization	organization	Ik hou van deze organisatie.			gloss	Noun gloss without 'an'.
+396	vorm	low	WRONG_GLOSS	a form, shape	form, shape	Warmte is een vorm van energie.			gloss	Noun gloss without 'a'.
+398	kamer	low	WRONG_GLOSS	a room	room	Deze kamer is groot genoeg.			gloss	Noun gloss without 'a'.
+422	direct	low	MISSING_SENSE	direct, immediate	direct; immediately	Jouw vragen waren te direct.			gloss	Adverb 'direct' = right away is the most frequent use.
+436	aanbieden	low	BAD_DUTCH	to offer		Ze mogen iets anders aanbieden.	Mag ik u een kopje koffie aanbieden?	May I offer you a cup of coffee?	sentence,translation,mark	Old sentence is vague and reused from 'mogen'.
+470	kaart	low	MISSING_SENSE	card	card; map	Hoe gebruikt men die kaart?			gloss	'map' is very common.
+473	voorkomen	low	HOMOGRAPH	to prevent	to prevent; to occur	Ik kon dit niet voorkomen.			gloss	Separable vóórkomen (to occur) is a frequent homograph of voorkómen.
+475	verdienen	low	MISSING_SENSE	to earn	to earn; to deserve	Wat verdien je per uur?			gloss	'to deserve' is common too.
+483	midden	low	BAD_DUTCH	middle, centre		Ze zijn in ons midden!	De tafel staat in het midden.	The table is in the middle.	sentence,translation,mark	'in ons midden' is figurative and odd as a first example.
+498	onderdeel	low	WRONG_GLOSS	component	part, component	Mensen zijn onderdeel van de natuur.			gloss	Sentence uses 'part'; 'part' is the everyday sense.
+523	liefde	low	BAD_DUTCH	love		Liefde is beter dan seks.	Liefde is het belangrijkste in het leven.	Love is the most important thing in life.	sentence,translation	'Liefde is beter dan seks' is an odd example for a starter card.
+532	bellen	low	BAD_DUTCH	to call		Ik zou mijn ouders bellen.	Ik bel je morgen.	I'll call you tomorrow.	sentence,translation,mark	'Ik zou mijn ouders bellen' is an odd conditional without context.
+535	seizoen	low	WRONG_GLOSS	a season	season	Wat is het warmste seizoen?			gloss	Noun gloss without article.
+546	grond	low	WRONG_GLOSS	ground, dirt	ground, soil; floor	Op de grond ligt een steen.			gloss	'dirt' is an odd gloss; 'op de grond' often means on the floor.
+551	link	low	HOMOGRAPH	link	link; (adj) risky	De link staat in de mail.			gloss	Adjective 'link' (dangerous, sly) is common in spoken Dutch.
+557	heer	low	BAD_DUTCH,MISSING_SENSE	gentleman	gentleman; lord	Hij is zeker weten geen heer.	Een oudere heer vroeg mij de weg.	An older gentleman asked me the way.	gloss,sentence,translation,mark	'zeker weten' makes the sentence colloquial and odd; 'de Heer' = the Lord is common too.
+558	aankomen	low	MISSING_SENSE	to arrive	to arrive; to gain weight	De brief zal morgen aankomen.			gloss	'aankomen' = put on weight is common.
+561	internet	low	WRONG_GLOSS	Internet	internet	Ik hou van het internet.			gloss	Lowercase, as in the sentence.
+564	voormalig	low	BAD_DUTCH	former		Ons voormalige huis was in Zweden.	Hij is een voormalige minister.	He is a former minister.	sentence,translation,mark	'ons voormalige huis' is unidiomatic; Dutch says 'ons vorige huis'.
+573	belang	low	MISSING_SENSE	importance	importance; interest	Het is van geen belang.			gloss	'in het belang van' = in the interest of is frequent.
+574	les	low	WRONG_GLOSS	course, lesson	lesson, class	Hoe was de Franse les?			gloss	'course' is not the main sense.
+582	Engels	low	BAD_DUTCH	English		Ik hou van Engelse les.	Hij leest een Engels boek.	He is reading an English book.	sentence,translation,mark	'Ik hou van Engelse les' lacks the article and is awkward.
+598	bed	low	BAD_TRANSLATION	bed		De patiënt mocht uit bed.		The patient was allowed out of bed.	translation	Translation drops 'bed'.
+609	verschijnen	low	WRONG_GLOSS	appear, come out	to appear; to come out	De nieuwe gids verschijnt morgen.			gloss	Verb gloss lacked 'to'.
+612	waarmee	low	BAD_TRANSLATION	with what		Waarmee kan ik je overtuigen?		What can I convince you with?	translation	Translation drops 'with what'.
+614	divers	low	WRONG_GLOSS	several	various, several	Tom is diverse keren in Boston geweest.			gloss	'divers' mostly means various.
+615	publiek	low	HOMOGRAPH	audience	audience; public (adj)	Wat een fijn publiek!			gloss	Adjective 'publiek' (public) is common.
+618	voorbij	low	MISSING_SENSE	over, finished	over, finished; past	Is het allemaal echt voorbij?			gloss	'voorbij' = past (ze liep voorbij) is frequent.
+623	speler	low	WRONG_GLOSS	a player	player	Tom is de beste speler van het team.			gloss	Noun gloss without article.
+633	koning	low	WRONG_GLOSS	a king, monarch	king	Hij was meer dan een koning.			gloss	Noun gloss without article.
+634	titel	low	BAD_DUTCH,BAD_TRANSLATION	title		Geef een titel aan deze foto.	Wat is de titel van dat boek?	What is the title of that book?	sentence,translation,mark	'Geef een titel aan deze foto' is unnatural and 'Caption' drops 'title'.
+652	regel	low	MISSING_SENSE	rule	rule; line	Je hebt de regel overtreden.			gloss	'regel' = line of text is common.
+655	ruim	low	MISSING_SENSE	spacious	spacious; more than (ruim)	De woonkamer is ruim.			gloss	Adverb 'ruim' (ruim honderd) is very frequent.
+658	overheid	low	WRONG_GLOSS	the government, the authorities	government, authorities	Ik ben van de overheid.			gloss	Noun gloss without article.
+661	keuze	low	BAD_TRANSLATION	choice		Tom moest een moeilijke keuze maken.		Tom had to make a difficult choice.	translation	'keuze' rendered as 'decision'; match the gloss.
+666	pijn	low	BAD_DUTCH	pain, ache		Deze pijn maakt mij kapot.	Ik heb pijn in mijn rug.	I have pain in my back.	sentence,translation,mark	'Deze pijn maakt mij kapot' is an odd calque.
+687	lokaal	low	HOMOGRAPH	local	local; (het lokaal) classroom	Wij kopen lokale producten.			gloss	Noun 'lokaal' (classroom) is common in school contexts.
+698	verschil	low	BAD_DUTCH	difference		Het maakt al het verschil.	Wat is het verschil tussen die twee?	What is the difference between those two?	sentence,translation,mark	'Het maakt al het verschil' is an anglicism.
+703	draaien	low	BAD_DUTCH	to turn		Wat doet de aarde draaien?	Draai de sleutel naar links.	Turn the key to the left.	sentence,translation,mark	'Wat doet de aarde draaien?' is a calque, not natural Dutch.
+719	bezoek	low	BAD_DUTCH	visit		Ik ben enkel op bezoek.	Bedankt voor je bezoek.	Thanks for your visit.	sentence,translation	'enkel' = only is Belgian usage; use a neutral sentence.
+740	functie	low	WRONG_GLOSS	job, position	function; position, job	In mijn nieuwe functie werk ik meer achter de schermen.			gloss	'functie' = function is equally common.
+746	bevinden	low	WRONG_GLOSS	be located	(zich) to be located	Waar bevinden de kranten zich?			gloss	Verb gloss lacked 'to' and the reflexive tag.
+757	kennis	low	MISSING_SENSE	knowledge	knowledge; acquaintance	Hij heeft veel economische kennis.			gloss	'een kennis' = acquaintance is common.
+766	roepen	low	WRONG_GLOSS	call out, shout	to call out, shout	Ik heb u horen roepen.			gloss	Verb gloss lacked 'to'.
+776	burger	low	HOMOGRAPH	citizen, civilian	citizen; burger	Van welk land ben je burger?			gloss	'burger' = hamburger is a common homograph.
+779	omgaan	low	WRONG_GLOSS	deal with	to deal with, handle	Hij kan goed met mensen omgaan.			gloss	Verb gloss lacked 'to'.
+787	letten	low	WRONG_GLOSS	pay attention to	to pay attention (op)	Let goed op het verkeer.			gloss	Verb gloss lacked 'to'.
+789	economie	low	MISSING_SENSE	economics	economy; economics	Ik studeer economie aan de universiteit.			gloss	'de economie' most often means the economy.
+792	verklaren	low	MISSING_SENSE	to explain	to explain; to declare	Dat is zeker te verklaren.			gloss	'verklaren' = declare is common.
+809	ziek	low	BAD_DUTCH	sick, ill		Mijn broer is zeker ziek.	Ik ben ziek en blijf thuis.	I'm sick and staying home.	sentence,translation,mark	'zeker ziek' (must be) adds a modal sense to a simple card.
+815	controle	low	MISSING_SENSE	control	control; check	Is het allemaal onder controle?			gloss	'controle' often means a check, inspection.
+816	vakantie	low	WRONG_GLOSS,BAD_TRANSLATION	a holiday, vacation	holiday, vacation	Ik neem volgende maand vakantie.		I'm going on holiday next month.	gloss,translation	Gloss had an article; 'time off' loosens the word.
+822	mening	low	WRONG_GLOSS	an opinion	opinion	Nu, wat is uw mening?			gloss	Noun gloss without article.
+825	sport	low	WRONG_GLOSS	a sport	sport	Mijn favoriete sport is voetbal.			gloss	Noun gloss without article.
+832	strijd	low	WRONG_GLOSS	conflict, strife	struggle, fight; battle	Ze hebben elke strijd verloren.			gloss	'strife' is rare English; sentence uses battle.
+840	festival	low	WRONG_GLOSS	a festival	festival	Het festival was niet goed georganiseerd.			gloss	Noun gloss without article.
+844	macht	low	WRONG_GLOSS	political power, control	power, control	Dat gaat boven mijn macht.			gloss	'political power' is too narrow.
+845	moeite	low	WRONG_GLOSS	effort	effort, trouble	Dank u voor uw moeite.			gloss	Sentence translation uses 'trouble'.
+859	ronde	low	BAD_DUTCH	round		Een ronde te gaan!	Nog één ronde te gaan!	One more lap to go!	sentence,translation,mark	'Een ronde te gaan!' misses 'nog'.
+860	woning	low	WRONG_GLOSS	house, abode	home, house	Je moet haar woning zien.			gloss	'abode' is archaic English.
+866	herinneren	low	MISSING_SENSE	to remember (zich herinneren)	(zich) to remember; to remind	Tom zal zich niks herinneren.			gloss	'herinneren aan' = remind is common.
+874	stand	low	MISSING_SENSE	score	score; state, position	Wat is de stand van de wedstrijd?			gloss	'stand' also in 'stand van zaken', 'tot stand komen'.
+880	app	low	WRONG_GLOSS	an app	app	Sami kan deze app downloaden.			gloss	Noun gloss without article.
+883	rivier	low	WRONG_GLOSS	a river	river	Hoe breed is deze rivier?			gloss	Noun gloss without article.
+888	vlak	low	HOMOGRAPH	just	right, just (vlak bij); flat	Hij was vlak achter mij.			gloss	Adjective 'vlak' (flat) is common.
+894	namelijk	low	WRONG_GLOSS	you see	you see, because; namely	Ik ga vroeg naar bed. Ik moet morgen namelijk vroeg op.			gloss	'namely' is the other common use.
+918	show	low	WRONG_GLOSS	a show	show	Ik vind deze show leuk.			gloss	Noun gloss without article.
+921	absoluut	low	BAD_TRANSLATION	absolutely		Hij is absoluut niet gelukkig.		He is absolutely not happy.	translation	'far from happy' does not render 'absoluut'.
+931	vervangen	low	BAD_TRANSLATION	to replace		Wie zou hem kunnen vervangen?		Who could replace him?	translation	Render the glossed verb.
+956	agent	low	WRONG_GLOSS	a police officer	police officer	De agent greep hem bij de arm.			gloss	Noun gloss without article.
+985	partner	low	WRONG_GLOSS	partner, love interest	partner	Ik heb geen partner nodig.			gloss	'love interest' is off; partner covers both senses.
+990	verband	low	MISSING_SENSE	connection	connection; bandage	Ik snap het verband niet.			gloss	'Bandage' (het verband) is the other everyday sense.
+999	vereniging	low	BAD_TRANSLATION	association	association, club	Zijn er veel verenigingen in jouw stad?			gloss	Translation says 'clubs'; gloss should allow club, the everyday sense (sportvereniging).
+1026	gedrag	low	WRONG_GLOSS	behaviour, conduct	behavior, conduct	Tom moet zijn gedrag veranderen.			gloss	American spelling, matching the translation.
+1029	stichting	low	BAD_DUTCH	foundation		Ali werd vrijwilliger voor Stichting TEMA.	Ze werkt bij een stichting voor kinderen.	She works at a foundation for children.	sentence,translation,mark	Sentence relies on a proper name (Stichting TEMA).
+1033	spoor	low	MISSING_SENSE	trace	trace, track; railway track	Hij is zonder enig spoor verdwenen.			gloss	'spoor' = rail track/platform is very common (trein op spoor 5).
+1044	maatregel	low	BAD_TRANSLATION	measure		Milieuproblemen vragen om snelle maatregelen.		Environmental problems call for quick measures.	translation	'action' does not render maatregelen = measures.
+1057	waarde	low	BAD_DUTCH	value		Het heeft waarde op zichzelf.	De waarde van het huis is gestegen.	The value of the house has gone up.	sentence,translation,mark	'Het heeft waarde op zichzelf' is stilted.
+1059	oplossen	low	MISSING_SENSE	to solve	to solve; to dissolve	Niemand kan dit probleem oplossen.			gloss	'dissolve' (suiker lost op) is common too.
+1070	aandoen	low	MISSING_SENSE	to turn on	to turn on; to put on (clothes)	Kan je het licht aandoen?			gloss	Putting on clothes is the other everyday sense.
+1084	gezellig	low	WRONG_GLOSS	cosy, sociable	cozy, sociable	Wat een gezellige avond!			gloss	American spelling.
+1098	gevangenis	low	WRONG_GLOSS	a jail, a prison	prison, jail	Twee criminelen ontsnapten uit de gevangenis.			gloss	Format: nouns without 'a'.
+1102	motor	low	MISSING_SENSE	engine	engine; motorbike	De motor wou niet starten.			gloss	In NL 'motor' commonly means motorcycle.
+1110	tuin	low	WRONG_GLOSS	a garden, yard	garden, yard	Zij zijn in de tuin.			gloss	Format: nouns without 'a'.
+1111	plaat	low	MISSING_SENSE	record	record; plate, sheet	Zijn nieuwe plaat verkoopt goed.			gloss	Basic sense plate/sheet is missing.
+1115	miljard	low	WRONG_GLOSS	a billion, a milliard	billion	Er zijn miljarden sterren in onze Melkweg.			gloss	Format: no article; 'milliard' is obscure.
+1117	flink	low	BAD_TRANSLATION	considerably		De temperaturen zijn flink gedaald.		Temperatures have dropped considerably.	translation	'plummeted' overstates 'flink gedaald'.
+1160	verklaring	low	MISSING_SENSE	explanation	explanation; statement	Mijn verklaring was niet voldoende.			gloss	'statement, declaration' (een verklaring afleggen) is common.
+1162	circa	low	WRONG_GLOSS,BAD_DUTCH	circa	about, approximately	Volwassen koolmezen zijn circa veertien centimeter groot.	Het dorp heeft circa duizend inwoners.	The village has about a thousand inhabitants.	gloss,sentence,translation,mark	Gloss 'circa' explains nothing; the great-tit sentence is niche.
+1164	rapport	low	WRONG_GLOSS	a report	report; report card	Heb je het rapport gelezen?			gloss	Format: no article; the school report is a common sense.
+1166	werknemer	low	WRONG_GLOSS,BAD_DUTCH	an employee	employee	De goede werknemer is trots.	Het bedrijf heeft vijftig werknemers.	The company has fifty employees.	gloss,sentence,translation,mark	Format: no article; 'De goede werknemer is trots' is odd.
+1169	excuus	low	WRONG_GLOSS	an excuse, apology	excuse, apology	Sami moet een ander excuus bedenken.			gloss	Format: no article.
+1173	hierbij	low	MISSING_SENSE	in this	hereby, with this; in this	Hoe werd jij hierbij betrokken?			gloss	'Hierbij stuur ik...' (herewith) is the most common use.
+1174	voordeel	low	BAD_DUTCH	advantage		De oorlog speelt in ons voordeel.	Dit plan heeft één groot voordeel.	This plan has one big advantage.	sentence,translation,mark	War sentence is odd content for a starter card.
+1181	eenheid	low	MISSING_SENSE	unity	unity; unit	Hij sprak over de eenheid van de partij.			gloss	'unit' is equally common.
+1185	slot	low	MISSING_SENSE	lock	lock; end (tot slot)	Het slot van mijn fiets is kapot.			gloss	'tot slot' = finally is frequent.
+1191	overwinning	low	BAD_DUTCH	victory, triumph		De overwinning of de dood!	Het team vierde de overwinning.	The team celebrated the victory.	sentence,translation,mark	Slogan sentence is a poor example.
+1206	herinnering	low	WRONG_GLOSS,MISSING_SENSE	a memory	memory; reminder	De herinneringen beginnen naar boven te komen.			gloss	Format: no article; 'reminder' is common.
+1218	reeds	low	BAD_TRANSLATION	already		Dit museum is reeds vijf jaar gesloten.		This museum has already been closed for five years.	translation	Translation drops 'reeds' = already.
+1223	stijgen	low	WRONG_GLOSS	to climb	to rise, to go up	De prijzen zullen zeker stijgen.			gloss	Main sense is rise; matches the sentence and translation.
+1228	val	low	MISSING_SENSE,BAD_TRANSLATION	a fall	fall; trap	Hoogmoed komt voor de val.		Pride comes before a fall.	gloss,translation	'trap' (in de val lopen) is common; 'cometh' is archaic.
+1243	campagne	low	BAD_DUTCH	campaign		De campagne duurde niet minder dan acht uur.	De partij begint morgen met haar campagne.	The party starts its campaign tomorrow.	sentence,translation,mark	An eight-hour campaign is odd content.
+1245	negatief	low	BAD_DUTCH	negative		Angela Merkel testte negatief op het virus.	De uitslag van de test was negatief.	The test result was negative.	sentence,translation,mark	Avoids a real person's name.
+1248	realiseren	low	MISSING_SENSE,BAD_DUTCH	to realize, to achieve	to achieve; (zich) to realize	Ik denk dat je dromen zijn te realiseren.	Ik denk dat je dromen te realiseren zijn.		gloss,sentence,mark	'zich realiseren' = become aware is the frequent other sense; word order fixed.
+1274	bezitten	low	BAD_DUTCH	to own, to possess		Je zult niets bezitten en gelukkig zijn.	Hij bezit twee auto's en een huis.	He owns two cars and a house.	sentence,translation,mark	Current sentence is a political meme quote.
+1289	thema	low	BAD_DUTCH	theme, topic		Verander nu niet van thema.	Het thema van het feest is de zee.	The theme of the party is the sea.	sentence,translation,mark	'van thema veranderen' is unidiomatic; Dutch says 'van onderwerp'.
+1319	opname	low	WRONG_GLOSS,BAD_DUTCH	a recording, a record	recording; admission (hospital)	Tom heeft zijn opname gestopt.	Luister eens naar deze opname.	Listen to this recording.	gloss,sentence,translation,mark	Format; 'Tom heeft zijn opname gestopt' is odd; hospital admission is common.
+1349	eer	low	WRONG_GLOSS	honour	honor	Ik zou het een eer vinden.			gloss	American spelling.
+1356	golf	low	HOMOGRAPH	wave	wave; (het) golf	Een hoge golf sloeg tegen de dijk.			gloss	'het golf' = the sport is a separate word (card 1152 uses it).
+1357	stoel	low	WRONG_GLOSS	a chair	chair	Het ligt onder de stoel.			gloss	Format: no article.
+1396	behoefte	low	WRONG_GLOSS	a need	need	Kinderen hebben behoefte aan liefde.			gloss	Format: no article.
+1397	melding	low	WRONG_GLOSS	a report, notification	report, notification	Ik moet er een melding van maken.			gloss	Format: no article.
+1399	uitdoen	low	MISSING_SENSE	to switch off	to switch off; to take off (clothes)	Mag ik het licht uitdoen?			gloss	Taking off clothes is the other common sense.
+1402	broek	low	WRONG_GLOSS	a pair of trousers	trousers, pants	Deze broek is te lang.			gloss	Format; the translation uses 'pants'.
+1427	kost	low	HOMOGRAPH	living, livelihood	living, livelihood; (het kost) costs	Tom weet niet wat Mary voor de kost doet.			gloss	The frequent form is the verb 'kost' (het kost tien euro); worth noting on the card.
+1443	ring	low	WRONG_GLOSS	ring, hollow circular object	ring	Heb je mijn ring gezien?			gloss	Gloss padded with a definition.
+1461	prestatie	low	BAD_DUTCH,WRONG_GLOSS	feat, accomplishment	achievement, performance	Anneke is eerste geworden bij de zwemwedstrijden. Dat is een prima prestatie.	Dat is een mooie prestatie.	That's a great achievement.	gloss,sentence,translation,mark	Sentence is two sentences long with a proper name; 'achievement' is the usual rendering.
+1470	jas	low	WRONG_GLOSS	a coat	coat, jacket	Zal ik uw jas dragen?			gloss	Format: no article; jas also covers jacket.
+1475	vluchten	low	BAD_DUTCH	to flee		We moeten de stad uit vluchten.	We moeten uit de stad vluchten.		sentence	'de stad uit vluchten' is awkward.
+1489	ton	low	MISSING_SENSE,BAD_DUTCH	tonne	tonne; 100,000 euros	Het bedrijf heeft honderdvijftig ton plaatijzer besteld.	Die auto weegt meer dan een ton.	That car weighs more than a tonne.	gloss,sentence,translation,mark	In NL 'een ton' is also everyday for 100,000 euros; the plaatijzer sentence is hard.
+1510	manager	low	WRONG_GLOSS	a manager	manager	Tom is een behoorlijk goede manager.			gloss	Nouns without article.
+1517	race	low	WRONG_GLOSS	a speed contest	race	Hij won de race opnieuw.			gloss	Gloss is a definition; plain 'race' is the word.
+1548	appartement	low	WRONG_GLOSS	an apartment	apartment	Hij woont alleen, in een appartement.			gloss	Nouns without article.
+1554	straf	low	WRONG_GLOSS	a punishment, penalty	punishment, penalty	Ik heb Tom straf gegeven.			gloss	Nouns without article.
+1555	wezen	low	HOMOGRAPH	being	being, creature	Een plant is een levend wezen.			gloss	Also the everyday verb use 'ik ben wezen kijken' (have been to see) and plural of wees (orphans); worth a note.
+1558	bereid	low	WRONG_GLOSS	ready, prepared	willing, prepared	Hoeveel zijn ze bereid te betalen?			gloss	Main use is 'bereid zijn te' = willing; sentence fits.
+1563	getuige	low	WRONG_GLOSS	a witness	witness	Tom was getuige van het ongeluk.			gloss	Nouns without article.
+1587	blad	low	MISSING_SENSE	leaf	leaf; sheet (of paper)	Er ligt een geel blad op de stoep.			gloss	'Een blad papier' (sheet) and blad = magazine are frequent.
+1590	ontslaan	low	WRONG_GLOSS	to dismiss	to fire, dismiss	U kunt me niet ontslaan.			gloss	Everyday sense is to fire; translation already says fire.
+1604	bord	low	MISSING_SENSE	plate, dish	plate; board, sign	Wie heeft het bord gebroken?			gloss	Bord = sign/board (verkeersbord, schoolbord) is very common.
+1608	mannelijk	low	WRONG_GLOSS	manly	male, masculine; manly	Hij is sterk en mannelijk.			gloss	Most frequent sense is male/masculine (mannelijk geslacht); manly is narrower.
+1634	café	low	WRONG_GLOSS	café	pub, bar, café	Tom was in het café.			gloss	A Dutch café is a pub/bar, as the translation says.
+1645	pak	low	MISSING_SENSE	suit	suit; pack, carton	Tom droeg geen grijs pak.			gloss	'Een pak melk' (carton, pack) is as common as suit.
+1656	studio	low	WRONG_GLOSS	a studio flat/apartment	studio (flat)	Sami woont in zijn studio.			gloss	Drop the article; studio is also a recording studio.
+1657	tegelijkertijd	low	BAD_TRANSLATION	simultaneously		Ze begonnen allemaal tegelijkertijd te lachen.		They all started laughing at the same time.	translation	'All at once' reads as 'suddenly'.
+1662	leugen	low	WRONG_GLOSS	a lie	lie	Je hebt een andere leugen verteld.			gloss	Nouns without article.
+1667	werkgever	low	WRONG_GLOSS	an employer	employer	Zijn werkgever heeft hem gisteren ontslagen.			gloss	Nouns without article.
+1693	conflict	low	WRONG_GLOSS	a conflict	conflict	Is een conflict onvermijdelijk?			gloss	Nouns without article.
+1698	blik	low	HOMOGRAPH	a glance	look, glance; (het) tin, can	Tom gaf me een vieze blik.			gloss	'De blik' = look, glance; 'het blik' = tin, can is also common.
+1702	behalen	low	BAD_TRANSLATION	to gain, to achieve		Gefeliciteerd met het behalen van je diploma.		Congratulations on getting your diploma.	translation	Translation drops behalen.
+1718	kritisch	low	BAD_TRANSLATION	critical		Wees niet te kritisch op me.		Don't be too critical of me.	translation	Translation does not render 'critical'.
+1722	symbool	low	WRONG_GLOSS	a symbol, sign	symbol, sign	De vlag is een nationaal symbool.			gloss	Nouns without article.
+1730	date	low	WRONG_GLOSS	a date	date (romantic)	Ik heb geen date nodig.			gloss	Nouns without article.
+1731	hit	low	WRONG_GLOSS	a hit song	hit (song)	Het lied was een grote hit.			gloss	Nouns without article.
+1743	plus	low	POS	plus		Hoeveel is twee plus twee?			pos	Used as a preposition here, not a conjunction.
+1745	bar	low	WRONG_GLOSS	a bar, counter	bar, counter	Tom is in de bar.			gloss	Nouns without article.
+1760	jeans	low	WRONG_GLOSS	a pair of jeans	jeans	Ik draag vaak blauwe jeans en een blauw shirt.			gloss	No article.
+1764	eigendom	low	BAD_DUTCH	property, possession		Slaven werden als eigendom beschouwd.	Dit huis is ons eigendom.	This house is our property.	sentence,translation,mark	Slavery sentence is heavy for a starter card.
+1783	variant	low	WRONG_GLOSS	a variant	variant, version	In Amerika spelen de mensen een andere variant van mahjong.			gloss	Nouns without article.
+1787	wagen	low	WRONG_GLOSS,BAD_DUTCH	a wagon, carriage	cart, wagon; car	Jij bent het vijfde wiel aan de wagen.	De boer zet de wagen in de schuur.	The farmer puts the cart in the barn.	gloss,sentence,translation,mark	Drop article; the fifth-wheel idiom is a poor example.
+1812	set	low	WRONG_GLOSS	a set	set	Toms auto heeft blijkbaar een nieuwe set banden nodig.			gloss	Nouns without article.
+1820	idioot	low	WRONG_GLOSS	an idiot	idiot	Onze leraar is een echte idioot.			gloss	Nouns without article.
+1824	kampen	low	BAD_TRANSLATION	to struggle, to contend		Veel landen kampen met vergelijkbare problemen.		Many countries are struggling with similar problems.	translation	'Experiencing' does not render struggle.
+1828	sleutel	low	WRONG_GLOSS	a key	key	Ik ben de sleutel kwijt.			gloss	Nouns without article.
+1832	boerderij	low	WRONG_GLOSS	a farm	farm	Dit is oom Toms boerderij.			gloss	Nouns without article.
+1835	carrière	low	WRONG_GLOSS	career, a person's occupation	career	Haar carrière was zeer succesvol.			gloss	Gloss is a definition.
+1839	medaille	low	WRONG_GLOSS	a medal	medal	Ik won de gouden medaille.			gloss	Nouns without article.
+1853	update	low	WRONG_GLOSS	an update	update	Er is een nieuwe update beschikbaar.			gloss	Nouns without article.
+1859	cursus	low	WRONG_GLOSS	an educational course	course	Wanneer begint de cursus Japans?			gloss	Gloss is a definition.
+1867	ontslag	low	MISSING_SENSE	resignation	resignation; dismissal	Ik dien mijn ontslag in.			gloss	'Ontslag krijgen' (dismissal) is as common as resignation.
+1874	ontmoeting	low	WRONG_GLOSS	a meeting	meeting, encounter	Ik wou onze ontmoeting niet uitstellen.			gloss	Nouns without article.
+1886	opsluiten	low	WRONG_GLOSS	to lock in	to lock up, lock in	Ze zouden hem moeten opsluiten en de sleutel weggooien.			gloss	Sentence and main use are 'to lock up'.
+1891	aanpak	low	WRONG_GLOSS	an approach	approach	Tom gelooft niet dat onze aanpak zal werken.			gloss	Nouns without article.
+1898	schaal	low	MISSING_SENSE	scale	scale; bowl, dish	Zorg ervoor dat je het huis op schaal tekent.			gloss	'Een schaal fruit' (bowl, dish) is common.
+1907	voorwerp	low	WRONG_GLOSS	a physical object	object, thing	Waar zijn de gevonden voorwerpen?			gloss	Gloss is a definition with article.
+1911	kip	low	WRONG_GLOSS	a chicken	chicken	De kip legt een ei.			gloss	Nouns without article.
+1925	klimaat	low	WRONG_GLOSS	climate, long-term weather type	climate	Dat eiland heeft een tropisch klimaat.			gloss	Gloss is a definition.
+1990	lezer	low	GLOSS_FORMAT	a reader	reader	Je was altijd al een snelle lezer.			gloss	Drop the article.
+1996	verbetering	low	GLOSS_FORMAT,MISSING_SENSE	an improvement, amelioration	improvement; correction	Je moet dit zien als een grote verbetering.			gloss	Drop the article and rare 'amelioration'; 'correction' is common.
+2008	roman	low	GLOSS_FORMAT	a novel	novel	Wanneer werd deze roman uitgegeven?			gloss	Drop the article.
+2012	wandelen	low	WRONG_GLOSS	to stroll	to walk, go for a walk	Mijn opa houdt van wandelen.			gloss	'Stroll' is too narrow; wandelen is the normal word for walking for pleasure or hiking.
+2013	assistent	low	GLOSS_FORMAT	assistant, person who assists	assistant	De assistent nam het geld.			gloss	Definition-style gloss; shorten.
+2034	factor	low	GLOSS_FORMAT	a factor, element	factor	Tijd is een belangrijke factor bij deze beslissing.			gloss	Drop the article.
+2054	tuurlijk	low	POS	of course		"Mag ik erbij komen?" "Tuurlijk."			pos	Adverb/interjection, not an adjective.
+2062	oefenen	low	BAD_TRANSLATION	to practice, train		Ik ga vanmiddag Engels oefenen.		I'm going to practice English this afternoon.	translation	Translation 'study' does not match the gloss.
+2072	lanceren	low	BAD_DUTCH	to launch		Het lanceren van een bedrijf of product vergt meestal veel planning, voorbereiding en onderzoek.	Het bedrijf gaat volgende week een nieuwe app lanceren.	The company is going to launch a new app next week.	sentence,translation,mark	Old sentence is 16 words and heavy for a card.
+2076	planeet	low	GLOSS_FORMAT	a planet	planet	Wat is de kleinste planeet?			gloss	Drop the article.
+2077	twijfelen	low	MISSING_SENSE	to doubt	to doubt, hesitate	Waarom twijfelen Tom en Maria?		Why are Tom and Mary hesitating?	gloss,translation	Translation uses 'hesitant'; add 'hesitate' to the gloss so it matches.
+2080	norm	low	GLOSS_FORMAT	a norm, standard	norm, standard	Probeer volgens die normen te leven.			gloss	Drop the article.
+2081	lunch	low	GLOSS_FORMAT	a lunch	lunch	Heb je je lunch op?			gloss	Drop the article.
+2086	drug	low	GLOSS_FORMAT	a recreational drug	drug (mostly pl. drugs)	Ik gebruik nooit illegale drugs.			gloss	Gloss is a definition; shorten.
+2094	samenvatting	low	GLOSS_FORMAT	a summary, a digest	summary	Ik heb het artikel gelezen en ga nu een samenvatting maken.			gloss	Drop articles and rare 'digest'.
+2098	werkzaamheid	low	WRONG_GLOSS	activity, operation	activity; (pl.) work	Deze werkzaamheden zullen zeker tot het eind van de week gaan duren.			gloss	Used almost only as plural werkzaamheden = work (e.g. roadworks), as in the sentence.
+2101	wolf	low	BAD_DUTCH	wolf		Ik ontmoette een wolf in een droom.	Er leven weer wolven in Nederland.	Wolves live in the Netherlands again.	sentence,translation,mark	'Ik ontmoette een wolf in een droom' is odd content.
+2108	beschikken	low	GLOSS_FORMAT	have available	to have (at one's disposal)	Veel gezinnen beschikken over meer dan één computer.			gloss	Verb gloss must start with 'to'.
+2109	data	low	HOMOGRAPH	data	data; dates (pl. of datum)	De onderzoekers delen hun data.			gloss	Data is also the plural of datum (dates), common in everyday Dutch.
+2114	adviseur	low	GLOSS_FORMAT	an adviser	adviser, consultant	Ik zou je graag als adviseur willen aannemen.			gloss	Drop the article; translation uses 'consultant'.
+2121	marine	low	GLOSS_FORMAT	a navy	navy	Hij diende bij de marine.			gloss	Drop the article.
+2122	deels	low	POS	partly		Dit is deels waar.			pos	Adverb, not adjective.
+2136	aantrekkelijk	low	BAD_TRANSLATION	attractive, beautiful	attractive	Ze zijn beiden erg aantrekkelijk.		They are both very attractive.	gloss,translation	'Cute' does not match; 'beautiful' overstates the gloss.
+2137	record	low	GLOSS_FORMAT	a record	record	Dat is mogelijk een nieuw record.			gloss	Drop the article.
+2148	incident	low	GLOSS_FORMAT	an incident	incident	Ik heb het incident onderzocht.			gloss	Drop the article.
+2150	terrorist	low	GLOSS_FORMAT	a terrorist	terrorist	Tom kan geen terrorist zijn.			gloss	Drop the article.
+2161	permanent	low	POS	permanent	permanent(ly)	Ze woont nu permanent in Nederland.			gloss,pos	Gloss is adjectival but pos says adverb; sentence uses it adverbially.
+2175	signaal	low	BAD_TRANSLATION	signal		Het signaal is niet goed.		The signal isn't good.	translation	'Reception' does not render the glossed word.
+2178	documentaire	low	GLOSS_FORMAT	a documentary	documentary	Ik was een documentaire aan het kijken.			gloss	Drop the article.
+2182	wijzigen	low	GLOSS_FORMAT	to edit, change	to change, alter	De overheid moest haar buitenlands beleid wijzigen.			gloss	'Edit' is not the main sense.
+2187	tempel	low	GLOSS_FORMAT	a temple	temple	Wanneer is deze tempel gebouwd?			gloss	Drop the article.
+2198	stelling	low	WRONG_GLOSS	proposition	statement, thesis	Ben je het eens met deze stelling?		Do you agree with this statement?	gloss,translation	'Proposition' is stiff; 'statement' is the natural rendering.
+2203	das	low	MISSING_SENSE	tie	tie; scarf	Ik heb een rode das gekocht.			gloss	Das is also a common word for scarf.
+2211	nek	low	WRONG_GLOSS	nape of the neck	neck, back of the neck	Tom kuste Maria in de nek.			gloss	Learners need 'neck' first; the translation already says neck.
+2231	port	low	HOMOGRAPH	postage	postage; port (wine)	Het bedrag is inclusief port.			gloss	Port wine (de port) is a separate common word.
+2234	vertegenwoordiger	low	BAD_DUTCH	representative		We hebben hem als onze vertegenwoordiger aangeduid.	We hebben hem als onze vertegenwoordiger gekozen.	We chose him as our representative.	sentence,translation	'Aanduiden' for 'appoint' is Belgian Dutch.
+2246	traan	low	BAD_TRANSLATION	tear		Ik zal geen traan laten.		I won't shed a tear.	translation	Current translation is clumsy.
+2255	lelijk	low	BAD_DUTCH	ugly		Jouw Engels klinkt niet lelijk.	Ik vind die nieuwe lamp echt lelijk.	I think that new lamp is really ugly.	sentence,translation,mark	'Jouw Engels klinkt niet lelijk' is an odd example.
+2257	graf	low	BAD_TRANSLATION	grave		Zijn graf is niet ver.		His grave is not far away.	translation	Translation should use the glossed 'grave'.
+2277	wassen	low	BAD_DUTCH	to wash, to clean	to wash	Knippen, wassen en drogen alstublieft.	Ik moet eerst mijn handen wassen.	I have to wash my hands first.	gloss,sentence,translation,mark	Hairdresser fragment is a weak example; 'to clean' adds nothing.
+2299	duel	low	GLOSS_FORMAT	a duel	duel	Ik daagde Tom uit voor een duel.			gloss	Drop the article.
+2301	bestemming	low	BAD_DUTCH	destination		Wij kennen de bestemming nooit.	We hebben onze bestemming bereikt.	We have reached our destination.	sentence,translation,mark	'Wij kennen de bestemming nooit' is odd without context.
+2308	monster	low	GLOSS_FORMAT,HOMOGRAPH,BAD_TRANSLATION	a monster	monster; sample	Een verschrikkelijk monster leefde hier vroeger.		A hideous monster used to live here.	gloss,translation	Monster also means 'sample'; 'hier' is 'here', not 'there'.
+2318	vloer	low	GLOSS_FORMAT	a floor	floor	Hij stond op de vloer.			gloss	Drop the article.
+2328	examen	low	BAD_TRANSLATION	exam, examination	exam	Veel succes op je examen!		Good luck with your exam!	gloss,translation	Translation should say 'exam'; toets is the word for test.
+2333	priester	low	GLOSS_FORMAT	male priest, clergyman	priest	Maria stierf in de armen van de priester.			gloss	Definition-style gloss; shorten.
+2334	argument	low	GLOSS_FORMAT	an argument	argument	Dat vind ik een sterk argument.			gloss	Drop the article.
+2337	regenen	low	GLOSS_FORMAT	to rain, to precipitate	to rain	Opeens begon het te regenen.			gloss	'To precipitate' is noise.
+2340	duiken	low	BAD_DUTCH	to dive		We duiken in de details.	Hij duikt in het koude water.	He dives into the cold water.	sentence,translation,mark	Figurative 'dive into the details' is a weak first example.
+2359	verhouding	low	MISSING_SENSE,BAD_TRANSLATION	relationship	relationship; ratio, proportion	Ze hebben een goede verhouding met hun buren.		They have a good relationship with their neighbors.	gloss,translation	Translation dropped the word; 'ratio, proportion' is a common second sense.
+2378	lift	low	GLOSS_FORMAT,MISSING_SENSE	a lift, an elevator	elevator, lift; ride	De lift is buiten werking.			gloss	Drop articles; 'een lift geven' = give a ride is common.
+2401	drogen	low	BAD_DUTCH	to dry		Knippen, wassen en drogen alstublieft.	De was moet nog drogen.	The laundry still has to dry.	sentence,translation,mark	Same hairdresser fragment as wassen; a full sentence is better.
+2403	wijziging	low	GLOSS_FORMAT	modification, edit	change, modification	Ik zou de volgende wijziging voorstellen.			gloss	'Change' is the usual rendering, as in the translation.
+2408	kunstwerk	low	BAD_DUTCH	work of art		Frankenstein is een kunstwerk.	In het park staat een groot kunstwerk.	There is a large work of art in the park.	sentence,translation,mark	'Frankenstein is een kunstwerk' is odd.
+2410	onthouden	low	WRONG_GLOSS	to keep in mind	to remember, memorize	Je moet deze zin onthouden.			gloss	'Remember' is the plain main sense.
+2412	knie	low	GLOSS_FORMAT	a knee	knee	Wil je niet op mijn knie zitten?			gloss	Drop the article.
+2416	opzet	low	MISSING_SENSE	structure, design	setup, design; intent	De opzet van de cursus is duidelijk.			gloss	'Met opzet' (on purpose) is very common; that sense is het opzet.
+2421	kern	low	WRONG_GLOSS	nucleus, physical core	core, heart; nucleus	Daar zit een kern van waarheid in.			gloss	Sentence uses the figurative 'core (of truth)'; 'physical core' is too narrow.
+2426	onderling	low	WRONG_GLOSS	among ourselves	mutual; among each other	We hebben het geld onderling verdeeld.			gloss	Not limited to 'ourselves'.
+2437	lening	low	GLOSS_FORMAT	a loan, credit	loan	Marie vroeg haar familie om een lening.			gloss	Drop the article.
+2439	mailen	low	BAD_DUTCH	to email		Mail deze brief.	Ik mail je morgen de foto's.	I'll email you the photos tomorrow.	sentence,translation,mark	'Mail deze brief' is odd.
+2444	stoer	low	BAD_TRANSLATION	tough	tough, cool	Sami zag er stoer uit.		Sami looked tough.	gloss,translation	Translation paraphrases loosely; stoer often means 'cool'.
+2449	hel	low	GLOSS_FORMAT	hell, an infernal afterlife	hell	De hel, dat zijn de anderen.			gloss	Definition-style gloss; shorten.
+2453	taxi	low	GLOSS_FORMAT	a taxi	taxi	Neem een taxi naar het hotel.			gloss	Drop the article.
+2459	paspoort	low	GLOSS_FORMAT	passport, official document	passport	Iemand heeft mijn paspoort gestolen.			gloss	Shorten.
+2472	opleiden	low	SENSE_MISMATCH	to train	to train, educate	Niet iedereen is zo goed opgeleid als wij.			gloss	Sentence uses opgeleid = educated; add 'educate' to the gloss.
+2475	omschrijven	low	BAD_TRANSLATION	to describe		Hoe zou jij "geluk" omschrijven?		How would you describe "happiness"?	translation	Translation says 'define'; render with the gloss 'describe'.
+2484	lijf	low	WRONG_GLOSS	a body	body	Na de verhuizing deed mijn hele lijf pijn.			gloss	Drop the article 'a' per gloss rules.
+2488	beer	low	WRONG_GLOSS	a bear	bear	De beer heeft een korte staart.			gloss	Drop the article 'a'.
+2502	oefening	low	MISSING_SENSE	practice	practice; exercise	Een tweede taal leren vereist veel oefening.			gloss	'Exercise' (in a textbook, at the gym) is very common.
+2503	aanhanger	low	MISSING_SENSE	supporter, follower	supporter, follower; trailer	Hij is een aanhanger van die partij.			gloss	'Trailer' (behind a car) is a frequent everyday sense.
+2504	poster	low	WRONG_GLOSS	a poster	poster	Kijk naar mijn nieuwe poster.			gloss	Drop the article 'a'.
+2514	onvoldoende	low	MISSING_SENSE	failing grade	failing grade; insufficient	Sami had een onvoldoende.			gloss	Adjective 'insufficient' is at least as frequent as the noun.
+2516	scheiding	low	MISSING_SENSE	divorce	divorce; separation	Ze hadden het over een scheiding.			gloss	General 'separation' (afvalscheiding, scheiding van kerk en staat) is common.
+2523	schenken	low	MISSING_SENSE	to give	to give (as a gift); to pour	Ik kon haar het leven niet schenken dat ze verdiende.			gloss	'Pour' (koffie schenken, inschenken) is frequent.
+2533	identificeren	low	BAD_DUTCH	to identify		De auteur van de zin wordt liever niet geïdentificeerd.	De politie kon de dader identificeren.	The police were able to identify the perpetrator.	sentence,translation,mark	Original is an odd Tatoeba meta-sentence.
+2539	destijds	low	POS	then	at the time, back then	Toms vriendin was destijds Maria.			gloss,pos	Destijds is an adverb; bare 'then' is ambiguous.
+2541	doorheen	low	WRONG_GLOSS	through, during	through	Laat me er alsjeblieft doorheen!			gloss	'During' is Belgian usage; in NL it is the circumposition 'er doorheen'.
+2543	kolonel	low	WRONG_GLOSS	colonel, the military rank	colonel	Tom is nu kolonel.			gloss	Trim the dictionary wording.
+2548	soep	low	WRONG_GLOSS	soup, liquid dish	soup	De soep is te zout.			gloss	Trim 'liquid dish'.
+2565	decennium	low	WRONG_GLOSS	a decade	decade	Er zitten tien jaar in een decennium.			gloss	Drop the article 'a'.
+2567	slang	low	MISSING_SENSE	snake	snake; hose	Deze slang is niet giftig.			gloss	'Hose' (tuinslang) is common everyday Dutch.
+2583	lieverd	low	MARK	a sweetheart	sweetheart, darling	Wat was Roos toch een lieverdje!	Dank je wel, lieverd!	Thank you, sweetheart!	gloss,sentence,translation,mark	Old sentence bolds the diminutive lieverdje and uses a proper name.
+2591	taart	low	WRONG_GLOSS	a pie, large cake	cake, pie	Wil je nog wat taart?			gloss	Drop the article; translation already says cake.
+2593	uitsluitend	low	POS	exclusively		Deze ingang is uitsluitend voor personeel.			pos	Used and glossed as an adverb.
+2612	opleggen	low	BAD_TRANSLATION	to impose		Ik heb Tom een straf opgelegd.		I imposed a punishment on Tom.	translation	'I punished Tom' drops the glossed verb.
+2614	huishouden	low	MISSING_SENSE	housework, housekeeping	household; housework	Zij was bezig met het huishouden.			gloss	'Household' (een huishouden van vier) is the main noun sense.
+2615	kennismaken	low	WRONG_GLOSS	meet, get acquainted	to meet, get acquainted	Ik zou je willen laten kennismaken met een vriend van mij.			gloss	Verb gloss must start with 'to'.
+2624	toren	low	WRONG_GLOSS	a tower	tower	Hoe hoog is die toren?			gloss	Drop the article 'a'.
+2642	zakken	low	MISSING_SENSE	to fall, to drop	to drop, sink; to fail (exam)	De temperatuur is aan het zakken.			gloss	'Zakken voor een examen' is a very common sense learners meet early.
+2648	nauw	low	POS,MISSING_SENSE	closely	narrow, tight; closely	De gebeurtenissen waren nauw met elkaar verbonden.			gloss,pos	Base sense is the adjective 'narrow'; the sentence shows the adverbial 'closely'.
+2657	dijk	low	WRONG_GLOSS	levee	dike, levee	Ik woon dicht bij de dijk.			gloss	'Dike' is the natural term for Dutch dijken and matches the translation.
+2663	onderscheid	low	WRONG_GLOSS	difference	distinction, difference	Het onderscheid is niet altijd precies.			gloss	Onderscheid is primarily 'distinction'; matches translation.
+2664	pan	low	WRONG_GLOSS	pan, especially for cooking	pan	Doe het deksel op de pan.			gloss	Trim dictionary wording.
+2665	petitie	low	WRONG_GLOSS	a petition	petition	Hij heeft de petitie getekend.			gloss	Drop the article 'a'.
+2672	bijten	low	BAD_DUTCH	to bite		Laat Tom je niet bijten.	Die hond bijt niet.	That dog doesn't bite.	sentence,translation,mark	'Laat Tom je niet bijten' is odd content.
+2680	visser	low	WRONG_GLOSS	a fisher	fisherman	De vissers hier roken het grootste deel van hun vis.			gloss	Drop the article; 'fisherman' matches the translation.
+2692	Amsterdams	low	WRONG_GLOSS	Amsterdam	from Amsterdam, Amsterdam's	We bezoeken een Amsterdams museum.			gloss	Adjective gloss, not the city name.
+2714	aanvullen	low	MISSING_SENSE	to supplement	to supplement, top up	Kun je de voorraad aanvullen?			gloss	Sentence means replenish/top up, which 'supplement' does not cover.
+2717	koffer	low	WRONG_GLOSS	a suitcase	suitcase	Ik wacht op mijn koffer.			gloss	Drop the article 'a'.
+2727	aanleg	low	MISSING_SENSE	aptitude, talent	aptitude, talent; construction	Ik heb een natuurlijke aanleg voor wiskunde.			gloss	'Construction' (aanleg van een weg) is very frequent in news.
+2750	vergunning	low	WRONG_GLOSS	a permit, license	permit, license	Je hebt daar een vergunning voor?			gloss	Drop the article 'a'.
+2754	luiden	low	WRONG_GLOSS,MISSING_SENSE	be worded	to read, be worded; to ring	Hoe luidt het juiste antwoord?		What is the correct answer?	gloss,translation	Verb gloss needs 'to'; ringing bells (de klokken luiden) is the other common sense.
+2759	beest	low	WRONG_GLOSS	an animal, a beast	animal, beast	Ik heb hem het beest zien slaan.			gloss	Drop the articles.
+2769	deken	low	WRONG_GLOSS	a blanket	blanket	Je trekt de deken op.			gloss	Drop the article 'a'.
+2779	garage	low	WRONG_GLOSS	a garage	garage	In zijn garage staan twee auto's.			gloss	Drop the article 'a'.
+2780	genoemd	low	BAD_DUTCH	said, given	mentioned, named	Om de genoemde redenen ben ik genoodzaakt mijn ontslag in te dienen.	De genoemde prijs is inclusief btw.	The stated price includes VAT.	gloss,sentence,translation,mark	Old sentence is long and formal; 'said, given' reads oddly for a learner.
+2781	geur	low	WRONG_GLOSS	a scent, smell	smell, scent	Deze bloem heeft een zoete geur.			gloss	Drop the article; 'smell' first.
+2782	kwart	low	WRONG_GLOSS	a quarter	quarter	Het is nu kwart over zes.			gloss	Drop the article 'a'.
+2789	vermijden	low	BAD_TRANSLATION	to avoid		Niemand kan de dood vermijden.		No one can avoid death.	translation	Render with the gloss 'avoid'.
+2793	respecteren	low	BAD_TRANSLATION	to respect		We moeten de wet respecteren.		We must respect the law.	translation	'Abide by' does not render the glossed verb.
+2804	kerel	low	BAD_DUTCH	lad, fellow	guy, fellow	Die kerel spreekt met twee monden.	Hij is een aardige kerel.	He is a nice guy.	gloss,sentence,translation,mark	Idiom 'met twee monden spreken' is obscure; 'guy' is the natural gloss.
+2810	budget	low	WRONG_GLOSS	a budget	budget	Het was boven mijn budget.			gloss	Drop the article 'a'.
+2825	allereerst	low	POS	first of all, first	first of all	Allereerst wil ik jullie bedanken.			gloss,pos	Used and glossed as an adverb.
+2827	ingewikkeld	low	BAD_TRANSLATION	complicated		Het is niet bepaald ingewikkeld.		It's not exactly complicated.	translation	'Rocket science' does not render the glossed word.
+2832	voegen	low	MISSING_SENSE	to join	to add; (zich) to join	Ze kon zich niet bij hem voegen.			gloss	'Join' is only the reflexive use; 'add' (toevoegen-like) is the base sense.
+2834	beheersen	low	BAD_TRANSLATION	to control, to master	to control, master; (zich) to restrain	Zij zou zich moeten beheersen.		She should control herself.	gloss,translation	Sentence is reflexive 'zich beheersen'; translation should render control.
+2856	gewoonlijk	low	POS	usually, normally		Ik drink gewoonlijk veel melk.			pos	Glossed and used as an adverb.
+2859	massage	low	WRONG_GLOSS	physical massage	massage	Ik heb echt een massage nodig.			gloss	Trim 'physical'.
+2869	poot	low	WRONG_GLOSS	limb of an animal	paw, leg (of animal or table)	De kat raakte de muis aan met zijn poot.			gloss	'Limb of an animal' is dictionary wording; paw/leg is what a learner needs.
+2883	motief	low	WRONG_GLOSS	a motive	motive; pattern, motif	Het motief voor de moord is nog niet bekend.			gloss	Drop the article; motif/pattern is the other common sense.
+2911	dekken	low	WRONG_GLOSS	set (the table)	to cover; to set (the table)	Mag ik de tafel dekken?			gloss	Verb gloss needs 'to'; base sense is 'cover' (kosten dekken).
+2917	verblijf	low	WRONG_GLOSS,BAD_DUTCH	a stay	stay	Ik wens u een aangenaam verblijf.	Ons verblijf in Spanje was te kort.	Our stay in Spain was too short.	gloss,sentence,translation,mark	Sentence duplicates the 'aangenaam' card (2829); drop the article in the gloss.
+2918	konijn	low	WRONG_GLOSS	a rabbit, a bunny	rabbit	Het konijn eet de wortel.			gloss	Drop the articles.
+2920	schamen	low	WRONG_GLOSS	feel ashamed	(zich) to be ashamed	Tom zou zich moeten schamen.			gloss	Reflexive verb; gloss needs 'to'.
+2935	goedkeuren	low	BAD_DUTCH,BAD_TRANSLATION	to approve, to confirm	to approve	Ik kan hetgeen je deed niet goedkeuren.	De raad moet het plan nog goedkeuren.	The council still has to approve the plan.	gloss,sentence,translation,mark	'Hetgeen' is stiff and 'condone' is not a gloss meaning.
+2940	prof	low	MISSING_SENSE,BAD_DUTCH	professional athlete	pro (athlete); professor	Tom werd prof op zijn twintigste verjaardag en werd prompt Europees kampioen.	Hij wil later prof worden.	He wants to turn pro later.	gloss,sentence,translation,mark	Informal 'prof' = professor is common; old sentence was 12 words.
+2952	bocht	low	WRONG_GLOSS	a bend, curve	bend, curve	De vrachtwagen nam een scherpe bocht naar links.			gloss	Drop the article 'a'.
+2954	afgeven	low	WRONG_GLOSS	hand in, drop off	to hand in, drop off	Waar kan ik mijn bagage afgeven?		Where can I drop off my luggage?	gloss,translation	Verb gloss needs 'to'; translation should match the gloss.
+2961	hechten	low	BAD_TRANSLATION,MISSING_SENSE	to attach, to bind	to attach; to stitch	Ik hecht veel waarde aan deze afspraak.		I attach great value to this appointment.	gloss,translation	Translation drops 'attach'; 'waarde hechten aan' = attach value. Stitching (a wound) is a common second sense.
+2962	beledigen	low	BAD_TRANSLATION	to offend	to insult, to offend	Probeer je me te beledigen?			gloss	Translation says 'insult', which is the core sense; put it in the gloss.
+2975	diversiteit	low	BAD_DUTCH	diversity		Zij kijkt neer op taalkundige diversiteit.	De stad is trots op haar diversiteit.	The city is proud of its diversity.	sentence,translation,mark	'Looks down on linguistic diversity' is odd content for a starter card.
+2978	interieur	low	BAD_DUTCH	interior		Het interieur van het huis komt overeen met de aangename buitenkant.	Het interieur van het restaurant is erg mooi.	The restaurant's interior is very beautiful.	sentence,translation	Original is long and stilted (komt overeen met de aangename buitenkant).
+2982	ontspannen	low	MISSING_SENSE	to relax	to relax; relaxed	Yoga helpt haar te ontspannen.			gloss	The adjective 'ontspannen' (relaxed) is very frequent.
+2985	tegemoet	low	WRONG_GLOSS	towards	towards, to meet	Ze loopt me tegemoet zodra ze me ziet.			gloss	Tegemoet always implies meeting someone/something coming the other way (tegemoet lopen, tegemoet komen).
+2991	arrestatie	low	BAD_DUTCH	arrest		Niemand zal onderworpen worden aan willekeurige arrestatie, detentie of verbanning.	Na de arrestatie zat hij een nacht in de cel.	After the arrest he spent a night in a cell.	sentence,translation,mark	Original is a long legal text (human rights declaration), too formal for a learner.
+2994	slopen	low	MISSING_SENSE	to demolish	to demolish; to wear out	We hebben het beschadigde gebouw gesloopt.			gloss	'Ik ben gesloopt' (I'm exhausted) is a very common colloquial use.
+2999	nagel	low	WRONG_GLOSS	a nail	nail (finger, toe)	Ik heb mijn nagel gebroken.			gloss	Nouns without 'a'; specify fingernail sense, the metal nail is usually 'spijker'.
+3024	schema	low	MISSING_SENSE	schedule	schedule; diagram, scheme	Ik heb een erg druk schema.			gloss	Schema is just as often a diagram or scheme.
+3040	inhalen	low	MISSING_SENSE	to overtake	to overtake; to catch up on	Op het fietspad mag je links inhalen.			gloss	Catching up (achterstand, slaap, een les inhalen) is as common as overtaking.
+3042	tof	low	BAD_TRANSLATION	cool		Je jurk is heel tof.		Your dress is really cool.	translation	Render tof with the gloss 'cool'.
+3043	schuiven	low	BAD_TRANSLATION	to slide	to slide, push	We schuiven de tafel ervoor.		We push the table in front of it.	gloss,translation	Translation 'move' does not render the gloss; schuiven = slide/push along.
+3057	bol	low	WRONG_GLOSS	a sphere	sphere, ball	Ik heb geen glazen bol.			gloss	Nouns without 'a'; 'ball' matches the sentence (glazen bol).
+3064	lading	low	BAD_DUTCH	cargo		Die lading is van mij.	Het schip vervoert een lading bananen.	The ship carries a cargo of bananas.	sentence,translation,mark	'Die lading is van mij' is context-free and odd.
+3069	oprichting	low	BAD_DUTCH	establishment, founding		Tatoeba's populariteit is exponentieel gegroeid sinds de dag van zijn oprichting.	Bij de oprichting had de club tien leden.	At its founding the club had ten members.	sentence,translation,mark	Tatoeba self-reference sentence; poor example.
+3076	verderop	low	BAD_TRANSLATION	further on		Het is ongeveer drie kilometer verderop.		It's about three kilometers further on.	translation	'Away' does not render 'further on'.
+3078	woestijn	low	BAD_DUTCH	desert		In de woestijn, denk ik.	In de woestijn valt bijna geen regen.	Almost no rain falls in the desert.	sentence,translation	Original is a fragment without context.
+3089	rots	low	WRONG_GLOSS	a rock	rock	De rots voelt vochtig aan.			gloss	Nouns without 'a'.
+3090	bonus	low	WRONG_GLOSS	a bonus	bonus	Als u tot het einde van het jaar bij het bedrijf blijft, ontvangt u een bonus.			gloss	Nouns without 'a'.
+3091	zaad	low	WRONG_GLOSS	plant seed	seed	Dit zaad komt van een zonnebloem.			gloss	'Plant seed' is redundant; plain 'seed'.
+3105	hevig	low	BAD_TRANSLATION	intense	heavy, intense	Door de hevige regen bleven we binnen.			gloss	Translation 'heavy rain' is right; add 'heavy' to the gloss so they match.
+3112	fraude	low	BAD_TRANSLATION	fraud		Zou het fraude kunnen zijn?		Could it be fraud?	translation	Render with the gloss 'fraud' rather than 'scam'.
+3118	ketting	low	MISSING_SENSE	necklace	chain; necklace	Draag je elke dag een ketting?			gloss	Basic sense is chain (fietsketting); necklace is the second.
+3129	warmte	low	WRONG_GLOSS	physical warmth, thermal energy	warmth, heat	De planten groeien snel door de warmte.			gloss	Gloss is a dictionary definition; shorten.
+3137	besturen	low	MISSING_SENSE	to drive	to drive, steer; to govern	Tom kan geen auto besturen.			gloss	Governing/managing (een land, een bedrijf besturen) is a frequent sense.
+3142	hol	low	BAD_DUTCH	hollow		Een mens zonder idealen is hol.	De boom is van binnen hol.	The tree is hollow inside.	sentence,translation,mark	Original is a figurative aphorism; show the literal sense.
+3146	lens	low	WRONG_GLOSS	contact lens	lens; contact lens	Sinds wanneer draag je lenzen?			gloss	Basic sense is lens (camera, glasses); contact lens is the everyday second.
+3149	moreel	low	HOMOGRAPH	morale	morale; moral (adj)	Het moreel van deze mannen was uitstekend.			gloss	Also the frequent adjective 'moreel' (moral).
+3151	garantie	low	BAD_TRANSLATION	guarantee	guarantee, warranty	Deze auto heeft een goede garantie.			gloss	Translation uses 'warranty'; add it to the gloss.
+3161	depressie	low	SENSE_MISMATCH	depression		De econoom voorzag een langdurige depressie.	Na de scheiding kreeg ze een depressie.	After the divorce she developed depression.	sentence,translation,mark	Sentence shows the economic sense; the mental-health sense is far more frequent.
+3169	ongelofelijk	low	BAD_TRANSLATION	unbelievable		Ongelofelijk, dat je ze verdedigt.		Unbelievable that you're defending them.	translation	Translation does not render the word.
+3174	schitteren	low	BAD_DUTCH	to shine, glitter		De sterren schitteren als diamanten aan de Braziliaanse nachtelijke hemel.	De sterren schitteren aan de hemel.	The stars shine in the sky.	sentence,translation	Original is long and literary (Brazilian night sky).
+3186	kleden	low	BAD_DUTCH	to dress		Hoe moet ik mezelf kleden?	Je moet je vandaag warm kleden.	You need to dress warmly today.	sentence,translation,mark	'Mezelf kleden' is translationese; reflexive 'me' is normal.
+3201	goedkeuring	low	BAD_DUTCH	approval		Ik zou nog steeds uw goedkeuring willen.	Het plan heeft de goedkeuring van de gemeente nodig.	The plan needs the municipality's approval.	sentence,translation,mark	'Ik zou nog steeds uw goedkeuring willen' is translated English.
+3207	poes	low	WRONG_GLOSS	a female cat	cat, pussycat	Ik moet voor die poes zorgen.			gloss	In everyday use poes means any (pet) cat, not specifically female; nouns without 'a'.
+3209	schaduw	low	MISSING_SENSE	shade	shade; shadow	Ik sta in de schaduw.			gloss	Dutch uses one word for both shade and shadow.
+3212	tram	low	WRONG_GLOSS	a tram, a streetcar	tram, streetcar	We hebben de tram gemist.			gloss	Nouns without 'a'.
+3224	overgeven	low	MISSING_SENSE	to vomit	to vomit; (zich) to surrender	Ik ben aan het overgeven.			gloss	'Zich overgeven' (surrender) is a frequent second sense.
+3227	rat	low	WRONG_GLOSS	a rat	rat	De kat at de rat.			gloss	Nouns without 'a'.
+3230	onjuist	low	BAD_DUTCH,BAD_TRANSLATION	incorrect		De volgende zin is onjuist.	Deze informatie is onjuist.	This information is incorrect.	sentence,translation	Meta sentence about 'the next sentence'; translation uses 'false' instead of the gloss.
+3231	column	low	WRONG_GLOSS	a column	column (newspaper)	Ik vond deze column interessant.			gloss	Dutch column is only the opinion piece, not a pillar or table column.
+3232	gewelddadig	low	BAD_TRANSLATION	violent		Dan vertelde over zijn gewelddadige vader.		Dan talked about his violent father.	translation	Render with the gloss 'violent'.
+3240	oever	low	BAD_TRANSLATION	bank, shore		Zijn villa staat aan de oever van een meer.		His villa is on the shore of a lake.	translation	'Edge' does not render the gloss 'bank, shore'.
+3258	vermist	low	BAD_TRANSLATION	missing, lost		Ze zochten allemaal naar het vermiste kind.		They all searched for the missing child.	translation	Vermist = missing; 'lost' is weaker.
+3262	racistisch	low	BAD_DUTCH	racist		"Zigeuner" is een racistisch scheldwoord.	Die opmerking was racistisch.	That remark was racist.	sentence,translation	Original quotes a slur; avoid in a starter card.
+3271	criterium	low	BAD_DUTCH	criterion		Geproduceerd volgens strikt biologische criteria.	De prijs is niet het enige criterium.	The price is not the only criterion.	sentence,translation,mark	Original is a label fragment and translation renders 'criteria' as 'standards'.
+3277	mol	low	WRONG_GLOSS	a mole	mole	Hij is zo blind als een mol.			gloss	Nouns without 'a'.
+3286	gsm	low	BAD_DUTCH	mobile phone, cellphone		Hij verliest altijd zijn gsm.				Gsm is mainly Belgian; in the Netherlands 'mobiel' or 'telefoon' is usual. Consider a usage tag.
+3290	licentie	low	BAD_DUTCH	license		Raak ik mijn licentie kwijt?	Voor deze software heb je een licentie nodig.	You need a license for this software.	sentence,translation,mark	Original is translated English; a personal license (driving) is 'rijbewijs' or 'vergunning' in Dutch.
+3301	zit	low	WRONG_GLOSS	long session	sit, sitting; long haul (hele zit)	De film duurt drie uur. Dat is een hele zit.			gloss	Zit itself means a sit/sitting; 'long session' only comes from 'een hele zit'.
+3308	terugvinden	low	WRONG_GLOSS,BAD_TRANSLATION	to retrieve	to find again, recover	Het geld was nooit teruggevonden.		The money was never recovered.	gloss,translation	Translation drops 'terug'; gloss 'retrieve' is stiff.
+3314	allang	low	WRONG_GLOSS	long ago	long since, for ages	Ik heb de borden allang gewassen.		I washed the dishes ages ago.	gloss,translation	Allang stresses 'already, long since', not a past point in time.
+3325	tal	low	WRONG_GLOSS	a number	(tal van) many, numerous	We hebben tal van mogelijkheden besproken.		We discussed numerous options.	gloss,translation	Tal only occurs in 'tal van' = many; 'a number of' undersells it.
+3341	aankunnen	low	BAD_DUTCH	to handle		Ik had Tom moeten aankunnen.	Ik kan al dat werk niet aan.	I can't handle all that work.	sentence,translation,mark	'Ik had Tom moeten aankunnen' is odd; split verb mark on 'kan' is acceptable.
+3345	weglopen	low	BAD_TRANSLATION	to walk away	to walk away, run away	Ik wilde weglopen met Tom.			gloss	Translation 'run away' is a common sense the gloss lacks.
+3357	zwaard	low	WRONG_GLOSS	a sword	sword	Hij werd gedood met een zwaard.			gloss	Nouns without 'a'.
+3366	erkend	low	WRONG_GLOSS	accredited	recognized; accredited	Ik ben een erkende dierenarts.			gloss	Main sense is recognized/acknowledged; accredited is narrower.
+3383	plots	low	POS	suddenly		Meneer Jordan werd plots wakker.			pos	Used as an adverb; also more Flemish, NL usually 'plotseling'.
+3398	matig	low	WRONG_GLOSS	mediocre	moderate; mediocre	Mijn kennis van het Frans is matig.			gloss	Basic sense is moderate (matig drinken); mediocre is the evaluative second.
+3404	dramatisch	low	WRONG_GLOSS	dramatic, pertaining to drama	dramatic	Wees niet zo dramatisch, Tom.			gloss	'Pertaining to drama' does not fit the sentence; plain 'dramatic'.
+3405	doodschieten	low	BAD_DUTCH	to shoot dead		Hij heeft zichzelf vanmorgen doodgeschoten.	De politie heeft de gevaarlijke hond doodgeschoten.	The police shot the dangerous dog dead.	sentence,translation,mark	Suicide sentence is a poor starter example.
+3429	haai	low	WRONG_GLOSS	a shark	shark	Hij werd aangevallen door een haai.			gloss	Nouns without 'a'.
+3445	recensie	low	WRONG_GLOSS	a review	review	Mary's nieuwe band kreeg lovende recensies in de muziekpers.			gloss	Nouns without 'a'.
+3450	beoordeling	low	BAD_DUTCH	assessment, judgement		Onze kwartaalresultaten zullen fungeren als de beste beoordeling van onze aanpak.	De docent geeft een eerlijke beoordeling.	The teacher gives a fair assessment.	sentence,translation,mark	Original is long corporate jargon.
+3461	kliniek	low	WRONG_GLOSS	a clinic	clinic	De kliniek zal worden gesloten.			gloss	Nouns without article in gloss.
+3462	koelkast	low	WRONG_GLOSS	a refrigerator, a fridge	fridge, refrigerator	Neem een ei uit de koelkast.			gloss	Nouns without article in gloss.
+3475	sterkte	low	MISSING_SENSE	strength	strength; (intj) good luck	De opticien controleert de sterkte van mijn bril.			gloss	'Sterkte!' (wishing strength in hard times) is very common in everyday Dutch.
+3478	uniform	low	BAD_TRANSLATION	uniform		We moeten een uniform dragen op school.		We have to wear a uniform at school.	translation	Translation says 'school uniforms at school'.
+3479	ongewenst	low	WRONG_GLOSS	undesirable	unwanted, undesirable	Er zijn altijd zoveel ongewenste cadeaus in huis na Kerstmis.			gloss	'Unwanted' is the more frequent sense and matches the translation.
+3487	concurrent	low	WRONG_GLOSS	a competitor	competitor	We hebben veel concurrenten.			gloss	Nouns without article in gloss.
+3492	administratie	low	WRONG_GLOSS	administration, registration	administration, records	Ik bewaar mijn bonnetjes voor de administratie.			gloss	'Registration' is odd; the sentence uses the record-keeping sense.
+3498	herkenbaar	low	BAD_TRANSLATION	recognizable		Deze kunstenaar heeft een zeer herkenbare stijl.		This artist has a very recognizable style.	translation	'Distinctive' does not render the glossed meaning.
+3500	hieruit	low	MISSING_SENSE	from here	from this; from here	Van hieruit heb je een prachtig uitzicht.			gloss	Most frequent use is 'hieruit blijkt' (from this it follows).
+3508	rap	low	HOMOGRAPH	rap music	rap music; (adj) quick	Ik luister niet meer naar rap.			gloss	Adjective 'rap' (quick, rapidly) is a separate common word.
+3522	duin	low	WRONG_GLOSS	a dune	dune	We wandelden op het duin.			gloss	Nouns without article in gloss. 'het duin' is fine (de duin also accepted).
+3531	bijwerken	low	WRONG_GLOSS	update, touch up	to update, touch up	Het beeld werd digitaal bijgewerkt.		The image was digitally touched up.	gloss,translation	Verb gloss needs 'to'; translation 'altered' does not match the gloss.
+3535	leer	low	HOMOGRAPH	leather	leather; (de) teaching, doctrine	De schoenen zijn van leer.			gloss	'De leer' (doctrine, teaching; in de leer) is a separate common noun.
+3538	bon	low	MISSING_SENSE	receipt	receipt; ticket, fine	Wilt u de bon?			gloss	'Een bon krijgen' (a traffic fine) is very common.
+3551	rente	low	WRONG_GLOSS	interest, payment for credit	interest (on money)	Een bank leent ons geld tegen rente.			gloss	Shorter gloss.
+3558	ambassade	low	WRONG_GLOSS	an embassy	embassy	Waar is de Japanse ambassade?			gloss	Nouns without article in gloss.
+3569	afkomen	low	WRONG_GLOSS	get rid of	to get rid of (van)	We moeten van haar afkomen.			gloss	Verb gloss needs 'to'.
+3570	ecologisch	low	BAD_TRANSLATION	ecological		Ik weet veel over ecologische problemen.		I know a lot about ecological problems.	translation	Translation should render the glossed word.
+3571	dief	low	WRONG_GLOSS	a thief	thief	De gelegenheid maakt de dief.			gloss	Nouns without article in gloss.
+3578	pil	low	WRONG_GLOSS	a pill	pill	De waarheid vergelijkt men vaak met een bittere pil.			gloss	Nouns without article in gloss.
+3603	versieren	low	MISSING_SENSE	to decorate	to decorate; to chat up	Hoe versieren jullie jullie huis met Kerstmis?			gloss	'Iemand versieren' (to pick up, chat up) is common colloquial Dutch.
+3608	uithalen	low	WRONG_GLOSS	get up to	to get up to; to take out	Wat heeft die hond nu weer uitgehaald?			gloss	Verb gloss needs 'to'; literal 'take out' is also common.
+3617	knoop	low	MISSING_SENSE	button	button; knot	Tom naaide de knoop weer vast.			gloss	'Knot' is an equally common everyday sense.
+3632	Filipijns	low	BAD_DUTCH	Filipino, Philippine		Makisig is een Filipijnse jongensnaam.	Ze kookt een Filipijns gerecht.	She is cooking a Filipino dish.	sentence,translation,mark	Sentence hinges on an unfamiliar proper name (Makisig).
+3638	interpretatie	low	BAD_DUTCH	interpretation		Deze vraag laat maar een interpretatie toe.	Deze vraag laat maar één interpretatie toe.		sentence	'één' needs accents here, otherwise it reads as the article 'a'.
+3639	jongeman	low	WRONG_GLOSS	a young man	young man	De jongeman stal haar tas.			gloss	Nouns without article in gloss.
+3646	paradijs	low	WRONG_GLOSS	a paradise, wonderland	paradise	Het eiland is een paradijs voor kinderen.			gloss	Nouns without article in gloss.
+3652	terras	low	BAD_TRANSLATION	terrace		Zouden we op het terras kunnen zitten?		Could we sit on the terrace?	translation	Translation adds 'have a table'.
+3654	uitkomst	low	WRONG_GLOSS	an outcome, a result	outcome, result	Ik ben gelukkig met de uitkomst.			gloss	Nouns without article in gloss.
+3655	uitstoot	low	BAD_TRANSLATION	emission		Uitstoot van fabrieken vervuilt de lucht.		Emissions from factories pollute the air.	translation	'Exhaust' does not match the gloss 'emission'.
+3657	verstaan	low	WRONG_GLOSS	understand (speech)	to understand (speech), hear	Ik kan je amper verstaan.			gloss	Verb gloss needs 'to'.
+3662	toespraak	low	WRONG_GLOSS	a speech, an address	speech, address	Niemand luisterde naar de toespraak.			gloss	Nouns without article in gloss.
+3691	heus	low	BAD_TRANSLATION	really, actually		Ik begrijp dat heus wel.		I really do understand that.	translation	Translation 'perfectly well, alright' is awkward and does not render 'really'.
+3694	introductie	low	WRONG_GLOSS	an introduction	introduction	Bedankt voor de introductie.			gloss	Nouns without article in gloss.
+3700	symptoom	low	WRONG_GLOSS	a medical symptom	symptom	Heb je dit symptoom vaak?			gloss	Nouns without article in gloss.
+3705	weliswaar	low	BAD_TRANSLATION	admittedly, indeed		Deze fiets is weliswaar oud, maar toch beter dan niets.		This bike is admittedly old, but it's better than nothing.	translation	Translation drops the headword.
+3742	vee	low	BAD_DUTCH	livestock, cattle		Al hun vee is vet.	De boer heeft veel vee.	The farmer has a lot of livestock.	sentence,translation,mark	'Al hun vee is vet' is an odd example.
+3750	schoot	low	HOMOGRAPH	lap	lap; (verb) shot (of schieten)	De kat slaapt op mijn schoot.			gloss	Learners meet 'schoot' most often as past tense of schieten.
+3752	wond	low	BAD_DUTCH	wound		De wond werd hem fataal.	De wond doet nog steeds pijn.	The wound still hurts.	sentence,translation	'De wond werd hem fataal' is literary.
+3757	kwetsen	low	WRONG_GLOSS	hurt, offend	to hurt, offend	Ik wou u niet kwetsen.			gloss	Verb gloss needs 'to'.
+3765	echtpaar	low	WRONG_GLOSS	a married couple	married couple	Waar is het jonge echtpaar?			gloss	Nouns without article in gloss.
+3799	activist	low	WRONG_GLOSS	an activist	activist	Tom is een activist in zijn gemeenschap.			gloss	Nouns without article in gloss.
+3814	hals	low	WRONG_GLOSS	the neck	neck	Tom kuste Maria in de hals.			gloss	Nouns without article in gloss.
+3815	hoed	low	WRONG_GLOSS	a hat	hat	Welke hoed vind je mooi?			gloss	Nouns without article in gloss.
+3840	inlopen	low	WRONG_GLOSS	catch up	to make up (time), catch up	De trein kon de vertraging onderweg niet inlopen.			gloss	Verb gloss needs 'to'; sentence is about making up a delay.
+3860	gemengd	low	BAD_DUTCH	mixed		Ze werkt in gemengde technieken.	Ik heb gemengde gevoelens.	I have mixed feelings.	sentence,translation,mark	'Gemengde technieken' is an art-catalogue phrase; translation 'mixed media' is a loose fit.
+3861	grondig	low	POS	thoroughly	thorough, thoroughly	We hebben het grondig bestudeerd.			gloss,pos	Grondig is an adjective, also used adverbially.
+3866	mysterieus	low	WRONG_GLOSS	mysterious, abstruse	mysterious	Yanni kwam erg mysterieus over.			gloss	'Abstruse' is not a sense learners need.
+3873	schitterend	low	BAD_TRANSLATION	amazing, wonderful	wonderful, splendid	Afgelopen week heeft ze een schitterende dochter gekregen.		Last week she had a wonderful baby daughter.	gloss,translation	'Pretty' does not render schitterend.
+3877	tevoorschijn	low	POS	into view	into view, out	Een groot schip kwam tevoorschijn aan de horizon.			gloss,pos	Tevoorschijn is an adverb (tevoorschijn komen/halen).
+3888	vlieg	low	WRONG_GLOSS	a fly	fly (insect)	Ik heb de vlieg gevangen.			gloss	Nouns without article in gloss.
+3889	verhuren	low	WRONG_GLOSS	rent out	to rent out	Wilt u uw huis verhuren?			gloss	Verb gloss needs 'to'.
+3894	stalen	low	HOMOGRAPH	steel	steel (made of steel)	De brug rust op stalen balken.			gloss	'Stalen' is also the past plural of stelen (stole), which is common in running text.
+3905	begroting	low	WRONG_GLOSS	a budget	budget	Er was geen begroting beschikbaar.			gloss	Nouns without article in gloss.
+3924	onderste	low	BAD_DUTCH	bottom, lowest		Verwijder de onderste achtergrondlaag.	Het boek ligt op de onderste plank.	The book is on the bottom shelf.	sentence,translation,mark	Graphics-software instruction is a poor everyday example.
+3931	wapenen	low	BAD_TRANSLATION	to arm		We moeten ons wapenen tegen de kou.		We need to arm ourselves against the cold.	translation	Translation 'protect' does not render the glossed meaning.
+3938	voorstander	low	WRONG_GLOSS	advocate	supporter, advocate	Bent u voorstander van onafhankelijkheid?			gloss	'Supporter' is the plainer main sense.
+3939	overlaten	low	WRONG_GLOSS	leave for someone	to leave (over), leave to	Je zou toch een stukje taart voor me overlaten.			gloss	Verb gloss needs 'to'.
+3941	verticaal	low	BAD_DUTCH	vertical		De dame mag naar keuze horizontaal, verticaal of diagonaal bewegen.	Trek een verticale lijn op het papier.	Draw a vertical line on the paper.	sentence,translation,mark	'De dame' as chess queen confuses learners.
+3942	gans	low	WRONG_GLOSS	a goose	goose	De gans zwemt met haar jongen in de sloot.			gloss	Nouns without article in gloss.
+3944	beroemdheid	low	BAD_TRANSLATION	celebrity		Iedereen wil u ontmoeten, u bent een beroemdheid!		Everyone wants to meet you, you're a celebrity!	translation	Translation 'famous' does not render the noun.
+3955	doeleinde	low	WRONG_GLOSS	aim, objective	purpose, end	Deze ruimte wordt voor verschillende doeleinden gebruikt.			gloss	Used almost only in plural 'doeleinden' = purposes; gloss should match the translation.
+3973	tape	low	BAD_DUTCH	tape		We moeten deze tape vernietigen.	Plak het briefje vast met wat tape.	Stick the note down with some tape.	sentence,translation,mark	Dutch 'tape' is mainly adhesive tape; a recording tape is usually 'band(je)'.
+3987	kool	low	WRONG_GLOSS	a cabbage	cabbage	Ik snijd de kool in dunne reepjes.			gloss	Noun gloss should not carry an article.
+3989	oogst	low	BAD_DUTCH	harvest		Zo het zaad, zo de oogst.	De boeren zijn blij met de oogst.	The farmers are happy with the harvest.	sentence,translation,mark	Proverb-like 'Zo het zaad, zo de oogst' is opaque for a learner.
+3990	uitlaten	low	MISSING_SENSE	to walk (dog)	to walk (dog); (zich) to comment	Kan je de hond even uitlaten?			gloss	'Zich uitlaten over' (to comment on) is frequent in news Dutch.
+3994	afwijking	low	WRONG_GLOSS	abnormality	deviation, abnormality	Op de röntgenfoto zien we een kleine afwijking.			gloss	Main sense is 'deviation'; 'abnormality' is the medical use shown in the sentence.
+4016	trip	low	WRONG_GLOSS	a trip	trip	We plannen een trip naar New York.			gloss	Noun gloss should not carry an article.
+4029	toetsenbord	low	WRONG_GLOSS	a keyboard	keyboard	Ik heb geen Turks toetsenbord.			gloss	Noun gloss should not carry an article.
+4051	haan	low	WRONG_GLOSS	a cock, a rooster	rooster, cock	De haan kraait.			gloss	Noun gloss should not carry an article.
+4064	nagenoeg	low	BAD_DUTCH	almost, virtually		We zijn nu nagenoeg dood.	Het werk is nagenoeg klaar.	The work is virtually finished.	sentence,translation,mark	'We zijn nu nagenoeg dood' is an odd, dramatic example.
+4065	onnodig	low	POS,WRONG_GLOSS	unnecessarily	unnecessary; unnecessarily	Sommige ouders maken zich onnodig zorgen om hun kinderen.			gloss,pos	Primarily an adjective 'unnecessary'; the sentence uses it adverbially, so give both.
+4097	criminaliteit	low	WRONG_GLOSS	criminality	crime, criminality	Er is veel criminaliteit in grote steden.			gloss	Natural English equivalent is 'crime', as the translation already says.
+4115	parade	low	WRONG_GLOSS,BAD_DUTCH	a parade	parade	Bij de parade zullen veel luidsprekers zijn.	Kinderen kijken naar de parade in de stad.	Children watch the parade in town.	gloss,sentence,translation,mark	Gloss carries an article; sentence about loudspeakers is odd.
+4124	uitzonderlijk	low	BAD_TRANSLATION	exceptional		Ik wil u hartelijk danken voor uw uitzonderlijke ondersteuning.		I would like to thank you very much for your exceptional support.	translation	'Special' weakens 'uitzonderlijk'; render as 'exceptional'.
+4154	bevalling	low	BAD_DUTCH	childbirth		Wanneer kan ik tampons gebruiken na de bevalling?	De bevalling duurde tien uur.	The delivery took ten hours.	sentence,translation,mark	Tampon question is an odd example for the word.
+4164	gunnen	low	WRONG_GLOSS	to award, to grant	to grant, not begrudge; to award	We moeten hun wat tijd gunnen.			gloss	Everyday sense is 'to (gladly) grant, not begrudge' (ik gun het je); 'award' is the contract sense.
+4165	horizon	low	BAD_DUTCH	horizon		De horizon wordt steeds kleiner.	De zon zakt achter de horizon.	The sun sinks below the horizon.	sentence,translation,mark	'De horizon wordt steeds kleiner' is odd and unclear.
+4199	conditie	low	WRONG_GLOSS	physical fitness	(physical) fitness; condition	Sporten is goed voor je lichamelijke conditie.			gloss	General sense 'condition, state' is also frequent; the fitness sense fits the sentence.
+4213	stok	low	WRONG_GLOSS	walking stick	stick; walking stick	Ik kan niet zonder stok lopen.			gloss	Main sense is 'stick'; walking stick is one use.
+4219	vernieuwing	low	BAD_TRANSLATION	renewal		De buurt is blij met de vernieuwing van het plein.		The neighbourhood is pleased with the renewal of the square.	translation	Translation 'renovation' does not match gloss 'renewal'.
+4226	vrijgeven	low	BAD_DUTCH	to release, to open		We gaan de definitieve agenda vrijgeven op maandagmorgen 20 januari. Dus reageer snel alsjeblieft.	De politie geeft de naam nog niet vrij.	The police are not releasing the name yet.	sentence,translation,mark	Sentence is long with a date and an extra clause; use a short one.
+4227	heffen	low	MISSING_SENSE	to raise, lift	to raise, lift; to levy (tax)	Laten we het glas heffen voor de heer des huizes!			gloss	'Belasting heffen' (to levy tax) is very frequent in news Dutch.
+4242	gulden	low	WRONG_GLOSS	the guilder	guilder	Een munt van tweeënhalf gulden werd een rijksdaalder genoemd.			gloss	Noun gloss should not carry an article.
+4251	mijl	low	WRONG_GLOSS	English or American mile	mile	Hoeveel kilometers zitten er in zes mijl?			gloss	Gloss is a definition; keep it short.
+4267	uiten	low	BAD_DUTCH	to express		Je kunt geen woord uiten.	Hij kan zijn gevoelens moeilijk uiten.	He finds it hard to express his feelings.	sentence,translation,mark	'Je kunt geen woord uiten' is stilted; the main use is expressing feelings or opinions.
+4278	voetballen	low	BAD_DUTCH	to play soccer/football		Jij zult binnenkort gaan voetballen.	Na school gaan we voetballen.	After school we're going to play football.	sentence,translation,mark	'Jij zult binnenkort gaan voetballen' is stilted.
+4283	onderdrukken	low	MISSING_SENSE	to oppress	to oppress; to suppress	Het land onderdrukt zijn minderheden.			gloss	'To suppress' (a laugh, a feeling) is equally common.
+4297	borrel	low	MISSING_SENSE	drink	drink; drinks (party)	Ik heb echt een borrel nodig.			gloss	'Borrel' = informal drinks get-together is very common (vrijdagmiddagborrel).
+4298	carnaval	low	WRONG_GLOSS	the carnival	carnival	Niet alle Brazilianen genieten van carnaval.			gloss	Noun gloss should not carry an article.
+4305	gps	low	WRONG_GLOSS	global positioning system	GPS	Mijn gps doet het erg goed.			gloss	Learners know it as GPS; the spelled-out form is unhelpful.
+4316	prefectuur	low	WRONG_GLOSS	a prefecture	prefecture	Elke prefectuur heeft een eigen bestuur.			gloss	Noun gloss should not carry an article.
+4340	buurvrouw	low	WRONG_GLOSS	neighbour	(female) neighbour	Die auto is van mijn buurvrouw.			gloss	Mark it as female; 'buurman' is the male form.
+4362	script	low	BAD_DUTCH	script		We weten allemaal dat je naar de bioscoop gaat om "Twilight" te zien vanwege het fantastische script en niet vanwege de acteurs.	De acteur leest het script nog een keer.	The actor reads the script once more.	sentence,translation,mark	Sentence is long and sarcastic; hard for a learner.
+4424	tweeling	low	WRONG_GLOSS	a pair of twins	twins; a twin	Jean en Kate zijn een tweeling.			gloss	Keep gloss short, without 'a pair of'.
+4438	betreden	low	MISSING_SENSE	to tread upon	to step onto; to enter	Verboden het gras te betreden.			gloss	'To enter' (een ruimte betreden) is as common as stepping onto.
+4469	sloop	low	HOMOGRAPH	demolition	demolition; pillowcase	De sloop van de oude school begint maandag.			gloss	Also (kussen)sloop 'pillowcase', a common everyday word.
+4476	uitreiken	low	MISSING_SENSE	present, award	to hand out; to present, award	De Nobelprijs voor de Vrede wordt uitgereikt in Oslo.			gloss	Verb gloss lacks 'to'; 'hand out' is the everyday sense.
+4478	volkslied	low	WRONG_GLOSS	a national anthem	national anthem	Estland heeft zijn eigen volkslied.			gloss	Drop the article per format.
+4486	troost	low	WRONG_GLOSS	a comfort, consolation	comfort, consolation	Rijkdom zonder gezondheid is een holle troost.			gloss	Drop the article per format.
+4487	aantasten	low	MARK	to affect badly		Dat tast het milieu aan.			mark	No form marked; mark the finite verb part.
+4492	blaken	low	WRONG_GLOSS	brim with	(van) to brim with, to burn	Na de vakantie blaakt ze van energie.			gloss	Verb gloss lacks 'to'; used with 'van'.
+4500	mop	low	WRONG_GLOSS	a joke, jest	joke	Ik moest lachen om zijn mop.			gloss	Drop the article per format.
+4504	parfum	low	WRONG_GLOSS	a perfume	perfume	Hij kon haar parfum ruiken.			gloss	Drop the article per format.
+4506	rede	low	MISSING_SENSE	speech	speech; reason	Zijn rede duurde een halfuur.			gloss	'Reason' (voor rede vatbaar) is the other common sense.
+4509	terroristisch	low	MARK	terrorist		De krant berichtte over een terroristische aanslag.			mark	No form marked; the inflected form is in the sentence.
+4511	veroordeeld	low	MARK	convicted		De veroordeelde man ging in beroep.			mark	No form marked; the inflected form is in the sentence.
+4518	uitsteken	low	MARK	to stick out		Mary stak haar hand uit.			mark	No form marked; mark the finite verb part.
+4523	samenvatten	low	MARK	to summarize		We vatten het even samen.			mark	No form marked; mark the finite verb part.
+4524	omkijken	low	MARK	to look back		De jongen liep weg zonder om te kijken.			mark	No form marked; mark the verb part.
+4541	gezelligheid	low	WRONG_GLOSS	conviviality	coziness, conviviality	Ik ga vooral voor de gezelligheid mee.			gloss	Main sense is coziness, pleasant togetherness; 'conviviality' alone is too formal.
+4556	oneens	low	BAD_DUTCH	in disagreement		Ik was het niet oneens.	Ik ben het met je oneens.	I disagree with you.	sentence,translation,mark	Double negative is a poor first example of 'het oneens zijn'.
+4557	opmars	low	BAD_TRANSLATION	rise, advance		De elektrische fiets is bezig aan een opmars.		The electric bike is on the rise.	translation	Translation does not render 'opmars'.
+4570	toevoeging	low	BAD_DUTCH	addition		Hoe zit het met de rest van de toevoegingen?	Deze zin is een goede toevoeging aan de tekst.	This sentence is a good addition to the text.	sentence,translation,mark	Context-less, odd sentence.
+4585	buitenkant	low	WRONG_GLOSS	the outer side	outside, exterior	Beoordeel de mens niet op zijn buitenkant.			gloss	Gloss wording; drop the article.
+4610	plas	low	MISSING_SENSE	puddle	puddle, pool; pee	Tom stapte in een plas water.			gloss	'Een plas doen' (to pee) is common everyday Dutch.
+4626	vloeistof	low	WRONG_GLOSS	a liquid	liquid, fluid	Het medicijn was een bruine vloeistof.			gloss	Drop the article per format.
+4627	vrijlating	low	BAD_TRANSLATION	release		Tom werd tot levenslang zonder voorwaardelijke vrijlating veroordeeld.	Na zijn vrijlating ging hij terug naar huis.	After his release he went back home.	sentence,translation,mark	'voorwaardelijke vrijlating' is rendered 'parole', so 'release' is not visible.
+4643	afgelasten	low	WRONG_GLOSS	to cancel, nullify	to cancel, to call off	De wedstrijd werd afgelast vanwege regen.			gloss	'Nullify' is wrong; afgelasten = call off an event.
+4649	citaat	low	WRONG_GLOSS	a quotation	quotation, quote	Dat zijn allemaal citaten uit de Bijbel.			gloss	Drop the article per format.
+4670	omloop	low	BAD_TRANSLATION	circulation		Naarmate er meer papiergeld in omloop kwam, daalde de waarde.		As more paper money came into circulation, its value fell.	translation	Translation renders 'in omloop' as 'into use' instead of circulation.
+4677	spiritueel	low	MARK	spiritual		De wandeling had voor haar een spirituele betekenis.			mark	No form marked; the inflected form is in the sentence.
+4678	spoed	low	SENSE_MISMATCH,BAD_TRANSLATION	haste, urgency		Haast en spoed zijn zelden goed.	Hij werd met spoed naar het ziekenhuis gebracht.	He was rushed to hospital as a matter of urgency.	sentence,translation,mark	Proverb translated 'Haste makes waste' does not render 'spoed'.
+4685	zozeer	low	BAD_TRANSLATION	so much		Het gaat me niet zozeer om de prijs, maar om de kwaliteit.		It is not so much the price I care about as the quality.	translation	Translation drops the 'not so much ... as' structure.
+4690	neerkijken	low	WRONG_GLOSS,MARK	look down on	to look down (on)	Ik kijk op je neer.			gloss,mark	Verb gloss lacks 'to'; no form marked.
+4692	balk	low	WRONG_GLOSS	a beam, solid support	beam; bar	De timmerman vervangt de houten balk boven de deur.			gloss	Drop the article; 'bar' (taakbalk, menubalk) is also common.
+4698	vlot	low	WRONG_GLOSS	fluently	smooth, quick; fluent	Ik spreek niet vlot genoeg Frans.			gloss	Main sense is smooth, quick, easy-going; 'fluently' alone is narrow. Noun 'het vlot' = raft.
+4709	geraken	low	WRONG_GLOSS	get into	to get (to), to end up	Door de dichte mist kunnen de wandelaars in de problemen geraken.			gloss	Verb gloss lacks 'to'; core sense is to get (to), end up.
+4714	icoon	low	WRONG_GLOSS	an icon	icon	De iconen zijn prachtig.			gloss	Drop the article per format.
+4715	kikker	low	WRONG_GLOSS	a frog	frog	Er zit een kikker aan de rand van de vijver.			gloss	Drop the article per format.
+4728	ruiter	low	WRONG_GLOSS	a rider, horseman	rider, horseman	Het schilderij toonde een eenzame ruiter die door een bos rijdt.			gloss	Drop the article per format.
+4729	scheren	low	SENSE_MISMATCH	to shave, to shear		Tom kan geen schapen scheren.	Hij scheert zich elke ochtend.	He shaves every morning.	sentence,translation,mark	Sentence shows the less common 'shear'; prefer the main sense 'shave'.
+4739	vervolging	low	MISSING_SENSE	prosecution	prosecution; persecution	De officier besloot tot vervolging over te gaan.			gloss	'Persecution' is the other common sense.
+4753	schok	low	BAD_DUTCH	shock		De schatting was een complete schok!	Het nieuws was een grote schok voor ons.	The news was a big shock to us.	sentence,translation,mark	'De schatting was een schok' is odd.
+4754	schop	low	MISSING_SENSE	shovel	shovel, spade; kick	Met een schop graaft ze een gat in de tuin.			gloss	'Kick' (een schop geven) is equally common.
+4756	verbazingwekkend	low	BAD_TRANSLATION	amazing		Dat is best wel verbazingwekkend.		That's pretty amazing.	translation	Translation says 'surprising', gloss says 'amazing'.
+4772	geavanceerd	low	BAD_TRANSLATION	advanced		Haar methode is veel geavanceerder dan de onze.		Her method is far more advanced than ours.	translation	'far in advance of ours' does not render 'geavanceerder'.
+4777	kerkhof	low	WRONG_GLOSS	churchyard, a Christian cemetery	cemetery, churchyard	Hij werd op dit kerkhof begraven.			gloss	Gloss too long; drop the article.
+4778	kermis	low	WRONG_GLOSS	a funfair	funfair, fair	Laten we naar de kermis gaan.			gloss	Drop the article per format.
+4804	binnenlopen	low	MARK	to enter		Ik liep de kamer binnen.			mark	No form marked; mark the finite verb part.
+4807	accountant	low	WRONG_GLOSS	an accountant	accountant	De accountant en de kassier zijn broers.			gloss	Drop the article per format.
+4817	demonstreren	low	MISSING_SENSE	to protest	to protest; to demonstrate, show	Ga je niet demonstreren?			gloss	'To demonstrate, show' is the other main sense.
+4846	veer	low	WRONG_GLOSS,MISSING_SENSE	a feather, plume	feather; spring	De vogel was bedekt met witte veren.			gloss	Drop the article; 'spring' (mechanical) is also common.
+4862	intikken	low	MARK	to type in		Tik uw naam in, alstublieft.			mark	No form marked; mark the verb part.
+4867	kroeg	low	WRONG_GLOSS	a pub	pub, bar	Tom gooide Mary uit de kroeg.			gloss	Drop the article per format.
+4876	oneerlijk	low	MISSING_SENSE	unfair	unfair; dishonest	Het leven lijkt zo oneerlijk.			gloss	'Dishonest' is the other main sense.
+4912	achterblijven	low	MARK	to remain, stay behind		Tom besloot achter te blijven.			mark	No form marked; mark the verb part.
+4929	columnist	low	WRONG_GLOSS	a columnist	columnist	Tom is een columnist.			gloss	Drop the article per format.
