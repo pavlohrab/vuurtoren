@@ -18,7 +18,6 @@ import { installFetchWatch } from "./auth/watch.js";
 import { desktopBridge, type DesktopBridge } from "./desktop/bridge.js";
 import { type LocalBoot, bootDesktopLocal } from "./desktop/local.js";
 import { LockedScreen } from "./desktop/LockedScreen.js";
-import { createMockServices } from "./services/mock.js";
 import type { AppServices } from "./services/types.js";
 import type { AccountControls, DataControls, DesktopLocal } from "./shell/AppInfo.js";
 import { SessionGate } from "./shell/SessionGate.js";
@@ -233,8 +232,11 @@ async function boot(): Promise<Boot> {
   if (desktop?.home) return bootDesktop(desktop);
   const demo = isDemo();
   // The demo looks like a set-up app: a recent sync, so no "Connect Anki" prompts.
-  if (demo)
+  // The demo data loads only for the demo (or the fallback below), not on every start (P4).
+  if (demo) {
+    const { createMockServices } = await import("./services/mock.js");
     return { kind: "app", services: createMockServices({ synced: true, demoLibrary: true }) };
+  }
   const start = await decideStartup({
     demo,
     probe: () => fetchServerHealth(),
@@ -245,6 +247,7 @@ async function boot(): Promise<Boot> {
     return await bootBrowser(start.kind === "browser" ? start.server : null);
   } catch (e) {
     console.error("Falling back to demo data:", e);
+    const { createMockServices } = await import("./services/mock.js");
     return {
       kind: "app",
       services: createMockServices(),

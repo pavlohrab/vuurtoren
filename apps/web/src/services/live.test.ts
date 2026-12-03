@@ -300,6 +300,24 @@ describe("live textWords", () => {
     );
   });
 
+  it("words by key: only those words, with the other filters, read by key (P5)", async () => {
+    const backend = fakeBackend({ notes: NOTES });
+    const { repo, services } = await setup(backend, KNOWN, ANKI_WORDS);
+    repoToClose = repo;
+    const all = await services.words();
+    const keys = all.slice(0, 3).map((w) => w.key);
+    const byKey = await services.words({ keys: [...keys, "nietsbestaand"] });
+    expect(byKey.map((w) => w.key).sort()).toEqual([...keys].sort());
+    const state = all[0]!.state;
+    const sameState = await services.words({ keys, state });
+    expect(sameState.every((w) => w.state === state && keys.includes(w.key))).toBe(true);
+    expect(await services.words({ keys, limit: 1 })).toHaveLength(1);
+    // Read by key, not the whole table.
+    const whole = vi.spyOn(repo, "words");
+    await services.words({ keys });
+    expect(whole).not.toHaveBeenCalled();
+  });
+
   it("lets reader cloze answers teach the learner model", async () => {
     const backend = fakeBackend({ notes: NOTES });
     const { repo, services, textId } = await setup(backend, KNOWN, ANKI_WORDS);

@@ -71,6 +71,7 @@ import "./reader/reader.css";
 import { SentencePanel, SimplifyPage } from "./ReaderAI.js";
 import { useAIReady } from "./StoryForm.js";
 import { writeLastText } from "../lastText.js";
+import { useDebounced } from "../useDebounced.js";
 import { useStableHandler } from "../useStableHandler.js";
 import { useWordActions } from "./useWordActions.js";
 import { TextComplete } from "./TextComplete.js";
@@ -652,6 +653,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const settingsQ = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
   const [helpDraft, setHelpDraft] = useState<number | null>(null);
   const help = helpDraft ?? settingsQ.data?.help ?? 0.25;
+  // The English is asked for where the slider rests, not at each step on the way: each new set
+  // of words is a request to the language server, seconds each (review 3 Dec, P3).
+  const glossHelp = useDebounced(help, 300);
   const saveSettings = useMutation({
     mutationFn: (patch: Parameters<typeof services.saveSettings>[0]) =>
       services.saveSettings(patch),
@@ -772,7 +776,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         if (mode === "gloss") {
           const dial = glossTargets(
             p.tokens.filter((t) => data?.tokens[t.i]?.particle_of == null),
-            help,
+            glossHelp,
             GLOSS_MIN,
           );
           idx = blanks ? [...new Set([...dial, ...p.clozes])] : dial;
@@ -780,7 +784,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         return { seg, idx: [...new Set(idx)].sort((a, b) => a - b) };
       })
       .filter((g) => g.idx.length > 0);
-  }, [plan, plans, book, current, help, mode, data, blanks, prefs.clozeMeaning]);
+  }, [plan, plans, book, current, glossHelp, mode, data, blanks, prefs.clozeMeaning]);
   // The segment on screen first; the others once it is in (SPEED: the language server takes
   // seconds per request, and five at once kept the one on screen waiting).
   const glossHere = glossSets.find((g) => g.seg === current);

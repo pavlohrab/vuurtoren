@@ -6,9 +6,9 @@
  * 34 within one. NT2Lex was tried too and was too coarse for texts (every story came out A2).
  */
 import { starterKey } from "@app/anki";
-import { grammarTopic } from "@app/content";
 import type { AnalyzedToken } from "@app/core";
 import { wordKey } from "@app/core";
+import { GRAMMAR_LEVELS } from "./grammarLevels.js";
 import { loadStarterWords } from "./starterWords.js";
 
 export type RoughLevel = "A1" | "A2" | "B1" | "B2" | "C1";
@@ -67,7 +67,7 @@ const LEVELS: RoughLevel[] = ["A1", "A2", "B1", "B2", "C1"];
  */
 export function grammarLevel(hits: readonly { topic: string }[]): RoughLevel | null {
   const levels = hits
-    .map((h) => grammarTopic(h.topic)?.level as RoughLevel | undefined)
+    .map((h) => GRAMMAR_LEVELS[h.topic] as RoughLevel | undefined)
     .filter((l): l is RoughLevel => !!l && LEVELS.includes(l));
   if (levels.length < MIN_HITS) return null;
   for (const level of LEVELS) {

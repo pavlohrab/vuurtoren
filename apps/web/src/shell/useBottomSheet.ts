@@ -20,6 +20,9 @@ const PEEK_GAP = 16;
 const PEEK_FALLBACK = 0.3;
 /** A drag this far (px) is a decision; less springs back. */
 const DRAG_DECIDES = 56;
+/** A flick this fast (px/ms) at the end decides too, if it moved at least FLICK_MIN px that way. */
+const FLICK_SPEED = 0.5;
+const FLICK_MIN = 12;
 /** Taps on these keep the sheet open: other words, and menus the sheet opened. */
 const KEEP_OPEN = [
   ".k-tok",
@@ -29,6 +32,22 @@ const KEEP_OPEN = [
   "[role=dialog]",
   "[role=menu]",
 ].join(",");
+
+/**
+ * What a let-go does: `dy` how far (px, down positive), `speed` how fast at the end (px/ms).
+ */
+export function sheetAfterDrag(
+  size: SheetSize,
+  dy: number,
+  speed: number,
+): "full" | "peek" | "close" | "stay" {
+  // Far enough, or a quick flick the same way (review 3 Dec, M5: a fast 40 px flick sprang back).
+  const up = dy <= -DRAG_DECIDES || (dy <= -FLICK_MIN && speed <= -FLICK_SPEED);
+  const down = dy >= DRAG_DECIDES || (dy >= FLICK_MIN && speed >= FLICK_SPEED);
+  if (up) return "full";
+  if (down) return size === "full" ? "peek" : "close";
+  return "stay";
+}
 
 function isSheet(): boolean {
   return typeof window !== "undefined" && !!window.matchMedia?.(SHEET_QUERY).matches;
@@ -110,6 +129,8 @@ export function useBottomSheet(
     if (!el || !open) return;
     let start: { y: number; id: number } | null = null;
     let dy = 0;
+    /** The last two moves, for the speed at the end. */
+    let trail: { y: number; t: number }[] = [];
     const onDown = (e: PointerEvent) => {
       if (!isSheet() || e.button !== 0) return;
       const target = e.target as Element;
@@ -120,10 +141,12 @@ export function useBottomSheet(
       if (!grip && target.closest("button, a, input, select, textarea, [role=slider]")) return;
       start = { y: e.clientY, id: e.pointerId };
       dy = 0;
+      trail = [{ y: e.clientY, t: e.timeStamp }];
     };
     const onMove = (e: PointerEvent) => {
       if (!start || e.pointerId !== start.id) return;
       dy = e.clientY - start.y;
+      trail = [...trail.slice(-1), { y: e.clientY, t: e.timeStamp }];
       const body = el.querySelector(".inspector-scroll");
       // Scrolling the full details up is a scroll, not a drag.
       if (sizeRef.current === "full" && dy < 0) return;
@@ -140,11 +163,12 @@ export function useBottomSheet(
       start = null;
       delete el.dataset["dragging"];
       el.style.removeProperty("--sheet-drag");
-      if (dy <= -DRAG_DECIDES) setSize("full");
-      else if (dy >= DRAG_DECIDES) {
-        if (sizeRef.current === "full") setSize("peek");
-        else close();
-      }
+      const [a, b] = trail;
+      // Speed of the last move, if the finger was still moving when it let go.
+      const speed = a && b && e.timeStamp - b.t < 100 ? (b.y - a.y) / Math.max(1, b.t - a.t) : 0;
+      const next = sheetAfterDrag(sizeRef.current, dy, speed);
+      if (next === "full" || next === "peek") setSize(next);
+      else if (next === "close") close();
     };
     // On a touch screen the browser takes a downward swipe as a scroll and cancels the drag. With
     // the details at their top (or at the peek, where nothing scrolls) the sheet keeps it: no

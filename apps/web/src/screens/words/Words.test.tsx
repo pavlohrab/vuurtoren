@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
@@ -154,6 +154,31 @@ describe("Words", () => {
     expect(within(level2).getByRole("meter", { name: "A1 · 501–1000: known" })).toBeVisible();
     // no hint in connected mode: starter decks are Vuurtoren's own
     expect(screen.queryByRole("link", { name: /Add the starter levels/ })).toBeNull();
+  });
+
+  it("Show more in the level view shows more without reading every word again (P6)", async () => {
+    const mock = createMockServices({ latencyMs: 0 });
+    const base = await mock.words();
+    const many = Array.from({ length: 120 }, (_, n) => ({
+      ...base[n % base.length]!,
+      key: `woord${n}`,
+    }));
+    const words = vi.fn(async (o?: { limit?: number; offset?: number }) => {
+      const from = o?.offset ?? 0;
+      return many.slice(from, o?.limit === undefined ? undefined : from + o.limit);
+    });
+    const { user } = setup("/words/all?state=all&group=level", { words });
+    const table = await screen.findByRole("table");
+    const more = await screen.findByRole("button", { name: "Show more" });
+    const shown = within(table).getAllByRole("button", { name: /^Open / }).length;
+    const reads = words.mock.calls.length;
+    await user.click(more);
+    await waitFor(() =>
+      expect(within(table).getAllByRole("button", { name: /^Open / }).length).toBeGreaterThan(
+        shown,
+      ),
+    );
+    expect(words.mock.calls.length).toBe(reads);
   });
 
   it("points native learners without starter decks to Settings from the level view", async () => {

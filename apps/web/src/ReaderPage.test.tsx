@@ -32,6 +32,35 @@ beforeAll(async () => {
 }, 30_000);
 vi.setConfig({ testTimeout: 20_000 });
 
+describe("ReaderPage: the Translations slider (P3)", () => {
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+  });
+
+  it("asks for the English once the slider rests, not at every step", async () => {
+    const asked: string[] = [];
+    // A text whose words to translate change at several levels of the slider.
+    setup("/read/t-weer", (s) => ({
+      ...s,
+      async glosses(textId: string, tokenIdx: number[]) {
+        asked.push(tokenIdx.join(","));
+        return s.glosses(textId, tokenIdx);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Gloss" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Reading settings" }));
+    const pop = await screen.findByRole("dialog", { name: "Reading settings" });
+    const slider = within(pop).getByRole("slider", { name: "Translations" });
+    await waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    const before = asked.length;
+    slider.focus();
+    for (let k = 0; k < 6; k++) await userEvent.keyboard("{PageUp}");
+    await new Promise((r) => setTimeout(r, 1000));
+    // Scroll mode, one page: only the words for where the slider stopped, not the levels on the way.
+    expect(new Set(asked.slice(before)).size).toBe(1);
+  });
+});
+
 describe("ReaderPage", () => {
   // Page by page, with Next and the page counter: the scroll reader. Book mode is one flow,
   // tested in e2e/book.e2e.ts.
