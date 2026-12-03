@@ -1,4 +1,11 @@
-import { type AnalyzedToken, defaultProfile, textDifficulty } from "@app/core";
+import { VUURTOREN_NOTETYPE } from "@app/anki";
+import {
+  type AnalyzedToken,
+  DEFAULT_DECK_OPTIONS,
+  defaultProfile,
+  meaningKey,
+  textDifficulty,
+} from "@app/core";
 import { type VuurtorenRepository, contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -517,6 +524,45 @@ describe("live word meanings", () => {
     // The dictionary's meaning is nowhere in the sentence's English; the aligned word is.
     expect(entry.glosses).toEqual(["garden", "tuin (dictionary)"]);
     expect(entry.glossNote).toBe("in this sentence");
+  });
+
+  it("opens a meaning's own card, not the word's untouched card, when the meaning has one", async () => {
+    const backend = fakeBackend({
+      dict: { tuin: [{ pos: "noun", article: "de", glosses: ["garden", "yard"] }] },
+      aligned: { tuin: "garden" },
+    });
+    const { repo, services, textId } = await setup(backend);
+    repoToClose = repo;
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl"), mode: "native" },
+    });
+    const deck = { name: "Vuurtoren · Woorden 1–500", options: DEFAULT_DECK_OPTIONS };
+    const garden = meaningKey("tuin", "garden");
+    const note = (id: number, key: string, gloss: string) => ({
+      id,
+      notetypeId: VUURTOREN_NOTETYPE.id,
+      fields: ["de tuin", gloss, "", "", ""],
+      tags: [],
+      key,
+      gloss,
+    });
+    await repo.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "vuurtoren",
+      notetypes: [VUURTOREN_NOTETYPE],
+      decks: [deck],
+      notes: [note(10, "tuin", "yard"), note(12, garden, "garden")],
+      cards: [
+        { id: 11, noteId: 10, ord: 0, deck: deck.name, position: 1 },
+        { id: 13, noteId: 12, ord: 0, deck: deck.name, position: 2 },
+      ],
+    });
+    const entry = await services.inspect(textId, tokenOf("tuin"));
+    expect(entry.key).toBe(garden);
+    expect(entry.meaning?.noteId).toBeUndefined();
+    expect(entry.inAnki).toBe(true);
   });
 
   it("gives inline glosses with a note for guesses", async () => {

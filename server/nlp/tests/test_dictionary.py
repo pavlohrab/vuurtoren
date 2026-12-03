@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from vuurtoren_nlp.dictionary import (
     DictionaryMissingError,
     build_dictionary,
     extract_glosses,
+    with_added_senses,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "kaikki-mini.jsonl"
@@ -104,3 +106,46 @@ def test_rude_meanings_come_last_and_labelled_informal_stays() -> None:
     ]
     assert [sense_mark(s) for s in senses] == ["vulgar", None, None, "offensive", "slang"]
     assert extract_glosses(senses) == ["to do", "to put"]
+
+
+def test_added_senses_go_second_once_and_only_for_their_part_of_speech() -> None:
+    added = {("fiets", "noun"): ["exercise bike"]}
+    assert with_added_senses("fiets", "noun", ["bicycle", "motorbike"], added) == [
+        "bicycle",
+        "exercise bike",
+        "motorbike",
+    ]
+    assert with_added_senses("fiets", "noun", ["bicycle", "exercise bike"], added) == [
+        "bicycle",
+        "exercise bike",
+    ]
+    assert with_added_senses("fiets", "verb", ["to cycle"], added) == ["to cycle"]
+
+
+def test_build_takes_our_added_senses(tmp_path: Path) -> None:
+    added = tmp_path / "added-senses.json"
+    added.write_text(
+        json.dumps({"senses": [{"word": "fiets", "pos": "noun", "sense": "exercise bike"}]})
+    )
+    path = tmp_path / "dictionary-nl.sqlite"
+    build_dictionary(FIXTURE, path, added_senses=added)
+    glosses = Dictionary(path).lookup(["fiets"])["fiets"][0]["glosses"]
+    assert glosses == ["bicycle", "exercise bike", "motorbike"]
+
+
+def test_an_added_sense_goes_in_the_first_entry_of_its_part_of_speech_only(
+    tmp_path: Path,
+) -> None:
+    src = tmp_path / "kaikki.jsonl"
+    src.write_text(
+        "\n".join(
+            json.dumps({"word": "bank", "pos": "noun", "senses": [{"glosses": [g]}]})
+            for g in ("bench", "sandbank")
+        )
+    )
+    added = tmp_path / "added-senses.json"
+    added.write_text(json.dumps({"senses": [{"word": "bank", "pos": "noun", "sense": "couch"}]}))
+    path = tmp_path / "dictionary-nl.sqlite"
+    build_dictionary(src, path, added_senses=added)
+    rows = sqlite3.connect(path).execute("SELECT glosses FROM entries ORDER BY id").fetchall()
+    assert [json.loads(r[0]) for r in rows] == [["bench", "couch"], ["sandbank"]]

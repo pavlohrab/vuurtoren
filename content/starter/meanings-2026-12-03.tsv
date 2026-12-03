@@ -1,0 +1,384 @@
+rank	word	split	gloss_before	card1_gloss	card2_gloss	card2_reader_sense	sentences	note
+2	zijn	yes	to be; his	to be	his	his; third-person singular masculine possessive determiner	Ik ben thuis. | Hij zoekt zijn sleutels in de keuken.	Verb and possessive are unrelated words.
+3	van	yes	of; from	of	from	from (origin)	De tas is van mij. | Ik kreeg een brief van mijn oma.	Possession and origin are both everyday uses.
+4	het	yes	the; it	the	it	it; impersonal pronoun	Het boek ligt hier. | Het regent al de hele dag.	Article and pronoun are different words.
+12	voor	yes	for; in front of, before	for	in front of, before	in front of	Dit is voor jou. | De auto staat voor het huis.	Place sense is distinct from purpose.
+13	te	yes	to (+ verb); too	to (+ verb)	too	too (indicating excess)	Ik probeer te slapen. | Deze soep is te heet.	Infinitive marker and degree adverb.
+14	je	yes	you; your	you	your	possessive unstressed form of jij (“you (singular)”): your (singular)	Kom je morgen? | Is dit je nieuwe fiets?	Pronoun and possessive.
+17	die	yes	that, those; who, which	that, those	who, which	who, whom, which, that	Die tas is zwaar. | De man die daar staat is mijn buurman.	Demonstrative and relative pronoun.
+18	worden	yes	to become; to be (passive)	to become	to be (passive)	Used to form the imperfect tense of the passive voice, together with a past participle.	Het wordt koud. | Hier wordt elke dag brood gebakken.	Passive auxiliary is very frequent.
+19	als	yes	if, when; as, like	if, when	as, like	like, as	Bel me als je tijd hebt. | Hij werkt als kok in een restaurant.	Conditional and comparison uses.
+28	ze	yes	she; they, them	she	they, them	unstressed form of hen and hun (“them”) (plural object)	Ze vraagt hoe dat kan. | Waar zijn de kinderen? Ik zie ze niet.	Reader has only the object 'them' for the plural.
+33	dan	yes	then; than	then	than	than (in comparison)	Eerst eten we, dan gaan we wandelen. | Mijn broer is ouder dan ik.	Old sentence showed 'than', so card 1 gets a new one.
+39	of	yes	or; whether, if	or	whether, if	whether, if	Wil je koffie of thee? | Ik weet niet of hij komt.	Choice and indirect question.
+40	over	yes	about; over, across	about	over, across	over	Het boek gaat over een hond. | We lopen over de brug.	Old sentence showed 'across' and moves to card 2.
+42	nog	yes	still; yet, more (nog een)	still, yet	more, another	more, in addition	Ben je nog thuis? | Wil je nog een kopje thee?	'nog een' is a separate everyday use.
+46	ons	yes	us; our	us	our	our; first-person plural possessive determiner	Ze ziet ons. | Ons huis staat naast de school.	Object pronoun and possessive.
+50	zo	yes	so; like this	so (very)	like this, like that	so, thus, like that/this	Het is vandaag zo koud. | Kijk, je moet het zo doen.	Old sentence showed manner, so card 1 gets a degree sentence.
+62	vinden	yes	to find; to think (opinion)	to find	to think (opinion)	to find, to think, to feel, to be of opinion	Ik kan mijn tas niet vinden. | Ik vind dit boek heel mooi.	Opinion sense is as common as finding.
+70	heel	yes	whole; very	whole	very	very	Ik lees het hele boek. | Het is heel warm vandaag.	Adjective and intensifier.
+84	echt	yes	real; really	real	really	really	Is dit echt goud? | Ik vind het echt leuk hier.	Adjective and intensifier.
+85	alleen	yes	alone; only	alone	only	only, exclusively	Mijn oma woont alleen in een groot huis. | Ik drink alleen water bij het eten.	Old sentence showed 'only', so both cards get new sentences.
+89	hun	yes	their; them	their	them, to them	dative case of the third-person plural personal pronoun: them, to them	Ouders houden van hun kinderen. | Ik heb hun de weg gewezen.	Possessive and object pronoun.
+91	weer	yes	again; (het) weather	again	weather	weather	Het regent weer. | Het weer is vandaag erg mooi.	Unrelated homonyms.
+93	houden	yes	to keep, hold; (van) to love	to keep, to hold	to love (houden van)	to love; to like	Je mag het boek houden. | Ik hou van lange wandelingen in het bos.	'houden van' is a core everyday use.
+97	man	yes	man; husband	man	husband	husband, male spouse	De oude man leeft alleen. | Haar man werkt in het ziekenhuis.	Husband sense is everyday.
+99	eens	yes	once; (het eens zijn) to agree	once	agreed (het eens zijn)	of one accord or opinion, in agreement	Ik ben er eens geweest. | Ik ben het helemaal met je eens.	'het eens zijn' is a fixed everyday phrase.
+101	toch	yes	still, anyway; right? (tag)	still, anyway	right? (in questions)	In questions, a modal particle indicating uncertainty or sometimes worry, implying that the speaker hopes to be confirmed or reassured; may also be postpositio…	Het regende, maar we gingen toch wandelen. | Je komt morgen toch ook?	Old sentence showed the tag, so card 1 gets a new one.
+106	zij	yes	she; they	she	they	they; third-person plural subjective pronoun	Zij is nergens bang voor. | Waar zijn de kinderen? Zij spelen buiten.	Plural verb makes 'they' clear.
+108	mogen	yes	may, to be allowed to; to like	may, to be allowed to	to like	to like (of food or of a person)	Mag ik hier zitten? | Ik mag mijn nieuwe buren wel.	Permission and liking are distinct.
+109	toen	yes	when (past); then	when (past)	then	then, subsequently (at a time in the past)	Ik sliep toen je belde. | Eerst aten we, toen gingen we naar huis.	Conjunction and adverb.
+120	gewoon	yes	just, simply; normal	just, simply	normal, usual	normal, common	Ik blijf gewoon thuis. | Het was een gewone dag op school.	Adverb and adjective.
+139	af	yes	finished, done; off	finished, done	off	off	Mijn werk is af. | De kat springt van de tafel af.	Direction sense is distinct from finished.
+144	weg	yes	way, road; (adv.) away, gone	way, road	away, gone	away	Een vrouw vroeg mij de weg. | Ik ga morgen een week weg.	Noun and adverb.
+148	steeds	yes	always, constantly; more and more	always, constantly	more and more	increasingly, more and more, ever (+ comparative)	Hij komt steeds te laat. | De trein gaat steeds sneller.	Old sentence showed 'more and more' and moves to card 2.
+158	erg	yes	very; bad, awful	very	bad, awful	awful, terrible	Dat vind ik erg leuk. | Het was een erge storm vannacht.	Intensifier and adjective.
+163	lijken	yes	to seem; (op) to look like	to seem	to look like (lijken op)	to look like, resemble (depict well what it is intended to)	Dat lijkt me een goed plan. | Jij lijkt op je zus.	Old sentence showed 'look like' and moves to card 2.
+178	zeker	no	certainly, sure; probably	certainly, sure; presumably				Presuming sense not in reader senses.
+186	enkel	no	only; (enkele) a few	only; (enkele) a few				'a few' (enkele) is not among the reader senses.
+191	zorgen	yes	to take care (voor); to make sure	to take care (zorgen voor)	to make sure	to make sure, to ensure	Ik zal voor je zorgen. | Zorg dat je op tijd bent.	Only 'make sure' is in the reader, so card 2 carries it.
+196	graag	no	gladly; to like to (+ verb)	gladly; to like to (+ verb)				'like to' is the same sense as 'gladly'.
+210	vriend	yes	friend; boyfriend	friend	boyfriend	boyfriend (romantic partner)	Ik heb een vriend in Engeland. | Zij woont samen met haar vriend.	Romantic sense is everyday.
+214	paar	yes	pair; (een paar) a few	pair	a few (een paar)	a few, a couple, some	Dit paar schoenen past goed. | Ik blijf een paar dagen thuis.	'een paar' as 'a few' is very common.
+216	leren	yes	to learn; to teach	to learn	to teach	to teach	Ik leer Nederlands. | Mijn moeder leert mij koken.	Learn and teach are distinct for learners.
+226	zaak	yes	matter, case; shop, business	matter, case	shop, business	a business, commercial enterprise, store, shop	Dat is mijn eigen zaak. | Deze zaak is op zondag gesloten.	Shop sense is everyday.
+249	stellen	yes	to put, set; (een vraag) to ask	to put, to set	to ask (een vraag stellen)	to state, to put forward (a question or problem)	Ik stel de wekker op zeven uur. | Mag ik een vraag stellen?	Old sentence showed 'ask' and moves to card 2.
+251	enig	yes	any; only (enig kind)	any	only (enig kind)	only, single	Heb je enig idee? | Zij is enig kind en woont bij haar ouders.	Determiner and adjective.
+263	vast	yes	surely, probably; fixed, firm	surely, probably	fixed, firm	fixed, not moving or changing	Hij is vast Toms broer. | Hij heeft nu een vaste baan.	Adverb and adjective.
+268	halen	yes	to get, fetch; to catch (train)	to get, to fetch	to catch (a train), to make	to reach (a goal), to catch	Ik ga even brood halen. | Ik moet de eerste trein halen.	Old sentence showed 'catch' and moves to card 2.
+286	stuk	yes	piece; (adj.) broken	piece	broken	broken, rendered useless; out of order	Wil je een stuk kaas? | Mijn fiets is al een week stuk.	Noun and adjective.
+310	lekker	yes	tasty; nice, pleasant	tasty	nice, pleasant	good, nice, pleasant, satisfying in a more generic sense	Deze wijn is erg lekker. | Het is lekker weer vandaag.	'lekker weer' sense is everyday.
+327	ooit	yes	ever; once (in the past)	ever	once (in the past)	once (in the past)	Ben jij ooit op een boot geweest? | Ze hadden elkaar ooit geholpen.	Old sentence showed 'once' and moves to card 2.
+331	prijs	yes	price; prize	price	prize	prize, award, trophy	Wat is de prijs van deze fiets? | Zij won de eerste prijs.	Price and prize are distinct.
+333	dragen	yes	to wear; to carry	to wear	to carry	to carry	Moet ik dit echt dragen? | Kun jij deze zware tas dragen?	Wear and carry are distinct in English.
+381	hard	yes	hard; loud, fast	hard	loud, loudly	loudly	Dit brood is oud en hard. | Praat niet zo hard, de baby slaapt.	Card 2 keys on 'loudly'; 'fast' would be a third card.
+388	anders	yes	differently; otherwise	differently	otherwise	otherwise	Ik kan niet anders denken. | Neem een jas mee, anders krijg je het koud.	Manner and condition.
+413	delen	yes	to share; to divide	to share	to divide	to divide, to split up	Ik deel een kamer met mijn broer. | Tien gedeeld door twee is vijf.	Old sentence ('split the bill') was ambiguous, so card 1 gets a new one.
+422	direct	yes	direct; immediately	direct	immediately	immediately	Jouw vragen waren te direct. | Ik bel je direct terug.	Adjective and time adverb.
+429	sociaal	no	social; sociable	social; sociable				Reader has only 'social'.
+434	gelukkig	yes	happy; fortunately	happy	fortunately, luckily	luckily	Niemand wordt gelukkig van oorlog. | Gelukkig regent het vandaag niet.	Adjective and sentence adverb.
+459	dienst	no	service; shift, duty	service; shift, duty				Shift or duty is not among the reader senses.
+464	zorg	yes	care; worry	care	worry, concern	concern; worry	Zij hebben dagelijkse zorg nodig. | Maak je geen zorgen over mij.	'zich zorgen maken' is everyday.
+468	opnemen	yes	to answer (phone); to record	to answer (the phone)	to record	to record	Hij neemt de telefoon niet op. | Ik neem dit programma op voor later.	Phone and recording are distinct.
+470	kaart	yes	card; map	card	map	map (of an area)	Hoe gebruikt men die kaart? | We kijken op de kaart waar het museum is.	Card and map are distinct.
+473	voorkomen	yes	to prevent; to occur	to prevent	to occur	to exist, to occur	Ik kon dit niet voorkomen. | Dit woord komt vaak voor in kranten.	Separable vóórkomen vs inseparable voorkómen.
+475	verdienen	yes	to earn; to deserve	to earn	to deserve	to deserve	Wat verdien je per uur? | Je hebt een pauze verdiend.	Earn and deserve are distinct.
+499	raken	yes	to hit, touch; to get (into)	to hit, to touch	to get (into a state)	to become	De bal raakt de deur. | Ze raakte in paniek toen ze het hoorde.	'in paniek raken' type use is common.
+501	heerlijk	yes	delicious; lovely, wonderful	delicious	lovely, wonderful	wonderful (when referring to a sensation), great	Het Italiaanse eten was heerlijk. | Wat een heerlijk weer vandaag!	Used well beyond food.
+507	best	no	quite, rather; best	quite, rather; best				Superlative 'best' is not among the reader senses.
+517	redden	yes	to save, rescue; to manage, cope	to save, to rescue	to manage, to cope	to manage, cope, be fine	Ik kan u niet redden. | Ik red het wel alleen, dank je.	'het redden' is everyday.
+525	fout	yes	mistake; wrong (adj)	mistake	wrong	wrong	Hij heeft zijn fout erkend. | Je antwoord op de vraag is fout.	Noun and adjective.
+526	zin	no	sentence; desire (zin in)	sentence; desire (zin in)				'zin hebben in' (desire) is not among the reader senses.
+529	uitmaken	yes	to matter; to break up	to matter	to break up	to break up a relationship	Het maakt niet uit wat je doet. | Ze heeft het gisteren uitgemaakt met haar vriend.	Old sentence showed 'break up', so card 1 gets a new one.
+530	gek	no	crazy, mad; (gek op) crazy about	crazy, mad; (gek op) crazy about				'gek op' is a phrase of the same sense; no separate reader sense.
+536	kosten	yes	to cost; to take (time)	to cost	to take (time)	take, require (time, effort, etc.)	Hoeveel kost een kaartje voor de bus? | Dat gaat veel tijd kosten.	Old sentence showed 'take time' and moves to card 2.
+538	richten	no	to aim, direct; (zich) to focus on	to aim, direct; (zich) to focus on				Reader has only 'to direct, aim'.
+542	bijzonder	no	special; especially, very	special; especially, very				No adverb sense in the reader.
+546	grond	no	ground, soil; floor	ground, soil; floor				Floor and ground are one sense ('op de grond').
+551	link	yes	link; (adj) risky	link	risky	dangerous	De link staat in de mail. | Het is link om hier over te steken.	Colloquial adjective is common.
+553	voorstellen	yes	to introduce, propose; (zich) to imagine	to introduce, to propose	to imagine	to imagine	Ik zal me even voorstellen. | Ik kan me dat niet voorstellen.	Reflexive 'imagine' is everyday.
+554	kop	yes	cup; head	cup	head	head	Ik wil graag een kop koffie. | De hond legt zijn kop op mijn been.	Cup and head are distinct.
+557	heer	no	gentleman; lord	gentleman; lord				'lord' is not everyday for learners.
+558	aankomen	yes	to arrive; to gain weight	to arrive	to gain weight	to gain weight	De brief zal morgen aankomen. | Ik ben twee kilo aangekomen.	Distinct everyday sense.
+559	succes	yes	success; good luck!	success	good luck!	good luck	Het feest was een groot succes. | Succes met je examen morgen!	Interjection is very common.
+573	belang	yes	importance; interest	importance	interest	interest, concern	Het is van geen belang. | Het is in ons eigen belang.	Importance and interest are distinct.
+579	bank	yes	couch, sofa; bank	couch, sofa	bank	a bank (financial institution)	We zitten thuis op de bank. | Ik moet even geld halen bij de bank.	Two different things; sentence shows the sofa.
+581	gebruik	yes	use; custom	use	custom	custom, practice	Het gebruik van telefoons is hier verboden. | Dat is een oud gebruik in dit dorp.	Use and custom are distinct.
+588	vriendin	yes	girlfriend; (female) friend	girlfriend	(female) friend	female friend	Ik mag je vriendin niet. | Ik ga winkelen met een vriendin.	Friend and girlfriend are distinct.
+609	verschijnen	yes	to appear; to come out	to appear	to come out (be published)	to be published	Plotseling verscheen er een man in de deur. | De nieuwe gids verschijnt morgen.	Old sentence showed 'come out' and moves to card 2.
+615	publiek	yes	audience; public (adj)	audience	public	public	Wat een fijn publiek! | De lijst is publiek, iedereen mag hem zien.	Noun and adjective.
+618	voorbij	yes	over, finished; past	over, finished	past	past, beyond	Is het allemaal echt voorbij? | We fietsen voorbij de kerk.	Time and place senses.
+645	kloppen	yes	to knock; to be right	to knock	to be right, to be true	to be correct, to be true	Iemand klopt op de deur. | Klopt het dat je morgen vrij bent?	'Dat klopt' is everyday.
+652	regel	yes	rule; line	rule	line (of text)	line of writing, verse; (pre-printed) straight line to write it on	Je hebt de regel overtreden. | Lees de eerste regel van de brief.	Rule and line of text are distinct.
+655	ruim	yes	spacious; more than (ruim)	spacious	more than, well over	more than, over, easily	De woonkamer is ruim. | De reis duurt ruim drie uur.	Adjective and quantity adverb.
+669	arm	yes	poor; arm (de arm)	poor	arm	arm	Hij is arm, maar eerlijk. | Ik heb mijn arm gebroken.	Unrelated homonyms.
+675	eerlijk	yes	honest; fair	honest	fair	fair, just	Zij is helemaal niet eerlijk. | Het is niet eerlijk dat hij meer krijgt.	Honest and fair are distinct.
+684	middel	yes	means; remedy, medicine	means	remedy, medicine	medicine, cure	Geld is een middel, geen doel. | Dit middel helpt goed tegen hoofdpijn.	Old sentence showed 'medicine', so card 1 gets a new one.
+687	lokaal	yes	local; (het lokaal) classroom	local	classroom	room, hall, particularly a classroom	Wij kopen lokale producten. | De leerlingen zitten al in het lokaal.	Adjective and noun.
+704	daarnaast	no	next to it; besides, in addition	next to it; besides, in addition				No reader sense for 'besides'.
+723	aannemen	yes	to accept; to assume	to accept	to assume	to assume	Hij wil het geld niet aannemen. | Ik neem aan dat je morgen komt.	Accept and assume are distinct everyday uses.
+733	grens	yes	border; limit	border	limit	boundary, limit, threshold	We rijden morgen over de grens. | Daar zit inderdaad een grens aan.	Current sentence shows limit, so card 1 gets a border sentence.
+740	functie	yes	function; position, job	function	position, job	job, position	Wat is de functie van deze knop? | In mijn nieuwe functie werk ik meer achter de schermen.	Current sentence shows the job sense; moved to card 2.
+750	dik	yes	thick; fat	thick	fat	fat	De muur is twee meter dik. | Mijn kat is te dik geworden.	Thick and fat are separate everyday senses.
+757	kennis	yes	knowledge; acquaintance	knowledge	acquaintance	acquaintance, friend	Hij heeft veel economische kennis. | Hij is geen vriend, maar een kennis.	Two clearly different meanings.
+768	schuld	yes	fault, guilt; debt	fault, guilt	debt	debt, account payable	Het was zijn eigen schuld. | Hij heeft een grote schuld bij de bank.	Fault and debt are distinct.
+776	burger	yes	citizen; burger	citizen	burger	a burger; a hamburger or similar type of fast food, typically but not necessarily containing meat	Van welk land ben je burger? | Ik eet vanavond een burger met friet.	Homograph, two different things.
+785	voeren	yes	to feed; to conduct, carry on	to feed	to wage, carry on	to wage (war)	Ik voer de kat. | Die landen voeren al jaren oorlog.	Only the war sense of 'carry on' is in the reader.
+789	economie	yes	economy; economics	economy	economics	economics	De economie groeit dit jaar weer. | Ik studeer economie aan de universiteit.	Current sentence shows economics; card 1 gets an economy sentence.
+792	verklaren	yes	to explain; to declare	to explain	to declare	to declare, state	Dat is zeker te verklaren. | Hij verklaarde dat hij onschuldig was.	Explain and declare are distinct.
+812	lucht	yes	air; sky	air	sky	sky	Ik ga even naar buiten voor frisse lucht. | Vogels vliegen in de lucht.	Current sentence shows sky; card 1 gets an air sentence.
+815	controle	yes	control; check	control	check, checkup	checkup, investigation	Is het allemaal onder controle? | Morgen heb ik een controle bij de tandarts.	Check sense is common and in the reader.
+832	strijd	no	struggle, fight; battle	struggle, fight; battle				Struggle and battle are too close to split.
+842	geluk	yes	luck; happiness	luck	happiness	happiness	Maar hij heeft geluk gehad. | Geld brengt niet altijd geluk.	Luck and happiness are distinct.
+866	herinneren	yes	(zich) to remember; to remind	(zich) to remember	to remind	to remind, prompt	Tom zal zich niks herinneren. | Kun je me morgen aan de afspraak herinneren?	Remember vs remind, both everyday.
+874	stand	yes	score; state, position	score	position, setting	posture, position, bearing	Wat is de stand van de wedstrijd? | Zet de knop in de hoogste stand.	Position of a switch is the everyday second use.
+886	proces	yes	process; trial	process	trial	a trial, court case, lawsuit	Leren is een langzaam proces. | Het proces begint volgende week in de rechtbank.	Process and trial are distinct.
+888	vlak	yes	right, just (vlak bij); flat	right, just (vlak bij)	flat	flat, plane	Hij was vlak achter mij. | Nederland is een heel vlak land.	Adverb and adjective meanings differ.
+892	tekenen	yes	to draw; to sign	to draw	to sign	to sign (write a signature)	Ik was aan het tekenen. | Wilt u dit formulier hier tekenen?	Draw and sign are distinct.
+894	namelijk	yes	you see, because; namely	you see, because	namely	namely	Ik ga vroeg naar bed. Ik moet morgen namelijk vroeg op. | Er is één probleem, namelijk het geld.	Explaining 'you see' and listing 'namely' are distinct uses.
+919	uitkomen	yes	to come true; to suit (goed uitkomen)	to come true	to suit (goed uitkomen)	to be fitting, to be convenient	Ik hoop dat uw dromen uitkomen. | Komt het je morgen goed uit?	Suit sense is very common; verb part marked.
+939	afspraak	yes	appointment; agreement	appointment	agreement	arrangement, agreement, understanding	Ik heb morgen een afspraak. | We hebben de afspraak dat jij vandaag kookt.	Appointment and agreement are distinct.
+954	cijfer	yes	number, figure; grade	number, figure	grade	a grade given for an assignment or class, particularly in primary school	Schrijf het cijfer drie op het bord. | Welk cijfer heb je voor Frans?	Current sentence shows grade; card 1 gets a number sentence.
+964	daarvoor	yes	for that; before that	for that	before that	pronominal adverb form of voor + dat: before that, previously, formerly	Daarvoor heb ik geen tijd. | Ik woon nu hier, daarvoor woonde ik in een dorp.	Both readings are frequent and in the reader.
+972	boodschap	yes	message; (boodschappen) groceries	message	(boodschappen) groceries	errand	Hij stuurde mij een korte boodschap. | Ik moet nog boodschappen doen voor het eten.	Groceries linked through the reader's errand sense.
+990	verband	yes	connection; bandage	connection	bandage	a bandage	Ik snap het verband niet. | De dokter doet een verband om mijn arm.	Connection and bandage are distinct.
+1004	schat	yes	treasure; darling, sweetheart	treasure	darling, sweetheart	honey, darling, sweet person (term of endearment)	Ze vinden een schat. | Dank je wel, schat, dat is lief.	Endearment is the more frequent spoken use.
+1011	voorzien	yes	to provide, to equip; to foresee	to provide, equip	to foresee	to foresee, to predict, to expect	Is de kamer voorzien van een bad? | Niemand had dit probleem voorzien.	Provide and foresee are distinct.
+1012	inzetten	yes	to use, to deploy; to bet	to use, deploy	to bet	place a bet	We moeten meer mensen inzetten. | Hij zet tien euro in op het paard.	Betting is a distinct sense in the reader.
+1030	zover	no	so far; (voor zover) as far as	so far; (voor zover) as far as				Reader has one sense covering both.
+1033	spoor	yes	trace, track; railway track	trace, track	railway track	railway track	Hij is zonder enig spoor verdwenen. | De trein vertrekt van spoor vijf.	Station track is everyday.
+1034	stof	yes	fabric, material; (het) dust	fabric, material	dust	dust	Deze jurk is van een zachte stof. | Er ligt veel stof op de kast.	Fabric and dust are different words in English.
+1040	aantrekken	yes	to put on; to attract	to put on	to attract	to attract, draw, allure, appeal (to someone)	Ik zal iets anders aantrekken. | Die stad trekt veel toeristen aan.	Put on and attract are distinct.
+1043	aardig	no	nice, kind; fairly, quite	nice, kind; fairly, quite				Reader lacks an adverb 'fairly, quite' sense.
+1047	hoop	yes	hope; heap, (een hoop) a lot	hope	heap, a lot	a lot, heaps	Hij verliest nooit de hoop. | Ik heb een hoop werk vandaag.	Een hoop is very common.
+1059	oplossen	yes	to solve; to dissolve	to solve	to dissolve	to dissolve	Niemand kan dit probleem oplossen. | Suiker lost op in warm water.	Solve and dissolve are distinct.
+1061	steken	yes	to sting, to stab; to put, to stick	to sting, stab	to put, stick	to insert, put in	Een wesp heeft me gestoken. | Hij steekt de sleutel in het slot.	Sting and put in are distinct.
+1065	leiding	yes	leadership, charge; pipe	leadership, charge	pipe	pipe, pipeline	Tom heeft nu de leiding. | De leiding onder de gootsteen lekt.	Charge and pipe are distinct.
+1070	aandoen	yes	to turn on; to put on (clothes)	to turn on	to put on (clothes)	to put on (clothes), don	Kan je het licht aandoen? | Doe je jas aan, het is koud.	Both uses are everyday.
+1071	aangeven	yes	to pass, to hand; to indicate	to pass, hand	to indicate	to indicate, to point out	Kun je de schaar aangeven? | Kun je op de kaart aangeven waar je woont?	Pass and indicate are distinct.
+1102	motor	yes	engine; motorbike	engine	motorbike	motorbike	De motor wou niet starten. | Mijn broer rijdt op een rode motor.	Engine and motorbike are distinct.
+1105	zak	yes	bag; pocket	bag	pocket	a pocket	Welke zak is van jou? | Ik heb mijn sleutels in mijn zak.	Bag and pocket are distinct.
+1111	plaat	yes	record; plate, sheet	record	plate, sheet	board, sheet, plate	Zijn nieuwe plaat verkoopt goed. | Hij legt een plaat hout op de tafel.	Record and sheet are distinct.
+1113	betrekking	no	relation, regard; position, job	relation, regard; position, job				Job sense is formal and rare.
+1125	landelijk	yes	national; rural	national	rural	rural	Morgen is er een landelijke staking. | Ik woon in een landelijk gebied.	Current sentence shows rural; card 1 gets a national sentence.
+1136	doorgaan	yes	to continue; to go ahead, take place	to continue	to go ahead, take place	to take place, (hence negated) to fall through, be cancelled	Ga maar door met je verhaal. | Het feest gaat niet door vanwege de regen.	Current sentence was ambiguous, so both cards get new ones.
+1141	duurzaam	yes	sustainable; durable, lasting	sustainable	durable, lasting	durable, lasting	Deze energie is schoon en duurzaam. | Deze tas is sterk en duurzaam.	Both senses are in use.
+1160	verklaring	yes	explanation; statement	explanation	statement	declaration, statement	Mijn verklaring was niet voldoende. | De minister legt vandaag een verklaring af.	Explanation and statement are distinct.
+1164	rapport	yes	report; report card	report	report card	a report card	Heb je het rapport gelezen? | Mijn zoon kreeg vandaag zijn rapport van school.	School report card is everyday.
+1165	opzetten	yes	to set up; to put on	to set up	to put on	to put on	We gaan de tent opzetten bij het meer. | Ik ga wat water opzetten.	Current sentence shows put on; card 1 gets a set-up sentence.
+1173	hierbij	no	hereby, with this; in this	hereby, with this; in this				Reader has one sense only.
+1180	slagen	yes	to succeed; to pass (an exam)	to succeed	to pass (an exam)	to pass a test or examination	Tom gaat waarschijnlijk niet slagen. | Mijn dochter is geslaagd voor haar examen.	Passing an exam is a common distinct use.
+1181	eenheid	yes	unity; unit	unity	unit	unit (measure)	Hij sprak over de eenheid van de partij. | De meter is een eenheid van lengte.	Unity and unit are distinct.
+1185	slot	yes	lock; end (tot slot)	lock	end (tot slot)	end, conclusion, final	Het slot van mijn fiets is kapot. | Tot slot wil ik iedereen bedanken.	Tot slot is common.
+1200	geest	yes	mind; spirit, ghost	mind	spirit, ghost	ghost, spirit, immaterial being	Hart en geest moeten samenwerken. | Het kind is bang voor een geest.	Mind and ghost are distinct.
+1206	herinnering	yes	memory; reminder	memory	reminder	a reminder, something that reminds one about something	De herinneringen beginnen naar boven te komen. | Ik kreeg een herinnering voor de rekening.	Memory and reminder are distinct.
+1208	aanpassen	yes	to adjust; (zich) to adapt	to adjust, change	(zich) to adapt	to adjust, adapt	Ik moet de tekst nog even aanpassen. | Zij heeft zich kunnen aanpassen.	Current sentence shows adapt; card 1 gets an adjust sentence.
+1228	val	yes	fall; trap	fall	trap	a physical trap, snare	Hoogmoed komt voor de val. | We zetten een val voor de muis.	Fall and trap are distinct.
+1248	realiseren	yes	to achieve; (zich) to realize	to achieve	(zich) to realize	to realise (UK), realize (US), to become aware of	Ik denk dat je dromen te realiseren zijn. | Ik realiseerde me niet dat het zo laat was.	Achieve and realize are distinct.
+1258	opkomen	yes	to come up, rise; (voor) to stand up for	to come up, rise	(voor) to stand up for	to stand up for	De zon komt om zes uur op. | Ik kan voor mezelf opkomen.	Current sentence shows meaning 2; card 1 gets a rising sentence.
+1273	overeenkomst	yes	similarity; agreement	similarity	agreement	agreement	We hebben meer overeenkomsten dan verschillen. | We hebben een overeenkomst gemaakt over de prijs.	Similarity and agreement are distinct.
+1306	eenmaal	no	once; (nu eenmaal) just, simply	once; (nu eenmaal) just, simply				Reader lacks the 'nu eenmaal' sense.
+1319	opname	yes	recording; admission (hospital)	recording	admission (hospital)	an intake, admission (for medical services)	Luister eens naar deze opname. | Zijn opname in het ziekenhuis duurde drie dagen.	Recording and admission are distinct.
+1342	treffen	yes	to meet; to hit, to affect	to meet	to hit, affect	to hit, strike	We treffen elkaar bij het station. | De bal trof hem tegen zijn hoofd.	Meet and hit are distinct.
+1343	instelling	yes	institution; setting	institution	setting	setting, configuration option	De instelling moet beschermd worden. | Je kunt de taal veranderen in de instellingen.	App settings are everyday.
+1356	golf	yes	wave; (het) golf	wave	golf (sport)	golf	Een hoge golf sloeg tegen de dijk. | Mijn opa speelt elke zondag golf.	Homograph, wave and the sport.
+1384	bakken	yes	to bake; to fry	to bake	to fry	to pan-fry	Ik ben brood aan het bakken. | Ik bak een ei in de pan.	Bake and fry are distinct in English.
+1399	uitdoen	yes	to switch off; to take off (clothes)	to switch off	to take off (clothes)	to take off (clothes)	Mag ik het licht uitdoen? | Doe je schoenen uit bij de deur.	Both uses are everyday.
+1427	kost	yes	living, livelihood; (het kost) costs	living, livelihood	(kosten) costs	cost, expenses	Tom weet niet wat Mary voor de kost doet. | De kosten van de reis zijn hoog.	Costs shown in the plural; check the reader lemmatizes kosten to kost.
+1463	akkoord	no	agreement, deal; chord	agreement, deal; chord				Chord is not everyday for learners.
+1484	daarop	yes	on that; after that, then	on that	after that, then	thereupon, following that	Daarop kan je trots zijn. | Hij belde, en kort daarop stond hij voor de deur.	Both readings are frequent and in the reader.
+1489	ton	yes	tonne; 100,000 euros	tonne	100,000 euros	100,000 of some monetary unit, particularly guilders	Die auto weegt meer dan een ton. | Dat huis kost meer dan vier ton.	Common in Dutch house prices.
+1508	menen	yes	to mean (seriously); to think	to mean (seriously)	to think	to think; to have an opinion or assumption	Jullie kunnen dat niet menen. | Hij meent dat hij gelijk heeft.	Mean and think are distinct.
+1520	knap	yes	good-looking; clever	good-looking	clever	smart, intelligent, gifted, clever	Dat meisje is heel knap. | Ze is erg knap, ze weet alles.	Looks and cleverness are distinct.
+1553	herstellen	yes	to repair, restore; to recover	to repair, restore	to recover	to recover, recuperate	Hij moet de klok herstellen. | Hij moet thuis herstellen van de operatie.	Repair and recover are distinct.
+1556	maal	no	time(s); (het) meal	time(s); (het) meal				Het maal for meal is formal; maaltijd is everyday.
+1587	blad	yes	leaf; sheet (of paper)	leaf	sheet (of paper)	a sheet of paper, leaf (in a book)	Er ligt een geel blad op de stoep. | Geef me een blad papier, alsjeblieft.	Leaf and sheet are distinct.
+1592	ingaan	yes	to go into, enter; to take effect	to go into, enter	to take effect	to come into effect, to take effect	Hij ging snel de winkel in. | De nieuwe regel gaat morgen in.	Current sentence shows meaning 2; card 1 gets an entering sentence.
+1604	bord	yes	plate; board, sign	plate	sign, board	sign (traffic, etc.)	Wie heeft het bord gebroken? | Op het bord staat dat je hier niet mag parkeren.	Plate and sign are distinct.
+1608	mannelijk	no	male, masculine; manly	male, masculine; manly				Male and manly are too close to split.
+1625	mate	no	degree, extent; (met) moderation	degree, extent; (met) moderation				No reader sense for moderation.
+1631	alsjeblieft	yes	please; here you are	please	here you are	here you are	Vertel me alsjeblieft je naam. | Alsjeblieft, dit is je kaartje voor de trein.	Both uses are everyday.
+1645	pak	yes	suit; pack, carton	suit	pack, carton	package	Tom droeg geen grijs pak. | Ik koop een pak melk in de winkel.	Suit and carton are distinct.
+1647	uitbrengen	yes	to release; to cast (a vote)	to release	to cast (a vote)	to bring out – e.g. the vote	De band gaat een nieuw album uitbrengen. | Waar gaat u uw stem uitbrengen?	Current sentence shows the vote; card 1 gets a release sentence.
+1660	schijnen	yes	to shine; to seem	to shine	to seem	to appear, to seem	De zon schijnt niet altijd. | Het schijnt dat hij ziek is.	Shine and seem are distinct.
+1680	verlopen	yes	to go, proceed; to expire	to go, proceed	to expire	to expire, to become invalid	De missie is perfect verlopen. | Mijn paspoort is vorige maand verlopen.	Proceed and expire are distinct.
+1698	blik	yes	look, glance; (het) tin, can	look, glance	tin, can	a can, a tin (container)	Tom gaf me een vieze blik. | Ik open een blik tomaten.	Homograph, de blik and het blik.
+1700	opzoeken	yes	to look up; to visit	to look up	to visit	to visit	Je moet dat woord eens opzoeken. | Ik ga mijn oma morgen opzoeken.	Look up and visit are distinct.
+1717	afnemen	yes	to take away; to decrease	to take away	to decrease	to decrease	Dat kunnen ze ons niet afnemen. | Het aantal toeristen neemt elk jaar af.	Take away and decrease are distinct.
+1747	inhouden	yes	to involve, entail; to hold back	to involve, entail	to hold back	to contain/restrain oneself	Wat houdt die functie in? | Ik kon me niet inhouden en begon te lachen.	Holding back is everyday.
+1787	wagen	no	cart, wagon; car	cart, wagon; car				Wagen for car is mostly Flemish; auto in the Netherlands.
+1809	treden	no	to step; (in werking) to take effect	to step; (in werking) to take effect				Reader has only 'to tread, step'.
+1817	borst	yes	chest; breast	chest	breast	breast	Ik heb pijn op mijn borst. | De baby drinkt aan de borst.	Chest and breast are distinct in English.
+1827	pop	yes	doll; pop (music)	doll	pop (music)	pop, pop music	Het meisje speelt met haar pop. | Ze houdt meer van pop dan van rock.	Doll and pop music are distinct.
+1852	neef	yes	male cousin; nephew	male cousin	nephew	nephew	De zoon van mijn tante is mijn neef. | Mijn broer heeft een zoon, dus ik heb een neef.	Cousin and nephew are distinct.
+1867	ontslag	yes	resignation; dismissal	resignation	dismissal, firing	discharge	Ik dien mijn ontslag in. | Ze heeft gisteren ontslag gekregen.	Handing in notice vs being fired.
+1881	uiterlijk	yes	appearance; (adv) at the latest	appearance, looks	at the latest	latest; at latest; no later than	Kunt u haar uiterlijk beschrijven? | Ik ben uiterlijk om zes uur thuis.	Adverb sense is very common in everyday Dutch.
+1898	schaal	yes	scale; bowl, dish	scale	bowl, dish	shallow bowl	Zorg ervoor dat je het huis op schaal tekent. | Ze zet een schaal met fruit op tafel.	Two different things.
+1916	aanhouden	yes	to keep up, maintain; to arrest	to keep up, maintain	to arrest	to arrest	Hij kan hoge noten niet aanhouden. | De politie heeft de dief aangehouden.	Arrest is the common news sense.
+1986	zuster	yes	sister; nurse	sister	nurse	nurse (woman who provides care for the ill)	Mijn zuster woont in een groot huis. | De zuster brengt de patiënt een glas water.	Old sentence showed the nurse; moved to card 2.
+1989	langskomen	yes	to drop by, come by; to pass by	to drop by, come by	to pass by	to pass by, to come past	Wil je langskomen voor de lunch? | De bus komt hier elk uur langs.	Visiting vs passing by.
+1994	vervelend	yes	annoying, unpleasant; boring	annoying, unpleasant	boring	boring, uninteresting	Doe toch niet zo vervelend! | Wat een vervelende film, ik viel bijna in slaap.	Boring sense is still in use.
+1996	verbetering	yes	improvement; correction	improvement	correction	a correction, rectification,	Je moet dit zien als een grote verbetering. | De leraar zette de verbeteringen in het rood.	Sense string copied with its trailing comma.
+2010	schelen	no	to differ, matter; (kan schelen) to care	to differ, matter; (kan schelen) to care				Care sense not in reader senses.
+2011	aangaan	yes	to concern; to go on (light)	to concern	to go on, turn on (light)	to start, to turn on (of a machine or device, or lights)	Dat gaat jou niets aan. | Het licht gaat vanzelf aan.	Concern vs lights going on.
+2039	invoeren	yes	to introduce; to enter (data)	to introduce	to enter, input (data)	to input, enter	De regering wil een nieuwe regel invoeren. | Zijn de gegevens al ingevoerd?	Old sentence showed data entry; moved to card 2.
+2043	aanwijzing	no	clue, indication; instruction	clue, indication; instruction				Instruction sense not in reader senses.
+2056	vermogen	yes	ability, power; fortune	ability, power	fortune, wealth	fortune (large sum of money)	Hij heeft het vermogen om goed te luisteren. | Ik heb een aanzienlijk vermogen geërfd.	Old sentence showed fortune; moved to card 2.
+2093	praktisch	yes	practical; practically, almost	practical	practically, almost	practically, virtually (almost always)	Een kleine auto is heel praktisch in de stad. | Het werk is praktisch klaar.	Almost sense is distinct from practical.
+2098	werkzaamheid	no	activity; (pl.) work	activity; (pl.) work				Plural work is not a separate meaning.
+2109	data	no	data; dates (pl. of datum)	data; dates (pl. of datum)				Dates sense not in reader senses.
+2110	overkomen	yes	to happen to; to come over, seem	to happen to	to come across, seem	to come across, seem	Het had iedereen kunnen overkomen. | Hij komt soms onvriendelijk over.	Separable vs inseparable verb, two meanings.
+2118	handelen	yes	to trade; to act	to trade	to act	to act	Hij zit altijd te handelen. | We moeten nu snel handelen.	Trading vs acting.
+2119	verwerken	yes	to process; to cope with	to process	to cope with	to assimilate, to cope with, to come to terms with	De computer kan veel gegevens verwerken. | Het duurt lang om zo'n verlies te verwerken.	Old sentence showed coping and had a name; both cards new.
+2131	werkzaam	no	working, employed; effective	working, employed; effective				Effective sense is rare for learners.
+2139	eventueel	no	possible; possibly, if need be	possible; possibly, if need be				Possible and possibly are one meaning in two word classes.
+2149	beurs	yes	fair, stock exchange; grant	fair, stock exchange	grant, scholarship	a stipend provided by a foundation or other benefactor for a particular purpose, e.g. a scholarship	Mijn vader belegt geld op de beurs. | Ze krijgt een beurs om in het buitenland te studeren.	Old sentence showed the grant; both cards new.
+2151	uitzien	yes	to look forward (to); to look	to look forward (to)	to look, seem	to seem, look like	Ik zie uit naar je bezoek. | Je ziet er moe uit.	Er ... uitzien is very common.
+2170	zijde	yes	side; silk	side	silk	silk	Ze stond de hele tijd aan zijn zijde. | Waar kan ik zijde kopen?	Old sentence showed silk; moved to card 2.
+2171	afspreken	yes	to agree, arrange; to meet up	to agree, arrange	to meet up, make a date	to make an appointment	We hebben afgesproken dat hij de boodschappen doet. | Laten we om half drie afspreken.	Old sentence showed meeting up; moved to card 2.
+2176	lenen	yes	to borrow; to lend	to borrow	to lend	to lend	Mag ik uw auto lenen? | Kun je me tien euro lenen?	Same verb for both directions.
+2177	opschieten	yes	to hurry up; to get along	to hurry up	to get along	to get along	Schiet op, de trein vertrekt zo! | Ik kan goed met hem opschieten.	Old sentence showed getting along; moved to card 2.
+2181	afleggen	yes	to make (a statement); to cover	to make (a statement)	to cover (a distance)	to cover (e.g. a distance)	De voorzitter zal morgen een verklaring afleggen. | We hebben vandaag twintig kilometer afgelegd.	Statement vs distance.
+2185	besparen	yes	to save (money); to spare	to save (money)	to spare	to spare, save from	Zo besparen we elke maand geld. | Ik zal je de details besparen.	Old sentence showed sparing; moved to card 2.
+2190	uitschakelen	yes	to switch off; to eliminate	to switch off	to eliminate (contest)	to disable, to eliminate (in a contest or battle)	Kun je de computer uitschakelen? | Ons team werd in de eerste ronde uitgeschakeld.	Old sentence showed elimination with names; both cards new.
+2203	das	yes	tie; scarf	tie	scarf	scarf	Hij draagt een wit overhemd en een das. | Doe je das om, het is koud buiten.	Old sentence did not show which; card 1 made clearly a tie.
+2215	vannacht	yes	tonight; last night	tonight	last night	last night, the night at the end of the previous day	Ik slaap vannacht bij mijn oma. | Ik had een rare droom vannacht.	Old sentence showed last night; moved to card 2.
+2219	gerust	yes	by all means, feel free; at ease	by all means, feel free	at ease, reassured	at ease; free of anxiety, without fear or worry	Je mag gerust binnenkomen. | Na het gesprek was ik weer gerust.	Adverb of permission vs calm state.
+2231	port	yes	postage; port (wine)	postage	port (wine)	port, port wine, Porto	Het bedrag is inclusief port. | Na het eten drinken we een glas port.	Two unrelated words.
+2258	drank	yes	drink; alcohol, booze	drink, beverage	alcohol, booze	alcoholic drinks, taken collectively	Koffie is een warme drank. | Drank is slecht voor de gezondheid.	Old sentence showed alcohol; moved to card 2.
+2262	luister	no	splendour; (verb) listen! (luisteren)	splendour; (verb) listen! (luisteren)				Listen! is a verb form, not in reader senses.
+2271	ondergaan	yes	to set (sun); to undergo	to set (sun)	to undergo	to undergo, endure	De zon gaat vroeg onder. | Hij moet volgende week een operatie ondergaan.	Separable vs inseparable verb.
+2275	verzekeren	yes	to assure; to insure	to assure	to insure	to insure	Ik kan je verzekeren dat dat niet waar is. | Ik heb mijn fiets verzekerd tegen diefstal.	Assure vs insure.
+2285	gauw	no	soon, quickly; easily	soon, quickly; easily				Easily sense not in reader senses.
+2308	monster	yes	monster; sample	monster	sample	sample; small, representative quantity of a substance or material, as used for analysis or selection	Een verschrikkelijk monster leefde hier vroeger. | De arts neemt een monster van je bloed.	Two unrelated meanings.
+2313	haast	yes	hurry; (adv) almost	hurry	almost, nearly	almost, nearly	Er is geen haast bij. | Ik ben haast klaar.	Noun vs adverb with different meaning.
+2359	verhouding	yes	relationship; ratio, proportion	relationship, relation	ratio, proportion	ratio, proportion	Ze hebben een goede verhouding met hun buren. | Gebruik water en melk in een verhouding van één op twee.	Relation vs ratio.
+2361	fris	yes	fresh; chilly	fresh	chilly, cool	cool, chilly	Ik open het raam voor wat frisse lucht. | Het is een beetje fris hier.	Old sentence showed chilly; moved to card 2.
+2363	opvolgen	yes	to follow (advice); to succeed	to follow (advice)	to succeed (someone)	to succeed (come after, be next in line to)	Hij moet mijn raad opvolgen. | Zij gaat haar vader opvolgen als directeur.	Follow advice vs take over from someone.
+2366	bot	yes	bone; (adj) blunt, rude	bone	blunt, rude	impolite, badly behaving: curt, blunt, rude	Hij gaf de hond een bot. | Hij gaf een bot antwoord.	Noun vs adjective, unrelated.
+2375	opheffen	no	to abolish, close down; to lift	to abolish, close down; to lift				Lift sense is rare in everyday Dutch.
+2378	lift	yes	elevator, lift; ride	elevator, lift	ride, lift	a free ride, a lift	De lift is buiten werking. | Kun je me een lift naar huis geven?	Elevator vs ride.
+2416	opzet	yes	setup, design; intent	setup, design	intent, purpose	intention, intent	De opzet van de cursus is duidelijk. | Hij deed het niet met opzet.	Met opzet is very common.
+2421	kern	no	core, heart; nucleus	core, heart; nucleus				Nucleus is technical, not everyday.
+2425	onderhouden	no	to maintain; to support (family)	to maintain; to support (family)				Support-family sense not in reader senses; current sentence shows it.
+2426	onderling	no	mutual; among each other	mutual; among each other				One meaning in two phrasings.
+2433	biologisch	yes	organic; biological	organic	biological	biological (of biology)	Deze supermarkt verkoopt alleen biologisch eten. | Hij is niet haar biologische vader.	Organic food vs biological.
+2434	bevallen	yes	to please; to give birth	to please	to give birth	to give birth	Is de film je bevallen? | Ze is gisteren bevallen van een zoon.	Two unrelated meanings.
+2491	uitzoeken	yes	to figure out; to pick out	to figure out	to pick out, choose	to pick out, to choose, to select	Ik moet uitzoeken hoe dat moet. | Je mag zelf een cadeau uitzoeken.	Investigate vs choose.
+2502	oefening	yes	practice; exercise	practice	exercise	exercise (activity or problem to train a skill, e.g. exercises in educational material)	Een tweede taal leren vereist veel oefening. | Maak oefening drie op bladzijde tien.	Practice in general vs a single exercise.
+2503	aanhanger	yes	supporter, follower; trailer	supporter, follower	trailer	trailer (open-roof vehicle towed behind another vehicle)	Hij is een aanhanger van die partij. | We zetten de fietsen op de aanhanger.	Person vs vehicle.
+2514	onvoldoende	yes	failing grade; insufficient	failing grade	insufficient	insufficient, not enough	Sami had een onvoldoende. | Er is onvoldoende tijd voor een pauze.	Noun grade vs adjective.
+2516	scheiding	yes	divorce; separation	divorce	separation	separation	Ze hadden het over een scheiding. | Er is een duidelijke scheiding tussen werk en vrije tijd.	Divorce vs separation in general.
+2519	voorziening	no	facility, amenity; provision	facility, amenity; provision				Provision sense is not distinct in everyday use.
+2522	heersen	yes	to prevail; to rule	to prevail	to rule	to rule	In de zaal heerst stilte. | De koning heerste veertig jaar over het land.	Prevail vs rule.
+2523	schenken	yes	to give (as a gift); to pour	to give (as a gift)	to pour	to pour from a vessel	Ze schenkt geld aan een goed doel. | Zal ik nog wat koffie voor je schenken?	Old sentence was unnatural; card 1 given a new one.
+2528	broeder	yes	brother (fellow, friar); male nurse	brother (fellow, friar)	male nurse	male medical nurse	De broeders wonen samen in het klooster. | Hij werkt als broeder in het ziekenhuis.	Old sentence showed the nurse; moved to card 2.
+2545	onzeker	yes	uncertain; insecure	uncertain	insecure	insecure	Het is nog onzeker of hij komt. | Ze is erg onzeker over haar uiterlijk.	Old sentence was ambiguous and had a name; card 1 new.
+2551	nicht	yes	niece; female cousin	niece	female cousin	female cousin; daughter of someone's uncle or aunt	Mijn nicht is de dochter van mijn broer. | Mijn nicht is de dochter van mijn oom.	One Dutch word for two relatives; sentences make each explicit.
+2562	overeenkomen	yes	to match, correspond; to agree	to match, correspond	to agree (on)	to agree	De bedragen op beide bonnen komen overeen. | We zijn een prijs overeengekomen.	Correspond vs agree.
+2567	slang	yes	snake; hose	snake	hose	hose (flexible tube)	Deze slang is niet giftig. | Hij geeft de planten water met de slang.	Two different things.
+2580	jacht	yes	hunt, chase; (het) yacht	hunt, chase	yacht	yacht (fast, light and now often luxurious (sailing) boat)	Mijn oom gaat elk najaar op jacht. | De rijke man heeft een groot jacht.	Different words (de/het).
+2614	huishouden	yes	household; housework	household	housework, housekeeping	the housekeeping	Ons huishouden bestaat uit vier personen. | Zij was bezig met het huishouden.	Old sentence showed housework; moved to card 2.
+2616	noot	yes	nut; (musical) note	nut	(musical) note	note (musical note)	Eekhoorns eten graag noten. | Je speelt de verkeerde noten.	Old sentence showed notes; moved to card 2.
+2642	zakken	yes	to drop, sink; to fail (exam)	to drop, sink	to fail (an exam)	to fail, to flunk	De temperatuur is aan het zakken. | Hij is gezakt voor zijn rijexamen.	Very common exam sense.
+2648	nauw	yes	narrow, tight; closely	narrow, tight	close(ly)	close	De straat is te nauw voor een bus. | De gebeurtenissen waren nauw met elkaar verbonden.	Old sentence showed closely; moved to card 2, ADJ since the reader has no ADV.
+2682	achterlopen	no	to fall behind; to be slow (clock)	to fall behind; to be slow (clock)				Slow clock maps to the same reader sense as falling behind.
+2720	overgaan	no	to pass, wear off; to ring (phone)	to pass, wear off; to ring (phone)				Neither wear-off nor ring matches a reader sense.
+2722	uitroepen	yes	to cry out; to proclaim	to cry out	to proclaim, declare	to proclaim	De zieke riep het uit van de pijn. | Hij werd uitgeroepen tot beste speler.	Uitroepen tot is common.
+2727	aanleg	yes	aptitude, talent; construction	aptitude, talent	construction	construction	Ik heb een natuurlijke aanleg voor wiskunde. | De aanleg van de nieuwe weg duurt een jaar.	Talent vs building.
+2754	luiden	yes	to read, be worded; to ring	to read, be worded	to ring (bells)	to sound	Hoe luidt het juiste antwoord? | De klokken luiden op zondag.	Wording vs ringing bells.
+2764	kussen	yes	to kiss; (het) pillow, cushion	to kiss	pillow, cushion	pillow, cushion	Ze kussen elkaar bij het afscheid. | Ik slaap graag met twee kussens.	Verb vs noun.
+2767	grof	yes	coarse, rough; rude	coarse, rough	rude	rude, very blunt	Ik gebruik grof zout voor de soep. | Hij was erg grof tegen haar.	Old sentence showed rude; moved to card 2.
+2796	koper	yes	copper; (de) buyer	copper	buyer	buyer	Brons bestaat uit koper en tin. | De koper van ons huis wil snel verhuizen.	Two unrelated words.
+2820	zout	yes	salty; (het) salt	salty	salt	salt	Het water van de zee is zout. | Kun je me het zout geven?	Adjective vs noun.
+2832	voegen	no	to add; (zich) to join	to add; (zich) to join				Join sense not in reader senses.
+2834	beheersen	no	to control, master; (zich) to restrain	to control, master; (zich) to restrain				Restraining oneself maps to the same reader sense as control.
+2835	wortel	yes	root; carrot	root	carrot	carrot (Daucus carota, especially Daucus carota subsp. sativa)	Deze boom heeft diepe wortels. | Ik snijd een wortel voor de soep.	Carrot is the everyday sense.
+2879	uitrusten	yes	to rest; to equip	to rest	to equip	to equip	Tom is aan het uitrusten. | De nieuwe keuken is uitgerust met een vaatwasser.	Rest vs equip.
+2883	motief	yes	motive; pattern, motif	motive	pattern, motif	a motif, a pattern	Het motief voor de moord is nog niet bekend. | De jurk heeft een mooi motief met bloemen.	Motive vs pattern.
+2906	stam	yes	trunk; tribe	trunk	tribe	tribe, clan	De boom heeft een dikke stam. | Deze stam woont diep in het bos.	Tree vs people.
+2911	dekken	yes	to cover; to set (the table)	to cover	to set (the table)	to set (the table)	De verzekering dekt de schade niet. | Mag ik de tafel dekken?	Old sentence showed setting the table; moved to card 2.
+2940	prof	yes	pro (athlete); professor	pro (athlete)	professor	professor	Hij wil later prof worden. | De prof legt de stof heel goed uit.	Student slang for professor.
+2957	sportief	yes	sporty; sportsmanlike, fair	sporty	sportsmanlike, fair	sportsmanlike, fair	Mijn moeder is erg sportief. | Hij reageerde heel sportief op zijn verlies.	Sporty vs fair play.
+2961	hechten	yes	to attach; to stitch	to attach	to stitch (a wound)	to suture, to stitch	Ik hecht veel waarde aan deze afspraak. | De dokter moet de wond hechten.	Attach vs stitch.
+2972	bekendheid	yes	fame; celebrity	fame	celebrity	someone famous, a celebrity	De zanger kreeg snel bekendheid door zijn liedje. | Ze is een bekendheid in ons dorp.	Old sentence showed a celebrity and had a name; both cards new.
+2982	ontspannen	no	to relax; relaxed	to relax; relaxed				Adjective relaxed not in reader senses.
+2994	slopen	yes	to demolish; to wear out	to demolish	to wear out, exhaust	to exhaust	We hebben het beschadigde gebouw gesloopt. | Die lange reis heeft me echt gesloopt.	Informal but common.
+3024	schema	yes	schedule; diagram, scheme	schedule	diagram, scheme	visualisation, diagram	Ik heb een erg druk schema. | Het schema laat zien hoe de machine werkt.	Schedule vs diagram.
+3032	kappen	yes	to chop, cut down; to quit (met)	to chop, cut down	to quit (met)	to cease, give up, stop	Ze moeten twee zieke bomen kappen. | Hij is gekapt met zijn studie.	Kappen met is common informal.
+3033	verzetten	yes	to move; (zich) to resist	to move	to resist (zich)	to resist	Kan je jouw auto verzetten, alsjeblieft? | Ze verzette zich niet tegen de politie.	Move vs resist.
+3040	inhalen	yes	to overtake; to catch up on	to overtake	to catch up on	to catch up (with)	Op het fietspad mag je links inhalen. | Ik moet nog veel slaap inhalen.	Overtaking and catching up are separate everyday uses.
+3106	duiden	yes	to indicate (op); to interpret	to point to, indicate	to interpret, explain	to explain, clarify	Alles duidt op een zware griep. | Hoe duid jij deze verandering?	Current sentence shows interpreting, so card 1 gets a new one.
+3109	uitoefenen	no	to practise (a job); to exert	to practise (a job); to exert				Reader has only 'to exert'; practising a job is not listed.
+3113	gemeen	yes	mean, nasty; in common	mean, nasty	in common	in common	Dat was echt gemeen van je. | We hebben veel met elkaar gemeen.	Current sentence shows 'in common', so card 1 gets a new one.
+3118	ketting	yes	chain; necklace	chain	necklace	necklace	Mijn fiets heeft een nieuwe ketting nodig. | Draag je elke dag een ketting?	Current sentence shows the necklace, moved to card 2.
+3127	verwijzing	yes	reference; referral	reference	referral	referral	In de tekst staat een verwijzing naar een ander boek. | De huisarts geeft me een verwijzing voor de specialist.	Current sentence shows the referral, moved to card 2.
+3137	besturen	yes	to drive, steer; to govern	to drive, steer	to govern	to govern	Tom kan geen auto besturen. | Wie gaat het land nu besturen?	Driving and governing are distinct.
+3146	lens	no	lens; contact lens	lens; contact lens				Reader has no contact-lens sense.
+3149	moreel	yes	morale; moral (adj)	morale	moral	moral	Het moreel van deze mannen was uitstekend. | Dat is een moreel probleem voor mij.	Noun morale and adjective moral are distinct.
+3177	voeding	yes	food, nutrition; power supply	food, nutrition	power supply	power supply	Gezonde voeding is belangrijk voor kinderen. | De voeding van mijn computer is kapot.	Power supply is a separate technical meaning.
+3181	glad	yes	smooth; slippery	smooth	slippery	slippery	De zee was erg glad. | Pas op, de weg is erg glad.	Slippery roads are an everyday use.
+3182	alstublieft	yes	please; here you are	please	here you are	here you are (when handing something to someone else)	Mag ik alstublieft een glas water? | Hier is uw wisselgeld, alstublieft.	Handing-over use is basic and distinct.
+3192	bende	yes	gang; mess	gang	mess	mess as in: a disagreeable mixture of a large quantity of objects in disorder resulting from people misbehaving or animals stampeding	De bende beraamde een overval. | Wat een bende is het in je kamer!	Mess is the more common everyday use.
+3196	cv	yes	CV; central heating (de cv)	CV, résumé	central heating	initialism of centrale verwarming, central heating	Ik maak me niet al te druk over mijn cv. | De cv doet het niet, het is koud.	Central heating is an everyday household word.
+3197	dol	yes	fond of (op); crazy, mad	fond of (op)	crazy, mad	crazy, silly, mad	Ik ben dol op auto's. | Ik word dol van dat lawaai.	Crazy sense matches a reader sense.
+3204	inrichten	no	to furnish; to arrange, organize	to furnish; to arrange, organize				Arranging is a formal extension of furnishing, rare for learners.
+3209	schaduw	no	shade; shadow	shade; shadow				Dutch makes no shade/shadow split; one concept.
+3224	overgeven	yes	to vomit; (zich) to surrender	to vomit, throw up	to surrender	to surrender, to give oneself up	Ik ben aan het overgeven. | De soldaten gaven zich over aan de vijand.	Reflexive surrender is distinct.
+3273	aanstellen	yes	to appoint; (zich) to make a fuss	to appoint	to make a fuss	to behave in an exaggerating, immature manner (e.g. childishly, with excessive emotionality, a sense of victimhood, or entitlement, etc.); to attitudinize	De president zal nieuwe directeuren aanstellen. | Stel je niet zo aan, het doet geen pijn.	Zich aanstellen is very common in speech.
+3276	aangifte	yes	tax return; police report	tax return, declaration	police report	report, statement (official account of a crime)	Tom vergat zijn aangifte in te vullen. | Ik ga aangifte doen bij de politie.	Aangifte doen at the police is everyday.
+3301	zit	no	sit, sitting; long haul (hele zit)	sit, sitting; long haul (hele zit)				'Hele zit' is an idiom with no reader sense.
+3313	verkiezen	yes	to prefer; to elect	to prefer	to elect	to elect	Ik zou eer boven geld verkiezen. | Zij is verkozen tot burgemeester.	Preferring and electing are distinct.
+3329	zitting	yes	session; seat (of a chair)	session, sitting	seat (of a chair)	seat (of a chair)	De zitting van de rechtbank begint om tien uur. | De zitting van de stoel moet gerepareerd worden.	Current sentence shows the seat, moved to card 2.
+3334	bedienen	yes	to operate; to serve	to operate	to serve	to be of assistance to, to serve	Niemand kan deze machine bedienen. | De ober bedient ons heel snel.	Serving customers is distinct from operating machines.
+3366	erkend	no	recognized; accredited	recognized; accredited				Reader has no 'accredited' sense.
+3394	straal	yes	ray, beam; radius	ray, beam	radius	radius	Een straal licht viel door het raam. | We bezorgen gratis binnen een straal van tien kilometer.	Current sentence shows radius, so card 1 gets a new one.
+3398	matig	yes	moderate; mediocre	moderate	mediocre, so-so	so-so, middling	Hij drinkt matig, één glas per dag. | Mijn kennis van het Frans is matig.	Current sentence shows mediocre, moved to card 2.
+3413	duurzaamheid	yes	sustainability; durability	sustainability	durability	durability	Het bedrijf let steeds meer op duurzaamheid. | De duurzaamheid van deze schoenen is erg goed.	Current sentence shows durability, so both cards get new sentences.
+3436	hanteren	yes	to use, apply; to handle	to use, apply	to handle	to handle	Deze winkel hanteert vaste prijzen. | Kun jij zo'n groot mes hanteren?	Applying rules and physically handling are distinct.
+3441	uitvinden	yes	to invent; to find out	to invent	to find out	to find out	Als je niet bestond, zou ik je uitvinden. | Ik ga uitvinden hoe dit werkt.	Finding out is a common everyday use.
+3459	herhaling	yes	repetition; rerun	repetition	rerun, repeat	repeat, rerun	Herhaling is belangrijk bij het leren van woorden. | Vanavond is er een herhaling van de wedstrijd op tv.	TV rerun is a distinct use.
+3475	sterkte	yes	strength; (intj) good luck	strength	stay strong (wish)	expression used to wish someone the strength to persevere whatever hardship they are experiencing (usually illness, or the death of a loved one)	De opticien controleert de sterkte van mijn bril. | Wat erg van je moeder, veel sterkte!	Chose the hardship-wish sense over 'good luck' as it is the exact Dutch use.
+3482	pikken	yes	to put up with; to nick, steal	to put up with	to nick, steal	(informal) to steal, thieve, nick, snatch	Ik pik het niet meer! | Iemand heeft mijn fiets gepikt.	Stealing is a separate common meaning.
+3486	afspelen	yes	to play; (zich) to take place	to play (a recording)	to take place	to happen, to play out, to take place	Kan deze telefoon video's afspelen? | Het verhaal speelt zich af in een klein dorp.	Reflexive 'take place' is distinct.
+3500	hieruit	no	from this; from here	from this; from here				Reader has only the pronominal-adverb sense.
+3508	rap	no	rap music; (adj) quick	rap music; (adj) quick				Adjective 'quick' is uncommon in Netherlands Dutch.
+3535	leer	no	leather; (de) teaching, doctrine	leather; (de) teaching, doctrine				Doctrine sense is not everyday learner Dutch.
+3538	bon	yes	receipt; ticket, fine	receipt	ticket, fine	ticket, fine (e.g. for speeding)	Wilt u de bon? | Ik kreeg een bon voor te hard rijden.	A traffic fine is a distinct everyday meaning.
+3549	pech	yes	bad luck; breakdown	bad luck	breakdown	breakdown, e.g. of a car	We hadden pech met het weer. | We kregen pech op de snelweg.	Car breakdown is a distinct everyday use.
+3580	stilstaan	yes	to stand still; (bij) to dwell on	to stand still	to dwell on (bij)	to realise, to pay attention	De tijd staat niet stil. | Daar heb ik nooit bij stilgestaan.	'Stilstaan bij' is a common figurative use.
+3603	versieren	yes	to decorate; to chat up	to decorate	to chat up	to seduce	Hoe versieren jullie jullie huis met Kerstmis? | Hij probeert dat meisje in de kroeg te versieren.	Chatting up is a common informal meaning.
+3608	uithalen	yes	to get up to; to take out	to get up to	to take out, empty	to pull out, draw out	Wat heeft die hond nu weer uitgehaald? | Kun jij de vaatwasser even uithalen?	Taking things out is a distinct everyday use.
+3617	knoop	yes	button; knot	button	knot	knot (i.e. a loop of string or any other long flexible material which cannot be untied without pulling part of the string through the loops)	Tom naaide de knoop weer vast. | Ik krijg de knoop niet uit het touw.	Button and knot are different things.
+3656	verhoging	yes	increase, raise; mild fever	increase, raise	mild fever	elevated body temperature, mild fever, febrile hyperthermia	Iedereen krijgt een verhoging van twee procent. | Mijn zoon heeft verhoging en blijft thuis.	Current sentence shows fever and has a name, so both cards get new sentences.
+3668	inslaan	yes	to take (a road); to stock up	to take (a road)	to stock up	to make provision for (e.g. a feast)	Laten we een andere weg inslaan. | We slaan genoeg eten in voor het weekend.	Stocking up is a distinct everyday use.
+3675	bezighouden	yes	to keep busy; (zich) to deal with	to keep busy	to deal with, occupy oneself	to occupy oneself, to be productive	Een puzzel kan kinderen uren bezighouden. | Waar houd jij je mee bezig?	Current sentence shows the reflexive use, so card 1 gets a new one.
+3693	inrichting	yes	furnishing, layout; institution	furnishing, layout	institution	institution (e.g. psychiatric)	De inrichting van het kantoor laat weinig ruimte over voor bezoekers. | Hij woont al jaren in een inrichting.	Institution is a distinct meaning.
+3750	schoot	no	lap; (verb) shot (of schieten)	lap				Second meaning is a form of schieten, not a noun sense.
+3773	lek	no	leaky; flat, punctured (tyre)	leaky; flat, punctured (tyre)				Flat tyre is the leaky sense; reader has nothing separate.
+3810	flauw	yes	bland; silly, lame	bland	silly, lame	boring, tasteless, uninspired	De soep is een beetje flauw. | Ik vond het een flauwe grap.	Lame jokes match the 'uninspired' reader sense.
+3834	stille	no	plainclothes cop; (adj) quiet (stil)	plainclothes cop; (adj) quiet (stil)				Adjective quiet belongs to the lemma stil.
+3857	echo	yes	echo; ultrasound scan	echo	ultrasound scan	ultrasound scan	In de grot hoor je een echo. | Morgen heeft mijn vrouw haar eerste echo.	Current sentence shows the scan and has a name, so both cards get new sentences.
+3895	afzien	yes	to forgo (van); to suffer	to forgo (van)	to suffer, have a hard time	to suffer, to endure something to the end despite a lack of enthusiasm	We zien af van de reis omdat die te duur is. | Die laatste kilometers waren echt afzien.	'Het is afzien' is common speech.
+3940	uitvallen	no	to fall out; to be cancelled	to fall out; to be cancelled				Reader has no 'cancelled' sense.
+3946	kleuren	yes	to colour; to turn (a colour)	to color	to blush, turn red	to blush, turn red	De kinderen kleuren een tekening van een huis. | Ze kleurde rood toen hij haar aankeek.	Current sentence is a sky changing color, so both cards get new sentences.
+3954	binnenland	yes	home country; interior	home country, domestic	interior, inland	inland, hinterland, upcountry	Ik lees eerst het nieuws uit het binnenland. | Het binnenland van het eiland is erg bergachtig.	Current sentence shows interior and has a name, so both cards get new sentences.
+3968	opslag	yes	storage; pay rise	storage	pay rise	raise (in wages)	De schuur biedt genoeg ruimte voor opslag. | Ik heb mijn baas om opslag gevraagd.	Pay rise is a distinct everyday meaning.
+3979	vermaken	no	to amuse; (zich) to have fun	to amuse; (zich) to have fun				Reflexive use has the same meaning.
+3990	uitlaten	no	to walk (dog); (zich) to comment	to walk (dog); (zich) to comment				Reader has no 'comment' sense.
+4065	onnodig	no	unnecessary; unnecessarily	unnecessary; unnecessarily				Adverb use has the same meaning.
+4102	fusie	no	merger; fusion	merger; fusion				Fusion sense is technical and rare.
+4134	afmelden	yes	to cancel, sign off; to log out	to cancel, sign off	to log out	to log out	Ik moet me afmelden voor de les van morgen. | Vergeet niet je af te melden op de computer.	Logging out is a distinct use.
+4164	gunnen	no	to grant, not begrudge; to award	to grant, not begrudge; to award				Awarding contracts is business jargon.
+4190	knuffel	yes	hug; cuddly toy	hug	cuddly toy	a cuddly animal or other stuffed toy, plushie, soft toy	Toms moeder gaf hem een knuffel. | Mijn dochter slaapt altijd met haar knuffel.	Hug and toy are different things.
+4199	conditie	yes	(physical) fitness; condition	fitness	condition, state	condition, state	Sporten is goed voor je lichamelijke conditie. | De auto is nog in goede conditie.	State of objects is distinct from physical fitness.
+4213	stok	no	stick; walking stick	stick; walking stick				Walking stick is a kind of stick.
+4227	heffen	yes	to raise, lift; to levy (tax)	to raise, lift	to levy (tax)	to levy (a tax or toll)	Laten we het glas heffen voor de heer des huizes! | De gemeente gaat een nieuwe belasting heffen.	Taxes are a distinct use.
+4277	voorlopen	no	to walk ahead; (clock) to be fast	to walk ahead; (clock) to be fast				Reader has no 'clock is fast' sense.
+4283	onderdrukken	yes	to oppress; to suppress	to oppress	to suppress	to suppress	Het land onderdrukt zijn minderheden. | Ik kon een lach niet onderdrukken.	Suppressing a reaction is distinct from oppressing people.
+4297	borrel	yes	drink; drinks (party)	drink, shot	drinks (party)	an informal, often impromptu reception or meetup, typically involving alcoholic drinks	Ik heb echt een borrel nodig. | Vrijdag is er een borrel op kantoor.	The gathering is a distinct everyday meaning.
+4322	verlenging	yes	extension; extra time	extension	extra time	extra time	Ik heb een verlenging van mijn visum aangevraagd. | De ploeg scoorde in de verlenging.	Current sentence shows extra time, moved to card 2.
+4379	opblazen	yes	to inflate; to blow up	to inflate	to blow up, explode	to explode, to set off	Ik blaas mijn ballon op. | Ze willen de oude brug opblazen.	Inflating and exploding are distinct.
+4424	tweeling	no	twins; a twin	twins; a twin				Pair vs one member is a nuance, not a separate meaning.
+4438	betreden	no	to step onto; to enter	to step onto; to enter				Stepping onto and entering are one meaning.
+4469	sloop	yes	demolition; pillowcase	demolition	pillowcase	pillowcase, pillowslip	De sloop van de oude school begint maandag. | Ik doe een schone sloop om het kussen.	Unrelated homonyms.
+4476	uitreiken	no	to hand out; to present, award	to hand out; to present, award				Handing out and presenting are the same act.
+4505	pols	yes	wrist; pulse	wrist	pulse	short for polsslag: pulse	Ik heb mijn pols gebroken bij het skiën. | De arts voelde mijn pols.	Current sentence shows pulse, moved to card 2.
+4506	rede	yes	speech; reason	speech	reason	reason (as a concept)	Zijn rede duurde een halfuur. | Hij is niet voor rede vatbaar.	'Voor rede vatbaar' is a common phrase.
+4520	oppassen	yes	to watch out; to babysit	to watch out	to babysit	to babysit, take care, nurse	Je moet oppassen bij het oversteken. | Mijn moeder past vanavond op de kinderen.	Babysitting is a distinct everyday meaning.
+4525	toedoen	no	to close; (het) doing, agency	to close; (het) doing, agency				Noun 'doing, agency' has no matching reader sense.
+4527	aanvoeren	yes	to supply, bring in; to lead	to supply, bring in	to lead	to command	De schepen voeren zand aan voor het strand. | De kapitein voert het team aan.	Leading a team is distinct.
+4548	kraan	yes	tap, faucet; crane	tap, faucet	crane	crane (machine for lifting)	De kraan in de keuken lekt. | Op de bouwplaats staat een hoge kraan.	Unrelated things.
+4573	vorst	yes	frost; monarch, ruler	frost	monarch, ruler	the generic term for prince, monarch, ruler	Er wordt strenge vorst verwacht. | De vorst sprak het volk toe.	Unrelated homonyms.
+4601	kwalijk	no	bad, harmful; (nemen) to hold against	bad, harmful; (nemen) to hold against				'Kwalijk nemen' has no reader sense.
+4610	plas	yes	puddle, pool; pee	puddle, pool	pee	an act of urinating, or its result	Tom stapte in een plas water. | Ik moet even een plas doen.	'Een plas doen' is everyday.
+4692	balk	yes	beam; bar	beam	bar	a section, icon et cetera in such rectangular shape	De timmerman vervangt de houten balk boven de deur. | Klik op de balk bovenaan het scherm.	Screen bar is a distinct modern use.
+4698	vlot	no	smooth, quick; fluent	smooth, quick; fluent				Fluent is the smooth sense applied to speech.
+4734	tuig	yes	harness, gear; riff-raff, scum	harness, gear	riff-raff, scum	riff-raff	Het tuig van de hond zit te strak. | Die jongens zijn echt tuig.	Riff-raff is a common distinct meaning.
+4739	vervolging	yes	prosecution; persecution	prosecution	persecution	persecution	De officier besloot tot vervolging over te gaan. | Ze vluchtten voor vervolging in hun land.	Prosecution and persecution are distinct.
+4745	sporen	yes	to match, tally; to be sane	to match, tally	to be sane	to be sane	Die cijfers sporen niet met de gegevens uit het rapport. | Die man spoort echt niet.	'Niet sporen' is common informal speech.
+4754	schop	yes	shovel, spade; kick	shovel, spade	kick	kick, hit or strike with the leg or foot	Met een schop graaft ze een gat in de tuin. | Hij gaf de bal een harde schop.	Unrelated things.
+4817	demonstreren	yes	to protest; to demonstrate, show	to protest	to demonstrate, show	to demonstrate, to show	Ga je niet demonstreren? | De verkoper demonstreert hoe de machine werkt.	Showing is distinct from protesting.
+4846	veer	yes	feather; spring	feather	spring	a mechanical spring (e.g. metallic helix which resists stress)	De vogel was bedekt met witte veren. | De veer in de matras is kapot.	Unrelated things.
+4876	oneerlijk	yes	unfair; dishonest	unfair	dishonest	dishonest	Het leven lijkt zo oneerlijk. | Hij is oneerlijk, hij liegt altijd.	Dishonest is distinct from unfair.
+4881	pony	yes	pony; fringe, bangs	pony	fringe, bangs	a hairstyle with a fringe/bangs	Maria rijdt elke week op haar pony. | Mijn pony is te lang, ik moet naar de kapper.	Unrelated meanings.

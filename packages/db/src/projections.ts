@@ -487,6 +487,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "NativeNotesAdded":
     case "NativeNotesRemoved":
     case "NativeNotesFilled":
+    case "NativeNotesRevised":
     case "NativeNoteMeaningSet":
     case "NativeNotesConverted":
     case "NativeDeckOptionsSet":

@@ -1,0 +1,166 @@
+{
+ "description": "Everyday senses Wiktionary lacks, added to the dictionary pack by Vuurtoren (the starter words' second meanings). Each goes second in its entry.",
+ "licence": "CC BY-SA 4.0",
+ "senses": [
+  {
+   "word": "aanwijzing",
+   "pos": "noun",
+   "sense": "instruction, direction (usually plural)"
+  },
+  {
+   "word": "aardig",
+   "pos": "adj",
+   "sense": "fairly, quite (as an adverb)"
+  },
+  {
+   "word": "best",
+   "pos": "adv",
+   "sense": "best (superlative of goed and wel)"
+  },
+  {
+   "word": "bijzonder",
+   "pos": "adj",
+   "sense": "very, exceptionally (as an intensifier)"
+  },
+  {
+   "word": "daarnaast",
+   "pos": "adv",
+   "sense": "besides, in addition (to that)"
+  },
+  {
+   "word": "data",
+   "pos": "noun",
+   "sense": "dates (plural of datum)"
+  },
+  {
+   "word": "dienst",
+   "pos": "noun",
+   "sense": "duty, shift (time on duty at work)"
+  },
+  {
+   "word": "eenmaal",
+   "pos": "adv",
+   "sense": "just, simply (in nu eenmaal: that's how it is)"
+  },
+  {
+   "word": "enkel",
+   "pos": "adj",
+   "sense": "a few, some (as enkele, before a plural noun)"
+  },
+  {
+   "word": "kop",
+   "pos": "noun",
+   "sense": "head"
+  },
+  {
+   "word": "kwalijk",
+   "pos": "adj",
+   "sense": "amiss (iets kwalijk nemen: to hold something against someone; neem me niet kwalijk: excuse me)"
+  },
+  {
+   "word": "lens",
+   "pos": "noun",
+   "sense": "contact lens"
+  },
+  {
+   "word": "mate",
+   "pos": "noun",
+   "sense": "moderation (met mate: in moderation)"
+  },
+  {
+   "word": "motief",
+   "pos": "noun",
+   "sense": "a motif, a pattern"
+  },
+  {
+   "word": "onderhouden",
+   "pos": "verb",
+   "sense": "to support, to provide for (a family)"
+  },
+  {
+   "word": "overgaan",
+   "pos": "verb",
+   "sense": "to ring (of a telephone or doorbell)"
+  },
+  {
+   "word": "proces",
+   "pos": "noun",
+   "sense": "a trial, court case, lawsuit"
+  },
+  {
+   "word": "schelen",
+   "pos": "verb",
+   "sense": "to care (het kan me niet schelen: I don't care)"
+  },
+  {
+   "word": "sociaal",
+   "pos": "adj",
+   "sense": "sociable, outgoing (of a person)"
+  },
+  {
+   "word": "straal",
+   "pos": "noun",
+   "sense": "radius"
+  },
+  {
+   "word": "toedoen",
+   "pos": "noun",
+   "sense": "doing, agency (door toedoen van: because of, through the actions of)"
+  },
+  {
+   "word": "treden",
+   "pos": "verb",
+   "sense": "to take effect, come into force (in werking treden)"
+  },
+  {
+   "word": "uitlaten",
+   "pos": "verb",
+   "sense": "to comment, to speak (zich uitlaten over: to comment on)"
+  },
+  {
+   "word": "uitoefenen",
+   "pos": "verb",
+   "sense": "to practise, to carry out (a profession or job)"
+  },
+  {
+   "word": "uitvallen",
+   "pos": "verb",
+   "sense": "to be cancelled (of a class, train or event)"
+  },
+  {
+   "word": "versieren",
+   "pos": "verb",
+   "sense": "to seduce"
+  },
+  {
+   "word": "verwijzing",
+   "pos": "noun",
+   "sense": "referral"
+  },
+  {
+   "word": "voeding",
+   "pos": "noun",
+   "sense": "power supply"
+  },
+  {
+   "word": "voegen",
+   "pos": "verb",
+   "sense": "to join (zich voegen bij: to join someone or a group)"
+  },
+  {
+   "word": "voorlopen",
+   "pos": "verb",
+   "sense": "to be fast (of a clock), to be ahead"
+  },
+  {
+   "word": "zeker",
+   "pos": "adv",
+   "sense": "presumably, I suppose (expressing an assumption)"
+  },
+  {
+   "word": "zin",
+   "pos": "noun",
+   "sense": "desire, inclination (zin hebben in: to feel like)"
+  }
+ ]
+}

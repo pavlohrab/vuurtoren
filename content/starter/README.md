@@ -1,7 +1,7 @@
 # Starter words
 
 The starter pack: `nl-5000.json` holds about 5000 of the most common Dutch words (4,930 after the review), each with its part of
-speech, a short English meaning and, for most, an example sentence. One entry of `words`:
+speech, a short English meaning and an example sentence. One entry of `words`:
 
 ```json
 {
@@ -9,7 +9,7 @@ speech, a short English meaning and, for most, an example sentence. One entry of
   "word": "huis",
   "pos": "noun",
   "article": "het",
-  "gloss": "a house, home",
+  "gloss": "house, home",
   "sentence": "…",
   "translation": "…",
   "mark": [4, 8],
@@ -17,8 +17,13 @@ speech, a short English meaning and, for most, an example sentence. One entry of
 }
 ```
 
-`mark` is where the word stands in the sentence (UTF-16 offsets), `tatoeba` the sentence's id on
-tatoeba.org. How the list is made (ranking, filters, glosses, sentences) is in
+`gloss` is the word's main meaning, and the sentence shows it. A word with a second common
+meaning has `second`: its English, the dictionary sense it is (`sense`, which names its card's
+key, `bank~a-bank-financial-institution`), its own sentence, translation and `mark`. It gets a
+card of its own one level after the word. When Wiktionary does not have that sense, it is added to
+the dictionary (`server/nlp/src/vuurtoren_nlp/added-senses-nl.json`). `mark` is where the word
+stands in the sentence (UTF-16 offsets), `tatoeba` the sentence's id on tatoeba.org (none for
+sentences written for the list). How the list is made (ranking, filters, glosses, sentences) is in
 [algorithms](../../docs/dev/algorithms.md), "Starter words"; how to build it is in
 [For developers](../../docs/dev/README.md).
 

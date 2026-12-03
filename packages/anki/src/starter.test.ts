@@ -1,8 +1,9 @@
-import { DEFAULT_DECK_OPTIONS, type NativeCard } from "@app/core";
+import { DEFAULT_DECK_OPTIONS, type NativeCard, meaningKey } from "@app/core";
 import { describe, expect, it } from "vitest";
 import type { NativeWordAddedEvent } from "./native.js";
 import {
   type StarterWord,
+  addStarterMeanings,
   addStarterWords,
   openStarterLevel,
   starterDeck,
@@ -11,6 +12,9 @@ import {
   startStarterFrom,
   starterBand,
   starterLevelName,
+  type StarterRevision,
+  starterNote,
+  starterRevisions,
 } from "./starter.js";
 
 const WORDS: StarterWord[] = Array.from({ length: 1500 }, (_, i) => ({
@@ -143,5 +147,144 @@ describe("starter bands", () => {
     ]);
     expect(starterLevelName(1)).toBe("A1 · 1–500");
     expect(starterLevelName(10, 4930)).toBe("B2 · 4501–4930");
+  });
+});
+
+describe("a word's second meaning (MEANING-1)", () => {
+  const BANK: StarterWord = {
+    rank: 3,
+    word: "bank",
+    pos: "noun",
+    article: "de",
+    gloss: "couch, sofa",
+    sentence: "We zitten op de bank.",
+    translation: "We are sitting on the sofa.",
+    mark: [16, 20],
+    second: {
+      gloss: "bank",
+      sense: "a bank (financial institution)",
+      sentence: "Ik haal geld bij de bank.",
+      translation: "I get money from the bank.",
+      mark: [20, 24],
+    },
+  };
+  const words = [BANK, ...WORDS.slice(3, 1000)];
+  // The key the reader gives this meaning, from the same English.
+  const BANK_KEY = meaningKey("bank", "a bank (financial institution)");
+
+  it("gets its own card, keyed by the reader's sense, one level later", async () => {
+    const { events, record } = recorder();
+    const r = await addStarterWords(record, { lang: "nl", words, levels: [1, 2], held: new Map() });
+    const notes = notesOf(events);
+    const second = notes.find((n) => n.key === BANK_KEY)!;
+    expect(second.gloss).toBe("bank");
+    expect(second.fields.slice(0, 4)).toEqual([
+      "de bank",
+      "bank",
+      "Ik haal geld bij de <b>bank</b>.",
+      "I get money from the bank.",
+    ]);
+    expect(notes.find((n) => n.key === "bank")!.gloss).toBe("couch, sofa");
+    const card = cardsOf(events).find((c) => c.noteId === second.id)!;
+    expect(card).toMatchObject({ deck: starterDeck(2), position: 503 });
+    expect(r.added).toBe(notes.length);
+  });
+
+  it("comes to a learner who has the levels already, only for words they still hold", async () => {
+    const a = recorder();
+    const shipped: StarterWord = { ...BANK };
+    delete shipped.second;
+    await addStarterWords(a.record, {
+      lang: "nl",
+      words: [shipped, ...WORDS.slice(3, 1000)],
+      levels: [1, 2],
+      held: new Map(),
+    });
+    const held = new Map<string, NativeCard[]>(
+      cardsOf(a.events).map((c) => [notesOf(a.events).find((n) => n.id === c.noteId)!.key!, [c]]),
+    );
+    const b = recorder();
+    const r = await addStarterMeanings(b.record, { lang: "nl", words, levels: [1, 2], held });
+    expect(notesOf(b.events).map((n) => n.key)).toEqual([BANK_KEY]);
+    expect(r.added).toBe(1);
+    held.delete("bank");
+    const c = recorder();
+    await addStarterMeanings(c.record, { lang: "nl", words, levels: [1, 2], held });
+    expect(c.events).toEqual([]);
+  });
+
+  it("waits for the level it belongs to", async () => {
+    const { events, record } = recorder();
+    await addStarterWords(record, { lang: "nl", words, levels: [1], held: new Map() });
+    expect(notesOf(events).some((n) => n.key === BANK_KEY)).toBe(false);
+  });
+
+  it("is not added twice: fixed ids, and a meaning already held is skipped", async () => {
+    const a = recorder();
+    await addStarterWords(a.record, { lang: "nl", words, levels: [2], held: new Map() });
+    const id = notesOf(a.events).find((n) => n.key === BANK_KEY)!.id;
+    const b = recorder();
+    await addStarterWords(b.record, { lang: "nl", words, levels: [2], held: new Map() });
+    expect(notesOf(b.events).find((n) => n.key === BANK_KEY)!.id).toBe(id);
+    const c = recorder();
+    const held = new Map<string, NativeCard[]>([[BANK_KEY, [cardsOf(a.events)[0]!]]]);
+    await addStarterWords(c.record, { lang: "nl", words, levels: [2], held });
+    expect(notesOf(c.events).some((n) => n.key === BANK_KEY)).toBe(false);
+  });
+});
+
+describe("starter revisions", () => {
+  const OLD: StarterWord = {
+    rank: 178,
+    word: "zeker",
+    pos: "adverb",
+    gloss: "probably",
+    sentence: "Ze is zeker al thuis.",
+    translation: "She's probably home already.",
+    mark: [6, 11],
+  };
+  const NEW: StarterWord = { ...OLD, gloss: "certainly, sure; probably" };
+  const REVISION: StarterRevision = {
+    rank: 178,
+    word: "zeker",
+    from: [{ gloss: "probably", sentence: "Ze is zeker al thuis." }],
+  };
+
+  it("brings a note that still has the old text up to date, keeping its id", async () => {
+    const note = await starterNote(OLD, ["vuurtoren", "vuurtoren::starter"]);
+    const [r, ...rest] = await starterRevisions([NEW], [REVISION], [note]);
+    expect(rest).toEqual([]);
+    expect(r!.id).toBe(note.id);
+    expect(r!.expect).toEqual({ gloss: "probably", sentence: "Ze is zeker al thuis." });
+    expect(r!.set.gloss).toBe("certainly, sure; probably");
+    expect(r!.set.fields[1]).toBe("certainly, sure; probably");
+    expect(r!.reset).toBeUndefined();
+  });
+
+  it("leaves a note alone when its English is no longer the old one", async () => {
+    const note = { ...(await starterNote(OLD, [])), gloss: "for sure" };
+    expect(await starterRevisions([NEW], [REVISION], [note])).toEqual([]);
+  });
+
+  it("finds a converted Anki note by its key, not its id", async () => {
+    const note = { ...(await starterNote(OLD, [])), id: 1_600_000_000_000 };
+    const [r] = await starterRevisions([NEW], [REVISION], [note]);
+    expect(r!.id).toBe(1_600_000_000_000);
+  });
+
+  it("carries reset, and a new sentence with its English and clip", async () => {
+    const note = await starterNote(OLD, []);
+    const moved: StarterWord = {
+      ...NEW,
+      sentence: "Weet je het zeker?",
+      translation: "Are you sure?",
+      mark: [12, 17],
+    };
+    const [r] = await starterRevisions([moved], [{ ...REVISION, reset: true }], [note]);
+    expect(r!.reset).toBe(true);
+    expect(r!.set.sentence).toBe("Weet je het zeker?");
+    expect(r!.set.sentenceTranslation).toBe("Are you sure?");
+    expect(r!.set.fields[2]).toBe("Weet je het <b>zeker</b>?");
+    expect(r!.set.sentenceAudio).not.toBe(note.sentenceAudio);
   });
 });

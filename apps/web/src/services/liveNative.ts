@@ -13,11 +13,14 @@ import {
   NOTE_FIELDS,
   NOTE_TYPE,
   STARTER_LEVELS,
+  addStarterMeanings,
   addStarterWords,
   collectionFromAnki,
   openStarterLevel,
   starterKey,
+  starterKeys,
   starterLevelsHeld,
+  starterRevisions,
   startStarterFrom,
   moveToAnki,
   clipId,
@@ -77,7 +80,7 @@ import {
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
 import type { RunOptimizer } from "../native/optimizer.js";
 import { MIN_TRAINING_REVIEWS } from "../native/optimize.js";
-import { loadStarterWords } from "./starterWords.js";
+import { loadStarterRevisions, loadStarterWords } from "./starterWords.js";
 import type {
   AnkiConversion,
   ImportSummary,
@@ -903,7 +906,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const words = await loadStarterWords();
       const at = now();
       const held = new Map<string, NativeCard[]>();
-      for (const k of await repo.nativeKeyCards(lang, words.map(starterKey), studyDayStart(at)))
+      for (const k of await repo.nativeKeyCards(
+        lang,
+        words.flatMap(starterKeys),
+        studyDayStart(at),
+      ))
         held.set(k.key, [...(held.get(k.key) ?? []), k.card]);
       const profile = await deps.profile();
       if (from !== undefined && from !== (profile.starterFrom ?? 1))
@@ -973,7 +980,47 @@ export function createLiveNative(deps: LiveNativeDeps) {
       });
   }
 
+  /**
+   * Starter words corrected since the learner's cards were made: notes that still have the
+   * old text take the new one (checked once a session; another device doing the same is
+   * harmless, the event changes only notes that still have the old text).
+   */
+  const revised = new Set<string>();
+  async function reviseStarter(lang: string): Promise<void> {
+    if (revised.has(lang)) return;
+    revised.add(lang);
+    const [words, revisions, notes] = await Promise.all([
+      loadStarterWords(),
+      loadStarterRevisions(),
+      repo.nativeWordNotes(lang),
+    ]);
+    // Words converted from Anki keep their origin and id but carry the starter text, so they
+    // count; a note is matched by its old English and sentence, not by where it came from.
+    const changes = await starterRevisions(
+      words,
+      revisions,
+      notes.map((n) => n.note),
+    );
+    if (changes.length) await repo.append({ type: "NativeNotesRevised", lang, notes: changes });
+    // Second meanings came after the levels were added: their cards, for the levels held.
+    const levels = starterLevelsHeld(await repo.nativeDecks(lang, now()));
+    if (!levels.length) return;
+    const keys = [...new Set(notes.flatMap((n) => (n.note.key ? [n.note.key] : [])))];
+    const held = new Map<string, NativeCard[]>();
+    for (const k of await repo.nativeKeyCards(lang, keys, studyDayStart(now())))
+      held.set(k.key, [...(held.get(k.key) ?? []), k.card]);
+    const profile = await deps.profile();
+    await addStarterMeanings((e) => repo.append(e), {
+      lang,
+      words,
+      levels,
+      held,
+      tags: profile.tags,
+    });
+  }
+
   async function openStarter(lang: string): Promise<void> {
+    await reviseStarter(lang);
     const from = (await deps.profile()).starterFrom ?? 1;
     const next = openStarterLevel(await repo.nativeDecks(lang, now()), from);
     if (next) await repo.append({ type: "NativeDeckOptionsSet", lang, ...next });

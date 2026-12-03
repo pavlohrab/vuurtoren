@@ -482,14 +482,16 @@ export function createLiveWords(deps: LiveWordsDeps) {
         !entry.anki.reviews?.length;
       if (senseHere && (noCard || untouched) && (await native())) {
         const mk = meaningKey(key, senseHere);
+        // A meaning with a card of its own (a starter word's second meaning) is that card; the
+        // word's untouched card then stays the word's.
+        const mInfo = mk !== key ? await repo.word(l, mk) : null;
         if (mk !== key) {
           entry.meaning = { gloss: senseHere, wordKey: key };
           entry.key = mk;
-          if (untouched) {
+          if (untouched && !mInfo?.noteIds.length) {
             // The card stays the word's until Study or I know it re-labels it.
             entry.meaning.noteId = info.noteIds[0]!;
           } else {
-            const mInfo = await repo.word(l, mk);
             entry.state = mInfo?.state ?? "unknown";
             entry.pKnown = mInfo?.pKnown ?? 0;
             entry.decks = mInfo?.decks ?? [];

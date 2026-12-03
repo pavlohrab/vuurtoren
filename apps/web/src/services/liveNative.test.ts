@@ -1,11 +1,18 @@
 /** Native services over a real repository: the move from Anki, a deck file, reviews, tuning. */
 import { DatabaseSync } from "node:sqlite";
 import { zipSync } from "fflate";
-import { AnkiConnectClient, type CreateSqlite, type OpenSqlite, readAnkiPackage } from "@app/anki";
+import {
+  AnkiConnectClient,
+  type CreateSqlite,
+  type OpenSqlite,
+  addStarterWords,
+  readAnkiPackage,
+} from "@app/anki";
 import {
   DEFAULT_FSRS_PARAMS,
   type LanguageProfile,
   defaultProfile,
+  meaningKey,
   studyDayStart,
 } from "@app/core";
 import { type VuurtorenRepository, createRepository } from "@app/db";
@@ -15,6 +22,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RunOptimizer } from "../native/optimizer.js";
 import { createLiveNative } from "./liveNative.js";
 import { createLiveServices } from "./live.js";
+import { loadStarterWords } from "./starterWords.js";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 5, 1, 12);
@@ -594,15 +602,15 @@ describe("starter words", () => {
   it("adds every level once, in order of rank, one level open at a time", async () => {
     const { live } = await setup(native());
     const first = await live.addStarterLevels({ levels: ALL });
-    expect(first).toEqual({ added: 4930, skipped: 0 });
+    expect(first).toEqual({ added: 5270, skipped: 0 });
     expect(await live.starterLevels()).toEqual({ held: ALL, all: 10, from: 1 });
     const decks = await live.nativeDecks();
     expect(decks.map((d) => [d.name, d.fresh, d.options.newPerDay]).slice(0, 3)).toEqual([
       ["Vuurtoren · Woorden 1–500", 500, 20],
-      ["Vuurtoren · Woorden 501–1000", 500, 0],
-      ["Vuurtoren · Woorden 1001–1500", 500, 0],
+      ["Vuurtoren · Woorden 501–1000", 564, 0],
+      ["Vuurtoren · Woorden 1001–1500", 553, 0],
     ]);
-    expect(decks.at(-1)!.fresh).toBe(430);
+    expect(decks.at(-1)!.fresh).toBe(458);
     const queue = await live.reviewQueue();
     expect(queue.fresh).toBe(20);
     expect(queue.cards.slice(0, 3).map((c) => c.word)).toEqual(["de", "zijn", "van"]);
@@ -610,8 +618,55 @@ describe("starter words", () => {
     expect(queue.due).toBe(0);
 
     // Twice: nothing new.
-    expect(await live.addStarterLevels({ levels: ALL })).toEqual({ added: 0, skipped: 4930 });
-    expect((await repo!.nativeStats("nl")).cards).toBe(4930);
+    expect(await live.addStarterLevels({ levels: ALL })).toEqual({ added: 0, skipped: 5270 });
+    expect((await repo!.nativeStats("nl")).cards).toBe(5270);
+  });
+
+  it("brings starter cards made from the list as it shipped up to date, once", async () => {
+    const { live } = await setup(native());
+    const shipped = {
+      rank: 178,
+      word: "zeker",
+      pos: "adverb",
+      gloss: "probably",
+      sentence: "Ze is zeker al thuis.",
+      translation: "She's probably home already.",
+      mark: [6, 11] as [number, number],
+    };
+    await addStarterWords((e) => repo!.append(e), {
+      lang: "nl",
+      words: [shipped],
+      levels: [1],
+      held: new Map(),
+    });
+    await live.reviewOverview();
+    const note = async () =>
+      (await repo!.nativeWordNotes("nl")).find((n) => n.note.key === "zeker")!.note;
+    expect((await note()).gloss).toBe("certainly, sure");
+    const append = vi.spyOn(repo!, "append");
+    await live.reviewOverview();
+    expect(append.mock.calls.filter(([e]) => e.type === "NativeNotesRevised")).toEqual([]);
+  });
+
+  it("gives a learner who has the levels the cards of second meanings", async () => {
+    const { live } = await setup(native());
+    const words = await loadStarterWords();
+    const bank = words.find((w) => w.word === "bank")!;
+    expect(bank.second).toBeDefined();
+    await addStarterWords((e) => repo!.append(e), {
+      lang: "nl",
+      // The list as it shipped, before words had second meanings.
+      words: words.map((w) => {
+        const shipped = { ...w };
+        delete shipped.second;
+        return shipped;
+      }),
+      levels: [1, 2, 3],
+      held: new Map(),
+    });
+    await live.reviewOverview();
+    const keys = (await repo!.nativeWordNotes("nl")).map((n) => n.note.key);
+    expect(keys).toContain(meaningKey("bank", bank.second!.sense));
   });
 
   it("starts new words from the chosen level; the levels below wait until turned on", async () => {
