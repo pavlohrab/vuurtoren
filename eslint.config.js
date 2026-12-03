@@ -45,7 +45,11 @@ export default tseslint.config(
   },
   // Type-aware rules, on source files only (tests and scripts stay fast and untyped).
   {
-    files: ["{apps,packages,tools}/*/src/**/*.{ts,tsx}", "server/api/src/**/*.ts"],
+    files: [
+      "{apps,packages,tools}/*/src/**/*.{ts,tsx}",
+      "server/api/src/**/*.ts",
+      "server/news/src/**/*.ts",
+    ],
     ignores: ["**/*.test.{ts,tsx}", "**/test-setup.ts"],
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },

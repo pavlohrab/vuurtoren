@@ -10,6 +10,10 @@
     "server/api": {
       "project": ["src/**/*.ts"]
     },
+    "server/news": {
+      "project": ["src/**/*.ts"],
+      "ignoreDependencies": ["@app/ai", "@app/core"]
+    },
     "tools/anki-report": {
       "project": ["src/**/*.ts"]
     },
