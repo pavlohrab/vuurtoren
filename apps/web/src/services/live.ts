@@ -31,6 +31,7 @@ import { loadStarterWords } from "./starterWords.js";
 import { createLiveWords } from "./liveWords.js";
 import { type ThisServer, createLiveSync } from "./liveSync.js";
 import { currentDevice } from "../platform/index.js";
+import { deviceDictionary } from "../dictionary/device.js";
 import type { DeviceAudio } from "../desktop/bridge.js";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
 import { type Platform, browserPlatform } from "./platform.js";
@@ -80,8 +81,8 @@ export function createLiveServices(
     repo,
     lang,
     nlp,
-    localGloss: currentDevice().bridge?.dictionary?.gloss,
-    localEntry: currentDevice().bridge?.dictionary?.entry,
+    localGloss: deviceDictionary()?.gloss,
+    localEntry: deviceDictionary()?.entry,
   });
   // Resolved at call time: the texts are created next.
   const { autoCover, ...library } = createLiveLibrary({

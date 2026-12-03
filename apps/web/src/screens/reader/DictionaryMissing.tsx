@@ -4,10 +4,11 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { currentDevice } from "../../platform/index.js";
+import { deviceDictionary, packPlace, usePackWanted } from "../../dictionary/device.js";
 
 export function DictionaryMissing() {
-  const pack = currentDevice().bridge?.dictionary ?? null;
+  const wanted = usePackWanted();
+  const pack = wanted ? deviceDictionary() : null;
   const status = useQuery({
     queryKey: ["dictionary-pack", "status"],
     queryFn: () => pack!.status(),
@@ -19,7 +20,7 @@ export function DictionaryMissing() {
     <p className="k-hint word-dict-missing">
       {status.data.downloading
         ? "The dictionary is still downloading. Meanings get better once it's here."
-        : "No dictionary on this phone yet. "}
+        : `No dictionary ${packPlace()} yet. `}
       {status.data.downloading ? null : (
         <Link to="/settings" search={{ section: "reading" }} className="k-link">
           Get it (Reading) →

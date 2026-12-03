@@ -14,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@app/ui";
 import { formatBytes } from "../../format.js";
-import { currentDevice } from "../../platform/index.js";
+import { deviceDictionary, packPlace, usePackWanted } from "../../dictionary/device.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
@@ -44,7 +44,8 @@ function onMobileData(): boolean {
 }
 
 export function DictionaryPack({ autoStart = false }: { autoStart?: boolean }) {
-  const pack = currentDevice().bridge?.dictionary ?? null;
+  const pack = deviceDictionary();
+  const wanted = usePackWanted();
   const services = useServices();
   const qc = useQueryClient();
   const [mobileOk, setMobileOk] = useState(() => readLocal(MOBILE_DATA_KEY) === "1");
@@ -86,14 +87,16 @@ export function DictionaryPack({ autoStart = false }: { autoStart?: boolean }) {
   const waitingForWifi = !mobileOk && onMobileData();
   const missing = status.data && !status.data.installed && !status.data.downloading;
   useEffect(() => {
-    if (autoStart && missing && !waitingForWifi && !offline() && !started.current) {
+    if (autoStart && wanted && missing && !waitingForWifi && !offline() && !started.current) {
       started.current = true;
       install.mutate();
     }
-  }, [autoStart, missing, waitingForWifi, install]);
+  }, [autoStart, wanted, missing, waitingForWifi, install]);
 
   if (!pack || !status.data) return null;
   const s = status.data;
+  // A browser with its language server needs none: nothing to show unless it has one already.
+  if (!wanted && !s.installed && !busy) return null;
   const total = s.download || s.bytes;
   const received = s.received ?? 0;
   const size = formatBytes(total);
@@ -104,7 +107,7 @@ export function DictionaryPack({ autoStart = false }: { autoStart?: boolean }) {
   return (
     <section className="stack" aria-labelledby="dict-pack-h" style={{ gap: 8 }}>
       <h3 className="settings-h3" id="dict-pack-h">
-        Dictionary on this phone
+        Dictionary {packPlace()}
       </h3>
       {s.installed ? (
         <p className="k-hint" style={{ margin: 0 }}>
@@ -192,7 +195,8 @@ export function DictionaryPack({ autoStart = false }: { autoStart?: boolean }) {
  * computer. Shows nothing; Settings shows the progress.
  */
 export function DictionaryPackKeeper() {
-  const pack = currentDevice().bridge?.dictionary ?? null;
+  const wanted = usePackWanted();
+  const pack = wanted ? deviceDictionary() : null;
   const services = useServices();
   const qc = useQueryClient();
   const running = useRef(false);
