@@ -592,7 +592,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
         .filter((t) => t.analyzed)
         .sort((a, b) => b.createdAt - a.createdAt);
       const keys = new Set<string>();
-      const views = await Promise.all(list.map((t) => texts.view(t.id)));
+      const views = await texts.views(list);
       for (const v of views) {
         if (v) for (const w of pickTextWords(v, new Set())) keys.add(w.key);
       }

@@ -251,6 +251,29 @@ export function createLiveTexts({
     return p;
   }
 
+  /**
+   * Views of several texts, in their order: the cached ones as they are, the rest planned
+   * together with one gloss lookup instead of one per text (review 3 Dec, P8).
+   */
+  async function views(
+    texts: readonly Pick<TextSummary, "id" | "wordCount">[],
+  ): Promise<(ReadingView | null)[]> {
+    const ready = new Map<string, ReadingView | null>();
+    const running: Promise<void>[] = [];
+    const rest: Pick<TextSummary, "id" | "wordCount">[] = [];
+    for (const t of texts) {
+      const hit = cachedView(t.id);
+      const p = inFlight.get(t.id);
+      if (hit) ready.set(t.id, hit);
+      else if (p) running.push(p.then((v) => void ready.set(t.id, v)));
+      else rest.push(t);
+    }
+    const planned = await computeViews(await fetchTexts(repo, rest));
+    for (const v of planned) ready.set(v.text.id, v);
+    await Promise.all(running);
+    return texts.map((t) => ready.get(t.id) ?? null);
+  }
+
   /** Texts waiting to be planned in the background (one run at a time). */
   let backlog: Promise<void> | null = null;
   function planLater(texts: TextSummary[]): void {
@@ -638,6 +661,7 @@ export function createLiveTexts({
 
   return {
     view,
+    views,
     analyze,
     saveText,
     analyzeText,

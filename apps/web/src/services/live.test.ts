@@ -592,28 +592,51 @@ describe("live words to decide", () => {
         tokens: tokenize(content),
       });
     }
-    // The seam: each text view starts with `repo.getText`, so it is delayed and counted there.
-    let inFlight = 0;
-    let most = 0;
-    const slow = new Proxy(repo, {
+    // The seam: the texts are read from the repository; count the reads, one by one or batched.
+    const reads = { one: 0, batch: 0 };
+    const counted = new Proxy(repo, {
       get(target, prop, receiver) {
-        if (prop !== "getText") return Reflect.get(target, prop, receiver) as unknown;
-        return async (id: string) => {
-          inFlight += 1;
-          most = Math.max(most, inFlight);
-          await new Promise((r) => setTimeout(r, 20));
-          inFlight -= 1;
-          return target.getText(id);
-        };
+        if (prop === "getText") reads.one += 1;
+        if (prop === "getTexts") reads.batch += 1;
+        return Reflect.get(target, prop, receiver) as unknown;
       },
     });
-    const services = createLiveServices(slow);
+    const services = createLiveServices(counted);
     backend.glossRequests.length = 0;
     const rows = await services.wordsToDecide({ countOnly: true });
     expect(rows.length).toBeGreaterThan(0);
-    expect(most).toBeGreaterThanOrEqual(2);
+    // All texts in one batched read, none one by one.
+    expect(reads).toEqual({ one: 0, batch: 1 });
     // Planning the views asks about a cloze word; the open words themselves are never asked.
     const asked = new Set(backend.glossRequests.flat());
     expect(rows.filter((r) => asked.has(r.key))).toEqual([]);
+  });
+
+  it("words to decide: one gloss lookup for all texts, not one per text (P8)", async () => {
+    const backend = fakeBackend({});
+    const { repo } = await setup(backend);
+    repoToClose = repo;
+    for (const id of ["t2", "t3", "t4"]) {
+      const content = `${TEXT} ${id}`;
+      await repo.append({
+        type: "TextImported",
+        textId: id,
+        title: id,
+        lang: "nl",
+        source: { kind: "paste" },
+        content,
+      });
+      await repo.append({
+        type: "TextAnalyzed",
+        textId: id,
+        contentHash: contentHash(content),
+        tokens: tokenize(content),
+      });
+    }
+    const services = createLiveServices(repo);
+    backend.glossRequests.length = 0;
+    const rows = await services.wordsToDecide({ countOnly: true });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(backend.glossRequests.length).toBe(1);
   });
 });
