@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
@@ -659,6 +659,28 @@ describe("Practice session", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText(/Te laat/)).toBeNull();
     expect(screen.getByText("2 of 2")).toBeInTheDocument();
+  });
+
+  it("Continue moves on after 120 ms, once, however fast it's tapped (M8)", async () => {
+    const one = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
+    const list = [one, { ...one, id: `${one.id}-b` }];
+    const { user } = setup(list);
+    await begin(user);
+    await screen.findByText("1 of 2");
+    await user.keyboard(String(one.choices!.indexOf(one.answer) + 1));
+    const next = await screen.findByRole("button", { name: "Continue" });
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(next);
+      act(() => void vi.advanceTimersByTime(50));
+      fireEvent.click(next);
+      act(() => void vi.advanceTimersByTime(69));
+      expect(screen.getByText("1 of 2")).toBeInTheDocument();
+      act(() => void vi.advanceTimersByTime(2));
+      expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ignores shortcuts while a dialog is open or another input has focus", async () => {

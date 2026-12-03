@@ -241,7 +241,8 @@ export function WordsDeskAside({
   const most = Math.max(1, ...(rarer.data ?? []).map((g) => g.count));
   const decide = useQuery({
     queryKey: ["words", "to-decide-count"],
-    queryFn: async () => (await services.wordsToDecide({ limit: DECIDE_CAP })).length,
+    queryFn: async () =>
+      (await services.wordsToDecide({ limit: DECIDE_CAP, countOnly: true })).length,
     staleTime: 30_000,
   });
   const current = progress.data ? currentLevel(progress.data) : null;

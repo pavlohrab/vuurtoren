@@ -586,14 +586,14 @@ export function createLiveWords(deps: LiveWordsDeps) {
       return Object.fromEntries(await dictionary.translateSentences(sentences));
     },
 
-    async wordsToDecide({ limit } = {}) {
+    async wordsToDecide({ limit, countOnly } = {}) {
       const l = await lang();
       const list = (await repo.listTexts())
         .filter((t) => t.analyzed)
         .sort((a, b) => b.createdAt - a.createdAt);
       const keys = new Set<string>();
-      for (const t of list) {
-        const v = await texts.view(t.id);
+      const views = await texts.views(list);
+      for (const v of views) {
         if (v) for (const w of pickTextWords(v, new Set())) keys.add(w.key);
       }
       const infos = new Map((await repo.wordsByKeys(l, [...keys])).map((w) => [w.key, w]));
@@ -603,7 +603,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
           return !i || (i.noteIds.length === 0 && i.state !== "ignored" && i.state !== "known");
         })
         .slice(0, limit);
-      const dict = await dictionary.dictionaryFor(open);
+      // A count needs the rows, not the meanings.
+      const dict = countOnly ? {} : await dictionary.dictionaryFor(open);
       return open.map((key): WordInfo => {
         const info = infos.get(key) ?? null;
         const { glosses, article } = composeGlosses(info, dict[key], "");

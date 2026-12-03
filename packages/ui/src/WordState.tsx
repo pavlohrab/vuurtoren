@@ -37,16 +37,29 @@ export interface WordStateChipProps {
   /** Show a count instead of the bare label, e.g. "3 to learn". */
   count?: number;
   className?: string;
+  /** The shown word's state just changed (from the panel or a sync): the inspector pops the chip. */
+  changed?: boolean;
+  /** The pop has played; the owner clears `changed`. */
+  onAnimationEnd?: () => void;
 }
 
 /** The one chip for a word's state, used everywhere a state is shown. */
-export function WordStateChip({ state, count, className, inVuurtoren }: WordStateChipProps) {
+export function WordStateChip({
+  state,
+  count,
+  className,
+  inVuurtoren,
+  changed,
+  onAnimationEnd,
+}: WordStateChipProps) {
   const appOnly = inVuurtoren === true && state === "learning";
   const label = appOnly ? IN_VUURTOREN_LABEL : WORD_STATE_LABEL[state];
   return (
     <span
       className={cn("k-chip", "k-state", `k-state--${state}`, className)}
       data-state={state}
+      data-changed={changed ? "" : undefined}
+      onAnimationEnd={onAnimationEnd}
       title={
         appOnly
           ? "You answered this word correctly in Vuurtoren; it is not learned in Anki yet"

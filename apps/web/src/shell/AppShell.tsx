@@ -1,4 +1,3 @@
-import { plural } from "../format.js";
 import { SUPPORT_URL, recordUse } from "../support.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -6,7 +5,6 @@ import {
   BookOpen,
   BookText,
   ClipboardCheck,
-  Ellipsis,
   Layers,
   Command as CommandIcon,
   FileText,
@@ -32,7 +30,6 @@ import {
   Button,
   Chip,
   INSPECTOR_EXPAND,
-  Logo,
   NativeModeContext,
   CommandPalette,
   Tooltip,
@@ -52,16 +49,12 @@ import { ShellContext, type PageHeader, type ShellState } from "./ShellContext.j
 import { useBottomSheet } from "./useBottomSheet.js";
 import { Tour, startTour } from "./Tour.js";
 import { PhoneAsking } from "./PhoneAsking.js";
-import {
-  FeedbackDot,
-  FeedbackMoreItem,
-  FeedbackNavItem,
-  FeedbackProvider,
-} from "../feedback/FeedbackSheet.js";
+import { FeedbackMoreItem, FeedbackProvider } from "../feedback/FeedbackSheet.js";
 import { DictionaryPackKeeper } from "../screens/settings/DictionaryPack.js";
 import { useAutoSync } from "./useAutoSync.js";
 import { useBackClose, useSystemBack } from "./backStack.js";
 import { useConnectLinks } from "./useConnectLinks.js";
+import { SidebarNav, type FixedRoute } from "./SidebarNav.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
@@ -135,6 +128,24 @@ export function AppShell() {
     typeof window === "undefined" ? 620 : Math.round(Math.min(window.innerWidth * 0.44, 690)),
     480,
     1400,
+  );
+  // usePanelWidth returns a new object at each render; the memo'd sidebar needs a stable one.
+  const {
+    width: sidebarW,
+    set: sidebarSet,
+    reset: sidebarReset,
+    min: sidebarMin,
+    max: sidebarMax,
+  } = sidebarSize;
+  const sidebarPanel = useMemo(
+    () => ({
+      width: sidebarW,
+      set: sidebarSet,
+      reset: sidebarReset,
+      min: sidebarMin,
+      max: sidebarMax,
+    }),
+    [sidebarW, sidebarSet, sidebarReset, sidebarMin, sidebarMax],
   );
   const [resizing, setResizing] = useState(false);
   /** A word's full entry widens the panel; closing the panel ends it. */
@@ -278,6 +289,11 @@ export function AppShell() {
   // The page's h1 already says it: the top bar shows the title once the h1 has scrolled away.
   const headingHidden = pageTitleInView && !header?.always && !header?.reader;
 
+  const onPaletteOpenChange = useCallback((o: boolean) => {
+    setPaletteOpen(o);
+    if (!o) setPaletteSearch("");
+  }, []);
+
   const goto = useCallback(
     (to: string) => void navigate({ to } as Parameters<typeof navigate>[0]),
     [navigate],
@@ -386,79 +402,20 @@ export function AppShell() {
             <a className="skip-link" href="#content">
               Skip to the page
             </a>
-            <nav className="sidebar" aria-label="Main">
-              {sidebarCollapsed ? null : (
-                <ResizeHandle
-                  size={sidebarSize}
-                  grows="right"
-                  label="Sidebar width"
-                  onResizing={setResizing}
-                />
-              )}
-              <Link to="/" className="sidebar-brand" aria-label="Vuurtoren, Read">
-                <Logo size={26} className="brand-logo" title="Vuurtoren" />
-                <span className="beta-tag">Beta</span>
-              </Link>
-              {/* Read, Words and Practice, then the quieter places; on a phone: Read · Words · Practice · More. */}
-              <NavLink to="/" label="Read" icon={<BookOpen size={18} />} active={room === "read"} />
-              {/* Words opens on its home: the review first, then your level and your list. */}
-              <NavLink
-                to="/words"
-                label="Words"
-                icon={<Languages size={18} />}
-                active={room === "words" && !onPractice}
-                badge={native ? review.data?.due : undefined}
-                badgeNoun="card"
-                badgeWhere="Review"
-              />
-              <NavLink
-                to="/practice"
-                label="Practice"
-                icon={<Dumbbell size={18} />}
-                active={onPractice}
-                badge={practice.data?.due}
-                badgeNoun="exercise"
-                badgeWhere="Practice"
-              />
-              <div className="nav-divider" role="separator" />
-              <NavLink to="/grammar" label="Grammar" icon={<BookText size={18} />} secondary />
-              <NavLink to="/exam" label="Exam" icon={<ClipboardCheck size={18} />} secondary />
-              <NavLink to="/courses" label="Courses" icon={<GraduationCap size={18} />} secondary />
-              {talk ? (
-                <NavLink to="/talk" label="Talk" icon={<MessagesSquare size={18} />} secondary />
-              ) : null}
-              <div className="nav-spacer" />
-              {/* Support: a plain link out, also in the phone's More sheet. */}
-              <a
-                href={SUPPORT_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="nav-link nav-link--secondary"
-                title="Support Vuurtoren"
-              >
-                <Heart size={18} />
-                <span className="nav-label">Support</span>
-              </a>
-              <FeedbackNavItem />
-              <NavLink
-                to="/settings"
-                label="Settings"
-                icon={<SettingsIcon size={18} />}
-                secondary
-              />
-              <button
-                ref={moreButton}
-                type="button"
-                className="nav-link nav-more"
-                aria-expanded={moreOpen}
-                aria-controls="nav-more-sheet"
-                onClick={() => setMoreOpen(!moreOpen)}
-              >
-                <Ellipsis size={18} />
-                <span className="nav-label">More</span>
-                <FeedbackDot />
-              </button>
-            </nav>
+            <SidebarNav
+              collapsed={sidebarCollapsed}
+              size={sidebarPanel}
+              onResizing={setResizing}
+              room={room}
+              onPractice={onPractice}
+              native={native}
+              reviewDue={review.data?.due}
+              practiceDue={practice.data?.due}
+              talk={talk}
+              moreButton={moreButton}
+              moreOpen={moreOpen}
+              setMoreOpen={setMoreOpen}
+            />
             {moreOpen ? (
               <>
                 <div className="nav-more-scrim" onClick={dismissMore} aria-hidden />
@@ -677,10 +634,7 @@ export function AppShell() {
           {desktop ? <GrammarFiller /> : null}
           <CommandPalette
             open={paletteOpen}
-            onOpenChange={(o) => {
-              setPaletteOpen(o);
-              if (!o) setPaletteSearch("");
-            }}
+            onOpenChange={onPaletteOpenChange}
             groups={groups}
             placeholder="Search pages, texts and words"
             onSearchChange={setPaletteSearch}
@@ -725,65 +679,6 @@ function usePageTitleInView(contentEl: HTMLElement | null): boolean {
     };
   }, [contentEl]);
   return inView;
-}
-
-type FixedRoute =
-  | "/"
-  | "/practice"
-  | "/review"
-  | "/courses"
-  | "/talk"
-  | "/words"
-  | "/grammar"
-  | "/exam"
-  | "/progress"
-  | "/settings";
-
-function NavLink({
-  to,
-  label,
-  icon,
-  badge,
-  badgeNoun = "exercise",
-  badgeWhere = "Practice",
-  active,
-  secondary,
-}: {
-  to: FixedRoute;
-  label: string;
-  icon: ReactNode;
-  badge?: number | undefined;
-  /** What the badge counts ("exercise", "card") and where they are due. */
-  badgeNoun?: string;
-  badgeWhere?: string;
-  /** Marked as the current place (a room spans several routes); else by its own route. */
-  active?: boolean;
-  /** Folded into the phone tab bar's More sheet. */
-  secondary?: boolean;
-}) {
-  const className = secondary ? "nav-link nav-link--secondary" : "nav-link";
-  return (
-    <Link
-      to={to}
-      className={className}
-      title={label}
-      activeOptions={{ exact: active !== undefined, includeSearch: false }}
-      data-active={active || undefined}
-      aria-current={active ? "page" : undefined}
-    >
-      {icon}
-      <span className="nav-label">{label}</span>
-      {badge ? (
-        <span
-          className="nav-badge"
-          aria-label={`${plural(badge, badgeNoun)} due`}
-          title={`${plural(badge, badgeNoun)} due in ${badgeWhere}`}
-        >
-          {badge}
-        </span>
-      ) : null}
-    </Link>
-  );
 }
 
 function MoreLink({

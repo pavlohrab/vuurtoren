@@ -2213,12 +2213,33 @@ dl.card-meaning dd,
 @media (max-width: 699px) {
   :root:not([data-book]) .topbar[data-reader],
   :root:not([data-book]) .sidebar {
+    transition: transform var(--dur) var(--ease-out);
+  }
+  /* The bar floats over the text, as in the book (R2d): it gives its row to the scroller, which
+     starts the text 52 px down, so nothing moves when the bar slides (review 3 Dec, M7). The
+     negative margin keeps it under the demo or sync notice. */
+  :root:not([data-book]) .topbar[data-reader] {
+    z-index: 6;
+    margin-bottom: -52px;
     transition:
-      margin-top var(--dur) var(--ease-out),
-      transform var(--dur) var(--ease-out);
+      transform var(--dur) var(--ease-out),
+      visibility 0s linear 0s;
+  }
+  :root:not([data-book]) .main:has(> .topbar[data-reader]) .content {
+    padding-top: 52px;
+    scroll-padding-top: 52px;
+  }
+  /* Away, the bar slides under the notice and then hides, so it never shows above it. */
+  :root:not([data-book]) .main:has(> .topbar[data-reader]) > .shell-notices {
+    position: relative;
+    z-index: 7;
   }
   :root[data-reader-scrolled]:not([data-book]) .topbar[data-reader] {
-    margin-top: -52px;
+    visibility: hidden;
+    transform: translateY(-100%);
+    transition:
+      transform var(--dur) var(--ease-out),
+      visibility 0s linear var(--dur);
   }
   :root[data-reader-scrolled]:not([data-book]) .sidebar {
     transform: translateY(100%);

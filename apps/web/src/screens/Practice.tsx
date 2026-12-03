@@ -76,6 +76,8 @@ export const SKILLS: { skill: Skill; label: string; long: string }[] = [
 ];
 /** Words in a lesson: Short, Normal, Long (algorithms.md 4.7.6). */
 const SIZES = [5, 10, 15];
+/** How long the old exercise takes to leave; the card's CSS reads it too (review 3 Dec, M8). */
+export const LEAVE_MS = 120;
 
 function dueFor(overview: PracticeOverview | undefined, skills: Skill[]): number {
   const bySkill = overview?.dueBySkill;
@@ -1144,7 +1146,7 @@ function Session({
       leavingRef.current = false;
       setLeaving(false);
       advance(answeredRef.current, skippedRef.current);
-    }, 180);
+    }, LEAVE_MS);
   };
 
   /**
@@ -1256,6 +1258,7 @@ function Session({
       <div
         ref={cardRef}
         className={`practice-card${moving(feel) ? " practice-move" : ""}${leaving ? " practice-leaving" : ""}`}
+        style={{ "--leave-ms": `${LEAVE_MS}ms` } as React.CSSProperties}
       >
         <ExerciseCard
           key={current.id}
