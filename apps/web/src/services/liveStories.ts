@@ -7,7 +7,6 @@
  */
 import type { AnalyzedToken, GrammarHit, LearnerModel } from "@app/core";
 import { type VuurtorenRepository, contentHash } from "@app/db";
-import { createLiveLibrary } from "./liveLibrary.js";
 import { ALIGN_MIN_CONFIDENCE, type AlignedMeaning } from "./liveDictionary.js";
 import { type NewsDay, type NewsItem, newsRef, newsRefOf, newsTextId } from "./news.js";
 import { englishTokens } from "./livePairs.js";
@@ -46,13 +45,16 @@ export interface LiveStoriesDeps {
   };
 }
 
-/** The shelf that opened news texts go on. */
-const NEWS_SHELF = "News";
+/**
+ * The shelf opened news texts go on: the same id on every device, so sync sees one shelf. The
+ * learner may rename it; once deleted it stays deleted (a later ShelfCreated for a deleted id
+ * is ignored, see `projectShelves`).
+ */
+const newsShelfId = (lang: string): string => `news:${lang}`;
 
 export function createLiveStories(deps: LiveStoriesDeps) {
   const stories = deps.stories ?? loadStories;
   const opening = new Map<string, Promise<string>>();
-  const library = createLiveLibrary({ repo: deps.repo });
 
   /**
    * Your texts, with one text per story. Each device used to make its own copy of a story, and
@@ -223,9 +225,11 @@ export function createLiveStories(deps: LiveStoriesDeps) {
       tokens: item.tokens,
       analyzerVersion: item.analyzerVersion,
     });
-    const shelf = (await library.shelves()).find((s) => s.name === NEWS_SHELF);
-    if (shelf) await library.addToShelf(shelf.id, [textId]);
-    else await library.createShelf(NEWS_SHELF, [textId]);
+    const shelfId = newsShelfId(lang);
+    if (!(await deps.repo.shelves()).some((s) => s.id === shelfId)) {
+      await deps.repo.append({ type: "ShelfCreated", shelfId, name: "News" });
+    }
+    await deps.repo.append({ type: "ShelfTextAdded", shelfId, textIds: [textId] });
     return textId;
   }
 

@@ -272,8 +272,11 @@ describe("opening the news", () => {
     };
   }
 
-  async function setup(opts: { lang?: string; analyzerVersion?: string } = {}) {
-    const repo = await createRepository(await createNodeDriver());
+  async function setup(opts: { lang?: string; analyzerVersion?: string; device?: string } = {}) {
+    const repo = await createRepository(
+      await createNodeDriver(),
+      opts.device ? { deviceId: opts.device } : {},
+    );
     const storage = cached(opts.analyzerVersion);
     const news = createNewsSource({
       fetch: (async () => {
@@ -331,6 +334,41 @@ describe("opening the news", () => {
     expect(await one.live.services.openNews(DATE, SLUG)).toBe(
       await two.live.services.openNews(DATE, SLUG),
     );
+  });
+
+  it("two devices that open their first news item make one News shelf after sync", async () => {
+    const one = await setup({ device: "phone" });
+    const two = await setup({ device: "laptop" });
+    const id = await one.live.services.openNews(DATE, SLUG);
+    expect(await two.live.services.openNews(DATE, SLUG)).toBe(id);
+    await two.repo.importEvents(await one.repo.exportEvents());
+    await one.repo.importEvents(await two.repo.exportEvents(undefined, undefined, "laptop"));
+    for (const { repo } of [one, two]) {
+      expect(await repo.listTexts()).toHaveLength(1);
+      expect((await repo.shelves()).map((s) => [s.id, s.name, s.textIds])).toEqual([
+        ["news:nl", "News", [id]],
+      ]);
+    }
+  });
+
+  it("a renamed News shelf still gets the news", async () => {
+    const { repo, live } = await setup();
+    const a = await live.services.openNews(DATE, SLUG);
+    await repo.append({ type: "ShelfRenamed", shelfId: "news:nl", name: "Nieuws" });
+    const b = await live.services.openNews(DATE, OTHER);
+    const shelves = await repo.shelves();
+    expect(shelves.map((s) => [s.id, s.name, [...s.textIds].sort()])).toEqual([
+      ["news:nl", "Nieuws", [a, b].sort()],
+    ]);
+  });
+
+  it("a deleted News shelf is not made again; the news opens unshelved", async () => {
+    const { repo, live } = await setup();
+    await live.services.openNews(DATE, SLUG);
+    await repo.append({ type: "ShelfDeleted", shelfId: "news:nl" });
+    const b = await live.services.openNews(DATE, OTHER);
+    expect(await repo.getText(b)).not.toBeNull();
+    expect(await repo.shelves()).toEqual([]);
   });
 
   it("a news text whose day is no longer cached still reads; extras are made the normal way", async () => {
