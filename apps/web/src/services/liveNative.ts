@@ -13,10 +13,12 @@ import {
   NOTE_FIELDS,
   NOTE_TYPE,
   STARTER_LEVELS,
+  addStarterMeanings,
   addStarterWords,
   collectionFromAnki,
   openStarterLevel,
   starterKey,
+  starterKeys,
   starterLevelsHeld,
   starterRevisions,
   startStarterFrom,
@@ -904,7 +906,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const words = await loadStarterWords();
       const at = now();
       const held = new Map<string, NativeCard[]>();
-      for (const k of await repo.nativeKeyCards(lang, words.map(starterKey), studyDayStart(at)))
+      for (const k of await repo.nativeKeyCards(
+        lang,
+        words.flatMap(starterKeys),
+        studyDayStart(at),
+      ))
         held.set(k.key, [...(held.get(k.key) ?? []), k.card]);
       const profile = await deps.profile();
       if (from !== undefined && from !== (profile.starterFrom ?? 1))
@@ -996,6 +1002,21 @@ export function createLiveNative(deps: LiveNativeDeps) {
       notes.map((n) => n.note),
     );
     if (changes.length) await repo.append({ type: "NativeNotesRevised", lang, notes: changes });
+    // Second meanings came after the levels were added: their cards, for the levels held.
+    const levels = starterLevelsHeld(await repo.nativeDecks(lang, now()));
+    if (!levels.length) return;
+    const keys = [...new Set(notes.flatMap((n) => (n.note.key ? [n.note.key] : [])))];
+    const held = new Map<string, NativeCard[]>();
+    for (const k of await repo.nativeKeyCards(lang, keys, studyDayStart(now())))
+      held.set(k.key, [...(held.get(k.key) ?? []), k.card]);
+    const profile = await deps.profile();
+    await addStarterMeanings((e) => repo.append(e), {
+      lang,
+      words,
+      levels,
+      held,
+      tags: profile.tags,
+    });
   }
 
   async function openStarter(lang: string): Promise<void> {

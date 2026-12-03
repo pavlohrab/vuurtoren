@@ -17,8 +17,11 @@ speech, a short English meaning and an example sentence. One entry of `words`:
 }
 ```
 
-`gloss` gives the main meaning first. A word with a second common meaning has it after "; "
-("certainly, sure; probably"), and the sentence shows one of the two. `mark` is where the word
+`gloss` is the word's main meaning, and the sentence shows it. A word with a second common
+meaning has `second`: its English, the dictionary sense it is (`sense`, which names its card's
+key, `bank~a-bank-financial-institution`), its own sentence, translation and `mark`. It gets a
+card of its own one level after the word. When the dictionary does not have that sense, it stays
+in `gloss` after "; " instead ("certainly, sure; presumably"). `mark` is where the word
 stands in the sentence (UTF-16 offsets), `tatoeba` the sentence's id on tatoeba.org (none for
 sentences written for the list). How the list is made (ranking, filters, glosses, sentences) is in
 [algorithms](../../docs/dev/algorithms.md), "Starter words"; how to build it is in

@@ -3,62 +3,12 @@
  "revision": "2026-12-03",
  "words": [
   {
-   "rank": 2,
-   "word": "zijn",
-   "from": [
-    {
-     "gloss": "to be",
-     "sentence": "Ik ben thuis."
-    }
-   ]
-  },
-  {
-   "rank": 3,
-   "word": "van",
-   "from": [
-    {
-     "gloss": "of",
-     "sentence": "De tas is van mij."
-    }
-   ]
-  },
-  {
-   "rank": 4,
-   "word": "het",
-   "from": [
-    {
-     "gloss": "the",
-     "sentence": "Het boek ligt hier."
-    }
-   ]
-  },
-  {
-   "rank": 12,
-   "word": "voor",
-   "from": [
-    {
-     "gloss": "for",
-     "sentence": "Dit is voor jou."
-    }
-   ]
-  },
-  {
    "rank": 13,
    "word": "te",
    "from": [
     {
      "gloss": "to",
      "sentence": "Ik probeer te slapen."
-    }
-   ]
-  },
-  {
-   "rank": 14,
-   "word": "je",
-   "from": [
-    {
-     "gloss": "you",
-     "sentence": "Kom je morgen?"
     }
    ]
   },
@@ -73,16 +23,6 @@
    ]
   },
   {
-   "rank": 18,
-   "word": "worden",
-   "from": [
-    {
-     "gloss": "to become",
-     "sentence": "Het wordt koud."
-    }
-   ]
-  },
-  {
    "rank": 19,
    "word": "als",
    "from": [
@@ -93,32 +33,12 @@
    ]
   },
   {
-   "rank": 28,
-   "word": "ze",
-   "from": [
-    {
-     "gloss": "she",
-     "sentence": "Ze vraagt hoe dat kan."
-    }
-   ]
-  },
-  {
    "rank": 33,
    "word": "dan",
    "from": [
     {
      "gloss": "than",
      "sentence": "Canada is groter dan Japan."
-    }
-   ]
-  },
-  {
-   "rank": 39,
-   "word": "of",
-   "from": [
-    {
-     "gloss": "or",
-     "sentence": "Wil je koffie of thee?"
     }
    ]
   },
@@ -143,16 +63,6 @@
    ]
   },
   {
-   "rank": 46,
-   "word": "ons",
-   "from": [
-    {
-     "gloss": "us",
-     "sentence": "Ze ziet ons."
-    }
-   ]
-  },
-  {
    "rank": 50,
    "word": "zo",
    "from": [
@@ -163,52 +73,12 @@
    ]
   },
   {
-   "rank": 62,
-   "word": "vinden",
-   "from": [
-    {
-     "gloss": "to find",
-     "sentence": "Ik kan mijn tas niet vinden."
-    }
-   ]
-  },
-  {
-   "rank": 70,
-   "word": "heel",
-   "from": [
-    {
-     "gloss": "whole",
-     "sentence": "Ik lees het hele boek."
-    }
-   ]
-  },
-  {
-   "rank": 84,
-   "word": "echt",
-   "from": [
-    {
-     "gloss": "real",
-     "sentence": "Is dit echt goud?"
-    }
-   ]
-  },
-  {
    "rank": 85,
    "word": "alleen",
    "from": [
     {
      "gloss": "only, exclusively",
      "sentence": "Ik kan alleen maar wachten."
-    }
-   ]
-  },
-  {
-   "rank": 89,
-   "word": "hun",
-   "from": [
-    {
-     "gloss": "their",
-     "sentence": "Ouders houden van hun kinderen."
     }
    ]
   },
@@ -243,32 +113,12 @@
    ]
   },
   {
-   "rank": 99,
-   "word": "eens",
-   "from": [
-    {
-     "gloss": "once",
-     "sentence": "Ik ben er eens geweest."
-    }
-   ]
-  },
-  {
    "rank": 101,
    "word": "toch",
    "from": [
     {
      "gloss": "right?",
      "sentence": "Je woont hier toch?"
-    }
-   ]
-  },
-  {
-   "rank": 106,
-   "word": "zij",
-   "from": [
-    {
-     "gloss": "she",
-     "sentence": "Zij is nergens bang voor."
     }
    ]
   },
@@ -353,16 +203,6 @@
    ]
   },
   {
-   "rank": 144,
-   "word": "weg",
-   "from": [
-    {
-     "gloss": "way, road",
-     "sentence": "Een vrouw vroeg mij de weg."
-    }
-   ]
-  },
-  {
    "rank": 148,
    "word": "steeds",
    "from": [
@@ -379,16 +219,6 @@
     {
      "gloss": "a house, home",
      "sentence": "Laten we naar huis gaan!"
-    }
-   ]
-  },
-  {
-   "rank": 158,
-   "word": "erg",
-   "from": [
-    {
-     "gloss": "very",
-     "sentence": "Dat vind ik erg leuk."
     }
    ]
   },
@@ -493,36 +323,6 @@
    ]
   },
   {
-   "rank": 210,
-   "word": "vriend",
-   "from": [
-    {
-     "gloss": "friend",
-     "sentence": "Ik heb een vriend in Engeland."
-    }
-   ]
-  },
-  {
-   "rank": 214,
-   "word": "paar",
-   "from": [
-    {
-     "gloss": "pair",
-     "sentence": "Dit paar schoenen past goed."
-    }
-   ]
-  },
-  {
-   "rank": 216,
-   "word": "leren",
-   "from": [
-    {
-     "gloss": "to learn",
-     "sentence": "Ik leer Nederlands."
-    }
-   ]
-  },
-  {
    "rank": 218,
    "word": "maand",
    "from": [
@@ -623,16 +423,6 @@
    ]
   },
   {
-   "rank": 251,
-   "word": "enig",
-   "from": [
-    {
-     "gloss": "any",
-     "sentence": "Heb je enig idee?"
-    }
-   ]
-  },
-  {
    "rank": 252,
    "word": "soort",
    "from": [
@@ -693,16 +483,6 @@
    ]
   },
   {
-   "rank": 286,
-   "word": "stuk",
-   "from": [
-    {
-     "gloss": "piece",
-     "sentence": "Wil je een stuk kaas?"
-    }
-   ]
-  },
-  {
    "rank": 294,
    "word": "niks",
    "from": [
@@ -719,16 +499,6 @@
     {
      "gloss": "investigation",
      "sentence": "Wij hebben een onafhankelijk onderzoek nodig."
-    }
-   ]
-  },
-  {
-   "rank": 310,
-   "word": "lekker",
-   "from": [
-    {
-     "gloss": "tasty",
-     "sentence": "Deze wijn is erg lekker."
     }
    ]
   },
@@ -769,26 +539,6 @@
     {
      "gloss": "once",
      "sentence": "Ze hadden elkaar ooit geholpen."
-    }
-   ]
-  },
-  {
-   "rank": 331,
-   "word": "prijs",
-   "from": [
-    {
-     "gloss": "price",
-     "sentence": "Wat is de prijs van deze fiets?"
-    }
-   ]
-  },
-  {
-   "rank": 333,
-   "word": "dragen",
-   "from": [
-    {
-     "gloss": "to wear",
-     "sentence": "Moet ik dit echt dragen?"
     }
    ]
   },
@@ -903,16 +653,6 @@
    ]
   },
   {
-   "rank": 434,
-   "word": "gelukkig",
-   "from": [
-    {
-     "gloss": "happy",
-     "sentence": "Niemand wordt gelukkig van oorlog."
-    }
-   ]
-  },
-  {
    "rank": 436,
    "word": "aanbieden",
    "from": [
@@ -943,52 +683,12 @@
    ]
   },
   {
-   "rank": 464,
-   "word": "zorg",
-   "from": [
-    {
-     "gloss": "care",
-     "sentence": "Zij hebben dagelijkse zorg nodig."
-    }
-   ]
-  },
-  {
    "rank": 468,
    "word": "opnemen",
    "from": [
     {
      "gloss": "to withdraw",
      "sentence": "Ik zou graag geld opnemen."
-    }
-   ]
-  },
-  {
-   "rank": 470,
-   "word": "kaart",
-   "from": [
-    {
-     "gloss": "card",
-     "sentence": "Hoe gebruikt men die kaart?"
-    }
-   ]
-  },
-  {
-   "rank": 473,
-   "word": "voorkomen",
-   "from": [
-    {
-     "gloss": "to prevent",
-     "sentence": "Ik kon dit niet voorkomen."
-    }
-   ]
-  },
-  {
-   "rank": 475,
-   "word": "verdienen",
-   "from": [
-    {
-     "gloss": "to earn",
-     "sentence": "Wat verdien je per uur?"
     }
    ]
   },
@@ -1019,16 +719,6 @@
     {
      "gloss": "to hit",
      "sentence": "De bal raakt de deur."
-    }
-   ]
-  },
-  {
-   "rank": 501,
-   "word": "heerlijk",
-   "from": [
-    {
-     "gloss": "delicious",
-     "sentence": "Het Italiaanse eten was heerlijk."
     }
    ]
   },
@@ -1069,16 +759,6 @@
     {
      "gloss": "love",
      "sentence": "Liefde is beter dan seks."
-    }
-   ]
-  },
-  {
-   "rank": 525,
-   "word": "fout",
-   "from": [
-    {
-     "gloss": "mistake",
-     "sentence": "Hij heeft zijn fout erkend."
     }
    ]
   },
@@ -1183,16 +863,6 @@
    ]
   },
   {
-   "rank": 551,
-   "word": "link",
-   "from": [
-    {
-     "gloss": "link",
-     "sentence": "De link staat in de mail."
-    }
-   ]
-  },
-  {
    "rank": 553,
    "word": "voorstellen",
    "from": [
@@ -1203,42 +873,12 @@
    ]
   },
   {
-   "rank": 554,
-   "word": "kop",
-   "from": [
-    {
-     "gloss": "cup",
-     "sentence": "Ik wil graag een kop koffie."
-    }
-   ]
-  },
-  {
    "rank": 557,
    "word": "heer",
    "from": [
     {
      "gloss": "gentleman",
      "sentence": "Hij is zeker weten geen heer."
-    }
-   ]
-  },
-  {
-   "rank": 558,
-   "word": "aankomen",
-   "from": [
-    {
-     "gloss": "to arrive",
-     "sentence": "De brief zal morgen aankomen."
-    }
-   ]
-  },
-  {
-   "rank": 559,
-   "word": "succes",
-   "from": [
-    {
-     "gloss": "success",
-     "sentence": "Het feest was een groot succes."
     }
    ]
   },
@@ -1283,16 +923,6 @@
    ]
   },
   {
-   "rank": 573,
-   "word": "belang",
-   "from": [
-    {
-     "gloss": "importance",
-     "sentence": "Het is van geen belang."
-    }
-   ]
-  },
-  {
    "rank": 574,
    "word": "les",
    "from": [
@@ -1329,16 +959,6 @@
     {
      "gloss": "English",
      "sentence": "Ik hou van Engelse les."
-    }
-   ]
-  },
-  {
-   "rank": 588,
-   "word": "vriendin",
-   "from": [
-    {
-     "gloss": "girlfriend",
-     "sentence": "Ik mag je vriendin niet."
     }
    ]
   },
@@ -1383,26 +1003,6 @@
    ]
   },
   {
-   "rank": 615,
-   "word": "publiek",
-   "from": [
-    {
-     "gloss": "audience",
-     "sentence": "Wat een fijn publiek!"
-    }
-   ]
-  },
-  {
-   "rank": 618,
-   "word": "voorbij",
-   "from": [
-    {
-     "gloss": "over, finished",
-     "sentence": "Is het allemaal echt voorbij?"
-    }
-   ]
-  },
-  {
    "rank": 623,
    "word": "speler",
    "from": [
@@ -1443,26 +1043,6 @@
    ]
   },
   {
-   "rank": 652,
-   "word": "regel",
-   "from": [
-    {
-     "gloss": "rule",
-     "sentence": "Je hebt de regel overtreden."
-    }
-   ]
-  },
-  {
-   "rank": 655,
-   "word": "ruim",
-   "from": [
-    {
-     "gloss": "spacious",
-     "sentence": "De woonkamer is ruim."
-    }
-   ]
-  },
-  {
    "rank": 658,
    "word": "overheid",
    "from": [
@@ -1493,42 +1073,12 @@
    ]
   },
   {
-   "rank": 669,
-   "word": "arm",
-   "from": [
-    {
-     "gloss": "poor",
-     "sentence": "Hij is arm, maar eerlijk."
-    }
-   ]
-  },
-  {
-   "rank": 675,
-   "word": "eerlijk",
-   "from": [
-    {
-     "gloss": "honest",
-     "sentence": "Zij is helemaal niet eerlijk."
-    }
-   ]
-  },
-  {
    "rank": 684,
    "word": "middel",
    "from": [
     {
      "gloss": "medicine, remedy",
      "sentence": "Waarom neemt Tom dit middel?"
-    }
-   ]
-  },
-  {
-   "rank": 687,
-   "word": "lokaal",
-   "from": [
-    {
-     "gloss": "local",
-     "sentence": "Wij kopen lokale producten."
     }
    ]
   },
@@ -1653,32 +1203,12 @@
    ]
   },
   {
-   "rank": 750,
-   "word": "dik",
-   "from": [
-    {
-     "gloss": "thick",
-     "sentence": "De muur is twee meter dik."
-    }
-   ]
-  },
-  {
    "rank": 752,
    "word": "liever",
    "from": [
     {
      "gloss": "rather, preferably",
      "sentence": "Ik schrijf liever aan elkaar."
-    }
-   ]
-  },
-  {
-   "rank": 757,
-   "word": "kennis",
-   "from": [
-    {
-     "gloss": "knowledge",
-     "sentence": "Hij heeft veel economische kennis."
     }
    ]
   },
@@ -1733,16 +1263,6 @@
    ]
   },
   {
-   "rank": 785,
-   "word": "voeren",
-   "from": [
-    {
-     "gloss": "to feed",
-     "sentence": "Ik voer de kat."
-    }
-   ]
-  },
-  {
    "rank": 787,
    "word": "letten",
    "from": [
@@ -1763,16 +1283,6 @@
    ]
   },
   {
-   "rank": 792,
-   "word": "verklaren",
-   "from": [
-    {
-     "gloss": "to explain",
-     "sentence": "Dat is zeker te verklaren."
-    }
-   ]
-  },
-  {
    "rank": 809,
    "word": "ziek",
    "from": [
@@ -1789,16 +1299,6 @@
     {
      "gloss": "sky",
      "sentence": "Vogels vliegen in de lucht."
-    }
-   ]
-  },
-  {
-   "rank": 815,
-   "word": "controle",
-   "from": [
-    {
-     "gloss": "control",
-     "sentence": "Is het allemaal onder controle?"
     }
    ]
   },
@@ -1913,16 +1413,6 @@
    ]
   },
   {
-   "rank": 874,
-   "word": "stand",
-   "from": [
-    {
-     "gloss": "score",
-     "sentence": "Wat is de stand van de wedstrijd?"
-    }
-   ]
-  },
-  {
    "rank": 878,
    "word": "terecht",
    "from": [
@@ -1974,16 +1464,6 @@
    ]
   },
   {
-   "rank": 892,
-   "word": "tekenen",
-   "from": [
-    {
-     "gloss": "to draw",
-     "sentence": "Ik was aan het tekenen."
-    }
-   ]
-  },
-  {
    "rank": 894,
    "word": "namelijk",
    "from": [
@@ -2004,16 +1484,6 @@
    ]
   },
   {
-   "rank": 919,
-   "word": "uitkomen",
-   "from": [
-    {
-     "gloss": "to come true",
-     "sentence": "Ik hoop dat uw dromen uitkomen."
-    }
-   ]
-  },
-  {
    "rank": 921,
    "word": "absoluut",
    "from": [
@@ -2030,16 +1500,6 @@
     {
      "gloss": "to replace",
      "sentence": "Wie zou hem kunnen vervangen?"
-    }
-   ]
-  },
-  {
-   "rank": 939,
-   "word": "afspraak",
-   "from": [
-    {
-     "gloss": "appointment",
-     "sentence": "Ik heb morgen een afspraak."
     }
    ]
   },
@@ -2075,16 +1535,6 @@
    "reset": true
   },
   {
-   "rank": 972,
-   "word": "boodschap",
-   "from": [
-    {
-     "gloss": "message",
-     "sentence": "Hij stuurde mij een korte boodschap."
-    }
-   ]
-  },
-  {
    "rank": 984,
    "word": "afsluiten",
    "from": [
@@ -2105,16 +1555,6 @@
    ]
   },
   {
-   "rank": 990,
-   "word": "verband",
-   "from": [
-    {
-     "gloss": "connection",
-     "sentence": "Ik snap het verband niet."
-    }
-   ]
-  },
-  {
    "rank": 993,
    "word": "station",
    "from": [
@@ -2131,16 +1571,6 @@
     {
      "gloss": "association",
      "sentence": "Zijn er veel verenigingen in jouw stad?"
-    }
-   ]
-  },
-  {
-   "rank": 1004,
-   "word": "schat",
-   "from": [
-    {
-     "gloss": "treasure",
-     "sentence": "Ze vinden een schat."
     }
    ]
   },
@@ -2265,16 +1695,6 @@
    ]
   },
   {
-   "rank": 1059,
-   "word": "oplossen",
-   "from": [
-    {
-     "gloss": "to solve",
-     "sentence": "Niemand kan dit probleem oplossen."
-    }
-   ]
-  },
-  {
    "rank": 1060,
    "word": "zich vestigen",
    "from": [
@@ -2301,16 +1721,6 @@
     {
      "gloss": "lead, control",
      "sentence": "Tom heeft nu de leiding."
-    }
-   ]
-  },
-  {
-   "rank": 1070,
-   "word": "aandoen",
-   "from": [
-    {
-     "gloss": "to turn on",
-     "sentence": "Kan je het licht aandoen?"
     }
    ]
   },
@@ -2355,42 +1765,12 @@
    ]
   },
   {
-   "rank": 1102,
-   "word": "motor",
-   "from": [
-    {
-     "gloss": "engine",
-     "sentence": "De motor wou niet starten."
-    }
-   ]
-  },
-  {
-   "rank": 1105,
-   "word": "zak",
-   "from": [
-    {
-     "gloss": "bag",
-     "sentence": "Welke zak is van jou?"
-    }
-   ]
-  },
-  {
    "rank": 1110,
    "word": "tuin",
    "from": [
     {
      "gloss": "a garden, yard",
      "sentence": "Zij zijn in de tuin."
-    }
-   ]
-  },
-  {
-   "rank": 1111,
-   "word": "plaat",
-   "from": [
-    {
-     "gloss": "record",
-     "sentence": "Zijn nieuwe plaat verkoopt goed."
     }
    ]
   },
@@ -2451,16 +1831,6 @@
     {
      "gloss": "durable, lasting",
      "sentence": "Het is niet erg duurzaam."
-    }
-   ]
-  },
-  {
-   "rank": 1160,
-   "word": "verklaring",
-   "from": [
-    {
-     "gloss": "explanation",
-     "sentence": "Mijn verklaring was niet voldoende."
     }
    ]
   },
@@ -2545,26 +1915,6 @@
    ]
   },
   {
-   "rank": 1180,
-   "word": "slagen",
-   "from": [
-    {
-     "gloss": "to succeed",
-     "sentence": "Tom gaat waarschijnlijk niet slagen."
-    }
-   ]
-  },
-  {
-   "rank": 1181,
-   "word": "eenheid",
-   "from": [
-    {
-     "gloss": "unity",
-     "sentence": "Hij sprak over de eenheid van de partij."
-    }
-   ]
-  },
-  {
    "rank": 1184,
    "word": "olympisch",
    "from": [
@@ -2575,32 +1925,12 @@
    ]
   },
   {
-   "rank": 1185,
-   "word": "slot",
-   "from": [
-    {
-     "gloss": "lock",
-     "sentence": "Het slot van mijn fiets is kapot."
-    }
-   ]
-  },
-  {
    "rank": 1191,
    "word": "overwinning",
    "from": [
     {
      "gloss": "victory, triumph",
      "sentence": "De overwinning of de dood!"
-    }
-   ]
-  },
-  {
-   "rank": 1200,
-   "word": "geest",
-   "from": [
-    {
-     "gloss": "mind",
-     "sentence": "Hart en geest moeten samenwerken."
     }
    ]
   },
@@ -2695,16 +2025,6 @@
    ]
   },
   {
-   "rank": 1273,
-   "word": "overeenkomst",
-   "from": [
-    {
-     "gloss": "similarity",
-     "sentence": "We hebben meer overeenkomsten dan verschillen."
-    }
-   ]
-  },
-  {
    "rank": 1274,
    "word": "bezitten",
    "from": [
@@ -2775,42 +2095,12 @@
    ]
   },
   {
-   "rank": 1342,
-   "word": "treffen",
-   "from": [
-    {
-     "gloss": "to meet",
-     "sentence": "We treffen elkaar bij het station."
-    }
-   ]
-  },
-  {
-   "rank": 1343,
-   "word": "instelling",
-   "from": [
-    {
-     "gloss": "institution",
-     "sentence": "De instelling moet beschermd worden."
-    }
-   ]
-  },
-  {
    "rank": 1349,
    "word": "eer",
    "from": [
     {
      "gloss": "honour",
      "sentence": "Ik zou het een eer vinden."
-    }
-   ]
-  },
-  {
-   "rank": 1356,
-   "word": "golf",
-   "from": [
-    {
-     "gloss": "wave",
-     "sentence": "Een hoge golf sloeg tegen de dijk."
     }
    ]
   },
@@ -2835,16 +2125,6 @@
    ]
   },
   {
-   "rank": 1384,
-   "word": "bakken",
-   "from": [
-    {
-     "gloss": "to bake",
-     "sentence": "Ik ben brood aan het bakken."
-    }
-   ]
-  },
-  {
    "rank": 1396,
    "word": "behoefte",
    "from": [
@@ -2865,32 +2145,12 @@
    ]
   },
   {
-   "rank": 1399,
-   "word": "uitdoen",
-   "from": [
-    {
-     "gloss": "to switch off",
-     "sentence": "Mag ik het licht uitdoen?"
-    }
-   ]
-  },
-  {
    "rank": 1402,
    "word": "broek",
    "from": [
     {
      "gloss": "a pair of trousers",
      "sentence": "Deze broek is te lang."
-    }
-   ]
-  },
-  {
-   "rank": 1427,
-   "word": "kost",
-   "from": [
-    {
-     "gloss": "living, livelihood",
-     "sentence": "Tom weet niet wat Mary voor de kost doet."
     }
    ]
   },
@@ -3116,16 +2376,6 @@
    ]
   },
   {
-   "rank": 1587,
-   "word": "blad",
-   "from": [
-    {
-     "gloss": "leaf",
-     "sentence": "Er ligt een geel blad op de stoep."
-    }
-   ]
-  },
-  {
    "rank": 1590,
    "word": "ontslaan",
    "from": [
@@ -3196,32 +2446,12 @@
    ]
   },
   {
-   "rank": 1631,
-   "word": "alsjeblieft",
-   "from": [
-    {
-     "gloss": "please",
-     "sentence": "Vertel me alsjeblieft je naam."
-    }
-   ]
-  },
-  {
    "rank": 1634,
    "word": "café",
    "from": [
     {
      "gloss": "café",
      "sentence": "Tom was in het café."
-    }
-   ]
-  },
-  {
-   "rank": 1645,
-   "word": "pak",
-   "from": [
-    {
-     "gloss": "suit",
-     "sentence": "Tom droeg geen grijs pak."
     }
    ]
   },
@@ -3252,16 +2482,6 @@
     {
      "gloss": "simultaneously",
      "sentence": "Ze begonnen allemaal tegelijkertijd te lachen."
-    }
-   ]
-  },
-  {
-   "rank": 1660,
-   "word": "schijnen",
-   "from": [
-    {
-     "gloss": "to shine",
-     "sentence": "De zon schijnt niet altijd."
     }
    ]
   },
@@ -3336,16 +2556,6 @@
    ]
   },
   {
-   "rank": 1700,
-   "word": "opzoeken",
-   "from": [
-    {
-     "gloss": "to look up",
-     "sentence": "Je moet dat woord eens opzoeken."
-    }
-   ]
-  },
-  {
    "rank": 1701,
    "word": "instellen",
    "from": [
@@ -3372,16 +2582,6 @@
     {
      "gloss": "white, pale",
      "sentence": "Ze kan voor blank doorgaan."
-    }
-   ]
-  },
-  {
-   "rank": 1717,
-   "word": "afnemen",
-   "from": [
-    {
-     "gloss": "to take away",
-     "sentence": "Dat kunnen ze ons niet afnemen."
     }
    ]
   },
@@ -3656,6 +2856,16 @@
    ]
   },
   {
+   "rank": 1852,
+   "word": "neef",
+   "from": [
+    {
+     "gloss": "male cousin; nephew",
+     "sentence": "De zoon van mijn tante is mijn neef."
+    }
+   ]
+  },
+  {
    "rank": 1853,
    "word": "update",
    "from": [
@@ -3672,16 +2882,6 @@
     {
      "gloss": "an educational course",
      "sentence": "Wanneer begint de cursus Japans?"
-    }
-   ]
-  },
-  {
-   "rank": 1867,
-   "word": "ontslag",
-   "from": [
-    {
-     "gloss": "resignation",
-     "sentence": "Ik dien mijn ontslag in."
     }
    ]
   },
@@ -3742,16 +2942,6 @@
     {
      "gloss": "an approach",
      "sentence": "Tom gelooft niet dat onze aanpak zal werken."
-    }
-   ]
-  },
-  {
-   "rank": 1898,
-   "word": "schaal",
-   "from": [
-    {
-     "gloss": "scale",
-     "sentence": "Zorg ervoor dat je het huis op schaal tekent."
     }
    ]
   },
@@ -4186,16 +3376,6 @@
    ]
   },
   {
-   "rank": 2110,
-   "word": "overkomen",
-   "from": [
-    {
-     "gloss": "to happen to",
-     "sentence": "Het had iedereen kunnen overkomen."
-    }
-   ]
-  },
-  {
    "rank": 2114,
    "word": "adviseur",
    "from": [
@@ -4376,16 +3556,6 @@
    ]
   },
   {
-   "rank": 2176,
-   "word": "lenen",
-   "from": [
-    {
-     "gloss": "to borrow",
-     "sentence": "Mag ik uw auto lenen?"
-    }
-   ]
-  },
-  {
    "rank": 2177,
    "word": "opschieten",
    "from": [
@@ -4517,16 +3687,6 @@
    "reset": true
   },
   {
-   "rank": 2231,
-   "word": "port",
-   "from": [
-    {
-     "gloss": "postage",
-     "sentence": "Het bedrag is inclusief port."
-    }
-   ]
-  },
-  {
    "rank": 2234,
    "word": "vertegenwoordiger",
    "from": [
@@ -4627,16 +3787,6 @@
    ]
   },
   {
-   "rank": 2275,
-   "word": "verzekeren",
-   "from": [
-    {
-     "gloss": "to assure",
-     "sentence": "Ik kan je verzekeren dat dat niet waar is."
-    }
-   ]
-  },
-  {
    "rank": 2277,
    "word": "wassen",
    "from": [
@@ -4683,16 +3833,6 @@
     {
      "gloss": "a monster",
      "sentence": "Een verschrikkelijk monster leefde hier vroeger."
-    }
-   ]
-  },
-  {
-   "rank": 2313,
-   "word": "haast",
-   "from": [
-    {
-     "gloss": "hurry",
-     "sentence": "Er is geen haast bij."
     }
    ]
   },
@@ -4783,16 +3923,6 @@
     {
      "gloss": "to follow",
      "sentence": "Hij moet mijn raad opvolgen."
-    }
-   ]
-  },
-  {
-   "rank": 2366,
-   "word": "bot",
-   "from": [
-    {
-     "gloss": "bone",
-     "sentence": "Hij gaf de hond een bot."
     }
    ]
   },
@@ -4947,16 +4077,6 @@
    ]
   },
   {
-   "rank": 2433,
-   "word": "biologisch",
-   "from": [
-    {
-     "gloss": "organic",
-     "sentence": "Deze supermarkt verkoopt alleen biologisch eten."
-    }
-   ]
-  },
-  {
    "rank": 2434,
    "word": "bevallen",
    "from": [
@@ -5097,42 +4217,12 @@
    ]
   },
   {
-   "rank": 2491,
-   "word": "uitzoeken",
-   "from": [
-    {
-     "gloss": "to figure out",
-     "sentence": "Ik moet uitzoeken hoe dat moet."
-    }
-   ]
-  },
-  {
    "rank": 2501,
    "word": "bevorderen",
    "from": [
     {
      "gloss": "to stimulate, to benefit",
      "sentence": "Dit bedrijf biedt gratis cursussen aan om uw professionele ontwikkeling te bevorderen."
-    }
-   ]
-  },
-  {
-   "rank": 2502,
-   "word": "oefening",
-   "from": [
-    {
-     "gloss": "practice",
-     "sentence": "Een tweede taal leren vereist veel oefening."
-    }
-   ]
-  },
-  {
-   "rank": 2503,
-   "word": "aanhanger",
-   "from": [
-    {
-     "gloss": "supporter, follower",
-     "sentence": "Hij is een aanhanger van die partij."
     }
    ]
   },
@@ -5163,26 +4253,6 @@
     {
      "gloss": "infrastructure",
      "sentence": "De Kabylische infrastructuur is relatief goed."
-    }
-   ]
-  },
-  {
-   "rank": 2514,
-   "word": "onvoldoende",
-   "from": [
-    {
-     "gloss": "failing grade",
-     "sentence": "Sami had een onvoldoende."
-    }
-   ]
-  },
-  {
-   "rank": 2516,
-   "word": "scheiding",
-   "from": [
-    {
-     "gloss": "divorce",
-     "sentence": "Ze hadden het over een scheiding."
     }
    ]
   },
@@ -5334,16 +4404,6 @@
     {
      "gloss": "a decade",
      "sentence": "Er zitten tien jaar in een decennium."
-    }
-   ]
-  },
-  {
-   "rank": 2567,
-   "word": "slang",
-   "from": [
-    {
-     "gloss": "snake",
-     "sentence": "Deze slang is niet giftig."
     }
    ]
   },
@@ -5608,16 +4668,6 @@
    ]
   },
   {
-   "rank": 2727,
-   "word": "aanleg",
-   "from": [
-    {
-     "gloss": "aptitude, talent",
-     "sentence": "Ik heb een natuurlijke aanleg voor wiskunde."
-    }
-   ]
-  },
-  {
    "rank": 2750,
    "word": "vergunning",
    "from": [
@@ -5644,16 +4694,6 @@
     {
      "gloss": "an animal, a beast",
      "sentence": "Ik heb hem het beest zien slaan."
-    }
-   ]
-  },
-  {
-   "rank": 2764,
-   "word": "kussen",
-   "from": [
-    {
-     "gloss": "to kiss",
-     "sentence": "Ze kussen elkaar bij het afscheid."
     }
    ]
   },
@@ -5734,16 +4774,6 @@
     {
      "gloss": "to respect",
      "sentence": "We moeten de wet respecteren."
-    }
-   ]
-  },
-  {
-   "rank": 2796,
-   "word": "koper",
-   "from": [
-    {
-     "gloss": "copper",
-     "sentence": "Brons bestaat uit koper en tin."
     }
    ]
   },
@@ -5844,16 +4874,6 @@
     {
      "gloss": "limb of an animal",
      "sentence": "De kat raakte de muis aan met zijn poot."
-    }
-   ]
-  },
-  {
-   "rank": 2879,
-   "word": "uitrusten",
-   "from": [
-    {
-     "gloss": "to rest",
-     "sentence": "Tom is aan het uitrusten."
     }
    ]
   },
@@ -6078,16 +5098,6 @@
    ]
   },
   {
-   "rank": 2994,
-   "word": "slopen",
-   "from": [
-    {
-     "gloss": "to demolish",
-     "sentence": "We hebben het beschadigde gebouw gesloopt."
-    }
-   ]
-  },
-  {
    "rank": 2999,
    "word": "nagel",
    "from": [
@@ -6108,42 +5118,12 @@
    ]
   },
   {
-   "rank": 3024,
-   "word": "schema",
-   "from": [
-    {
-     "gloss": "schedule",
-     "sentence": "Ik heb een erg druk schema."
-    }
-   ]
-  },
-  {
    "rank": 3032,
    "word": "kappen",
    "from": [
     {
      "gloss": "to chop",
      "sentence": "Ze moeten twee zieke bomen kappen."
-    }
-   ]
-  },
-  {
-   "rank": 3033,
-   "word": "verzetten",
-   "from": [
-    {
-     "gloss": "to move",
-     "sentence": "Kan je jouw auto verzetten, alsjeblieft?"
-    }
-   ]
-  },
-  {
-   "rank": 3040,
-   "word": "inhalen",
-   "from": [
-    {
-     "gloss": "to overtake",
-     "sentence": "Op het fietspad mag je links inhalen."
     }
    ]
   },
@@ -6408,16 +5388,6 @@
    ]
   },
   {
-   "rank": 3149,
-   "word": "moreel",
-   "from": [
-    {
-     "gloss": "morale",
-     "sentence": "Het moreel van deze mannen was uitstekend."
-    }
-   ]
-  },
-  {
    "rank": 3151,
    "word": "garantie",
    "from": [
@@ -6494,16 +5464,6 @@
     {
      "gloss": "smooth, polished",
      "sentence": "De zee was erg glad."
-    }
-   ]
-  },
-  {
-   "rank": 3182,
-   "word": "alstublieft",
-   "from": [
-    {
-     "gloss": "please",
-     "sentence": "Mag ik alstublieft een glas water?"
     }
    ]
   },
@@ -6778,16 +5738,6 @@
    ]
   },
   {
-   "rank": 3313,
-   "word": "verkiezen",
-   "from": [
-    {
-     "gloss": "to prefer",
-     "sentence": "Ik zou eer boven geld verkiezen."
-    }
-   ]
-  },
-  {
    "rank": 3314,
    "word": "allang",
    "from": [
@@ -6825,16 +5775,6 @@
     {
      "gloss": "seat",
      "sentence": "De zitting van de stoel moet gerepareerd worden."
-    }
-   ]
-  },
-  {
-   "rank": 3334,
-   "word": "bedienen",
-   "from": [
-    {
-     "gloss": "to operate",
-     "sentence": "Niemand kan deze machine bedienen."
     }
    ]
   },
@@ -6979,16 +5919,6 @@
    ]
   },
   {
-   "rank": 3441,
-   "word": "uitvinden",
-   "from": [
-    {
-     "gloss": "to invent",
-     "sentence": "Als je niet bestond, zou ik je uitvinden."
-    }
-   ]
-  },
-  {
    "rank": 3444,
    "word": "grafisch",
    "from": [
@@ -7099,16 +6029,6 @@
    ]
   },
   {
-   "rank": 3475,
-   "word": "sterkte",
-   "from": [
-    {
-     "gloss": "strength",
-     "sentence": "De opticien controleert de sterkte van mijn bril."
-    }
-   ]
-  },
-  {
    "rank": 3476,
    "word": "vlam",
    "from": [
@@ -7145,16 +6065,6 @@
     {
      "gloss": "undesirable",
      "sentence": "Er zijn altijd zoveel ongewenste cadeaus in huis na Kerstmis."
-    }
-   ]
-  },
-  {
-   "rank": 3482,
-   "word": "pikken",
-   "from": [
-    {
-     "gloss": "to put up with",
-     "sentence": "Ik pik het niet meer!"
     }
    ]
   },
@@ -7265,16 +6175,6 @@
     {
      "gloss": "leather",
      "sentence": "De schoenen zijn van leer."
-    }
-   ]
-  },
-  {
-   "rank": 3538,
-   "word": "bon",
-   "from": [
-    {
-     "gloss": "receipt",
-     "sentence": "Wilt u de bon?"
     }
    ]
   },
@@ -7399,16 +6299,6 @@
    ]
   },
   {
-   "rank": 3603,
-   "word": "versieren",
-   "from": [
-    {
-     "gloss": "to decorate",
-     "sentence": "Hoe versieren jullie jullie huis met Kerstmis?"
-    }
-   ]
-  },
-  {
    "rank": 3607,
    "word": "duif",
    "from": [
@@ -7435,16 +6325,6 @@
     {
      "gloss": "to throw",
      "sentence": "Mag ik er even een blik op werpen?"
-    }
-   ]
-  },
-  {
-   "rank": 3617,
-   "word": "knoop",
-   "from": [
-    {
-     "gloss": "button",
-     "sentence": "Tom naaide de knoop weer vast."
     }
    ]
   },
@@ -7709,16 +6589,6 @@
    ]
   },
   {
-   "rank": 3750,
-   "word": "schoot",
-   "from": [
-    {
-     "gloss": "lap",
-     "sentence": "De kat slaapt op mijn schoot."
-    }
-   ]
-  },
-  {
    "rank": 3752,
    "word": "wond",
    "from": [
@@ -7775,16 +6645,6 @@
     {
      "gloss": "an activist",
      "sentence": "Tom is een activist in zijn gemeenschap."
-    }
-   ]
-  },
-  {
-   "rank": 3810,
-   "word": "flauw",
-   "from": [
-    {
-     "gloss": "bland",
-     "sentence": "De soep is een beetje flauw."
     }
    ]
   },
@@ -8095,16 +6955,6 @@
     {
      "gloss": "aim, objective",
      "sentence": "Deze ruimte wordt voor verschillende doeleinden gebruikt."
-    }
-   ]
-  },
-  {
-   "rank": 3968,
-   "word": "opslag",
-   "from": [
-    {
-     "gloss": "storage",
-     "sentence": "De schuur biedt genoeg ruimte voor opslag."
     }
    ]
   },
@@ -8479,16 +7329,6 @@
    ]
   },
   {
-   "rank": 4227,
-   "word": "heffen",
-   "from": [
-    {
-     "gloss": "to raise, lift",
-     "sentence": "Laten we het glas heffen voor de heer des huizes!"
-    }
-   ]
-  },
-  {
    "rank": 4242,
    "word": "gulden",
    "from": [
@@ -8535,16 +7375,6 @@
     {
      "gloss": "to play soccer/football",
      "sentence": "Jij zult binnenkort gaan voetballen."
-    }
-   ]
-  },
-  {
-   "rank": 4283,
-   "word": "onderdrukken",
-   "from": [
-    {
-     "gloss": "to oppress",
-     "sentence": "Het land onderdrukt zijn minderheden."
     }
    ]
   },
@@ -8659,16 +7489,6 @@
    ]
   },
   {
-   "rank": 4469,
-   "word": "sloop",
-   "from": [
-    {
-     "gloss": "demolition",
-     "sentence": "De sloop van de oude school begint maandag."
-    }
-   ]
-  },
-  {
    "rank": 4472,
    "word": "stemmer",
    "from": [
@@ -8759,12 +7579,12 @@
    ]
   },
   {
-   "rank": 4506,
-   "word": "rede",
+   "rank": 4505,
+   "word": "pols",
    "from": [
     {
-     "gloss": "speech",
-     "sentence": "Zijn rede duurde een halfuur."
+     "gloss": "wrist; pulse",
+     "sentence": "De arts voelde mijn pols."
     }
    ]
   },
@@ -8925,16 +7745,6 @@
     {
      "gloss": "addition",
      "sentence": "Hoe zit het met de rest van de toevoegingen?"
-    }
-   ]
-  },
-  {
-   "rank": 4573,
-   "word": "vorst",
-   "from": [
-    {
-     "gloss": "frost",
-     "sentence": "Er wordt strenge vorst verwacht."
     }
    ]
   },
@@ -9149,16 +7959,6 @@
    ]
   },
   {
-   "rank": 4739,
-   "word": "vervolging",
-   "from": [
-    {
-     "gloss": "prosecution",
-     "sentence": "De officier besloot tot vervolging over te gaan."
-    }
-   ]
-  },
-  {
    "rank": 4741,
    "word": "vooraanstaand",
    "from": [
@@ -9269,16 +8069,6 @@
    ]
   },
   {
-   "rank": 4817,
-   "word": "demonstreren",
-   "from": [
-    {
-     "gloss": "to protest",
-     "sentence": "Ga je niet demonstreren?"
-    }
-   ]
-  },
-  {
    "rank": 4846,
    "word": "veer",
    "from": [
@@ -9305,16 +8095,6 @@
     {
      "gloss": "a pub",
      "sentence": "Tom gooide Mary uit de kroeg."
-    }
-   ]
-  },
-  {
-   "rank": 4876,
-   "word": "oneerlijk",
-   "from": [
-    {
-     "gloss": "unfair",
-     "sentence": "Het leven lijkt zo oneerlijk."
     }
    ]
   },

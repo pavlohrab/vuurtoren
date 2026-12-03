@@ -15,6 +15,7 @@ import {
   type NativeNote,
   type NativeNoteRevision,
   escapeHtml,
+  meaningKey,
   normalizeKey,
 } from "@app/core";
 import type { RecordEvent } from "./commands.js";
@@ -37,6 +38,18 @@ export interface StarterWord {
   mark?: [number, number];
   /** Tatoeba sentence id. */
   tatoeba?: number;
+  /** A second meaning with a card of its own (MEANING-1), one level after the word's. */
+  second?: StarterMeaning;
+}
+
+/** A starter word's second meaning. */
+export interface StarterMeaning {
+  gloss: string;
+  /** The dictionary's English for this meaning, as the reader lists it: its key's slug. */
+  sense: string;
+  sentence: string;
+  translation: string;
+  mark: [number, number];
 }
 
 export const STARTER_LEVEL_SIZE = 500;
@@ -46,6 +59,8 @@ export const STARTER_LEVELS = 10;
 const NOTES_PER_EVENT = 300;
 /** Starter ids: rank × 2 (note) and + 1 (card) above this; Anki ids (ms since 2006) are larger. */
 const STARTER_ID_BASE = 1_000_000_000_000;
+/** Second meanings: the same scheme a billion higher, still below any Anki id. */
+const SECOND_ID_BASE = STARTER_ID_BASE + 1_000_000_000;
 const DECK_PREFIX = "Vuurtoren · Woorden ";
 
 /** The deck of a level (1-based): "Vuurtoren · Woorden 1–500". */
@@ -122,6 +137,32 @@ export async function starterNote(w: StarterWord, tags: string[]): Promise<Nativ
   return note;
 }
 
+/** Where a second meaning's card stands: a level after its word (the last level at most). */
+const secondRank = (w: Pick<StarterWord, "rank">) => w.rank + STARTER_LEVEL_SIZE;
+const secondLevel = (w: Pick<StarterWord, "rank">) =>
+  Math.min(starterLevelOfRank(secondRank(w)), STARTER_LEVELS);
+
+/** Every key a starter word's cards have: the word's, and its second meaning's. */
+export const starterKeys = (w: StarterWord): string[] =>
+  w.second ? [starterKey(w), meaningKey(starterKey(w), w.second.sense)] : [starterKey(w)];
+
+/** The note of a starter word's second meaning: its own key (`bank~bank`), English and sentence. */
+export async function starterSecondNote(w: StarterWord, tags: string[]): Promise<NativeNote> {
+  const m = w.second!;
+  const meaning: StarterWord = {
+    rank: w.rank,
+    word: w.word,
+    pos: w.pos,
+    gloss: m.gloss,
+    sentence: m.sentence,
+    translation: m.translation,
+    mark: m.mark,
+  };
+  if (w.article) meaning.article = w.article;
+  const note = await starterNote(meaning, tags);
+  return { ...note, id: SECOND_ID_BASE + w.rank * 2, key: meaningKey(starterKey(w), m.sense) };
+}
+
 /** A starter word whose card changed after it shipped (`content/starter/nl-5000-revisions.json`). */
 export interface StarterRevision {
   rank: number;
@@ -196,30 +237,53 @@ export interface AddStarterResult {
  * Add starter levels as events: new notes in batches of 300 per `NativeNotesAdded`; new decks
  * start closed (see `openStarterLevel`). Words already held are not added again.
  */
-export async function addStarterWords(
+export function addStarterWords(
   record: RecordEvent<NativeWordAddedEvent>,
   req: AddStarterRequest,
 ): Promise<AddStarterResult> {
+  return addStarter(record, req, false);
+}
+
+/**
+ * Second meanings for a learner who added the levels before words had them: only those
+ * meanings' cards, and only for words the learner still holds (under the word's key or a
+ * meaning of it), so a word taken out does not come back.
+ */
+export function addStarterMeanings(
+  record: RecordEvent<NativeWordAddedEvent>,
+  req: AddStarterRequest,
+): Promise<AddStarterResult> {
+  return addStarter(record, req, true);
+}
+
+async function addStarter(
+  record: RecordEvent<NativeWordAddedEvent>,
+  req: AddStarterRequest,
+  meaningsOnly: boolean,
+): Promise<AddStarterResult> {
   const levels = new Set(req.levels);
+  const heldKeys = [...req.held].filter(([, c]) => c.length).map(([k]) => k);
+  const holdsWord = (key: string, except: string) =>
+    heldKeys.some((k) => k !== except && (k === key || k.startsWith(`${key}~`)));
   const tags = ["vuurtoren", ...(req.tags ?? []), "vuurtoren::starter"];
   const notes: NativeNote[] = [];
   const cards: NativeCard[] = [];
   let skipped = 0;
-  for (const w of [...req.words].sort((a, b) => a.rank - b.rank)) {
-    if (!levels.has(starterLevelOfRank(w.rank))) continue;
-    if (req.held.get(starterKey(w))?.length) {
-      skipped++;
-      continue;
-    }
-    const note = await starterNote(w, tags);
+  const add = (note: NativeNote, level: number, position: number) => {
     notes.push(note);
-    cards.push({
-      id: note.id + 1,
-      noteId: note.id,
-      ord: 0,
-      deck: starterDeck(starterLevelOfRank(w.rank)),
-      position: w.rank,
-    });
+    cards.push({ id: note.id + 1, noteId: note.id, ord: 0, deck: starterDeck(level), position });
+  };
+  for (const w of [...req.words].sort((a, b) => a.rank - b.rank)) {
+    if (!meaningsOnly && levels.has(starterLevelOfRank(w.rank))) {
+      if (req.held.get(starterKey(w))?.length) skipped++;
+      else add(await starterNote(w, tags), starterLevelOfRank(w.rank), w.rank);
+    }
+    if (w.second && levels.has(secondLevel(w))) {
+      const note = await starterSecondNote(w, tags);
+      if (req.held.get(note.key!)?.length) skipped++;
+      else if (meaningsOnly && !holdsWord(starterKey(w), note.key!)) continue;
+      else add(note, secondLevel(w), secondRank(w));
+    }
   }
   const decks = [...new Set(cards.map((c) => c.deck))];
   for (let i = 0; i < notes.length; i += NOTES_PER_EVENT) {
