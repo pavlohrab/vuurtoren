@@ -14,9 +14,9 @@ describe("copiedShare", () => {
 
   it("counts the words covered by a copied run", () => {
     // 11 words; runs starting at words 1, 2 and 3 are copied, so words 1-7 are covered.
-    expect(
-      copiedShare("de trein naar Utrecht rijdt vandaag niet want er is storing", facts),
-    ).toBe(7 / 11);
+    expect(copiedShare("de trein naar Utrecht rijdt vandaag niet want er is storing", facts)).toBe(
+      7 / 11,
+    );
   });
 
   it("is 0 for a text shorter than one run or an empty text", () => {

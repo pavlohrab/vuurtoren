@@ -5,7 +5,7 @@ test("dragging a cover to a shelf moves it, and Undo puts it back (F5)", async (
   // Tall enough that the drag needs no scrolling: a page scrolled mid-drag loses the drop.
   await page.setViewportSize({ width: 1440, height: 2400 });
   await page.goto("/?demo");
-  const news = page.getByRole("region", { name: "News" });
+  const news = page.getByRole("region", { name: "News", exact: true });
   await expect(news).toBeVisible({ timeout: 20000 });
   // The story shelves load last and push the shelves under them down: wait, or the drag
   // starts on one place and ends on another.
@@ -34,7 +34,7 @@ test("dragging a cover to a shelf moves it, and Undo puts it back (F5)", async (
 test("a story dragged onto a shelf joins your texts there (F5)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 2400 });
   await page.goto("/?demo");
-  const news = page.getByRole("region", { name: "News" });
+  const news = page.getByRole("region", { name: "News", exact: true });
   await expect(news).toBeVisible({ timeout: 20000 });
   const a1 = page.getByRole("region", { name: /^A1/ });
   await expect(a1).toBeVisible();

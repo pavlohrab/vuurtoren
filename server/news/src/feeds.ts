@@ -45,7 +45,8 @@ function clean(s: string): string {
 export function parseRss(xml: string, source: FeedItem["source"]): Omit<FeedItem, "id">[] {
   return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/g)].map((m) => {
     const body = m[1] ?? "";
-    const tag = (t: string) => clean(body.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`))?.[1] ?? "");
+    const tag = (t: string) =>
+      clean(body.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`))?.[1] ?? "");
     return {
       source,
       title: tag("title"),

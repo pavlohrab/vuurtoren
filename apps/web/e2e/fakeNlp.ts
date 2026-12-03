@@ -236,4 +236,13 @@ async function handle(route: Route): Promise<void> {
 /** Answer every `/nlp/*` request of the page from the fake. */
 export async function fakeNlp(page: Page): Promise<void> {
   await page.route("**/nlp/**", handle);
+  // The daily news host: an empty index, so a sandbox without network logs no 404.
+  await page.route("**/news/nl/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ days: [] }),
+    }),
+  );
 }

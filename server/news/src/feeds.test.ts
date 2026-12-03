@@ -30,7 +30,9 @@ describe("parseRss edge cases", () => {
 
   it("leaves an out-of-range numeric entity as it is", () => {
     const [item] = parseRss(
-      rss("<item><title>Prijs &#99999999; omhoog &#x110000;</title><link>https://x.test/a</link></item>"),
+      rss(
+        "<item><title>Prijs &#99999999; omhoog &#x110000;</title><link>https://x.test/a</link></item>",
+      ),
       "NU.nl",
     );
     expect(item?.title).toBe("Prijs &#99999999; omhoog &#x110000;");

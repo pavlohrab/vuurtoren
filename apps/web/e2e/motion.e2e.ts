@@ -87,7 +87,7 @@ test("a swiped toast follows the finger and comes back if let go early", async (
   // A drag to a shelf toasts "Moved to ...", as in shelves.e2e.ts.
   await page.setViewportSize({ width: 1440, height: 2400 });
   await page.goto("/?demo");
-  const news = page.getByRole("region", { name: "News" });
+  const news = page.getByRole("region", { name: "News", exact: true });
   await expect(news).toBeVisible({ timeout: 20000 });
   await expect(page.getByRole("region", { name: /A1/ })).toBeVisible();
   await page.waitForLoadState("networkidle");
