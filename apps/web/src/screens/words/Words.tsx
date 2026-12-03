@@ -185,16 +185,20 @@ export function groupMeanings(rows: WordRow[]): WordRow[] {
   for (const r of rows) {
     const { lemma, sense } = splitMeaningKey(r.key);
     if (!sense) continue;
-    byWord.set(lemma, [...(byWord.get(lemma) ?? []), { ...r, meaning: true }]);
+    const list = byWord.get(lemma);
+    if (list) list.push({ ...r, meaning: true });
+    else byWord.set(lemma, [{ ...r, meaning: true }]);
   }
   if (!byWord.size) return rows;
+  // A Set, not a search per row: this runs over every word in the level view (P7).
+  const keys = new Set(rows.map((x) => x.key));
   const out: WordRow[] = [];
   const placed = new Set<string>();
   for (const r of rows) {
     const { lemma, sense } = splitMeaningKey(r.key);
     if (sense) {
       // Its word comes later or not at all: the meanings go where the first of them was.
-      if (placed.has(lemma) || rows.some((x) => x.key === lemma)) continue;
+      if (placed.has(lemma) || keys.has(lemma)) continue;
       placed.add(lemma);
       out.push(...byWord.get(lemma)!);
       continue;
@@ -441,18 +445,31 @@ function WordsList() {
   });
   const hasStarter = native && (starterDecks.data?.held.length ?? 0) > 0;
   const grouped = params.group === "level" || (params.group === undefined && hasStarter);
+  // By level, every word is read and grouped anyway: do it once and cut to `limit` here, so
+  // "Show more" doesn't read and group the whole list again (review 3 Dec, P6).
+  const byLevel = level !== null || grouped;
   const rows = useQuery({
-    queryKey: ["words", "rows", params.source ?? null, view, params.q ?? "", limit, level, grouped],
+    queryKey: [
+      "words",
+      "rows",
+      params.source ?? null,
+      view,
+      params.q ?? "",
+      byLevel ? "all" : limit,
+      level,
+      grouped,
+    ],
     queryFn: async () =>
-      level !== null || grouped
+      byLevel
         ? loadLevelRows(
             services,
             source,
-            { view, query: params.q, limit },
+            { view, query: params.q, limit: ALL_WORDS },
             await loadStarterIndex(),
             { only: level, grouped },
           )
         : loadRows(services, source, { view, query: params.q, limit }),
+    ...(byLevel ? { select: (all: WordRow[]) => all.slice(0, limit) } : {}),
     placeholderData: keepPreviousData,
     enabled: asList,
   });
