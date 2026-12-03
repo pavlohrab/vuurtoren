@@ -244,7 +244,10 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         certificate(dir.path()).unwrap();
-        let mode = fs::metadata(dir.path().join(KEY)).unwrap().permissions().mode();
+        let mode = fs::metadata(dir.path().join(KEY))
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o077, 0, "key mode {mode:o}");
     }
 
