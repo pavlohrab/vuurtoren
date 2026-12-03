@@ -49,6 +49,8 @@ If you pressed it by mistake, press **Undo**, or later **Learn it again** on the
 _Bank_ can be a bench or a bank for money. When the sentence shows which one you met, the word
 card says **Study “bench”**, and you learn that meaning on its own card with its own reviews.
 Later you can study the other meaning too. In Words, a word's meanings sit under it.
+Practice gives each meaning sentences that use it, and when you read, the word is marked by the
+meaning its sentence uses.
 
 A word you have already reviewed keeps its one card.
 
