@@ -34,12 +34,29 @@ function tellStatusBar(theme: ThemeChoice): void {
   }
 }
 
+/**
+ * The browser's bar (and an installed web app's) takes its colour from index.html's two
+ * theme-color tags, one per phone theme. With the app's own theme both get that theme's colour;
+ * "As the phone" gives each its own back (review 3 Dec, M14).
+ */
+function tellBrowserBar(theme: ThemeChoice): void {
+  const tags = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
+  const own = (m: HTMLMetaElement) => (m.dataset["own"] ??= m.content);
+  const colour = (dark: boolean) =>
+    tags.find((m) => (m.getAttribute("media") ?? "").includes("dark") === dark)?.dataset["own"];
+  tags.forEach(own);
+  for (const m of tags) {
+    m.content = theme === "system" ? own(m) : (colour(theme === "dark") ?? own(m));
+  }
+}
+
 /** Apply a theme to <html>; "system" removes the override so prefers-color-scheme decides. */
 function applyTheme(theme: ThemeChoice): void {
   const root = document.documentElement;
   if (theme === "system") delete root.dataset.theme;
   else root.dataset.theme = theme;
   tellStatusBar(theme);
+  tellBrowserBar(theme);
 }
 
 let current: ThemeChoice = readTheme();
