@@ -4,9 +4,10 @@
  * fails says so and offers Try again and the way back; anything outside the screens (the shell,
  * the feedback sheet) falls back to a page with Reload.
  */
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
 import { Link, type ErrorComponentProps } from "@tanstack/react-router";
 import { Button } from "@app/ui";
+import { recordError } from "../feedback/feedback.js";
 
 const box = {
   maxWidth: 520,
@@ -23,14 +24,54 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The bundle frames of a stack, as `file.js:line:col`, the first (where it threw) first. */
+function frames(error: unknown): string[] {
+  const stack = error instanceof Error ? (error.stack ?? "") : "";
+  return [...stack.matchAll(/([\w.-]+\.m?js):(\d+):(\d+)/g)].map((m) => `${m[1]}:${m[2]}:${m[3]}`);
+}
+
+/**
+ * Where an error came from in the built app (`index-BigcXd_W.js:9:41234`), or "". With the
+ * same version built with source maps this names the line of code: a crash we can't reproduce
+ * still says where it is (Review → Feedback, 1 Dec).
+ */
+export function crashPlace(error: unknown): string {
+  return frames(error)[0] ?? "";
+}
+
+/**
+ * Keep the error, three frames and the components it was drawing for the next feedback report
+ * (the Worker keeps 300 characters of each error).
+ */
+export function rememberCrash(error: unknown, componentStack?: string): void {
+  const parts = componentStack
+    ? [...componentStack.matchAll(/at ([A-Z][\w$]*)/g)].map((m) => m[1]).slice(0, 4)
+    : [];
+  const text = [
+    message(error).slice(0, 120),
+    frames(error).slice(0, 3).join(" < "),
+    parts.length ? `in ${parts.join(" < ")}` : "",
+  ]
+    .filter(Boolean)
+    .join(" @ ");
+  recordError(text.slice(0, 300));
+}
+
 /** A screen that failed to draw (the router's error component for every route). */
-export function RouteError({ error, reset }: ErrorComponentProps) {
+export function RouteError({ error, info, reset }: ErrorComponentProps) {
   console.error(error);
+  const place = crashPlace(error);
+  useEffect(() => {
+    rememberCrash(error, info?.componentStack);
+  }, [error, info]);
   return (
     <div role="alert" style={box}>
       <h1 style={{ fontSize: 24, margin: 0 }}>Something went wrong on this screen</h1>
       <p style={{ margin: 0 }}>Your words and your place in the book are saved.</p>
-      <p style={detail}>{message(error)}</p>
+      <p style={detail}>
+        {message(error)}
+        {place ? ` (${place})` : ""}
+      </p>
       <div className="row">
         <Button variant="primary" onClick={reset}>
           Try again
@@ -53,6 +94,7 @@ export class CrashBoundary extends Component<{ children: ReactNode }, { error: u
 
   override componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error(error, info.componentStack);
+    rememberCrash(error, info.componentStack ?? undefined);
   }
 
   override render() {
@@ -61,7 +103,10 @@ export class CrashBoundary extends Component<{ children: ReactNode }, { error: u
       <div role="alert" style={box}>
         <h1 style={{ fontSize: 24, margin: 0 }}>Something went wrong</h1>
         <p style={{ margin: 0 }}>Your words and your place in the book are saved.</p>
-        <p style={detail}>{message(this.state.error)}</p>
+        <p style={detail}>
+          {message(this.state.error)}
+          {crashPlace(this.state.error) ? ` (${crashPlace(this.state.error)})` : ""}
+        </p>
         <div className="row">
           <Button variant="primary" onClick={() => location.reload()}>
             Reload
