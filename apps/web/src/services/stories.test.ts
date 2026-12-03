@@ -402,6 +402,20 @@ describe("opening the news", () => {
     expect(asked).toBe(1);
   });
 
+  it("the credit of an opened news text stays once its day has left the cache, and syncs", async () => {
+    const one = await setup({ device: "phone" });
+    const id = await one.live.services.openNews(DATE, SLUG);
+    const ref = (await one.repo.getText(id))!.sourceRef!;
+    const credit = { date: DATE, sources: fixture.items[0]!.sources };
+    one.storage.removeItem(`vuurtoren.news.nl.${DATE}`);
+    expect(await one.live.services.newsItem(ref)).toEqual(credit);
+    // Another device that never cached the day.
+    const two = await setup({ device: "laptop" });
+    two.storage.removeItem(`vuurtoren.news.nl.${DATE}`);
+    await two.repo.importEvents(await one.repo.exportEvents());
+    expect(await two.live.services.newsItem(ref)).toEqual(credit);
+  });
+
   it("an item with another analyzerVersion opens without pairs or grammar", async () => {
     const { repo, live } = await setup({ analyzerVersion: "a1-newer" });
     const id = await live.services.openNews(DATE, SLUG);

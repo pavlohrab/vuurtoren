@@ -11,10 +11,11 @@ import { ALIGN_MIN_CONFIDENCE, type AlignedMeaning } from "./liveDictionary.js";
 import {
   type NewsDay,
   type NewsItem,
-  type NewsSource,
+  type NewsCredit,
   newsRef,
   newsRefOf,
   newsTextId,
+  readNewsCredit,
 } from "./news.js";
 import { englishTokens } from "./livePairs.js";
 import { starterRanks } from "./textLevel.js";
@@ -225,7 +226,13 @@ export function createLiveStories(deps: LiveStoriesDeps) {
       source: { kind: "paste", ref: newsRef(date, slug) },
       content: item.content,
     });
-    await deps.repo.append({ type: "TextMetaUpdated", textId, patch: { level: "A2" } });
+    // The credit goes with the text (and syncs), so it stays after the day leaves the cache.
+    const credit: NewsCredit = { date, sources: item.sources };
+    await deps.repo.append({
+      type: "TextMetaUpdated",
+      textId,
+      patch: { level: "A2", credit: JSON.stringify(credit) },
+    });
     await deps.repo.saveTextAnalysis({
       textId,
       contentHash: contentHash(item.content),
@@ -250,10 +257,17 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     return p;
   }
 
-  /** The date and reports of a cached news item. */
-  async function newsItem(ref: string): Promise<{ date: string; sources: NewsSource[] } | null> {
+  /**
+   * The date and reports of a news text: stored with the text, else (a text opened before the
+   * credit was stored) from the cached day.
+   */
+  async function newsItem(ref: string): Promise<NewsCredit | null> {
     const news = newsRefOf(ref);
-    const item = news && deps.news ? await deps.news.item(news.date, news.slug) : null;
+    if (!news) return null;
+    const [text] = await deps.repo.getTexts([newsTextId(await deps.lang(), news.date, news.slug)]);
+    const stored = readNewsCredit(text?.credit);
+    if (stored) return stored;
+    const item = deps.news ? await deps.news.item(news.date, news.slug) : null;
     return item ? { date: item.date, sources: item.sources } : null;
   }
 

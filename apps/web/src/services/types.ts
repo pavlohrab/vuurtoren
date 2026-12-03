@@ -24,7 +24,7 @@ import type { ExamServices } from "./examTypes.js";
 import type { LibraryServices } from "./libraryTypes.js";
 import type { AutoSync, SyncServices } from "./syncTypes.js";
 import type { NativeServices } from "./nativeTypes.js";
-import type { NewsDay, NewsSource } from "./news.js";
+import type { NewsCredit, NewsDay } from "./news.js";
 import type { StoryCover } from "./stories.js";
 
 /** Defined in @app/ui (the WordInspector consumes it); re-exported here as part of the contract. */
@@ -325,8 +325,11 @@ export interface AppServices
    * shelf, the same text on every later open. Returns the text id.
    */
   openNews(date: string, slug: string): Promise<string>;
-  /** The date and reports of the cached news item of a source ref; null when it is not cached. */
-  newsItem(ref: string): Promise<{ date: string; sources: NewsSource[] } | null>;
+  /**
+   * The date and reports of a news text, by its source ref: stored with the text when it was
+   * opened, so they stay after its day leaves the cache. Null for any other ref.
+   */
+  newsItem(ref: string): Promise<NewsCredit | null>;
   getReading(textId: string): Promise<ReadingView | null>;
   /**
    * Import a text. For a photo or a scanned PDF, `opts.review` is shown the recognised text and

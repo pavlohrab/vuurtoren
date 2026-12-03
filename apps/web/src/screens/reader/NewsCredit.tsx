@@ -6,7 +6,8 @@ import { dayMonth } from "../../format.js";
 
 /**
  * Under a news text: the reports it was written from, and a link to each full article, which
- * opens Add text with the link filled in. Nothing for any other text, or once its day is gone.
+ * opens Add text with the link filled in. They are stored with the text, so they stay after
+ * its day leaves the cache. Nothing for any other text.
  */
 export function NewsCredit({ sourceRef }: { sourceRef?: string | undefined }) {
   const services = useServices();

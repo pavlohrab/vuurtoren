@@ -31,6 +31,17 @@ const imported = (textId: string, title: string): AppEvent => ({
 });
 
 describe("text details (TextMetaUpdated / TextCoverSet)", () => {
+  it("keeps a text's credit (where it came from) as set, and clears it", async () => {
+    const repo = await newRepo();
+    await repo.append(imported("t1", "Nieuws"));
+    const credit = JSON.stringify({ date: "2026-12-03", sources: [{ name: "NU.nl" }] });
+    await repo.append({ type: "TextMetaUpdated", textId: "t1", patch: { credit } });
+    expect((await repo.getText("t1"))?.credit).toBe(credit);
+    expect((await repo.listTexts())[0]?.credit).toBe(credit);
+    await repo.append({ type: "TextMetaUpdated", textId: "t1", patch: { credit: null } });
+    expect((await repo.getText("t1"))?.credit).toBeUndefined();
+  });
+
   it("renames a text everywhere it is listed, and clearing goes back to the imported title", async () => {
     const repo = await newRepo();
     await repo.append(imported("t1", "Imported"));

@@ -202,6 +202,7 @@ function textSummary(r: Row): TextSummary {
     ...opt("m_author", "author"),
     ...opt("m_note", "note"),
     ...opt("m_level", "level"),
+    ...opt("m_credit", "credit"),
     ...opt("m_cover", "coverId"),
     lang: String(r["lang"]),
     sourceKind: String(r["source_kind"]) as TextSummary["sourceKind"],
@@ -223,7 +224,8 @@ function textSummary(r: Row): TextSummary {
 const TEXT_COLS = `t.id, t.title, t.lang, t.source_kind, t.source_ref, t.created_at, t.word_count,
     tt.text_id AS analyzed, rp.last_segment, rp.updated AS rp_updated,
     pl.segment AS pl_segment, pl.char AS pl_char, pl.updated AS pl_updated,
-    m.title AS m_title, m.author AS m_author, m.note AS m_note, m.level AS m_level, m.cover AS m_cover`;
+    m.title AS m_title, m.author AS m_author, m.note AS m_note, m.level AS m_level, m.cover AS m_cover,
+    m.credit AS m_credit`;
 const TEXT_FROM = `FROM texts t
   LEFT JOIN text_meta m ON m.text_id = t.id
   LEFT JOIN text_tokens tt ON tt.text_id = t.id

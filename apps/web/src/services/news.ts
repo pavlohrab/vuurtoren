@@ -5,7 +5,7 @@
  */
 import { type BundledStory, type ExtrasMeta, type PackedStory, unpackStory } from "./stories.js";
 
-export interface NewsSource {
+interface NewsSource {
   name: string;
   title: string;
   url: string;
@@ -34,6 +34,24 @@ export interface NewsDay {
     /** Different words in it that are new to the learner. */
     newWords: number;
   }[];
+}
+
+/** What a news text credits: its day and the reports it was written from. */
+export interface NewsCredit {
+  date: string;
+  sources: NewsSource[];
+}
+
+/** The credit stored with a news text (TextMetaUpdated `credit`), or null when it has none. */
+export function readNewsCredit(json: string | undefined): NewsCredit | null {
+  try {
+    const c = JSON.parse(json ?? "null") as Partial<NewsCredit> | null;
+    return c && typeof c.date === "string" && Array.isArray(c.sources)
+      ? { date: c.date, sources: c.sources }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The source ref a news text carries: `news:<date>:<slug>`. */

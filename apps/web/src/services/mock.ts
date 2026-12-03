@@ -39,7 +39,7 @@ import { createMockPractice } from "./mockPractice.js";
 import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
 import type { OcrFlag } from "@app/nlp-client";
 import { createMockSync } from "./mockSync.js";
-import { newsRef, newsRefOf } from "./news.js";
+import { newsRef, newsRefOf, readNewsCredit } from "./news.js";
 import { mockAudioClip } from "./mockAudio.js";
 import { coverArtworkFor } from "./coverArtwork.js";
 import type {
@@ -747,15 +747,23 @@ export function createMockServices(
       if (!item) throw new Error(`There is no news item "${slug}" on ${date}.`);
       const id = addText(item.title, item.content, "paste", ref);
       const t = texts.get(id);
-      if (t) t.level = "A2";
+      if (t) {
+        t.level = "A2";
+        t.credit = JSON.stringify({ date, sources: item.sources });
+      }
       return id;
     },
 
     async newsItem(ref) {
       await wait();
       const news = newsRefOf(ref);
-      const item = news && MOCK_NEWS.find((n) => n.slug === news.slug);
-      return news && item ? { date: news.date, sources: item.sources } : null;
+      if (!news) return null;
+      const opened = [...texts.values()].find((t) => t.sourceRef === ref);
+      const stored = readNewsCredit(opened?.credit);
+      if (stored) return stored;
+      // Not opened yet: the demo's items are always "cached".
+      const item = MOCK_NEWS.find((n) => n.slug === news.slug);
+      return item ? { date: news.date, sources: item.sources } : null;
     },
 
     async getReading(textId): Promise<ReadingView | null> {
