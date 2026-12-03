@@ -12,6 +12,7 @@ import type {
   NativeCard,
   NativeDeck,
   NativeNote,
+  NativeNoteRevision,
   NativeNotetype,
   BookExercise,
   Course,
@@ -393,6 +394,12 @@ export type AppEvent =
    */
   | { type: "NativeNotesFilled"; lang: string; notes: { id: number; fill: NativeNoteFill }[] }
   /**
+   * Native mode: starter words corrected after they shipped. A note that still has the old
+   * English and sentence takes the new text; `reset` also makes its cards new. An older app
+   * skips it (canApply).
+   */
+  | { type: "NativeNotesRevised"; lang: string; notes: NativeNoteRevision[] }
+  /**
    * MEANING-1: a word's card never reviewed yet becomes the card of one meaning (`bank~bench`):
    * its key, English and sentence change; the card, its deck and place stay.
    */
@@ -595,6 +602,7 @@ export const EVENT_VERSIONS = {
   NativeNotesAdded: 1,
   NativeNotesRemoved: 1,
   NativeNotesFilled: 1,
+  NativeNotesRevised: 1,
   NativeNotesConverted: 1,
   NativeDeckOptionsSet: 1,
   CardReviewed: 1,

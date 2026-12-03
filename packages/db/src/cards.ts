@@ -50,6 +50,7 @@ type NativeEvent = Extract<
       | "NativeNotesAdded"
       | "NativeNotesRemoved"
       | "NativeNotesFilled"
+      | "NativeNotesRevised"
       | "NativeNoteMeaningSet"
       | "NativeNotesConverted"
       | "NativeDeckOptionsSet"
@@ -216,6 +217,25 @@ export async function applyNativeEvent(
         e.key,
         e.noteId,
       ]);
+      return;
+    }
+    case "NativeNotesRevised": {
+      for (const { id, expect, set, reset } of e.notes) {
+        const row = (await driver.exec("SELECT data FROM native_notes WHERE id = ?", [id]))[0];
+        if (!row) continue;
+        const note = json<NativeNote>(row["data"]);
+        // Only a note with the old text: a meaning set or a newer revision since stays.
+        if (note.gloss !== expect.gloss || (note.sentence ?? "") !== (expect.sentence ?? ""))
+          continue;
+        await driver.exec("UPDATE native_notes SET data = ? WHERE id = ?", [
+          JSON.stringify({ ...note, ...set }),
+          id,
+        ]);
+        if (reset) {
+          for (const c of await driver.exec("SELECT id FROM native_cards WHERE note_id = ?", [id]))
+            await setSchedule(driver, Number(c["id"]), null);
+        }
+      }
       return;
     }
     case "NativeNotesFilled": {

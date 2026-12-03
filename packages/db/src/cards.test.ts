@@ -517,6 +517,91 @@ describe("native card store", () => {
     expect((await repo.word("nl", "bank"))?.noteIds ?? []).toEqual([]);
   });
 
+  describe("a starter word corrected after it shipped (NativeNotesRevised)", () => {
+    const VW = { ...WORD, id: "vuurtoren-word" };
+    const deck = { name: "Vuurtoren · Woorden 1–500", options: DEFAULT_DECK_OPTIONS };
+    const zeker = {
+      id: 40,
+      notetypeId: VW.id,
+      fields: ["zeker", "probably", "Ze is <b>zeker</b> al thuis.", "She's probably home.", ""],
+      tags: [],
+      key: "zeker",
+      gloss: "probably",
+      sentence: "Ze is zeker al thuis.",
+    };
+    const set = {
+      fields: [
+        "zeker",
+        "certainly, sure; probably",
+        "Ze is <b>zeker</b> al thuis.",
+        "She's probably home.",
+        "",
+      ],
+      gloss: "certainly, sure; probably",
+    };
+    async function learned() {
+      const { repo } = await newRepo();
+      await repo.append({
+        type: "NativeNotesAdded",
+        lang: "nl",
+        origin: "vuurtoren",
+        notetypes: [VW],
+        decks: [deck],
+        notes: [zeker],
+        cards: [{ id: 41, noteId: 40, ord: 0, deck: deck.name, position: 178 }],
+      });
+      await repo.append({
+        type: "CardReviewed",
+        lang: "nl",
+        cardId: 41,
+        rating: 3,
+        at: T0,
+        durationMs: 1,
+        schedule: answerCard(undefined, 3, T0, ctx),
+      });
+      return repo;
+    }
+    const schedule = async (repo: Awaited<ReturnType<typeof learned>>) =>
+      (await repo.nativeKeyCards("nl", ["zeker"], studyDayStart(T0)))[0]!.card.schedule;
+
+    it("takes the new English and keeps the card's progress", async () => {
+      const repo = await learned();
+      await repo.append({
+        type: "NativeNotesRevised",
+        lang: "nl",
+        notes: [{ id: 40, expect: { gloss: "probably", sentence: zeker.sentence }, set }],
+      });
+      const [n] = await repo.nativeWordNotes("nl");
+      expect(n!.note).toMatchObject({ key: "zeker", gloss: "certainly, sure; probably" });
+      expect(n!.note.fields[1]).toBe("certainly, sure; probably");
+      expect(await schedule(repo)).toBeDefined();
+    });
+
+    it("leaves a note whose English changed since alone", async () => {
+      const repo = await learned();
+      await repo.append({
+        type: "NativeNotesRevised",
+        lang: "nl",
+        notes: [{ id: 40, expect: { gloss: "maybe", sentence: zeker.sentence }, set, reset: true }],
+      });
+      const [n] = await repo.nativeWordNotes("nl");
+      expect(n!.note.gloss).toBe("probably");
+      expect(await schedule(repo)).toBeDefined();
+    });
+
+    it("reset makes the note's cards new again", async () => {
+      const repo = await learned();
+      await repo.append({
+        type: "NativeNotesRevised",
+        lang: "nl",
+        notes: [
+          { id: 40, expect: { gloss: "probably", sentence: zeker.sentence }, set, reset: true },
+        ],
+      });
+      expect(await schedule(repo)).toBeUndefined();
+    });
+  });
+
   it("English → Dutch: a learned word can get its second card; the word type grows", async () => {
     const { repo } = await newRepo();
     const deck = { name: "Vuurtoren::Nederlands", options: DEFAULT_DECK_OPTIONS };

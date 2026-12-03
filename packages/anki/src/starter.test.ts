@@ -11,6 +11,9 @@ import {
   startStarterFrom,
   starterBand,
   starterLevelName,
+  type StarterRevision,
+  starterNote,
+  starterRevisions,
 } from "./starter.js";
 
 const WORDS: StarterWord[] = Array.from({ length: 1500 }, (_, i) => ({
@@ -143,5 +146,61 @@ describe("starter bands", () => {
     ]);
     expect(starterLevelName(1)).toBe("A1 · 1–500");
     expect(starterLevelName(10, 4930)).toBe("B2 · 4501–4930");
+  });
+});
+
+describe("starter revisions", () => {
+  const OLD: StarterWord = {
+    rank: 178,
+    word: "zeker",
+    pos: "adverb",
+    gloss: "probably",
+    sentence: "Ze is zeker al thuis.",
+    translation: "She's probably home already.",
+    mark: [6, 11],
+  };
+  const NEW: StarterWord = { ...OLD, gloss: "certainly, sure; probably" };
+  const REVISION: StarterRevision = {
+    rank: 178,
+    word: "zeker",
+    from: [{ gloss: "probably", sentence: "Ze is zeker al thuis." }],
+  };
+
+  it("brings a note that still has the old text up to date, keeping its id", async () => {
+    const note = await starterNote(OLD, ["vuurtoren", "vuurtoren::starter"]);
+    const [r, ...rest] = await starterRevisions([NEW], [REVISION], [note]);
+    expect(rest).toEqual([]);
+    expect(r!.id).toBe(note.id);
+    expect(r!.expect).toEqual({ gloss: "probably", sentence: "Ze is zeker al thuis." });
+    expect(r!.set.gloss).toBe("certainly, sure; probably");
+    expect(r!.set.fields[1]).toBe("certainly, sure; probably");
+    expect(r!.reset).toBeUndefined();
+  });
+
+  it("leaves a note alone when its English is no longer the old one", async () => {
+    const note = { ...(await starterNote(OLD, [])), gloss: "for sure" };
+    expect(await starterRevisions([NEW], [REVISION], [note])).toEqual([]);
+  });
+
+  it("finds a converted Anki note by its key, not its id", async () => {
+    const note = { ...(await starterNote(OLD, [])), id: 1_600_000_000_000 };
+    const [r] = await starterRevisions([NEW], [REVISION], [note]);
+    expect(r!.id).toBe(1_600_000_000_000);
+  });
+
+  it("carries reset, and a new sentence with its English and clip", async () => {
+    const note = await starterNote(OLD, []);
+    const moved: StarterWord = {
+      ...NEW,
+      sentence: "Weet je het zeker?",
+      translation: "Are you sure?",
+      mark: [12, 17],
+    };
+    const [r] = await starterRevisions([moved], [{ ...REVISION, reset: true }], [note]);
+    expect(r!.reset).toBe(true);
+    expect(r!.set.sentence).toBe("Weet je het zeker?");
+    expect(r!.set.sentenceTranslation).toBe("Are you sure?");
+    expect(r!.set.fields[2]).toBe("Weet je het <b>zeker</b>?");
+    expect(r!.set.sentenceAudio).not.toBe(note.sentenceAudio);
   });
 });

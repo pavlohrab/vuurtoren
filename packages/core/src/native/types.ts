@@ -100,6 +100,22 @@ export interface NativeNote {
   zipf?: number;
 }
 
+/**
+ * A note brought up to date with a newer text of its word (starter words corrected after they
+ * shipped). Applied only while the note still has the `expect` English and sentence, so a
+ * meaning the learner picked since stays. `reset` makes the note's cards new again: the old
+ * English was wrong.
+ */
+export interface NativeNoteRevision {
+  id: number;
+  expect: { gloss: string; sentence?: string };
+  set: Pick<NativeNote, "fields" | "gloss"> &
+    Partial<
+      Pick<NativeNote, "article" | "sentence" | "sentenceTranslation" | "audio" | "sentenceAudio">
+    >;
+  reset?: boolean;
+}
+
 export interface NativeCard {
   id: number;
   noteId: number;

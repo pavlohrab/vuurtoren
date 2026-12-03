@@ -1,7 +1,13 @@
 /** Native services over a real repository: the move from Anki, a deck file, reviews, tuning. */
 import { DatabaseSync } from "node:sqlite";
 import { zipSync } from "fflate";
-import { AnkiConnectClient, type CreateSqlite, type OpenSqlite, readAnkiPackage } from "@app/anki";
+import {
+  AnkiConnectClient,
+  type CreateSqlite,
+  type OpenSqlite,
+  addStarterWords,
+  readAnkiPackage,
+} from "@app/anki";
 import {
   DEFAULT_FSRS_PARAMS,
   type LanguageProfile,
@@ -612,6 +618,32 @@ describe("starter words", () => {
     // Twice: nothing new.
     expect(await live.addStarterLevels({ levels: ALL })).toEqual({ added: 0, skipped: 4930 });
     expect((await repo!.nativeStats("nl")).cards).toBe(4930);
+  });
+
+  it("brings starter cards made from the list as it shipped up to date, once", async () => {
+    const { live } = await setup(native());
+    const shipped = {
+      rank: 178,
+      word: "zeker",
+      pos: "adverb",
+      gloss: "probably",
+      sentence: "Ze is zeker al thuis.",
+      translation: "She's probably home already.",
+      mark: [6, 11] as [number, number],
+    };
+    await addStarterWords((e) => repo!.append(e), {
+      lang: "nl",
+      words: [shipped],
+      levels: [1],
+      held: new Map(),
+    });
+    await live.reviewOverview();
+    const note = async () =>
+      (await repo!.nativeWordNotes("nl")).find((n) => n.note.key === "zeker")!.note;
+    expect((await note()).gloss).toBe("certainly, sure; probably");
+    const append = vi.spyOn(repo!, "append");
+    await live.reviewOverview();
+    expect(append.mock.calls.filter(([e]) => e.type === "NativeNotesRevised")).toEqual([]);
   });
 
   it("starts new words from the chosen level; the levels below wait until turned on", async () => {

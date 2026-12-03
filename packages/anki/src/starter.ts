@@ -13,6 +13,7 @@ import {
   type DeckOptions,
   type NativeCard,
   type NativeNote,
+  type NativeNoteRevision,
   escapeHtml,
   normalizeKey,
 } from "@app/core";
@@ -119,6 +120,53 @@ export async function starterNote(w: StarterWord, tags: string[]): Promise<Nativ
   note.audio = await clipId("word", wordClipText(w.word, w.article));
   if (w.sentence) note.sentenceAudio = await clipId("sentence", w.sentence);
   return note;
+}
+
+/** A starter word whose card changed after it shipped (`content/starter/nl-5000-revisions.json`). */
+export interface StarterRevision {
+  rank: number;
+  word: string;
+  /** The English and sentence the word's card had before, oldest last. */
+  from: { gloss: string; sentence?: string }[];
+  /** The old English was wrong: the card starts again as new. */
+  reset?: boolean;
+}
+
+/**
+ * The learner's notes that still have an older text of a starter word, each with the word's
+ * text now. Notes are found by key, so words converted from Anki (their own ids) count too.
+ */
+export async function starterRevisions(
+  words: readonly StarterWord[],
+  revisions: readonly StarterRevision[],
+  notes: readonly NativeNote[],
+): Promise<NativeNoteRevision[]> {
+  const byRank = new Map(words.map((w) => [w.rank, w]));
+  const byKey = new Map<string, NativeNote[]>();
+  for (const n of notes) if (n.key) byKey.set(n.key, [...(byKey.get(n.key) ?? []), n]);
+  const out: NativeNoteRevision[] = [];
+  for (const r of revisions) {
+    const w = byRank.get(r.rank);
+    if (!w || w.word !== r.word) continue;
+    for (const note of byKey.get(starterKey(w)) ?? []) {
+      const was = r.from.find(
+        (f) => f.gloss === note.gloss && (f.sentence ?? "") === (note.sentence ?? ""),
+      );
+      if (!was) continue;
+      const made = await starterNote(w, note.tags);
+      const set: NativeNoteRevision["set"] = { fields: made.fields, gloss: w.gloss };
+      for (const k of [
+        "article",
+        "sentence",
+        "sentenceTranslation",
+        "audio",
+        "sentenceAudio",
+      ] as const)
+        if (made[k] !== undefined) set[k] = made[k];
+      out.push({ id: note.id, expect: was, set, ...(r.reset ? { reset: true } : {}) });
+    }
+  }
+  return out;
 }
 
 export interface AddStarterRequest {
