@@ -11,8 +11,8 @@
       "project": ["src/**/*.ts"]
     },
     "server/news": {
-      "project": ["src/**/*.ts"],
-      "ignoreDependencies": ["@app/ai", "@app/core"]
+      "entry": ["src/run.ts"],
+      "project": ["src/**/*.ts"]
     },
     "tools/anki-report": {
       "project": ["src/**/*.ts"]

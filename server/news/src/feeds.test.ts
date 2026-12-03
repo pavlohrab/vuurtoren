@@ -25,6 +25,26 @@ describe("parseRss", () => {
   });
 });
 
+describe("parseRss edge cases", () => {
+  const rss = (item: string) => `<rss><channel>${item}</channel></rss>`;
+
+  it("leaves an out-of-range numeric entity as it is", () => {
+    const [item] = parseRss(
+      rss("<item><title>Prijs &#99999999; omhoog &#x110000;</title><link>https://x.test/a</link></item>"),
+      "NU.nl",
+    );
+    expect(item?.title).toBe("Prijs &#99999999; omhoog &#x110000;");
+  });
+
+  it("parses an item that has attributes", () => {
+    const items = parseRss(
+      rss('<item rdf:about="x"><title>Met attribuut</title><link>https://x.test/b</link></item>'),
+      "NU.nl",
+    );
+    expect(items.map((i) => i.title)).toEqual(["Met attribuut"]);
+  });
+});
+
 describe("feedPool", () => {
   const pool = feedPool(nu, rtl, now);
 

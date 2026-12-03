@@ -25,8 +25,11 @@ const ENTITIES: Record<string, string> = {
 
 function decodeEntities(s: string): string {
   return s.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+));/gi, (all, dec, hex, name) => {
-    if (dec) return String.fromCodePoint(Number(dec));
-    if (hex) return String.fromCodePoint(parseInt(hex, 16));
+    if (dec || hex) {
+      const code = dec ? Number(dec) : parseInt(hex, 16);
+      // An out-of-range number stays as written; one bad item must not stop the run.
+      return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+    }
     return ENTITIES[String(name).toLowerCase()] ?? all;
   });
 }
@@ -40,7 +43,7 @@ function clean(s: string): string {
 }
 
 export function parseRss(xml: string, source: FeedItem["source"]): Omit<FeedItem, "id">[] {
-  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => {
+  return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/g)].map((m) => {
     const body = m[1] ?? "";
     const tag = (t: string) => clean(body.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`))?.[1] ?? "");
     return {
