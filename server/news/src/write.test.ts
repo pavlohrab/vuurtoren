@@ -55,7 +55,8 @@ const story = (text: string, title = "Geen trein") => JSON.stringify({ title, te
 const pass = JSON.stringify({ status: "pass", edits: [] });
 const clean = JSON.stringify({ unsupported: [] });
 const unsupported = JSON.stringify({ unsupported: [{ text: "drie doden", why: "not in facts" }] });
-const reworded = "Reizigers tussen Utrecht en Arnhem nemen vandaag een bus. De reis duurt langer dan anders.";
+const reworded =
+  "Reizigers tussen Utrecht en Arnhem nemen vandaag een bus. De reis duurt langer dan anders.";
 
 describe("writeEvent", () => {
   it("drops thin facts without an AI call", async () => {
@@ -108,6 +109,27 @@ describe("writeEvent", () => {
     expect(await writeEvent(deps(provider), "Trein", rich)).toEqual({ dropped: "copied wording" });
   });
 
+  it("drops the event when the fact check answer is not JSON", async () => {
+    const { provider } = fake({ writer: [story(reworded)], editor: [pass], fact: ["geen json"] });
+    expect(await writeEvent(deps(provider), "Trein", rich)).toEqual({
+      dropped: "invalid JSON from the fact check",
+    });
+  });
+
+  it("reads plain strings in the fact check list as claims", async () => {
+    const { provider } = fake({
+      writer: [story(reworded), story(reworded)],
+      editor: [pass, pass],
+      fact: [
+        JSON.stringify({ unsupported: ["drie doden"] }),
+        JSON.stringify({ unsupported: ["drie doden"] }),
+      ],
+    });
+    expect(await writeEvent(deps(provider), "Trein", rich)).toEqual({
+      dropped: "unsupported claim",
+    });
+  });
+
   it("never returns an empty slug", async () => {
     const { provider } = fake({ writer: [story(reworded, "!!!")], editor: [pass], fact: [clean] });
     const r = await writeEvent(deps(provider), "Trein", [item(7, longSummary, "Trein")]);
@@ -126,8 +148,8 @@ describe("pickEvents", () => {
     const { provider } = fake({ pick: [JSON.stringify({ events })] });
     const out = await pickEvents(provider, pool);
     expect(out).toHaveLength(5);
-    expect(out[0]).toEqual({ label: "a", items: [0] });
-    expect(out.map((e) => e.label)).toEqual(["a", "c", "d", "e", "f"]);
+    expect(out?.[0]).toEqual({ label: "a", items: [0] });
+    expect(out?.map((e) => e.label)).toEqual(["a", "c", "d", "e", "f"]);
   });
 });
 
@@ -150,9 +172,20 @@ describe("writeDay", () => {
     expect(file).toMatchObject({ date: "2026-12-03", lang: "nl", model: "fake" });
   });
 
+  it("records a picker answer that is not JSON", async () => {
+    const { provider } = fake({ pick: ["sorry"] });
+    const file = await writeDay(deps(provider), [item(0, longSummary)], {
+      date: "2026-12-03",
+      model: "fake",
+    });
+    expect(file.dropped).toEqual([{ label: "pick", why: "invalid JSON from the picker" }]);
+  });
+
   it("drops an event when the provider throws", async () => {
     const pool = [item(0, longSummary)];
-    const { provider } = fake({ pick: [JSON.stringify({ events: [{ label: "een", items: [0] }] })] });
+    const { provider } = fake({
+      pick: [JSON.stringify({ events: [{ label: "een", items: [0] }] })],
+    });
     const file = await writeDay(deps(provider), pool, { date: "2026-12-03", model: "fake" });
     expect(file.items).toHaveLength(0);
     expect(file.dropped[0]?.why).toMatch(/^error: no writer answer/);

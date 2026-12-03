@@ -3,9 +3,10 @@
 // be fetched or there is no provider key; drops are not an error.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createProvider, type AIProvider, type ProviderId, type StoryDeps } from "@app/ai";
+import { createProvider, type AIProvider, type ProviderId } from "@app/ai";
 import { normalizeKey } from "@app/core";
 import { feedPool } from "./feeds.js";
+import { makeAnalyze, probeNlp } from "./nlp.js";
 import { writeDay } from "./write.js";
 
 const NU_URL = "https://www.nu.nl/rss/Algemeen";
@@ -64,21 +65,15 @@ const starter = (
   JSON.parse(readFileSync(starterPath, "utf8")) as { words: { rank: number; word: string }[] }
 ).words.filter((w) => w.rank <= KNOWN_RANK);
 const band = {
-  model: new Map(starter.map((w) => [normalizeKey(w.word), { state: "known" as const, pKnown: 1 }])),
+  model: new Map(
+    starter.map((w) => [normalizeKey(w.word), { state: "known" as const, pKnown: 1 }]),
+  ),
   lite: starter.map((w) => ({ key: normalizeKey(w.word), state: "known", pKnown: 1 })),
 };
 
 const nlp = (process.env["NLP_URL"] ?? "http://nlp:8000").replace(/\/+$/, "");
-const analyze: StoryDeps["analyze"] = async (text) => {
-  const res = await fetch(`${nlp}/analyze/text`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ lang: "nl", texts: [text] }),
-  });
-  if (!res.ok) throw new Error(`analyze ${res.status}`);
-  const body = (await res.json()) as { tokens: Awaited<ReturnType<StoryDeps["analyze"]>> }[];
-  return body[0]?.tokens ?? [];
-};
+if (!(await probeNlp(nlp))) fail(`the language server is not reachable at ${nlp}`);
+const { analyze, failures } = makeAnalyze(nlp);
 
 let pool;
 try {
@@ -98,5 +93,6 @@ renameSync(temp, target);
 const whys = [...new Set(file.dropped.map((d) => d.why))].join("; ");
 console.log(
   `news ${date}: ${file.items.length} items, ${file.dropped.length} dropped${whys ? ` (${whys})` : ""}, ` +
-    `${tokens.input}/${tokens.output} tokens in/out`,
+    `${tokens.input}/${tokens.output} tokens in/out` +
+    (failures() ? `, ${failures()} analyze failures` : ""),
 );

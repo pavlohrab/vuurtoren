@@ -51,7 +51,7 @@ const MAX_NOTES = 500;
 export async function pickEvents(
   provider: AIProvider,
   pool: FeedItem[],
-): Promise<{ label: string; items: number[] }[]> {
+): Promise<{ label: string; items: number[] }[] | null> {
   const listing = pool.map((i) => `[${i.id}] (${i.source}) ${i.title} - ${i.summary}`).join("\n");
   const res = await provider.chat({
     system: { cached: PICK_PROMPT },
@@ -60,14 +60,16 @@ export async function pickEvents(
     maxTokens: 4096,
   });
   const raw = extractJson(res.text)?.["events"];
-  if (!Array.isArray(raw)) return [];
+  if (!Array.isArray(raw)) return null; // not JSON, or no events list
   const known = new Set(pool.map((i) => i.id));
   const out: { label: string; items: number[] }[] = [];
   for (const e of raw) {
     if (!e || typeof e !== "object") continue;
     const label = typeof e.label === "string" ? e.label.trim() : "";
     const ids: unknown[] = Array.isArray(e.items) ? e.items : [];
-    const items = [...new Set(ids.filter((n): n is number => typeof n === "number" && known.has(n)))];
+    const items = [
+      ...new Set(ids.filter((n): n is number => typeof n === "number" && known.has(n))),
+    ];
     if (label && items.length) out.push({ label, items });
   }
   return out.slice(0, MAX_EVENTS);
@@ -102,29 +104,43 @@ export async function writeEvent(
     );
     return r.parseFailed ? null : { title: r.title, text: r.text };
   };
-  const unsupported = async (t: { title: string; text: string }): Promise<string[]> => {
+  // null: the answer could not be read, so the text is not trusted.
+  const unsupported = async (t: { title: string; text: string }): Promise<string[] | null> => {
     const res = await deps.provider.chat({
       system: { cached: FACT_CHECK_PROMPT },
       messages: [
-        { role: "user", content: `<facts>\n${facts}\n</facts>\n\n<text>\n${t.title}\n\n${t.text}\n</text>` },
+        {
+          role: "user",
+          content: `<facts>\n${facts}\n</facts>\n\n<text>\n${t.title}\n\n${t.text}\n</text>`,
+        },
       ],
       json: true,
       maxTokens: 4096,
     });
     const list = extractJson(res.text)?.["unsupported"];
-    if (!Array.isArray(list)) return [];
-    return list.map((u) => (u && typeof u === "object" && typeof u.text === "string" ? u.text : "")).filter(Boolean);
+    if (!Array.isArray(list)) return null;
+    return list
+      .map((u) =>
+        typeof u === "string" ? u : u && typeof u.text === "string" ? u.text : "(unnamed)",
+      )
+      .filter(Boolean);
   };
 
   try {
     let text = await write();
     if (!text) return { dropped: "invalid JSON from the writer" };
 
+    const BAD_CHECK = { dropped: "invalid JSON from the fact check" };
     let bad = await unsupported(text);
+    if (!bad) return BAD_CHECK;
     if (bad.length) {
-      text = await write(`Your text claimed things the facts do not support: ${bad.join("; ")}. Remove them and use only the facts.`);
+      text = await write(
+        `Your text claimed things the facts do not support: ${bad.join("; ")}. Remove them and use only the facts.`,
+      );
       if (!text) return { dropped: "invalid JSON from the writer" };
-      if ((await unsupported(text)).length) return { dropped: "unsupported claim" };
+      const again = await unsupported(text);
+      if (!again) return BAD_CHECK;
+      if (again.length) return { dropped: "unsupported claim" };
     }
 
     if (copiedShare(text.text, facts) > MAX_COPIED) {
@@ -135,6 +151,7 @@ export async function writeEvent(
       if (copiedShare(text.text, facts) > MAX_COPIED) return { dropped: "copied wording" };
       // The rewrite is new text: check its claims once more.
       bad = await unsupported(text);
+      if (!bad) return BAD_CHECK;
       if (bad.length) return { dropped: "unsupported claim" };
     }
 
@@ -157,12 +174,25 @@ export async function writeDay(
   pool: FeedItem[],
   meta: { date: string; model: string },
 ): Promise<DraftsFile> {
-  const file: DraftsFile = { date: meta.date, lang: "nl", model: meta.model, items: [], dropped: [] };
-  let events: { label: string; items: number[] }[];
+  const file: DraftsFile = {
+    date: meta.date,
+    lang: "nl",
+    model: meta.model,
+    items: [],
+    dropped: [],
+  };
+  let events: { label: string; items: number[] }[] | null;
   try {
     events = await pickEvents(deps.provider, pool);
   } catch (e) {
-    file.dropped.push({ label: "pick", why: `error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 120) });
+    file.dropped.push({
+      label: "pick",
+      why: `error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 120),
+    });
+    return file;
+  }
+  if (!events) {
+    file.dropped.push({ label: "pick", why: "invalid JSON from the picker" });
     return file;
   }
   const byId = new Map(pool.map((i) => [i.id, i]));
