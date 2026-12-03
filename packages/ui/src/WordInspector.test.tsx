@@ -324,4 +324,21 @@ describe("a long sentence in the phone's peek (around)", () => {
     expect(before.length).toBeLessThanOrEqual(62);
     expect(around("Kort.", 0, 4)).toEqual({ before: "", after: "." });
   });
+
+  it("the state chip is marked changed only after a change from the panel (M10)", () => {
+    const chip = (c: HTMLElement) => c.querySelector(".k-state");
+    const { container, rerender } = render(<WordInspector entry={entry} />);
+    expect(chip(container)).not.toHaveAttribute("data-changed");
+    const other = {
+      ...entry,
+      key: "boom",
+      lemma: "boom",
+      surface: "boom",
+      state: "known" as const,
+    };
+    rerender(<WordInspector entry={other} />);
+    expect(chip(container)).not.toHaveAttribute("data-changed");
+    rerender(<WordInspector entry={{ ...other, state: "learning" }} />);
+    expect(chip(container)).toHaveAttribute("data-changed");
+  });
 });

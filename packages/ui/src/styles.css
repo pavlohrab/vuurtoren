@@ -1055,16 +1055,16 @@ button.k-word-chip {
 }
 /* State-change pop: each state has its own animation name, so switching state restarts it.
    Only in the inspector, where the learner changes a word; lists stay still. */
-.k-inspector .k-state--known {
+.k-inspector .k-state--known[data-changed] {
   animation: k-pop-known var(--dur) var(--ease-pop);
 }
-.k-inspector .k-state--learning {
+.k-inspector .k-state--learning[data-changed] {
   animation: k-pop-learning var(--dur) var(--ease-pop);
 }
-.k-inspector .k-state--toLearn {
+.k-inspector .k-state--toLearn[data-changed] {
   animation: k-pop-tolearn var(--dur) var(--ease-pop);
 }
-.k-inspector .k-state--ignored {
+.k-inspector .k-state--ignored[data-changed] {
   animation: k-pop-ignored var(--dur) var(--ease-pop);
 }
 @keyframes k-pop-known {

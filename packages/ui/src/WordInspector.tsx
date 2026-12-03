@@ -165,6 +165,12 @@ export function WordInspector({
     setTabNow("sentence");
     setEnter(null);
   }
+  // The state chip pops only when the same word is shown with a new state.
+  const [seen, setSeen] = useState<{ key: string; state: string; changed: boolean } | null>(null);
+  if (entry && (seen?.key !== entry.key || seen.state !== entry.state)) {
+    setSeen({ key: entry.key, state: entry.state, changed: seen?.key === entry.key });
+  }
+  const stateChanged = entry !== null && seen?.key === entry.key && seen.changed;
   const swipe = useRef<{ x: number; y: number } | null>(null);
   if (!entry && error) {
     return (
@@ -408,7 +414,11 @@ export function WordInspector({
           {card ? null : (
             <>
               <div className="k-inspector-row">
-                <WordStateChip state={entry.state} inVuurtoren={entry.appLearning} />
+                <WordStateChip
+                  state={entry.state}
+                  inVuurtoren={entry.appLearning}
+                  changed={stateChanged}
+                />
                 {pos ? <span className="k-inspector-pos">{pos}</span> : null}
                 {entry.state === "learning" ? (
                   <span className="k-recall" style={{ color: "var(--ink-muted)", fontSize: 13 }}>
@@ -459,7 +469,11 @@ export function WordInspector({
 
           {card ? (
             <p className="k-card-quiet">
-              <WordStateChip state={entry.state} inVuurtoren={entry.appLearning} />
+              <WordStateChip
+                state={entry.state}
+                inVuurtoren={entry.appLearning}
+                changed={stateChanged}
+              />
               {pos ? <span className="k-inspector-pos">{pos}</span> : null}
               {entry.state === "learning" ? <span>Recall {recall}%</span> : null}
               {entry.decks.length ? (
