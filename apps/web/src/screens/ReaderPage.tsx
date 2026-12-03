@@ -260,6 +260,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [complete, setComplete] = useState(startDone);
   /** The "this text is hard for you" note was closed for this text. */
   const [hardSeen, setHardSeen] = useState(() => readLocal(`${HARD_SEEN}${textId}`) === "1");
+  /** The reader's speed (words a minute), read once and kept current as pages are finished. */
+  const [wpm, setWpm] = useState(() => Number(readLocal(WPM_KEY)) || DEFAULT_WPM);
   /** Bumped when the plan is deliberately recomputed (new-word budget changed). */
   const [epoch, setEpoch] = useState(0);
   /** Grammar: the focus topic, the open margin mark and the focus hit jumped to. */
@@ -383,6 +385,25 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   );
   const bookRef = useRef<BookHandle | null>(null);
   const [bookAt, setBookAt] = useState<BookScreen>({ screen: 0, screens: 1, anchor: null });
+  // The whole text's coverage: once per change of the plans, not on every render.
+  const difficulty = useMemo(
+    () => (plan ? textDifficulty(plans ?? [plan]) : { coverage: 0 }),
+    [plans, plan],
+  );
+  // Where the reader is in the text and the time left, from the first word on the screen and
+  // the reader's own speed: one line, the only counter in book mode (M6).
+  const timeLeft = useMemo(() => {
+    if (!book || !data) return null;
+    const anchor = bookAt.anchor ?? -1;
+    const left = flowPlans.reduce(
+      (n, p) => n + p.tokens.filter((t) => isWord(t) && t.i >= anchor).length,
+      0,
+    );
+    return {
+      page: `${bookAt.screen + 1} of ${Math.max(1, bookAt.screens)}`,
+      left: `${minutesFor(left, wpm)} min left`,
+    };
+  }, [book, data, flowPlans, bookAt.anchor, bookAt.screen, bookAt.screens, wpm]);
   /**
    * The reading controls: hidden by a tap in the middle of the page, and on a phone hidden when
    * the reader opens and again after a page turn or a few seconds (R2). What stays is the paper's
@@ -1086,8 +1107,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     finished.current.add(seg);
     lookups.current = 0;
     // The reader's speed, for the time left: this page's words over the time it was open.
-    const wpm = Number(readLocal(WPM_KEY)) || DEFAULT_WPM;
-    writeLocal(WPM_KEY, String(nextWpm(wpm, words, Date.now() - pageStart.current)));
+    const faster = nextWpm(wpm, words, Date.now() - pageStart.current);
+    writeLocal(WPM_KEY, String(faster));
+    setWpm(faster);
     pageStart.current = Date.now();
     // Keep the cached resume point current so reopening the text does not use a stale one.
     qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
@@ -1345,7 +1367,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setHardSeen(true);
   };
   // The whole text's coverage, the same number as on Read.
-  const known = Math.round(textDifficulty(plans ?? [plan]).coverage * 100);
+  const known = Math.round(difficulty.coverage * 100);
   // The highlighted (amber) words to learn, not every unknown word.
   const toLearn = plan.introduce.length;
   const knownTitle = `${known}% of this text known · ${toLearn} ${toLearn === 1 ? "word" : "words"} to learn on this page`;
@@ -1373,21 +1395,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const turnPage = (dir: 1 | -1) => stepPage(dir);
   const onNext = () => void finish();
 
-  // Where the reader is in the text and the time left, from the first word on the screen and
-  // the reader's own speed: one line, the only counter in book mode (M6).
-  const timeLeft = (() => {
-    if (!book || !data) return null;
-    const anchor = bookAt.anchor ?? -1;
-    const left = flowPlans.reduce(
-      (n, p) => n + p.tokens.filter((t) => isWord(t) && t.i >= anchor).length,
-      0,
-    );
-    const wpm = Number(readLocal(WPM_KEY)) || DEFAULT_WPM;
-    return {
-      page: `${bookAt.screen + 1} of ${Math.max(1, bookAt.screens)}`,
-      left: `${minutesFor(left, wpm)} min left`,
-    };
-  })();
   // The words to practise at the end: this page's taps, or in one flow all of the text's.
   const endTaps = book ? [...new Set([...pageTaps.values()].flat())] : pageTaps.get(current);
   const pageBody = (
