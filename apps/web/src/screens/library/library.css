@@ -483,6 +483,54 @@
 .lib-story-added {
   color: var(--ink-muted);
 }
+/* The daily news: a card per item in the stories' row, the Dutch headline and summary in the
+   reading face, the level and words under them. */
+.lib-news-day + .lib-news-day {
+  margin-top: var(--s-5);
+}
+.lib-news-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  width: 100%;
+  height: 100%;
+  padding: var(--s-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lib-news-card:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+}
+.lib-news-headline {
+  font-family: var(--font-reading);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.lib-news-summary {
+  flex: 1;
+  font-family: var(--font-reading);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+.lib-news-meta {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 699px) {
+  .lib-news-meta {
+    font-size: 14px;
+  }
+}
 
 /* Phones: the line under each cover at the supporting size, 14px. */
 @media (max-width: 699px) {

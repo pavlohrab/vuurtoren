@@ -307,6 +307,28 @@ describe("Library screen", () => {
   });
 });
 
+describe("News on Read", () => {
+  it("shows Today's news and opens an item in the reader", async () => {
+    const { user, history } = setup("/");
+    const news = await screen.findByRole("region", { name: "Today's news" });
+    const card = await within(news).findByRole("button", { name: /Nieuwe brug in Utrecht/ });
+    expect(within(card).getByText(/^A2 · \d+ words · \d+ new$/)).toBeInTheDocument();
+    expect(within(news).getByRole("button", { name: /Koud weer dit weekend/ })).toBeVisible();
+    await user.click(card);
+    await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+  });
+
+  it("shows no news to a learner of Ukrainian", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    await services.saveLanguageProfile({ ...(await services.languageProfile())!, lang: "uk" });
+    const shelf = vi.spyOn(services, "newsShelf");
+    setup("/", services);
+    await screen.findByRole("heading", { name: "Stories for you" });
+    await waitFor(() => expect(shelf).toHaveResolved());
+    expect(screen.queryByRole("heading", { name: /news/i })).toBeNull();
+  });
+});
+
 describe("live library services", () => {
   it("edits details, stores a cover blob and keeps shelves through the repository", async () => {
     const repo = await createRepository(await createNodeDriver());

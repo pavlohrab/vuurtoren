@@ -39,7 +39,7 @@ import { createMockPractice } from "./mockPractice.js";
 import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
 import type { OcrFlag } from "@app/nlp-client";
 import { createMockSync } from "./mockSync.js";
-import { newsRef } from "./news.js";
+import { newsRef, newsRefOf } from "./news.js";
 import { mockAudioClip } from "./mockAudio.js";
 import { coverArtworkFor } from "./coverArtwork.js";
 import type {
@@ -202,7 +202,13 @@ const MOCK_NEWS = [
       "Hij ligt over het kanaal bij het station.\n\n" +
       "De stad heeft twee jaar aan de brug gewerkt. Veel mensen fietsen elke dag naar hun werk. " +
       "Met de brug zijn ze vijf minuten sneller.",
-    sources: [{ name: "NU.nl", url: "https://example.com/nieuws/brug-utrecht" }],
+    sources: [
+      {
+        name: "NU.nl",
+        title: "Nieuwe fietsbrug in Utrecht open",
+        url: "https://example.com/nieuws/brug-utrecht",
+      },
+    ],
   },
   {
     slug: "koud-weer-dit-weekend",
@@ -214,8 +220,16 @@ const MOCK_NEWS = [
       "Op zondag kan er ook sneeuw vallen, vooral in het oosten van het land. " +
       "Mensen moeten op de weg goed opletten.",
     sources: [
-      { name: "NU.nl", url: "https://example.com/nieuws/koud-weekend" },
-      { name: "RTL Nieuws", url: "https://example.com/rtl/koud-weekend" },
+      {
+        name: "NU.nl",
+        title: "Weekend wordt koud, kans op sneeuw",
+        url: "https://example.com/nieuws/koud-weekend",
+      },
+      {
+        name: "RTL Nieuws",
+        title: "Vorst en sneeuw in het oosten",
+        url: "https://example.com/rtl/koud-weekend",
+      },
     ],
   },
 ];
@@ -699,6 +713,7 @@ export function createMockServices(
 
     async newsShelf() {
       await wait();
+      if (profile.current().lang !== "nl") return [];
       const date = localDate(Date.now());
       return [
         {
@@ -734,6 +749,13 @@ export function createMockServices(
       const t = texts.get(id);
       if (t) t.level = "A2";
       return id;
+    },
+
+    async newsItem(ref) {
+      await wait();
+      const news = newsRefOf(ref);
+      const item = news && MOCK_NEWS.find((n) => n.slug === news.slug);
+      return news && item ? { date: news.date, sources: item.sources } : null;
     },
 
     async getReading(textId): Promise<ReadingView | null> {

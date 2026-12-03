@@ -64,6 +64,7 @@ import { FocusChip, MarkCard } from "./reader/ReaderGrammar.js";
 import { type MenuView, ReaderMenu, ShortcutsDialog } from "./reader/ReaderMenu.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
 import { ReadingSettings } from "./reader/ReadingSettings.js";
+import { NewsCredit } from "./reader/NewsCredit.js";
 import { StoryCredit } from "./reader/StoryCredit.js";
 import { WordGrammar } from "./reader/WordGrammar.js";
 import { prefsStyle, useReaderPrefs } from "./reader/readerPrefs.js";
@@ -412,8 +413,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [bare, setBare] = useState(phoneWide);
   /** How far the text is lifted so the tapped word shows above the word sheet. */
   const [lift, setLift] = useState(0);
+  // Not on the finish screen: it is a normal page that scrolls, with the credit at its end.
   useEffect(() => {
-    if (!book) return;
+    if (!book || complete) return;
     const root = document.documentElement;
     root.dataset["book"] = "";
     if (bare) root.dataset["bookBare"] = "";
@@ -421,7 +423,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       delete root.dataset["book"];
       delete root.dataset["bookBare"];
     };
-  }, [book, bare]);
+  }, [book, bare, complete]);
   // On a phone the controls go again after a few seconds without a touch on them, unless a menu
   // or a sheet of theirs is open.
   useEffect(() => {
@@ -1385,7 +1387,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           }}
         />
         {/* In book mode the credit waits for the end: under the book it took the pages' room. */}
-        {book ? <StoryCredit sourceRef={data.text.sourceRef} /> : null}
+        {book ? (
+          <>
+            <StoryCredit sourceRef={data.text.sourceRef} />
+            <NewsCredit sourceRef={data.text.sourceRef} />
+          </>
+        ) : null}
       </div>
     );
   }
@@ -1485,7 +1492,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           />
         )}
       </div>
-      {book ? null : <StoryCredit sourceRef={data.text.sourceRef} />}
+      {book ? null : (
+        <>
+          <StoryCredit sourceRef={data.text.sourceRef} />
+          <NewsCredit sourceRef={data.text.sourceRef} />
+        </>
+      )}
       {simplifyAt === current && !book ? (
         <SimplifyPage
           key={current}

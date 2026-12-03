@@ -5,7 +5,7 @@
  */
 import { type BundledStory, type ExtrasMeta, type PackedStory, unpackStory } from "./stories.js";
 
-interface NewsSource {
+export interface NewsSource {
   name: string;
   title: string;
   url: string;

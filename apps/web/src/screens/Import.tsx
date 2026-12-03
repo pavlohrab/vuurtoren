@@ -200,6 +200,7 @@ export function ImportScreen() {
     course?: string;
     unit?: string;
     shared?: string;
+    url?: string;
   } = useSearch({ from: "/import" });
   const aiReady = useAIReady();
   const qc = useQueryClient();
@@ -252,6 +253,12 @@ export function ImportScreen() {
     const shared = sharedFor(search.shared);
     if (shared?.kind === "url") setUrl(shared.url);
     else if (shared?.kind === "paste") setContent(shared.text);
+  }
+  // A link given in ?url (the full article of a news text) fills the field once, the same way.
+  const [urlSeen, setUrlSeen] = useState<string | undefined>(undefined);
+  if (search.url && search.url !== urlSeen) {
+    setUrlSeen(search.url);
+    setUrl(search.url);
   }
   // One file per tab, so a PDF can never be submitted as a photo (or the other way round).
   const [pdfFile, setPdfFile] = useState<File | null>(null);

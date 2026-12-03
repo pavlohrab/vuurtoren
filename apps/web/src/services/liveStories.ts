@@ -8,7 +8,14 @@
 import type { AnalyzedToken, GrammarHit, LearnerModel } from "@app/core";
 import { type VuurtorenRepository, contentHash } from "@app/db";
 import { ALIGN_MIN_CONFIDENCE, type AlignedMeaning } from "./liveDictionary.js";
-import { type NewsDay, type NewsItem, newsRef, newsRefOf, newsTextId } from "./news.js";
+import {
+  type NewsDay,
+  type NewsItem,
+  type NewsSource,
+  newsRef,
+  newsRefOf,
+  newsTextId,
+} from "./news.js";
 import { englishTokens } from "./livePairs.js";
 import { starterRanks } from "./textLevel.js";
 import {
@@ -243,6 +250,13 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     return p;
   }
 
+  /** The date and reports of a cached news item. */
+  async function newsItem(ref: string): Promise<{ date: string; sources: NewsSource[] } | null> {
+    const news = newsRefOf(ref);
+    const item = news && deps.news ? await deps.news.item(news.date, news.slug) : null;
+    return item ? { date: item.date, sources: item.sources } : null;
+  }
+
   /** The bundle's English and word pairs per sentence of a story text (empty otherwise). */
   async function storySentencePairs(
     text: StoryTextRef,
@@ -262,7 +276,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
   }
 
   return {
-    services: { storyShelf, openStory, newsShelf, openNews },
+    services: { storyShelf, openStory, newsShelf, openNews, newsItem },
     bundledFor,
     storyLines,
     storyPairs: storySentencePairs,

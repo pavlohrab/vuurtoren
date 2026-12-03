@@ -45,3 +45,11 @@ export function relativeTime(ms: number, now = Date.now()): string {
     ...(d.getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}),
   });
 }
+
+/** A calendar date as its day and month: "2026-12-03" -> "3 December". */
+export const dayMonth = (date: string): string =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });

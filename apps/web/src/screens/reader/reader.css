@@ -1022,6 +1022,23 @@ dl.card-meaning dd,
 .reader-story-credit a {
   color: inherit;
 }
+.reader-news-credit p {
+  margin: 0;
+}
+/* One link per report, each on its own line. */
+.reader-news-links {
+  margin: var(--s-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* Underlined in the accent like the site's links; tall enough to tap on a phone. */
+.reader-news-links a {
+  display: inline-block;
+  padding-block: 6px;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+}
 
 .reader-cloze-empty {
   margin: 0 auto 16px;

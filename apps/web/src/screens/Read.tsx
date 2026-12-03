@@ -45,6 +45,7 @@ import {
   shelfRows,
   sortTexts,
 } from "./library/shelving.js";
+import { NewsShelf } from "./library/NewsShelf.js";
 import { StoriesShelf } from "./library/StoriesShelf.js";
 import { TodayStrip } from "./library/TodayStrip.js";
 import { SupportCard } from "./library/SupportCard.js";
@@ -532,6 +533,8 @@ export function Read() {
 
       {/* The built-in stories, right under Today: one entry for them (S3). */}
       <StoriesShelf />
+      {/* The daily news (Dutch only): the same kind of row, under the stories. */}
+      <NewsShelf />
 
       <section className="lib-own" aria-labelledby="lib-own-h">
         <h2 id="lib-own-h" className="lib-stories-title lib-own-title">
