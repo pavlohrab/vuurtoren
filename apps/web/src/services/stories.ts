@@ -68,7 +68,7 @@ export interface StoryPair {
 const EXTRAS_FORMAT = 1;
 
 /** The versions the bundle's pairs and hits were computed with. */
-interface ExtrasMeta {
+export interface ExtrasMeta {
   format: number;
   analyzerVersion: string;
   model: string;
@@ -93,7 +93,7 @@ type PackedToken = [
   syn?: [string, string, string, number, string, number | null] | null,
 ];
 
-interface PackedStory extends Omit<
+export interface PackedStory extends Omit<
   BundledStory,
   "tokens" | "level" | "kind" | "sentences" | "pairs" | "grammar"
 > {
@@ -128,7 +128,7 @@ function unpackGrammar(
 }
 
 /** Unpack a bundled story; its pairs and hits only when computed for its own analysis. */
-function unpackStory(p: PackedStory, extras?: ExtrasMeta): BundledStory {
+export function unpackStory(p: PackedStory, extras?: ExtrasMeta): BundledStory {
   const tokens = p.tokens.map(
     ([lemma, alt, pos, morph, dep, head, sent, start, end, flags, particleOf, zipf, syn], i) => ({
       i,
