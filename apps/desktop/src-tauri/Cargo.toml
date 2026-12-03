@@ -27,7 +27,7 @@ rusqlite = { version = "0.37", features = ["bundled", "hooks"] }
 base64 = "0.23"
 gethostname = "1"
 getrandom = "0.3"
-tokio = { version = "1", features = ["time", "net", "rt", "macros", "io-util"] }
+tokio = { version = "1", features = ["time", "net", "rt", "macros", "io-util", "sync"] }
 # The dictionary pack on phones: a .tar.gz checked against packs.json, unpacked in place.
 flate2 = "1"
 tar = "0.4"

@@ -249,6 +249,12 @@ def html_text(html: str) -> str:
     return p.text()
 
 
+# What one EPUB may unpack to: a book's chapter is well under a few MB of XHTML. Without a cap
+# a small upload could unpack into gigabytes and stop the server (review 3 Dec, R5).
+EPUB_MAX_ENTRY_BYTES = 20 * 1024 * 1024
+EPUB_MAX_TOTAL_BYTES = 200 * 1024 * 1024
+
+
 def epub_chapters(data: bytes) -> list[str]:
     """Text of each spine document of an EPUB (empty documents dropped).
 
@@ -257,12 +263,22 @@ def epub_chapters(data: bytes) -> list[str]:
     """
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
-            container = z.read("META-INF/container.xml").decode("utf-8", "replace")
+            total = 0
+
+            def read(name: str) -> bytes:
+                nonlocal total
+                size = z.getinfo(name).file_size
+                total += size
+                if size > EPUB_MAX_ENTRY_BYTES or total > EPUB_MAX_TOTAL_BYTES:
+                    raise ServiceError(422, "The EPUB is too big to read.")
+                return z.read(name)
+
+            container = read("META-INF/container.xml").decode("utf-8", "replace")
             m = re.search(r'full-path="([^"]+)"', container)
             if not m:
                 raise ServiceError(422, "The EPUB has no package document.")
             opf_path = m.group(1)
-            opf = z.read(opf_path).decode("utf-8", "replace")
+            opf = read(opf_path).decode("utf-8", "replace")
             base = opf_path.rsplit("/", 1)[0] + "/" if "/" in opf_path else ""
             items = {
                 mm.group("id"): mm.group("href")
@@ -273,12 +289,15 @@ def epub_chapters(data: bytes) -> list[str]:
             }
             spine = re.findall(r'<itemref\b[^>]*\bidref="([^"]+)"', opf)
             out = []
+            seen: set[str] = set()
             for idref in spine:
                 href = items.get(idref)
-                if not href:
+                # A chapter listed twice is read once.
+                if not href or href in seen:
                     continue
+                seen.add(href)
                 try:
-                    html = z.read(base + href).decode("utf-8", "replace")
+                    html = read(base + href).decode("utf-8", "replace")
                 except KeyError:
                     continue
                 text = html_text(html)

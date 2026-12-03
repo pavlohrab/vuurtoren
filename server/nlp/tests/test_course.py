@@ -288,3 +288,31 @@ def test_scanned_page_without_an_ocr_engine_reports_the_install_hint(monkeypatch
     r = client.post("/course/ocr", files={"file": ("b.tiff", tiff_pages(1), "image/tiff")})
     body = wait_done(client, r.json()["id"])
     assert body["status"] == "error" and "RapidOCR" in body["error"]
+
+
+def test_epub_that_unpacks_too_big_is_refused(monkeypatch) -> None:
+    """Review 3 Dec (R5): a small upload must not unpack into gigabytes (a zip bomb)."""
+    import pytest
+
+    import vuurtoren_nlp.course as course
+
+    monkeypatch.setattr(course, "EPUB_MAX_ENTRY_BYTES", 1000)
+    big = "<p>" + "a" * 5000 + "</p>"
+    with pytest.raises(course.ServiceError) as e:
+        course.epub_chapters(epub([big]))
+    assert e.value.status_code == 422
+
+
+def test_epub_chapter_listed_twice_is_read_once() -> None:
+    import zipfile
+
+    import vuurtoren_nlp.course as course
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(epub(["<p>Hallo</p>"]))) as src, zipfile.ZipFile(buf, "w") as z:
+        for name in src.namelist():
+            data = src.read(name)
+            if name.endswith(".opf"):
+                data = data.replace(b'<itemref idref="c0"/>', b'<itemref idref="c0"/>' * 50)
+            z.writestr(name, data)
+    assert course.epub_chapters(buf.getvalue()) == ["Hallo"]

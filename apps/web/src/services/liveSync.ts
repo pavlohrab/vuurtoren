@@ -14,13 +14,12 @@ import {
   type SyncKey,
   type SyncProblem,
   type SyncStore,
-  type VaultFile,
   type VuurtorenRepository,
-  VAULT_PATH,
   changePassphrase,
   checkKey,
   createVault,
   fromBase64,
+  holdsVuurtorenData,
   keyFromRaw,
   listDevices,
   seedSyncData,
@@ -29,7 +28,7 @@ import {
   readVault,
   syncOnce,
   unlockVault,
-  vaultId,
+  writeVault,
 } from "@app/db";
 import type { DesktopSync } from "../desktop/bridge.js";
 import {
@@ -153,42 +152,7 @@ function defaultName(): string {
   return "This device";
 }
 
-const encodeVault = (v: VaultFile) => new TextEncoder().encode(JSON.stringify(v));
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-const STARTED_ELSEWHERE =
-  "Another device started sync data in this place at the same moment. Choose Join existing sync data instead.";
-
-/**
- * Write vault.json, then read it back: a place that did not keep it, or another device that
- * wrote its own at the same moment, shows here and not later as a lost recovery key.
- */
-async function writeVault(store: SyncStore, vault: VaultFile, isNew = false): Promise<void> {
-  if (isNew && store.create) {
-    if (!(await store.create(VAULT_PATH, encodeVault(vault)))) throw new Error(STARTED_ELSEWHERE);
-  } else await store.put(VAULT_PATH, encodeVault(vault));
-  const back = await readVault(store);
-  if (!back) {
-    throw new Error(
-      "The sync place did not keep the file just written. Check that Vuurtoren may write there, then try again.",
-    );
-  }
-  if (JSON.stringify(back) !== JSON.stringify(vault)) {
-    throw new Error(
-      vaultId(back) === vaultId(vault)
-        ? "Another device changed the passphrase or recovery key at the same moment. Try again."
-        : STARTED_ELSEWHERE,
-    );
-  }
-}
-
-/** Anything Vuurtoren left in the place: device folders, images, a vault (or a copy of one). */
-async function holdsVuurtorenData(store: SyncStore): Promise<boolean> {
-  const top = await store.list("vuurtoren");
-  if (top.some((n) => n.startsWith("vault"))) return true;
-  if (top.includes("devices") && (await store.list("vuurtoren/devices")).length > 0) return true;
-  return top.includes("blobs") && (await store.list("vuurtoren/blobs")).length > 0;
-}
 
 /** What was left out stays listed; what waits is replaced by this sync's view. */
 function mergeProblems(before: SyncProblem[] = [], now: SyncProblem[]): SyncProblem[] {
