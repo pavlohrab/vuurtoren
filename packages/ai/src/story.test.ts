@@ -210,6 +210,28 @@ describe("generateStory", () => {
     expect(steps).toEqual(["writing", "checking", "editing", "rewriting"]);
   });
 
+  it("buildStoryPrompt puts extraRules in the uncached part", () => {
+    const plain = buildStoryPrompt(setup);
+    const withRules = buildStoryPrompt({ ...setup, extraRules: "ONLY FACTS" });
+    expect(withRules.extra).toBe("ONLY FACTS");
+    expect(withRules.cached).toBe(plain.cached);
+    expect(plain.extra).toBeUndefined();
+  });
+
+  it("the editor gets extraRules too", async () => {
+    const p = fakeProvider([
+      story("Ik ga naar de markt en koop brood bij de kraam"),
+      JSON.stringify({ status: "pass", edits: [] }),
+    ]);
+    await generateStory(
+      { provider: p, analyze: fakeAnalyze, model: modelOf([...model.keys(), "kraam"]) },
+      { ...setup, checkDutch: true, extraRules: "ONLY FACTS" },
+    );
+    const sys = p.calls[1]!.system;
+    const text = typeof sys === "string" ? sys : `${sys.cached}${sys.extra ?? ""}`;
+    expect(text).toContain("ONLY FACTS");
+  });
+
   it("without Check the Dutch there is no second call", async () => {
     const p = fakeProvider([story("Ik ga naar de markt en koop brood bij de kraam")]);
     const r = await generateStory(
