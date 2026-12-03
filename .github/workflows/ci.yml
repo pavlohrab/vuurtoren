@@ -197,6 +197,42 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose -f deploy/compose.yml down -v
+      # ARCH3: a server that ran 0.2.13 (its users, sync files and downloaded data packs) keeps
+      # working on today's images. The compose file is the same; only the images change.
+      - name: Upgrade from 0.2.13
+        env:
+          VUURTOREN_DOCTOR_WAIT: "300"
+        run: |
+          set -eu
+          base=http://127.0.0.1:8080
+          jar=$(mktemp)
+          up() { docker compose -f deploy/compose.yml up -d --pull "$1" --wait --wait-timeout 420; }
+          login() {
+            curl -fsS -c "$jar" -H 'Content-Type: application/json' \
+              -d "{\"user\":\"$VUURTOREN_USER\",\"password\":\"$VUURTOREN_PASSWORD\"}" "$base/api/auth/login" >/dev/null
+          }
+          file="$base/api/sync/file?path=vuurtoren%2Fupgrade-check.txt"
+          echo "::group::0.2.13 as published"
+          VUURTOREN_IMAGE_OWNER=pavlohrab VUURTOREN_TAG=0.2.13 up always
+          scripts/doctor.sh "$base"
+          login
+          echo "written by 0.2.13" | curl -fsS -b "$jar" -X PUT -H 'x-vuurtoren: 1' \
+            -H 'Content-Type: application/octet-stream' --data-binary @- "$file" >/dev/null
+          docker compose -f deploy/compose.yml down
+          echo "::endgroup::"
+          echo "::group::Today's images on the same volumes"
+          up never
+          scripts/doctor.sh "$base"
+          login
+          got=$(curl -fsS -b "$jar" "$file")
+          [ "$got" = "written by 0.2.13" ] || { echo "::error::the sync file from 0.2.13 is gone: $got"; exit 1; }
+          echo "::endgroup::"
+      - name: Upgrade logs
+        if: failure()
+        run: docker compose -f deploy/compose.yml logs --no-color | tail -200
+      - name: Stop the upgraded stack
+        if: always()
+        run: docker compose -f deploy/compose.yml down -v
       # What the self-host guide promises of standard and -slim (ARCH3): both analyse Dutch;
       # standard reads photos, -slim doesn't (its OCR answer is a plain 503).
       - name: Build vuurtoren-nlp (-slim)
