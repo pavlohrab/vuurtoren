@@ -340,5 +340,11 @@ describe("a long sentence in the phone's peek (around)", () => {
     expect(chip(container)).not.toHaveAttribute("data-changed");
     rerender(<WordInspector entry={{ ...other, state: "learning" }} />);
     expect(chip(container)).toHaveAttribute("data-changed");
+    // Once the pop has played, a remount or rerender with the same state does not replay it.
+    // jsdom has no AnimationEvent, so React listens for the prefixed name.
+    fireEvent(chip(container) as Element, new Event("webkitAnimationEnd", { bubbles: true }));
+    expect(chip(container)).not.toHaveAttribute("data-changed");
+    rerender(<WordInspector entry={{ ...other, state: "learning" }} />);
+    expect(chip(container)).not.toHaveAttribute("data-changed");
   });
 });

@@ -171,6 +171,7 @@ export function WordInspector({
     setSeen({ key: entry.key, state: entry.state, changed: seen?.key === entry.key });
   }
   const stateChanged = entry !== null && seen?.key === entry.key && seen.changed;
+  const clearChanged = () => setSeen((s) => (s ? { ...s, changed: false } : s));
   const swipe = useRef<{ x: number; y: number } | null>(null);
   if (!entry && error) {
     return (
@@ -418,6 +419,7 @@ export function WordInspector({
                   state={entry.state}
                   inVuurtoren={entry.appLearning}
                   changed={stateChanged}
+                  onAnimationEnd={clearChanged}
                 />
                 {pos ? <span className="k-inspector-pos">{pos}</span> : null}
                 {entry.state === "learning" ? (
@@ -473,6 +475,7 @@ export function WordInspector({
                 state={entry.state}
                 inVuurtoren={entry.appLearning}
                 changed={stateChanged}
+                onAnimationEnd={clearChanged}
               />
               {pos ? <span className="k-inspector-pos">{pos}</span> : null}
               {entry.state === "learning" ? <span>Recall {recall}%</span> : null}
