@@ -18,9 +18,30 @@ exec >>"$VUURTOREN_NEWS_WORK/news.log" 2>&1
 
 export NEWS_DATE=${NEWS_DATE:-$(date +%F)}
 compose() { docker compose -f "$DIR/compose.yml" --env-file "$ENV_FILE" "$@"; }
+
+# On a fresh data volume the packs download after the server answers: wait until the
+# dictionary and the translation model are in and no pack is being installed.
+wait_for_packs() {
+  local limit=${NEWS_PACKS_WAIT:-1200} waited=0
+  until compose exec -T nlp python -c "
+import json, sys, urllib.request as u
+h = json.load(u.urlopen('http://127.0.0.1:8000/health', timeout=4))
+sys.exit(0 if h['data']['dictionary'] and h['data']['translation'] and not h['packs']['busy'] else 1)
+" >/dev/null 2>&1; do
+    if ((waited >= limit)); then
+      echo "the language data is not ready after ${limit}s" >&2
+      return 1
+    fi
+    sleep 10
+    waited=$((waited + 10))
+  done
+  echo "language data ready after ${waited}s"
+}
+
 echo "== news $NEWS_DATE: start $(date -Is)"
 status=0
 compose up -d nlp &&
+  wait_for_packs &&
   compose run --rm writer &&
   compose run --rm build || status=$?
 compose stop nlp || true
