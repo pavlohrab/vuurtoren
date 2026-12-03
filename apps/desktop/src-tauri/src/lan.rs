@@ -647,7 +647,113 @@ impl Lan {
                     _ => Reply::fail(404, "Not found."),
                 }
             }
+            // Start again on this computer, as on the server (SY-R; review 3 Dec, A2): the data
+            // moves aside, never deleted. Only the phone that made the vault may.
+            ("/api/sync/archives" | "/api/sync/archive" | "/api/sync/restore", _)
+                if !self.phones[phone].vault =>
+            {
+                Reply::fail(
+                    403,
+                    "This phone may not replace the sync data. Use the device that started it.",
+                )
+            }
+            ("/api/sync/archives", "GET") => {
+                Reply::json(200, json!({ "ok": true, "archives": self.archives() }))
+            }
+            ("/api/sync/archive", "POST") => match self.archive(now) {
+                Ok(name) => Reply::json(200, json!({ "ok": true, "archive": name })),
+                Err(e) => Reply::fail(500, &format!("Could not move the sync data: {e}")),
+            },
+            ("/api/sync/restore", "POST") => {
+                let name = query.get("name").map(String::as_str).unwrap_or("");
+                let replace = query.get("replace").is_some_and(|v| v == "1");
+                self.restore(name, replace, now)
+            }
             _ => Reply::fail(404, "Not found."),
+        }
+    }
+}
+
+const ROOT: &str = "vuurtoren";
+const ARCHIVE_PREFIX: &str = "vuurtoren-replaced-";
+
+/// `now` (seconds since 1970) as `YYYYMMDDTHHMMSSZ`, the server's archive stamp.
+fn utc_stamp(now: u64) -> String {
+    let (days, secs) = ((now / 86_400) as i64, now % 86_400);
+    // Days to a civil date (H. Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z",
+        secs / 3600,
+        secs % 3600 / 60,
+        secs % 60
+    )
+}
+
+impl Lan {
+    fn is_dir(&self, name: &str) -> bool {
+        fs::symlink_metadata(self.root.join(name)).is_ok_and(|m| m.is_dir())
+    }
+
+    /// The archived sync data folders, newest first.
+    fn archives(&self) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(&self.root)
+            .map(|rd| {
+                rd.filter_map(Result::ok)
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .filter(|n| n.starts_with(ARCHIVE_PREFIX) && self.is_dir(n))
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names.reverse();
+        names
+    }
+
+    /// Move `vuurtoren` aside as `vuurtoren-replaced-<time>`; None when there was nothing.
+    fn archive(&self, now: u64) -> std::io::Result<Option<String>> {
+        if !self.is_dir(ROOT) {
+            return Ok(None);
+        }
+        let stamp = utc_stamp(now);
+        let mut name = format!("{ARCHIVE_PREFIX}{stamp}");
+        let mut n = 2;
+        while self.is_dir(&name) {
+            name = format!("{ARCHIVE_PREFIX}{stamp}-{n}");
+            n += 1;
+        }
+        fs::rename(self.root.join(ROOT), self.root.join(&name))?;
+        Ok(Some(name))
+    }
+
+    /// Put an archive back as the live data: 409 over live data unless `replace`, which moves
+    /// the live data aside first, so nothing is lost either way.
+    fn restore(&self, name: &str, replace: bool, now: u64) -> Reply {
+        let plain = name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.');
+        if !name.starts_with(ARCHIVE_PREFIX) || !plain || !self.is_dir(name) {
+            return Reply::fail(404, "No such archive.");
+        }
+        if self.is_dir(ROOT) {
+            if !replace {
+                return Reply::fail(409, "This place already holds Vuurtoren sync data.");
+            }
+            if let Err(e) = self.archive(now) {
+                return Reply::fail(500, &format!("Could not move the sync data: {e}"));
+            }
+        }
+        match fs::rename(self.root.join(name), self.root.join(ROOT)) {
+            Ok(()) => Reply::json(200, json!({ "ok": true })),
+            Err(e) => Reply::fail(500, &format!("Could not restore the sync data: {e}")),
         }
     }
 }
@@ -1054,7 +1160,10 @@ mod tests {
         assert_eq!(first.status, 200);
         let again = lan.dispatch_request("PUT", "/api/sync/file", &path, tok, true, b"two", 5);
         assert_eq!(again.status, 409);
-        assert_eq!(fs::read(dir.path().join("vuurtoren/vault.json")).unwrap(), b"one");
+        assert_eq!(
+            fs::read(dir.path().join("vuurtoren/vault.json")).unwrap(),
+            b"one"
+        );
     }
 
     /// Review 3 Dec (R2): only a paired phone's file upload may send a big body.
@@ -1063,10 +1172,139 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut lan = Lan::new(dir.path());
         let t = paired(&mut lan);
-        assert_eq!(lan.body_limit("PUT", "/api/sync/file", Some(t.as_str())), MAX_FILE);
+        assert_eq!(
+            lan.body_limit("PUT", "/api/sync/file", Some(t.as_str())),
+            MAX_FILE
+        );
         assert_eq!(lan.body_limit("PUT", "/api/sync/file", None), SMALL_BODY);
-        assert_eq!(lan.body_limit("PUT", "/api/sync/file", Some("nope")), SMALL_BODY);
+        assert_eq!(
+            lan.body_limit("PUT", "/api/sync/file", Some("nope")),
+            SMALL_BODY
+        );
         assert_eq!(lan.body_limit("POST", "/api/sync/pair", None), SMALL_BODY);
+    }
+
+    /// Review 3 Dec (A2): Start again on the computer, as on the server (SY-R). The data moves
+    /// aside, never deleted, and comes back with restore.
+    #[test]
+    fn archive_moves_the_data_aside_and_restore_brings_it_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lan = Lan::new(dir.path());
+        let t = paired(&mut lan);
+        let tok = Some(t.as_str());
+        let put = |lan: &mut Lan, path: &str| {
+            lan.dispatch("PUT", "/api/sync/file", &q("path", path), tok, b"x", 5)
+                .status
+        };
+        assert_eq!(put(&mut lan, "vuurtoren/vault.json"), 200);
+        assert_eq!(put(&mut lan, "vuurtoren/devices/phone1/seg-1.kan"), 200);
+        let none = HashMap::new();
+        let moved = lan.dispatch("POST", "/api/sync/archive", &none, tok, b"", 1_764_749_525);
+        assert_eq!(moved.status, 200);
+        let name = serde_json::from_slice::<serde_json::Value>(&moved.body).unwrap()["archive"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(name, "vuurtoren-replaced-20251203T081205Z");
+        assert!(!dir.path().join("vuurtoren").exists());
+        assert!(dir.path().join(&name).join("vault.json").is_file());
+        let list = lan.dispatch("GET", "/api/sync/archives", &none, tok, b"", 5);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&list.body).unwrap()["archives"],
+            json!([name])
+        );
+        let back = lan.dispatch("POST", "/api/sync/restore", &q("name", &name), tok, b"", 5);
+        assert_eq!(back.status, 200);
+        assert!(dir
+            .path()
+            .join("vuurtoren/devices/phone1/seg-1.kan")
+            .is_file());
+    }
+
+    #[test]
+    fn restore_keeps_live_data_unless_told_to_replace_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lan = Lan::new(dir.path());
+        let t = paired(&mut lan);
+        let tok = Some(t.as_str());
+        let path = q("path", "vuurtoren/vault.json");
+        assert_eq!(
+            lan.dispatch("PUT", "/api/sync/file", &path, tok, b"old", 5)
+                .status,
+            200
+        );
+        let none = HashMap::new();
+        let moved = lan.dispatch("POST", "/api/sync/archive", &none, tok, b"", 100);
+        let name = serde_json::from_slice::<serde_json::Value>(&moved.body).unwrap()["archive"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(
+            lan.dispatch("PUT", "/api/sync/file", &path, tok, b"new", 5)
+                .status,
+            200
+        );
+        let named = q("name", &name);
+        assert_eq!(
+            lan.dispatch("POST", "/api/sync/restore", &named, tok, b"", 200)
+                .status,
+            409
+        );
+        let mut replace = named.clone();
+        replace.insert("replace".into(), "1".into());
+        assert_eq!(
+            lan.dispatch("POST", "/api/sync/restore", &replace, tok, b"", 200)
+                .status,
+            200
+        );
+        assert_eq!(
+            fs::read(dir.path().join("vuurtoren/vault.json")).unwrap(),
+            b"old"
+        );
+        // The data it replaced was moved aside too, not lost.
+        let list = lan.dispatch("GET", "/api/sync/archives", &none, tok, b"", 5);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&list.body).unwrap()["archives"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let bad = q("name", "../etc");
+        assert_eq!(
+            lan.dispatch("POST", "/api/sync/restore", &bad, tok, b"", 5)
+                .status,
+            404
+        );
+    }
+
+    #[test]
+    fn only_the_phone_that_made_the_vault_may_start_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lan = Lan::new(dir.path());
+        let first = paired(&mut lan);
+        let other = paired(&mut lan);
+        let path = q("path", "vuurtoren/vault.json");
+        let made = lan.dispatch(
+            "PUT",
+            "/api/sync/file",
+            &path,
+            Some(first.as_str()),
+            b"v",
+            5,
+        );
+        assert_eq!(made.status, 200);
+        let none = HashMap::new();
+        let r = lan.dispatch(
+            "POST",
+            "/api/sync/archive",
+            &none,
+            Some(other.as_str()),
+            b"",
+            5,
+        );
+        assert_eq!(r.status, 403);
+        assert!(dir.path().join("vuurtoren/vault.json").is_file());
     }
 
     /// SY5: a computer that moved to another place tells its phones, and serves them nothing.
