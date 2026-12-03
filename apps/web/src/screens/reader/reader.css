@@ -2213,12 +2213,13 @@ dl.card-meaning dd,
 @media (max-width: 699px) {
   :root:not([data-book]) .topbar[data-reader],
   :root:not([data-book]) .sidebar {
-    transition:
-      margin-top var(--dur) var(--ease-out),
-      transform var(--dur) var(--ease-out);
+    transition: transform var(--dur) var(--ease-out);
   }
+  /* The bar slides away by transform; the row it held closes once, not every frame
+     (review 3 Dec, M7). */
   :root[data-reader-scrolled]:not([data-book]) .topbar[data-reader] {
     margin-top: -52px;
+    transform: translateY(-100%);
   }
   :root[data-reader-scrolled]:not([data-book]) .sidebar {
     transform: translateY(100%);
