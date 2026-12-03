@@ -48,6 +48,11 @@
    "sense": "a few, some (as enkele, before a plural noun)"
   },
   {
+   "word": "kop",
+   "pos": "noun",
+   "sense": "head"
+  },
+  {
    "word": "kwalijk",
    "pos": "adj",
    "sense": "amiss (iets kwalijk nemen: to hold something against someone; neem me niet kwalijk: excuse me)"
@@ -63,6 +68,11 @@
    "sense": "moderation (met mate: in moderation)"
   },
   {
+   "word": "motief",
+   "pos": "noun",
+   "sense": "a motif, a pattern"
+  },
+  {
    "word": "onderhouden",
    "pos": "verb",
    "sense": "to support, to provide for (a family)"
@@ -73,6 +83,11 @@
    "sense": "to ring (of a telephone or doorbell)"
   },
   {
+   "word": "proces",
+   "pos": "noun",
+   "sense": "a trial, court case, lawsuit"
+  },
+  {
    "word": "schelen",
    "pos": "verb",
    "sense": "to care (het kan me niet schelen: I don't care)"
@@ -81,6 +96,11 @@
    "word": "sociaal",
    "pos": "adj",
    "sense": "sociable, outgoing (of a person)"
+  },
+  {
+   "word": "straal",
+   "pos": "noun",
+   "sense": "radius"
   },
   {
    "word": "toedoen",
@@ -106,6 +126,21 @@
    "word": "uitvallen",
    "pos": "verb",
    "sense": "to be cancelled (of a class, train or event)"
+  },
+  {
+   "word": "versieren",
+   "pos": "verb",
+   "sense": "to seduce"
+  },
+  {
+   "word": "verwijzing",
+   "pos": "noun",
+   "sense": "referral"
+  },
+  {
+   "word": "voeding",
+   "pos": "noun",
+   "sense": "power supply"
   },
   {
    "word": "voegen",

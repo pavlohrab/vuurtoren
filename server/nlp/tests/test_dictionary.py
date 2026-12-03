@@ -131,3 +131,21 @@ def test_build_takes_our_added_senses(tmp_path: Path) -> None:
     build_dictionary(FIXTURE, path, added_senses=added)
     glosses = Dictionary(path).lookup(["fiets"])["fiets"][0]["glosses"]
     assert glosses == ["bicycle", "exercise bike", "motorbike"]
+
+
+def test_an_added_sense_goes_in_the_first_entry_of_its_part_of_speech_only(
+    tmp_path: Path,
+) -> None:
+    src = tmp_path / "kaikki.jsonl"
+    src.write_text(
+        "\n".join(
+            json.dumps({"word": "bank", "pos": "noun", "senses": [{"glosses": [g]}]})
+            for g in ("bench", "sandbank")
+        )
+    )
+    added = tmp_path / "added-senses.json"
+    added.write_text(json.dumps({"senses": [{"word": "bank", "pos": "noun", "sense": "couch"}]}))
+    path = tmp_path / "dictionary-nl.sqlite"
+    build_dictionary(src, path, added_senses=added)
+    rows = sqlite3.connect(path).execute("SELECT glosses FROM entries ORDER BY id").fetchall()
+    assert [json.loads(r[0]) for r in rows] == [["bench", "couch"], ["sandbank"]]

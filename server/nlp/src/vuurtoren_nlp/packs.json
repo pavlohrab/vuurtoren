@@ -2,9 +2,9 @@
  "format": 1,
  "packs": {
   "dictionary-nl": {
-   "version": "2026.11.5",
-   "sha256": "38b0a99a8575be1193e5746dc35e2417b33d83a9e69fa8ae31881a6a31b3180a",
-   "size": 18218173
+   "version": "2026.12.1",
+   "sha256": "30a0eff4cf21a298c9eea76eda52108f096e7fe25ce4c3e204119d7d9400a5d8",
+   "size": 18232722
   },
   "sentences-nl": {
    "version": "2026.11.1",

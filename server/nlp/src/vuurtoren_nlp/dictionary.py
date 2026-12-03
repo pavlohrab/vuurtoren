@@ -381,7 +381,9 @@ def build_dictionary(
             glosses = extract_glosses(entry.get("senses", []))
             if not glosses:
                 continue
+            # Our added senses go in the first entry of their word and part of speech only.
             glosses = with_added_senses(word, pos, glosses, added)
+            added.pop((word, pos), None)
             gender, article = _gender_article(entry)
             forms = _form_words(entry)
             cur = con.execute(
