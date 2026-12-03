@@ -9,7 +9,7 @@ FROM node:26.13.1-slim AS qr
 RUN npm install --prefix /qr --no-save --no-fund --no-audit qrcode-generator@2.0.4
 
 # ---- Stage 2: serve --------------------------------------------------------------------
-FROM nginx:1.30.6-alpine
+FROM nginx:1.30.8-alpine
 # The config is a template: the image's entrypoint renders it to conf.d/default.conf,
 # substituting only VUURTOREN_* variables (see the top of deploy/nginx.conf.template).
 ENV NGINX_ENVSUBST_FILTER=^VUURTOREN_ \
