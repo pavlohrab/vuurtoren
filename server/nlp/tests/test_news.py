@@ -1,0 +1,122 @@
+"""The day's news: entries from drafts and the published files (vuurtoren_nlp.news)."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from vuurtoren_nlp import news
+from vuurtoren_nlp import translate as mt
+from vuurtoren_nlp.align import AttentionResult
+from vuurtoren_nlp.pipeline import analyze_texts
+from vuurtoren_nlp.story_extras import pack_tokens
+
+BUNDLE = Path(__file__).resolve().parents[3] / "content" / "stories" / "stories.json"
+
+
+class DiagonalEngine:
+    """Translates to ``"EN " + text``; forced decoding attends the n-th word to the n-th."""
+
+    def translate(self, texts: list[str]) -> list[str]:
+        return ["EN " + t for t in texts]
+
+    def translate_attention(self, texts: list[str]) -> list[AttentionResult]:
+        raise AssertionError("the news asks for the English first, then forces it")
+
+    def force_attention(self, texts: list[str], targets: list[str]) -> list[AttentionResult]:
+        out = []
+        for text, target in zip(texts, targets, strict=True):
+            src = ["▁" + w for w in text.split()]
+            tgt = ["▁" + w for w in target.split()]
+            att = [
+                [0.9 if s == min(t, len(src) - 1) else 0.1 / len(src) for s in range(len(src))]
+                for t in range(len(tgt))
+            ]
+            out.append(AttentionResult(target.strip(), src, tgt, att))
+        return out
+
+
+@pytest.fixture
+def engine(monkeypatch: pytest.MonkeyPatch) -> Iterator[DiagonalEngine]:
+    fake = DiagonalEngine()
+    monkeypatch.setattr(mt, "get_engine", lambda: fake)
+    mt.reset_engine()
+    yield fake
+    mt.reset_engine()
+
+
+DRAFT = {
+    "slug": "kerk-in-kampen",
+    "title": "Kerk in Kampen",
+    "content": "In Kampen staat een kerk. De kerk is oud. Veel mensen komen kijken.",
+    "level": "A2",
+    "summary": "In Kampen staat een kerk.",
+    "sources": [{"name": "NU.nl", "title": "Kerk", "url": "https://www.nu.nl/x"}],
+    "published": "2026-12-03T10:00:00.000Z",
+}
+
+
+def test_pack_tokens_matches_bundle_layout():
+    story = json.loads(BUNDLE.read_text(encoding="utf-8"))["stories"][0]
+    tokens = analyze_texts("nl", [story["content"]])[0].tokens
+    packed = pack_tokens(tokens)
+    if not tokens[0].syn:  # SyntaxDot is not installed here: compare without its column
+        want = [t[:12] for t in story["tokens"]]
+        assert [t[:12] for t in packed] == want
+    else:
+        assert packed == story["tokens"]
+
+
+def test_news_entry_has_one_line_per_sentence(engine: DiagonalEngine):
+    entry = news.news_entry(DRAFT)
+    assert len(entry["sentences"]) == 3
+    assert all(en.startswith("EN ") for _, _, en in entry["sentences"])
+    assert entry["kind"] == "news"
+    assert entry["licence"] == ""
+    assert entry["review"] == "ai-written"
+    assert entry["sources"] == DRAFT["sources"]
+    assert entry["published"] == DRAFT["published"]
+    assert entry["words"] == 12  # the stories' count: articles are not words
+    assert len(entry["pairs"]) == 3
+    assert len(entry["tokens"]) > 13
+
+
+def entries(n: int) -> list[dict]:
+    return [{"slug": f"s{i}"} for i in range(n)]
+
+
+def test_publish_skips_under_three(tmp_path: Path):
+    assert news.publish(tmp_path, "2026-12-03", entries(2)) is False
+    assert list(tmp_path.rglob("*")) == []
+
+
+def test_publish_writes_day_and_index_and_prunes(tmp_path: Path):
+    folder = tmp_path / "news" / "nl"
+    folder.mkdir(parents=True)
+    (folder / "2026-11-25.json").write_text("{}")  # 8 days old
+    (folder / "2026-12-02.json").write_text("{}")
+    (folder / "index.json").write_text(
+        json.dumps(
+            {
+                "lang": "nl",
+                "days": [
+                    {"date": "2026-12-02", "items": 5, "analyzerVersion": "a"},
+                    {"date": "2026-11-25", "items": 5, "analyzerVersion": "a"},
+                ],
+            }
+        )
+    )
+    assert news.publish(tmp_path, "2026-12-03", entries(3)) is True
+    day = json.loads((folder / "2026-12-03.json").read_text())
+    assert day["date"] == "2026-12-03"
+    assert day["lang"] == "nl"
+    assert len(day["items"]) == 3
+    assert {"format", "analyzerVersion", "model", "pairer"} <= set(day["extras"])
+    index = json.loads((folder / "index.json").read_text())
+    assert [d["date"] for d in index["days"]] == ["2026-12-03", "2026-12-02"]
+    assert index["days"][0]["items"] == 3
+    assert not (folder / "2026-11-25.json").exists()
+    assert not list(folder.glob("*.tmp"))
