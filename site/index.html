@@ -1106,7 +1106,8 @@
         document.addEventListener("keydown", (e) => e.key === "Escape" && hide());
         addEventListener("scroll", hide, { passive: true });
         // The section holds still while you scroll past it and the modes change with the
-        // scroll, on a phone as on a computer. It stops once someone picks a mode.
+        // scroll, on a wide screen only (no scroll room on a phone). It stops once someone
+        // picks a mode.
         const order = ["read", "gloss", "cloze", "sbs"];
         const section = document.getElementById("read");
         const room = section.querySelector(".scroll-room");

@@ -2152,14 +2152,8 @@ h2 {
   padding-bottom: calc(var(--pad) + 30px);
 }
 
-/* ---- Round 4: the reading plate holds on a phone too; the beam is a real moment. ---- */
-.scrolly .pin-wrap {
-  position: sticky;
-  top: max(72px, calc(50vh - 280px));
-}
-.scroll-room {
-  height: 120vh;
-}
+/* ---- Round 4: the beam is a real moment. On a phone the reading plate scrolls like the
+   rest (holding it flickered); the tabs switch the mode. ---- */
 @media (min-width: 900px) {
   .scrolly .pin-wrap {
     top: max(96px, calc(50vh - 200px));
