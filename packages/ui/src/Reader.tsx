@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { AnalyzedToken, PlannedToken, SegmentPlan, TokenLabel } from "@app/core";
 import { stripAccents } from "@app/core";
@@ -92,7 +92,7 @@ export function matchAnswer(answer: string, target: string): "exact" | "accents"
 }
 
 /** Renders analysed text with word-state treatments, cloze blanks and keyboard navigation. */
-export function Reader({
+function ReaderView({
   text,
   tokens,
   plans,
@@ -479,3 +479,9 @@ export function Reader({
     </div>
   );
 }
+
+/**
+ * Memo'd: it draws every word of a text, so it draws again only when its own props change, not
+ * on each state change of the page around it (review 3 Dec, P1).
+ */
+export const Reader = memo(ReaderView);
