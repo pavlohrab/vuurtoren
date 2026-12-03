@@ -1500,7 +1500,7 @@
    tile flies up, a wrong answer shakes once, the band rises. */
 @media (prefers-reduced-motion: no-preference) {
   .practice-move .ex-card {
-    animation: practice-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: practice-in var(--dur) var(--ease-out);
   }
   .practice-move .ex-piece--fly {
     animation: practice-fly 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1529,8 +1529,8 @@
 /* The old exercise slides out to the left before the next comes in. */
 .practice-leaving .ex-card {
   transition:
-    transform 0.18s ease-in,
-    opacity 0.18s ease-in;
+    transform var(--leave-ms) var(--ease-out),
+    opacity var(--leave-ms) var(--ease-out);
   transform: translateX(-40px);
   opacity: 0;
 }
