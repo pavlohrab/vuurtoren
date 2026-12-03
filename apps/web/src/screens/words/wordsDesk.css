@@ -567,3 +567,25 @@
   color: var(--ink-muted);
   font-size: 0.92em;
 }
+
+/* Contrast (review 3 Dec, U4): white on --learn is 2.61:1 in dark; muted on the selected row 3.77:1. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .wd-pill {
+    color: var(--bg);
+  }
+}
+:root[data-theme="dark"] .wd-pill {
+  color: var(--bg);
+}
+.wd-wrow[aria-current="true"] .wd-meta {
+  color: var(--ink);
+}
+/* Light: white on --learn is 4.32:1; a touch deeper fill passes (U4). */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .wd-pill {
+    background: color-mix(in srgb, var(--learn) 88%, black);
+  }
+}
+:root[data-theme="light"] .wd-pill {
+  background: color-mix(in srgb, var(--learn) 88%, black);
+}

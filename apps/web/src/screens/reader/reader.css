@@ -2306,3 +2306,9 @@ dl.card-meaning dd,
     box-shadow: none;
   }
 }
+
+/* Keyboard focus that shows: the fill alone is 1.16:1 (review 3 Dec, U2). */
+.rmenu-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

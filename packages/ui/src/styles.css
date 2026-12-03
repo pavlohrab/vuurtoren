@@ -249,7 +249,8 @@ kbd {
   border-radius: 4px;
   padding: 0 5px;
   background: var(--surface-2);
-  color: var(--ink-muted);
+  /* Ink, not muted: small text on --surface-2 needs it for 4.5:1 (review 3 Dec, U3). */
+  color: var(--ink);
 }
 .k-overline {
   font-size: 11px;
@@ -529,6 +530,8 @@ kbd {
 }
 .k-select-item[data-highlighted] {
   background: var(--surface-2);
+  /* Seen from the keyboard too: the fill alone is 1.16:1 (review 3 Dec, U2). */
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 /* ---------- Slider ---------- */
@@ -776,7 +779,8 @@ kbd {
   white-space: nowrap;
 }
 .k-chip--accent {
-  color: var(--accent);
+  /* A touch toward ink: the accent alone was 4.49:1 on its soft fill (review 3 Dec, U11). */
+  color: color-mix(in srgb, var(--accent) 85%, var(--ink));
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 22%, transparent);
 }
@@ -2047,7 +2051,7 @@ svg.lucide {
 .ex-key {
   font-size: 11px;
   font-family: var(--font-mono);
-  color: var(--ink-muted);
+  color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 4px;
   padding: 0 5px;

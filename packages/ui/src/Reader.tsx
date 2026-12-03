@@ -405,7 +405,9 @@ export function Reader({
       >
         {surface}
         {gloss && mode === "gloss" && !repeat ? (
-          <sup className={cn("k-gloss-mark", glossNote && "k-gloss-mark--guess")}>{gloss}</sup>
+          <sup className={cn("k-gloss-mark", glossNote && "k-gloss-mark--guess")} lang="en">
+            {gloss}
+          </sup>
         ) : null}
       </span>
     );
