@@ -72,3 +72,30 @@ test("a swiped toast follows the finger and comes back if let go early", async (
   await toast.evaluate((el) => el.setAttribute("data-swipe", "cancel"));
   await expect(toast).toHaveCSS("transform", "none");
 });
+
+test("practice: nothing loops, the tick doesn't start from nothing (M11)", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true })),
+  );
+  await page.goto("/?demo");
+  await page.goto("/practice?demo");
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await expect(page.getByText(/^1 of \d+$/)).toBeVisible();
+  await expect(page.locator(".practice-move")).toHaveCount(1);
+  // The demo's first exercise is "de gracht": choose the meaning, and "canal" is right.
+  await page.getByRole("button", { name: "1 canal" }).click();
+  const right = page.locator(".ex-strip--right");
+  const cont = page.locator(".ex-continue");
+  await expect(right).toBeVisible();
+  await expect(cont).toBeVisible();
+  expect(await cont.evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe("2");
+  const first = await page.evaluate(() => {
+    for (const sheet of Array.from(document.styleSheets))
+      for (const rule of Array.from(sheet.cssRules))
+        if (rule instanceof CSSKeyframesRule && rule.name === "ex-tick-grow")
+          return (rule.cssRules[0] as CSSKeyframeRule).style.transform;
+    return null;
+  });
+  expect(first).toBe("scale(0.6)");
+});
