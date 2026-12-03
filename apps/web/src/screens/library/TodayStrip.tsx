@@ -185,10 +185,12 @@ function TodayRow() {
         to="/review"
         search={{ from: "read" }}
         className="today-tile"
-        aria-label={cards ? `Review ${plural(cards, "card")}` : "No cards to review"}
         {...(cards ? { "data-due": "" } : {})}
       >
-        <span className="today-tile-n">{cards ? fmt(cards) : <Check size={20} aria-hidden />}</span>
+        {/* No aria-label: the name is what the tile says, so voice control can say it (U5). */}
+        <span className="today-tile-n">
+          {cards ? fmt(cards) : <Check size={20} aria-hidden />}
+        </span>{" "}
         <span className="today-tile-l">
           {cards ? (cards === 1 ? "card to review" : "cards to review") : "cards done"}
         </span>
@@ -197,12 +199,11 @@ function TodayRow() {
         to="/practice"
         search={{ from: "read" }}
         className="today-tile"
-        aria-label={exercises > 0 ? `Practise ${plural(exercises, "exercise")}` : "Practice done"}
         {...(exercises > 0 ? { "data-due": "" } : {})}
       >
         <span className="today-tile-n">
           {exercises > 0 ? fmt(exercises) : <Check size={20} aria-hidden />}
-        </span>
+        </span>{" "}
         <span className="today-tile-l">
           {exercises > 0
             ? exercises === 1

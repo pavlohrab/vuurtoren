@@ -847,7 +847,7 @@
   border-bottom: 1px solid var(--hairline);
   background: var(--surface-2);
   font-size: 13px;
-  color: var(--ink-muted);
+  color: var(--ink);
 }
 .shell-notice {
   display: flex;
@@ -3125,4 +3125,29 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
+}
+
+/* Skip link (review 3 Dec, U7): hidden until it has keyboard focus. */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 8px 14px;
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(calc(-100% - 16px));
+}
+.skip-link:focus-visible {
+  transform: none;
+}
+.content:focus {
+  outline: none;
+}
+
+/* Contrast on the notices' --surface-2 (review 3 Dec, U3): the accent alone is 4.26:1. */
+.shell-notices .link-button {
+  color: color-mix(in srgb, var(--accent) 85%, var(--ink));
 }

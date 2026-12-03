@@ -135,7 +135,8 @@
 .words-peek-chip[aria-checked="true"] {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  /* A touch toward ink: the accent alone is 4.49:1 on its soft fill (review 3 Dec, U11). */
+  color: color-mix(in srgb, var(--accent) 85%, var(--ink));
   font-weight: 600;
 }
 .words-peek-list {

@@ -41,6 +41,8 @@ export function Tabs({ items, value, onValueChange, "aria-label": ariaLabel }: T
             value={t.value}
             className="k-tabs-trigger"
             {...(t.short ? { "aria-label": t.label } : {})}
+            // A plain switch (no content): no aria-controls to a panel that isn't drawn (U6).
+            {...(t.content === undefined ? { "aria-controls": undefined } : {})}
           >
             {t.short ? (
               <>

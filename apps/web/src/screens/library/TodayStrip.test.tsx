@@ -105,7 +105,7 @@ describe("Read: the Today strip", () => {
     // The day's learning, a row of its own under the book. Connected to Anki: only exercises.
     const row = await within(today).findByRole("group", { name: "Today" });
     expect(
-      await within(row).findByRole("link", { name: /^Practise \d+ exercises?$/ }),
+      await within(row).findByRole("link", { name: /^\d+ exercises? today$/ }),
     ).toHaveAttribute("href", "/practice?from=read");
     expect(within(row).queryByText(/Review/)).toBeNull();
     expect(document.querySelectorAll(".library .k-btn--primary")).toHaveLength(1);
@@ -131,7 +131,7 @@ describe("Read: the Today strip", () => {
   it("shows the cards due today as Review N cards (native)", async () => {
     setup({}, { native: true });
     const today = await screen.findByRole("region", { name: "Today" });
-    const review = await within(today).findByRole("link", { name: /^Review \d+ cards?$/ });
+    const review = await within(today).findByRole("link", { name: /^\d+ cards? to review$/ });
     expect(review).toHaveAttribute("href", "/review?from=read");
   });
 
