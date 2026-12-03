@@ -546,6 +546,32 @@ for (const size of SIZES) {
       await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
     });
 
+    test("text fields are 16px or more, so Safari on an iPhone doesn't zoom in (M13)", async ({
+      page,
+    }) => {
+      const small = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>("input, textarea, select")]
+            .filter((el) => {
+              const type = (el as HTMLInputElement).type;
+              if (["checkbox", "radio", "range", "hidden", "file"].includes(type)) return false;
+              const r = el.getBoundingClientRect();
+              return r.width > 0 && r.height > 0;
+            })
+            .map((el) => ({
+              name: el.getAttribute("aria-label") ?? el.getAttribute("placeholder") ?? el.id,
+              px: parseFloat(getComputedStyle(el).fontSize),
+            }))
+            .filter((f) => f.px < 16),
+        );
+      await page.goto("/import?demo");
+      await expect(page.getByLabel("Dutch text", { exact: true })).toBeVisible();
+      expect(await small()).toEqual([]);
+      await page.goto("/settings?demo");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      expect(await small()).toEqual([]);
+    });
+
     test("controls used often have finger-sized targets (44px, menu rows 48px)", async ({
       page,
     }) => {
