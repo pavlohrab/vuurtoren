@@ -17,7 +17,7 @@ import {
   contentHash,
 } from "@app/db";
 import type { NlpClient } from "@app/nlp-client";
-import type { LiveDictionary } from "./liveDictionary.js";
+import { ALIGN_MIN_CONFIDENCE, type LiveDictionary } from "./liveDictionary.js";
 import { pairItem } from "./livePairs.js";
 import { type StorySentencePairs, storySlugOf } from "./stories.js";
 
@@ -179,9 +179,9 @@ export function createLiveExtras({ repo, nlp, dictionary, pauseMs = 1500 }: Live
   async function seed(
     text: { id: string; content: string; analyzerVersion?: string | null | undefined },
     tokens: readonly AnalyzedToken[],
-  ): Promise<void> {
+  ): Promise<ReadonlyMap<number, string> | undefined> {
     const x = await extrasFor(repo, text);
-    if (!x) return;
+    if (!x) return undefined;
     if (x.glosses) dictionary.seedGlosses?.(x.glosses);
     const sents = bySentence(tokens);
     dictionary.seedSentences(
@@ -205,6 +205,13 @@ export function createLiveExtras({ repo, nlp, dictionary, pauseMs = 1500 }: Live
         ];
       }),
     );
+    // Each word's English in its sentence (sure enough to trust), by token index: which meaning
+    // the reader marks (MEANING-1).
+    const here = new Map<number, string>();
+    for (const s of x.sentences)
+      for (const [i, en, confidence] of s.align)
+        if (en && confidence >= ALIGN_MIN_CONFIDENCE) here.set(i, en);
+    return here;
   }
 
   /** Side by side's English and pairs per sentence, from the stored extras (empty if none). */

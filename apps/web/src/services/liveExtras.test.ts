@@ -164,7 +164,10 @@ describe("text extras", () => {
     const dictionary = createLiveDictionary({ repo, lang: async () => "nl", nlp: down });
     const extras = createLiveExtras({ repo, nlp: down, dictionary });
     const text = (await repo.getText("t1"))!;
-    await extras.seed(text, TOKENS);
+    const here = await extras.seed(text, TOKENS);
+    // Each word's English in its sentence, for the reader's per-sentence meanings (MEANING-1).
+    const kat = TOKENS.find((t) => t.text === "kat")!;
+    expect(here?.get(kat.i)).toBe("w3");
     expect(
       (await dictionary.translateSentences(["Morgen bel ik op."])).get("Morgen bel ik op."),
     ).toBe("EN 1");

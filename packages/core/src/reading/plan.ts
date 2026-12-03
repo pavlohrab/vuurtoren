@@ -269,8 +269,10 @@ export function planText(
   model: LearnerModel,
   opts: PlannerOptions,
   text?: string,
+  /** A word's English in its sentence, by token index: which meaning it is (MEANING-1). */
+  englishHere?: ReadonlyMap<number, string>,
 ): WeightedSegmentPlan[] {
-  const classified = classifyTokens(tokens, model);
+  const classified = classifyTokens(tokens, model, englishHere);
   const inText = textRepeats(tokens, classified);
   return segmentTokens(tokens, undefined, text).map((s) =>
     planFromClassified(tokens, classified, s, opts, inText),

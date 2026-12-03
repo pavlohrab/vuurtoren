@@ -82,3 +82,35 @@ describe("coverageOf", () => {
     expect(coverageOf(classifyTokens(toks, model({})), toks)).toBe(1);
   });
 });
+
+describe("classifyTokens per sentence meaning (MEANING-1)", () => {
+  // "Zijn" twice: "his" in the first sentence, "are" in the second (the text's aligned English).
+  const toks = tokenize("Zijn hond slaapt. Wij zijn moe.", { Zijn: { lemma: "zijn" } });
+  const at = (w: string, from = 0) => toks.findIndex((t, k) => k >= from && t.text === w);
+  const his = at("Zijn");
+  const are = at("zijn");
+  const here = new Map([
+    [his, "his"],
+    [are, "are"],
+  ]);
+
+  it("a meaning studied reads as studied only where the sentence uses it", () => {
+    const m = model({ "zijn~his": learning(0.7), zijn: { ...learning(0.7), fromMeaning: true } });
+    const p = classifyTokens(toks, m, here);
+    expect(p[his]).toMatchObject({ label: "learning", key: "zijn", pKnown: 0.7 });
+    expect(p[are]).toMatchObject({ label: "new", key: "zijn", pKnown: 0 });
+  });
+
+  it("the word's own card answers where the sentence uses another meaning", () => {
+    const m = model({ "zijn~his": learning(0.4), zijn: known(0.95) });
+    const p = classifyTokens(toks, m, here);
+    expect(p[his]).toMatchObject({ label: "learning", pKnown: 0.4 });
+    expect(p[are]).toMatchObject({ label: "known", pKnown: 0.95 });
+  });
+
+  it("no English for a token: the word as a whole, as before", () => {
+    const m = model({ "zijn~his": learning(0.7), zijn: { ...learning(0.7), fromMeaning: true } });
+    const p = classifyTokens(toks, m);
+    expect(p[are]).toMatchObject({ label: "learning", pKnown: 0.7 });
+  });
+});

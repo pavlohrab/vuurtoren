@@ -119,7 +119,11 @@ export interface LiveTextsDeps {
   assumedFamiliar?: () => Promise<ReadonlySet<string>>;
   /** A text's stored extras: seeded into the word sheet on opening; made after an analysis. */
   extras?: {
-    seed: (text: StoredText, tokens: readonly AnalyzedToken[]) => Promise<void>;
+    /** Returns each word's English in its sentence, by token index (none: no extras). */
+    seed: (
+      text: StoredText,
+      tokens: readonly AnalyzedToken[],
+    ) => Promise<ReadonlyMap<number, string> | undefined>;
     fillLater: () => void;
   };
 }
@@ -315,6 +319,7 @@ export function createLiveTexts({
     const opts = await plannerOptions(m);
     const staircase = { targetCoverage: opts.targetCoverage, newWordBudget: opts.newWordBudget };
     const views: ReadingView[] = [];
+    const englishHere = new Map<string, ReadonlyMap<number, string>>();
     for (const text of texts) {
       if (text.tokens) refreshIfStale(text);
       let tokens: AnalyzedToken[];
@@ -325,11 +330,12 @@ export function createLiveTexts({
         views.push({ text, tokens: [], plans: [], staircase, analysisPending: true });
         continue;
       }
-      await extras?.seed(text, tokens).catch(() => undefined);
-      const plans: SegmentPlan[] = planText(tokens, m, opts, text.content);
+      const here = await extras?.seed(text, tokens).catch(() => undefined);
+      if (here) englishHere.set(text.id, here);
+      const plans: SegmentPlan[] = planText(tokens, m, opts, text.content, here);
       views.push({ text: { ...text, tokens }, tokens, plans, staircase });
     }
-    const cacheable = await dropUnhintableClozes(views, m).catch(() => false);
+    const cacheable = await dropUnhintableClozes(views, m, englishHere).catch(() => false);
     if (cacheable && version === learner.version()) {
       for (const v of views) if (!v.analysisPending) planCache.set(v.text.id, { version, view: v });
     }
@@ -340,7 +346,11 @@ export function createLiveTexts({
    * A cloze needs a meaning hint to be fair (one sentence often fits several words), so clozes
    * whose word has no translation are turned back into normal words. One lookup for all views.
    */
-  async function dropUnhintableClozes(views: ReadingView[], m: LearnerModel): Promise<boolean> {
+  async function dropUnhintableClozes(
+    views: ReadingView[],
+    m: LearnerModel,
+    englishHere: ReadonlyMap<string, ReadonlyMap<number, string>>,
+  ): Promise<boolean> {
     const split = new Set(views.flatMap((v) => [...splitVerbs(v.tokens)].map((i) => v.tokens[i]!)));
     const keyOf = (t: AnalyzedToken) => tokenKey(t, m, split.has(t));
     const clozeTokens = views.flatMap((v) =>
@@ -352,12 +362,12 @@ export function createLiveTexts({
     );
     // Dictionary unreachable: keep the clozes rather than silently removing them all.
     if (!complete) return false;
-    for (const { tokens, plans } of views) {
+    for (const { text, tokens, plans } of views) {
       let base: ReturnType<typeof classifyTokens> | null = null;
       for (const plan of plans) {
         const drop = new Set(plan.clozes.filter((i) => !found.has(keyOf(tokens[i]!))));
         if (!drop.size) continue;
-        base ??= classifyTokens(tokens, m);
+        base ??= classifyTokens(tokens, m, englishHere.get(text.id));
         plan.clozes = plan.clozes.filter((i) => !drop.has(i));
         for (const p of plan.tokens) if (drop.has(p.i)) p.label = base[p.i]?.label ?? "known";
       }

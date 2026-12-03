@@ -38,3 +38,14 @@ export function splitMeaningKey(key: string): { lemma: string; sense: string | n
 
 /** True for a meaning key (not a plain word key). */
 export const isMeaningKey = (key: string): boolean => key.includes(SEP);
+
+/**
+ * Does `english` (a word's English in a sentence, or a sentence's) use the meaning `sense` (a
+ * key's slug)? One of its words of three letters or more starts an English word ("bench" in
+ * "benches"); a slug of short words only ("be") must be the whole English.
+ */
+export function englishFitsSense(sense: string, english: string): boolean {
+  const words = sense.split("-").filter((w) => w.length > 2);
+  if (!words.length) return senseSlug(english) === sense;
+  return words.some((w) => new RegExp(`\\b${w}`, "i").test(english));
+}
