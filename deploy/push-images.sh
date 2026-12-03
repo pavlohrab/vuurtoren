@@ -16,6 +16,7 @@ IMAGES=(
   "ghcr.io/$OWNER/vuurtoren-web:$TAG"
   "ghcr.io/$OWNER/vuurtoren-api:$TAG"
   "ghcr.io/$OWNER/vuurtoren-nlp:$TAG"
+  "ghcr.io/$OWNER/vuurtoren-news:$TAG"
 )
 cd "$(dirname "$0")/.."
 
@@ -25,6 +26,7 @@ if [[ ${2:-} != --no-build ]]; then
   # placeholder keeps compose from refusing to build without a .env here.
   VUURTOREN_IMAGE_OWNER=$OWNER VUURTOREN_TAG=$TAG VUURTOREN_USER=${VUURTOREN_USER:-build} \
     docker compose -f deploy/compose.yml build web api nlp
+  docker build -f server/news/Dockerfile -t "ghcr.io/$OWNER/vuurtoren-news:$TAG" .
 fi
 for image in "${IMAGES[@]}"; do
   docker image inspect "$image" >/dev/null 2>&1 || {

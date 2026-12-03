@@ -35,7 +35,7 @@ if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(`bad --date ${date}`);
 
 const providerId = (process.env["NEWS_PROVIDER"] ?? "openai") as ProviderId;
 const anthropic = providerId === "anthropic";
-const model = process.env["NEWS_MODEL"] ?? (anthropic ? "claude-sonnet-5-5" : "gpt-6.2-sol");
+const model = process.env["NEWS_MODEL"] || (anthropic ? "claude-sonnet-5-5" : "gpt-6.2-sol");
 const apiKey = anthropic ? process.env["ANTHROPIC_API_KEY"] : process.env["OPENAI_API_KEY"];
 if (!apiKey) fail(`no API key (${anthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY"})`);
 

@@ -12,6 +12,7 @@ The Vuurtoren server: sync for your devices and a language server for phones. Th
 | `web.Dockerfile`, `nginx.conf.template` | The `web` image                                                                                      |
 | `data-host/`                            | A file server for the language packs (data.vuurtoren.app)                                            |
 | `push-images.sh`                        | Build the images here and load them on a server, without a registry                                  |
+| `news/`                                 | The daily news job: `compose.yml`, `run.sh`, `.env.example`                                          |
 | `compose.dev.yml`                       | Development: the language server on `127.0.0.1:8000`                                                 |
 
 ## Start
@@ -47,3 +48,20 @@ It checks the page, sign-in, the sync place and the language server with its dat
 `data-host/compose.yml` serves the language packs as plain files at data.vuurtoren.app:
 `packs-<version>/<name>-<version>.tar.gz`, built with `server/nlp/scripts/build_packs.py`. The
 apps and servers download from there.
+
+## Daily news
+
+Once a day the job reads two Dutch news feeds, writes five easy texts with an AI model and puts
+them in the data host's folder, under `news/nl/`. The app shows them on Read.
+
+Put the `deploy/news` folder on the server, copy `.env.example` to `.env` and fill it in: the
+provider key, a work folder, and the data host's folder (`VUURTOREN_DATA_FOLDER`). Then add a
+cron job in TrueNAS (Tasks, Cron Jobs), as root:
+
+```sh
+30 6 * * * /mnt/…/deploy/news/run.sh
+```
+
+The log is `news.log` in the work folder. A day with fewer than three good texts publishes
+nothing, and yesterday's news stays. The images are `vuurtoren-news` and `vuurtoren-nlp`; pull
+them before the first run.
