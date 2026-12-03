@@ -763,16 +763,6 @@
    ]
   },
   {
-   "rank": 526,
-   "word": "zin",
-   "from": [
-    {
-     "gloss": "sentence",
-     "sentence": "Deze zin is niet verkeerd."
-    }
-   ]
-  },
-  {
    "rank": 529,
    "word": "uitmaken",
    "from": [
@@ -2041,16 +2031,6 @@
     {
      "gloss": "theme, topic",
      "sentence": "Verander nu niet van thema."
-    }
-   ]
-  },
-  {
-   "rank": 1306,
-   "word": "eenmaal",
-   "from": [
-    {
-     "gloss": "once",
-     "sentence": "Ik zwem eenmaal per week."
     }
    ]
   },
@@ -3362,16 +3342,6 @@
     {
      "gloss": "have available",
      "sentence": "Veel gezinnen beschikken over meer dan één computer."
-    }
-   ]
-  },
-  {
-   "rank": 2109,
-   "word": "data",
-   "from": [
-    {
-     "gloss": "data",
-     "sentence": "De onderzoekers delen hun data."
     }
    ]
   },
@@ -5068,16 +5038,6 @@
    ]
   },
   {
-   "rank": 2982,
-   "word": "ontspannen",
-   "from": [
-    {
-     "gloss": "to relax",
-     "sentence": "Yoga helpt haar te ontspannen."
-    }
-   ]
-  },
-  {
    "rank": 2985,
    "word": "tegemoet",
    "from": [
@@ -6169,16 +6129,6 @@
    ]
   },
   {
-   "rank": 3535,
-   "word": "leer",
-   "from": [
-    {
-     "gloss": "leather",
-     "sentence": "De schoenen zijn van leer."
-    }
-   ]
-  },
-  {
    "rank": 3549,
    "word": "pech",
    "from": [
@@ -6625,6 +6575,16 @@
     {
      "gloss": "a married couple",
      "sentence": "Waar is het jonge echtpaar?"
+    }
+   ]
+  },
+  {
+   "rank": 3773,
+   "word": "lek",
+   "from": [
+    {
+     "gloss": "leaky; flat, punctured (tyre)",
+     "sentence": "Een van de banden was lek."
     }
    ]
   },

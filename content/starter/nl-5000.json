@@ -2685,14 +2685,24 @@
    "rank": 178,
    "word": "zeker",
    "pos": "adverb",
-   "gloss": "certainly, sure; presumably",
-   "sentence": "Ze is zeker al thuis.",
-   "translation": "She's probably home already.",
+   "gloss": "certainly, sure",
+   "sentence": "Weet je het zeker?",
+   "translation": "Are you sure?",
    "mark": [
-    6,
-    11
+    12,
+    17
    ],
-   "tatoeba": null
+   "tatoeba": null,
+   "second": {
+    "gloss": "presumably, I suppose",
+    "sense": "presumably, I suppose (expressing an assumption)",
+    "sentence": "Je bent zeker moe na die lange reis?",
+    "translation": "You must be tired after that long trip, I suppose?",
+    "mark": [
+     8,
+     13
+    ]
+   }
   },
   {
    "rank": 179,
@@ -2790,14 +2800,24 @@
    "rank": 186,
    "word": "enkel",
    "pos": "adverb",
-   "gloss": "only; (enkele) a few",
+   "gloss": "only, just",
    "sentence": "Ik ken enkel zijn naam.",
    "translation": "I only know his name.",
    "mark": [
     7,
     12
    ],
-   "tatoeba": 662689
+   "tatoeba": 662689,
+   "second": {
+    "gloss": "a few, some",
+    "sense": "a few, some (as enkele, before a plural noun)",
+    "sentence": "Ik heb enkele vragen over de huur.",
+    "translation": "I have a few questions about the rent.",
+    "mark": [
+     7,
+     13
+    ]
+   }
   },
   {
    "rank": 187,
@@ -2930,7 +2950,7 @@
    "rank": 196,
    "word": "graag",
    "pos": "adverb",
-   "gloss": "gladly; to like to (+ verb)",
+   "gloss": "gladly, like to",
    "sentence": "Ik wil graag een kop koffie.",
    "translation": "I'd like a cup of coffee.",
    "mark": [
@@ -6217,14 +6237,24 @@
    "rank": 429,
    "word": "sociaal",
    "pos": "adjective",
-   "gloss": "social; sociable",
-   "sentence": "Ik ben niet sociaal genoeg.",
-   "translation": "I'm not sociable enough.",
+   "gloss": "social",
+   "sentence": "De stad bouwt meer sociale woningen.",
+   "translation": "The city is building more social housing.",
    "mark": [
-    12,
-    19
+    19,
+    26
    ],
-   "tatoeba": 5048059
+   "tatoeba": null,
+   "second": {
+    "gloss": "sociable, outgoing",
+    "sense": "sociable, outgoing (of a person)",
+    "sentence": "Mijn zus is heel sociaal en praat met iedereen.",
+    "translation": "My sister is very sociable and talks to everyone.",
+    "mark": [
+     17,
+     24
+    ]
+   }
   },
   {
    "rank": 430,
@@ -6630,14 +6660,24 @@
    "word": "dienst",
    "pos": "noun",
    "article": "de",
-   "gloss": "service; shift, duty",
-   "sentence": "Hoe laat heb je dienst?",
-   "translation": "What time are you going on duty?",
+   "gloss": "service",
+   "sentence": "Kan ik u ergens mee van dienst zijn?",
+   "translation": "Can I be of service to you with anything?",
    "mark": [
-    16,
-    22
+    24,
+    30
    ],
-   "tatoeba": 7682582
+   "tatoeba": null,
+   "second": {
+    "gloss": "shift, duty",
+    "sense": "duty, shift (time on duty at work)",
+    "sentence": "Ik heb vannacht dienst in het ziekenhuis.",
+    "translation": "I'm on duty at the hospital tonight.",
+    "mark": [
+     16,
+     22
+    ]
+   }
   },
   {
    "rank": 460,
@@ -7350,14 +7390,24 @@
    "rank": 507,
    "word": "best",
    "pos": "adverb",
-   "gloss": "quite, rather; best",
+   "gloss": "quite, rather",
    "sentence": "Het is best koud vandaag.",
    "translation": "It's rather cold today.",
    "mark": [
     7,
     11
    ],
-   "tatoeba": 387820
+   "tatoeba": 387820,
+   "second": {
+    "gloss": "best",
+    "sense": "best (superlative of goed and wel)",
+    "sentence": "Zij zingt het best van iedereen.",
+    "translation": "She sings the best of everyone.",
+    "mark": [
+     14,
+     18
+    ]
+   }
   },
   {
    "rank": 508,
@@ -7628,14 +7678,24 @@
    "word": "zin",
    "pos": "noun",
    "article": "de",
-   "gloss": "sentence; desire (zin in)",
+   "gloss": "sentence",
    "sentence": "Deze zin is niet verkeerd.",
    "translation": "This sentence isn't wrong.",
    "mark": [
     5,
     8
    ],
-   "tatoeba": 892294
+   "tatoeba": 892294,
+   "second": {
+    "gloss": "zin in: feel like, desire",
+    "sense": "desire, inclination (zin hebben in: to feel like)",
+    "sentence": "Ik heb echt zin in een ijsje.",
+    "translation": "I really feel like an ice cream.",
+    "mark": [
+     12,
+     15
+    ]
+   }
   },
   {
    "rank": 527,
@@ -7691,7 +7751,7 @@
    "rank": 530,
    "word": "gek",
    "pos": "adjective",
-   "gloss": "crazy, mad; (gek op) crazy about",
+   "gloss": "crazy, mad",
    "sentence": "Ik ben gek op golf.",
    "translation": "I'm crazy about golf.",
    "mark": [
@@ -7808,7 +7868,7 @@
    "rank": 538,
    "word": "richten",
    "pos": "verb",
-   "gloss": "to aim, direct; (zich) to focus on",
+   "gloss": "to aim, direct",
    "sentence": "Laten we ons richten op onze overeenkomsten.",
    "translation": "Let's focus on what we have in common.",
    "mark": [
@@ -7862,14 +7922,24 @@
    "rank": 542,
    "word": "bijzonder",
    "pos": "adverb",
-   "gloss": "special; especially, very",
-   "sentence": "Het is vandaag bijzonder heet.",
-   "translation": "It is especially hot today.",
+   "gloss": "special, unusual",
+   "sentence": "Het was een heel bijzondere dag.",
+   "translation": "It was a very special day.",
    "mark": [
-    15,
-    24
+    17,
+    27
    ],
-   "tatoeba": 801532
+   "tatoeba": null,
+   "second": {
+    "gloss": "very, exceptionally",
+    "sense": "very, exceptionally (as an intensifier)",
+    "sentence": "Het eten was bijzonder lekker.",
+    "translation": "The food was exceptionally good.",
+    "mark": [
+     13,
+     22
+    ]
+   }
   },
   {
    "rank": 543,
@@ -7918,7 +7988,7 @@
    "word": "grond",
    "pos": "noun",
    "article": "de",
-   "gloss": "ground, soil; floor",
+   "gloss": "ground, soil",
    "sentence": "Op de grond ligt een steen.",
    "translation": "There's a stone on the ground.",
    "mark": [
@@ -8096,7 +8166,7 @@
    "word": "heer",
    "pos": "noun",
    "article": "de",
-   "gloss": "gentleman; lord",
+   "gloss": "gentleman",
    "sentence": "Een oudere heer vroeg mij de weg.",
    "translation": "An older gentleman asked me the way.",
    "mark": [
@@ -10225,14 +10295,24 @@
    "rank": 704,
    "word": "daarnaast",
    "pos": "adverb",
-   "gloss": "next to it; besides, in addition",
+   "gloss": "next to it",
    "sentence": "Hier staat de bank en daarnaast staat een lamp.",
    "translation": "The sofa is here, and there's a lamp next to it.",
    "mark": [
     22,
     31
    ],
-   "tatoeba": null
+   "tatoeba": null,
+   "second": {
+    "gloss": "besides, in addition",
+    "sense": "besides, in addition (to that)",
+    "sentence": "Ze studeert en daarnaast werkt ze in een café.",
+    "translation": "She studies, and besides that she works in a cafe.",
+    "mark": [
+     15,
+     24
+    ]
+   }
   },
   {
    "rank": 705,
@@ -12079,7 +12159,7 @@
    "word": "strijd",
    "pos": "noun",
    "article": "de",
-   "gloss": "struggle, fight; battle",
+   "gloss": "struggle, fight, battle",
    "sentence": "Ze hebben elke strijd verloren.",
    "translation": "They lost every battle.",
    "mark": [
@@ -14916,7 +14996,7 @@
    "rank": 1030,
    "word": "zover",
    "pos": "adverb",
-   "gloss": "so far; (voor zover) as far as",
+   "gloss": "so far, as far as",
    "sentence": "Voor zover ik weet, is de winkel open.",
    "translation": "As far as I know, the shop is open.",
    "mark": [
@@ -15121,14 +15201,24 @@
    "rank": 1043,
    "word": "aardig",
    "pos": "adjective",
-   "gloss": "nice, kind; fairly, quite",
+   "gloss": "nice, kind",
    "sentence": "Hij is vandaag erg aardig.",
    "translation": "He is being very kind today.",
    "mark": [
     19,
     25
    ],
-   "tatoeba": 1372067
+   "tatoeba": 1372067,
+   "second": {
+    "gloss": "fairly, quite",
+    "sense": "fairly, quite (as an adverb)",
+    "sentence": "Hij spreekt al aardig goed Nederlands.",
+    "translation": "He already speaks Dutch fairly well.",
+    "mark": [
+     15,
+     21
+    ]
+   }
   },
   {
    "rank": 1044,
@@ -16165,7 +16255,7 @@
    "word": "betrekking",
    "pos": "noun",
    "article": "de",
-   "gloss": "relation, regard; position, job",
+   "gloss": "relation, regard",
    "sentence": "Ik heb een vraag met betrekking tot de huur.",
    "translation": "I have a question with regard to the rent.",
    "mark": [
@@ -17031,7 +17121,7 @@
    "rank": 1173,
    "word": "hierbij",
    "pos": "adverb",
-   "gloss": "hereby, with this; in this",
+   "gloss": "with this, hereby",
    "sentence": "Hoe werd jij hierbij betrokken?",
    "translation": "How did you get involved in this?",
    "mark": [
@@ -18929,14 +19019,24 @@
    "rank": 1306,
    "word": "eenmaal",
    "pos": "adverb",
-   "gloss": "once; (nu eenmaal) just, simply",
+   "gloss": "once",
    "sentence": "Ik zwem eenmaal per week.",
    "translation": "I swim once a week.",
    "mark": [
     8,
     15
    ],
-   "tatoeba": 734084
+   "tatoeba": 734084,
+   "second": {
+    "gloss": "(nu eenmaal) just, simply",
+    "sense": "just, simply (in nu eenmaal: that's how it is)",
+    "sentence": "Zo gaat dat nu eenmaal.",
+    "translation": "That's just the way it goes.",
+    "mark": [
+     15,
+     22
+    ]
+   }
   },
   {
    "rank": 1307,
@@ -21125,7 +21225,7 @@
    "rank": 1463,
    "word": "akkoord",
    "pos": "noun",
-   "gloss": "agreement, deal; chord",
+   "gloss": "agreement, deal",
    "sentence": "Ze hebben een akkoord bereikt.",
    "translation": "They have reached an agreement.",
    "mark": [
@@ -22438,7 +22538,7 @@
    "word": "maal",
    "pos": "noun",
    "article": "de",
-   "gloss": "time(s); (het) meal",
+   "gloss": "time(s)",
    "sentence": "Ik heb het je al drie maal gezegd.",
    "translation": "I've already told you three times.",
    "mark": [
@@ -23163,7 +23263,7 @@
    "rank": 1608,
    "word": "mannelijk",
    "pos": "adjective",
-   "gloss": "male, masculine; manly",
+   "gloss": "male, masculine, manly",
    "sentence": "Hij is sterk en mannelijk.",
    "translation": "He is strong and manly.",
    "mark": [
@@ -23394,14 +23494,24 @@
    "word": "mate",
    "pos": "noun",
    "article": "de",
-   "gloss": "degree, extent; (met) moderation",
-   "sentence": "Alles met mate.",
-   "translation": "Moderation in all things.",
+   "gloss": "degree, extent",
+   "sentence": "Dat hangt in grote mate van het weer af.",
+   "translation": "That depends to a large extent on the weather.",
    "mark": [
-    10,
-    14
+    19,
+    23
    ],
-   "tatoeba": 1473052
+   "tatoeba": null,
+   "second": {
+    "gloss": "moderation (met mate)",
+    "sense": "moderation (met mate: in moderation)",
+    "sentence": "Je mag snoep eten, maar wel met mate.",
+    "translation": "You may eat sweets, but in moderation.",
+    "mark": [
+     32,
+     36
+    ]
+   }
   },
   {
    "rank": 1626,
@@ -25669,7 +25779,7 @@
    "word": "wagen",
    "pos": "noun",
    "article": "de",
-   "gloss": "cart, wagon; car",
+   "gloss": "cart, wagon",
    "sentence": "De boer zet de wagen in de schuur.",
    "translation": "The farmer puts the cart in the barn.",
    "mark": [
@@ -25964,14 +26074,24 @@
    "rank": 1809,
    "word": "treden",
    "pos": "verb",
-   "gloss": "to step; (in werking) to take effect",
-   "sentence": "De nieuwe regels treden morgen in werking.",
-   "translation": "The new rules come into force tomorrow.",
+   "gloss": "to step, tread",
+   "sentence": "Hij trad naar voren en begon te praten.",
+   "translation": "He stepped forward and began to speak.",
    "mark": [
-    17,
-    23
+    4,
+    8
    ],
-   "tatoeba": null
+   "tatoeba": null,
+   "second": {
+    "gloss": "to take effect (in werking)",
+    "sense": "to take effect, come into force (in werking treden)",
+    "sentence": "De nieuwe wet treedt volgend jaar in werking.",
+    "translation": "The new law takes effect next year.",
+    "mark": [
+     14,
+     20
+    ]
+   }
   },
   {
    "rank": 1810,
@@ -28798,14 +28918,24 @@
    "rank": 2010,
    "word": "schelen",
    "pos": "verb",
-   "gloss": "to differ, matter; (kan schelen) to care",
-   "sentence": "Kan het ons wat schelen?",
-   "translation": "Do we care?",
+   "gloss": "to differ, make a difference",
+   "sentence": "Dat scheelt een hoop tijd.",
+   "translation": "That saves a lot of time.",
    "mark": [
-    16,
-    23
+    4,
+    11
    ],
-   "tatoeba": 386484
+   "tatoeba": null,
+   "second": {
+    "gloss": "to care (kan me niet schelen)",
+    "sense": "to care (het kan me niet schelen: I don't care)",
+    "sentence": "Het kan me echt niet schelen.",
+    "translation": "I really don't care.",
+    "mark": [
+     21,
+     28
+    ]
+   }
   },
   {
    "rank": 2011,
@@ -29263,14 +29393,24 @@
    "word": "aanwijzing",
    "pos": "noun",
    "article": "de",
-   "gloss": "clue, indication; instruction",
+   "gloss": "clue, indication",
    "sentence": "De politie vond een aanwijzing in de schuur.",
    "translation": "The police found a clue in the shed.",
    "mark": [
     20,
     30
    ],
-   "tatoeba": null
+   "tatoeba": null,
+   "second": {
+    "gloss": "instruction, direction",
+    "sense": "instruction, direction (usually plural)",
+    "sentence": "Volg altijd de aanwijzingen van de politie.",
+    "translation": "Always follow the instructions of the police.",
+    "mark": [
+     15,
+     27
+    ]
+   }
   },
   {
    "rank": 2044,
@@ -30031,7 +30171,7 @@
    "word": "werkzaamheid",
    "pos": "noun",
    "article": "de",
-   "gloss": "activity; (pl.) work",
+   "gloss": "activity, work",
    "sentence": "Deze werkzaamheden zullen zeker tot het eind van de week gaan duren.",
    "translation": "This work will certainly continue until the end of the week.",
    "mark": [
@@ -30180,7 +30320,7 @@
    "rank": 2109,
    "word": "data",
    "pos": "noun",
-   "gloss": "data; dates (pl. of datum)",
+   "gloss": "data",
    "sentence": "De onderzoekers delen hun data.",
    "translation": "The researchers share their data.",
    "mark": [
@@ -30188,7 +30328,17 @@
     30
    ],
    "tatoeba": null,
-   "article": "de"
+   "article": "de",
+   "second": {
+    "gloss": "dates (plural of datum)",
+    "sense": "dates (plural of datum)",
+    "sentence": "Ik heb alle data in mijn agenda gezet.",
+    "translation": "I've put all the dates in my diary.",
+    "mark": [
+     12,
+     16
+    ]
+   }
   },
   {
    "rank": 2110,
@@ -30507,7 +30657,7 @@
    "rank": 2131,
    "word": "werkzaam",
    "pos": "adjective",
-   "gloss": "working, employed; effective",
+   "gloss": "working, employed",
    "sentence": "De vrouwen zijn werkzaam in een restaurant.",
    "translation": "The women work in a restaurant.",
    "mark": [
@@ -30612,7 +30762,7 @@
    "rank": 2139,
    "word": "eventueel",
    "pos": "adjective",
-   "gloss": "possible; possibly, if need be",
+   "gloss": "possible, possibly",
    "sentence": "We kunnen eventueel morgen gaan.",
    "translation": "We could possibly go tomorrow.",
    "mark": [
@@ -32427,7 +32577,7 @@
    "word": "luister",
    "pos": "noun",
    "article": "de",
-   "gloss": "splendour; (verb) listen! (luisteren)",
+   "gloss": "splendour, lustre",
    "sentence": "Het feest kreeg extra luister door de muziek.",
    "translation": "The music lent extra splendour to the celebration.",
    "mark": [
@@ -32755,7 +32905,7 @@
    "rank": 2285,
    "word": "gauw",
    "pos": "adverb",
-   "gloss": "soon, quickly; easily",
+   "gloss": "soon, quickly",
    "sentence": "Ik kom gauw weer langs.",
    "translation": "I'll come by again soon.",
    "mark": [
@@ -34031,7 +34181,7 @@
    "rank": 2375,
    "word": "opheffen",
    "pos": "verb",
-   "gloss": "to abolish, close down; to lift",
+   "gloss": "to abolish, close down",
    "sentence": "De school wordt volgend jaar opgeheven.",
    "translation": "The school will be closed down next year.",
    "mark": [
@@ -34676,7 +34826,7 @@
    "word": "kern",
    "pos": "noun",
    "article": "de",
-   "gloss": "core, heart; nucleus",
+   "gloss": "core, heart",
    "sentence": "Daar zit een kern van waarheid in.",
    "translation": "There's some truth in that.",
    "mark": [
@@ -34730,20 +34880,30 @@
    "rank": 2425,
    "word": "onderhouden",
    "pos": "verb",
-   "gloss": "to maintain; to support (family)",
-   "sentence": "Hij heeft een gezin te onderhouden.",
-   "translation": "He has a family to support.",
+   "gloss": "to maintain, keep up",
+   "sentence": "Het huis wordt goed onderhouden.",
+   "translation": "The house is well maintained.",
    "mark": [
-    23,
-    34
+    20,
+    31
    ],
-   "tatoeba": 2811779
+   "tatoeba": null,
+   "second": {
+    "gloss": "to support, provide for",
+    "sense": "to support, to provide for (a family)",
+    "sentence": "Hij heeft een gezin te onderhouden.",
+    "translation": "He has a family to support.",
+    "mark": [
+     23,
+     34
+    ]
+   }
   },
   {
    "rank": 2426,
    "word": "onderling",
    "pos": "adjective",
-   "gloss": "mutual; among each other",
+   "gloss": "mutual, among each other",
    "sentence": "We hebben het geld onderling verdeeld.",
    "translation": "We divided the money between us.",
    "mark": [
@@ -36073,7 +36233,7 @@
    "word": "voorziening",
    "pos": "noun",
    "article": "de",
-   "gloss": "facility, amenity; provision",
+   "gloss": "facility, provision",
    "sentence": "Het dorp heeft weinig voorzieningen.",
    "translation": "The village has few facilities.",
    "mark": [
@@ -38394,7 +38554,7 @@
    "rank": 2682,
    "word": "achterlopen",
    "pos": "verb",
-   "gloss": "to fall behind; to be slow (clock)",
+   "gloss": "to lag, fall behind",
    "sentence": "De klok loopt tien minuten achter.",
    "translation": "The clock is ten minutes slow.",
    "mark": [
@@ -38907,14 +39067,24 @@
    "rank": 2720,
    "word": "overgaan",
    "pos": "verb",
-   "gloss": "to pass, wear off; to ring (phone)",
+   "gloss": "to pass, wear off",
    "sentence": "De hoofdpijn gaat vanzelf over.",
    "translation": "The headache will wear off by itself.",
    "mark": [
     26,
     30
    ],
-   "tatoeba": null
+   "tatoeba": null,
+   "second": {
+    "gloss": "to ring (phone)",
+    "sense": "to ring (of a telephone or doorbell)",
+    "sentence": "De telefoon ging drie keer over.",
+    "translation": "The phone rang three times.",
+    "mark": [
+     12,
+     16
+    ]
+   }
   },
   {
    "rank": 2721,
@@ -40495,14 +40665,24 @@
    "rank": 2832,
    "word": "voegen",
    "pos": "verb",
-   "gloss": "to add; (zich) to join",
-   "sentence": "Ze kon zich niet bij hem voegen.",
-   "translation": "She was unable to join him.",
+   "gloss": "to add, put with",
+   "sentence": "Ik heb de foto's bij de brief gevoegd.",
+   "translation": "I added the photos to the letter.",
    "mark": [
-    25,
-    31
+    30,
+    37
    ],
-   "tatoeba": 8496419
+   "tatoeba": null,
+   "second": {
+    "gloss": "to join (zich voegen bij)",
+    "sense": "to join (zich voegen bij: to join someone or a group)",
+    "sentence": "Na het eten voegde hij zich bij ons.",
+    "translation": "After dinner he joined us.",
+    "mark": [
+     12,
+     18
+    ]
+   }
   },
   {
    "rank": 2833,
@@ -40522,7 +40702,7 @@
    "rank": 2834,
    "word": "beheersen",
    "pos": "verb",
-   "gloss": "to control, master; (zich) to restrain",
+   "gloss": "to control, master",
    "sentence": "Zij zou zich moeten beheersen.",
    "translation": "She should control herself.",
    "mark": [
@@ -42631,7 +42811,7 @@
    "rank": 2982,
    "word": "ontspannen",
    "pos": "verb",
-   "gloss": "to relax; relaxed",
+   "gloss": "to relax",
    "sentence": "Yoga helpt haar te ontspannen.",
    "translation": "Yoga helps her relax.",
    "mark": [
@@ -44401,14 +44581,24 @@
    "rank": 3109,
    "word": "uitoefenen",
    "pos": "verb",
-   "gloss": "to practise (a job); to exert",
-   "sentence": "Hij kan zijn beroep niet meer uitoefenen.",
-   "translation": "He can no longer practise his profession.",
+   "gloss": "to exert",
+   "sentence": "Ze oefenen veel druk uit op de regering.",
+   "translation": "They put a lot of pressure on the government.",
    "mark": [
-    30,
-    40
+    3,
+    10
    ],
-   "tatoeba": null
+   "tatoeba": null,
+   "second": {
+    "gloss": "to practise (a profession)",
+    "sense": "to practise, to carry out (a profession or job)",
+    "sentence": "Hij kan zijn beroep niet meer uitoefenen.",
+    "translation": "He can no longer practise his profession.",
+    "mark": [
+     30,
+     40
+    ]
+   }
   },
   {
    "rank": 3110,
@@ -44944,14 +45134,24 @@
    "word": "lens",
    "pos": "noun",
    "article": "de",
-   "gloss": "lens; contact lens",
-   "sentence": "Sinds wanneer draag je lenzen?",
-   "translation": "How long have you been wearing contact lenses?",
+   "gloss": "lens",
+   "sentence": "De lens van mijn camera is vuil.",
+   "translation": "The lens of my camera is dirty.",
    "mark": [
-    23,
-    29
+    3,
+    7
    ],
-   "tatoeba": 4461312
+   "tatoeba": null,
+   "second": {
+    "gloss": "contact lens",
+    "sense": "contact lens",
+    "sentence": "Sinds wanneer draag je lenzen?",
+    "translation": "How long have you been wearing contact lenses?",
+    "mark": [
+     23,
+     29
+    ]
+   }
   },
   {
    "rank": 3147,
@@ -45795,14 +45995,24 @@
    "rank": 3204,
    "word": "inrichten",
    "pos": "verb",
-   "gloss": "to furnish; to arrange, organize",
+   "gloss": "to furnish, decorate",
    "sentence": "We gaan de nieuwe woonkamer samen inrichten.",
    "translation": "We are going to furnish the new living room together.",
    "mark": [
     34,
     43
    ],
-   "tatoeba": null
+   "tatoeba": null,
+   "second": {
+    "gloss": "to set up, organize",
+    "sense": "to arrange, organize",
+    "sentence": "We moeten het werk anders inrichten.",
+    "translation": "We need to organize the work differently.",
+    "mark": [
+     26,
+     35
+    ]
+   }
   },
   {
    "rank": 3205,
@@ -45864,7 +46074,7 @@
    "word": "schaduw",
    "pos": "noun",
    "article": "de",
-   "gloss": "shade; shadow",
+   "gloss": "shade, shadow",
    "sentence": "Ik sta in de schaduw.",
    "translation": "I'm standing in the shade.",
    "mark": [
@@ -47145,7 +47355,7 @@
    "rank": 3301,
    "word": "zit",
    "pos": "noun",
-   "gloss": "sit, sitting; long haul (hele zit)",
+   "gloss": "sit, sitting",
    "translation": "The film lasts three hours. That's a long time to sit.",
    "article": "de",
    "sentence": "De film duurt drie uur. Dat is een hele zit.",
@@ -48049,7 +48259,7 @@
    "rank": 3366,
    "word": "erkend",
    "pos": "adjective",
-   "gloss": "recognized; accredited",
+   "gloss": "recognized, accredited",
    "sentence": "Ik ben een erkende dierenarts.",
    "translation": "I'm a licensed veterinarian.",
    "mark": [
@@ -49953,7 +50163,7 @@
    "rank": 3500,
    "word": "hieruit",
    "pos": "adverb",
-   "gloss": "from this; from here",
+   "gloss": "from this, out of here",
    "sentence": "Van hieruit heb je een prachtig uitzicht.",
    "translation": "There's a beautiful view from here.",
    "mark": [
@@ -50063,7 +50273,7 @@
    "rank": 3508,
    "word": "rap",
    "pos": "noun",
-   "gloss": "rap music; (adj) quick",
+   "gloss": "rap (music)",
    "sentence": "Ik luister niet meer naar rap.",
    "translation": "I don't listen to rap anymore.",
    "mark": [
@@ -50428,7 +50638,7 @@
    "rank": 3535,
    "word": "leer",
    "pos": "noun",
-   "gloss": "leather; (de) teaching, doctrine",
+   "gloss": "leather",
    "sentence": "De schoenen zijn van leer.",
    "translation": "The shoes are made of leather.",
    "mark": [
@@ -53763,7 +53973,7 @@
    "rank": 3773,
    "word": "lek",
    "pos": "adjective",
-   "gloss": "leaky; flat, punctured (tyre)",
+   "gloss": "leaky, punctured",
    "sentence": "Een van de banden was lek.",
    "translation": "One of the tires was flat.",
    "mark": [
@@ -54603,7 +54813,7 @@
    "word": "stille",
    "pos": "noun",
    "article": "de",
-   "gloss": "plainclothes cop; (adj) quiet (stil)",
+   "gloss": "plainclothes cop",
    "translation": "The demonstrator recognised the undercover officer as a police officer.",
    "sentence": "De demonstrant herkende de stille als politieagent.",
    "tatoeba": null,
@@ -56057,14 +56267,24 @@
    "rank": 3940,
    "word": "uitvallen",
    "pos": "verb",
-   "gloss": "to fall out; to be cancelled",
+   "gloss": "to fall out",
    "sentence": "Eén van mijn tanden viel uit.",
    "translation": "One of my teeth came out.",
    "mark": [
     20,
     24
    ],
-   "tatoeba": null
+   "tatoeba": null,
+   "second": {
+    "gloss": "to be cancelled",
+    "sense": "to be cancelled (of a class, train or event)",
+    "sentence": "De les van morgen valt uit.",
+    "translation": "Tomorrow's class is cancelled.",
+    "mark": [
+     18,
+     22
+    ]
+   }
   },
   {
    "rank": 3941,
@@ -56618,7 +56838,7 @@
    "rank": 3979,
    "word": "vermaken",
    "pos": "verb",
-   "gloss": "to amuse; (zich) to have fun",
+   "gloss": "to amuse, entertain",
    "sentence": "Iedereen lijkt zich te vermaken.",
    "translation": "Everybody seems to be having a good time.",
    "mark": [
@@ -56763,14 +56983,24 @@
    "rank": 3990,
    "word": "uitlaten",
    "pos": "verb",
-   "gloss": "to walk (dog); (zich) to comment",
+   "gloss": "to walk (a dog)",
    "sentence": "Kan je de hond even uitlaten?",
    "translation": "Could you walk the dog?",
    "mark": [
     20,
     28
    ],
-   "tatoeba": 6617250
+   "tatoeba": 6617250,
+   "second": {
+    "gloss": "to comment (zich uitlaten)",
+    "sense": "to comment, to speak (zich uitlaten over: to comment on)",
+    "sentence": "De minister wil zich er niet over uitlaten.",
+    "translation": "The minister does not want to comment on it.",
+    "mark": [
+     34,
+     42
+    ]
+   }
   },
   {
    "rank": 3991,
@@ -57787,7 +58017,7 @@
    "rank": 4065,
    "word": "onnodig",
    "pos": "adjective",
-   "gloss": "unnecessary; unnecessarily",
+   "gloss": "unnecessary",
    "sentence": "Sommige ouders maken zich onnodig zorgen om hun kinderen.",
    "translation": "Some parents worry unnecessarily about their children.",
    "mark": [
@@ -58293,7 +58523,7 @@
    "word": "fusie",
    "pos": "noun",
    "article": "de",
-   "gloss": "merger; fusion",
+   "gloss": "merger",
    "sentence": "De fusie van de twee banken is rond.",
    "translation": "The merger of the two banks is done.",
    "mark": [
@@ -59149,7 +59379,7 @@
    "rank": 4164,
    "word": "gunnen",
    "pos": "verb",
-   "gloss": "to grant, not begrudge; to award",
+   "gloss": "to grant, not begrudge",
    "sentence": "We moeten hun wat tijd gunnen.",
    "translation": "We should give them some time.",
    "mark": [
@@ -59840,7 +60070,7 @@
    "word": "stok",
    "pos": "noun",
    "article": "de",
-   "gloss": "stick; walking stick",
+   "gloss": "stick",
    "sentence": "Ik kan niet zonder stok lopen.",
    "translation": "I cannot walk without a stick.",
    "mark": [
@@ -60717,14 +60947,24 @@
    "rank": 4277,
    "word": "voorlopen",
    "pos": "verb",
-   "gloss": "to walk ahead; (clock) to be fast",
-   "sentence": "Die klok loopt één minuut voor.",
-   "translation": "That clock is one minute fast.",
+   "gloss": "to walk ahead",
+   "sentence": "Loop jij maar voor, ik kom zo.",
+   "translation": "You go on ahead, I'll be right there.",
    "mark": [
-    9,
-    14
+    0,
+    4
    ],
-   "tatoeba": null
+   "tatoeba": null,
+   "second": {
+    "gloss": "to be fast (clock), be ahead",
+    "sense": "to be fast (of a clock), to be ahead",
+    "sentence": "Die klok loopt één minuut voor.",
+    "translation": "That clock is one minute fast.",
+    "mark": [
+     9,
+     14
+    ]
+   }
   },
   {
    "rank": 4278,
@@ -62767,7 +63007,7 @@
    "word": "tweeling",
    "pos": "noun",
    "article": "de",
-   "gloss": "twins; a twin",
+   "gloss": "twins, twin",
    "sentence": "Jean en Kate zijn een tweeling.",
    "translation": "Jean and Kate are twins.",
    "mark": [
@@ -62958,7 +63198,7 @@
    "rank": 4438,
    "word": "betreden",
    "pos": "verb",
-   "gloss": "to step onto; to enter",
+   "gloss": "to enter, step onto",
    "sentence": "Verboden het gras te betreden.",
    "translation": "Keep off the grass.",
    "mark": [
@@ -63494,7 +63734,7 @@
    "rank": 4476,
    "word": "uitreiken",
    "pos": "verb",
-   "gloss": "to hand out; to present, award",
+   "gloss": "to hand out, present",
    "sentence": "De Nobelprijs voor de Vrede wordt uitgereikt in Oslo.",
    "translation": "The Nobel Peace Prize is awarded in Oslo.",
    "mark": [
@@ -64189,14 +64429,24 @@
    "rank": 4525,
    "word": "toedoen",
    "pos": "verb",
-   "gloss": "to close; (het) doing, agency",
+   "gloss": "to close, shut",
    "sentence": "Wil je de deur toedoen?",
    "translation": "Could you close the door?",
    "mark": [
     15,
     22
    ],
-   "tatoeba": null
+   "tatoeba": null,
+   "second": {
+    "gloss": "doing (door toedoen van)",
+    "sense": "doing, agency (door toedoen van: because of, through the actions of)",
+    "sentence": "Het ongeluk gebeurde door zijn toedoen.",
+    "translation": "The accident happened because of him.",
+    "mark": [
+     31,
+     38
+    ]
+   }
   },
   {
    "rank": 4526,
@@ -65256,14 +65506,24 @@
    "rank": 4601,
    "word": "kwalijk",
    "pos": "adjective",
-   "gloss": "bad, harmful; (nemen) to hold against",
+   "gloss": "bad, harmful",
    "sentence": "De arts wees op de kwalijke gevolgen van roken.",
    "translation": "The doctor pointed out the harmful effects of smoking.",
    "mark": [
     19,
     27
    ],
-   "tatoeba": null
+   "tatoeba": null,
+   "second": {
+    "gloss": "to hold against (kwalijk nemen)",
+    "sense": "amiss (iets kwalijk nemen: to hold something against someone; neem me niet kwalijk: excuse me)",
+    "sentence": "Neem me niet kwalijk, ik ben te laat.",
+    "translation": "Excuse me, I'm late.",
+    "mark": [
+     13,
+     20
+    ]
+   }
   },
   {
    "rank": 4602,
@@ -66595,7 +66855,7 @@
    "rank": 4698,
    "word": "vlot",
    "pos": "adverb",
-   "gloss": "smooth, quick; fluent",
+   "gloss": "smooth, fluent",
    "sentence": "Ik spreek niet vlot genoeg Frans.",
    "translation": "I do not speak French fluently enough.",
    "mark": [

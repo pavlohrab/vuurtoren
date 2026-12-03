@@ -150,6 +150,28 @@ def aux_list() -> dict[str, str]:
         return {r[0]: r[1] for r in rows if len(r) == 2}
 
 
+ADDED_SENSES = Path(__file__).with_name("added-senses-nl.json")
+
+
+def load_added_senses(path: Path | None = ADDED_SENSES) -> dict[tuple[str, str], list[str]]:
+    """Our own senses, added where Wiktionary lacks an everyday meaning, by (word, pos)."""
+    if path is None or not path.is_file():
+        return {}
+    out: dict[tuple[str, str], list[str]] = {}
+    for s in json.loads(path.read_text(encoding="utf-8"))["senses"]:
+        out.setdefault((s["word"], s["pos"]), []).append(s["sense"])
+    return out
+
+
+def with_added_senses(
+    word: str, pos: str, glosses: list[str], added: dict[tuple[str, str], list[str]]
+) -> list[str]:
+    """``glosses`` with our added senses for this word and part of speech, second (after the
+    main sense), each once. The others keep their text, so meaning keys made from them stay."""
+    extra = [s for s in added.get((word, pos), []) if s not in glosses]
+    return glosses[:1] + extra + glosses[1:] if extra else glosses
+
+
 def _gloss_text(sense: dict[str, Any]) -> str | None:
     """Short English gloss of a sense ("parent: child" for sub-senses), or None."""
     parts = [g.strip() for g in sense.get("glosses", []) if isinstance(g, str) and g.strip()]
@@ -330,7 +352,10 @@ def aux_evidence(sentences_db: Path | None) -> dict[str, tuple[int, int]]:
 
 
 def build_dictionary(
-    jsonl_path: Path, db_path: Path, sentences_db: Path | None = None
+    jsonl_path: Path,
+    db_path: Path,
+    sentences_db: Path | None = None,
+    added_senses: Path | None = ADDED_SENSES,
 ) -> dict[str, int]:
     """Build the SQLite dictionary from a Kaikki JSONL file (replaces ``db_path``).
 
@@ -344,6 +369,7 @@ def build_dictionary(
     tmp = db_path.with_name(db_path.name + ".tmp")
     tmp.unlink(missing_ok=True)
     evidence = aux_evidence(sentences_db)
+    added = load_added_senses(added_senses)
     con = sqlite3.connect(tmp)
     try:
         con.executescript(SCHEMA)
@@ -355,6 +381,7 @@ def build_dictionary(
             glosses = extract_glosses(entry.get("senses", []))
             if not glosses:
                 continue
+            glosses = with_added_senses(word, pos, glosses, added)
             gender, article = _gender_article(entry)
             forms = _form_words(entry)
             cur = con.execute(

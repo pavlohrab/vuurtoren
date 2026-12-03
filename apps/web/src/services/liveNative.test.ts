@@ -602,15 +602,15 @@ describe("starter words", () => {
   it("adds every level once, in order of rank, one level open at a time", async () => {
     const { live } = await setup(native());
     const first = await live.addStarterLevels({ levels: ALL });
-    expect(first).toEqual({ added: 5244, skipped: 0 });
+    expect(first).toEqual({ added: 5270, skipped: 0 });
     expect(await live.starterLevels()).toEqual({ held: ALL, all: 10, from: 1 });
     const decks = await live.nativeDecks();
     expect(decks.map((d) => [d.name, d.fresh, d.options.newPerDay]).slice(0, 3)).toEqual([
       ["Vuurtoren · Woorden 1–500", 500, 20],
-      ["Vuurtoren · Woorden 501–1000", 560, 0],
-      ["Vuurtoren · Woorden 1001–1500", 549, 0],
+      ["Vuurtoren · Woorden 501–1000", 564, 0],
+      ["Vuurtoren · Woorden 1001–1500", 553, 0],
     ]);
-    expect(decks.at(-1)!.fresh).toBe(455);
+    expect(decks.at(-1)!.fresh).toBe(458);
     const queue = await live.reviewQueue();
     expect(queue.fresh).toBe(20);
     expect(queue.cards.slice(0, 3).map((c) => c.word)).toEqual(["de", "zijn", "van"]);
@@ -618,8 +618,8 @@ describe("starter words", () => {
     expect(queue.due).toBe(0);
 
     // Twice: nothing new.
-    expect(await live.addStarterLevels({ levels: ALL })).toEqual({ added: 0, skipped: 5244 });
-    expect((await repo!.nativeStats("nl")).cards).toBe(5244);
+    expect(await live.addStarterLevels({ levels: ALL })).toEqual({ added: 0, skipped: 5270 });
+    expect((await repo!.nativeStats("nl")).cards).toBe(5270);
   });
 
   it("brings starter cards made from the list as it shipped up to date, once", async () => {
@@ -642,7 +642,7 @@ describe("starter words", () => {
     await live.reviewOverview();
     const note = async () =>
       (await repo!.nativeWordNotes("nl")).find((n) => n.note.key === "zeker")!.note;
-    expect((await note()).gloss).toBe("certainly, sure; presumably");
+    expect((await note()).gloss).toBe("certainly, sure");
     const append = vi.spyOn(repo!, "append");
     await live.reviewOverview();
     expect(append.mock.calls.filter(([e]) => e.type === "NativeNotesRevised")).toEqual([]);
