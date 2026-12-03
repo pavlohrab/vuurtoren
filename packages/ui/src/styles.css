@@ -741,6 +741,27 @@ kbd {
 .k-toast[data-state="closed"] {
   animation: k-fade-out var(--dur) var(--ease);
 }
+/* A swipe follows the finger, comes back if let go early, and leaves if it was far enough
+   (review 3 Dec, M9). Radix sets the data-swipe state and the two variables. */
+.k-toast[data-swipe="move"] {
+  transform: translateX(var(--radix-toast-swipe-move-x));
+}
+.k-toast[data-swipe="cancel"] {
+  transform: none;
+  transition: transform var(--dur) var(--ease-out);
+}
+.k-toast[data-swipe="end"] {
+  animation: k-toast-swipe-out var(--dur-fast) var(--ease-out) forwards;
+}
+@keyframes k-toast-swipe-out {
+  from {
+    transform: translateX(var(--radix-toast-swipe-end-x));
+  }
+  to {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+}
 .k-toast-title {
   font-weight: 500;
 }

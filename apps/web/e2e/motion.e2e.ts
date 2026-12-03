@@ -41,3 +41,34 @@ test("phone scroll mode: the bar hides by transform only", async ({ page }) => {
   await expect(page.locator("html[data-reader-scrolled]")).toHaveCount(1);
   await expect(bar).toHaveCSS("transform", /matrix/);
 });
+
+test("a swiped toast follows the finger and comes back if let go early", async ({ page }) => {
+  // A drag to a shelf toasts "Moved to ...", as in shelves.e2e.ts.
+  await page.setViewportSize({ width: 1440, height: 2400 });
+  await page.goto("/?demo");
+  const news = page.getByRole("region", { name: "News" });
+  await expect(news).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("region", { name: /A1/ })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const weer = page
+    .getByRole("region", { name: "De Opmaat" })
+    .getByRole("link", { name: "Het weer" });
+  const from = (await weer.boundingBox())!;
+  const to = (await news.locator(".lib-row").boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 20, from.y + from.height / 2, { steps: 5 });
+  await page.mouse.move(to.x + to.width - 60, to.y + to.height / 2, { steps: 15 });
+  await page.mouse.up();
+  const toast = page.locator(".k-toast");
+  await expect(toast.getByText("Moved to “News”")).toBeVisible();
+  // Let the open animation settle, then play the swipe by hand.
+  await page.waitForTimeout(400);
+  await toast.evaluate((el) => {
+    el.setAttribute("data-swipe", "move");
+    (el as HTMLElement).style.setProperty("--radix-toast-swipe-move-x", "-30px");
+  });
+  await expect(toast).toHaveCSS("transform", "matrix(1, 0, 0, 1, -30, 0)");
+  await toast.evaluate((el) => el.setAttribute("data-swipe", "cancel"));
+  await expect(toast).toHaveCSS("transform", "none");
+});
