@@ -4,7 +4,6 @@
  * and records them as ExerciseAnswered events. Nothing here writes to Anki.
  */
 import {
-  senseSlug,
   splitMeaningKey,
   type AnalyzedToken,
   type Exercise,
@@ -32,6 +31,7 @@ import type {
 import type { GlossEntry } from "@app/nlp-client";
 import type { KeyValueStorage } from "@app/ai";
 import { markVariety, rememberSentence } from "./sentenceVariety.js";
+import { sentencesForMeaning } from "./meaningSentences.js";
 import { createStudyDayPlan } from "./studyDayPlan.js";
 import {
   STEP_OF,
@@ -466,14 +466,20 @@ export function createLivePractice(deps: LivePracticeDeps) {
     entries: readonly { key: string; info: WordInfo | null }[],
     model?: LearnerModel,
   ): Promise<{ words: WordData[]; aiByKey: Map<string, GeneratedSentenceSet> }> {
-    const occ = await occurrences(
-      new Set(entries.map((e) => e.key)),
-      model ?? (await deps.model()),
-    );
+    const learner = model ?? (await deps.model());
+    const occ = await occurrences(new Set(entries.map((e) => e.key)), learner);
     // A meaning key (`bank~bench`, MEANING-1) practises its word: the word's forms, dictionary
     // and sentences, with the meaning's own English first (the card's gloss).
     const wordOf = (key: string) => occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
     const dict = await deps.dictionary([...new Set(entries.map((e) => wordOf(e.key)))]);
+    // The word's other meanings with a card of their own take their sentences (MEANING-1).
+    const meanings = new Map<string, string[]>();
+    for (const k of learner.keys()) {
+      const { lemma, sense } = splitMeaningKey(k);
+      if (sense) meanings.set(lemma, [...(meanings.get(lemma) ?? []), k]);
+    }
+    const siblings = (key: string, lemma: string) =>
+      (meanings.get(lemma) ?? []).filter((k) => k !== key);
 
     const base = entries.map(({ key, info }) => {
       const o = occ.get(key);
@@ -530,7 +536,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         zipf: o?.zipf ?? 0,
         state: info?.state ?? "unknown",
         pKnown: info?.pKnown ?? 0,
-        sentences: inThisMeaning(key, glosses[0], sentences),
+        sentences: sentencesForMeaning(key, glosses[0], sentences, siblings(key, lemma)),
       };
       if (article && pos === "NOUN" && (article === "de" || article === "het"))
         word.article = article;
@@ -1074,25 +1080,4 @@ export function createLivePractice(deps: LivePracticeDeps) {
     /** Forget the cached practice items (another device answered). */
     invalidate: () => itemCache.clear(),
   };
-}
-
-/**
- * MEANING-1: a meaning practises only sentences in that meaning: the card's own sentence, and
- * others whose English has the meaning's word ("bench" for bank~bench). None found: the card's.
- */
-function inThisMeaning(
-  key: string,
-  gloss: string | undefined,
-  sentences: ExampleSentence[],
-): ExampleSentence[] {
-  const sense = splitMeaningKey(key).sense;
-  if (!sense || !gloss) return sentences;
-  const words = senseSlug(gloss)
-    .split("-")
-    .filter((w) => w.length > 2);
-  const fits = (s: ExampleSentence) =>
-    s.source === "anki" ||
-    (!!s.translation && words.some((w) => new RegExp(`\\b${w}`, "i").test(s.translation!)));
-  const kept = sentences.filter(fits);
-  return kept.length ? kept : sentences.slice(0, 1);
 }
