@@ -1,0 +1,53 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { configure, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { memo } from "react";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { App } from "../App.js";
+import { createMockServices } from "../services/mock.js";
+
+const renders = vi.hoisted(() => vi.fn());
+
+// The real sidebar, wrapped so each render of it is counted.
+vi.mock("./SidebarNav.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./SidebarNav.js")>();
+  const Real = real.SidebarNav;
+  return {
+    ...real,
+    SidebarNav: memo((props: Parameters<typeof Real>[0]) => {
+      renders();
+      return <Real {...props} />;
+    }),
+  };
+});
+
+beforeAll(async () => {
+  configure({ asyncUtilTimeout: 5000 });
+  await import("../screens/ReaderPage.js");
+}, 30_000);
+vi.setConfig({ testTimeout: 20_000 });
+
+describe("AppShell: the word panel (P2)", () => {
+  it("opening the word panel doesn't redraw the sidebar (P2)", async () => {
+    const history = createMemoryHistory({ initialEntries: ["/read/t-utrecht"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    await screen.findByRole("navigation", { name: "Main" });
+    const word = await waitFor(() => {
+      const el = document.querySelector(".k-tok");
+      if (!el) throw new Error("no word yet");
+      return el;
+    });
+    // Let the queries behind the nav (due counts, AI status) settle first.
+    await new Promise((r) => setTimeout(r, 300));
+    const before = renders.mock.calls.length;
+    await userEvent.click(word);
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("complementary", { name: "Inspector", hidden: true })
+          .hasAttribute("inert"),
+      ).toBe(false),
+    );
+    expect(renders.mock.calls.length).toBe(before);
+  });
+});
