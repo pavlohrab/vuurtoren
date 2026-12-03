@@ -114,8 +114,10 @@
 .cv-past li:first-child button {
   border-top: 1px solid var(--hairline);
 }
-.cv-past li button:hover .cv-past-title {
-  color: var(--accent);
+@media (hover: hover) {
+  .cv-past li button:hover .cv-past-title {
+    color: var(--accent);
+  }
 }
 .cv-past-title {
   color: var(--ink);

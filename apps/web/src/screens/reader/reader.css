@@ -61,10 +61,15 @@
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease);
 }
-.rbar-btn:hover,
 .rbar-btn[aria-expanded="true"] {
   background: var(--surface-2);
   color: var(--ink);
+}
+@media (hover: hover) {
+  .rbar-btn:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
 }
 .rbar-btn:focus-visible {
   outline: 2px solid var(--accent);
@@ -109,9 +114,13 @@
   text-align: left;
   cursor: pointer;
 }
-.mode-opt:hover,
 .mode-opt[aria-checked="true"] {
   background: var(--accent-soft);
+}
+@media (hover: hover) {
+  .mode-opt:hover {
+    background: var(--accent-soft);
+  }
 }
 .mode-opt-title {
   font-weight: 600;
@@ -196,10 +205,15 @@
   text-decoration: none;
   cursor: pointer;
 }
-.rmenu-item:hover,
 .rmenu-item:focus-visible {
   background: var(--surface-2);
   outline: none;
+}
+@media (hover: hover) {
+  .rmenu-item:hover {
+    background: var(--surface-2);
+    outline: none;
+  }
 }
 .rmenu-label {
   flex: 1 1 auto;
@@ -238,8 +252,10 @@
   font-weight: 500;
   cursor: pointer;
 }
-.rmenu-back:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .rmenu-back:hover {
+    color: var(--ink);
+  }
 }
 .rkeys {
   margin: 0;
@@ -290,9 +306,11 @@
   color: var(--ink-muted);
   cursor: pointer;
 }
-.reader-pager-btn:hover:not(:disabled) {
-  background: var(--surface-2);
-  color: var(--ink);
+@media (hover: hover) {
+  .reader-pager-btn:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
 }
 .reader-pager-btn:disabled {
   opacity: 0.35;
@@ -337,9 +355,11 @@
   text-overflow: ellipsis;
   max-width: 16ch;
 }
-.gfocus-topic:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .gfocus-topic:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 .gfocus-count {
   margin: 0 var(--s-1);
@@ -356,9 +376,11 @@
   color: var(--ink-muted);
   cursor: pointer;
 }
-.gfocus-btn:hover {
-  background: var(--surface-2);
-  color: var(--ink);
+@media (hover: hover) {
+  .gfocus-btn:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
 }
 
 /* Margin mark popover */
@@ -453,9 +475,13 @@
   text-align: left;
   cursor: pointer;
 }
-.gpick-item:hover,
 .gpick-item:focus-visible {
   background: var(--surface-2);
+}
+@media (hover: hover) {
+  .gpick-item:hover {
+    background: var(--surface-2);
+  }
 }
 .gpick-item[aria-selected="true"] {
   background: var(--accent-soft);
@@ -483,8 +509,10 @@
   font-size: 13px;
   cursor: pointer;
 }
-.gpick-off:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .gpick-off:hover {
+    color: var(--ink);
+  }
 }
 
 /* "Aa" reading settings */
@@ -581,8 +609,10 @@
   flex: 0 0 44px;
   font-family: var(--font-reading);
 }
-.aa-opt:hover:not(:disabled) {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .aa-opt:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
 }
 .aa-opt:disabled {
   opacity: 0.4;
@@ -628,9 +658,13 @@
   opacity: 0.55;
   transition: opacity var(--dur) var(--ease);
 }
-:root[data-reading-focus] .reader-footer:hover,
 :root[data-reading-focus] .reader-footer:focus-within {
   opacity: 1;
+}
+@media (hover: hover) {
+  :root[data-reading-focus] .reader-footer:hover {
+    opacity: 1;
+  }
 }
 .reader-focus-exits {
   position: fixed;
@@ -656,9 +690,13 @@
   opacity: 0.6;
   transition: opacity var(--dur) var(--ease);
 }
-.reader-focus-exit:hover,
 .reader-focus-exit:focus-visible {
   opacity: 1;
+}
+@media (hover: hover) {
+  .reader-focus-exit:hover {
+    opacity: 1;
+  }
 }
 /* On a touch screen there is no Esc to show. */
 @media (hover: none) {
@@ -730,8 +768,10 @@
   text-align: left;
   cursor: pointer;
 }
-.card-forms td button:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .card-forms td button:hover {
+    text-decoration: underline;
+  }
 }
 .card-forms tr[data-here] td button {
   font-weight: 600;
@@ -803,8 +843,10 @@ dl.card-meaning dd,
   line-height: 1.5;
   cursor: pointer;
 }
-.card-chip:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .card-chip:hover {
+    border-color: var(--accent);
+  }
 }
 .card-chip[data-plain] {
   color: var(--ink);
@@ -925,10 +967,12 @@ dl.card-meaning dd,
   color: var(--ink-muted);
   cursor: pointer;
 }
-.word-grammar-focus:hover {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .word-grammar-focus:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 .word-grammar-focus:focus-visible {
   outline: 2px solid var(--accent);
@@ -1831,8 +1875,10 @@ dl.card-meaning dd,
   text-decoration: none;
   white-space: nowrap;
 }
-.rbar-home:hover {
-  color: var(--accent);
+@media (hover: hover) {
+  .rbar-home:hover {
+    color: var(--accent);
+  }
 }
 @media (max-width: 699px), (max-height: 559px) {
   .rbar-home {
@@ -1871,8 +1917,10 @@ dl.card-meaning dd,
   padding: 0 6px 0 8px;
   border-radius: 12px;
 }
-:root[data-book] .rbar-mode:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+@media (hover: hover) {
+  :root[data-book] .rbar-mode:hover {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
 }
 :root[data-book] .topbar .k-tabs-list {
   background: transparent;
@@ -2053,9 +2101,13 @@ dl.card-meaning dd,
   color: var(--ink-muted);
   cursor: pointer;
 }
-.book-margin-more:hover,
 .book-margin-more:focus-visible {
   color: var(--ink);
+}
+@media (hover: hover) {
+  .book-margin-more:hover {
+    color: var(--ink);
+  }
 }
 :root[data-book-bare] .book-left {
   font-size: 12px;

@@ -48,8 +48,10 @@
 .pchart-hit {
   fill: transparent;
 }
-.pchart-hit:hover {
-  fill: color-mix(in srgb, var(--ink) 4%, transparent);
+@media (hover: hover) {
+  .pchart-hit:hover {
+    fill: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
 }
 .pchart-dot {
   position: absolute;
@@ -84,8 +86,10 @@
   align-items: flex-end;
   justify-content: center;
 }
-.pchart-bar:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+@media (hover: hover) {
+  .pchart-bar:hover {
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
 }
 .pchart-bar > span {
   display: block;

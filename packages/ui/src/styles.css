@@ -1804,27 +1804,6 @@ svg.lucide {
   align-items: center;
   margin-top: 4px;
 }
-.ex-check,
-.ex-continue {
-  box-shadow: 0 3px 0 color-mix(in srgb, var(--accent) 55%, black);
-  transition:
-    transform 0.12s var(--ease),
-    box-shadow 0.12s var(--ease);
-}
-.ex-check:active:not(:disabled),
-.ex-continue:active {
-  transform: translateY(3px);
-  box-shadow: none;
-}
-.ex-check:disabled {
-  box-shadow: none;
-}
-.ex-strip--right .ex-continue {
-  box-shadow: 0 3px 0 color-mix(in srgb, var(--success) 55%, black);
-}
-.ex-strip--wrong .ex-continue {
-  box-shadow: 0 3px 0 color-mix(in srgb, var(--danger) 55%, black);
-}
 .ex-foot .ex-check {
   flex: 1;
   min-height: 46px;
@@ -2038,27 +2017,10 @@ svg.lucide {
 .ex-choice:hover:not(:disabled) {
   background: var(--surface-2);
 }
-/* A little depth, so an answer looks pressable and presses down (mock-practice-polish.html). */
+/* Flat, like the rest of the app; the border is a bit heavier so an answer still reads as a button. */
 .ex-choice,
 .ex-pair {
   border-width: 2px;
-  box-shadow: 0 3px 0 var(--line);
-  transition:
-    transform 0.12s var(--ease),
-    box-shadow 0.12s var(--ease),
-    background var(--dur) var(--ease),
-    border-color var(--dur) var(--ease);
-}
-.ex-choice:active:not(:disabled),
-.ex-pair:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 0 0 var(--line);
-}
-.ex-choice--right {
-  box-shadow: 0 3px 0 var(--success);
-}
-.ex-choice--wrong {
-  box-shadow: 0 3px 0 var(--danger);
 }
 .ex-choice:disabled {
   cursor: default;
@@ -2128,15 +2090,7 @@ svg.lucide {
   background: var(--bg);
   border: 2px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 3px 0 var(--line);
   cursor: pointer;
-  transition:
-    transform 0.12s var(--ease),
-    box-shadow 0.12s var(--ease);
-}
-.ex-piece:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 0 0 var(--line);
 }
 .ex-piece {
   position: relative;
@@ -2225,18 +2179,18 @@ svg.lucide {
   flex-direction: column;
   gap: 6px;
   padding: 14px 16px;
-  border-left: 3px solid var(--line);
+  border: 1px solid var(--line);
   background: var(--surface-2);
-  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  border-radius: var(--radius-control);
 }
 .ex-feedback p {
   margin: 0;
 }
 .ex-feedback--right {
-  border-left-color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 45%, var(--line));
 }
 .ex-feedback--wrong {
-  border-left-color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
 }
 .ex-verdict {
   display: flex;
@@ -2802,13 +2756,13 @@ svg.lucide {
   grid-area: note;
   margin: 0.3em 0 0;
   padding: 0.45em 0.7em;
-  border-inline-start: 2px solid var(--state-grammar-line);
+  border: 1px solid color-mix(in srgb, var(--state-grammar-line) 35%, transparent);
   font-family: var(--font-ui);
   font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--ink);
   background: color-mix(in srgb, var(--state-grammar-line) 7%, transparent);
-  border-radius: 0 6px 6px 0;
+  border-radius: 6px;
   animation: k-sbs-fade var(--dur) var(--ease-out) both;
 }
 .k-sbs-none {
@@ -3048,11 +3002,11 @@ svg.lucide {
 .k-cover-foot {
   position: absolute;
   inset: auto 12px 12px 18px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: color-mix(in srgb, currentColor 72%, transparent);
+  color: color-mix(in srgb, currentColor 85%, transparent);
 }
 .k-cover[data-tone="soft"] .k-cover-foot {
   color: color-mix(in srgb, var(--cover-hue) 45%, var(--ink-muted));
@@ -3290,14 +3244,10 @@ svg.lucide {
 }
 @keyframes ex-ring {
   from {
-    box-shadow:
-      0 3px 0 var(--success),
-      0 0 0 0 color-mix(in srgb, var(--success) 45%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 45%, transparent);
   }
   to {
-    box-shadow:
-      0 3px 0 var(--success),
-      0 0 0 12px transparent;
+    box-shadow: 0 0 0 12px transparent;
   }
 }
 @keyframes ex-wobble {

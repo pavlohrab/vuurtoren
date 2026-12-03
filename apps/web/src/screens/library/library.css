@@ -46,8 +46,10 @@
   font-weight: 500;
   color: var(--ink-muted);
 }
-.lib-seg-btn:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .lib-seg-btn:hover {
+    color: var(--ink);
+  }
 }
 .lib-seg-btn[aria-checked="true"] {
   background: var(--surface);
@@ -216,6 +218,19 @@
   .lib-item:focus-within .lib-item-menu,
   .lib-item-menu[aria-expanded="true"] {
     opacity: 1;
+  }
+}
+/* On a cover the button stays small on a phone too, so it doesn't cover the title; the finger
+   gets its 44px from an invisible ring around it. */
+@media (pointer: coarse) {
+  .lib-menu-btn.lib-item-menu {
+    width: 28px;
+    height: 28px;
+  }
+  .lib-menu-btn.lib-item-menu::before {
+    content: "";
+    position: absolute;
+    inset: -8px;
   }
 }
 /* The kind label keeps clear of the menu button. */
@@ -564,8 +579,10 @@
   text-align: start;
   cursor: pointer;
 }
-.lib-move-pick:hover:not(:disabled) {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .lib-move-pick:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
 }
 .lib-move-pick[aria-current="true"] {
   border-color: var(--accent);

@@ -58,8 +58,10 @@
   color: var(--ink);
   text-decoration: none;
 }
-.cs-unit a.cs-unit-title:hover {
-  color: var(--accent);
+@media (hover: hover) {
+  .cs-unit a.cs-unit-title:hover {
+    color: var(--accent);
+  }
 }
 .cs-steps {
   display: flex;
@@ -174,9 +176,11 @@
   cursor: help;
   align-self: center;
 }
-.cs-info:hover {
-  color: var(--ink);
-  background: var(--surface-2);
+@media (hover: hover) {
+  .cs-info:hover {
+    color: var(--ink);
+    background: var(--surface-2);
+  }
 }
 .cs-hint {
   color: var(--ink-muted);
@@ -328,9 +332,13 @@
   margin-left: -8px;
   opacity: 0;
 }
-.cs-page:hover .cs-page-split,
 .cs-page:focus-within .cs-page-split {
   opacity: 1;
+}
+@media (hover: hover) {
+  .cs-page:hover .cs-page-split {
+    opacity: 1;
+  }
 }
 @media (hover: none) {
   .cs-page-split {
@@ -388,9 +396,13 @@
   cursor: pointer;
   border-radius: 4px;
 }
-.cs-word-link:hover,
 .cs-word-link[aria-pressed="true"] {
   color: var(--accent);
+}
+@media (hover: hover) {
+  .cs-word-link:hover {
+    color: var(--accent);
+  }
 }
 .cs-word-link:focus-visible {
   outline: 2px solid var(--accent);

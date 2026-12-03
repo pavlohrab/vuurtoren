@@ -114,6 +114,52 @@ test.describe("phone 412px", () => {
     await expect(where).toHaveText(first ?? "");
   });
 
+  test("two quick taps turn two screens: a tap during a turn is not lost", async ({ page }) => {
+    await openStory(page);
+    // A long story, so two turns stay within its first page.
+    await page.goto("/library");
+    await page.locator("summary", { hasText: "Other levels" }).first().click();
+    await page
+      .getByRole("button", { name: /Eline Vere/ })
+      .first()
+      .click();
+    await expect(page.locator(".book .k-tok").first()).toBeVisible();
+    await page.waitForTimeout(600);
+    // Where the text stands: the first word fully on screen.
+    const firstShown = () =>
+      page.evaluate(() => {
+        const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+        const el = [...document.querySelectorAll<HTMLElement>(".book .k-tok[data-i]")].find((t) => {
+          const r = t.getBoundingClientRect();
+          return r.left >= vp.left && r.right <= vp.right;
+        });
+        return el?.dataset["i"] ?? "";
+      });
+    const tap = async (x: number) => {
+      const vp = (await page.locator(".book-vp").first().boundingBox())!;
+      await page.mouse.click(x, vp.y + vp.height / 2);
+    };
+    const tapRight = () => tap(404);
+    const start = await firstShown();
+    // Two slow taps on: where they get to. Then two slow taps back to the start.
+    await tapRight();
+    await page.waitForTimeout(1200);
+    await tapRight();
+    await page.waitForTimeout(1200);
+    const slow = await firstShown();
+    expect(slow).not.toBe(start);
+    await tap(8);
+    await page.waitForTimeout(1200);
+    await tap(8);
+    await expect.poll(firstShown).toBe(start);
+    await page.waitForTimeout(600);
+    // The same two taps on, the second while the first page is still turning.
+    await tapRight();
+    await page.waitForTimeout(80);
+    await tapRight();
+    await expect.poll(firstShown).toBe(slow);
+  });
+
   test("opens with the controls hidden; Reading controls or a middle tap shows them, a turn hides them", async ({
     page,
   }) => {

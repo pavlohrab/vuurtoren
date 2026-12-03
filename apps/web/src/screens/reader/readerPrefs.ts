@@ -80,6 +80,11 @@ const KEY = "vuurtoren-reader-prefs";
 const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
   typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
 
+const narrow = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(max-width: 599px)").matches;
+
 /** Stored preferences merged over the defaults; unknown or broken values are dropped. */
 export function readPrefs(): ReaderPrefs {
   try {
@@ -108,7 +113,8 @@ export function readPrefs(): ReaderPrefs {
       spread: bool("spread"),
       // "flip" (the 3D page turn) became "paper"; anything unknown is the default.
       turn: pick(v["turn"], TURN_STYLES, "paper"),
-      justify: bool("justify"),
+      // Off by default on a phone: a narrow justified line leaves wide gaps between words.
+      justify: typeof v["justify"] === "boolean" ? v["justify"] : !narrow(),
       volumeKeys: bool("volumeKeys"),
     };
   } catch {

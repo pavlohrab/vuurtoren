@@ -4,6 +4,7 @@ import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { CrashBoundary } from "./shell/CrashScreens.js";
 import "./index.css";
+import "./siteLook.css";
 import { App } from "./App.js";
 import {
   type Account,

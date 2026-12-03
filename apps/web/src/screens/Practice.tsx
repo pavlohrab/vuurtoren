@@ -652,7 +652,6 @@ function StartView({
               // P1: a lesson done today and nothing due: done, and when the reviews come back.
               // New words stay offered below, under Also, not as today's work.
               <section className="lesson-hero" aria-labelledby="lesson-hero-h">
-                <span className="lesson-hero-k">Today</span>
                 <h2 id="lesson-hero-h" className="lesson-hero-title">
                   Done for today
                 </h2>
@@ -1437,7 +1436,8 @@ function LessonHero({
 }) {
   return (
     <section className="lesson-hero" aria-labelledby="lesson-hero-h">
-      <span className="lesson-hero-k">{scheduled ? "Today’s lesson" : "Optional practice"}</span>
+      {/* Only when it says what the title doesn't: a scheduled lesson's title already says today. */}
+      {scheduled ? null : <span className="lesson-hero-k">Optional practice</span>}
       <h2 id="lesson-hero-h" className="lesson-hero-title">
         {title}
       </h2>

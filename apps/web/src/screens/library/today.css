@@ -66,8 +66,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-a.today-text-title:hover {
-  color: var(--accent);
+@media (hover: hover) {
+  a.today-text-title:hover {
+    color: var(--accent);
+  }
 }
 .today-meta {
   font-size: 13px;
@@ -113,8 +115,10 @@ a.today-text-title:hover {
 .today-tile[data-due] {
   border-color: var(--accent);
 }
-.today-tile:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .today-tile:hover {
+    border-color: var(--accent);
+  }
 }
 .today-tile-n {
   font: 650 22px/1.2 var(--font-display);

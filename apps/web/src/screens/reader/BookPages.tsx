@@ -172,8 +172,37 @@ export function BookPages(props: Props) {
     usedStart: "",
     busy: false,
     pending: null as Pending | null,
+    /** A tap during a turn: the turn finishes at once and this one follows (M1, 3 Dec). */
+    queued: 0 as 0 | 1 | -1,
+    hurry: false,
+    /** A turn is playing (not a finger still on the page, which also sets `busy`). */
+    turning: false,
     lastReport: "",
   });
+  /** Animations, cut to nothing while a waiting tap hurries the current turn along. */
+  const anim = (el: Element, frames: Keyframe[], ms: number, easing?: string) =>
+    play(el, frames, st.current.hurry ? 0 : ms, easing);
+  /** Finish the turn under way now: its animations jump to their end. */
+  const hurryUp = () => {
+    st.current.hurry = true;
+    for (const el of [flowRef.current, leavesRef.current])
+      for (const a of el?.getAnimations({ subtree: true }) ?? []) {
+        try {
+          a.finish();
+        } catch {
+          // An endless animation (a word's pulse) can't finish; it isn't the turn.
+        }
+      }
+  };
+  /** After a turn: play the tap that came in during it, if any. */
+  const next = () => {
+    const s = st.current;
+    const q = s.queued;
+    s.queued = 0;
+    s.hurry = false;
+    s.turning = false;
+    if (q) turn(q);
+  };
 
   const offset = (screen: number) => -screen * (st.current.layout?.step ?? 0);
   const place = (dx = 0) => {
@@ -465,13 +494,14 @@ export function BookPages(props: Props) {
       r.dark ? grainNight : grainLight,
     );
   };
-  /** Move the corner from `a` to `b`: easing in and out, like a hand turning a page. */
+  /** Move the corner from `a` to `b`: quick off the mark, slowing as it lands. */
   const paperMove = (r: PaperRig, a: Pt, b: Pt, ms: number) =>
     new Promise<void>((done) => {
       const t0 = performance.now();
       const frame = (t: number) => {
-        const k = Math.min(1, (t - t0) / ms);
-        const e = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
+        const k = st.current.hurry ? 1 : Math.min(1, (t - t0) / ms);
+        // Ease out: the page moves the moment it's touched, then settles (M2, 3 Dec).
+        const e = 1 - (1 - k) ** 3;
         // The corner rises a little on its way, as paper does.
         const arc = Math.sin(Math.PI * e) * r.ph * 0.06 * (r.c[1] > r.top + r.ph / 2 ? -1 : 1);
         paperFrame(r, [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e + arc]);
@@ -506,13 +536,14 @@ export function BookPages(props: Props) {
     const to = from + dir;
     const how = style();
     s.busy = true;
+    s.turning = true;
     try {
       if (how === "follow") {
         s.screen = to;
         place();
         const step = s.layout?.step ?? 1;
         const ms = Math.max(140, SLIDE_MS * (1 - Math.min(1, Math.abs(dx) / step)));
-        await play(
+        await anim(
           flow,
           [{ transform: shift(offset(from) + dx) }, { transform: shift(offset(to)) }],
           ms,
@@ -529,7 +560,7 @@ export function BookPages(props: Props) {
         s.screen = to;
         place();
         if (oldLeaf && how === "paper") await paperTurn(dir, oldLeaf, to);
-        else if (oldLeaf) await play(oldLeaf, [{ opacity: 1 }, { opacity: 0 }], FADE_MS, "linear");
+        else if (oldLeaf) await anim(oldLeaf, [{ opacity: 1 }, { opacity: 0 }], FADE_MS, "linear");
         clearLeaves();
       } else {
         s.screen = to;
@@ -539,6 +570,7 @@ export function BookPages(props: Props) {
       s.busy = false;
     }
     settle();
+    next();
   };
 
   /** Nothing further this way: the page pulls back a little. */
@@ -567,11 +599,15 @@ export function BookPages(props: Props) {
     if (leaf && how === "follow") leaf.style.transform = shift(dx);
     place();
     s.busy = true;
+    s.turning = true;
     const timer = window.setTimeout(() => {
       // The page did not change (saving it failed): put everything back.
       if (s.pending?.timer !== timer) return;
       s.pending = null;
       s.busy = false;
+      s.queued = 0;
+      s.hurry = false;
+      s.turning = false;
       clearLeaves();
       place();
     }, 2500);
@@ -592,8 +628,8 @@ export function BookPages(props: Props) {
         const w = s.stageW;
         const at = offset(s.screen);
         await Promise.all([
-          play(p.leaf, [{ transform: shift(p.dx) }, { transform: shift(-p.dir * w) }], SLIDE_MS),
-          play(
+          anim(p.leaf, [{ transform: shift(p.dx) }, { transform: shift(-p.dir * w) }], SLIDE_MS),
+          anim(
             flow,
             [{ transform: shift(at + p.dir * w + p.dx) }, { transform: shift(at) }],
             SLIDE_MS,
@@ -602,18 +638,26 @@ export function BookPages(props: Props) {
       } else if (how === "paper") {
         await paperTurn(p.dir, p.leaf, s.screen);
       } else {
-        await play(p.leaf, [{ opacity: 1 }, { opacity: 0 }], FADE_MS, "linear");
+        await anim(p.leaf, [{ opacity: 1 }, { opacity: 0 }], FADE_MS, "linear");
       }
     } finally {
       clearLeaves();
       s.busy = false;
       settle();
+      next();
     }
   };
 
   const turn = (dir: 1 | -1, dx = 0) => {
     const s = st.current;
-    if (s.busy) return;
+    if (s.busy) {
+      // A tap during a turn: keep it in hand and hurry the turn along, so no tap is lost.
+      if (s.turning) {
+        s.queued = dir;
+        hurryUp();
+      }
+      return;
+    }
     const to = s.screen + dir;
     if (!s.layout || to < 0 || to >= s.screens) {
       if (latest.current.canLeave(dir)) {
@@ -823,6 +867,7 @@ export function BookPages(props: Props) {
             clearLeaves();
             st.current.busy = false;
             settle();
+            next();
           });
           return;
         }
@@ -836,6 +881,7 @@ export function BookPages(props: Props) {
           clearLeaves();
           st.current.busy = false;
           settle();
+          next();
         });
         return;
       }
@@ -861,6 +907,7 @@ export function BookPages(props: Props) {
         clearLeaves();
         st.current.busy = false;
         settle();
+        next();
       }
     };
     const onClick = (e: MouseEvent) => {
