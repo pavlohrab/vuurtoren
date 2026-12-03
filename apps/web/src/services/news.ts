@@ -18,6 +18,24 @@ export interface NewsItem extends Omit<BundledStory, "kind"> {
   published: string;
 }
 
+/** One day of the news shelf: its items, with what the learner opened. */
+export interface NewsDay {
+  date: string;
+  items: {
+    date: string;
+    slug: string;
+    title: string;
+    summary: string;
+    words: number;
+    /** The names of the reports it was written from. */
+    sources: string[];
+    /** A Library text of it exists. */
+    opened: boolean;
+    /** Different words in it that are new to the learner. */
+    newWords: number;
+  }[];
+}
+
 /** The source ref a news text carries: `news:<date>:<slug>`. */
 export function newsRef(date: string, slug: string): string {
   return `news:${date}:${slug}`;

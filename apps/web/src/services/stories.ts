@@ -288,7 +288,7 @@ function storyCoverage(story: Pick<BundledStory, "tokens">, model: LearnerModel)
 }
 
 /** How many different words of the story are new to the learner (as a text's "N new"). */
-function storyNewWords(story: Pick<BundledStory, "tokens">, model: LearnerModel): number {
+export function storyNewWords(story: Pick<BundledStory, "tokens">, model: LearnerModel): number {
   const planned = classifyTokens(story.tokens, model);
   const keys = new Set<string>();
   planned.forEach((p, k) => {

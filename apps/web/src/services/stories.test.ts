@@ -1,8 +1,12 @@
 import type { AnalyzedToken, LearnerModel } from "@app/core";
 import { createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
-import { describe, expect, it } from "vitest";
+import type { NlpClient } from "@app/nlp-client";
+import { describe, expect, it, vi } from "vitest";
+import { createLiveExtras } from "./liveExtras.js";
 import { createLiveStories } from "./liveStories.js";
+import { createNewsSource } from "./news.js";
+import fixture from "./news.fixture.json";
 import {
   type BundledStory,
   STORY_LEVELS,
@@ -240,5 +244,139 @@ describe("opening a story", () => {
     });
     expect(await live.storyAlign(text, s.tokens, 0)).toBeUndefined();
     expect(await live.storyAlign({ content: s.content }, s.tokens, 1)).toBeUndefined();
+  });
+});
+
+describe("opening the news", () => {
+  const DATE = fixture.date;
+  const SLUG = fixture.items[0]!.slug;
+  const OTHER = "nog-een-bericht";
+  const NOW = Date.parse(`${DATE}T20:00:00Z`);
+
+  /** The browser's storage with the day cached and checked just now (no request goes out). */
+  function cached(analyzerVersion?: string) {
+    const m = new Map<string, string>();
+    const extras = analyzerVersion ? { ...fixture.extras, analyzerVersion } : fixture.extras;
+    const items = [...fixture.items, { ...fixture.items[0]!, slug: OTHER }];
+    m.set(`vuurtoren.news.nl.${DATE}`, JSON.stringify({ ...fixture, extras, items }));
+    m.set("vuurtoren.news.nl.checked", String(NOW));
+    return {
+      m,
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+      key: (i: number) => [...m.keys()][i] ?? null,
+      get length() {
+        return m.size;
+      },
+    };
+  }
+
+  async function setup(opts: { lang?: string; analyzerVersion?: string } = {}) {
+    const repo = await createRepository(await createNodeDriver());
+    const storage = cached(opts.analyzerVersion);
+    const news = createNewsSource({
+      fetch: (async () => {
+        throw new Error("offline");
+      }) as unknown as typeof fetch,
+      storage,
+      now: () => NOW,
+      baseUrl: "https://x/news/nl",
+    });
+    const live = createLiveStories({
+      repo,
+      model: async () => known(),
+      lang: async () => opts.lang ?? "nl",
+      stories: async () => [],
+      news,
+    });
+    return { repo, storage, live };
+  }
+
+  it("opening a news item twice gives one text on the News shelf", async () => {
+    const { repo, live } = await setup();
+    const [a, b] = await Promise.all([
+      live.services.openNews(DATE, SLUG),
+      live.services.openNews(DATE, SLUG),
+    ]);
+    expect(b).toBe(a);
+    expect(await live.services.openNews(DATE, SLUG)).toBe(a);
+    expect(a).toBe(`news:nl:${DATE}:${SLUG}`);
+    const texts = await repo.listTexts();
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toMatchObject({ sourceRef: `news:${DATE}:${SLUG}`, level: "A2" });
+    const stored = await repo.getText(a);
+    expect(stored?.tokens).toHaveLength(fixture.items[0]!.tokens.length);
+    expect(stored?.analyzerVersion).toBe(fixture.items[0]!.analyzerVersion);
+    const other = await live.services.openNews(DATE, OTHER);
+    const shelves = await repo.shelves();
+    expect(shelves.map((s) => [s.name, [...s.textIds].sort()])).toEqual([
+      ["News", [a, other].sort()],
+    ]);
+
+    const [day] = await live.services.newsShelf();
+    expect(day?.date).toBe(DATE);
+    expect(day?.items.find((i) => i.slug === SLUG)).toMatchObject({
+      opened: true,
+      sources: ["NU.nl"],
+    });
+    // The day's English and pairs read without a server.
+    expect((await live.storyLines(stored!, stored!.tokens!)).size).toBeGreaterThan(0);
+    expect((await live.storyPairs(stored!, stored!.tokens!)).size).toBeGreaterThan(0);
+  });
+
+  it("the same item opened on two devices has the same text id", async () => {
+    const one = await setup();
+    const two = await setup();
+    expect(await one.live.services.openNews(DATE, SLUG)).toBe(
+      await two.live.services.openNews(DATE, SLUG),
+    );
+  });
+
+  it("a news text whose day is no longer cached still reads; extras are made the normal way", async () => {
+    const { repo, storage, live } = await setup();
+    const id = await live.services.openNews(DATE, SLUG);
+    storage.removeItem(`vuurtoren.news.nl.${DATE}`);
+    const stored = await repo.getText(id);
+    expect(stored?.tokens?.length).toBeGreaterThan(0);
+    expect(await live.bundledFor(stored!.sourceRef)).toBeNull();
+    expect(await live.storyGrammar(stored!, stored!.tokens!)).toBeNull();
+
+    let asked = 0;
+    const client = {
+      async pairs() {
+        asked++;
+        return [];
+      },
+      async align() {
+        return [];
+      },
+    } as unknown as NlpClient;
+    const extras = createLiveExtras({
+      repo,
+      nlp: async () => client,
+      dictionary: { seedSentences: () => undefined },
+      bundledFor: live.bundledFor,
+      pauseMs: 0,
+    });
+    extras.fillLater();
+    await vi.waitFor(async () => expect(await repo.textExtras(id)).not.toBeNull());
+    expect(asked).toBe(1);
+  });
+
+  it("an item with another analyzerVersion opens without pairs or grammar", async () => {
+    const { repo, live } = await setup({ analyzerVersion: "a1-newer" });
+    const id = await live.services.openNews(DATE, SLUG);
+    const stored = (await repo.getText(id))!;
+    expect(stored.tokens).toHaveLength(fixture.items[0]!.tokens.length);
+    expect(await live.storyPairs(stored, stored.tokens!)).toEqual(new Map());
+    expect(await live.storyGrammar(stored, stored.tokens!)).toBeNull();
+    // The day's English still reads.
+    expect((await live.storyLines(stored, stored.tokens!)).size).toBeGreaterThan(0);
+  });
+
+  it("newsShelf is empty for a Ukrainian learner", async () => {
+    const { live } = await setup({ lang: "uk" });
+    expect(await live.services.newsShelf()).toEqual([]);
   });
 });

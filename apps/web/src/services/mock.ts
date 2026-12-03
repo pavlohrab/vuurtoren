@@ -14,7 +14,7 @@ import type {
 } from "@app/core";
 import { textDifficulty } from "@app/core";
 import type { ActivityEntry, StoredText, SuggestedWord, WordInfo } from "@app/db";
-import { groupActivity, knownByWeek } from "./activity.js";
+import { groupActivity, knownByWeek, localDate } from "./activity.js";
 import { suggestionEntry } from "./suggestions.js";
 import { pickTextWords } from "./textWordSet.js";
 import { createMockCourses } from "./mockCourses.js";
@@ -39,6 +39,7 @@ import { createMockPractice } from "./mockPractice.js";
 import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
 import type { OcrFlag } from "@app/nlp-client";
 import { createMockSync } from "./mockSync.js";
+import { newsRef } from "./news.js";
 import { mockAudioClip } from "./mockAudio.js";
 import { coverArtworkFor } from "./coverArtwork.js";
 import type {
@@ -187,6 +188,35 @@ const SAMPLE_TEXTS: {
     content:
       "Morgen bel ik mijn moeder op. Omdat het gisteren zo hard regende, bleven we binnen.\n\nWe hebben samen een film gekeken. De film die we kozen was erg grappig.",
     particles: [[5, 1]],
+  },
+];
+
+/** Two invented news items for the demo, on today's date. */
+const MOCK_NEWS = [
+  {
+    slug: "nieuwe-brug-in-utrecht",
+    title: "Nieuwe brug in Utrecht",
+    summary: "In Utrecht is een nieuwe brug voor fietsers open.",
+    content:
+      "In Utrecht is vandaag een nieuwe brug open. De brug is alleen voor fietsers en mensen die lopen. " +
+      "Hij ligt over het kanaal bij het station.\n\n" +
+      "De stad heeft twee jaar aan de brug gewerkt. Veel mensen fietsen elke dag naar hun werk. " +
+      "Met de brug zijn ze vijf minuten sneller.",
+    sources: [{ name: "NU.nl", url: "https://example.com/nieuws/brug-utrecht" }],
+  },
+  {
+    slug: "koud-weer-dit-weekend",
+    title: "Koud weer dit weekend",
+    summary: "Het wordt dit weekend koud in heel Nederland.",
+    content:
+      "Het wordt dit weekend koud in Nederland. In de nacht vriest het op veel plaatsen. " +
+      "Overdag is het niet warmer dan drie graden.\n\n" +
+      "Op zondag kan er ook sneeuw vallen, vooral in het oosten van het land. " +
+      "Mensen moeten op de weg goed opletten.",
+    sources: [
+      { name: "NU.nl", url: "https://example.com/nieuws/koud-weekend" },
+      { name: "RTL Nieuws", url: "https://example.com/rtl/koud-weekend" },
+    ],
   },
 ];
 
@@ -664,6 +694,45 @@ export function createMockServices(
       const id = addText(story.title, story.content, "paste", storyRef(slug));
       const t = texts.get(id);
       if (t) t.level = story.level;
+      return id;
+    },
+
+    async newsShelf() {
+      await wait();
+      const date = localDate(Date.now());
+      return [
+        {
+          date,
+          items: MOCK_NEWS.map((n) => {
+            const words = n.content.match(/\p{L}+/gu) ?? [];
+            const fresh = new Set(
+              words.map((w) => w.toLowerCase()).filter((w) => !bySurface.has(w)),
+            );
+            return {
+              date,
+              slug: n.slug,
+              title: n.title,
+              summary: n.summary,
+              words: words.length,
+              sources: n.sources.map((src) => src.name),
+              opened: [...texts.values()].some((t) => t.sourceRef === newsRef(date, n.slug)),
+              newWords: fresh.size,
+            };
+          }),
+        },
+      ];
+    },
+
+    async openNews(date, slug) {
+      await wait();
+      const ref = newsRef(date, slug);
+      const had = [...texts.values()].find((t) => t.sourceRef === ref);
+      if (had) return had.id;
+      const item = MOCK_NEWS.find((n) => n.slug === slug);
+      if (!item) throw new Error(`There is no news item "${slug}" on ${date}.`);
+      const id = addText(item.title, item.content, "paste", ref);
+      const t = texts.get(id);
+      if (t) t.level = "A2";
       return id;
     },
 
