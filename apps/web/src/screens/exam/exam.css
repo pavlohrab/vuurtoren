@@ -63,8 +63,10 @@
   text-decoration: none;
   transition: background var(--dur) var(--ease);
 }
-.exam-part:hover {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .exam-part:hover {
+    background: var(--surface-2);
+  }
 }
 .exam-part-name {
   font-weight: 600;
@@ -160,9 +162,11 @@
   text-decoration: none;
   font-size: 14px;
 }
-.exam-theme-link:hover {
-  border-color: var(--line-strong);
-  background: var(--surface-2);
+@media (hover: hover) {
+  .exam-theme-link:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-2);
+  }
 }
 .exam-history li {
   display: flex;
@@ -282,8 +286,10 @@
     border-color var(--dur) var(--ease),
     background var(--dur) var(--ease);
 }
-.exam-option:hover {
-  border-color: var(--line-strong);
+@media (hover: hover) {
+  .exam-option:hover {
+    border-color: var(--line-strong);
+  }
 }
 .exam-option input {
   position: absolute;

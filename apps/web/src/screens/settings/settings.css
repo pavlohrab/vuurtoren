@@ -22,8 +22,10 @@
   text-decoration: none;
   font-weight: 500;
 }
-.settings-nav-item:hover {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .settings-nav-item:hover {
+    background: var(--surface-2);
+  }
 }
 .settings-nav-item[aria-current="page"] {
   background: var(--accent-soft);
@@ -319,9 +321,13 @@
   border-radius: 6px;
   cursor: pointer;
 }
-.model-picker-list li[data-active],
-.model-picker-list li:hover {
+.model-picker-list li[data-active] {
   background: var(--accent-soft);
+}
+@media (hover: hover) {
+  .model-picker-list li:hover {
+    background: var(--accent-soft);
+  }
 }
 .model-picker-id {
   font-family: var(--font-mono);

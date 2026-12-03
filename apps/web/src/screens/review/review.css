@@ -26,9 +26,11 @@
   border-radius: 999px;
   color: var(--ink-muted);
 }
-.review-close:hover {
-  color: var(--ink);
-  background: var(--surface-2);
+@media (hover: hover) {
+  .review-close:hover {
+    color: var(--ink);
+    background: var(--surface-2);
+  }
 }
 .review-progress {
   font-size: 14px;
@@ -180,8 +182,10 @@
   font: inherit;
   cursor: pointer;
 }
-.review-rating:hover:not(:disabled) {
-  background: var(--accent-soft);
+@media (hover: hover) {
+  .review-rating:hover:not(:disabled) {
+    background: var(--accent-soft);
+  }
 }
 .review-rating:focus-visible {
   outline: 2px solid var(--accent);
@@ -202,8 +206,10 @@
 .review-rating[data-rating] .review-rating-label {
   color: var(--rate);
 }
-.review-rating[data-rating]:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--rate) 12%, var(--surface));
+@media (hover: hover) {
+  .review-rating[data-rating]:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--rate) 12%, var(--surface));
+  }
 }
 .review-rating[data-rating="1"] {
   --rate: var(--rate-1);

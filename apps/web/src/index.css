@@ -116,9 +116,11 @@
     background var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease);
 }
-.nav-link:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);
+@media (hover: hover) {
+  .nav-link:hover {
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+    color: var(--ink);
+  }
 }
 .nav-link[data-status="active"],
 .nav-link[data-active] {
@@ -194,9 +196,11 @@
   max-width: 24ch;
   flex: 0 1 auto;
 }
-.topbar-crumb:hover {
-  color: var(--accent);
-  text-decoration: underline;
+@media (hover: hover) {
+  .topbar-crumb:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
 }
 .topbar-crumb-sep {
   color: var(--line);
@@ -818,9 +822,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.nav-more-item:hover,
 .nav-more-item[data-status="active"] {
   background: var(--accent-soft);
+}
+@media (hover: hover) {
+  .nav-more-item:hover {
+    background: var(--accent-soft);
+  }
 }
 .nav-more-item svg {
   flex-shrink: 0;
@@ -915,9 +923,13 @@
   cursor: pointer;
   transition: border-color var(--dur) var(--ease);
 }
-.dropzone[data-active="true"],
-.dropzone:hover {
+.dropzone[data-active="true"] {
   border-color: var(--accent);
+}
+@media (hover: hover) {
+  .dropzone:hover {
+    border-color: var(--accent);
+  }
 }
 .stack {
   display: flex;
@@ -947,8 +959,10 @@
   padding: 12px;
   border-bottom: 1px solid var(--hairline);
 }
-.data-table tr:hover td {
-  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+@media (hover: hover) {
+  .data-table tr:hover td {
+    background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  }
 }
 /* Numbers on the page, not in boxes: a row of stats behind a hairline. */
 .stat-grid {
@@ -1787,9 +1801,11 @@
     color var(--dur) var(--ease),
     background var(--dur) var(--ease);
 }
-.signin-reveal:hover {
-  color: var(--ink);
-  background: var(--surface-2);
+@media (hover: hover) {
+  .signin-reveal:hover {
+    color: var(--ink);
+    background: var(--surface-2);
+  }
 }
 .signin-message {
   margin: 0;
@@ -1817,8 +1833,10 @@
   color: var(--accent);
   cursor: pointer;
 }
-.signin-switch:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .signin-switch:hover {
+    text-decoration: underline;
+  }
 }
 .signin-foot {
   margin: 0;
@@ -1890,9 +1908,11 @@
   font-size: 13.5px;
   text-decoration: none;
 }
-.page-back a:hover,
-.page-back button:hover {
-  color: var(--accent);
+@media (hover: hover) {
+  .page-back a:hover,
+  .page-back button:hover {
+    color: var(--accent);
+  }
 }
 .page .page-head .page-title {
   grid-area: title;
@@ -1968,8 +1988,10 @@
 .practice-next > .practice-next-link:first-child {
   border-top: 1px solid var(--hairline);
 }
-.practice-next-link:hover {
-  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+@media (hover: hover) {
+  .practice-next-link:hover {
+    background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  }
 }
 .practice-next-link > svg:first-child {
   flex: none;
@@ -1997,8 +2019,10 @@
   text-decoration: none;
   transition: border-color var(--dur-fast) var(--ease);
 }
-.stat--link:hover .stat-value {
-  color: var(--accent);
+@media (hover: hover) {
+  .stat--link:hover .stat-value {
+    color: var(--accent);
+  }
 }
 .progress-section {
   margin-top: var(--s-7);
@@ -2011,8 +2035,10 @@
   align-items: center;
   gap: 4px;
 }
-.stat--link:hover .stat-label {
-  color: var(--accent);
+@media (hover: hover) {
+  .stat--link:hover .stat-label {
+    color: var(--accent);
+  }
 }
 
 /* ---------- The end of a text or a session: flat, numbers between hairlines, one primary,
@@ -2365,9 +2391,11 @@
   font-size: 14px;
   cursor: pointer;
 }
-.tour-skip:hover {
-  color: var(--ink);
-  text-decoration: underline;
+@media (hover: hover) {
+  .tour-skip:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
 }
 /* OB9: where you are, as dots; "Try it" on a step you do yourself. */
 .tour-dots {
@@ -2583,8 +2611,10 @@
     background var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease);
 }
-.practice-option:hover:not(:disabled) {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .practice-option:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
 }
 .practice-option[aria-pressed="true"] {
   border-color: var(--accent);
@@ -3028,9 +3058,13 @@
   text-align: left;
   cursor: pointer;
 }
-.done-word:hover,
 .done-word[aria-pressed="true"] {
   color: var(--accent);
+}
+@media (hover: hover) {
+  .done-word:hover {
+    color: var(--accent);
+  }
 }
 
 /* PR6 · A plain way to Progress from the Practice page. */
@@ -3043,8 +3077,10 @@
   font-weight: 500;
   text-decoration: none;
 }
-.practice-progress-link:hover {
-  color: var(--accent);
+@media (hover: hover) {
+  .practice-progress-link:hover {
+    color: var(--accent);
+  }
 }
 
 /* S1 · The story form's length: the chosen stop in full, a slider, the stops' names under it. */

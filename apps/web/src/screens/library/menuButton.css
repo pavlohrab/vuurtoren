@@ -10,10 +10,15 @@
   color: var(--ink-muted);
   cursor: pointer;
 }
-.lib-menu-btn:hover,
 .lib-menu-btn[aria-expanded="true"] {
   background: var(--surface-2);
   color: var(--ink);
+}
+@media (hover: hover) {
+  .lib-menu-btn:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
 }
 .lib-menu-btn:focus-visible {
   outline: 2px solid var(--accent);
@@ -39,10 +44,15 @@
 .lib-menu-item svg {
   color: var(--ink-muted);
 }
-.lib-menu-item:hover,
 .lib-menu-item:focus-visible {
   background: var(--surface-2);
   outline: none;
+}
+@media (hover: hover) {
+  .lib-menu-item:hover {
+    background: var(--surface-2);
+    outline: none;
+  }
 }
 .lib-menu-item[data-danger],
 .lib-menu-item[data-danger] svg {

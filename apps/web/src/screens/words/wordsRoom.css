@@ -18,8 +18,10 @@
   font-weight: 500;
   text-decoration: none;
 }
-.words-room-back:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .words-room-back:hover {
+    color: var(--ink);
+  }
 }
 .words-room-summary {
   display: flex;
@@ -36,8 +38,10 @@
   font-weight: 500;
   text-decoration: none;
 }
-.words-room-level:hover {
-  color: var(--accent);
+@media (hover: hover) {
+  .words-room-level:hover {
+    color: var(--accent);
+  }
 }
 .words-room-quiet {
   color: var(--ink-muted);

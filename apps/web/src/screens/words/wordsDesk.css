@@ -71,8 +71,10 @@
   text-decoration: none;
   cursor: pointer;
 }
-.wd-ghost:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .wd-ghost:hover {
+    text-decoration: underline;
+  }
 }
 .wd-grp {
   display: grid;
@@ -109,9 +111,11 @@
   font-size: 14px;
   min-width: 0;
 }
-.wd-ni:hover,
-.wd-lv:hover {
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
+@media (hover: hover) {
+  .wd-ni:hover,
+  .wd-lv:hover {
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
 }
 .wd-ni[aria-current="true"],
 .wd-lv[aria-current="true"] {
@@ -186,8 +190,10 @@
 .wd-lv--static {
   cursor: default;
 }
-.wd-lv--static:hover {
-  background: none;
+@media (hover: hover) {
+  .wd-lv--static:hover {
+    background: none;
+  }
 }
 .wd-legend {
   display: flex;

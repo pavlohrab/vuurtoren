@@ -555,8 +555,17 @@ for (const size of SIZES) {
           ([sel, min, which]) => {
             const out: string[] = [];
             for (const el of document.querySelectorAll<HTMLElement>(sel)) {
-              const r = el.getBoundingClientRect();
-              if (r.width === 0 || r.height === 0) continue;
+              const b = el.getBoundingClientRect();
+              if (b.width === 0 || b.height === 0) continue;
+              // A small control can take taps around it: an absolute ::before set outside its
+              // edges (the cover's "…", 2 Dec). Count that area, as a finger does.
+              const pre = getComputedStyle(el, "::before");
+              const out_ = (v: string) => Math.max(0, -(parseFloat(v) || 0));
+              const hit = pre.content !== "none" && pre.position === "absolute";
+              const r = {
+                width: b.width + (hit ? out_(pre.left) + out_(pre.right) : 0),
+                height: b.height + (hit ? out_(pre.top) + out_(pre.bottom) : 0),
+              };
               if (r.height < min - 0.5 || (which === "both" && r.width < min - 0.5)) {
                 const name = el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
                 out.push(`${name.slice(0, 30)} ${Math.round(r.width)}×${Math.round(r.height)}`);

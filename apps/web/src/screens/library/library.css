@@ -46,8 +46,10 @@
   font-weight: 500;
   color: var(--ink-muted);
 }
-.lib-seg-btn:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .lib-seg-btn:hover {
+    color: var(--ink);
+  }
 }
 .lib-seg-btn[aria-checked="true"] {
   background: var(--surface);
@@ -577,8 +579,10 @@
   text-align: start;
   cursor: pointer;
 }
-.lib-move-pick:hover:not(:disabled) {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .lib-move-pick:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
 }
 .lib-move-pick[aria-current="true"] {
   border-color: var(--accent);

@@ -59,9 +59,13 @@
   color: var(--ink);
   text-decoration: none;
 }
-.level-ring:hover,
 .level-ring:focus-visible {
   background: var(--accent-soft);
+}
+@media (hover: hover) {
+  .level-ring:hover {
+    background: var(--accent-soft);
+  }
 }
 .level-ring-dial {
   display: grid;

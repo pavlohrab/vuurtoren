@@ -4,9 +4,13 @@
   color: var(--ink-muted);
   vertical-align: middle;
 }
-.play-btn:hover:not(:disabled),
 .play-btn[data-playing] {
   color: var(--accent);
+}
+@media (hover: hover) {
+  .play-btn:hover:not(:disabled) {
+    color: var(--accent);
+  }
 }
 .play-btn[data-playing] svg {
   animation: play-pulse var(--dur-slow) var(--ease-in-out) infinite alternate;
