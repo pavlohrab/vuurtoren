@@ -105,6 +105,8 @@ export function createNewsSource(deps: Deps): {
   async function refresh(): Promise<void> {
     const checked = Number(storage.getItem(CHECKED));
     if (checked && deps.now() - checked < CHECK_EVERY) return;
+    // Written before the request so a failed attempt also waits an hour.
+    storage.setItem(CHECKED, String(deps.now()));
     const index = (await get("index.json")) as { days?: { date?: unknown }[] } | null;
     if (!index || !Array.isArray(index.days)) return;
     const have = new Set(cachedDates());
@@ -114,7 +116,6 @@ export function createNewsSource(deps: Deps): {
       const day = (await get(`${date}.json`)) as DayFile | null;
       if (day && Array.isArray(day.items)) storage.setItem(PREFIX + date, JSON.stringify(day));
     }
-    storage.setItem(CHECKED, String(deps.now()));
   }
 
   function unpack(day: DayFile, date: string): NewsItem[] {
@@ -142,12 +143,23 @@ export function createNewsSource(deps: Deps): {
         .reverse()
         .flatMap((date) => {
           const day = read(date);
-          return day ? [unpack(day, date)] : [];
+          if (!day) return [];
+          try {
+            return [unpack(day, date)];
+          } catch {
+            storage.removeItem(PREFIX + date);
+            return [];
+          }
         });
     },
     async item(date, slug) {
       const day = DATE.test(date) ? read(date) : null;
-      return day ? (unpack(day, date).find((i) => i.slug === slug) ?? null) : null;
+      if (!day) return null;
+      try {
+        return unpack(day, date).find((i) => i.slug === slug) ?? null;
+      } catch {
+        return null;
+      }
     },
   };
 }

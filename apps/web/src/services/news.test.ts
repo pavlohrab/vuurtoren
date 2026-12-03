@@ -170,4 +170,27 @@ describe("createNewsSource", () => {
     expect(days[1]![0]!.pairs).toBeUndefined();
     expect(days[1]![0]!.grammar).toBeUndefined();
   });
+
+  it("waits an hour after a failed index request too", async () => {
+    const storage = memStorage();
+    const bad = fakeFetch({});
+    const src = createNewsSource({ fetch: bad.f, storage, now: () => NOW, baseUrl });
+    await src.days();
+    await src.days();
+    expect(bad.calls).toEqual([`${baseUrl}/index.json`]);
+  });
+
+  it("skips and removes a cached day with a malformed item", async () => {
+    const storage = memStorage();
+    const bad = { ...day("2026-12-02"), items: [{ slug: "x", tokens: "nope", content: 1 }] };
+    storage.setItem("vuurtoren.news.nl.2026-12-02", JSON.stringify(bad));
+    storage.setItem("vuurtoren.news.nl.2026-12-03", JSON.stringify(day("2026-12-03")));
+    storage.setItem("vuurtoren.news.nl.checked", String(NOW));
+    const { f } = fakeFetch({});
+    const src = createNewsSource({ fetch: f, storage, now: () => NOW, baseUrl });
+    expect((await src.days()).map((d) => d[0]!.date)).toEqual(["2026-12-03"]);
+    expect(storage.getItem("vuurtoren.news.nl.2026-12-02")).toBeNull();
+    storage.setItem("vuurtoren.news.nl.2026-12-02", JSON.stringify(bad));
+    expect(await src.item("2026-12-02", "x")).toBeNull();
+  });
 });
