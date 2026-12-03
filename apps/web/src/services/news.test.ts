@@ -112,8 +112,9 @@ describe("createNewsSource", () => {
     });
     await createNewsSource({ fetch: ok.f, storage, now: () => NOW, baseUrl }).days();
 
-    const later = NOW + 2 * 3600 * 1000;
+    let later = NOW;
     for (const files of [{}, { "index.json": "<!doctype html><html></html>" }]) {
+      later += 2 * 3600 * 1000;
       const bad = fakeFetch(files);
       const days = await createNewsSource({
         fetch: bad.f,
@@ -124,6 +125,7 @@ describe("createNewsSource", () => {
       expect(bad.calls).toEqual([`${baseUrl}/index.json`]);
       expect(days).toHaveLength(1);
     }
+    later += 2 * 3600 * 1000;
     const down = (async () => {
       throw new TypeError("offline");
     }) as unknown as typeof fetch;
