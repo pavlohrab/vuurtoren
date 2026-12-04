@@ -92,6 +92,14 @@ describe("Words", () => {
     expect(history.location.search).toContain("layout=search");
   });
 
+  it("the empty Due view says when words come back without the word review", async () => {
+    const native = createMockServices({ latencyMs: 0, native: true });
+    native.dueWords = async () => [];
+    const history = createMemoryHistory({ initialEntries: ["/words/all?state=due"] });
+    render(<App services={native} history={history} />);
+    expect(await screen.findByText(/Words come back here when they are due again\./)).toBeVisible();
+  });
+
   it("has no Due view in connected mode", async () => {
     setup("/words/all?layout=search");
     await screen.findByRole("radio", { name: "Met while reading" });

@@ -993,7 +993,7 @@ function WordsList() {
           <EmptyState
             icon={<Languages size={20} />}
             title="Nothing due"
-            description="Every card is up to date. Words come back here when their next review is due."
+            description="Every card is up to date. Words come back here when they are due again."
             action={
               <Link to="/" className="k-btn k-btn--secondary">
                 Find something to read
