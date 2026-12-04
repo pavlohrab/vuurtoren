@@ -93,9 +93,7 @@ function ContinueSlot() {
       ? pickOpened(quick.data, readLastText(), readLastTextAt())
       : null;
 
-  if (!cont && texts.isPending) {
-    return <Skeleton className="today-continue" style={{ height: 96 }} />;
-  }
+  if (!cont && texts.isPending) return <ContinueWaiting />;
   if (cont) {
     const t = cont.text;
     const { page, pages, done } = pagesOf(t);
@@ -139,7 +137,7 @@ function ContinueSlot() {
     );
   }
   const story = stories.data ? storyToStart(stories.data) : null;
-  if (stories.isPending) return <Skeleton className="today-continue" style={{ height: 96 }} />;
+  if (stories.isPending) return <ContinueWaiting />;
   if (!story) {
     return (
       <div className="today-continue">
@@ -179,6 +177,29 @@ function ContinueSlot() {
       >
         Start reading <ArrowRight size={16} aria-hidden />
       </Button>
+    </div>
+  );
+}
+
+/** The card while its text loads: the card's own lines, so nothing under it moves when it comes. */
+function ContinueWaiting() {
+  const bar = (className: string, width: string) => (
+    <span className={className}>
+      <span className="k-skeleton" style={{ width }}>
+        {"\u00a0"}
+      </span>
+    </span>
+  );
+  return (
+    <div className="today-continue" aria-hidden data-waiting="">
+      <span className="today-cover k-skeleton" />
+      <div className="today-continue-main">
+        {bar("today-kicker", "8rem")}
+        {bar("today-text-title", "70%")}
+        {bar("today-meta", "10rem")}
+        <span className="today-progress" />
+      </div>
+      <span className="k-btn today-go k-skeleton" style={{ width: "8rem" }} />
     </div>
   );
 }

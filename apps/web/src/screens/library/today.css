@@ -32,6 +32,10 @@
   aspect-ratio: auto;
   min-height: 120px;
 }
+/* The card while its text loads (ContinueWaiting) is as tall as the card. */
+.today-cover.k-skeleton {
+  min-height: 120px;
+}
 /* Too small for its title, which stands right beside it: the cover alone, never cut off. */
 .today-cover .k-cover-title {
   display: none;
@@ -175,7 +179,8 @@
   .today-icon {
     height: 90px;
   }
-  .today-cover > .k-cover {
+  .today-cover > .k-cover,
+  .today-cover.k-skeleton {
     min-height: 90px;
   }
   .today-go {
