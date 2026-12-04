@@ -36,6 +36,24 @@ export const SETTINGS_PLACES = {
 const rawMessage = (e: unknown): string =>
   e instanceof Error ? e.message : typeof e === "string" ? e : e == null ? "" : String(e);
 
+/**
+ * An error whose message we wrote for the learner. It is shown as it is, whatever its length;
+ * any other error is judged by its text (`technical`).
+ */
+export class OurError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "OurError";
+  }
+}
+
+/** Said when a text has no analysis here and no language server can make one. */
+export function waitingForAnalysis(device: "browser" | "desktop" | "android"): string {
+  if (device === "android")
+    return "This text needs your computer or a server. Add it there, and it comes here when you sync.";
+  return "This text hasn't been prepared yet, and no language server answered. Connect a language server in Settings → Your devices.";
+}
+
 /** True for messages that only make sense to a developer. */
 const technical = (m: string) =>
   /HTTP \d{3}|not JSON|ECONN|fetch|TypeError|Error:|\/[a-z]+\/|\bat \w+ \(|[{}[\]]/i.test(m) ||
@@ -47,6 +65,8 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
   const details = raw || undefined;
   const withDetails = (f: Omit<FriendlyError, "details">): FriendlyError =>
     details ? { ...f, details } : f;
+
+  if (e instanceof OurError && raw) return { source: "other", message: raw };
 
   if (raw.includes("no language server on this phone")) {
     return withDetails({

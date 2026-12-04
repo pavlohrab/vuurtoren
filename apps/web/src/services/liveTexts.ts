@@ -38,6 +38,8 @@ import { DEFAULT_STAIRCASE, type LearnerCache } from "./liveLearner.js";
 import { fetchTexts } from "./textBatch.js";
 import { nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError } from "./ocrReview.js";
+import { OurError, waitingForAnalysis } from "./errors.js";
+import { currentDevice } from "../platform/index.js";
 import { grammarLevel, roughTextLevel, starterRanks } from "./textLevel.js";
 import { pageTitle, pdfTitle } from "./importTitle.js";
 import { coverArtworkFor } from "./coverArtwork.js";
@@ -107,6 +109,8 @@ function titleFrom(content: string): string {
 const nextUlid = createUlidGenerator();
 
 export interface LiveTextsDeps {
+  /** Which device this is, for wording (default: the current device). */
+  deviceKind?: () => "browser" | "desktop" | "android";
   repo: VuurtorenRepository;
   settings: () => Promise<Settings>;
   nlp: () => Promise<NlpClient>;
@@ -129,10 +133,6 @@ export interface LiveTextsDeps {
   };
 }
 
-/** Said when a text has no analysis here and no language server can make one. */
-const WAITING_FOR_ANALYSIS =
-  "This text hasn't been prepared on this device yet. Open Vuurtoren on your computer (it prepares the text and syncs it here), or connect a language server in Settings → Your devices.";
-
 /** What reading tells the native cards (see liveNative `evidence`). */
 interface ReadingEvidence {
   cloze: (key: string, correct: boolean, hinted: boolean) => Promise<unknown>;
@@ -152,6 +152,7 @@ export function createLiveTexts({
   evidence,
   assumedFamiliar,
   extras,
+  deviceKind = () => currentDevice().kind,
 }: LiveTextsDeps) {
   // Text content never changes under an id within this client (imports get new ids); another
   // device's changes clear the cache through `autoSync`.
@@ -198,7 +199,8 @@ export function createLiveTexts({
       if (text.sourceKind === "ai" && !analysis.tokens.some((t) => t.is_word))
         throw new Error("The language server returned no words for the story.");
     } catch (e) {
-      if (nlpOutage(e) && !text.tokens) throw new Error(WAITING_FOR_ANALYSIS, { cause: e });
+      if (nlpOutage(e) && !text.tokens)
+        throw new OurError(waitingForAnalysis(deviceKind()), { cause: e });
       throw e;
     }
     await storeAnalysis(text, analysis);

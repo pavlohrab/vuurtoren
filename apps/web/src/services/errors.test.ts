@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeError, errorText } from "./errors.js";
+import { describeError, errorText, OurError, waitingForAnalysis } from "./errors.js";
 
 describe("describeError", () => {
   it("turns an NLP 502 into a plain cause with the raw text as details", () => {
@@ -62,5 +62,29 @@ describe("describeError", () => {
     expect(errorText(new Error("AnkiConnect x: cannot reach y"))).toBe(
       "Anki is not reachable. Open Anki with the AnkiConnect add-on installed, then try again.",
     );
+  });
+});
+
+describe("our own messages", () => {
+  const long =
+    "This text hasn't been prepared on this device yet. It needs your computer or a server, and once it is added there it comes here when you sync, so nothing is lost.";
+
+  it("shows a long message we wrote, without hiding it under details", () => {
+    expect(long.length).toBeGreaterThan(160);
+    const f = describeError(new OurError(long));
+    expect(f.message).toBe(long);
+    expect(f.details).toBeUndefined();
+  });
+
+  it("still hides a long raw message that is not ours", () => {
+    const f = describeError(new Error(long));
+    expect(f.message).toBe("Something went wrong.");
+    expect(f.details).toBe(long);
+  });
+
+  it("does not send a computer to its own computer", () => {
+    expect(waitingForAnalysis("desktop")).not.toMatch(/on your computer/);
+    expect(waitingForAnalysis("browser")).not.toMatch(/on your computer/);
+    expect(waitingForAnalysis("android")).toMatch(/your computer/);
   });
 });
