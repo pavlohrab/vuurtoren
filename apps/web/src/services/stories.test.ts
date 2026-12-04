@@ -5,7 +5,8 @@ import type { NlpClient } from "@app/nlp-client";
 import { describe, expect, it, vi } from "vitest";
 import { createLiveExtras } from "./liveExtras.js";
 import { createLiveStories } from "./liveStories.js";
-import { createNewsSource } from "./news.js";
+import { coverArtworkFor } from "./coverArtwork.js";
+import { createNewsSource, newsTextId } from "./news.js";
 import fixture from "./news.fixture.json";
 import storyFixture from "./story.fixture.json";
 import {
@@ -462,6 +463,20 @@ describe("opening the news", () => {
       ["verhaal-2026-12-04-b1", "B1", []],
     ]);
     expect(day?.stories[0]).toMatchObject({ title: "Soep voor Els", opened: false });
+  });
+
+  it("a daily card's cover artwork is the one the library gives the opened text", async () => {
+    const { repo, live } = await setup({ stories: true });
+    const [day] = await live.services.newsShelf();
+    const cards = [...day!.news, ...day!.stories];
+    for (const c of cards) await live.services.openNews(c.date, c.slug);
+    // As liveTexts.listTexts computes it: the stored text and its first 800 characters.
+    const texts = await repo.listTexts({ includeCoverSample: true });
+    for (const c of cards) {
+      const t = texts.find((x) => x.id === newsTextId("nl", c.date, c.slug))!;
+      expect(c.coverArtwork).toBeTypeOf("number");
+      expect(c.coverArtwork).toBe(coverArtworkFor(t, t.coverSample).coverArtwork);
+    }
   });
 
   it("a story opens like news, at its level, on the Daily shelf, with a story credit", async () => {

@@ -20,6 +20,9 @@ function setup(url: string) {
   return { saves, user: userEvent.setup() };
 }
 
+// The reader prefs are per device: each test starts from the defaults.
+afterEach(() => localStorage.removeItem("vuurtoren-reader-prefs"));
+
 describe("Settings", () => {
   it("has five sections in plain words, with Anki's connection at the top of Your words", async () => {
     setup("/settings");
@@ -69,9 +72,8 @@ describe("Settings", () => {
     });
     await act(() => history.push("/"));
     await screen.findByRole("heading", { name: "Stories for you" });
-    expect(screen.queryByText("Story of the day")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Today's story and news" })).toBeNull();
     expect(shelf).not.toHaveBeenCalled();
-    localStorage.removeItem("vuurtoren-reader-prefs");
   });
 
   it("saves reading settings on their own and says so quietly", async () => {

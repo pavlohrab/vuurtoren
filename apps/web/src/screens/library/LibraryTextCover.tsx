@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { TextCover, coverKind, type TextCoverProps } from "@app/ui";
 import { storyCoverUrl } from "../../services/storyCovers.js";
 import { storySlugOf } from "../../services/stories.js";
@@ -39,7 +40,8 @@ export function CoverArtwork({ artwork }: { artwork: number }) {
       aria-hidden
       className="lib-cover-artwork"
       data-sheet={Math.floor(artwork / 12)}
-      style={{ backgroundPosition: `${((tile % 4) / 3) * 100}% ${Math.floor(tile / 4) * 50}%` }}
+      // The tile's column and row in its sheet; libraryCover.css places it.
+      style={{ "--art-col": tile % 4, "--art-row": Math.floor(tile / 4) } as CSSProperties}
     />
   );
 }

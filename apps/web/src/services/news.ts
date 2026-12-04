@@ -42,6 +42,8 @@ export interface DailyCard {
   opened: boolean;
   /** Different words in it that are new to the learner. */
   newWords: number;
+  /** Its cover artwork, the same the library gives its text once opened (coverArtwork.ts). */
+  coverArtwork?: number;
 }
 
 /** One day of the Daily shelf: its news items and its stories. */

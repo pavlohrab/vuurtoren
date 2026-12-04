@@ -39,7 +39,7 @@ import { createMockPractice } from "./mockPractice.js";
 import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
 import type { OcrFlag } from "@app/nlp-client";
 import { createMockSync } from "./mockSync.js";
-import { type DailyCard, newsRef, newsRefOf, readNewsCredit } from "./news.js";
+import { type DailyCard, newsRef, newsRefOf, newsTextId, readNewsCredit } from "./news.js";
 import { readPrefs } from "../screens/reader/readerPrefs.js";
 import { mockAudioClip } from "./mockAudio.js";
 import { coverArtworkFor } from "./coverArtwork.js";
@@ -656,8 +656,9 @@ export function createMockServices(
     content: string,
     kind: StoredText["sourceKind"],
     ref?: string,
+    fixedId?: string,
   ): string => {
-    const id = `t-${Date.now().toString(36)}-${texts.size}`;
+    const id = fixedId ?? `t-${Date.now().toString(36)}-${texts.size}`;
     const tokens = tokenize(content, (s) => ensure(s, true), []);
     texts.set(id, {
       id,
@@ -761,6 +762,16 @@ export function createMockServices(
           sources,
           opened: [...texts.values()].some((t) => t.sourceRef === newsRef(date, n.slug)),
           newWords: fresh.size,
+          // The cover its text gets once opened (openNews keeps the live text id).
+          ...coverArtworkFor(
+            {
+              id: newsTextId("nl", date, n.slug),
+              title: n.title,
+              sourceKind: "paste",
+              sourceRef: newsRef(date, n.slug),
+            },
+            n.content,
+          ),
         };
       };
       return [
@@ -789,7 +800,7 @@ export function createMockServices(
       const news = MOCK_NEWS.find((n) => n.slug === slug);
       const item = story ?? news;
       if (!item) throw new Error(`There is no news item "${slug}" on ${date}.`);
-      const id = addText(item.title, item.content, "paste", ref);
+      const id = addText(item.title, item.content, "paste", ref, newsTextId("nl", date, slug));
       const t = texts.get(id);
       if (t) {
         t.level = story?.level ?? "A2";

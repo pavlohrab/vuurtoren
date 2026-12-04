@@ -18,6 +18,7 @@ import {
   newsTextId,
   readNewsCredit,
 } from "./news.js";
+import { coverArtworkFor } from "./coverArtwork.js";
 import { englishTokens } from "./livePairs.js";
 import { starterRanks } from "./textLevel.js";
 import {
@@ -211,6 +212,16 @@ export function createLiveStories(deps: LiveStoriesDeps) {
       sources: i.sources.map((s) => s.name),
       opened: ids.has(newsTextId(lang, i.date, i.slug)),
       newWords: storyNewWords(i, model),
+      // The text it becomes once opened (addNews), so the card shows that text's cover.
+      ...coverArtworkFor(
+        {
+          id: newsTextId(lang, i.date, i.slug),
+          title: i.title,
+          sourceKind: "paste",
+          sourceRef: newsRef(i.date, i.slug),
+        },
+        i.content,
+      ),
     });
     return days
       .filter((items) => items.length > 0)

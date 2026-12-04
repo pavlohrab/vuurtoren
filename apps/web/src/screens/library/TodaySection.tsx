@@ -3,10 +3,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { TextCover, useToast } from "@app/ui";
 import { localDate } from "../../services/activity.js";
-import { coverArtworkFor } from "../../services/coverArtwork.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
-import { type DailyCard, newsRef, newsTextId } from "../../services/news.js";
+import type { DailyCard } from "../../services/news.js";
 import { dayMonth } from "../../format.js";
 import { levelFromVocabulary } from "../reader/grammarMarks.js";
 import { useReaderPrefs } from "../reader/readerPrefs.js";
@@ -56,21 +55,17 @@ export function TodaySection() {
   const story = pickStory(day.stories, levelFromVocabulary(learner.data?.vocabEstimate));
   if (!story && day.news.length === 0) return null;
 
-  const date = dayMonth(day.date);
   const isToday = day.date === shelf.data?.today;
   const layout = story && day.news.length ? "both" : story ? "story" : "news";
   return (
-    <section className="daily" aria-labelledby="daily-h daily-sub">
-      <header className="daily-head">
-        <h2 className="lib-stories-title" id="daily-h">
-          {isToday ? "Today" : date}
-        </h2>
-        {/* A phone has room for the date only, and not even that when the heading is it. */}
-        <p className="daily-sub" id="daily-sub" data-dated={isToday ? undefined : ""}>
-          {date}
-          <span className="daily-sub-more"> · a new story and the news in easy Dutch</span>
-        </p>
-      </header>
+    // Named apart from the Today region above it (TodayStrip); a dated heading names itself.
+    <section
+      className="daily"
+      {...(isToday ? { "aria-label": "Today's story and news" } : { "aria-labelledby": "daily-h" })}
+    >
+      <h2 className="lib-stories-title daily-title" id="daily-h">
+        {isToday ? "Today" : dayMonth(day.date)}
+      </h2>
       <div className="daily-body" data-layout={layout}>
         {story ? (
           <StoryCard
@@ -81,7 +76,7 @@ export function TodaySection() {
         ) : null}
         {day.news.length ? (
           <div className="daily-news">
-            <h3 className="daily-label" id="daily-news-h">
+            <h3 className="daily-news-h" id="daily-news-h">
               News in easy Dutch
             </h3>
             <ul className="daily-news-list" aria-labelledby="daily-news-h">
@@ -127,15 +122,7 @@ function StoryCard({
   pending: boolean;
   onOpen: () => void;
 }) {
-  const art = coverArtworkFor(
-    {
-      id: newsTextId("nl", story.date, story.slug),
-      title: story.title,
-      sourceKind: "paste",
-      sourceRef: newsRef(story.date, story.slug),
-    },
-    story.summary,
-  ).coverArtwork;
+  const art = story.coverArtwork;
   return (
     <button
       type="button"
@@ -156,7 +143,6 @@ function StoryCard({
         </TextCover>
       </span>
       <span className="daily-story-main">
-        <span className="daily-label">Story of the day</span>
         <span className="daily-story-title" id="daily-story-title" lang="nl">
           {story.title}
         </span>

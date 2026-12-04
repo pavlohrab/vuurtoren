@@ -131,7 +131,7 @@ export function readPrefs(): ReaderPrefs {
  * The stored preferences as one shared value, so every screen sees a change at once (the
  * Daily switch in Settings and Read). Re-read when storage changes outside the app.
  */
-let shared: { raw: string | null; prefs: ReaderPrefs } | null = null;
+let shared: { key: string; prefs: ReaderPrefs } | null = null;
 const listeners = new Set<() => void>();
 
 function storedRaw(): string | null {
@@ -142,9 +142,12 @@ function storedRaw(): string | null {
   }
 }
 
+/** What the prefs are read from: the stored string, and the width (justify's default). */
+const snapshotKey = (): string => `${narrow() ? "narrow" : "wide"}:${storedRaw() ?? ""}`;
+
 function snapshot(): ReaderPrefs {
-  const raw = storedRaw();
-  if (!shared || shared.raw !== raw) shared = { raw, prefs: readPrefs() };
+  const key = snapshotKey();
+  if (!shared || shared.key !== key) shared = { key, prefs: readPrefs() };
   return shared.prefs;
 }
 
@@ -166,7 +169,7 @@ export function writePrefs(p: ReaderPrefs): void {
   } catch {
     /* storage blocked: the change lasts for this visit */
   }
-  shared = { raw: storedRaw(), prefs: p };
+  shared = { key: snapshotKey(), prefs: p };
   for (const l of listeners) l();
 }
 

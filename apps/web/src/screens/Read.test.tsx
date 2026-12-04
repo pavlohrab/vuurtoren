@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { App } from "../App.js";
@@ -309,8 +309,10 @@ describe("Library screen", () => {
 });
 
 describe("Today on Read", () => {
-  /** The Daily section: labelled by its heading and its line, so it is not the Continue region. */
-  const findDaily = () => screen.findByRole("region", { name: /^Today .* in easy Dutch$/ });
+  /** The Daily section, named apart from the Today region of Continue. */
+  const findDaily = () => screen.findByRole("region", { name: "Today's story and news" });
+  const noDaily = () => screen.queryByRole("region", { name: "Today's story and news" });
+  afterEach(() => localStorage.removeItem("vuurtoren-reader-prefs"));
 
   it("shows Today above Stories for you: the story at the learner's level and the news", async () => {
     const { user, history } = setup("/");
@@ -321,6 +323,11 @@ describe("Today on Read", () => {
     const story = await within(daily).findByRole("button", { name: "Een kat onder de auto" });
     expect(within(story).getByText(/^B1 · \d+ words · \d+ new$/)).toBeInTheDocument();
     expect(within(daily).queryByText("De kat van Sem")).toBeNull();
+    // No label over the story (No Kicker Rule); the list has its own heading.
+    expect(within(daily).queryByText("Story of the day")).toBeNull();
+    expect(
+      within(daily).getByRole("heading", { level: 3, name: "News in easy Dutch" }),
+    ).toBeVisible();
     const list = within(daily).getByRole("list", { name: "News in easy Dutch" });
     const bridge = within(list).getByRole("button", { name: /Nieuwe brug in Utrecht/ });
     expect(within(bridge).getByText(/^\d+ words · \d+ new$/)).toBeInTheDocument();
@@ -364,7 +371,7 @@ describe("Today on Read", () => {
     setup("/", services);
     await screen.findByRole("heading", { name: "Stories for you" });
     await waitFor(() => expect(shelf).toHaveResolved());
-    expect(screen.queryByText("Story of the day")).toBeNull();
+    expect(noDaily()).toBeNull();
     expect(screen.queryByText("News in easy Dutch")).toBeNull();
   });
 
@@ -372,10 +379,22 @@ describe("Today on Read", () => {
     setup("/");
     await findDaily();
     act(() => writePrefs({ ...readPrefs(), daily: false }));
-    await waitFor(() => expect(screen.queryByText("Story of the day")).toBeNull());
+    await waitFor(() => expect(noDaily()).toBeNull());
     act(() => writePrefs({ ...readPrefs(), daily: true }));
     expect(await findDaily()).toBeVisible();
-    localStorage.removeItem("vuurtoren-reader-prefs");
+  });
+
+  it("switched off on an earlier visit, it asks for the day and shows Today once on", async () => {
+    writePrefs({ ...readPrefs(), daily: false });
+    const services = createMockServices({ latencyMs: 0 });
+    const shelf = vi.spyOn(services, "newsShelf");
+    setup("/", services);
+    await screen.findByRole("heading", { name: "Stories for you" });
+    expect(shelf).not.toHaveBeenCalled();
+    expect(noDaily()).toBeNull();
+    act(() => writePrefs({ ...readPrefs(), daily: true }));
+    expect(await findDaily()).toBeVisible();
+    expect(shelf).toHaveBeenCalled();
   });
 });
 

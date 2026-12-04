@@ -5,13 +5,8 @@
   margin-bottom: var(--s-7);
   container: daily / inline-size;
 }
-.daily-head {
+.daily .daily-title {
   margin-bottom: var(--s-4);
-}
-.daily-sub {
-  margin: var(--s-1) 0 0;
-  font-size: 14px;
-  color: var(--ink-muted);
 }
 .daily-body {
   display: grid;
@@ -24,15 +19,13 @@
   }
 }
 
-/* The small amber label of the story card and the news list. */
-.daily-label {
+/* The news list's own heading: the list's name in the interface face, sentence case. */
+.daily-news-h {
   margin: 0;
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .daily-story,
@@ -81,8 +74,15 @@
 .daily-cover .k-cover-rule {
   display: none;
 }
+/* The artwork fills the 4:5 cover with no dark foot: the tile keeps its square shape at the
+   cover's full height, centred, a little cut at the sides. */
 .daily-cover .lib-cover-artwork {
   height: 100%;
+  background-size: auto 300%;
+  background-position: calc(var(--art-col) * 31.25% + 3.125%) calc(var(--art-row) * 50%);
+}
+.daily-cover .lib-cover-artwork::after {
+  background: linear-gradient(90deg, rgb(0 0 0 / 24%) 0 5px, transparent 5px);
 }
 .daily-story-main {
   display: flex;
@@ -173,10 +173,6 @@
 @media (max-width: 699px) {
   .daily {
     margin-bottom: var(--s-6);
-  }
-  .daily-sub-more,
-  .daily-sub[data-dated] {
-    display: none;
   }
   .daily-story {
     grid-template-columns: 92px minmax(0, 1fr);
