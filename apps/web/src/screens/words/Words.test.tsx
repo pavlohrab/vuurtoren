@@ -93,17 +93,18 @@ describe("Words", () => {
 
   it("shows Claude's suggestions behind a chip: add one to Anki, dismiss another", async () => {
     const { services, user } = setup("/words/all?layout=search");
-    const chip = await screen.findByRole("button", { name: /Suggested \(2\)/ });
+    const chip = await screen.findByRole("button", { name: "2 words to add" });
     await user.click(chip);
     const list = screen.getByRole("list", { name: "Suggested words" });
     expect(within(list).getByText("de reis")).toBeInTheDocument();
     expect(within(list).getByText(/journey/)).toBeInTheDocument();
     await user.click(within(list).getByRole("button", { name: "Dismiss de wind" }));
     await waitFor(() => expect(within(list).queryByText("de wind")).toBeNull());
+    await screen.findByRole("button", { name: "1 word to add" });
     await user.click(await within(list).findByRole("button", { name: "Add to Anki: de reis" }));
     await waitFor(async () => expect(await services.suggestedWords()).toEqual([]));
     expect((await services.inspectWord("reis")).inAnki).toBe(true);
-    await waitFor(() => expect(screen.queryByRole("button", { name: /Suggested \(/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: /words? to add/ })).toBeNull());
   });
 
   it("filters by state from the URL and shows a removable chip", async () => {
