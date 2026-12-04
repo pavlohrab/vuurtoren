@@ -340,6 +340,23 @@ describe("Practice session", () => {
     expect(await screen.findByRole("button", { name: `Read ${story.title}` })).toBeInTheDocument();
   });
 
+  it("an empty Practice shows no button until the shelf has loaded", async () => {
+    const { base, services } = emptyServices(true);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    services.storyShelf = async () => {
+      await gate;
+      return base.storyShelf();
+    };
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    await screen.findByRole("heading", { name: "Nothing to practise yet" });
+    expect(screen.queryByRole("link", { name: "Find something to read" })).toBeNull();
+    release();
+    expect(await screen.findByRole("button", { name: /^Read / })).toBeInTheDocument();
+  });
+
   it("an empty Practice without a story to read offers Find something to read", async () => {
     const { services } = emptyServices(false);
     render(
@@ -490,6 +507,9 @@ describe("Practice session", () => {
     expect(within(next).getByRole("link", { name: /See these words in Words/ })).toHaveAttribute(
       "href",
       "/words/all?source=practice-again",
+    );
+    expect(within(next).getByRole("link", { name: /See these words in Words/ })).toHaveTextContent(
+      /^See these words in Words\d+ to look at again$/,
     );
     expect(within(next).getByRole("link", { name: /Talk about these words/ })).toHaveAttribute(
       "href",

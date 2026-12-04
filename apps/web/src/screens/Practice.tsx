@@ -536,7 +536,7 @@ function StartView({
               : "You’re done with today’s exercises."
           }
           action={
-            fresh && story ? (
+            stories.isPending ? undefined : fresh && story ? (
               <Button
                 variant="primary"
                 disabled={openStory.isPending}
@@ -1775,9 +1775,7 @@ function NextSteps({
         <span>
           See these words in Words
           <small>
-            {again.length
-              ? `${again.length} to look at again, in Words`
-              : "The words you are learning, in Words"}
+            {again.length ? `${again.length} to look at again` : "The words you are learning"}
           </small>
         </span>
         <ArrowRight size={16} aria-hidden />
