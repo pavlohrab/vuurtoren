@@ -123,6 +123,15 @@ afterEach(async () => {
 });
 
 describe("live grammar", () => {
+  it("keeps one synced setting per practised topic", async () => {
+    const g = grammar();
+    expect(await g.practisedTopics()).toEqual([]);
+    await g.markTopicPractised("de-het");
+    await g.markTopicPractised("inversion");
+    expect(typeof (await repo.setting<number>("grammar.practised.de-het"))).toBe("number");
+    expect((await grammar().practisedTopics()).sort()).toEqual(["de-het", "inversion"]);
+  });
+
   it("detects once, stores the hits with the analysis and reuses them", async () => {
     await addText("t1", TEXT);
     const g = grammar();

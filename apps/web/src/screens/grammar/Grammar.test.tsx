@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { curriculum, grammarTopic, grammarTopics } from "@app/content";
 import type { Exercise } from "@app/core";
 import { App } from "../../App.js";
+import { MOCK_EXERCISES } from "../../services/mockPractice.js";
 import { createMockAI } from "../../services/mockAI.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
@@ -43,31 +44,47 @@ function setup(path: string, wrap?: (s: AppServices) => AppServices) {
 }
 
 describe("Grammar index", () => {
-  it("marks the first topic not yet practised with Next, and no other", async () => {
-    const path = curriculum();
-    setup("/grammar");
-    await shelf(/A1\s+Beginner/);
-    const marks = () =>
-      [...document.querySelectorAll(".grammar-row")].filter((r) =>
-        within(r as HTMLElement).queryByText("Next"),
-      );
-    expect(marks()).toHaveLength(1);
-    expect(marks()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(
-      "Spelling rules (one vowel or two)",
-    );
-    expect(path.length).toBeGreaterThan(2);
-  });
-
-  it("moves Next past the topics already practised", async () => {
-    const path = curriculum();
-    localStorage.setItem("vuurtoren.grammar.practised", JSON.stringify([path[0]!.id]));
-    setup("/grammar");
-    await shelf(/A1\s+Beginner/);
-    const marked = [...document.querySelectorAll(".grammar-row")].filter((r) =>
+  const nextRows = () =>
+    [...document.querySelectorAll(".grammar-row")].filter((r) =>
       within(r as HTMLElement).queryByText("Next"),
     );
-    expect(marked).toHaveLength(1);
-    expect(marked[0]!.querySelector(".grammar-row-title")?.textContent).toBe(path[1]!.title);
+  const practisable = () => curriculum().filter((t) => practiceOffer(t, false) === "practise");
+
+  it("marks the first topic with exercises that is not yet practised with Next, and no other", async () => {
+    const [first] = practisable();
+    // The path starts with topics that have no exercises: Next skips them.
+    expect(curriculum()[0]).not.toBe(first);
+    setup("/grammar");
+    await waitFor(() => expect(nextRows()).toHaveLength(1));
+    expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(first!.title);
+  });
+
+  it("moves Next past a topic once its practice is finished, on any device", async () => {
+    const [first, second] = practisable();
+    const base = createMockServices({ latencyMs: 0 });
+    await base.markTopicPractised(first!.id);
+    const history = createMemoryHistory({ initialEntries: ["/grammar"] });
+    render(<App services={base} history={history} />);
+    await waitFor(() => expect(nextRows()).toHaveLength(1));
+    expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(second!.title);
+  });
+
+  it("moves Next on after a topic's practice is answered", async () => {
+    const [first, second] = practisable();
+    const gender = MOCK_EXERCISES.find((e) => e.kind === "gender")!;
+    const base = createMockServices({ latencyMs: 0 });
+    const history = createMemoryHistory({ initialEntries: [`/grammar/${first!.id}/practice`] });
+    render(
+      <App services={{ ...base, startTopicPractice: async () => [gender] }} history={history} />,
+    );
+    await screen.findByText("schuur");
+    await userEvent.keyboard("d");
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("link", { name: /Back to/ });
+    expect(await base.practisedTopics()).toEqual([first!.id]);
+    history.push("/grammar");
+    await waitFor(() => expect(nextRows()).toHaveLength(1));
+    expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(second!.title);
   });
 
   it("groups topics by level with hit counts from the Library", async () => {

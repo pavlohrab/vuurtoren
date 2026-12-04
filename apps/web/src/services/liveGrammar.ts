@@ -21,6 +21,7 @@ import {
 } from "@app/core";
 import { type VuurtorenRepository, type StoredText, contentHash } from "@app/db";
 import { NlpError, type NlpClient } from "@app/nlp-client";
+import { GRAMMAR_LEVELS } from "./grammarLevels.js";
 import type {
   GrammarOverview,
   LibraryGrammarExample,
@@ -382,5 +383,28 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     return made;
   }
 
-  return { textGrammar, grammarOverview, grammarExamples, topicMaterial, fillGrammar };
+  const practisedKey = (topicId: string) => `grammar.practised.${topicId}`;
+
+  async function practisedTopics(): Promise<string[]> {
+    const read = await Promise.all(
+      Object.keys(GRAMMAR_LEVELS).map(
+        async (id) => [id, await repo.setting<number>(practisedKey(id))] as const,
+      ),
+    );
+    return read.filter(([, at]) => typeof at === "number").map(([id]) => id);
+  }
+
+  async function markTopicPractised(topicId: string): Promise<void> {
+    await repo.append({ type: "SettingChanged", key: practisedKey(topicId), value: Date.now() });
+  }
+
+  return {
+    textGrammar,
+    grammarOverview,
+    grammarExamples,
+    topicMaterial,
+    fillGrammar,
+    practisedTopics,
+    markTopicPractised,
+  };
 }

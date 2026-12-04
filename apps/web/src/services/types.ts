@@ -516,6 +516,10 @@ export interface AppServices
   ): Promise<SentencePairs[]>;
   /** Hit counts per topic over the Library's analysed texts. */
   grammarOverview(): Promise<GrammarOverview>;
+  /** Ids of the grammar topics whose practice was finished on any of the learner's devices. */
+  practisedTopics(): Promise<string[]>;
+  /** A topic's practice was finished: one synced setting per topic, so devices never overwrite each other. */
+  markTopicPractised(topicId: string): Promise<void>;
   /** A computer: grammar for every analysed text that lacks it, so phones get it with sync. */
   fillGrammar?(): Promise<number>;
   /** Examples for a topic page: the learner's own texts first, then Tatoeba. */

@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { type CefrLevel, GRAMMAR_GROUPS, type GrammarTopic } from "@app/content";
 import { useServices } from "../../services/context.js";
-import { readLocalJSON, writeLocalJSON } from "../../storage/local.js";
 import type { GrammarOverview } from "../../services/types.js";
 
 export const LEVEL_LABEL: Record<CefrLevel, string> = {
@@ -29,20 +28,13 @@ export function groupTitle(group: GrammarTopic["group"]): string | undefined {
   return GRAMMAR_GROUPS.find((g) => g.id === group)?.title;
 }
 
-const PRACTISED_KEY = "vuurtoren.grammar.practised";
-
-/** Ids of the topics whose practice this device has finished. */
-export function practisedTopics(): Set<string> {
-  const raw = readLocalJSON(PRACTISED_KEY);
-  return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
-}
-
-/** A topic's practice was finished: the learning path moves on from it. */
-export function markTopicPractised(id: string): void {
-  const done = practisedTopics();
-  if (done.has(id)) return;
-  done.add(id);
-  writeLocalJSON(PRACTISED_KEY, [...done]);
+/** Ids of the topics whose practice was finished (synced across devices). */
+export function usePractisedTopics() {
+  const services = useServices();
+  return useQuery({
+    queryKey: ["grammar", "practised"],
+    queryFn: () => services.practisedTopics(),
+  });
 }
 
 /** Hits of a topic page: the sum over the detectors it lists. */

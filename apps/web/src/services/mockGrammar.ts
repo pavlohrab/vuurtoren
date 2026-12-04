@@ -254,6 +254,7 @@ export function createMockGrammar(
   articles: (lemma: string) => string | undefined,
 ) {
   const hitsOf = (t: StoredText) => mockHits(t);
+  const practised = new Set<string>();
 
   function library(detects: Set<string>): (LibraryGrammarExample & { hit: GrammarHit })[] {
     const out: (LibraryGrammarExample & { hit: GrammarHit })[] = [];
@@ -294,6 +295,16 @@ export function createMockGrammar(
       await wait();
       const t = texts().find((x) => x.id === textId);
       return t ? hitsOf(t) : [];
+    },
+
+    async practisedTopics(): Promise<string[]> {
+      await wait();
+      return [...practised];
+    },
+
+    async markTopicPractised(topicId: string): Promise<void> {
+      await wait();
+      practised.add(topicId);
     },
 
     async grammarOverview(): Promise<GrammarOverview> {

@@ -11,9 +11,9 @@ import { inline } from "../Markdown.js";
 import {
   LEVEL_LABEL,
   LEVEL_LINE,
-  practisedTopics,
   topicCount,
   useGrammarOverview,
+  usePractisedTopics,
 } from "./GrammarCommon.js";
 import { plural } from "../../format.js";
 import "./grammar.css";
@@ -104,11 +104,13 @@ export function Grammar() {
     .map((s) => ({ ...s, topics: s.topics.filter((t) => matchTopic(t, query)) }))
     .filter((s) => s.topics.length > 0);
   const total = shown.reduce((n, s) => n + s.topics.length, 0);
-  // Where the learner is on the path: the first topic whose practice they have not finished.
+  // Where the learner is on the path: the first topic with exercises that they have not finished.
+  const practisedIds = usePractisedTopics().data;
   const nextId = useMemo(() => {
-    const done = practisedTopics();
-    return curriculum().find((t) => !done.has(t.id))?.id;
-  }, []);
+    if (!practisedIds) return undefined;
+    const done = new Set(practisedIds);
+    return curriculum().find((t) => practiceOffer(t, false) === "practise" && !done.has(t.id))?.id;
+  }, [practisedIds]);
   const practise = useMemo(() => topicToPractise(curriculum(), o), [o]);
 
   return (
