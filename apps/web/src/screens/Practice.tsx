@@ -13,13 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  nextStudyDayStart,
-  studyDayStart,
-  type Exercise,
-  type ExerciseKind,
-  type Skill,
-} from "@app/core";
+import { nextStudyDayStart, type Exercise, type ExerciseKind, type Skill } from "@app/core";
 import { grammarTopic } from "@app/content";
 import {
   clearLesson,
@@ -62,6 +56,9 @@ import { PageHeader } from "../shell/PageHeader.js";
 import { writePracticeAgain } from "../lastPractice.js";
 import { readLastText } from "../lastText.js";
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
+import { countLessonToday, readToday } from "./lessonToday.js";
+
+export { countLessonToday };
 import { type WordInspectorHandle, useWordInspector } from "./useWordInspector.js";
 import { pickContinue } from "../textPages.js";
 import { useToday } from "../today.js";
@@ -86,12 +83,12 @@ function dueFor(overview: PracticeOverview | undefined, skills: Skill[]): number
 
 function practiceForecast(overview: PracticeOverview, head?: string): string {
   const today =
-    head ?? (overview.due ? `${plural(overview.due, "review")} ready` : "No reviews ready");
+    head ?? (overview.due ? `${plural(overview.due, "exercise")} ready` : "No exercises ready");
   const later = overview.laterToday
-    ? ` · ${plural(overview.laterToday, "review")} later today`
+    ? ` · ${plural(overview.laterToday, "exercise")} later today`
     : "";
   const tomorrow =
-    overview.tomorrow === undefined ? "" : ` · ${plural(overview.tomorrow, "review")} tomorrow`;
+    overview.tomorrow === undefined ? "" : ` · ${plural(overview.tomorrow, "exercise")} tomorrow`;
   return `${today}${later}${tomorrow}`;
 }
 
@@ -324,7 +321,8 @@ function PracticeSession({
                 }
               : reviewOnly
                 ? {
-                    emptyText: "The other reviews have no exercise right now. They stay for later.",
+                    emptyText:
+                      "The other due words have no exercise right now. They stay for later.",
                   }
                 : {})}
           />
@@ -371,7 +369,7 @@ function PracticeNote({ native, keys = true }: { native: boolean; keys?: boolean
     <p className="k-hint practice-about">
       {native
         ? "Practice trains what flashcards don’t: forms, gender, word order and listening."
-        : "Practice trains what Anki doesn’t: forms, gender, word order and listening. Your Anki reviews stay in Anki."}{" "}
+        : "Practice trains what Anki doesn’t: forms, gender, word order and listening. Your Anki cards stay in Anki."}{" "}
       {keys ? (
         <span className="k-keyhint">
           Keys: 1–4 to choose, Enter to check and go on, Esc to end.
@@ -614,11 +612,9 @@ function StartView({
     ? "Preparing…"
     : focus
       ? `Start · ${plural(focus.length, "word")}`
-      : due > 0
-        ? "Start lesson"
-        : o && o.newAvailable > 0
-          ? `Start · ${o.newAvailable} new`
-          : "Start";
+      : due === 0 && o && o.newAvailable > 0
+        ? `Start · ${o.newAvailable} new`
+        : "Start";
 
   if (!focus)
     return (
@@ -635,8 +631,8 @@ function StartView({
             ) : null}
             {o && o.due > due ? (
               <p className="k-hint practice-note">
-                {plural(o.due - due, "more review")} {o.due - due === 1 ? "needs" : "need"} a skill
-                that’s off or a Dutch voice.
+                {plural(o.due - due, "more exercise")} {o.due - due === 1 ? "needs" : "need"} a
+                skill that’s off or a Dutch voice.
               </p>
             ) : null}
             {error ? (
@@ -651,24 +647,26 @@ function StartView({
                 onClick={() => practise(src.page!.keys)}
               />
             ) : o && due === 0 && readToday() > 0 ? (
-              // P1: a lesson done today and nothing due: done, and when the reviews come back.
+              // P1: a lesson done today and nothing due: done, and when the exercises come back.
               // New words stay offered below, under Also, not as today's work.
               <section className="lesson-hero" aria-labelledby="lesson-hero-h">
                 <h2 id="lesson-hero-h" className="lesson-hero-title">
                   Done for today
                 </h2>
                 <span className="lesson-hero-sub">
-                  {o.tomorrow ? `${plural(o.tomorrow, "review")} tomorrow` : "Nothing due tomorrow"}
+                  {o.tomorrow
+                    ? `${plural(o.tomorrow, "exercise")} tomorrow`
+                    : "Nothing due tomorrow"}
                 </span>
               </section>
             ) : o && (o.due > 0 || o.newAvailable > 0) ? (
               <LessonHero
-                title={startReviews ? "Today’s reviews" : "Your new words"}
+                title={startReviews ? "Today’s exercises" : "Your new words"}
                 sub={
                   loading
                     ? "Preparing…"
                     : startReviews
-                      ? plural(due, "review")
+                      ? plural(due, "exercise")
                       : `${plural(o.newAvailable, "word")} you haven’t practised yet`
                 }
                 label={startLabel}
@@ -1385,23 +1383,10 @@ function DoneRing({ correct, total }: { correct: number; total: number }) {
   );
 }
 
-/** Lessons finished today on this device, and the goal (one a day). */
-const TODAY_KEY = "vuurtoren.practice.today";
 /** Answers after which leaving a lesson halfway still counts it for today. */
 const LEAVE_COUNTS = 3;
+/** The goal: one lesson a day. */
 const DAILY_GOAL = 1;
-
-const today = () => new Date(studyDayStart(Date.now())).toDateString();
-
-function readToday(): number {
-  const r = readLocalJSON(TODAY_KEY) as { day?: string; n?: number } | null;
-  return r?.day === today() && typeof r.n === "number" ? r.n : 0;
-}
-
-/** A lesson was finished: count it for today. */
-export function countLessonToday(): void {
-  writeLocalJSON(TODAY_KEY, { day: today(), n: readToday() + 1 });
-}
 
 function TodayCount() {
   const n = readToday();
@@ -1750,13 +1735,13 @@ function NextSteps({
       {plan ? (
         <p className="k-hint practice-note" role="status">
           {plan.due === 0 && !plan.laterToday
-            ? `Done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "review")} tomorrow.`}`
+            ? `Done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "exercise")} tomorrow.`}`
             : practiceForecast(plan)}
         </p>
       ) : null}
       {continueDue ? (
         <Button variant="primary" onClick={continueDue}>
-          Continue · {plural(remaining, "review")} left today
+          Continue · {plural(remaining, "exercise")} left today
         </Button>
       ) : null}
       <Button variant={next || continueDue ? "secondary" : "primary"} onClick={onAgain}>
@@ -1772,7 +1757,7 @@ function NextSteps({
       >
         <ListChecks size={18} aria-hidden />
         <span>
-          Review these words
+          See these words
           <small>
             {again.length
               ? `${again.length} to look at again, in Words`

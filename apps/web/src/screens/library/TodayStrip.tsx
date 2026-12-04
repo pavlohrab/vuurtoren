@@ -3,6 +3,7 @@
  * as one card with the page's primary button, and what is due today in Words as one row. Its
  * heading is for screen readers only. "Finish setting up" sits above it while there is no language profile.
  */
+import { readToday } from "../lessonToday.js";
 import { storyCoverUrl } from "../../services/storyCovers.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -205,7 +206,7 @@ function ContinueWaiting() {
 }
 
 /**
- * Today under the book: the cards to review and the exercises due, each a link that starts
+ * Today under the book: the cards due and the exercises due, each a link that starts
  * it, with what the daily limit keeps for tomorrow said up front. The same counts as on Words
  * and Practice (TODAY-1).
  */
@@ -227,7 +228,7 @@ function TodayRow() {
           {cards ? fmt(cards) : <Check size={20} aria-hidden />}
         </span>{" "}
         <span className="today-tile-l">
-          {cards ? (cards === 1 ? "card to review" : "cards to review") : "cards done"}
+          {cards ? (cards === 1 ? "card today" : "cards today") : "No cards today"}
         </span>
       </Link>
       <Link
@@ -244,7 +245,9 @@ function TodayRow() {
             ? exercises === 1
               ? "exercise today"
               : "exercises today"
-            : "practice done"}
+            : readToday() > 0
+              ? "practice done"
+              : "No exercises today"}
         </span>
       </Link>
       {today.limit ? <span className="today-line-limit">{today.limit}</span> : null}

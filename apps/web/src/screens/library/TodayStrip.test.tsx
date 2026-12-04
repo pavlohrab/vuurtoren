@@ -7,6 +7,7 @@ import { createMockServices } from "../../services/mock.js";
 import type { AppServices, TextListItem } from "../../services/types.js";
 import { libraryCoverage } from "../Progress.js";
 import { shelfRows } from "./shelving.js";
+import { countLessonToday } from "../lessonToday.js";
 import { reviewMinutes } from "./TodayStrip.js";
 import { pagesOf, pickContinue, readingNow, readingState } from "../../textPages.js";
 
@@ -173,8 +174,47 @@ describe("Read: the Today strip", () => {
   it("shows the cards due today as Review N cards (native)", async () => {
     setup({}, { native: true });
     const today = await screen.findByRole("region", { name: "Today" });
-    const review = await within(today).findByRole("link", { name: /^\d+ cards? to review$/ });
+    const review = await within(today).findByRole("link", { name: /^\d+ cards? today$/ });
     expect(review).toHaveAttribute("href", "/review?from=read");
+  });
+
+  it("says No cards today and No exercises today, and practice done only after a lesson (R8-4)", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const none = {
+      reviewOverview: async () => ({
+        ...(await base.reviewOverview()),
+        due: 0,
+        fresh: 0,
+        waiting: 0,
+      }),
+      practiceOverview: async () => ({
+        ...(await base.practiceOverview()),
+        due: 0,
+        dueBySkill: {},
+      }),
+    };
+    setup(none, { native: true });
+    const today = await screen.findByRole("region", { name: "Today" });
+    expect(await within(today).findByRole("link", { name: "No cards today" })).toBeVisible();
+    expect(within(today).getByRole("link", { name: "No exercises today" })).toBeVisible();
+    expect(within(today).queryByText(/practice done|review/i)).toBeNull();
+  });
+
+  it("says practice done once a lesson was finished today", async () => {
+    countLessonToday();
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    setup(
+      {
+        practiceOverview: async () => ({
+          ...(await base.practiceOverview()),
+          due: 0,
+          dueBySkill: {},
+        }),
+      },
+      { native: true },
+    );
+    const today = await screen.findByRole("region", { name: "Today" });
+    expect(await within(today).findByRole("link", { name: "practice done" })).toBeVisible();
   });
 
   it("offers a story at the learner's level when there is nothing to continue", async () => {

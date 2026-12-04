@@ -433,7 +433,7 @@ export function Review() {
             {waiting > 0
               ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
               : deferred > 0
-                ? `${plural(deferred, "review")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit).`
+                ? `${plural(deferred, "card")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit).`
                 : "More cards are optional."}
           </p>
           <div className="review-end-actions">

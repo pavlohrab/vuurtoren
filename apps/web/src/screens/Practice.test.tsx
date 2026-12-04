@@ -72,8 +72,10 @@ describe("Practice start view", () => {
     stubSpeech([{ lang: "nl-NL" }]);
     const { services, user } = setup();
     await waitFor(() => expect(screen.getByRole("button", { name: "Listening" })).toBeEnabled());
-    expect(await screen.findByText(/^\d+ reviews?$/)).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Start lesson" })).toBeInTheDocument();
+    expect(await screen.findByText(/^\d+ exercises?$/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Start" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Today’s exercises" })).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/review/i);
     await user.click(screen.getByText("Practice options"));
     const chips = [
       "Recognise a word",
@@ -197,7 +199,7 @@ describe("Practice start view", () => {
     const { user } = setup([]);
     await begin(user);
     expect(
-      await screen.findByText(/The other reviews have no exercise right now/),
+      await screen.findByText(/The other due words have no exercise right now/),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("button", { name: START })).toBeInTheDocument();
@@ -222,7 +224,7 @@ describe("Practice session", () => {
       <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
     );
     expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
-    expect(screen.getByText("21 reviews tomorrow")).toBeVisible();
+    expect(screen.getByText("21 exercises tomorrow")).toBeVisible();
     expect(screen.getByText(/19 words you haven’t practised yet · optional/)).toBeVisible();
   });
 
@@ -253,8 +255,10 @@ describe("Practice session", () => {
     await begin(user);
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
     await user.click(await screen.findByRole("button", { name: "Finish" }));
-    expect(await screen.findByText(/3 reviews tomorrow/)).toBeVisible();
-    await user.click(await screen.findByRole("button", { name: "Continue · 1 review left today" }));
+    expect(await screen.findByText(/3 exercises tomorrow/)).toBeVisible();
+    await user.click(
+      await screen.findByRole("button", { name: "Continue · 1 exercise left today" }),
+    );
     expect(startPractice).toHaveBeenCalledTimes(2);
     expect(startPractice.mock.lastCall).toEqual([expect.objectContaining({ dueOnly: true })]);
   });
@@ -412,7 +416,7 @@ describe("Practice session", () => {
     expect(screen.queryByText("Every word right")).toBeNull();
   });
 
-  it("uses 1-4 for choices, shows the right answer after a miss and lists words to review", async () => {
+  it("uses 1-4 for choices, shows the right answer after a miss and lists words to look at again", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 1);
     const { answers, user } = setup(list);
     await begin(user);
@@ -433,7 +437,7 @@ describe("Practice session", () => {
     await waitFor(() => expect(panel).toHaveTextContent(/gracht/));
     // Every next step leads somewhere: Words filtered to the misses, Talk seeded, a next text.
     const next = screen.getByRole("navigation", { name: "Next steps" });
-    expect(within(next).getByRole("link", { name: /Review these words/ })).toHaveAttribute(
+    expect(within(next).getByRole("link", { name: /See these words/ })).toHaveAttribute(
       "href",
       "/words/all?source=practice-again",
     );

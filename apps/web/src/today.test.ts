@@ -7,8 +7,8 @@ describe("the Today line", () => {
     expect(todayLine(1, 0)).toBe("Today · 1 card");
     expect(todayLine(null, 3)).toBe("Today · 3 exercises");
     expect(todayLine(0, 0)).toBe("Today · nothing due");
-    expect(limitNote(4)).toBe("4 reviews wait for tomorrow (today’s limit)");
-    expect(limitNote(1)).toBe("1 review waits for tomorrow (today’s limit)");
+    expect(limitNote(4)).toBe("4 cards wait for tomorrow (today’s limit)");
+    expect(limitNote(1)).toBe("1 card waits for tomorrow (today’s limit)");
     expect(limitNote(0)).toBeNull();
   });
 });

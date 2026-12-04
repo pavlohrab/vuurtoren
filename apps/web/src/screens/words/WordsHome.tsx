@@ -343,7 +343,7 @@ function DueToday({
         <>
           <p className="due-today-count">{plural(total, "card")}</p>
           <p className="due-today-parts">
-            {fmt(due)} to review · {fmt(fresh)} new{waiting ? ` · ${fmt(waiting)} to retry` : null}
+            {fmt(due)} to repeat · {fmt(fresh)} new{waiting ? ` · ${fmt(waiting)} to retry` : null}
           </p>
           <Link to="/review" className="k-btn k-btn--primary due-today-start">
             Start
@@ -369,7 +369,7 @@ function DueToday({
         </>
       )}
       {limitNote(deferred) ? <p className="due-today-parts">{limitNote(deferred)}</p> : null}
-      {tomorrow ? <p className="due-today-parts">{plural(tomorrow, "review")} tomorrow</p> : null}
+      {tomorrow ? <p className="due-today-parts">{plural(tomorrow, "card")} tomorrow</p> : null}
     </section>
   );
 }
@@ -377,9 +377,9 @@ function DueToday({
 function AnkiNote() {
   return (
     <section className="due-today due-today--anki">
-      <h2 className="due-today-label">Reviews</h2>
+      <h2 className="due-today-label">Cards</h2>
       <p className="due-today-parts">
-        You review your cards in Anki. Words you add go to your Anki deck.
+        You study your cards in Anki. Words you add go to your Anki deck.
       </p>
     </section>
   );

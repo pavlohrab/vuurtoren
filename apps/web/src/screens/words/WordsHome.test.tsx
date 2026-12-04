@@ -30,6 +30,24 @@ describe("Words on a phone", () => {
     expect(screen.queryByRole("heading", { name: "Your words" })).toBeNull();
   });
 
+  it("counts cards, with what is to repeat and what is new, and never says review (R8-4)", async () => {
+    const base = createMockServices({ latencyMs: 0, native: true });
+    setup("/words", {
+      reviewOverview: async () => ({
+        ...(await base.reviewOverview()),
+        due: 0,
+        fresh: 10,
+        waiting: 0,
+        deferred: 0,
+        tomorrow: 3,
+      }),
+    });
+    expect(await screen.findByText("10 cards")).toBeVisible();
+    expect(screen.getByText("0 to repeat · 10 new")).toBeVisible();
+    expect(screen.getByText("3 cards tomorrow")).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/review/i);
+  });
+
   it("the ring says how many words were met while reading, when there are some", async () => {
     const base = createMockServices({ latencyMs: 0, native: true });
     const some = (await base.wordsToDecide({ limit: 3 })).slice(0, 3);
