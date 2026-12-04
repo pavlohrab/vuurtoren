@@ -86,6 +86,16 @@ const WRITTEN = new Map(
     .split(" ")
     .map((w, i) => [w, String(i + 1)]),
 );
+// Ordinals up to twentieth. They count in the facts only: "de derde dag" allows "drie", while
+// a text's "voor het eerst" needs no 1 in the facts.
+const ORDINAL = new Map(
+  (
+    "eerste tweede derde vierde vijfde zesde zevende achtste negende tiende elfde twaalfde " +
+    "dertiende veertiende vijftiende zestiende zeventiende achttiende negentiende twintigste"
+  )
+    .split(" ")
+    .map((w, i) => [w, String(i + 1)]),
+);
 const CALENDAR = new Set(
   (
     "maandag dinsdag woensdag donderdag vrijdag zaterdag zondag januari februari maart april mei " +
@@ -101,15 +111,20 @@ const SCALE: Record<string, number> = {
 };
 // A number keeps its separators ("18.00", "1,24", "31.000.000"), with an optional scale word
 // after it; or a word that may be a written number or a day or month name.
-const NUMBER_OR_WORD = /(\d+(?:[.,:]\d+)*)(?:\s+(duizend|miljoen|mln|miljard|mld)\b)?|\p{L}+/giu;
+// A digit ordinal ("3e", "2de", "8ste") keeps its ending.
+const NUMBER_OR_WORD =
+  /(\d+(?:[.,:]\d+)*)(?:(e|de|ste)\b|\s+(duizend|miljoen|mln|miljard|mld)\b)?|\p{L}+/giu;
 
-// The values a number or word can stand for; any shared value is a match.
-function valuesOf(m: RegExpMatchArray): string[] {
-  const [raw, digits, scale] = m;
+// The values a number or word can stand for; any shared value is a match. Ordinals have a
+// value only in the facts.
+function valuesOf(m: RegExpMatchArray, facts: boolean): string[] {
+  const [raw, digits, ordinal, scale] = m;
   if (!digits) {
     const w = raw.toLowerCase();
-    return WRITTEN.has(w) ? [WRITTEN.get(w)!] : CALENDAR.has(w) ? [w] : [];
+    const value = WRITTEN.get(w) ?? (facts ? ORDINAL.get(w) : undefined);
+    return value ? [value] : CALENDAR.has(w) ? [w] : [];
   }
+  if (ordinal) return facts ? [String(Number(digits))] : [];
   const [head = "", ...rest] = digits.split(/[.,:]/);
   // "09.00" and "9:00" are the same time; "1,24" and "1.24" the same amount.
   const forms = [[String(Number(head)), ...rest].join(".")];
@@ -127,10 +142,10 @@ function valuesOf(m: RegExpMatchArray): string[] {
  * facts, as written in the text, each once.
  */
 export function numbersNotInFacts(text: string, facts: string): string[] {
-  const known = new Set([...facts.matchAll(NUMBER_OR_WORD)].flatMap(valuesOf));
+  const known = new Set([...facts.matchAll(NUMBER_OR_WORD)].flatMap((m) => valuesOf(m, true)));
   const missing = new Set<string>();
   for (const m of text.matchAll(NUMBER_OR_WORD)) {
-    const values = valuesOf(m);
+    const values = valuesOf(m, false);
     if (values.length && !values.some((v) => known.has(v))) missing.add(m[0].replace(/\s+/g, " "));
   }
   return [...missing];

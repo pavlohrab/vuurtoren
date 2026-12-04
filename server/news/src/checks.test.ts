@@ -132,6 +132,14 @@ describe("numbersNotInFacts", () => {
     expect(numbersNotInFacts("Op dinsdag in januari.", facts)).toEqual(["dinsdag", "januari"]);
   });
 
+  it("reads an ordinal in the facts as its number, but not one in the text", () => {
+    const facts = "Het was de derde dag op rij. De 2e aanval was in de nacht.";
+    expect(numbersNotInFacts("Het is al drie dagen zo.", facts)).toEqual([]);
+    expect(numbersNotInFacts("Het is al 3 dagen zo, en 2 aanvallen.", facts)).toEqual([]);
+    expect(numbersNotInFacts("Het gebeurt voor het eerst.", facts)).toEqual([]);
+    expect(numbersNotInFacts("Er zijn 300 doden.", facts)).toEqual(["300"]);
+  });
+
   it("names a missing number once", () => {
     expect(numbersNotInFacts("300 en 300.", facts)).toEqual(["300"]);
   });
