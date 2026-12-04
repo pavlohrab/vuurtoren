@@ -13,8 +13,20 @@ set -a
 set +a
 : "${VUURTOREN_NEWS_WORK:?set VUURTOREN_NEWS_WORK in .env}"
 : "${VUURTOREN_DATA_FOLDER:?set VUURTOREN_DATA_FOLDER in .env}"
-mkdir -p "$VUURTOREN_NEWS_WORK" "$VUURTOREN_DATA_FOLDER"
+mkdir -p "$VUURTOREN_NEWS_WORK"
 exec >>"$VUURTOREN_NEWS_WORK/news.log" 2>&1
+
+# One run at a time.
+exec 9>"$VUURTOREN_NEWS_WORK/.lock"
+flock -n 9 || {
+  echo "already running"
+  exit 0
+}
+# The data host's folder must be there: a new empty folder would publish where nobody reads.
+[[ -d "$VUURTOREN_DATA_FOLDER" ]] || {
+  echo "the data folder $VUURTOREN_DATA_FOLDER does not exist" >&2
+  exit 1
+}
 
 export NEWS_DATE=${NEWS_DATE:-$(date +%F)}
 compose() { docker compose -f "$DIR/compose.yml" --env-file "$ENV_FILE" "$@"; }
