@@ -93,6 +93,13 @@ describe("the word stack", () => {
     await waitFor(() => expect(history.location.search).toContain("layout=search"));
     expect(await screen.findByLabelText("Search")).toHaveFocus();
   });
+
+  it("Find a word opens the whole list, without the stack's level filter", async () => {
+    const { history, user } = setup("/words/all?layout=cards&level=3");
+    await user.click(await screen.findByRole("button", { name: "Find a word" }));
+    await waitFor(() => expect(history.location.search).toContain("layout=search"));
+    expect(history.location.search).not.toContain("level");
+  });
 });
 
 describe("saveAnswer", () => {

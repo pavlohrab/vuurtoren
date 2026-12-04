@@ -682,7 +682,9 @@ function WordsList() {
           onOpen={(key) => open(key)}
           onSearch={() => {
             focusSearch.current = true;
-            setSearch({ layout: phone ? "search" : "list" });
+            if (phone)
+              void navigate({ to: "/words/all", search: { layout: "search" }, replace: true });
+            else setSearch({ layout: "list" });
           }}
         />
         {inspectorPortal}
@@ -931,6 +933,7 @@ function WordsList() {
                   const keep = {
                     ...(word ? { word } : {}),
                     ...(params.group ? { group: params.group } : {}),
+                    ...(phone ? { layout: "search" as const } : {}),
                   };
                   void navigate({ to: "/words/all", search: keep, replace: true });
                 }}

@@ -85,6 +85,13 @@ describe("Words", () => {
     expect(screen.getAllByText(/^due (today|yesterday|\d+ days ago)$/).length).toBe(due.length);
   });
 
+  it("on the phone, Clear filters leaves the search list open", async () => {
+    const { history, user } = setup("/words/all?layout=search&level=3&q=fiets");
+    await user.click(await screen.findByRole("button", { name: "Clear filters" }));
+    await waitFor(() => expect(history.location.search).not.toContain("level"));
+    expect(history.location.search).toContain("layout=search");
+  });
+
   it("has no Due view in connected mode", async () => {
     setup("/words/all?layout=search");
     await screen.findByRole("radio", { name: "Met while reading" });
