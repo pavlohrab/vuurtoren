@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from "react";
 
 /** The phone check: below this the layout is the phone's (the CSS breakpoint). */
-export const PHONE_QUERY = "(max-width: 899px)";
+const PHONE_QUERY = "(max-width: 899px)";
 
 /** True on a phone-sized window, following the window. */
 export function usePhoneWindow(): boolean {
