@@ -27,7 +27,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Button, type ReaderMode, useNativeMode } from "@app/ui";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { readLastText, readLastTextAt } from "../lastText.js";
 import { useServices } from "../services/context.js";
@@ -52,6 +52,8 @@ interface Step {
   tap?: boolean;
   /** The step is about the reader: without one on screen, the current story opens. */
   reader?: boolean;
+  /** Pointed at once the page is open, when the target itself is not on it. */
+  onPage?: string;
   /** The step is about this page: the walkthrough opens it when the target is not on screen. */
   route?: "/" | "/words" | "/practice";
   /** The Next button's label (it goes where the step points). */
@@ -78,6 +80,7 @@ const STEPS: Step[] = [
     // The first story has "kerk": its card is a good first one (Pavlo, 1 Dec).
     prefer: { word: "kerk", title: "Tap “kerk”" },
     title: "Tap a word",
+    // "{word}" is the step's target token (the story varies); see `wordText`.
     text: "See what it means here.",
     tap: true,
     reader: true,
@@ -124,7 +127,7 @@ const STEPS: Step[] = [
     target: ".rbar-mode, .rbar-modes",
     reader: true,
     title: "Four ways to read",
-    text: "Choose how much help you get. Here are three of them.",
+    text: "Choose how much help you get. You are in Read now; the next steps show the other three.",
   },
   {
     target: ".k-reader",
@@ -167,6 +170,9 @@ const STEPS: Step[] = [
   },
   {
     target: ".lesson-hero, .practice-start",
+    // With no words to practice yet there is no hero: the page heading keeps the step, so the
+    // last button is there to go back to the story.
+    onPage: "main h1",
     route: "/practice",
     title: "Practice",
     text: "A short lesson with the words you read, every day.",
@@ -182,6 +188,10 @@ export function startTour(): void {
   writeLocal(STATE, "pending");
   window.dispatchEvent(new Event(START));
 }
+
+/** Step 1's text, with the word of its target token. */
+const wordText = (word: string) =>
+  `The words with a line are new to you. Tap “${word}” to see what it means.`;
 
 function visible(selector: string): Element | null {
   const choices = selector.split("||").map((c) => c.trim());
@@ -244,6 +254,9 @@ function swallow(e: SyntheticEvent): void {
 export function Tour() {
   const services = useServices();
   const navigate = useNavigate();
+  const router = useRouter();
+  // The story the tour started in (its URL keeps the page), to come back to at the end.
+  const story = useRef<string | null>(null);
   const native = useNativeMode();
   const shell = useShell();
   // The step whose page the walkthrough opened (once per step).
@@ -258,6 +271,8 @@ export function Tour() {
   const [spot, setSpot] = useState<{ at: number; rect: DOMRect } | null>(null);
   // The step points at its preferred word (its own title then).
   const [preferred, setPreferred] = useState(false);
+  // The word the first step points at (its own text on the page).
+  const [targetWord, setTargetWord] = useState("");
   // The safe box (inside --safe-*) and the bubble's height, to keep the bubble on screen.
   const safeRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -266,6 +281,7 @@ export function Tour() {
   useEffect(() => {
     const start = () => {
       opening.current = "no";
+      story.current = null;
       routed.current = -1;
       entered.current = -1;
       setAt(0);
@@ -284,7 +300,11 @@ export function Tour() {
   };
   const next = () => {
     if (at + 1 < STEPS.length) setAt(at + 1);
-    else end();
+    else {
+      end();
+      // Back in the story, where the learner was (the reader restores its saved place).
+      if (story.current) router.history.push(story.current);
+    }
   };
   // Android Back ends the walkthrough before it closes anything under it.
   useBackClose(on, end);
@@ -320,7 +340,15 @@ export function Tour() {
       if (!step) return;
       const word = step.prefer ? storyWord(step.prefer.word) : null;
       setPreferred(!!word);
-      const el = word ?? visible(step.target);
+      const el =
+        word ??
+        visible(step.target) ??
+        (step.onPage && router.state.location.pathname === step.route
+          ? visible(step.onPage)
+          : null);
+      if (!story.current && router.state.location.pathname.startsWith("/read/"))
+        story.current = router.state.location.href;
+      if (step.prefer) setTargetWord(el?.firstChild?.textContent?.trim().toLowerCase() ?? "");
       if (!el && step.route && routed.current !== at) {
         routed.current = at;
         void navigate({ to: step.route });
@@ -374,7 +402,7 @@ export function Tour() {
       window.cancelAnimationFrame(first);
       window.clearInterval(timer);
     };
-  }, [on, at, services, navigate]);
+  }, [on, at, services, navigate, router]);
 
   // Each step takes the focus, so a screen reader reads its title and text.
   useEffect(() => {
@@ -519,7 +547,11 @@ export function Tour() {
               : step.title}
         </h2>
         <p className="tour-text" id="tour-text">
-          {!native && step.ankiText ? step.ankiText : step.text}
+          {step.prefer && targetWord
+            ? wordText(targetWord)
+            : !native && step.ankiText
+              ? step.ankiText
+              : step.text}
         </p>
         <div className="tour-actions">
           <button type="button" className="tour-skip" onClick={end}>
@@ -527,7 +559,7 @@ export function Tour() {
           </button>
           {step.tap ? <span className="tour-try">Try it</span> : null}
           <Button variant={step.tap ? "ghost" : "primary"} size="sm" onClick={next}>
-            {last ? "Done" : (step.go ?? "Next")}
+            {last ? "Back to the story" : (step.go ?? "Next")}
           </Button>
         </div>
       </div>

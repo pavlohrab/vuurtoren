@@ -21,10 +21,12 @@ test("a computer finishes the tour once and a reload lands on Read", async ({ pa
 
   const card = page.locator(".tour-card");
   const seen: string[] = [];
+  let readerUrl = "";
   for (let step = 1; step <= 11; step++) {
     await expect(card).toContainText(/\d+ of 11/, { timeout: 15_000 });
     const n = Number((await page.locator(".tour-count").textContent())!.split(" ")[0]);
     seen.push(String(n));
+    if (!readerUrl && /\/read\//.test(page.url())) readerUrl = page.url();
     if (n === 10) {
       // Words: the card stays on it (it is not passed over and restarted).
       await expect(card.getByRole("heading", { name: "Words" })).toBeVisible();
@@ -35,12 +37,14 @@ test("a computer finishes the tour once and a reload lands on Read", async ({ pa
     await card.getByRole("button", { name: /^(Next|Go to Words)$/ }).click();
   }
   expect(seen).toContain("10");
-  await card.getByRole("button", { name: /^(Next|Done)$/ }).click();
+  // The tour ends back in the story it started in (R8-3); a reload there shows no tour.
+  const story = new URL(readerUrl).pathname;
+  await card.getByRole("button", { name: "Back to the story" }).click();
   await expect(card).toHaveCount(0);
-
-  // The tour ends on Practice (R8-3 changes that); the app opens again at its start.
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${story}`));
+  await expect(page.locator(".k-reader")).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".k-reader")).toBeVisible();
   await page.waitForTimeout(1500);
   await expect(page.locator(".tour-card")).toHaveCount(0);
 });

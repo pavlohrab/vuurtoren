@@ -118,20 +118,52 @@ describe("the walkthrough", () => {
     const user = userEvent.setup();
     await screen.findByRole("dialog", {}, { timeout: 9000 });
     // Next until the last step (the reader steps open the current story on the way).
+    let story = "";
     for (let i = 0; i < 11 && !screen.queryByRole("dialog", { name: "Words" }); i++) {
       const step = await screen.findByRole("dialog", {}, { timeout: 9000 });
+      if (!story && history.location.pathname.startsWith("/read/"))
+        story = history.location.pathname;
       await user.click(within(step).getByRole("button", { name: "Next" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
     }
+    expect(story).toMatch(/^\/read\//);
     const words = await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/words");
     expect(words).toHaveTextContent(/your level and your words/);
     await user.click(within(words).getByRole("button", { name: "Next" }));
     await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/practice");
-    await user.click(screen.getByRole("button", { name: "Done" }));
+    // R8-3: the last step takes the learner back to the story the tour started in.
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Back to the story" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(history.location.pathname).toBe(story));
   }, 60_000);
+  it("step texts: the word comes from the tapped token, and the modes step counts four (R8-2, R8-18)", async () => {
+    renderApp();
+    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    act(() => startTour());
+    const user = userEvent.setup();
+    const first = await screen.findByRole("dialog", { name: /^Tap / }, { timeout: 20000 });
+    // The word of the step's own target: the story's first token unless "kerk" is on the page.
+    const target = document.querySelector(".k-reader .k-tok");
+    const word =
+      /^Tap “(.+)”$/.exec(first.querySelector("h2")?.textContent ?? "")?.[1] ??
+      target?.firstChild?.textContent?.trim().toLowerCase();
+    expect(word).toBeTruthy();
+    expect(first).toHaveTextContent(
+      `The words with a line are new to you. Tap “${word}” to see what it means.`,
+    );
+    for (let i = 0; i < 6 && !screen.queryByRole("dialog", { name: "Four ways to read" }); i++) {
+      const step = await screen.findByRole("dialog", {}, { timeout: 9000 });
+      await user.click(within(step).getByRole("button", { name: "Next" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
+    }
+    expect(await screen.findByRole("dialog", { name: "Four ways to read" })).toHaveTextContent(
+      "Choose how much help you get. You are in Read now; the next steps show the other three.",
+    );
+  }, 60_000);
+
   // R8-1: on a computer Words redirects to /words/all, which has no phone `.due-today`.
   const wideWindow = () =>
     vi.stubGlobal("matchMedia", (query: string) => ({
