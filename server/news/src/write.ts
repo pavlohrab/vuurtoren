@@ -56,6 +56,7 @@ const MAX_ITEMS = 5;
 const MIN_FACT_WORDS = 40;
 const MAX_COPIED = 0.1;
 const MAX_NOTES = 500;
+const COPY_NOTE = "Your text copied news wording. Use your own words.";
 
 export async function pickEvents(
   provider: AIProvider,
@@ -275,9 +276,9 @@ export async function writeStory(
         continue;
       }
       if (copied(text)) {
-        text = await write(
-          `${plotNotes} Your text copied news wording. Use your own words.`,
-        );
+        // The plot gives way so the instruction always fits in the notes.
+        const plot = plotNotes.slice(0, MAX_NOTES - COPY_NOTE.length - 1);
+        text = await write(`${plot} ${COPY_NOTE}`);
         if (!text) {
           dropped.push({ label, why: "invalid JSON from the writer" });
           continue;
