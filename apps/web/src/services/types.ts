@@ -310,7 +310,12 @@ export interface AppServices
    * server; null when neither can answer.
    */
   wordEntry?(word: string, pos?: string): Promise<EntryResult | null>;
-  listTexts(): Promise<TextListItem[]>;
+  /**
+   * The learner's texts. `quick`: without making reading plans, so coverage and levels are
+   * null, but the page counts are there for the texts the full list plans first (Today's
+   * Continue reading, at once on a fresh start).
+   */
+  listTexts(opts?: { quick?: boolean }): Promise<TextListItem[]>;
   /** The graded stories that ship with the app, with the learner's coverage (Library). */
   storyShelf(): Promise<StoryCover[]>;
   /**

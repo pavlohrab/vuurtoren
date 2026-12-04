@@ -54,6 +54,18 @@ export function pickContinue(
   lastId: string | null,
   lastAt = 0,
 ): { text: TextListItem; started: boolean } | null {
+  return pickOpened(texts, lastId, lastAt) ?? pickBestKnown(texts);
+}
+
+/**
+ * The text to continue as far as reading tells it (`pickContinue` without the coverage
+ * ranking): needs no reading plans, only the page counts. Null when it would be the ranking.
+ */
+export function pickOpened(
+  texts: readonly TextListItem[],
+  lastId: string | null,
+  lastAt = 0,
+): { text: TextListItem; started: boolean } | null {
   // Read on another device since this one opened its text: that one is next (B7, synced).
   const newest = texts
     .filter((t) => t.readAt && readingState(t).kind !== "done")
@@ -67,7 +79,14 @@ export function pickContinue(
   if (now) return { text: now, started: true };
   const fresh = texts.filter((t) => readingState(t).kind === "new");
   const last = fresh.find((t) => t.id === lastId);
-  if (last) return { text: last, started: false };
+  return last ? { text: last, started: false } : null;
+}
+
+/** The unstarted text with the highest coverage (the gentlest start), or null. */
+function pickBestKnown(
+  texts: readonly TextListItem[],
+): { text: TextListItem; started: boolean } | null {
+  const fresh = texts.filter((t) => readingState(t).kind === "new");
   const ranked = [...fresh].sort((a, b) => (b.coverage ?? -1) - (a.coverage ?? -1));
   return ranked[0] ? { text: ranked[0], started: false } : null;
 }

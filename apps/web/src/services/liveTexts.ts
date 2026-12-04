@@ -16,6 +16,7 @@ import {
   oneMeaning,
   type PlannerOptions,
   planText,
+  segmentTokens,
   type SegmentPlan,
   splitVerbs,
   type StaircaseState,
@@ -410,7 +411,7 @@ export function createLiveTexts({
     | "savePlace"
     | "markNotRead"
   > = {
-    async listTexts(): Promise<TextListItem[]> {
+    async listTexts(opts?: { quick?: boolean }): Promise<TextListItem[]> {
       const texts = await repo.listTexts({ includeCoverSample: true });
       // Titles and progress come at once; plans (coverage, pages) only for the texts the
       // learner sees first: those being read, then the newest. The rest are planned after the
@@ -423,6 +424,27 @@ export function createLiveTexts({
         );
       const now = stale.slice(0, PLAN_FIRST);
       const later = stale.slice(PLAN_FIRST);
+      if (opts?.quick) {
+        // The plan's pages are the text's segments: counted from the stored tokens at once,
+        // without the learner model, the planner options and the gloss lookup a plan waits for.
+        const pagesOf = new Map(
+          (await fetchTexts(repo, now)).map((s) => [
+            s.id,
+            s.tokens ? segmentTokens(s.tokens, undefined, s.content).length : null,
+          ]),
+        );
+        return texts.map(({ coverSample, ...t }) => {
+          const v = t.analyzed ? cachedView(t.id) : null;
+          const d = v ? textDifficulty(v.plans) : null;
+          return {
+            ...t,
+            ...coverArtworkFor(t, coverSample),
+            coverage: d?.coverage ?? null,
+            newTypes: d?.newTypes ?? null,
+            pages: v ? v.plans.length : (pagesOf.get(t.id) ?? null),
+          };
+        });
+      }
       // Batched text reads and one gloss lookup for the batch instead of several per text.
       const planned = new Map(
         (await computeViews(await fetchTexts(repo, now))).map((v) => [v.text.id, v]),

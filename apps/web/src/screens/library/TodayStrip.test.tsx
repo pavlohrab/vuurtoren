@@ -114,6 +114,48 @@ describe("Read: the Today strip", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Your texts" })).toBeVisible();
   });
 
+  it("shows the book to continue before the reading plans are made", async () => {
+    // The plans (coverage, levels) never come: the card needs only titles and page counts.
+    const book = text({ id: "b", title: "Het boek", lastSegment: 2, pages: 5 });
+    localStorage.setItem("vuurtoren-last-text", "b");
+    setup({
+      listTexts: (opts) =>
+        opts?.quick ? Promise.resolve([{ ...book, coverage: null }]) : new Promise(() => {}),
+    });
+    const today = await screen.findByRole("region", { name: "Today" });
+    expect(await within(today).findByText("Continue reading")).toBeVisible();
+    expect(within(today).getByText(/^Page 3 of 5/)).toBeVisible();
+  });
+
+  it("shows the text opened last, not started yet, before the reading plans are made", async () => {
+    const opened = text({ id: "o", title: "Net geopend", pages: 2 });
+    localStorage.setItem("vuurtoren-last-text", "o");
+    setup({
+      listTexts: (opts) =>
+        opts?.quick ? Promise.resolve([{ ...opened, coverage: null }]) : new Promise(() => {}),
+    });
+    const today = await screen.findByRole("region", { name: "Today" });
+    expect(await within(today).findByText("Next to read")).toBeVisible();
+    expect(within(today).getByText("2 pages")).toBeVisible();
+  });
+
+  it("waits for the plans when the text to start is the one the learner knows best", async () => {
+    let answer: (texts: TextListItem[]) => void = () => {};
+    const full = new Promise<TextListItem[]>((r) => (answer = r));
+    const a = text({ id: "a", title: "Tekst A", coverage: 0.7 });
+    const b = text({ id: "b", title: "Tekst B", coverage: 0.95 });
+    setup({
+      listTexts: (opts) =>
+        opts?.quick ? Promise.resolve([a, b].map((t) => ({ ...t, coverage: null }))) : full,
+    });
+    const today = await screen.findByRole("region", { name: "Today" });
+    await screen.findByRole("heading", { level: 2, name: "Stories for you" });
+    expect(within(today).queryByText("Next to read")).toBeNull();
+    answer([a, b]);
+    expect(await within(today).findByText("Next to read")).toBeVisible();
+    expect(within(today).getByRole("link", { name: "Tekst B" })).toBeVisible();
+  });
+
   it("on an iPhone in Safari: add it to the Home Screen, once (IOS7)", async () => {
     const ua = vi
       .spyOn(navigator, "userAgent", "get")
