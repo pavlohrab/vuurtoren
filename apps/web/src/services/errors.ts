@@ -49,6 +49,14 @@ export class OurError extends Error {
   }
 }
 
+/** Where adding texts works, said in the browser app (it has no language server of its own). */
+export const ADD_TEXTS_ELSEWHERE = "To add your own texts, use the desktop app or your own server.";
+/** The same for a course book. */
+export const ADD_COURSE_ELSEWHERE =
+  "Adding a course book needs the desktop app or your own server.";
+/** Said where a language server was expected and does not answer. */
+export const NO_LANGUAGE_SERVER_SAID = "No language server. New texts can't be added.";
+
 /**
  * Said when a text has no analysis here and no language server can make one. The words differ
  * by device: a phone sends the learner to a computer or a server; the browser app never says
@@ -60,8 +68,8 @@ export function waitingForAnalysis(
 ): string {
   if (device === "android")
     return "This text needs your computer or a server. Add it there, and it comes here when you sync.";
-  if (demoSite) return "To add your own texts, use the desktop app or your own server.";
-  return "No language server. New texts can't be added.";
+  if (demoSite) return ADD_TEXTS_ELSEWHERE;
+  return NO_LANGUAGE_SERVER_SAID;
 }
 
 /** True for messages that only make sense to a developer. */

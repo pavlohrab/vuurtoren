@@ -11,7 +11,8 @@ import { ImportPackDialog } from "./CoursePacks.js";
 import { MenuButton } from "../library/MenuButton.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import "./courses.css";
-import { errorText } from "../../services/errors.js";
+import { ADD_COURSE_ELSEWHERE, errorText } from "../../services/errors.js";
+import { useBrowserAppAlone } from "../../platform/canAddTexts.js";
 
 /** Courses: the books you study along, with progress and a way to continue. */
 export function Courses() {
@@ -19,6 +20,7 @@ export function Courses() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
+  const alone = useBrowserAppAlone();
   const [pendingDelete, setPendingDelete] = useState<CourseListItem | null>(null);
   const [importing, setImporting] = useState(false);
   const courses = useQuery({ queryKey: ["courses"], queryFn: () => services.courseList() });
@@ -40,7 +42,7 @@ export function Courses() {
           <>
             {/* The book is the main way in, a pack the second (S6c). With no courses yet the
                 empty state below has the main button: not twice. */}
-            {courses.data?.length ? (
+            {courses.data?.length && !alone ? (
               <Link to="/courses/import" className="k-btn k-btn--primary">
                 <Plus size={16} aria-hidden /> Add a course book
               </Link>
@@ -63,56 +65,65 @@ export function Courses() {
         <EmptyState
           icon={<GraduationCap size={20} />}
           title="No courses yet"
-          description="Add your course book as a PDF or photos. Vuurtoren finds its units, words and exercises."
+          description={
+            alone
+              ? ADD_COURSE_ELSEWHERE
+              : "Add your course book as a PDF or photos. Vuurtoren finds its units, words and exercises."
+          }
           action={
-            <Button variant="primary" onClick={() => void navigate({ to: "/courses/import" })}>
-              Add a course book
-            </Button>
+            alone ? undefined : (
+              <Button variant="primary" onClick={() => void navigate({ to: "/courses/import" })}>
+                Add a course book
+              </Button>
+            )
           }
         />
       ) : (
-        <ul className="cs-list">
-          {courses.data.map((c) => (
-            <li key={c.course.id} className="cs-card">
-              <div>
-                <h2>
-                  <Link to="/courses/$courseId" params={{ courseId: c.course.id }}>
-                    {c.course.title}
-                  </Link>
-                </h2>
-                <p className="cs-meta">
-                  {c.unitCount} units
-                  {c.knownRatio !== null ? ` · ${pct(c.knownRatio)} of the words known` : ""}
-                </p>
-                {c.knownRatio !== null ? (
-                  <CoverageMeter value={c.knownRatio} block hideValue label="Words known" />
-                ) : null}
-              </div>
-              <div className="cs-actions">
-                {c.continueUnit !== null ? (
-                  <Link
-                    to="/courses/$courseId/$unit"
-                    params={{ courseId: c.course.id, unit: String(c.continueUnit) }}
-                    className="k-btn k-btn--secondary"
-                  >
-                    Continue
-                  </Link>
-                ) : null}
-                <MenuButton
-                  label={`More for ${c.course.title}`}
-                  items={[
-                    {
-                      label: "Delete course…",
-                      icon: <Trash2 size={16} aria-hidden />,
-                      danger: true,
-                      onSelect: () => setPendingDelete(c),
-                    },
-                  ]}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
+        <>
+          {alone ? <p className="k-hint">{ADD_COURSE_ELSEWHERE}</p> : null}
+          <ul className="cs-list">
+            {courses.data.map((c) => (
+              <li key={c.course.id} className="cs-card">
+                <div>
+                  <h2>
+                    <Link to="/courses/$courseId" params={{ courseId: c.course.id }}>
+                      {c.course.title}
+                    </Link>
+                  </h2>
+                  <p className="cs-meta">
+                    {c.unitCount} units
+                    {c.knownRatio !== null ? ` · ${pct(c.knownRatio)} of the words known` : ""}
+                  </p>
+                  {c.knownRatio !== null ? (
+                    <CoverageMeter value={c.knownRatio} block hideValue label="Words known" />
+                  ) : null}
+                </div>
+                <div className="cs-actions">
+                  {c.continueUnit !== null ? (
+                    <Link
+                      to="/courses/$courseId/$unit"
+                      params={{ courseId: c.course.id, unit: String(c.continueUnit) }}
+                      className="k-btn k-btn--secondary"
+                    >
+                      Continue
+                    </Link>
+                  ) : null}
+                  <MenuButton
+                    label={`More for ${c.course.title}`}
+                    items={[
+                      {
+                        label: "Delete course…",
+                        icon: <Trash2 size={16} aria-hidden />,
+                        danger: true,
+                        onSelect: () => setPendingDelete(c),
+                      },
+                    ]}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <ImportPackDialog open={importing} onOpenChange={setImporting} />
       <Dialog

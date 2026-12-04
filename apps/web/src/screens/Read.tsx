@@ -53,10 +53,9 @@ import { UpdateCard } from "./library/UpdateCard.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
 import { readLastText } from "../lastText.js";
 import "./library/library.css";
-import { errorText } from "../services/errors.js";
+import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
 import { plural } from "../format.js";
-import { useCanAddTexts } from "../platform/canAddTexts.js";
-import { DEMO_SITE } from "../platform/demoSite.js";
+import { useBrowserAppAlone, useCanAddTexts } from "../platform/canAddTexts.js";
 
 type View = "shelves" | "all";
 const VIEW_KEY = "vuurtoren.library.view";
@@ -141,6 +140,7 @@ export function shelfDrop(
 export function Read() {
   // A phone without its server cannot prepare a text (A45): its texts come from the computer.
   const canAdd = useCanAddTexts();
+  const alone = useBrowserAppAlone();
   const services = useServices();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -391,8 +391,8 @@ export function Read() {
         description={
           canAdd
             ? "Start with a story above, or paste an article, add a web page, a PDF or a photo."
-            : DEMO_SITE
-              ? "Start with a story above. To add your own texts, install the app or use your own server."
+            : alone
+              ? "Start with a story above."
               : "Start with a story above. Your own texts come from your computer, so add them there and they come to the phone when you sync. If you have your own server, you can add them on the phone too."
         }
         action={
@@ -400,7 +400,7 @@ export function Read() {
             <Link to="/import" className="k-btn k-btn--secondary">
               <Plus size={16} aria-hidden /> Add text
             </Link>
-          ) : DEMO_SITE ? undefined : (
+          ) : alone ? undefined : (
             <Link to="/settings" search={{ section: "devices" }} className="k-btn k-btn--secondary">
               Connect a server
             </Link>
@@ -540,6 +540,7 @@ export function Read() {
         <h2 id="lib-own-h" className="lib-stories-title lib-own-title">
           Your texts
         </h2>
+        {alone ? <p className="k-hint lib-own-note">{ADD_TEXTS_ELSEWHERE}</p> : null}
         {/* Search, sort and Select open from ⌕ at the end of the shelf row (F5 mock). */}
         {texts.data && texts.data.length > 0 && toolsShown ? (
           <div className="lib-tools" id="lib-tools">

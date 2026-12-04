@@ -10,16 +10,19 @@ import {
 } from "@app/anki";
 import type { VuurtorenRepository } from "@app/db";
 import { NlpClient, NlpError } from "@app/nlp-client";
+import { DEMO_SITE } from "../platform/demoSite.js";
 import { DEGRADED_MESSAGES, watchClient } from "./degraded.js";
 import type { Platform } from "./platform.js";
 import type { AnkiStatus, AppServices, Settings } from "./types.js";
 
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 
+export const DEFAULT_NLP_URL = (import.meta.env["VITE_NLP_URL"] as string | undefined) ?? "/nlp";
+
 export const DEFAULT_SETTINGS: Settings = {
   // Dev server proxies /anki and /nlp (vite.config.ts); nginx proxies /nlp in production.
   ankiUrl: import.meta.env.DEV ? "/anki" : "http://127.0.0.1:8765",
-  nlpUrl: (import.meta.env["VITE_NLP_URL"] as string | undefined) ?? "/nlp",
+  nlpUrl: DEFAULT_NLP_URL,
   lang: "nl",
   targetDeck: "Vuurtoren::Nederlands",
   theme: "system",
@@ -218,11 +221,13 @@ export function createLiveSettings({
             fetch: (() => Promise.reject(new Error(NO_LANGUAGE_SERVER))) as typeof fetch,
           })
         : new NlpClient({ url, fetch: platform.fetch });
+    // The browser app has no language server of its own: that is not a fault to report.
+    const standsAlone = DEMO_SITE && url === DEFAULT_NLP_URL && !theirs;
     // A phone reads without its computer; what it can't do then is take new texts.
     return watchClient(
       client,
       "nlp",
-      nlpOutage,
+      standsAlone ? () => false : nlpOutage,
       noOwnLanguageServer ? PHONE_AWAY : DEGRADED_MESSAGES.nlp,
     );
   };

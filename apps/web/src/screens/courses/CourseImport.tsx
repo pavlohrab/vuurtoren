@@ -61,7 +61,7 @@ function privacyCopy(mode: "server" | "browser" | "desktop" | "phone" | undefine
     return "Its pages are read by your language server, and the course is kept only in this browser. Nothing is shared.";
   if (mode === "phone")
     return "Its pages are read by your language server, and the course is kept only in this app. Nothing is shared.";
-  return "This is the demo: nothing you upload is kept.";
+  return "";
 }
 
 export function ProgressBar({ p }: { p: ImportProgress | null }) {
