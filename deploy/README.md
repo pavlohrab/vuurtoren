@@ -56,14 +56,19 @@ Dutch, and one story at A2 and B1, with an AI model. It puts them in the data ho
 `news/nl/`. The app shows them on Read.
 
 Put the `deploy/news` folder on the server, copy `.env.example` to `.env` and fill it in: the
-provider key, a work folder, and the data host's folder (`VUURTOREN_DATA_FOLDER`). Then add a
-cron job in TrueNAS (Tasks, Cron Jobs), as root:
+provider key, a work folder, and the data host's folder (`VUURTOREN_DATA_FOLDER`). The `.env`
+holds the key, so run `chmod 600 .env`. Then add a cron job in TrueNAS (Tasks, Cron Jobs), as
+root:
 
 ```sh
 30 6 * * * /mnt/…/deploy/news/run.sh
 ```
 
+The cron time and the day's date both use the TrueNAS system timezone, so set it to
+Europe/Amsterdam. Don't run a day again once it has published.
+
 The log is `news.log` in the work folder. A day publishes when there are three news texts
 or a story. Otherwise nothing is published and yesterday's news stays. The job runs the `vuurtoren-news` and `vuurtoren-nlp` images.
 The news image is not published to ghcr, so build and load it on the server with
-`deploy/push-images.sh` before the first run.
+`deploy/push-images.sh` before the first run. The job also needs an nlp image with
+`build_news.py`, which until the next release also comes from `deploy/push-images.sh`.
