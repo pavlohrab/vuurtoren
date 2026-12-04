@@ -4,9 +4,20 @@ import { describe, expect, it, vi } from "vitest";
 import type { DesktopSync } from "../desktop/bridge.js";
 import { desktopFetch, folderStore } from "./desktopStore.js";
 
-function fakeSync(): DesktopSync & { files: Map<string, Uint8Array> } {
+function fakeSync(withMove = true): DesktopSync & { files: Map<string, Uint8Array> } {
   const files = new Map<string, Uint8Array>();
+  const move: DesktopSync["move"] = async (root, from, to) => {
+    const keys = [...files.keys()].filter((k) => k.startsWith(`${root}/${from}/`));
+    if (keys.length === 0) return false;
+    if ([...files.keys()].some((k) => k.startsWith(`${root}/${to}/`))) throw new Error("exists");
+    for (const k of keys) {
+      files.set(`${root}/${to}/${k.slice(`${root}/${from}/`.length)}`, files.get(k)!);
+      files.delete(k);
+    }
+    return true;
+  };
   return {
+    ...(withMove ? { move } : {}),
     files,
     pickFolder: async () => "/home/me/Sync",
     list: async (root, dir) =>
@@ -35,6 +46,35 @@ describe("desktop sync", () => {
     expect(await store.get("vuurtoren/vault.json")).toEqual(new Uint8Array([1, 2]));
     await store.remove("vuurtoren/vault.json");
     expect(await store.get("vuurtoren/vault.json")).toBeNull();
+  });
+
+  it("a folder keeps the old data aside and puts it back", async () => {
+    const sync = fakeSync();
+    const store = folderStore(sync, "/r", () => new Date("2026-12-04T09:15:00.123Z"));
+    const old = new Uint8Array([1]);
+    await store.put("vuurtoren/vault.json", old);
+    const name = await store.archive!();
+    expect(name).toBe("vuurtoren-replaced-20261204T091500Z");
+    expect(await store.get(`${name}/vault.json`)).toEqual(old);
+    expect(await store.get("vuurtoren/vault.json")).toBeNull();
+    await store.put("vuurtoren/vault.json", new Uint8Array([2]));
+    await store.restore!(name!);
+    expect(await store.get("vuurtoren/vault.json")).toEqual(old);
+    expect(await store.get("vuurtoren-failed-20261204T091500Z/vault.json")).toEqual(
+      new Uint8Array([2]),
+    );
+    const later = folderStore(sync, "/r", () => new Date("2026-12-04T09:16:00Z"));
+    await expect(later.restore!("vuurtoren-replaced-none")).rejects.toThrow(
+      "No backup named vuurtoren-replaced-none in this folder.",
+    );
+  });
+
+  it("an empty folder has nothing to keep", async () => {
+    expect(await folderStore(fakeSync(), "/r").archive!()).toBeNull();
+  });
+
+  it("an app without the move command can't start again here", () => {
+    expect(folderStore(fakeSync(false), "/r").archive).toBeUndefined();
   });
 
   it("sends requests through the app and answers with a real Response", async () => {

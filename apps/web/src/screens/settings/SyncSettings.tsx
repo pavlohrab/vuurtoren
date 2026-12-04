@@ -481,7 +481,7 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
 
   // SY-R: replace the place's data with this device's library. Behind a flag until the
   // three-device check has passed (vuurtoren.flags.replaceSync = "1" in this device's storage).
-  const canReplace = !!services.replaceSyncData && kind !== "folder" && replaceFlag();
+  const canReplace = !!services.replaceSyncData && replaceFlag();
   const [confirmReplace, setConfirmReplace] = useState(false);
   const replace = useMutation({
     mutationFn: () => services.replaceSyncData!(place(), passphrase, name, setProgress),
@@ -491,7 +491,11 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
       if (r.recoveryKey) onRecovery(r.recoveryKey);
       toast(
         "Sync started again",
-        "The old data is kept on the server. Your other devices join again with the new passphrase.",
+        `${
+          place().kind === "folder"
+            ? "The old data is kept as a backup in this folder."
+            : "The old data is kept on the server."
+        } Your other devices join again with the new passphrase.`,
       );
       await qc.invalidateQueries();
     },
@@ -584,10 +588,12 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
           Replace it with this device&rsquo;s library?
         </h3>
         <p className="k-hint" style={{ margin: 0 }}>
-          The data at {placeHost(place())} moves aside as a backup named
-          &ldquo;vuurtoren-replaced-&rdquo; and today&rsquo;s date, never deleted. If starting again
-          fails halfway, it is put back. Your other devices join again with the new passphrase;
-          changes they haven&rsquo;t synced yet come when they join.
+          {place().kind === "folder"
+            ? "The data in this folder"
+            : `The data at ${placeHost(place())}`}{" "}
+          moves aside as a backup named &ldquo;vuurtoren-replaced-&rdquo; and today&rsquo;s date,
+          never deleted. If starting again fails halfway, it is put back. Your other devices join
+          again with the new passphrase; changes they haven&rsquo;t synced yet come when they join.
         </p>
         {replace.isPending ? <p className="k-hint">{progress ?? "Starting again…"}</p> : null}
         {replace.isError ? (

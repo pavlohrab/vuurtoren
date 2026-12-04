@@ -111,6 +111,9 @@
         remove: function (root, path) {
           return invoke("sync_dir_remove", { root: root, path: path });
         },
+        move: function (root, from, to) {
+          return invoke("sync_dir_move", { root: root, from: from, to: to });
+        },
         // The app asks the user the first time an address is used; sync_fetch reaches only
         // allowed addresses.
         allowHost: function (url) {

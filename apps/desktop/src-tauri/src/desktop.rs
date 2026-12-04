@@ -259,6 +259,16 @@ pub async fn sync_dir_remove(
     sync::remove(&sync_root(&state, &root)?, &path)
 }
 
+#[tauri::command]
+pub async fn sync_dir_move(
+    root: String,
+    from: String,
+    to: String,
+    state: tauri::State<'_, State>,
+) -> Result<bool, String> {
+    sync::move_dir(&sync_root(&state, &root)?, &from, &to)
+}
+
 /// Where a move to `dir` puts the file; refuses to overwrite another database.
 fn move_target(current: &Path, dir: &Path) -> Result<PathBuf, String> {
     let target = dir.join(db::DB_FILE);

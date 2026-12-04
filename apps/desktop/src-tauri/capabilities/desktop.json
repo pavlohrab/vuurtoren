@@ -17,6 +17,7 @@
     "allow-sync-dir-get",
     "allow-sync-dir-put",
     "allow-sync-dir-remove",
+    "allow-sync-dir-move",
     "allow-sync-fetch",
     "allow-sync-probe",
     "allow-sync-allow-host",

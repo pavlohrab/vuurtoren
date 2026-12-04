@@ -3,6 +3,7 @@
  * GET/PUT/DELETE for files, MKCOL for folders. An app password is better than the account's.
  */
 import { type SyncStore, toBase64 } from "@app/db";
+import { archiveStamp } from "./archiveName.js";
 import { SyncPlaceError, readError } from "./errors.js";
 import { placeLabel } from "./labels.js";
 
@@ -99,10 +100,7 @@ export function webdavStore(
     },
     // SY-R: the vuurtoren folder moves aside (WebDAV MOVE), never deleted.
     async archive() {
-      const stamp = new Date()
-        .toISOString()
-        .replace(/[-:]/g, "")
-        .replace(/\.\d+Z$/, "Z");
+      const stamp = archiveStamp(new Date());
       const name = `vuurtoren-replaced-${stamp}`;
       const res = await call(`${at("vuurtoren")}/`, {
         method: "MOVE",
@@ -114,10 +112,7 @@ export function webdavStore(
     },
     // RC5: what a failed start left moves aside too, then the backup goes back.
     async restore(name) {
-      const stamp = new Date()
-        .toISOString()
-        .replace(/[-:]/g, "")
-        .replace(/\.\d+Z$/, "Z");
+      const stamp = archiveStamp(new Date());
       const aside = await call(`${at("vuurtoren")}/`, {
         method: "MOVE",
         headers: { destination: `${at(`vuurtoren-failed-${stamp}`)}/`, overwrite: "F" },

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sync-dir-move"
+description = "Enables the sync_dir_move command without any pre-configured scope."
+commands.allow = ["sync_dir_move"]
+
+[[permission]]
+identifier = "deny-sync-dir-move"
+description = "Denies the sync_dir_move command without any pre-configured scope."
+commands.deny = ["sync_dir_move"]
