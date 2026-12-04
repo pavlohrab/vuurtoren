@@ -9,7 +9,7 @@ import {
   type WordLite,
 } from "@app/ai";
 import type { LearnerModel } from "@app/core";
-import { copiedShare, slugify } from "./checks.js";
+import { copiedRuns, slugify } from "./checks.js";
 import { factsOf, type FeedItem } from "./feeds.js";
 import type { HistoryEntry, StoryTheme } from "./history.js";
 import { FACT_CHECK_PROMPT, newsRules, PICK_PROMPT, STORY_RULES, THEME_PROMPT } from "./prompts.js";
@@ -26,12 +26,25 @@ export interface NewsDraft {
   published: string;
 }
 
+/** A text that did not pass: `why` is short, `details` holds the full check result. */
+export interface Dropped {
+  label: string;
+  why: string;
+  details?: string;
+}
+
+/** Why a text failed, as `writeEvent` gives it. */
+export interface Drop {
+  dropped: string;
+  details?: string;
+}
+
 export interface DraftsFile {
   date: string;
   lang: "nl";
   model: string;
   items: NewsDraft[];
-  dropped: { label: string; why: string }[];
+  dropped: Dropped[];
   /** The story's theme, when a story was written: it goes into the stories history. */
   theme?: StoryTheme;
 }
@@ -57,6 +70,31 @@ const MIN_FACT_WORDS = 40;
 const MAX_COPIED = 0.1;
 const MAX_NOTES = 500;
 const COPY_NOTE = "Your text copied news wording. Use your own words.";
+const MAX_WHY = 200;
+
+const short = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 3)}...` : s);
+
+// The copy check of a text against the facts, and the drop it gives when it fails.
+function copyCheck(t: { title: string; text: string }, facts: string): Drop | null {
+  const c = copiedRuns(`${t.title}\n${t.text}`, facts);
+  if (c.share <= MAX_COPIED) return null;
+  const share = c.share.toFixed(2);
+  const runs = c.runs.slice(0, 3).map((r) => `"${short(r, 40)}"`);
+  return {
+    dropped: short(`copied wording ${share}: ${runs.join("; ")}`, MAX_WHY),
+    details: `copied ${share} > ${MAX_COPIED}; runs: ${c.runs.map((r) => `"${r}"`).join("; ")}`,
+  };
+}
+
+interface Claim {
+  text: string;
+  why: string;
+}
+
+const claimDrop = (claims: Claim[]): Drop => ({
+  dropped: short(`unsupported claim: ${claims.map((c) => c.text).join("; ")}`, MAX_WHY),
+  details: `unsupported: ${claims.map((c) => (c.why ? `${c.text} (${c.why})` : c.text)).join("; ")}`,
+});
 
 export async function pickEvents(
   provider: AIProvider,
@@ -92,7 +130,7 @@ export async function writeEvent(
   deps: WriteDeps,
   label: string,
   items: FeedItem[],
-): Promise<NewsDraft | { dropped: string }> {
+): Promise<NewsDraft | Drop> {
   const facts = factsOf(items);
   if (wordCount(facts) < MIN_FACT_WORDS) return { dropped: "thin facts" };
 
@@ -120,7 +158,7 @@ export async function writeEvent(
     return r.parseFailed ? null : { title: r.title, text: r.text };
   };
   // null: the answer could not be read, so the text is not trusted.
-  const unsupported = async (t: { title: string; text: string }): Promise<string[] | null> => {
+  const unsupported = async (t: { title: string; text: string }): Promise<Claim[] | null> => {
     const res = await deps.provider.chat({
       system: { cached: FACT_CHECK_PROMPT },
       messages: [
@@ -135,10 +173,15 @@ export async function writeEvent(
     const list = extractJson(res.text)?.["unsupported"];
     if (!Array.isArray(list)) return null;
     return list
-      .map((u) =>
-        typeof u === "string" ? u : u && typeof u.text === "string" ? u.text : "(unnamed)",
+      .map((u): Claim =>
+        typeof u === "string"
+          ? { text: u, why: "" }
+          : {
+              text: u && typeof u.text === "string" ? u.text : "(unnamed)",
+              why: u && typeof u.why === "string" ? u.why : "",
+            },
       )
-      .filter(Boolean);
+      .filter((c) => c.text);
   };
 
   try {
@@ -150,26 +193,25 @@ export async function writeEvent(
     if (!bad) return BAD_CHECK;
     if (bad.length) {
       text = await write(
-        `Your text claimed things the facts do not support: ${bad.join("; ")}. Remove them and use only the facts.`,
+        `Your text claimed things the facts do not support: ${bad.map((c) => c.text).join("; ")}. Remove them and use only the facts.`,
       );
       if (!text) return { dropped: "invalid JSON from the writer" };
       const again = await unsupported(text);
       if (!again) return BAD_CHECK;
-      if (again.length) return { dropped: "unsupported claim" };
+      if (again.length) return claimDrop(again);
     }
 
-    const copied = (t: { title: string; text: string }) =>
-      copiedShare(`${t.title}\n${t.text}`, facts) > MAX_COPIED;
-    if (copied(text)) {
+    if (copyCheck(text, facts)) {
       text = await write(
         "Your text copied the sources. Write every sentence in your own words, not the sources' sentences or long phrases.",
       );
       if (!text) return { dropped: "invalid JSON from the writer" };
-      if (copied(text)) return { dropped: "copied wording" };
+      const still = copyCheck(text, facts);
+      if (still) return still;
       // The rewrite is new text: check its claims once more.
       bad = await unsupported(text);
       if (!bad) return BAD_CHECK;
-      if (bad.length) return { dropped: "unsupported claim" };
+      if (bad.length) return claimDrop(bad);
     }
 
     return {
@@ -208,9 +250,9 @@ export async function writeStory(
   facts: string,
   date: string,
   history: HistoryEntry[] = [],
-): Promise<{ items: NewsDraft[]; dropped: { label: string; why: string }[]; theme?: StoryTheme }> {
+): Promise<{ items: NewsDraft[]; dropped: Dropped[]; theme?: StoryTheme }> {
   const items: NewsDraft[] = [];
-  const dropped: { label: string; why: string }[] = [];
+  const dropped: Dropped[] = [];
   const dropBoth = (why: string) => {
     for (const l of STORY_LEVELS) dropped.push({ label: `story ${l.level}`, why });
   };
@@ -221,7 +263,9 @@ export async function writeStory(
     .map((e) => `- ${e.topic}: ${e.plot}`);
   const ask =
     `Today's labels: ${labels.join("; ") || "(none)"}` +
-    (written.length ? `\n\nAlready written, choose something different:\n${written.join("\n")}` : "");
+    (written.length
+      ? `\n\nAlready written, choose something different:\n${written.join("\n")}`
+      : "");
   let theme: StoryTheme;
   try {
     const res = await deps.provider.chat({
@@ -265,8 +309,6 @@ export async function writeStory(
       );
       return r.parseFailed ? null : { title: r.title, text: r.text };
     };
-    const copied = (t: { title: string; text: string }) =>
-      copiedShare(`${t.title}\n${t.text}`, facts) > MAX_COPIED;
     // B1 is written from what happened in A2; without A2 it has the theme's plot alone.
     const plotNotes = lv.level === "A2" ? theme.plot : a2Summary;
     try {
@@ -275,7 +317,7 @@ export async function writeStory(
         dropped.push({ label, why: "invalid JSON from the writer" });
         continue;
       }
-      if (copied(text)) {
+      if (copyCheck(text, facts)) {
         // The plot gives way so the instruction always fits in the notes.
         const plot = plotNotes.slice(0, MAX_NOTES - COPY_NOTE.length - 1);
         text = await write(`${plot} ${COPY_NOTE}`);
@@ -283,8 +325,13 @@ export async function writeStory(
           dropped.push({ label, why: "invalid JSON from the writer" });
           continue;
         }
-        if (copied(text)) {
-          dropped.push({ label, why: "copied wording" });
+        const still = copyCheck(text, facts);
+        if (still) {
+          dropped.push({
+            label,
+            why: still.dropped,
+            ...(still.details ? { details: still.details } : {}),
+          });
           continue;
         }
       }
@@ -342,7 +389,11 @@ export async function writeDay(
     const items = ev.items.flatMap((id) => byId.get(id) ?? []);
     const r = await writeEvent(deps, ev.label, items);
     if ("dropped" in r) {
-      file.dropped.push({ label: ev.label, why: r.dropped });
+      file.dropped.push({
+        label: ev.label,
+        why: r.dropped,
+        ...(r.details ? { details: r.details } : {}),
+      });
       continue;
     }
     // Two events can get the same title; the slug is part of the text id.

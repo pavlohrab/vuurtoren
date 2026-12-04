@@ -1,4 +1,6 @@
-// The daily writer: node dist/run.js --out <dir> [--date YYYY-MM-DD]
+// The daily writer: node dist/run.js --out <dir> [--date YYYY-MM-DD] [--feeds <dir>]
+// --feeds reads nu.xml and rtl.xml saved in that folder instead of fetching, for tuning;
+// the newest item's time then stands for now.
 // Reads both feeds, writes the day's texts and a drafts file, and adds the story's theme to
 // stories-history.json in the same folder. Exit 1 only when a feed cannot
 // be fetched, the provider is unknown or there is no provider key; drops are not an error.
@@ -7,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { createProvider, type AIProvider } from "@app/ai";
 import { normalizeKey } from "@app/core";
 import { providerOf } from "./config.js";
-import { feedPool } from "./feeds.js";
+import { feedPool, parseRss } from "./feeds.js";
 import { readHistory, recordTheme } from "./history.js";
 import { makeAnalyze, probeNlp } from "./nlp.js";
 import { writeDay } from "./write.js";
@@ -85,10 +87,18 @@ const nlp = (process.env["NLP_URL"] ?? "http://nlp:8000").replace(/\/+$/, "");
 if (!(await probeNlp(nlp))) fail(`the language server is not reachable at ${nlp}`);
 const { analyze, failures } = makeAnalyze(nlp);
 
+const feeds = arg("feeds");
 let pool;
 try {
-  const [nu, rtl] = await Promise.all([fetchFeed(NU_URL), fetchFeed(RTL_URL)]);
-  pool = feedPool(nu, rtl, new Date());
+  const [nu, rtl] = feeds
+    ? [readFileSync(`${feeds}/nu.xml`, "utf8"), readFileSync(`${feeds}/rtl.xml`, "utf8")]
+    : await Promise.all([fetchFeed(NU_URL), fetchFeed(RTL_URL)]);
+  const newest = Math.max(
+    ...[...parseRss(nu, "NU.nl"), ...parseRss(rtl, "RTL Nieuws")]
+      .map((i) => i.published.getTime())
+      .filter((t) => !Number.isNaN(t)),
+  );
+  pool = feedPool(nu, rtl, feeds && Number.isFinite(newest) ? new Date(newest) : new Date());
 } catch (e) {
   fail(`feed fetch failed: ${e instanceof Error ? e.message : String(e)}`);
 }
@@ -105,9 +115,10 @@ writeFileSync(temp, JSON.stringify(file, null, 2));
 renameSync(temp, target);
 if (file.theme) recordTheme(out, date, file.theme);
 
-const whys = [...new Set(file.dropped.map((d) => d.why))].join("; ");
 console.log(
-  `news ${date}: ${file.items.filter((i) => i.kind === "news").length} news, ${file.items.filter((i) => i.kind === "story").length} stories, ${file.dropped.length} dropped${whys ? ` (${whys})` : ""}, ` +
+  `news ${date}: ${file.items.filter((i) => i.kind === "news").length} news, ${file.items.filter((i) => i.kind === "story").length} stories, ${file.dropped.length} dropped, ` +
     `${tokens.input}/${tokens.output} tokens in/out` +
     (failures() ? `, ${failures()} analyze failures` : ""),
 );
+// One line per drop says what tripped; the drafts file holds the details.
+for (const d of file.dropped) console.log(`  dropped ${d.label}: ${d.why}`);

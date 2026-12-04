@@ -76,7 +76,10 @@ describe("writeEvent", () => {
       fact: [unsupported, unsupported],
     });
     const r = await writeEvent(deps(provider), "Trein", rich);
-    expect(r).toEqual({ dropped: "unsupported claim" });
+    expect(r).toEqual({
+      dropped: "unsupported claim: drie doden",
+      details: "unsupported: drie doden (not in facts)",
+    });
     const rewrite = seen.filter((s) => s.kind === "writer")[1];
     expect(splitSystem(rewrite!.req.system).cached).toContain("drie doden");
   });
@@ -122,7 +125,13 @@ describe("writeEvent", () => {
       editor: [pass, pass],
       fact: [clean],
     });
-    expect(await writeEvent(deps(provider), "Trein", rich)).toEqual({ dropped: "copied wording" });
+    const r = await writeEvent(deps(provider), "Trein", rich);
+    expect(r).toMatchObject({
+      dropped: expect.stringMatching(/^copied wording 0\.\d\d: "door een storing/),
+    });
+    expect("details" in r && r.details).toMatch(
+      /^copied 0\.\d\d > 0\.\d+; runs: "door een storing.*de pers"$/,
+    );
   });
 
   it("drops the event when the fact check answer is not JSON", async () => {
@@ -141,8 +150,8 @@ describe("writeEvent", () => {
         JSON.stringify({ unsupported: ["drie doden"] }),
       ],
     });
-    expect(await writeEvent(deps(provider), "Trein", rich)).toEqual({
-      dropped: "unsupported claim",
+    expect(await writeEvent(deps(provider), "Trein", rich)).toMatchObject({
+      dropped: "unsupported claim: drie doden",
     });
   });
 
@@ -199,6 +208,41 @@ describe("writeDay", () => {
       "nieuws-5",
     ]);
     expect(newsDropped(file).map((d) => d.label)).toEqual(["event 0", "event 1", "event 2"]);
+  });
+
+  it("keeps the details of a dropped event", async () => {
+    const { provider } = fake({
+      pick: [JSON.stringify({ events: [{ label: "een", items: [0] }] })],
+      theme: [noTheme],
+      writer: [story(reworded), story(reworded)],
+      editor: [pass, pass],
+      fact: [unsupported, unsupported],
+    });
+    const file = await writeDay(deps(provider), [item(0, longSummary)], {
+      date: "2026-12-03",
+      model: "fake",
+    });
+    expect(newsDropped(file)).toEqual([
+      {
+        label: "een",
+        why: "unsupported claim: drie doden",
+        details: "unsupported: drie doden (not in facts)",
+      },
+    ]);
+  });
+
+  it("keeps the why short", async () => {
+    const many = JSON.stringify({
+      unsupported: Array.from({ length: 30 }, (_, i) => ({ text: `bewering ${i}`, why: "nieuw" })),
+    });
+    const { provider } = fake({
+      writer: [story(reworded), story(reworded)],
+      editor: [pass, pass],
+      fact: [many, many],
+    });
+    const r = await writeEvent(deps(provider), "Trein", rich);
+    expect("dropped" in r && r.dropped.length).toBeLessThanOrEqual(200);
+    expect("details" in r && r.details).toContain("bewering 29 (nieuw)");
   });
 
   it("stops writing once 5 items pass", async () => {
@@ -347,7 +391,13 @@ describe("the story of the day", () => {
       editor: [pass, pass, pass],
     });
     const r = await writeStory(deps(provider), [], longSummary, "2026-12-03");
-    expect(r.dropped).toEqual([{ label: "story A2", why: "copied wording" }]);
+    expect(r.dropped).toEqual([
+      expect.objectContaining({
+        label: "story A2",
+        why: expect.stringMatching(/^copied wording 0\.\d\d: "door een storing/),
+        details: expect.stringMatching(/^copied 0\.\d\d > /),
+      }),
+    ]);
     expect(r.items.map((i) => i.level)).toEqual(["B1"]);
     const writers = storyWriters(seen);
     expect(writers).toHaveLength(3);
@@ -411,7 +461,8 @@ describe("the story of the day", () => {
     });
     await writeStory(deps(provider), [], longSummary, "2026-12-03");
     const writers = storyWriters(seen);
-    const notes = splitSystem(writers[2]!.req.system).cached.match(/Learner's notes: (.*)/)?.[1] ?? "";
+    const notes =
+      splitSystem(writers[2]!.req.system).cached.match(/Learner's notes: (.*)/)?.[1] ?? "";
     expect(notes.startsWith(plot)).toBe(true);
     expect(notes).toMatch(/Ze belt haar buurman Jan\. .*own words/);
     expect(notes.length).toBeLessThanOrEqual(500);
@@ -426,7 +477,8 @@ describe("the story of the day", () => {
     });
     await writeStory(deps(provider), [], longSummary, "2026-12-03");
     const writers = storyWriters(seen);
-    const notes = splitSystem(writers[2]!.req.system).cached.match(/Learner's notes: (.*)/)?.[1] ?? "";
+    const notes =
+      splitSystem(writers[2]!.req.system).cached.match(/Learner's notes: (.*)/)?.[1] ?? "";
     expect(notes).toMatch(/ Your text copied news wording\. Use your own words\.$/);
     expect(notes.length).toBeLessThanOrEqual(500);
   });

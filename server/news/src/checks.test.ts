@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copiedShare, slugify } from "./checks.js";
+import { copiedRuns, copiedShare, slugify } from "./checks.js";
 
 const facts = "Vandaag: de trein naar Utrecht rijdt vandaag niet meer";
 
@@ -22,6 +22,14 @@ describe("copiedShare", () => {
   it("is 0 for a text shorter than one run or an empty text", () => {
     expect(copiedShare("de trein naar", facts)).toBe(0);
     expect(copiedShare("", facts)).toBe(0);
+  });
+});
+
+describe("copiedRuns", () => {
+  it("gives the share and the copied runs in the text's words", () => {
+    const r = copiedRuns("de trein naar Utrecht rijdt vandaag niet want er is storing", facts);
+    expect(r.share).toBe(7 / 11);
+    expect(r.runs).toEqual(["de trein naar utrecht rijdt vandaag niet"]);
   });
 });
 
