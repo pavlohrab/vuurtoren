@@ -14,10 +14,13 @@ describe("pageNeedsHelp", () => {
     expect(pageNeedsHelp(6, "auto", 5, 150)).toBe(true);
   });
 
-  it("scales the budget to the page length like the planner", () => {
-    expect(pageNeedsHelp(3, 4, 3, 75)).toBe(true);
-    expect(pageNeedsHelp(2, 4, 3, 75)).toBe(false);
-    expect(pageNeedsHelp(2, 1, 3, 30)).toBe(true);
-    expect(pageNeedsHelp(1, 1, 3, 30)).toBe(false);
+  it("a short page never lowers the budget", () => {
+    expect(pageNeedsHelp(2, 3, 3, 30)).toBe(false);
+    expect(pageNeedsHelp(3, 3, 3, 75)).toBe(false);
+  });
+
+  it("a long page scales the budget up", () => {
+    expect(pageNeedsHelp(5, 3, 3, 300)).toBe(false);
+    expect(pageNeedsHelp(7, 3, 3, 300)).toBe(true);
   });
 });

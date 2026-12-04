@@ -1,8 +1,9 @@
 import { pageBudget } from "@app/core";
 
 /**
- * The page has more new words than the learner's "words to learn per page", scaled to the
- * page's length as the planner does. Auto means the learner's own staircase budget.
+ * The page has more new words than the learner's "words to learn per page". A long page scales
+ * the budget up as the planner does; a short page never lowers it. Auto means the learner's own
+ * staircase budget.
  */
 export function pageNeedsHelp(
   newWords: number,
@@ -10,5 +11,6 @@ export function pageNeedsHelp(
   staircaseBudget: number,
   pageWords: number,
 ): boolean {
-  return newWords > pageBudget(setting === "auto" ? staircaseBudget : setting, pageWords);
+  const budget = setting === "auto" ? staircaseBudget : setting;
+  return newWords > Math.max(budget, pageBudget(budget, pageWords));
 }

@@ -95,12 +95,7 @@ describe("side by side", () => {
     await userEvent.click(within(group).getByRole("radio", { name: "Tap to show" }));
     expect(readPrefs().english).toBe("tap");
     await waitFor(() =>
-      // The help banner has a Show English button too: count the sentences' own.
-      expect(
-        screen
-          .getAllByRole("button", { name: "Show English" })
-          .filter((b) => b.closest(".k-sbs-row")),
-      ).toHaveLength(2),
+      expect(screen.getAllByRole("button", { name: "Show English" })).toHaveLength(2),
     );
   });
 
