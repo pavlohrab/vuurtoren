@@ -15,4 +15,13 @@ describe("the fact check prompt", () => {
     expect(FACT_CHECK_PROMPT).toMatch(/rephras/i);
     expect(FACT_CHECK_PROMPT).toMatch(/explain(s|ing)? a word/i);
   });
+
+  it("flags a lost hedge and keeps who says it", () => {
+    expect(FACT_CHECK_PROMPT).toMatch(/certain or decided/);
+    for (const kind of ["reported", "planned", "expected", "alleged", "uncertain"])
+      expect(FACT_CHECK_PROMPT).toContain(kind);
+    for (const hedge of ["melden ingewijden", "volgens", "wil", "naar verwachting", "mogelijk"])
+      expect(FACT_CHECK_PROMPT).toContain(`"${hedge}"`);
+    expect(FACT_CHECK_PROMPT).toMatch(/who says it must stay/i);
+  });
 });

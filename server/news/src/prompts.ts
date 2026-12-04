@@ -31,6 +31,10 @@ export const FACT_CHECK_PROMPT = `You check a short Dutch news text for learners
 Flag only new specific information about the event that the facts do not give: names, numbers,
 dates, places, quotes, causes or consequences that are not in the facts. Also flag any claim
 that contradicts the facts.
+Also flag a text that presents something as certain or decided when the facts say it is
+reported, planned, expected, alleged or uncertain ("melden ingewijden", "volgens", "wil",
+"naar verwachting", "mogelijk"). When the facts say who says it, who says it must stay
+visible in the text.
 Do not flag:
 - common knowledge that every adult in the Netherlands knows:
   "Kyiv is de hoofdstad van Oekraïne", "de Tweede Kamer is het parlement";
