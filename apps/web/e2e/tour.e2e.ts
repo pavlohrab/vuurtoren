@@ -44,3 +44,41 @@ test("a computer finishes the tour once and a reload lands on Read", async ({ pa
   await page.waitForTimeout(1500);
   await expect(page.locator(".tour-card")).toHaveCount(0);
 });
+
+test("a learner who skips the tour mid-way is not pulled back by a reload or a new start", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await fakeNlp(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "No" }).click({ timeout: 40_000 });
+  const starter = page.getByRole("heading", { name: "You start with the 500 most common words" });
+  const notNow = page.getByRole("button", { name: "Not now" });
+  await starter.or(notNow).first().waitFor();
+  if (await notNow.isVisible()) await notNow.click();
+  await starter.waitFor();
+  await page.getByRole("button", { name: "Next" }).click();
+  await checkLevel(page);
+
+  const card = page.locator(".tour-card");
+  await expect(card).toContainText("1 of 11", { timeout: 15_000 });
+  await card.getByRole("button", { name: "Next" }).click();
+  await expect(card).toContainText("2 of 11");
+  await page.getByRole("button", { name: "Skip the tour" }).click();
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("vuurtoren.tour"))).toBe("done");
+
+  // A reload stays where the learner was, with no tour.
+  const before = new URL(page.url()).pathname;
+  await page.reload();
+  await expect(page.locator(".k-reader, .today-continue").first()).toBeVisible();
+  await expect(card).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe(before);
+
+  // A new start lands on Read, not in the story, with no tour.
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+  await expect(page.locator(".today-continue")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe("/");
+});

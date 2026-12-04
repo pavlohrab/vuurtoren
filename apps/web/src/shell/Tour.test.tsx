@@ -13,6 +13,8 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
 });
@@ -155,18 +157,19 @@ describe("the walkthrough", () => {
   };
 
   it("the Words step finds its target on a computer", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     wideWindow();
     const history = createMemoryHistory({ initialEntries: ["/"] });
     await toWords(history);
     await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/words/all");
     // The spot is on the computer's due box, not passed over: still Words after 4 s.
-    await new Promise((r) => setTimeout(r, 4000));
+    await act(() => vi.advanceTimersByTimeAsync(4000));
     expect(screen.getByRole("dialog", { name: "Words" })).toBeVisible();
-    vi.unstubAllGlobals();
   }, 60_000);
 
   it("a step whose target never comes moves on after its route opened", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     wideWindow();
     // Nothing on the Words screen has a box: its target never shows.
     const box = DOMRect.fromRect({ x: 10, y: 10, width: 40, height: 20 });
@@ -179,8 +182,9 @@ describe("the walkthrough", () => {
     });
     const history = createMemoryHistory({ initialEntries: ["/"] });
     await toWords(history);
+    // The target never comes: after the 11 ticks (about 3 s) the tour goes on.
+    await act(() => vi.advanceTimersByTimeAsync(3000));
     await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/practice");
-    vi.unstubAllGlobals();
   }, 60_000);
 });
