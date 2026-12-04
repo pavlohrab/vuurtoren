@@ -363,6 +363,11 @@ describe("a long sentence in the phone's peek (around)", () => {
         "In your words · known",
       );
     });
+    it("a card not studied yet says new", () => {
+      const fresh = { ...entry, inAnki: true, state: "unknown" as const };
+      fresh.anki = { ...entry.anki, status: "new" };
+      expect(note(fresh)).toHaveTextContent("In your words · new");
+    });
     it("no card, no line", () => {
       render(<WordInspector entry={{ ...entry, inAnki: false }} card={card} />);
       expect(screen.queryByText(/In your words/)).toBeNull();

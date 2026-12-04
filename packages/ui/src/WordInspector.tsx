@@ -108,6 +108,16 @@ const POS_NAME: Record<string, string> = {
   INTJ: "interjection",
 };
 
+/**
+ * R8-22: the card's line when the word already has a card. A card never studied has state
+ * "unknown" on the live path, so it is told by the card's own status.
+ */
+export function inYourWords(entry: InspectorEntry): string | null {
+  if (entry.inAnki && (entry.state === "learning" || entry.state === "known"))
+    return `In your words · ${entry.state}`;
+  return entry.anki.status === "new" ? "In your words · new" : null;
+}
+
 /** "verb" for "VERB"; undefined for tags that mean nothing to a learner. */
 export function posName(pos: string): string | undefined {
   return POS_NAME[pos.toUpperCase()];
@@ -329,9 +339,7 @@ export function WordInspector({
           </header>
           {card?.forms}
         </div>
-        {card && entry.inAnki && (entry.state === "learning" || entry.state === "known") ? (
-          <p className="k-card-note">In your words · {entry.state}</p>
-        ) : null}
+        {card && inYourWords(entry) ? <p className="k-card-note">{inYourWords(entry)}</p> : null}
         {card ? (
           card.meaning
         ) : (
