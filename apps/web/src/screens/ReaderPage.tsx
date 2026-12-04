@@ -1403,7 +1403,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const pageBody = (
     <>
       {current === 0 &&
-      pageNeedsHelp(plan.newTypes.length, settingsQ.data?.newWords ?? "auto") &&
+      pageNeedsHelp(
+        plan.newTypes.length,
+        settingsQ.data?.newWords ?? "auto",
+        data.staircase.newWordBudget,
+        plan.tokens.filter((t) => t.label !== "nonword").length,
+      ) &&
       mode !== "gloss" &&
       !hardSeen &&
       !data.text.sourceRef?.startsWith("story:") ? (

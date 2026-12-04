@@ -36,6 +36,11 @@ const CLOZE_MIN_CHARS = 2;
 const ASSUMED_P_KNOWN = CLOZE_P_RANGE[0];
 /** A "page": the new-word budget is per page (segments are ~150 words). */
 const BUDGET_WORDS = 150;
+
+/** New words a page of `wordCount` words may introduce: the budget per 150 words, at least one. */
+export function pageBudget(newWordBudget: number, wordCount: number): number {
+  return Math.max(1, Math.round((newWordBudget * wordCount) / BUDGET_WORDS));
+}
 /** Words rarer than this (Zipf < 3, about rank 20,000+) are never introduced, only glossed. */
 const ABSOLUTE_MIN_ZIPF = 3.0;
 
@@ -203,9 +208,7 @@ function planFromClassified(
   // B words per BUDGET_WORDS, scaled to the page both ways (AL2): a short page gets fewer, so
   // its share of new words stays the same; at least one.
   const budget =
-    candidates.length && opts.newWordBudget > 0
-      ? Math.max(1, Math.round((opts.newWordBudget * wordCount) / BUDGET_WORDS))
-      : 0;
+    candidates.length && opts.newWordBudget > 0 ? pageBudget(opts.newWordBudget, wordCount) : 0;
   const introduce = candidates.slice(0, budget).map((u) => u.key);
   const introSet = new Set(introduce);
   const gloss = ranked.map((u) => u.key).filter((k) => !introSet.has(k));
