@@ -310,7 +310,17 @@ const MOCK_DAYS = [
   { ago: 1, news: MOCK_NEWS_EARLIER, stories: MOCK_STORIES_EARLIER },
 ];
 const mockDate = (ago: number) => localDate(Date.now() - ago * 24 * 3600 * 1000);
-const mockDay = (date: string) => MOCK_DAYS.find((d) => mockDate(d.ago) === date);
+/**
+ * A demo item by its date and slug. A news slug is found on any day, and a date the demo
+ * does not have gets today's stories, so older links still open.
+ */
+const mockItem = (date: string, slug: string) => {
+  const day = MOCK_DAYS.find((d) => mockDate(d.ago) === date) ?? MOCK_DAYS[0]!;
+  return {
+    story: day.stories.find((s) => storySlug(date, s.level) === slug),
+    news: MOCK_DAYS.flatMap((d) => d.news).find((n) => n.slug === slug),
+  };
+};
 
 const storySlug = (date: string, level: string) => `verhaal-${date}-${level.toLowerCase()}`;
 
@@ -849,9 +859,7 @@ export function createMockServices(
       const ref = newsRef(date, slug);
       const had = [...texts.values()].find((t) => t.sourceRef === ref);
       if (had) return had.id;
-      const day = mockDay(date);
-      const story = day?.stories.find((s) => storySlug(date, s.level) === slug);
-      const news = day?.news.find((n) => n.slug === slug);
+      const { story, news } = mockItem(date, slug);
       const item = story ?? news;
       if (!item) throw new Error(`There is no news item "${slug}" on ${date}.`);
       const id = addText(item.title, item.content, "paste", ref, newsTextId("nl", date, slug));
@@ -872,11 +880,9 @@ export function createMockServices(
       const stored = readNewsCredit(opened?.credit);
       if (stored) return stored;
       // Not opened yet: the demo's items are always "cached".
-      const day = mockDay(news.date);
-      if (day?.stories.some((s) => storySlug(news.date, s.level) === news.slug)) {
-        return { kind: "story", date: news.date, sources: [] };
-      }
-      const item = day?.news.find((n) => n.slug === news.slug);
+      const found = mockItem(news.date, news.slug);
+      if (found.story) return { kind: "story", date: news.date, sources: [] };
+      const item = found.news;
       return item ? { kind: "news", date: news.date, sources: item.sources } : null;
     },
 
