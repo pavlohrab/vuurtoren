@@ -1,3 +1,4 @@
+import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { LadderBlock } from "./PracticeLadder.js";
 import { plural } from "../format.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -434,6 +435,8 @@ function StartView({
   autoStart: boolean;
 }) {
   const services = useServices();
+  const appState = useBrowserAppState();
+  const quiet = appState === "alone" || appState === "unknown";
   const wide = useWideDesk();
   const navigate = useNavigate();
   const aiReady = useAIReady();
@@ -627,7 +630,7 @@ function StartView({
         {o ? <PracticeToday overview={o} /> : null}
         <div className="practice-start">
           <div className="practice-form practice-main">
-            {o?.degraded ? (
+            {o?.degraded && !quiet ? (
               <p className="k-hint practice-note">
                 The language server doesn&rsquo;t answer, so there are fewer kinds of exercise
                 today.
@@ -828,7 +831,7 @@ function StartView({
         }
       />
       <div className="practice-form">
-        {o?.degraded ? (
+        {o?.degraded && !quiet ? (
           <p className="k-hint practice-note">
             The language server doesn&rsquo;t answer, so there are fewer kinds of exercise today.
           </p>
@@ -1832,6 +1835,8 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   const services = useServices();
   const client = useQueryClient();
   const topic = grammarTopic(topicId);
+  const appState = useBrowserAppState();
+  const quiet = appState === "alone" || appState === "unknown";
   usePageHeader(topic ? `Practise: ${topic.title}` : "Practice");
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
   const [error, setError] = useState<string | null>(null);
@@ -1936,7 +1941,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           empty={phase.empty}
           onAgain={again}
           emptyTitle={`Practise: ${topic.title}`}
-          emptyText="There are no sentences with this topic to practise yet. Read a text that uses it, or try again when the language server is reachable."
+          emptyText={`There are no sentences with this topic to practise yet. Read a text that uses it${quiet ? "." : ", or try again when the language server is reachable."}`}
           actions={back}
         />
       )}

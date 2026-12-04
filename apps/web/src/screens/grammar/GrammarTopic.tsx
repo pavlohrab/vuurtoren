@@ -1,4 +1,3 @@
-import { NO_LANGUAGE_SERVER_SAID } from "../../services/errors.js";
 import { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
@@ -423,7 +422,7 @@ function TopicExamplesSection({
           ) : (
             <p className="k-hint">
               {data.tatoebaUnavailable && !quiet
-                ? `Example sentences are unavailable. ${NO_LANGUAGE_SERVER_SAID}`
+                ? "Example sentences are unavailable."
                 : "No example sentences found yet."}
             </p>
           )}

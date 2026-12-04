@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
@@ -100,6 +100,69 @@ describe("the browser app without a server", () => {
     });
     expect(await screen.findByText("No example sentences found yet.")).toBeInTheDocument();
     expect(screen.queryByText(/unreachable|language server/i)).toBeNull();
+  });
+
+  it("a topic with no examples says only that they are unavailable", async () => {
+    for (const on of [true, false]) {
+      site.on = on;
+      cleanup();
+      setup("/grammar/separable-verbs", "https://my.server/nlp", {
+        grammarExamples: async () => ({ library: [], tatoeba: [], tatoebaUnavailable: true }),
+      });
+      const line = await screen.findByText(/^Example sentences are unavailable/);
+      expect(line.textContent).toBe("Example sentences are unavailable.");
+    }
+  });
+
+  it("Settings shows no Language server row, and Practice no server note, while alone", async () => {
+    const down = (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    vi.stubGlobal("fetch", down);
+    try {
+      setup("/settings?section=data", "/nlp");
+      await screen.findByText("Advanced").then((el) => userEvent.setup().click(el));
+      await screen.findByText("Vuurtoren");
+      await new Promise((r) => setTimeout(r, 100));
+      expect(screen.queryByText("Language server")).toBeNull();
+      expect(screen.queryByText(/Not reachable/)).toBeNull();
+      cleanup();
+      setup("/practice", "/nlp", {
+        practiceOverview: async () => ({
+          ...(await createMockServices({ latencyMs: 0 }).practiceOverview()),
+          degraded: true,
+        }),
+      });
+      await screen.findByRole("heading", { level: 1, name: "Practice" });
+      await new Promise((r) => setTimeout(r, 100));
+      expect(screen.queryByText(/doesn.t answer/)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("Practice keeps the server note with a server address set", async () => {
+    setup("/practice", "https://my.server/nlp", {
+      practiceOverview: async () => ({
+        ...(await createMockServices({ latencyMs: 0 }).practiceOverview()),
+        degraded: true,
+      }),
+    });
+    expect(await screen.findByText(/The language server doesn.t answer/)).toBeInTheDocument();
+  });
+
+  it("the topic practice empty text drops the server part while alone", async () => {
+    const run = async (url: string) => {
+      cleanup();
+      setup("/grammar/separable-verbs/practice", url, { startTopicPractice: async () => [] });
+      return screen.findByText(/There are no sentences with this topic/);
+    };
+    expect((await run("/nlp")).textContent).toBe(
+      "There are no sentences with this topic to practise yet. Read a text that uses it.",
+    );
+    expect((await run("https://my.server/nlp")).textContent).toMatch(
+      /language server is reachable/,
+    );
   });
 
   it("/courses/import has the sentence and the link, no upload form", async () => {
