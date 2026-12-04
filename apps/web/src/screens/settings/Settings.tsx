@@ -12,7 +12,6 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BookOpen,
-  Check,
   ChevronRight,
   Database,
   Languages,
@@ -235,9 +234,14 @@ const NEW_WORD_OPTIONS = [
 
 function ReadingSettings() {
   const navigate = useNavigate();
+  const services = useServices();
   const { form, set, save } = useSettingsDraft();
   // Per device, shared with the reader's Aa menu.
   const [prefs, setPrefs] = useReaderPrefs();
+  const profile = useQuery({
+    queryKey: ["languageProfile"],
+    queryFn: () => services.languageProfile(),
+  });
   if (!form) return <Skeleton style={{ height: 160 }} />;
   return (
     <div className="stack settings-stack">
@@ -324,21 +328,20 @@ function ReadingSettings() {
           <small>A thin line beside sentences with grammar worth noticing at your level.</small>
         </span>
       </label>
-      <div className="settings-field settings-switch">
-        <span className="k-label" id="daily-switch">
-          Daily story and news
-        </span>
-        <button
-          type="button"
-          className="k-toggle k-toggle--sm"
-          aria-pressed={prefs.daily}
-          aria-labelledby="daily-switch"
-          onClick={() => setPrefs({ daily: !prefs.daily })}
-        >
-          {prefs.daily ? <Check size={14} aria-hidden /> : null}
-          {prefs.daily ? "On" : "Off"}
-        </button>
-      </div>
+      {/* The daily story and news are in Dutch only. */}
+      {profile.data?.lang === "nl" ? (
+        <label className="settings-check">
+          <input
+            type="checkbox"
+            checked={prefs.daily}
+            onChange={(e) => setPrefs({ daily: e.target.checked })}
+          />
+          <span>
+            Daily story and news
+            <small>Saved on this device.</small>
+          </span>
+        </label>
+      ) : null}
       <h3 className="settings-h3">Voice</h3>
       <p className="k-hint" style={{ margin: 0 }}>
         Choose the voice of the recordings. Words without a recording use your device&rsquo;s voice.

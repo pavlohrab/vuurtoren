@@ -63,10 +63,13 @@ describe("Settings", () => {
     const history = createMemoryHistory({ initialEntries: ["/settings?section=reading"] });
     render(<App services={services} history={history} />);
     const user = userEvent.setup();
-    const daily = await screen.findByRole("button", { name: "Daily story and news" });
-    expect(daily).toHaveAttribute("aria-pressed", "true");
+    const daily = await screen.findByRole("checkbox", { name: /Daily story and news/ });
+    expect(daily).toBeChecked();
+    expect(daily.closest("label")).toHaveTextContent(
+      /^Daily story and newsSaved on this device\.$/,
+    );
     await user.click(daily);
-    expect(daily).toHaveAttribute("aria-pressed", "false");
+    expect(daily).not.toBeChecked();
     expect(JSON.parse(localStorage.getItem("vuurtoren-reader-prefs") ?? "{}")).toMatchObject({
       daily: false,
     });
@@ -74,6 +77,20 @@ describe("Settings", () => {
     await screen.findByRole("heading", { name: "Stories for you" });
     expect(screen.queryByRole("region", { name: "Today's story and news" })).toBeNull();
     expect(shelf).not.toHaveBeenCalled();
+  });
+
+  it("has no Daily switch for a learner of another language than Dutch", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    await services.saveLanguageProfile({ ...(await services.languageProfile())!, lang: "uk" });
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/settings?section=reading"] })}
+      />,
+    );
+    await screen.findByRole("checkbox", { name: /Grammar marks/ });
+    expect(screen.queryByRole("checkbox", { name: /Daily story and news/ })).toBeNull();
+    expect(screen.queryByText("Daily story and news")).toBeNull();
   });
 
   it("saves reading settings on their own and says so quietly", async () => {
