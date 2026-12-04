@@ -31,7 +31,7 @@ import { errorText } from "../../services/errors.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import { useDeckChoice } from "../useDeckChoice.js";
 import { type StarterIndex, levelOf } from "./levels.js";
-import { ALL_WORDS, loadStarterIndex, useCurrentLevel } from "./WordsRoom.js";
+import { ALL_WORDS, loadStarterIndex, useCurrentLevel, useLevelProgress } from "./WordsRoom.js";
 import "./wordStack.css";
 
 /** Which words the stack holds. */
@@ -86,10 +86,10 @@ async function loadStack(
   const level = Number(choice.slice("level:".length));
   if (!index) return [];
   const keys = [...index.rank.keys()].filter((k) => levelOf(index, k) === level);
-  // The whole level (500 words at most), so "N words left in A1 · 1–500" is true (R8-29).
   return (await services.words({ keys, limit: ALL_WORDS }))
     .filter((w) => LIVE_STATES.has(w.state))
     .sort((a, b) => rank(a.key) - rank(b.key))
+    .slice(0, STACK_SIZE)
     .map(card);
 }
 
@@ -159,6 +159,7 @@ export function WordStack({
   // learner's current level.
   const [picked, setChoice] = useState<StackChoice | null>(initialChoice ?? null);
   const current = useCurrentLevel();
+  const progress = useLevelProgress();
   /** Keys answered in this visit (saved or waiting), so they leave the stack at once. */
   const [answered, setAnswered] = useState<readonly string[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -359,10 +360,17 @@ export function WordStack({
     { id: "new", label: "New" },
     ...levels.map((l) => ({ id: `level:${l}` as StackChoice, label: starterLevelName(l) })),
   ];
-  const left = choice.startsWith("level:")
-    ? (n: number) =>
-        `${n.toLocaleString("en")} ${n === 1 ? "word" : "words"} left in ${starterLevelName(Number(choice.slice("level:".length)))}`
+  // Words left in a level: the slice's size less its known words, as in the strip on top
+  // ("69 of 500 known"), so the two add up; with Anki the stack holds fewer (Q7).
+  const stackLevel = choice.startsWith("level:") ? Number(choice.slice("level:".length)) : null;
+  const inLevel = progress.data?.find((p) => p.level === stackLevel);
+  const leftCount = inLevel
+    ? Math.max(0, inLevel.size - inLevel.known - (pending?.answer === "known" ? 1 : 0))
     : null;
+  const left =
+    stackLevel !== null && leftCount !== null
+      ? `${leftCount.toLocaleString("en")} ${leftCount === 1 ? "word" : "words"} left in ${starterLevelName(stackLevel)}`
+      : null;
 
   // The chosen chip in view: a level chip sits past the phone's right edge (R8-29).
   const chipsRef = useRef<HTMLDivElement>(null);
@@ -496,7 +504,7 @@ export function WordStack({
           </div>
           <p className="word-stack-count" aria-live="polite">
             {left
-              ? left(cards.length)
+              ? left
               : cards.length === 1
                 ? "The last word here"
                 : `${cards.length} words to go`}

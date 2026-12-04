@@ -63,6 +63,22 @@ describe("Words on a phone", () => {
     ).toBeVisible();
   });
 
+  it("words left counts the whole level slice, not only the words the app has (Anki)", async () => {
+    // Connected to Anki, the learner model holds a few of the slice's words, not all 500.
+    const base = createMockServices({ latencyMs: 0, native: true });
+    const words: AppServices["words"] = async (opts = {}) => {
+      const all = await base.words(opts);
+      if (!opts.keys) return all;
+      const live = all.filter((w) => w.state !== "known" && w.state !== "ignored").slice(0, 7);
+      return [...all.filter((w) => w.state === "known"), ...live];
+    };
+    setup("/words/all?layout=cards&level=1", { words });
+    const summary = await screen.findByLabelText("Where you are");
+    await waitFor(() => expect(summary).toHaveTextContent(/A1 · \d+ of 500 known/));
+    const known = Number(/(\d+) of 500 known/.exec(summary.textContent!)![1]);
+    expect(await screen.findByText(`${500 - known} words left in A1 · 1–500`)).toBeVisible();
+  });
+
   it("has no Cards/List switch, and the list layout shows the cards", async () => {
     setup("/words/all?layout=list");
     expect(await screen.findByRole("group", { name: /Swipe right/ })).toBeVisible();
