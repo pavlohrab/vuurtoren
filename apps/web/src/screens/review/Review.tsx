@@ -13,7 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { Undo2, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button, Skeleton } from "@app/ui";
+import { Button, Skeleton, useNativeMode } from "@app/ui";
 import { nextStudyDayStart, studyDayStart } from "@app/core";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
@@ -488,6 +488,7 @@ function CardView({
   playing: string | null;
   onPlay: (which: "word" | "sentence") => void;
 }) {
+  const native = useNativeMode();
   const urls = useMediaUrls(card.media);
   const front = useMemo(() => sanitizeCardHtml(card.front, urls), [card.front, urls]);
   const back = useMemo(() => sanitizeCardHtml(card.back, urls), [card.back, urls]);
@@ -519,10 +520,13 @@ function CardView({
         if (!shown && !(e.target as HTMLElement).closest("button")) onReveal();
       }}
     >
-      <div className="review-meta k-overline">
-        {card.isNew ? "New · " : ""}
-        {card.deck}
-      </div>
+      {/* The deck path means something to Anki users only. */}
+      {card.isNew || !native ? (
+        <div className="review-meta k-overline">
+          {card.isNew ? (native ? "New" : "New · ") : ""}
+          {native ? "" : card.deck}
+        </div>
+      ) : null}
       {card.layout === "vocab" ? (
         <>
           <div className="review-said">

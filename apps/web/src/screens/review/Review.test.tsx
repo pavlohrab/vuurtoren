@@ -226,3 +226,24 @@ describe("Review", () => {
     );
   });
 });
+
+describe("Review card deck line", () => {
+  it("shows no deck path without Anki", async () => {
+    setup("/review");
+    await screen.findByText("de fiets");
+    expect(document.querySelector(".review-meta")?.textContent ?? "").not.toMatch(/::/);
+  });
+  it("shows the deck with Anki connected", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const queue = await base.reviewQueue();
+    const overview = await base.reviewOverview();
+    const reviewOverview = async () => ({ ...overview, native: false });
+    setup("/review", { reviewOverview });
+    await screen.findByText("de fiets");
+    await waitFor(() =>
+      expect(document.querySelector(".review-meta")?.textContent ?? "").toContain(
+        queue.cards[0]!.deck,
+      ),
+    );
+  });
+});

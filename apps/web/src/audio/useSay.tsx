@@ -72,7 +72,7 @@ function useCanSay(
 
 /**
  * An icon button that plays something; pulses while it plays. With `check`, it finds out first
- * whether there is anything to play: when there is not, the speaker shows crossed out in red,
+ * whether there is anything to play: when there is not, the speaker shows crossed out in the muted ink,
  * and every tap says why.
  */
 export function PlayButton({
@@ -114,8 +114,8 @@ export function PlayButton({
       size={size}
       icon
       className={silent ? "play-btn play-btn--none" : "play-btn"}
-      aria-label={silent ? `${label}: no sound` : label}
-      title={silent ? "No sound for this one" : label}
+      aria-label={silent ? "No recording" : label}
+      title={silent ? "No recording" : label}
       data-playing={playing || undefined}
       onClick={(e) => {
         e.stopPropagation();
