@@ -22,7 +22,7 @@ import {
 import { OcrReview } from "./ocr/OcrReview.js";
 import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
 import { DOWNLOAD_URL } from "../platform/demoSite.js";
-import { useBrowserAppAlone } from "../platform/canAddTexts.js";
+import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { StoryForm, useAIReady, type StoryPreset } from "./StoryForm.js";
@@ -205,7 +205,8 @@ export function ImportScreen() {
     url?: string;
   } = useSearch({ from: "/import" });
   const aiReady = useAIReady();
-  const alone = useBrowserAppAlone();
+  const appState = useBrowserAppState();
+  const alone = appState === "alone";
   const qc = useQueryClient();
   const toast = useToast();
   // False once the learner has left this page; a finished import then must not pull them back.
@@ -453,7 +454,7 @@ export function ImportScreen() {
           , or add the text on your computer: it comes here when you sync.
         </div>
       ) : null}
-      {alone ? null : (
+      {alone || appState === "unknown" ? null : (
         <>
           <Tabs
             aria-label="Add text from"

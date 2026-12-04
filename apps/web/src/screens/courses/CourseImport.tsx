@@ -1,3 +1,6 @@
+import { ADD_COURSE_ELSEWHERE } from "../../services/errors.js";
+import { DOWNLOAD_URL } from "../../platform/demoSite.js";
+import { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Check, UploadCloud } from "lucide-react";
@@ -93,6 +96,7 @@ export function ProgressBar({ p }: { p: ImportProgress | null }) {
 export function CourseImportScreen({ courseId: existing }: { courseId?: string }) {
   const services = useServices();
   const storageMode = useAppInfo().data?.mode;
+  const appState = useBrowserAppState();
   const native = useNativeMode();
   // Photos and scanned pages need text recognition on the language server.
   const ocr = useOcrAvailable();
@@ -270,6 +274,22 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
 
   // The page count is checked by the service; here only the shape of the outline.
   const outlineProblem = validateOutline(rows, pages?.length ?? 0);
+
+  if (appState !== "server" && appState !== "elsewhere") {
+    return (
+      <div className="page page--narrow">
+        <PageHeader title={existing ? "Edit course" : "Add a course"} />
+        {appState === "alone" ? (
+          <p className="k-hint" role="note">
+            {ADD_COURSE_ELSEWHERE}{" "}
+            <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
+              Download the desktop app
+            </a>
+          </p>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className={step === "outline" || step === "check" ? "page" : "page page--narrow"}>

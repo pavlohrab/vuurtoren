@@ -56,6 +56,12 @@ describe("the browser app without a server", () => {
     expect(screen.queryByRole("button", { name: "Add text" })).toBeNull();
   });
 
+  it("Read shows no line while it is not known whether a server is set", async () => {
+    setup("/library", "/nlp", { getSettings: () => new Promise(() => undefined) });
+    await screen.findByRole("heading", { level: 2, name: "Your texts" });
+    expect(screen.queryByText(ADD_TEXTS, { exact: false })).toBeNull();
+  });
+
   it("Courses says a course book needs the desktop app or a server", async () => {
     setup("/courses");
     expect(await screen.findByText(COURSE)).toBeInTheDocument();
@@ -78,10 +84,41 @@ describe("the browser app without a server", () => {
     expect(screen.queryByText(ADD_TEXTS, { exact: false })).toBeNull();
   });
 
-  it("never reports the language server as unreachable", async () => {
-    setup("/library", "/nlp");
-    await screen.findByRole("heading", { level: 1, name: "Read" });
-    expect(screen.queryByText(/Language server unreachable/)).toBeNull();
+  it("Grammar says nothing about the server when texts could not be checked", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    setup("/grammar", "/nlp", {
+      grammarOverview: async () => ({ ...(await base.grammarOverview()), missing: 2 }),
+    });
+    await screen.findByRole("heading", { level: 1, name: "Grammar" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/unreachable/)).toBeNull();
+  });
+
+  it("a topic with no examples says nothing about the server", async () => {
+    setup("/grammar/separable-verbs", "/nlp", {
+      grammarExamples: async () => ({ library: [], tatoeba: [], tatoebaUnavailable: true }),
+    });
+    expect(await screen.findByText("No example sentences found yet.")).toBeInTheDocument();
+    expect(screen.queryByText(/unreachable|language server/i)).toBeNull();
+  });
+
+  it("/courses/import has the sentence and the link, no upload form", async () => {
+    setup("/courses/import");
+    expect(await screen.findByText(COURSE)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download the desktop app" })).toHaveAttribute(
+      "href",
+      "https://vuurtoren.app/#get",
+    );
+    expect(screen.queryByLabelText("Book file", { exact: false })).toBeNull();
+    expect(screen.queryByText(/language server/i)).toBeNull();
+  });
+
+  it("shows neither line nor form until it is known whether a server is set", async () => {
+    setup("/import", "/nlp", { getSettings: () => new Promise(() => undefined) });
+    await screen.findByRole("heading", { level: 1, name: "Add text" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(ADD_TEXTS)).toBeNull();
+    expect(screen.queryByLabelText("Dutch text", { exact: true })).toBeNull();
   });
 
   it("with a server address set, the lines are gone and Add text is there", async () => {

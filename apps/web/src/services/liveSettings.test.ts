@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { VuurtorenRepository } from "@app/db";
-import { createLiveSettings, DEFAULT_SETTINGS } from "./liveSettings.js";
+import { createLiveSettings, DEFAULT_SETTINGS, nlpOutage } from "./liveSettings.js";
 import { clearDegraded, degradedEntries, resetDegraded } from "./degraded.js";
 
 const site = vi.hoisted(() => ({ on: false }));
@@ -105,5 +105,23 @@ describe("a language server that does not answer", () => {
     const e = await fail("https://my.server/nlp", true);
     expect(e?.message).toBe("No language server. New texts can't be added.");
     clearDegraded("nlp");
+  });
+
+  it("in the browser app alone, an answer that is not one counts as no server, not a missing feature", async () => {
+    site.on = true;
+    resetDegraded();
+    const config = createLiveSettings({
+      repo: {
+        setting: async () => ({ nlpUrl: DEFAULT_SETTINGS.nlpUrl }),
+      } as unknown as VuurtorenRepository,
+      platform: {
+        fetch: (async () => new Response("<html>", { status: 404 })) as unknown as typeof fetch,
+        storage: { getItem: () => null, setItem: () => undefined } as never,
+      },
+      changed: () => undefined,
+    });
+    const err = await (await config.nlp()).health().catch((e: unknown) => e);
+    expect(nlpOutage(err)).toBe(true);
+    expect(degradedEntries()).toEqual([]);
   });
 });

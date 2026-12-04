@@ -16,8 +16,9 @@ import { DEMO_SITE } from "./demoSite.js";
 /**
  * The browser app (app.vuurtoren.app) with no server of its own: no address in Settings and no
  * server to sync with. It stands on its own, and says where adding texts works instead.
+ * "unknown" while that is being read: nothing is said or hidden yet.
  */
-export function useBrowserAppAlone(): boolean {
+export function useBrowserAppState(): "alone" | "server" | "unknown" | "elsewhere" {
   const services = useServices();
   const settings = useQuery({
     queryKey: ["settings"],
@@ -29,15 +30,21 @@ export function useBrowserAppAlone(): boolean {
     queryFn: () => services.syncStatus(),
     enabled: DEMO_SITE,
   });
-  if (!DEMO_SITE) return false;
+  if (!DEMO_SITE) return "elsewhere";
+  if (settings.isPending || sync.isPending) return "unknown";
   const own = settings.isSuccess && settings.data.nlpUrl !== DEFAULT_NLP_URL;
   const synced = sync.isSuccess && sync.data.place?.kind === "server";
-  return !own && !synced;
+  return own || synced ? "server" : "alone";
+}
+
+/** True once it is known that this is the browser app with no server. */
+export function useBrowserAppAlone(): boolean {
+  return useBrowserAppState() === "alone";
 }
 
 export function useCanAddTexts(): boolean {
   const services = useServices();
-  const alone = useBrowserAppAlone();
+  const state = useBrowserAppState();
   const phone = currentDevice().kind === "android";
   const sync = useQuery({
     queryKey: ["sync", "status"],
@@ -48,7 +55,7 @@ export function useCanAddTexts(): boolean {
     degradedEntries().some((e) => e.source === "nlp"),
   );
   // The browser app alone has no language server to prepare a text: its stories only.
-  if (alone) return false;
+  if (state === "alone" || state === "unknown") return false;
   if (!phone) return true;
   const place = sync.isSuccess ? sync.data.place : null;
   return place?.kind === "server" && !place.computer && !away;

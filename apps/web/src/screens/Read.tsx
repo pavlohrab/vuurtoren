@@ -540,7 +540,7 @@ export function Read() {
         <h2 id="lib-own-h" className="lib-stories-title lib-own-title">
           Your texts
         </h2>
-        {alone ? <p className="k-hint lib-own-note">{ADD_TEXTS_ELSEWHERE}</p> : null}
+        {alone ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
         {/* Search, sort and Select open from ⌕ at the end of the shelf row (F5 mock). */}
         {texts.data && texts.data.length > 0 && toolsShown ? (
           <div className="lib-tools" id="lib-tools">

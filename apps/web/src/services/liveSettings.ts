@@ -210,6 +210,8 @@ export function createLiveSettings({
     // On a paired phone the server connection and its token belong to this device.
     const theirs =
       noOwnLanguageServer || url === DEFAULT_SETTINGS.nlpUrl ? await languageServer?.() : null;
+    // The browser app has no language server of its own: that is not a fault to report.
+    const standsAlone = DEMO_SITE && url === DEFAULT_NLP_URL && !theirs;
     const client = theirs
       ? new NlpClient({
           url: theirs.url,
@@ -220,9 +222,13 @@ export function createLiveSettings({
             url,
             fetch: (() => Promise.reject(new Error(NO_LANGUAGE_SERVER))) as typeof fetch,
           })
-        : new NlpClient({ url, fetch: platform.fetch });
-    // The browser app has no language server of its own: that is not a fault to report.
-    const standsAlone = DEMO_SITE && url === DEFAULT_NLP_URL && !theirs;
+        : standsAlone
+          ? new NlpClient({
+              url,
+              fetch: (() =>
+                Promise.reject(new Error("no language server in the browser app"))) as typeof fetch,
+            })
+          : new NlpClient({ url, fetch: platform.fetch });
     // A phone reads without its computer; what it can't do then is take new texts.
     return watchClient(
       client,
