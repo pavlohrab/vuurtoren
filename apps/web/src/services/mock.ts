@@ -261,6 +261,57 @@ const MOCK_STORIES = [
   },
 ];
 
+/** Yesterday in the demo: one news item and the story at both levels. */
+const MOCK_NEWS_EARLIER = [
+  {
+    slug: "meer-mensen-met-de-trein",
+    title: "Meer mensen met de trein",
+    summary: "Dit jaar reizen meer mensen met de trein dan vorig jaar.",
+    content:
+      "Dit jaar reizen meer mensen met de trein dan vorig jaar. " +
+      "Vooral in het weekend zijn de treinen vol.\n\n" +
+      "Veel mensen gaan met de trein naar een andere stad om te winkelen of familie te bezoeken.",
+    sources: [
+      {
+        name: "RTL Nieuws",
+        title: "Drukte in de trein neemt toe",
+        url: "https://example.com/rtl/trein-drukte",
+      },
+    ],
+  },
+];
+
+const MOCK_STORIES_EARLIER = [
+  {
+    level: "A2" as const,
+    title: "Soep voor de buren",
+    summary: "Lotte maakt te veel soep.",
+    content:
+      "Lotte maakt soep. Ze maakt veel te veel. De pan is helemaal vol.\n\n" +
+      "Ze belt bij de buren aan. Wil je soep? De buren zeggen ja. " +
+      "Die avond eten ze samen aan een grote tafel.",
+  },
+  {
+    level: "B1" as const,
+    title: "Een pan vol soep",
+    summary: "Lotte kookt op zondag veel te veel soep en belt bij de buren aan.",
+    content:
+      "Op zondagmiddag staat Lotte in de keuken. Ze wil soep maken voor de hele week, " +
+      "maar als ze klaar is, ziet ze dat de pan veel te vol is.\n\n" +
+      "Ze pakt een paar kommen en belt bij de buren aan. Eerst kijken ze verbaasd, " +
+      "maar dan lachen ze. Die avond zitten zes mensen aan haar tafel, " +
+      "en niemand gaat met honger naar huis.",
+  },
+];
+
+/** The demo's days, newest first: today and yesterday. */
+const MOCK_DAYS = [
+  { ago: 0, news: MOCK_NEWS, stories: MOCK_STORIES },
+  { ago: 1, news: MOCK_NEWS_EARLIER, stories: MOCK_STORIES_EARLIER },
+];
+const mockDate = (ago: number) => localDate(Date.now() - ago * 24 * 3600 * 1000);
+const mockDay = (date: string) => MOCK_DAYS.find((d) => mockDate(d.ago) === date);
+
 const storySlug = (date: string, level: string) => `verhaal-${date}-${level.toLowerCase()}`;
 
 const IMPORT_SAMPLE =
@@ -744,8 +795,8 @@ export function createMockServices(
     async newsShelf() {
       await wait();
       if (!readPrefs().daily || profile.current().lang !== "nl") return [];
-      const date = localDate(Date.now());
       const card = (
+        date: string,
         n: { slug: string; title: string; summary: string; content: string },
         level: DailyCard["level"],
         sources: string[],
@@ -774,21 +825,23 @@ export function createMockServices(
           ),
         };
       };
-      return [
-        {
+      return MOCK_DAYS.map((d) => {
+        const date = mockDate(d.ago);
+        return {
           date,
-          news: MOCK_NEWS.map((n) =>
+          news: d.news.map((n) =>
             card(
+              date,
               n,
               "A2",
               n.sources.map((src) => src.name),
             ),
           ),
-          stories: MOCK_STORIES.map((s) =>
-            card({ ...s, slug: storySlug(date, s.level) }, s.level, []),
+          stories: d.stories.map((s) =>
+            card(date, { ...s, slug: storySlug(date, s.level) }, s.level, []),
           ),
-        },
-      ];
+        };
+      });
     },
 
     async openNews(date, slug) {
@@ -796,8 +849,9 @@ export function createMockServices(
       const ref = newsRef(date, slug);
       const had = [...texts.values()].find((t) => t.sourceRef === ref);
       if (had) return had.id;
-      const story = MOCK_STORIES.find((s) => storySlug(date, s.level) === slug);
-      const news = MOCK_NEWS.find((n) => n.slug === slug);
+      const day = mockDay(date);
+      const story = day?.stories.find((s) => storySlug(date, s.level) === slug);
+      const news = day?.news.find((n) => n.slug === slug);
       const item = story ?? news;
       if (!item) throw new Error(`There is no news item "${slug}" on ${date}.`);
       const id = addText(item.title, item.content, "paste", ref, newsTextId("nl", date, slug));
@@ -818,10 +872,11 @@ export function createMockServices(
       const stored = readNewsCredit(opened?.credit);
       if (stored) return stored;
       // Not opened yet: the demo's items are always "cached".
-      if (MOCK_STORIES.some((s) => storySlug(news.date, s.level) === news.slug)) {
+      const day = mockDay(news.date);
+      if (day?.stories.some((s) => storySlug(news.date, s.level) === news.slug)) {
         return { kind: "story", date: news.date, sources: [] };
       }
-      const item = MOCK_NEWS.find((n) => n.slug === news.slug);
+      const item = day?.news.find((n) => n.slug === news.slug);
       return item ? { kind: "news", date: news.date, sources: item.sources } : null;
     },
 

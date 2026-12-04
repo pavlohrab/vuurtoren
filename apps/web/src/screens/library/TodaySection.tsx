@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { TextCover, useToast } from "@app/ui";
 import { localDate } from "../../services/activity.js";
 import { useServices } from "../../services/context.js";
@@ -34,8 +34,9 @@ function useOpenDaily() {
 
 /**
  * Today on Read (Dutch only): the newest day's story at the learner's level and its news in
- * easy Dutch, side by side on a computer, one under the other on a phone. Nothing while it
- * loads, when there is none, or when Daily is switched off (then nothing is fetched).
+ * easy Dutch, side by side on a computer, one under the other on a phone; the older cached
+ * days under Earlier days. Nothing while it loads, when there is none, or when Daily is
+ * switched off (then nothing is fetched).
  */
 export function TodaySection() {
   const services = useServices();
@@ -43,20 +44,27 @@ export function TodaySection() {
   const shelf = useQuery({
     // The switch is in the key: turning it on in Settings asks again, with no reload.
     queryKey: ["news", daily],
-    queryFn: async () => ({ days: await services.newsShelf(), today: localDate(Date.now()) }),
+    queryFn: () => services.newsShelf(),
     enabled: daily,
   });
   const learner = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
   const open = useOpenDaily();
 
-  const day = shelf.data?.days[0];
+  const day = shelf.data?.[0];
   // Wait for the learner's level, so the story does not change under their eyes.
   if (!daily || !day || learner.isPending) return null;
-  const story = pickStory(day.stories, levelFromVocabulary(learner.data?.vocabEstimate));
+  const level = levelFromVocabulary(learner.data?.vocabEstimate);
+  const story = pickStory(day.stories, level);
   if (!story && day.news.length === 0) return null;
+  const earlier = (shelf.data ?? [])
+    .slice(1)
+    .map((d) => ({ ...d, story: pickStory(d.stories, level) }))
+    .filter((d) => d.story || d.news.length);
 
-  const isToday = day.date === shelf.data?.today;
+  // Read at each draw: a page left open past midnight dates the same day.
+  const isToday = day.date === localDate(Date.now());
   const layout = story && day.news.length ? "both" : story ? "story" : "news";
+  const openItem = (c: DailyCard) => open.mutate({ date: c.date, slug: c.slug });
   return (
     // Named apart from the Today region above it (TodayStrip); a dated heading names itself.
     <section
@@ -68,11 +76,7 @@ export function TodaySection() {
       </h2>
       <div className="daily-body" data-layout={layout}>
         {story ? (
-          <StoryCard
-            story={story}
-            pending={open.isPending}
-            onOpen={() => open.mutate({ date: story.date, slug: story.slug })}
-          />
+          <StoryCard story={story} pending={open.isPending} onOpen={() => openItem(story)} />
         ) : null}
         {day.news.length ? (
           <div className="daily-news">
@@ -82,33 +86,73 @@ export function TodaySection() {
             <ul className="daily-news-list" aria-labelledby="daily-news-h">
               {day.news.map((n) => (
                 <li key={n.slug}>
-                  <button
-                    type="button"
-                    className="daily-news-item"
-                    disabled={open.isPending}
-                    onClick={() => open.mutate({ date: n.date, slug: n.slug })}
-                  >
-                    <span className="daily-news-title" lang="nl">
-                      {n.title}
-                    </span>
-                    <span className="daily-meta">
-                      {[...new Set(n.sources)].map((src) => (
-                        <span key={src} className="daily-source">
-                          {src}
-                        </span>
-                      ))}
-                      <span>
-                        {n.words} words · {n.newWords} new
-                      </span>
-                    </span>
-                  </button>
+                  <DailyRow item={n} pending={open.isPending} onOpen={() => openItem(n)} />
                 </li>
               ))}
             </ul>
           </div>
         ) : null}
       </div>
+      {earlier.length ? (
+        <details className="k-disclosure daily-earlier">
+          <summary>
+            <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+            Earlier days
+          </summary>
+          <div className="k-disclosure-body daily-earlier-body">
+            {earlier.map((d) => {
+              const id = `daily-day-${d.date}`;
+              return (
+                <section key={d.date} className="daily-day" aria-labelledby={id}>
+                  <h3 className="daily-news-h" id={id}>
+                    {dayMonth(d.date)}
+                  </h3>
+                  <ul className="daily-news-list" aria-labelledby={id}>
+                    {[...(d.story ? [d.story] : []), ...d.news].map((c) => (
+                      <li key={c.slug}>
+                        <DailyRow item={c} pending={open.isPending} onOpen={() => openItem(c)} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        </details>
+      ) : null}
     </section>
+  );
+}
+
+/** A line of a day's list: the title, then the story's level or the news item's outlets. */
+function DailyRow({
+  item,
+  pending,
+  onOpen,
+}: {
+  item: DailyCard;
+  pending: boolean;
+  onOpen: () => void;
+}) {
+  const sources = [...new Set(item.sources)];
+  return (
+    <button type="button" className="daily-news-item" disabled={pending} onClick={onOpen}>
+      <span className="daily-news-title" lang="nl">
+        {item.title}
+      </span>
+      <span className="daily-meta">
+        {sources.map((src) => (
+          <span key={src} className="daily-source">
+            {src}
+          </span>
+        ))}
+        <span>
+          {sources.length ? "" : `${item.level} · `}
+          {item.words} words · {item.newWords} new
+        </span>
+      </span>
+      {item.opened ? <span className="daily-meta daily-opened">In your texts</span> : null}
+    </button>
   );
 }
 
@@ -152,6 +196,7 @@ function StoryCard({
         <span className="daily-meta" id="daily-story-meta">
           {story.level} · {story.words} words · {story.newWords} new
         </span>
+        {story.opened ? <span className="daily-meta daily-opened">In your texts</span> : null}
         {/* Continue keeps the page's one primary button: this one is secondary. */}
         <span className="k-btn k-btn--secondary daily-read" aria-hidden>
           Read <ArrowRight size={16} />

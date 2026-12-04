@@ -9,6 +9,8 @@ import { createLiveLibrary } from "../services/liveLibrary.js";
 import { createMockServices } from "../services/mock.js";
 import type { AppServices, TextListItem } from "../services/types.js";
 import { cropFor } from "./library/coverImage.js";
+import { dayMonth } from "../format.js";
+import { localDate } from "../services/activity.js";
 import { readPrefs, writePrefs } from "./reader/readerPrefs.js";
 import { bySource, courseUnitOf, searchTexts, shelfRows, sortTexts } from "./library/shelving.js";
 
@@ -395,6 +397,76 @@ describe("Today on Read", () => {
     act(() => writePrefs({ ...readPrefs(), daily: true }));
     expect(await findDaily()).toBeVisible();
     expect(shelf).toHaveBeenCalled();
+  });
+  it("lists the earlier days in a closed disclosure, newest first, each with its story and news", async () => {
+    const { user, history } = setup("/");
+    const daily = await findDaily();
+    const earlier = within(daily).getByText("Earlier days").closest("details")!;
+    expect(earlier).not.toHaveAttribute("open");
+    await user.click(within(earlier).getByText("Earlier days"));
+    const days = within(earlier).getAllByRole("heading", { level: 3 });
+    expect(days.map((h) => h.textContent)).toEqual([dayMonth(localDate(Date.now() - 864e5))]);
+    // The demo learner is at B1: yesterday's B1 story, and its news.
+    expect(within(earlier).getByRole("button", { name: /Een pan vol soep/ })).toBeVisible();
+    expect(within(earlier).queryByRole("button", { name: /Soep voor de buren/ })).toBeNull();
+    const train = within(earlier).getByRole("button", { name: /Meer mensen met de trein/ });
+    expect(within(train).getByText("RTL Nieuws")).toBeInTheDocument();
+    // Today's items stay out of the disclosure.
+    expect(within(earlier).queryByRole("button", { name: /Koud weer/ })).toBeNull();
+    await user.click(train);
+    await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+  });
+
+  it("has no Earlier days with a single day", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const shelf = services.newsShelf.bind(services);
+    services.newsShelf = async () => (await shelf()).slice(0, 1);
+    setup("/", services);
+    const daily = await findDaily();
+    await within(daily).findByRole("button", { name: "Een kat onder de auto" });
+    expect(within(daily).queryByText("Earlier days")).toBeNull();
+  });
+
+  it("marks the items the learner has opened: In your texts", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const today = localDate(Date.now());
+    const yesterday = localDate(Date.now() - 864e5);
+    await services.openNews(today, "koud-weer-dit-weekend");
+    await services.openNews(today, `verhaal-${today}-b1`);
+    await services.openNews(yesterday, "meer-mensen-met-de-trein");
+    setup("/", services);
+    const daily = await findDaily();
+    const story = await within(daily).findByRole("button", { name: /Een kat onder de auto/ });
+    expect(within(story).getByText("In your texts")).toBeInTheDocument();
+    const cold = within(daily).getByRole("button", { name: /Koud weer dit weekend/ });
+    expect(within(cold).getByText("In your texts")).toBeInTheDocument();
+    const bridge = within(daily).getByRole("button", { name: /Nieuwe brug in Utrecht/ });
+    expect(within(bridge).queryByText("In your texts")).toBeNull();
+    const earlier = within(daily).getByText("Earlier days").closest("details")!;
+    const train = within(earlier).getByRole("button", { name: /Meer mensen met de trein/ });
+    expect(within(train).getByText("In your texts")).toBeInTheDocument();
+    const soup = within(earlier).getByRole("button", { name: /Een pan vol soep/ });
+    expect(within(soup).queryByText("In your texts")).toBeNull();
+  });
+
+  it("decides what Today is when it draws, not when the day was fetched", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 3, 23, 58));
+      const services = createMockServices({ latencyMs: 0 });
+      const shelf = services.newsShelf.bind(services);
+      const fetched = await shelf();
+      services.newsShelf = async () => fetched;
+      setup("/", services);
+      await findDaily();
+      // Past midnight the same fetched day is yesterday: its date becomes the heading.
+      vi.setSystemTime(new Date(2026, 11, 4, 0, 2));
+      act(() => writePrefs({ ...readPrefs(), clozeMeaning: !readPrefs().clozeMeaning }));
+      expect(await screen.findByRole("heading", { level: 2, name: "3 December" })).toBeVisible();
+      expect(noDaily()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

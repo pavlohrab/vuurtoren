@@ -193,3 +193,16 @@
     font-size: 16px;
   }
 }
+
+/* ---------- The earlier days behind a disclosure ---------- */
+.daily-earlier {
+  margin-top: var(--s-4);
+}
+.daily-earlier-body {
+  display: grid;
+  gap: var(--s-5);
+  max-width: 720px;
+}
+.daily-day .daily-news-list {
+  margin-top: var(--s-1);
+}
