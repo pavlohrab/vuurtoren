@@ -68,7 +68,7 @@ export function NewsShelf() {
   );
 }
 
-/** One day: its date (unless it is today's), then its items as cards. */
+/** One day: its date (unless it is today's), then its items as cards with their sources. */
 function NewsRow({
   day,
   dated,
@@ -104,8 +104,11 @@ function NewsRow({
                 {n.summary}
               </span>
               <span className="lib-news-meta">
-                A2 · {n.words} words · {n.newWords} new
+                A2 · {n.words} words · {n.newWords} new · {[...new Set(n.sources)].join(", ")}
               </span>
+              {n.opened ? (
+                <span className="lib-news-meta lib-story-added">In your texts</span>
+              ) : null}
             </button>
           </li>
         ))}

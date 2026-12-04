@@ -312,10 +312,24 @@ describe("News on Read", () => {
     const { user, history } = setup("/");
     const news = await screen.findByRole("region", { name: "Today's news" });
     const card = await within(news).findByRole("button", { name: /Nieuwe brug in Utrecht/ });
-    expect(within(card).getByText(/^A2 · \d+ words · \d+ new$/)).toBeInTheDocument();
-    expect(within(news).getByRole("button", { name: /Koud weer dit weekend/ })).toBeVisible();
+    expect(within(card).getByText(/^A2 · \d+ words · \d+ new · NU\.nl$/)).toBeInTheDocument();
+    const cold = within(news).getByRole("button", { name: /Koud weer dit weekend/ });
+    expect(within(cold).getByText(/ · NU\.nl, RTL Nieuws$/)).toBeVisible();
+    expect(within(news).queryByText("In your texts")).toBeNull();
     await user.click(card);
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+  });
+
+  it("marks an item that is already in your texts", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const [day] = await services.newsShelf();
+    await services.openNews(day!.date, "koud-weer-dit-weekend");
+    setup("/", services);
+    const news = await screen.findByRole("region", { name: "Today's news" });
+    const cold = await within(news).findByRole("button", { name: /Koud weer dit weekend/ });
+    expect(within(cold).getByText("In your texts")).toBeVisible();
+    const bridge = within(news).getByRole("button", { name: /Nieuwe brug in Utrecht/ });
+    expect(within(bridge).queryByText("In your texts")).toBeNull();
   });
 
   it("shows no news to a learner of Ukrainian", async () => {

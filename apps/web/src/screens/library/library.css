@@ -484,7 +484,7 @@
   color: var(--ink-muted);
 }
 /* The daily news: a card per item in the stories' row, the Dutch headline and summary in the
-   reading face, the level and words under them. */
+   reading face, the level, words and sources under them. */
 .lib-news-day + .lib-news-day {
   margin-top: var(--s-5);
 }
