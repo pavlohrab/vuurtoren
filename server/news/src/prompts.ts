@@ -34,9 +34,12 @@ Simple explanations of common words or well-known institutions are fine.
 Answer with one JSON object only: {"unsupported": [{"text": "the Dutch words", "why": "short"}]}`;
 
 export const THEME_PROMPT = `You choose the theme of today's short story for adult learners of Dutch (A2-B1).
-The story is fiction about ordinary people in an everyday situation in the Netherlands:
-a small problem, a plan, a meeting. Pick something concrete and warm. Do not retell or hint at
-the day's news; the labels below only show what to stay away from.
+The story is fiction, loosely inspired by one of the day's event labels below: turn that label
+into an everyday situation in the Netherlands with ordinary people, a small problem, a plan or a
+meeting. For example "a cold weekend" can become "Sanne's bike tyre is flat on a cold morning".
+Pick something concrete and warm. Never state, retell or hint at the news as fact.
+Name no real people. When a list of stories already written follows, choose a topic and plot
+unlike all of them.
 Answer with one JSON object only:
 {"topic": "short Dutch topic", "plot": "one line in English or Dutch: who, what happens, how it ends"}`;
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AIProvider, ChatRequest } from "@app/ai";
 import { splitSystem } from "@app/ai";
 import type { FeedItem } from "./feeds.js";
+import { THEME_PROMPT } from "./prompts.js";
 import { pickEvents, writeDay, writeEvent, writeStory, type WriteDeps } from "./write.js";
 
 type Kind = "pick" | "theme" | "writer" | "editor" | "fact";
@@ -366,5 +367,15 @@ describe("the story of the day", () => {
     expect(notes.startsWith(plot)).toBe(true);
     expect(notes).toMatch(/Ze belt haar buurman Jan\. .*own words/);
     expect(notes.length).toBeLessThanOrEqual(500);
+  });
+});
+
+describe("the theme prompt", () => {
+  it("takes a news label as a loose inspiration and never retells the news", () => {
+    expect(THEME_PROMPT).toContain("loosely inspired by one of the day's event labels");
+    expect(THEME_PROMPT).toContain("everyday situation in the Netherlands");
+    expect(THEME_PROMPT).toContain("Never state, retell or hint at the news as fact");
+    expect(THEME_PROMPT).toContain("Name no real people");
+    expect(THEME_PROMPT).not.toContain("stay away from");
   });
 });
