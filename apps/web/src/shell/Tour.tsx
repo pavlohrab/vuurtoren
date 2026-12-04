@@ -156,7 +156,8 @@ const STEPS: Step[] = [
     enter: { mode: "read", closeCard: true },
   },
   {
-    target: ".due-today",
+    // The phone's due box, or the computer's (Words there is the list with Today beside it).
+    target: ".due-today, .wd-today",
     route: "/words",
     title: "Words",
     text: "Review today's cards here. Below, your level and your words.",
@@ -319,11 +320,9 @@ export function Tour() {
       const word = step.prefer ? storyWord(step.prefer.word) : null;
       setPreferred(!!word);
       const el = word ?? visible(step.target);
-      if (!el && step.route) {
-        if (routed.current !== at) {
-          routed.current = at;
-          void navigate({ to: step.route });
-        }
+      if (!el && step.route && routed.current !== at) {
+        routed.current = at;
+        void navigate({ to: step.route });
         missing = 0;
         setSpot(null);
         return;

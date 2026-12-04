@@ -130,4 +130,57 @@ describe("the walkthrough", () => {
     await user.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   }, 60_000);
+  // R8-1: on a computer Words redirects to /words/all, which has no phone `.due-today`.
+  const wideWindow = () =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("min-width: 1100px"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  const toWords = async (history: ReturnType<typeof createMemoryHistory>) => {
+    render(<App services={createMockServices({ latencyMs: 0, native: true })} history={history} />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    act(() => startTour());
+    const user = userEvent.setup();
+    await screen.findByRole("dialog", {}, { timeout: 9000 });
+    // Next to the last reader step, then the Read step's Next opens Words.
+    for (let i = 0; i < 11; i++) {
+      const step = await screen.findByRole("dialog", {}, { timeout: 9000 });
+      const last = document.getElementById("tour-title")?.textContent === "Read";
+      await user.click(within(step).getByRole("button", { name: "Next" }));
+      if (last) return;
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
+    }
+  };
+
+  it("the Words step finds its target on a computer", async () => {
+    wideWindow();
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    await toWords(history);
+    await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
+    expect(history.location.pathname).toBe("/words/all");
+    // The spot is on the computer's due box, not passed over: still Words after 4 s.
+    await new Promise((r) => setTimeout(r, 4000));
+    expect(screen.getByRole("dialog", { name: "Words" })).toBeVisible();
+    vi.unstubAllGlobals();
+  }, 60_000);
+
+  it("a step whose target never comes moves on after its route opened", async () => {
+    wideWindow();
+    // Nothing on the Words screen has a box: its target never shows.
+    const box = DOMRect.fromRect({ x: 10, y: 10, width: 40, height: 20 });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.closest(".wd-a, .words-home, .due-today")
+        ? DOMRect.fromRect({ x: 0, y: 0, width: 0, height: 0 })
+        : box;
+    });
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    await toWords(history);
+    await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
+    expect(history.location.pathname).toBe("/practice");
+    vi.unstubAllGlobals();
+  }, 60_000);
 });
