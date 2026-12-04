@@ -16,3 +16,9 @@ server/nlp/
 .env
 .env.*
 **/.env
+# The desktop app's build output and local notes: tens of GB, never needed in an image.
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/sidecar/
+.plan/
+.superpowers/
