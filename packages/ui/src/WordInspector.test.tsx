@@ -347,4 +347,25 @@ describe("a long sentence in the phone's peek (around)", () => {
     rerender(<WordInspector entry={{ ...other, state: "learning" }} />);
     expect(chip(container)).not.toHaveAttribute("data-changed");
   });
+
+  describe("the card says when the word is already in your words (R8-22)", () => {
+    const card = { forms: <p>forms</p> };
+    const note = (e: InspectorEntry) =>
+      render(<WordInspector entry={e} card={card} />).container.querySelector(".k-card-note");
+
+    it("learning", () => {
+      expect(note({ ...entry, inAnki: true, state: "learning" })).toHaveTextContent(
+        "In your words · learning",
+      );
+    });
+    it("known", () => {
+      expect(note({ ...entry, inAnki: true, state: "known" })).toHaveTextContent(
+        "In your words · known",
+      );
+    });
+    it("no card, no line", () => {
+      render(<WordInspector entry={{ ...entry, inAnki: false }} card={card} />);
+      expect(screen.queryByText(/In your words/)).toBeNull();
+    });
+  });
 });

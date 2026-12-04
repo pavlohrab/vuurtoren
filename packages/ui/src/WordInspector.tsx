@@ -329,6 +329,9 @@ export function WordInspector({
           </header>
           {card?.forms}
         </div>
+        {card && entry.inAnki && (entry.state === "learning" || entry.state === "known") ? (
+          <p className="k-card-note">In your words · {entry.state}</p>
+        ) : null}
         {card ? (
           card.meaning
         ) : (

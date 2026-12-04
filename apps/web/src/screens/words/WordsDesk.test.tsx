@@ -50,6 +50,18 @@ describe("Words on a computer: the Inbox", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Known" })).toBeVisible();
   });
 
+  it("a word that has a card says so on its card", async () => {
+    const { user } = setup("/words/all?layout=list&state=known");
+    const pane = await screen.findByRole("complementary", { name: "The chosen word" });
+    // The list settles after it first shows; open the card until it stays open.
+    await waitFor(async () => {
+      const open = within(pane).queryByRole("button", { name: "Open word card" });
+      if (open) await user.click(open);
+      expect(within(pane).getByRole("button", { name: /Back/ })).toBeVisible();
+    });
+    expect(await within(pane).findByText("In your words · known")).toBeVisible();
+  });
+
   it("All stays in the Inbox when it came from a link with only a state", async () => {
     const { user, history } = setup("/words/all?state=learning");
     const rail = await screen.findByRole("navigation", { name: "Your words" });
