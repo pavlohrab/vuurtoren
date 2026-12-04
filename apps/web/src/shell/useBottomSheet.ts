@@ -107,10 +107,13 @@ export function useBottomSheet(
     if (scroll) scroll.scrollTop = 0;
   }, [size, panel]);
 
-  // A tap outside the sheet closes it.
+  // A tap outside the sheet closes it. Not the tap that opened it: a row or a card opens its
+  // word on the click, and that same click reaches here once the sheet is open.
   useEffect(() => {
     if (!open) return;
+    const openedAt = performance.now();
     const onClick = (e: MouseEvent) => {
+      if (e.timeStamp < openedAt) return;
       const el = panel.current;
       const target = e.target as Element | null;
       // Where the tap was when it happened: a word tapped in the card re-renders it at once

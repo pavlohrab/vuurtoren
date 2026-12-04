@@ -501,6 +501,53 @@ for (const size of SIZES) {
       expect(asked).toEqual([]);
     });
 
+    test("a card in Check your level opens its word again after the sheet is closed", async ({
+      page,
+    }) => {
+      // Feedback 4 Dec: the second tap opened the sheet, and the same tap's click closed it.
+      await page.goto("/?demo");
+      await expect(page.getByText("Demo data")).toBeVisible();
+      await page.goto("/words/all?layout=cards");
+      const card = page.getByRole("group", { name: /Swipe right/ });
+      const shell = page.locator(".shell");
+      for (let i = 0; i < 2; i++) {
+        await card.tap();
+        await expect(shell, `tap ${i + 1}`).toHaveAttribute("data-inspector", "open");
+        await page.waitForTimeout(300);
+        await expect(shell, `tap ${i + 1}, a moment later`).toHaveAttribute(
+          "data-inspector",
+          "open",
+        );
+        await page.getByRole("button", { name: "Close the word panel (Esc)" }).tap();
+        await expect(shell).toHaveAttribute("data-inspector", "closed");
+      }
+    });
+
+    test("a row of the word list opens its word again after the sheet is closed", async ({
+      page,
+    }) => {
+      await page.goto("/?demo");
+      await expect(page.getByText("Demo data")).toBeVisible();
+      await page.goto("/words/all?layout=list");
+      const row = page
+        .locator(".words-table tbody tr:not(.words-group)")
+        .first()
+        .locator("td:visible")
+        .last();
+      const shell = page.locator(".shell");
+      for (let i = 0; i < 2; i++) {
+        await row.tap();
+        await expect(shell, `tap ${i + 1}`).toHaveAttribute("data-inspector", "open");
+        await page.waitForTimeout(300);
+        await expect(shell, `tap ${i + 1}, a moment later`).toHaveAttribute(
+          "data-inspector",
+          "open",
+        );
+        await page.getByRole("button", { name: "Close the word panel (Esc)" }).tap();
+        await expect(shell).toHaveAttribute("data-inspector", "closed");
+      }
+    });
+
     test("Check your level as cards: swipe right for I know it, Undo, swipe left to keep learning", async ({
       page,
     }) => {

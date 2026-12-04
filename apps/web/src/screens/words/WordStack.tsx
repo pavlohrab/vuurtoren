@@ -270,6 +270,10 @@ export function WordStack({
   const drag = useRef<{ x: number; y: number; id: number; dx: number; moved: boolean } | null>(
     null,
   );
+  // A tap opens the word on its click, not on the finger lifting: opened earlier, the card
+  // re-renders under the finger, the click goes to the page and the sheet takes it for a tap
+  // outside, closing at once.
+  const tapped = useRef(false);
   const [leaving, setLeaving] = useState<StackAnswer | null>(null);
   const place = (dx: number) => {
     const el = cardRef.current;
@@ -296,6 +300,7 @@ export function WordStack({
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || leaving) return;
+    tapped.current = false;
     if ((e.target as Element).closest("button")) return;
     drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, moved: false };
     cardRef.current?.setAttribute("data-dragging", "");
@@ -316,12 +321,18 @@ export function WordStack({
     drag.current = null;
     cardRef.current?.removeAttribute("data-dragging");
     if (!d.moved) {
-      if (top && e.type === "pointerup") onOpen(top.key);
+      tapped.current = e.type === "pointerup";
       return;
     }
     if (d.dx >= DECIDES) fling("known");
     else if (d.dx <= -DECIDES) fling("learn");
     else place(0);
+  };
+
+  const onClick = () => {
+    if (!tapped.current || !top) return;
+    tapped.current = false;
+    onOpen(top.key);
   };
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
@@ -406,6 +417,7 @@ export function WordStack({
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
+              onClick={onClick}
             >
               <span className="word-stack-stamp word-stack-stamp--known" aria-hidden>
                 I know it
