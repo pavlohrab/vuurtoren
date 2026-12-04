@@ -28,10 +28,16 @@ ${facts}
 </facts>`;
 
 export const FACT_CHECK_PROMPT = `You check a short Dutch news text for learners against its source facts.
-List every claim in the text that the facts do not support: a name, number, date, place,
-quote, cause, consequence or detail that is not in the facts, or that the facts contradict.
-Simple explanations of common words or well-known institutions are fine.
-Answer with one JSON object only: {"unsupported": [{"text": "the Dutch words", "why": "short"}]}`;
+Flag only new specific information about the event that the facts do not give: names, numbers,
+dates, places, quotes, causes or consequences that are not in the facts. Also flag any claim
+that contradicts the facts.
+Do not flag:
+- common knowledge that every adult in the Netherlands knows:
+  "Kyiv is de hoofdstad van Oekraïne", "de Tweede Kamer is het parlement";
+- a simplification of the facts or a vaguer wording of them;
+- rephrasing, or explaining a word or an institution in simple terms.
+Answer with one JSON object only: {"unsupported": [{"text": "the Dutch words", "why": "short"}]}
+When nothing needs flagging, answer {"unsupported": []}.`;
 
 export const THEME_PROMPT = `You choose the theme of today's short story for adult learners of Dutch (A2-B1).
 The story is fiction, loosely inspired by one of the day's event labels below: turn that label
