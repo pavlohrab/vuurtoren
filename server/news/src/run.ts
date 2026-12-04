@@ -1,10 +1,11 @@
 // The daily writer: node dist/run.js --out <dir> [--date YYYY-MM-DD]
 // Reads both feeds, writes the day's texts and a drafts file. Exit 1 only when a feed cannot
-// be fetched or there is no provider key; drops are not an error.
+// be fetched, the provider is unknown or there is no provider key; drops are not an error.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createProvider, type AIProvider, type ProviderId } from "@app/ai";
+import { createProvider, type AIProvider } from "@app/ai";
 import { normalizeKey } from "@app/core";
+import { providerOf } from "./config.js";
 import { feedPool } from "./feeds.js";
 import { makeAnalyze, probeNlp } from "./nlp.js";
 import { writeDay } from "./write.js";
@@ -33,7 +34,9 @@ const out = arg("out") ?? fail("--out <dir> is required");
 const date = arg("date") ?? new Date().toISOString().slice(0, 10);
 if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(`bad --date ${date}`);
 
-const providerId = (process.env["NEWS_PROVIDER"] ?? "openai") as ProviderId;
+const providerId =
+  providerOf(process.env["NEWS_PROVIDER"]) ??
+  fail(`NEWS_PROVIDER must be openai or anthropic, not ${process.env["NEWS_PROVIDER"]}`);
 const anthropic = providerId === "anthropic";
 const model = process.env["NEWS_MODEL"] || (anthropic ? "claude-sonnet-5-5" : "gpt-6.2-sol");
 const apiKey = anthropic ? process.env["ANTHROPIC_API_KEY"] : process.env["OPENAI_API_KEY"];
