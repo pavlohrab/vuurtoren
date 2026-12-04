@@ -22,7 +22,7 @@ test("desktop reader: the word panel snaps open, the book keeps its page", async
 });
 
 test("phone scroll mode: the bar hides by transform only", async ({ page }) => {
-  await page.setViewportSize({ width: 412, height: 420 });
+  await page.setViewportSize({ width: 412, height: 340 });
   await page.addInitScript(() => {
     localStorage["vuurtoren-reader-prefs"] = '{"pages":"scroll"}';
   });
@@ -45,7 +45,7 @@ test("phone scroll mode: the bar hides by transform only", async ({ page }) => {
 test("phone scroll mode: the text doesn't move while the bar goes and comes (M7)", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 412, height: 420 });
+  await page.setViewportSize({ width: 412, height: 340 });
   await page.addInitScript(() => {
     localStorage["vuurtoren-reader-prefs"] = '{"pages":"scroll"}';
   });
@@ -63,7 +63,8 @@ test("phone scroll mode: the text doesn't move while the bar goes and comes (M7)
         top: s.getBoundingClientRect().top,
         away: document.documentElement.hasAttribute("data-reader-scrolled"),
       });
-    // The demo text is short: 100 px down puts the bar away, 30 px back up brings it.
+    // The demo text is short and has no help banner: the low window gives it room to scroll 100 px.
+    // 100 px down puts the bar away, 30 px back up brings it.
     snap();
     s.scrollTop = 100;
     for (let i = 0; i < 20; i++) {
