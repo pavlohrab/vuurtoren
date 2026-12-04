@@ -217,10 +217,14 @@ describe("onboarding", () => {
       wordsLevel: null,
       grammarLevel: null,
       stretch: true,
-      textId: null,
+      textId: null as string | null,
     });
     const covers = (["A1", "A2", "B1", "B2"] as const).flatMap((l) => [cover(l, 1), cover(l, 2)]);
-    const openStory = vi.fn(async (slug: string) => `text-${slug}`);
+    const openStory = vi.fn(async (slug: string) => {
+      const c = covers.find((x) => x.slug === slug)!;
+      c.textId = `text-${slug}`;
+      return c.textId;
+    });
     const { user, history } = setup({ storyShelf: async () => covers, openStory });
     await user.click(await screen.findByRole("button", { name: "No" }));
     await user.click(await screen.findByRole("button", { name: "Next" }));
@@ -235,6 +239,31 @@ describe("onboarding", () => {
     await user.click(screen.getByRole("button", { name: "Start reading" }));
     await waitFor(() => expect(openStory).toHaveBeenCalledWith(`${band.toLowerCase()}-1`));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+    // Read still puts that level first as "Start here", though its first story is open now.
+    act(() => history.push("/"));
+    expect(
+      await screen.findByRole("heading", { name: new RegExp(`^${band} . Start here$`) }),
+    ).toBeVisible();
+  });
+
+  it("the level from Anki reviews is the start level too (R8-6)", async () => {
+    const words = vi.fn(async (q: { keys?: string[] }) =>
+      (q.keys ?? []).map((key) => ({ key, state: "known" })),
+    );
+    // The saved wizard is at its last step, after the Anki import.
+    localStorage.setItem("vuurtoren.onboarding", JSON.stringify({ step: "known", usesAnki: true }));
+    setup({ words: words as never });
+    const around = await screen.findByText(/around (A\d|B\d)/);
+    const band = /around (A\d|B\d)/.exec(around.textContent ?? "")![1]!;
+    expect(band).not.toBe("A1");
+    await waitFor(() => expect(localStorage.getItem("vuurtoren.startLevel")).toBe(band));
+  });
+
+  it("starting onboarding over clears the start level", async () => {
+    localStorage.setItem("vuurtoren.startLevel", "B1");
+    setup();
+    expect(await screen.findByRole("heading", { name: "Do you use Anki?" })).toBeVisible();
+    expect(localStorage.getItem("vuurtoren.startLevel")).toBeNull();
   });
 
   it("no Anki: adds every level of the most common words, new words from the first 500", async () => {

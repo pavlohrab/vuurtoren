@@ -129,6 +129,9 @@ describe("stories", () => {
     expect(firstStoryFor("A1", beginner)).toBe("easy");
     expect(storyToStart(beginner, "A2")?.slug).toBe("mid");
     expect(storyRows(beginner, "A2").map((r) => r.name)).toEqual(["A2 · Start here", "A1", "B1"]);
+    // Start reading opened that story: the shelf stays "Start here" until coverage catches up.
+    const opened = beginner.map((c) => (c.slug === "mid" ? { ...c, textId: "t9" } : c));
+    expect(storyRows(opened, "A2")[0]?.name).toBe("A2 · Start here");
     // An A1 result, or none, is what it was.
     expect(storyRows(beginner, "A1")[0]?.name).toBe("A1 · Start here");
     expect(storyToStart(beginner, "A1")?.slug).toBe("easy");

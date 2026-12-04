@@ -423,17 +423,17 @@ function learnerStoryLevel(covers: readonly StoryCover[]): StoryLevel {
   return STORY_LEVELS[easy.length ? Math.max(...easy) : 0]!;
 }
 
-const START_LEVEL = "vuurtoren.startLevel";
+export const START_LEVEL_KEY = "vuurtoren.startLevel";
 
 /** The level the level check found at setup (R8-6), or null when it was not taken. */
 export function readStartLevel(): StoryLevel | null {
-  const v = readLocal(START_LEVEL);
+  const v = readLocal(START_LEVEL_KEY);
   return STORY_LEVELS.find((l) => l === v) ?? null;
 }
 
 /** Remember the level the check found: Start reading and Read begin there. */
 export function writeStartLevel(level: StoryLevel): void {
-  writeLocal(START_LEVEL, level);
+  writeLocal(START_LEVEL_KEY, level);
 }
 
 /** The first story of a level, in the order of the bundle (null when the level has none). */
@@ -449,7 +449,7 @@ function shelfLevel(covers: readonly StoryCover[], start: StoryLevel | null): St
 
 /**
  * The shelf's rows: one per level that has stories, the learner's level first ("A1 · Start
- * here" for a beginner, "A2 · Start here" for the level the check found, else "A2 · Your
+ * here" for a beginner, "A2 · Start here" for the level the check found while it is above the learner's, else "A2 · Your
  * level"), then the others from A1 up.
  */
 export function storyRows(
@@ -457,11 +457,13 @@ export function storyRows(
   start: StoryLevel | null = null,
 ): { level: StoryLevel; name: string; covers: StoryCover[] }[] {
   const mine = shelfLevel(covers, start);
+  // The level the check found stays "Start here" for as long as it applies (it is above the
+  // level the learner's coverage gives), whether or not one of its stories is open.
+  const found = start !== null && mine === start && start !== learnerStoryLevel(covers);
   const order = [mine, ...STORY_LEVELS.filter((l) => l !== mine)];
   return order
     .map((level) => {
       const own = covers.filter((c) => c.level === level);
-      const found = level === start && own.every((c) => c.textId === null);
       return {
         level,
         // "Your level" only means something with more than one story to choose from.

@@ -41,6 +41,7 @@ import { currentDevice } from "../../platform/index.js";
 import {
   type StoryLevel,
   firstStoryFor,
+  START_LEVEL_KEY,
   readStartLevel,
   storyToStart,
   writeStartLevel,
@@ -49,7 +50,7 @@ import { startTour } from "../../shell/Tour.js";
 import { DeckChecklist, DestinationFields, LanguageChoice, deckRows } from "./deckParts.js";
 import { ONBOARDING_DRAFT } from "./unfinished.js";
 import "./onboarding.css";
-import { readLocalJSON, writeLocalJSON } from "../../storage/local.js";
+import { readLocalJSON, writeLocal, writeLocalJSON } from "../../storage/local.js";
 import { runAnkiSync } from "../../shell/ankiSync.js";
 import { useCanAddTexts } from "../../platform/canAddTexts.js";
 import {
@@ -161,7 +162,11 @@ const fresh = (): Draft => ({
 
 function readDraft(): Draft {
   const saved = readLocalJSON(STORAGE) as Partial<Draft> | undefined;
-  if (!saved || typeof saved !== "object") return fresh();
+  if (!saved || typeof saved !== "object") {
+    // Starting over: the level an earlier run found no longer applies.
+    writeLocal(START_LEVEL_KEY, null);
+    return fresh();
+  }
   const d = { ...fresh(), ...saved };
   return d.step === "language" && !PICK_LANGUAGE ? { ...d, step: "uses" } : d;
 }
@@ -380,6 +385,10 @@ export function Welcome() {
       band: starterBand(Math.max(1, Math.ceil(known / STARTER_LEVEL_SIZE))),
     };
   }, [levels.data]);
+  // The level from the Anki reviews starts the stories too, like the level check's.
+  useEffect(() => {
+    if (fromReviews) writeStartLevel(fromReviews.band as StoryLevel);
+  }, [fromReviews]);
 
   // ---- Ready: the story at the learner's level opens in the reader (Read when there is none).
   const story = useQuery({
