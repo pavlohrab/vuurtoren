@@ -5,7 +5,7 @@ Usage (from server/nlp)::
     uv run python scripts/build_news.py <drafts.json> <out_dir>
 
 Writes ``<out_dir>/news/nl/<date>.json`` and ``index.json``. Needs the translation model.
-Exit code 0 when published or skipped (fewer than 3 items), 1 for a bad drafts file.
+Exit code 0 when published or skipped (no story, fewer than 3 news), 1 for a bad drafts file.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ def main(argv: list[str]) -> int:
     if publish(Path(argv[1]), date, entries):
         print(f"published {len(entries)} items for {date}")
     else:
-        print(f"skipped {date}: {len(entries)} items, fewer than 3")
+        print(f"skipped {date}: {len(entries)} items, no story and fewer than 3 news")
     return 0
 
 

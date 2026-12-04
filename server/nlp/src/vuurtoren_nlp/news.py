@@ -47,7 +47,7 @@ def news_entry(draft: dict[str, Any]) -> dict[str, Any]:
         "title": draft["title"],
         "level": draft["level"],
         "summary": draft["summary"],
-        "kind": "news",
+        "kind": draft.get("kind", "news"),
         "licence": "",
         "review": "ai-written",
         "words": count_words(tokens, {}, 0).words,
@@ -68,8 +68,9 @@ def _write(path: Path, data: object) -> None:
 
 
 def publish(out_dir: Path, date: str, entries: list[dict[str, Any]], keep_days: int = 7) -> bool:
-    """Write ``news/nl/<date>.json`` and ``index.json``; False (nothing written) under 3 items."""
-    if len(entries) < MIN_ITEMS:
+    """Write the day file and index; False (nothing written) without a story or 3 news items."""
+    stories = sum(e.get("kind") == "story" for e in entries)
+    if not stories and len(entries) < MIN_ITEMS:
         return False
     folder = out_dir / "news" / "nl"
     folder.mkdir(parents=True, exist_ok=True)
@@ -87,7 +88,12 @@ def publish(out_dir: Path, date: str, entries: list[dict[str, Any]], keep_days: 
                 days[d["date"]] = d
         except (ValueError, KeyError, TypeError):
             days = {}
-    days[date] = {"date": date, "items": len(entries), "analyzerVersion": analyzer}
+    days[date] = {
+        "date": date,
+        "items": len(entries),
+        "stories": stories,
+        "analyzerVersion": analyzer,
+    }
     for f in folder.glob("????-??-??.json"):
         try:
             old = Date.fromisoformat(f.stem)

@@ -88,6 +88,15 @@ def test_news_entry_has_one_line_per_sentence(engine: DiagonalEngine):
     assert len(entry["tokens"]) > 13
 
 
+def test_news_entry_keeps_story_kind(engine: DiagonalEngine):
+    story = {**DRAFT, "kind": "story", "level": "B1", "sources": []}
+    entry = news.news_entry(story)
+    assert entry["kind"] == "story"
+    assert entry["level"] == "B1"
+    assert entry["sources"] == []
+    assert news.news_entry(DRAFT)["kind"] == "news"  # an older draft has no kind
+
+
 def entries(n: int) -> list[dict]:
     return [{"slug": f"s{i}"} for i in range(n)]
 
@@ -124,6 +133,26 @@ def test_publish_writes_day_and_index_and_prunes(tmp_path: Path):
     assert index["days"][0]["items"] == 3
     assert not (folder / "2026-11-25.json").exists()
     assert not list(folder.glob("*.tmp"))
+
+
+def test_publish_story_with_two_news(tmp_path: Path):
+    items = [*entries(2), {"slug": "v", "kind": "story"}]
+    assert news.publish(tmp_path, "2026-12-03", items) is True
+    index = json.loads((tmp_path / "news" / "nl" / "index.json").read_text())
+    assert index["days"][0]["items"] == 3
+    assert index["days"][0]["stories"] == 1
+
+
+def test_publish_two_news_no_story(tmp_path: Path):
+    items = [*entries(2), {"slug": "x", "kind": "news"}]
+    assert news.publish(tmp_path, "2026-12-03", items[:2]) is False
+    assert list(tmp_path.rglob("*")) == []
+
+
+def test_publish_counts_zero_stories(tmp_path: Path):
+    assert news.publish(tmp_path, "2026-12-03", entries(3)) is True
+    index = json.loads((tmp_path / "news" / "nl" / "index.json").read_text())
+    assert index["days"][0]["stories"] == 0
 
 
 def write_drafts(tmp_path: Path, items: list[dict]) -> Path:
