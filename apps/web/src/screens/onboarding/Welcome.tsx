@@ -1018,9 +1018,12 @@ export function Welcome() {
                     <button type="button" className="ob-skip" onClick={() => go("practise")}>
                       Try a lesson
                     </button>
-                    <button type="button" className="ob-skip" onClick={() => go("level")}>
-                      Check your level
-                    </button>
+                    {/* Words you already know set the level already (R8-15). */}
+                    {steps.includes("placement") ? null : (
+                      <button type="button" className="ob-skip" onClick={() => go("level")}>
+                        Check your level
+                      </button>
+                    )}
                   </div>
                 </div>
               </>

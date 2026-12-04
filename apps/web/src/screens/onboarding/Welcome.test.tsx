@@ -83,7 +83,9 @@ describe("onboarding", () => {
 
     expect(await screen.findByRole("heading", { name: "Where new words go" })).toBeVisible();
     expect(screen.getByLabelText("Default deck")).toHaveValue("Vuurtoren::Nederlands");
-    await user.click(screen.getByRole("radio", { name: "One deck per course" }));
+    // Course decks are a Settings choice (R8-16): no question about them here.
+    expect(screen.queryByText("Words from a course go to")).toBeNull();
+    expect(screen.queryByRole("radio", { name: "One deck per course" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Save and continue" }));
 
     // Decks were chosen: no placement check.
@@ -96,7 +98,7 @@ describe("onboarding", () => {
       wordField: "Front",
     });
     expect(p.destinations.reading).toBe("Vuurtoren::Nederlands::Reading");
-    expect(p.courseDecks).toBe("course");
+    expect(p.courseDecks).toBe("unit");
     expect(p.tags).toEqual(["nl"]);
     expect(p.mode).toBe("connected");
 
@@ -131,6 +133,9 @@ describe("onboarding", () => {
     await user.click(screen.getByRole("button", { name: "Continue with 2 known" }));
     await waitFor(() => expect(savePlacement).toHaveBeenCalledWith(["huis", "gezellig"]));
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    // The words check already set the level (R8-15): no second test offered.
+    expect(screen.queryByRole("button", { name: "Check your level" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Try a lesson" })).toBeVisible();
   });
 
   it("says what the app is and what the 500 words do, and counts only the steps shown", async () => {
