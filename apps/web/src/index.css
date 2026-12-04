@@ -499,6 +499,10 @@
   .inspector-panel[data-sheet="peek"] {
     touch-action: none;
   }
+  /* "In your words" is a detail: the peek keeps its height, the pulled-up card shows it. */
+  .inspector-panel[data-sheet="peek"] .k-card-yours {
+    display: none;
+  }
   /* The peek: the word with its article and play, the short meaning on one line, and the two
      main buttons side by side, thumb-sized. The details follow below the fold. */
   .inspector-panel .k-inspector-peek {

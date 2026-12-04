@@ -339,7 +339,9 @@ export function WordInspector({
           </header>
           {card?.forms}
         </div>
-        {card && inYourWords(entry) ? <p className="k-card-note">{inYourWords(entry)}</p> : null}
+        {card && inYourWords(entry) ? (
+          <p className="k-card-note k-card-yours">{inYourWords(entry)}</p>
+        ) : null}
         {card ? (
           card.meaning
         ) : (
