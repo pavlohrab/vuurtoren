@@ -202,8 +202,11 @@ describe("onboarding", () => {
     };
     await checkLevel();
     // A tap by mistake can be fixed: the result has the back arrow, to the first story.
+    expect(localStorage.getItem("vuurtoren.startLevel")).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    // The estimate is gone, so is the start level it wrote.
+    expect(localStorage.getItem("vuurtoren.startLevel")).toBeNull();
     await checkLevel();
     await user.click(screen.getByRole("button", { name: "Start reading" }));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));

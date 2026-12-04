@@ -470,6 +470,7 @@ export function Welcome() {
                 // The level result goes back to the story: a wrong tap can be fixed there.
                 if (draft.step === "ready") {
                   setEstimate(null);
+                  writeLocal(START_LEVEL_KEY, null);
                   go("first");
                 } else back();
               }}
