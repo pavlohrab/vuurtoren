@@ -51,8 +51,9 @@ apps and servers download from there.
 
 ## Daily news
 
-Once a day the job reads two Dutch news feeds, writes five easy texts with an AI model and puts
-them in the data host's folder, under `news/nl/`. The app shows them on Read.
+Each morning the job reads two Dutch news feeds and writes up to five short news texts in easy
+Dutch, and one story at A2 and B1, with an AI model. It puts them in the data host's folder, under
+`news/nl/`. The app shows them on Read.
 
 Put the `deploy/news` folder on the server, copy `.env.example` to `.env` and fill it in: the
 provider key, a work folder, and the data host's folder (`VUURTOREN_DATA_FOLDER`). Then add a
@@ -62,7 +63,7 @@ cron job in TrueNAS (Tasks, Cron Jobs), as root:
 30 6 * * * /mnt/…/deploy/news/run.sh
 ```
 
-The log is `news.log` in the work folder. A day with fewer than three good texts publishes
-nothing, and yesterday's news stays. The job runs the `vuurtoren-news` and `vuurtoren-nlp` images.
+The log is `news.log` in the work folder. A day publishes when there are three news texts
+or a story. Otherwise nothing is published and yesterday's news stays. The job runs the `vuurtoren-news` and `vuurtoren-nlp` images.
 The news image is not published to ghcr, so build and load it on the server with
 `deploy/push-images.sh` before the first run.

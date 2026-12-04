@@ -352,4 +352,19 @@ describe("the story of the day", () => {
     expect(writers).toHaveLength(3);
     expect(splitSystem(writers[1]!.req.system).cached).toMatch(/Learner's notes:.*own words/);
   });
+
+  it("the B1 rewrite keeps the whole A2 summary in its notes", async () => {
+    const plot = `${"Noor wil haar fiets maken voor de rit naar school en vraagt hulp. ".repeat(5)}Dan komt er regen.`;
+    const { provider, seen } = fake({
+      theme: [JSON.stringify({ topic: "Een fiets repareren", plot })],
+      writer: [story(a2Text), story(longSummary), story(b1Text)],
+      editor: [pass, pass],
+    });
+    await writeStory(deps(provider), [], longSummary, "2026-12-03");
+    const writers = storyWriters(seen);
+    const notes = splitSystem(writers[2]!.req.system).cached.match(/Learner's notes: (.*)/)?.[1] ?? "";
+    expect(notes.startsWith(plot)).toBe(true);
+    expect(notes).toMatch(/Ze belt haar buurman Jan\. .*own words/);
+    expect(notes.length).toBeLessThanOrEqual(500);
+  });
 });

@@ -1,4 +1,4 @@
-# The daily news job: reads two Dutch news feeds, writes easy texts and publishes them to the
+# The daily news job: reads two Dutch news feeds, writes easy news texts and a story and publishes them to the
 # data folder. Run it with run.sh (once a day); the services start and stop there.
 #
 # Settings go in a .env next to this file (see .env.example).

@@ -264,7 +264,7 @@ export async function writeStory(
       }
       if (copied(text)) {
         text = await write(
-          `Your text copied wording from the news. Write every sentence in your own words. ${plotNotes}`,
+          `${plotNotes} Your text copied news wording. Use your own words.`,
         );
         if (!text) {
           dropped.push({ label, why: "invalid JSON from the writer" });

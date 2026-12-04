@@ -169,7 +169,7 @@
   font-size: 12px;
 }
 
-/* ---------- Phones: the date alone, a smaller cover, the card without its first sentence ---------- */
+/* ---------- Phones: a smaller cover, the card without its first sentence ---------- */
 @media (max-width: 699px) {
   .daily {
     margin-bottom: var(--s-6);

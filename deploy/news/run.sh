@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The daily news job. Run it once a day (TrueNAS cron: 30 6 * * * /mnt/.../deploy/news/run.sh).
-# Starts the language server, writes the day's drafts, publishes them, stops the server.
+# Starts the language server, writes the day's news texts and story, publishes them, stops the server.
 # The log is appended to $VUURTOREN_NEWS_WORK/news.log. Exits non-zero when a step fails.
 set -euo pipefail
 
