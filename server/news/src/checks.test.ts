@@ -25,6 +25,33 @@ describe("copiedShare", () => {
   });
 });
 
+describe("names and titles", () => {
+  const news =
+    "Volgens minister Vincent Karremans van Infrastructuur moeten de treinen vaker rijden. " +
+    "De Tweede Kamer stemt volgende week over het plan.";
+
+  it("does not count a run that is a name or a fixed title", () => {
+    const text = "Dat zegt minister Vincent Karremans van Infrastructuur. Hij wil meer treinen.";
+    expect(copiedShare(text, news)).toBe(0);
+  });
+
+  it("does not count a proper-noun span with function words", () => {
+    const source = "Gisteren was er onrust in de Tweede Kamer van Nederland";
+    expect(copiedShare("Ruzie in de Tweede Kamer van", source)).toBe(0);
+  });
+
+  it("still counts a copied ordinary sentence", () => {
+    const text =
+      "Hij zegt dat de treinen vaker rijden. De Tweede Kamer stemt volgende week over het plan.";
+    expect(copiedShare(text, news)).toBeGreaterThan(0.2);
+  });
+
+  it("does not take a capital at the start of a sentence as a name", () => {
+    const facts = "Nieuws: Reizigers in Utrecht en Arnhem moeten de bus nemen.";
+    expect(copiedShare("Reizigers in Utrecht en Arnhem moeten wachten", facts)).toBeGreaterThan(0);
+  });
+});
+
 describe("copiedRuns", () => {
   it("gives the share and the copied runs in the text's words", () => {
     const r = copiedRuns("de trein naar Utrecht rijdt vandaag niet want er is storing", facts);

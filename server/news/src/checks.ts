@@ -1,4 +1,28 @@
-const tokens = (s: string): string[] => s.toLowerCase().match(/\p{L}+|\d+/gu) ?? [];
+const WORD = /\p{L}+|\d+/gu;
+const tokens = (s: string): string[] => s.toLowerCase().match(WORD) ?? [];
+
+// Words that join the parts of a name or title: "de Tweede Kamer", "minister van Defensie".
+const GLUE = new Set(
+  "de het een van in op aan voor met en bij uit naar over door te tot om of der den".split(" "),
+);
+
+// The facts' words with whether each is capitalized inside a sentence, which marks a name.
+function sourceWords(facts: string): { word: string; name: boolean }[] {
+  let end = 0;
+  return [...facts.matchAll(WORD)].map((m) => {
+    // A word right after the start, an end mark or a line break starts a sentence.
+    const starts = end === 0 || /[.!?:\n]/.test(facts.slice(end, m.index));
+    end = m.index + m[0].length;
+    return { word: m[0].toLowerCase(), name: !starts && /^\p{Lu}/u.test(m[0]) };
+  });
+}
+
+// A run is a name or fixed title when most of its words are names, or when it is names
+// joined by glue words. Such runs are not counted as copied.
+const nameRun = (run: { word: string; name: boolean }[]): boolean => {
+  const names = run.filter((w) => w.name).length;
+  return names * 2 > run.length || (names > 0 && run.every((w) => w.name || GLUE.has(w.word)));
+};
 
 /** The share of the text's words that sit in copied runs, and those runs in the text's words. */
 export interface Copied {
@@ -7,12 +31,16 @@ export interface Copied {
 }
 
 // Share of the text's words that sit inside a run of n words that also occurs in the facts.
+// Runs that are names or fixed titles in the facts do not count.
 export function copiedRuns(text: string, facts: string, n = 5): Copied {
   const words = tokens(text);
   if (words.length === 0) return { share: 0, runs: [] };
-  const source = tokens(facts);
+  const source = sourceWords(facts);
   const runs = new Set<string>();
-  for (let i = 0; i + n <= source.length; i++) runs.add(source.slice(i, i + n).join(" "));
+  for (let i = 0; i + n <= source.length; i++) {
+    const run = source.slice(i, i + n);
+    if (!nameRun(run)) runs.add(run.map((w) => w.word).join(" "));
+  }
   const covered = new Array<boolean>(words.length).fill(false);
   for (let i = 0; i + n <= words.length; i++) {
     if (runs.has(words.slice(i, i + n).join(" "))) covered.fill(true, i, i + n);
