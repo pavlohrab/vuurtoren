@@ -12,7 +12,7 @@ import { Button, Skeleton, TextCover } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
 import { storyToStart } from "../../services/stories.js";
-import { pickContinue, pagesOf } from "../../textPages.js";
+import { pickContinue, pickOpened, pagesOf } from "../../textPages.js";
 import { plural } from "../../format.js";
 import { useOpenStory, useStoryShelf } from "./StoriesShelf.js";
 import { LibraryTextCover } from "./LibraryTextCover.js";
@@ -77,11 +77,23 @@ function ContinueSlot() {
     // Plans of older texts follow in the background: ask again until they are all there.
     refetchInterval: (q) => (q.state.data?.some((t) => t.planning) ? 1500 : false),
   });
+  // Until the list's reading plans are made: titles and page counts, which is all a book in
+  // progress needs. It came last on a phone otherwise, and the page jumped.
+  const quick = useQuery({
+    queryKey: ["texts", "quick"],
+    queryFn: () => services.listTexts({ quick: true }),
+    enabled: texts.data === undefined,
+  });
   const stories = useStoryShelf();
   const openStory = useOpenStory();
-  const cont = texts.data ? pickContinue(texts.data, readLastText(), readLastTextAt()) : null;
+  const cont = texts.data
+    ? pickContinue(texts.data, readLastText(), readLastTextAt())
+    : // Without the plans, all but the text known best (which the plans tell): wait for those.
+      quick.data
+      ? pickOpened(quick.data, readLastText(), readLastTextAt())
+      : null;
 
-  if (texts.isPending) return <Skeleton className="today-continue" style={{ height: 96 }} />;
+  if (!cont && texts.isPending) return <ContinueWaiting />;
   if (cont) {
     const t = cont.text;
     const { page, pages, done } = pagesOf(t);
@@ -125,7 +137,7 @@ function ContinueSlot() {
     );
   }
   const story = stories.data ? storyToStart(stories.data) : null;
-  if (stories.isPending) return <Skeleton className="today-continue" style={{ height: 96 }} />;
+  if (stories.isPending) return <ContinueWaiting />;
   if (!story) {
     return (
       <div className="today-continue">
@@ -165,6 +177,29 @@ function ContinueSlot() {
       >
         Start reading <ArrowRight size={16} aria-hidden />
       </Button>
+    </div>
+  );
+}
+
+/** The card while its text loads: the card's own lines, so nothing under it moves when it comes. */
+function ContinueWaiting() {
+  const bar = (className: string, width: string) => (
+    <span className={className}>
+      <span className="k-skeleton" style={{ width }}>
+        {"\u00a0"}
+      </span>
+    </span>
+  );
+  return (
+    <div className="today-continue" aria-hidden data-waiting="">
+      <span className="today-cover k-skeleton" />
+      <div className="today-continue-main">
+        {bar("today-kicker", "8rem")}
+        {bar("today-text-title", "70%")}
+        {bar("today-meta", "10rem")}
+        <span className="today-progress" />
+      </div>
+      <span className="k-btn today-go k-skeleton" style={{ width: "8rem" }} />
     </div>
   );
 }

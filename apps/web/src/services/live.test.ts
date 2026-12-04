@@ -276,6 +276,20 @@ describe("live textWords", () => {
     expect(item!.newTypes).toBe(words.length);
   });
 
+  it("quick: the page counts of the reading plan, without planning (Continue reading)", async () => {
+    const backend = fakeBackend({ notes: NOTES });
+    const { repo, services } = await setup(backend, KNOWN, ANKI_WORDS);
+    repoToClose = repo;
+    // A fresh start: nothing planned yet in this session (no cached views).
+    const fresh = await services.listTexts({ quick: true });
+    expect(fresh).toHaveLength(1);
+    // No plan was made: the plan's own numbers are not there.
+    expect(fresh[0]!.coverage).toBeNull();
+    const [planned] = await services.listTexts();
+    expect(planned!.coverage).not.toBeNull();
+    expect(fresh[0]!.pages).toBe(planned!.pages);
+  });
+
   it("lists titles at once, plans the first texts, and the rest in the background", async () => {
     const backend = fakeBackend({ notes: NOTES });
     const { repo, services } = await setup(backend, KNOWN, ANKI_WORDS);

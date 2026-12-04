@@ -104,6 +104,33 @@ for (const size of SIZES) {
   test.describe(`phone ${size.width}px`, () => {
     test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
 
+    test("Read: the Continue reading card does not push the page down as it comes", async ({
+      page,
+    }) => {
+      // Where the row under the card stands, from its first frame (a placeholder) on.
+      await page.addInitScript(() => {
+        const tops: number[] = [];
+        (window as { rowTops?: number[] }).rowTops = tops;
+        const look = () => {
+          const row = document.querySelector(".today-line");
+          if (!row) return;
+          const top = Math.round(row.getBoundingClientRect().top + window.scrollY);
+          if (tops.at(-1) !== top) tops.push(top);
+        };
+        new MutationObserver(look).observe(document, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+        });
+      });
+      await page.goto("/?demo");
+      await expect(page.getByText("Continue reading")).toBeVisible();
+      await expect(page.getByRole("group", { name: "Today" })).toBeVisible();
+      const tops = await page.evaluate(() => (window as { rowTops?: number[] }).rowTops ?? []);
+      expect(tops.length).toBeGreaterThan(0);
+      expect(new Set(tops).size, `the row moved: ${tops.join(" → ")}`).toBe(1);
+    });
+
     test("Read, the reader bar and the word sheet fit the screen", async ({ page }) => {
       // Page by page (the scroll reader): book mode is one flow, tested in book.e2e.ts.
       await page.addInitScript(() =>
