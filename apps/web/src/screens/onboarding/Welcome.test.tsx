@@ -125,6 +125,22 @@ describe("onboarding", () => {
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
   });
 
+  it("says what the app is and what the 500 words do, and counts only the steps shown", async () => {
+    const { user } = setup();
+    const heading = await screen.findByRole("heading", { name: "Do you use Anki?" });
+    expect(heading).toBeVisible();
+    expect(
+      screen.getByText("Vuurtoren helps you read Dutch and keep the words you meet."),
+    ).toBeVisible();
+    expect(screen.getByText("Step 1 of 2")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "No" }));
+    expect(
+      await screen.findByRole("heading", { name: "You start with the 500 most common words" }),
+    ).toBeVisible();
+    expect(screen.getByText("They come to Words as cards, 10 new ones a day.")).toBeVisible();
+    expect(screen.getByText("Step 2 of 2")).toBeVisible();
+  });
+
   it("no Anki: three steps to a story at your level, no Anki and no deck questions", async () => {
     const ankiStatus = vi.fn(async () => ({ connected: true, state: "connected" as const }));
     const { user, saveLanguageProfile, history } = setup({ ankiStatus });

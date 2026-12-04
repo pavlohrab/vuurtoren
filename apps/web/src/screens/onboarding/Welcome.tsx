@@ -214,6 +214,13 @@ export function Welcome() {
                 : (["first"] as const)),
           ];
   const at = Math.max(0, steps.indexOf(draft.step));
+  // "Step N of M" counts only the steps the answers so far show. Before the Anki answer the
+  // shortest flow is assumed; a later screen the flow doesn't list counts as its last step.
+  const counted: Step[] = draft.usesAnki === null ? [...start, "starter"] : steps;
+  const stepNo = Math.min(
+    counted.length,
+    Math.max(1, counted.filter((s) => ORDER.indexOf(s) <= ORDER.indexOf(draft.step)).length),
+  );
   const go = (step: Step) => setDraft({ step });
   // Relative to the overall order, so a step the current flow does not show (after an answer
   // changed the flow) still goes on forward, never back to the start.
@@ -444,10 +451,10 @@ export function Welcome() {
           ) : null}
           <div className="ob-progress" aria-hidden>
             <span>
-              Step {PART[draft.step] + 1} of {PARTS.length}
+              Step {stepNo} of {counted.length}
             </span>
             <i>
-              <b style={{ width: `${((PART[draft.step] + 1) / PARTS.length) * 100}%` }} />
+              <b style={{ width: `${(stepNo / counted.length) * 100}%` }} />
             </i>
           </div>
         </div>
@@ -498,6 +505,9 @@ export function Welcome() {
                 <h1 ref={heading} tabIndex={-1}>
                   Do you use Anki?
                 </h1>
+                <p className="ob-lede">
+                  Vuurtoren helps you read Dutch and keep the words you meet.
+                </p>
                 {/* The answer is the button: Yes or No, low on the screen (mock MK4 A). */}
                 <div className="ob-answers">
                   <Button
@@ -737,6 +747,7 @@ export function Welcome() {
                 <h1 ref={heading} tabIndex={-1}>
                   You start with the 500 most common words
                 </h1>
+                <p className="ob-lede">They come to Words as cards, 10 new ones a day.</p>
                 {starter.isPending ? (
                   <p role="status">
                     <Spinner label="Adding words" />{" "}
