@@ -1766,7 +1766,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           <div className="book-margin" aria-hidden={!bare}>
             {/* The phone's way back while the controls are hidden (R8-7). */}
             <Link to="/" className="book-margin-back" tabIndex={bare ? 0 : -1}>
-              ‹ Library
+              <span aria-hidden>‹</span> Library
             </Link>
             <span className="book-margin-title">{data.text.title}</span>
             <button

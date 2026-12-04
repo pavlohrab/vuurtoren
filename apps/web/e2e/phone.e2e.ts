@@ -838,3 +838,25 @@ for (const size of SIZES) {
     });
   });
 }
+
+test.describe("phone landscape 844x390", () => {
+  test.use({
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+  });
+
+  test("book mode keeps the way back and the title in the row (R8-7)", async ({ page }) => {
+    await fakeNlp(page);
+    await fakeAnki(page);
+    await page.goto("/");
+    await finishOnboarding(page);
+    await expect(page.locator(".book .k-reader .k-tok").first()).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
+    const row = page.locator(".book-margin");
+    await expect(row.getByRole("link", { name: /Library/ })).toBeVisible();
+    await expect(row.locator(".book-margin-title")).toBeVisible();
+    expect(await overflowing(page, ".book-margin, .book-margin *")).toEqual([]);
+  });
+});
