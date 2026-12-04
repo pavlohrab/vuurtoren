@@ -58,8 +58,8 @@ describe("NewsCredit", () => {
   it("still credits both reports once the day has left the cache", async () => {
     const date = fixture.date;
     const sources = [
-      { name: "NU.nl", title: "Een", url: "https://www.nu.nl/a.html" },
-      { name: "RTL Nieuws", title: "Twee", url: "https://www.rtl.nl/nieuws/b" },
+      { name: "NU.nl", title: "Een", url: "https://example.com/nu/a" },
+      { name: "RTL Nieuws", title: "Twee", url: "https://example.com/rtl/b" },
     ];
     const day = { ...fixture, items: [{ ...fixture.items[0]!, sources }] };
     const store = new Map([
@@ -101,9 +101,47 @@ describe("NewsCredit", () => {
     ).toBeVisible();
     expect(screen.getByRole("link", { name: "Read the full article on NU.nl" })).toHaveAttribute(
       "href",
-      `/import?tab=web&url=${encodeURIComponent("https://www.nu.nl/a.html")}`,
+      `/import?tab=web&url=${encodeURIComponent("https://example.com/nu/a")}`,
     );
     expect(screen.getByRole("link", { name: "Read the full article on RTL Nieuws" })).toBeVisible();
+  });
+
+  it("names each outlet once and titles the links of an outlet with several", async () => {
+    const sources = [
+      { name: "NU.nl", title: "Brug open", url: "https://example.com/a" },
+      { name: "NU.nl", title: "Fietsers blij", url: "https://example.com/b" },
+      { name: "RTL Nieuws", title: "Nieuwe brug", url: "https://example.com/c" },
+      { name: "NOS", title: "Brug klaar", url: "https://example.com/d" },
+    ];
+    show("news:2026-12-03:brug", {
+      ...createMockServices({ latencyMs: 0 }),
+      newsItem: async () => ({ date: "2026-12-03", sources }),
+    });
+    expect(
+      await screen.findByText(
+        "Written for Vuurtoren from reports by NU.nl, RTL Nieuws, and NOS, 3 December.",
+      ),
+    ).toBeVisible();
+    expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "Read the full article on NU.nl: Brug open",
+      "Read the full article on NU.nl: Fietsers blij",
+      "Read the full article on RTL Nieuws",
+      "Read the full article on NOS",
+    ]);
+  });
+
+  it("names one outlet once when both reports are from it", async () => {
+    const sources = [
+      { name: "NU.nl", title: "Brug open", url: "https://example.com/a" },
+      { name: "NU.nl", title: "Fietsers blij", url: "https://example.com/b" },
+    ];
+    show("news:2026-12-03:brug", {
+      ...createMockServices({ latencyMs: 0 }),
+      newsItem: async () => ({ date: "2026-12-03", sources }),
+    });
+    expect(
+      await screen.findByText("Written for Vuurtoren from reports by NU.nl, 3 December."),
+    ).toBeVisible();
   });
 
   it("shows nothing under a text that is not news", async () => {
