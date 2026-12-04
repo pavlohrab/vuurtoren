@@ -82,9 +82,19 @@ describe("our own messages", () => {
     expect(f.details).toBe(long);
   });
 
-  it("does not send a computer to its own computer", () => {
-    expect(waitingForAnalysis("desktop")).not.toMatch(/on your computer/);
-    expect(waitingForAnalysis("browser")).not.toMatch(/on your computer/);
-    expect(waitingForAnalysis("android")).toMatch(/your computer/);
+  it("words the missing server for each device", () => {
+    expect(waitingForAnalysis("android", false)).toBe(
+      "This text needs your computer or a server. Add it there, and it comes here when you sync.",
+    );
+    expect(waitingForAnalysis("desktop", false)).toBe(
+      "No language server. New texts can't be added.",
+    );
+    expect(waitingForAnalysis("browser", false)).toBe(
+      "No language server. New texts can't be added.",
+    );
+    const demo = waitingForAnalysis("browser", true);
+    expect(demo).toBe("To add your own texts, use the desktop app or your own server.");
+    expect(demo).not.toMatch(/no language server/i);
+    expect(waitingForAnalysis("desktop", false)).not.toMatch(/on your computer/);
   });
 });

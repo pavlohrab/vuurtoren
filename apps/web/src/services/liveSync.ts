@@ -51,6 +51,7 @@ import { placeLabel } from "../sync/labels.js";
 import { serverStore } from "../sync/serverStore.js";
 import { webdavStore } from "../sync/webdavStore.js";
 import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./syncTypes.js";
+import { OurError } from "./errors.js";
 
 const STORAGE_KEY = "vuurtoren.sync";
 /** The server connected with a pairing code, until sync is set up with it. */
@@ -232,7 +233,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     if (place.kind === "webdav" && place.kept) {
       keptToken ??= await tokens.load();
       if (!keptToken) {
-        throw new Error(
+        throw new OurError(
           "This device no longer has the WebDAV password. Stop syncing, then set up WebDAV again (Settings → Your devices).",
         );
       }
@@ -241,7 +242,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     if (place.kind !== "server" || !place.kept) return place;
     keptToken ??= await tokens.load();
     if (!keptToken) {
-      throw new Error(
+      throw new OurError(
         "This device no longer has its sync token for the server. Stop syncing, then connect to the server again (Settings → Your devices).",
       );
     }
@@ -455,7 +456,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     const vault = await readVault(store);
     if (how === "join") {
       if (!vault) {
-        throw new Error(
+        throw new OurError(
           "There is no Vuurtoren sync data in this place yet. If another device started it, check that this is the same place (folder or address); a synced folder can take a few minutes to bring the files. To begin here instead, choose Start new sync data.",
         );
       }
@@ -684,7 +685,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           // A folder already (this one, or Syncthing's): the phones join it.
           if (now.place.kind === "folder")
             return { ...status(now), recoveryKey: null, folder: now.place.path };
-          throw new Error(
+          throw new OurError(
             "This computer syncs through another place. On your phone, choose that same place in Settings → Your devices.",
           );
         }

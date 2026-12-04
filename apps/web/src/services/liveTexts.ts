@@ -514,7 +514,7 @@ export function createLiveTexts({
         const pdf = await client.extractPdf(input.file, input.file.name);
         if (pdf.needs_ocr) {
           if ((await client.health().catch(() => null))?.ocr === false) {
-            throw new Error(
+            throw new OurError(
               "This PDF is scanned: it has no text layer. Reading scanned pages needs text recognition, which this language server does not have.",
             );
           }

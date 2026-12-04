@@ -5,6 +5,8 @@
  * understand, one next step, and the original text as details.
  */
 
+import { DEMO_SITE } from "../platform/demoSite.js";
+
 type ErrorSource = "nlp" | "anki" | "network" | "other";
 
 export interface FriendlyError {
@@ -47,11 +49,19 @@ export class OurError extends Error {
   }
 }
 
-/** Said when a text has no analysis here and no language server can make one. */
-export function waitingForAnalysis(device: "browser" | "desktop" | "android"): string {
+/**
+ * Said when a text has no analysis here and no language server can make one. The words differ
+ * by device: a phone sends the learner to a computer or a server; the browser app never says
+ * a server is missing.
+ */
+export function waitingForAnalysis(
+  device: "browser" | "desktop" | "android",
+  demoSite: boolean = DEMO_SITE,
+): string {
   if (device === "android")
     return "This text needs your computer or a server. Add it there, and it comes here when you sync.";
-  return "This text hasn't been prepared yet, and no language server answered. Connect a language server in Settings → Your devices.";
+  if (demoSite) return "To add your own texts, use the desktop app or your own server.";
+  return "No language server. New texts can't be added.";
 }
 
 /** True for messages that only make sense to a developer. */
