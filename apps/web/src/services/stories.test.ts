@@ -140,6 +140,9 @@ describe("stories", () => {
     // After a text, the next story: the level's unread one, then the next level up, then below.
     expect(nextStory(covers)?.slug).toBe("hard");
     expect(nextStory(beginner)?.slug).toBe("easy");
+    // The level the check found counts as the learner's level here too.
+    expect(nextStory(beginner, "A2")?.slug).toBe("mid");
+    expect(nextStory(beginner, "A1")?.slug).toBe("easy");
   });
 
   it("bundles every level, with one English line per Dutch sentence", async () => {

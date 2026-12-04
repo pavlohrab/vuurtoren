@@ -15,7 +15,7 @@ import { pickContinue } from "../textPages.js";
 import { useAIReady } from "./StoryForm.js";
 import { LibraryTextCover } from "./library/LibraryTextCover.js";
 import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
-import { nextStory } from "../services/stories.js";
+import { nextStory, readStartLevel } from "../services/stories.js";
 import { storyCoverUrl } from "../services/storyCovers.js";
 import { coverLine } from "./library/coverLine.js";
 import { plural } from "../format.js";
@@ -57,7 +57,7 @@ export function TextComplete({
   const keys = list.map((w) => w.key);
   const talkWords = list.slice(0, 6).map((w) => w.lemma);
   // Next: an unread story near the learner's level, else one of their own texts (R7).
-  const story = stories.data ? nextStory(stories.data) : null;
+  const story = stories.data ? nextStory(stories.data, readStartLevel()) : null;
   const nextLine = story
     ? `Around ${story.level}${story.newWords ? ` · ${plural(story.newWords, "new word")}` : ""}`
     : next

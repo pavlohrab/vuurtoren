@@ -498,11 +498,14 @@ export function storyToStart(
 
 /**
  * The story to read next, after finishing a text (R7): an unread story of the learner's level
- * (a comfortable one first), then the next level up, then the ones below. Null when every story
- * near the learner is in the Library.
+ * (or the level the check found, when higher; a comfortable one first), then the next level up,
+ * then the ones below. Null when every story near the learner is in the Library.
  */
-export function nextStory(covers: readonly StoryCover[]): StoryCover | null {
-  const mine = STORY_LEVELS.indexOf(learnerStoryLevel(covers));
+export function nextStory(
+  covers: readonly StoryCover[],
+  start: StoryLevel | null = null,
+): StoryCover | null {
+  const mine = STORY_LEVELS.indexOf(shelfLevel(covers, start));
   const order = [...STORY_LEVELS.keys()].sort(
     (a, b) => Math.abs(a - mine) - Math.abs(b - mine) || b - a,
   );
