@@ -1,5 +1,6 @@
 // The daily writer: node dist/run.js --out <dir> [--date YYYY-MM-DD]
-// Reads both feeds, writes the day's texts and a drafts file. Exit 1 only when a feed cannot
+// Reads both feeds, writes the day's texts and a drafts file, and adds the story's theme to
+// stories-history.json in the same folder. Exit 1 only when a feed cannot
 // be fetched, the provider is unknown or there is no provider key; drops are not an error.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -7,6 +8,7 @@ import { createProvider, type AIProvider } from "@app/ai";
 import { normalizeKey } from "@app/core";
 import { providerOf } from "./config.js";
 import { feedPool } from "./feeds.js";
+import { readHistory, recordTheme } from "./history.js";
 import { makeAnalyze, probeNlp } from "./nlp.js";
 import { writeDay } from "./write.js";
 
@@ -91,12 +93,17 @@ try {
   fail(`feed fetch failed: ${e instanceof Error ? e.message : String(e)}`);
 }
 
-const file = await writeDay({ provider, analyze, bands }, pool ?? [], { date, model });
 mkdirSync(out, { recursive: true });
+const file = await writeDay({ provider, analyze, bands }, pool ?? [], {
+  date,
+  model,
+  history: readHistory(out),
+});
 const target = `${out}/drafts-${date}.json`;
 const temp = `${target}.tmp`;
 writeFileSync(temp, JSON.stringify(file, null, 2));
 renameSync(temp, target);
+if (file.theme) recordTheme(out, date, file.theme);
 
 const whys = [...new Set(file.dropped.map((d) => d.why))].join("; ");
 console.log(

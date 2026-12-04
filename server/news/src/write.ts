@@ -11,6 +11,7 @@ import {
 import type { LearnerModel } from "@app/core";
 import { copiedShare, slugify } from "./checks.js";
 import { factsOf, type FeedItem } from "./feeds.js";
+import type { HistoryEntry, StoryTheme } from "./history.js";
 import { FACT_CHECK_PROMPT, newsRules, PICK_PROMPT, STORY_RULES, THEME_PROMPT } from "./prompts.js";
 
 export interface NewsDraft {
@@ -31,6 +32,8 @@ export interface DraftsFile {
   model: string;
   items: NewsDraft[];
   dropped: { label: string; why: string }[];
+  /** The story's theme, when a story was written: it goes into the stories history. */
+  theme?: StoryTheme;
 }
 
 interface Band {
@@ -196,24 +199,33 @@ const STORY_LEVELS = [
  * The story of the day at A2 and B1. One theme call picks the topic, then A2 is written and
  * B1 follows from a summary of A2. A failure at one step never stops the other level.
  * The copy check is against `facts`, the day's feed; stories have no fact check.
+ * `history` holds the themes already written; the theme call is asked for something else.
  */
 export async function writeStory(
   deps: StoryWriteDeps,
   labels: string[],
   facts: string,
   date: string,
-): Promise<{ items: NewsDraft[]; dropped: { label: string; why: string }[] }> {
+  history: HistoryEntry[] = [],
+): Promise<{ items: NewsDraft[]; dropped: { label: string; why: string }[]; theme?: StoryTheme }> {
   const items: NewsDraft[] = [];
   const dropped: { label: string; why: string }[] = [];
   const dropBoth = (why: string) => {
     for (const l of STORY_LEVELS) dropped.push({ label: `story ${l.level}`, why });
   };
 
-  let theme: { topic: string; plot: string };
+  // One short line per earlier story, newest first.
+  const written = [...history]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map((e) => `- ${e.topic}: ${e.plot}`);
+  const ask =
+    `Today's labels: ${labels.join("; ") || "(none)"}` +
+    (written.length ? `\n\nAlready written, choose something different:\n${written.join("\n")}` : "");
+  let theme: StoryTheme;
   try {
     const res = await deps.provider.chat({
       system: { cached: THEME_PROMPT },
-      messages: [{ role: "user", content: `Today's labels: ${labels.join("; ") || "(none)"}` }],
+      messages: [{ role: "user", content: ask }],
       json: true,
       maxTokens: 1024,
     });
@@ -298,13 +310,13 @@ export async function writeStory(
       dropped.push({ label, why: asError(e) });
     }
   }
-  return { items, dropped };
+  return items.length ? { items, dropped, theme } : { items, dropped };
 }
 
 export async function writeDay(
   deps: WriteDeps,
   pool: FeedItem[],
-  meta: { date: string; model: string },
+  meta: { date: string; model: string; history?: HistoryEntry[] },
 ): Promise<DraftsFile> {
   const file: DraftsFile = {
     date: meta.date,
@@ -339,8 +351,9 @@ export async function writeDay(
     file.items.push({ ...r, slug });
   }
   // The story does not depend on the news: it is tried when the news fails too.
-  const s = await writeStory(deps, labels, factsOf(pool), meta.date);
+  const s = await writeStory(deps, labels, factsOf(pool), meta.date, meta.history);
   file.items.push(...s.items);
   file.dropped.push(...s.dropped);
+  if (s.theme) file.theme = s.theme;
   return file;
 }

@@ -354,6 +354,54 @@ describe("the story of the day", () => {
     expect(splitSystem(writers[1]!.req.system).cached).toMatch(/Learner's notes:.*own words/);
   });
 
+  it("asks the theme to differ from the stories already written, newest first", async () => {
+    const { provider, seen } = fake({
+      theme: [theme],
+      writer: [story(a2Text), story(b1Text)],
+      editor: [pass, pass],
+    });
+    const history = [
+      { date: "2026-12-01", topic: "Een verloren sleutel", plot: "Lotte zoekt haar sleutel." },
+      { date: "2026-12-02", topic: "Soep voor de buren", plot: "Daan kookt voor de straat." },
+    ];
+    const r = await writeStory(deps(provider), ["trein"], "x", "2026-12-03", history);
+    const ask = seen.find((s) => s.kind === "theme")!.req.messages[0]!.content;
+    expect(ask).toContain("Today's labels: trein");
+    expect(ask).toContain(
+      "Already written, choose something different:\n" +
+        "- Soep voor de buren: Daan kookt voor de straat.\n" +
+        "- Een verloren sleutel: Lotte zoekt haar sleutel.",
+    );
+    expect(r.theme).toEqual({ topic: "Een fiets repareren", plot: "Noor maakt haar fiets." });
+  });
+
+  it("asks without a history list when there is none", async () => {
+    const { provider, seen } = fake({
+      theme: [theme],
+      writer: [story(a2Text), story(b1Text)],
+      editor: [pass, pass],
+    });
+    await writeStory(deps(provider), ["trein"], "x", "2026-12-03");
+    const ask = seen.find((s) => s.kind === "theme")!.req.messages[0]!.content;
+    expect(ask).not.toContain("Already written");
+  });
+
+  it("gives the day's theme only when a story was written", async () => {
+    const { provider } = fake({ theme: [theme], writer: ["geen json", "geen json"] });
+    const r = await writeStory(deps(provider), [], "x", "2026-12-03");
+    expect(r.items).toEqual([]);
+    expect(r.theme).toBeUndefined();
+    const ok = fake({
+      pick: [oneEvent],
+      theme: [theme],
+      writer: [story(reworded, "Nieuws"), "geen json", story(b1Text)],
+      editor: [pass, pass],
+      fact: [clean],
+    });
+    const file = await writeDay(deps(ok.provider), one, { ...day(), history: [] });
+    expect(file.theme).toEqual({ topic: "Een fiets repareren", plot: "Noor maakt haar fiets." });
+  });
+
   it("the B1 rewrite keeps the whole A2 summary in its notes", async () => {
     const plot = `${"Noor wil haar fiets maken voor de rit naar school en vraagt hulp. ".repeat(5)}Dan komt er regen.`;
     const { provider, seen } = fake({
