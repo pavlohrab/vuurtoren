@@ -323,7 +323,7 @@ describe("Today on Read", () => {
     expect(daily.compareDocumentPosition(stories) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The demo learner knows about 2650 words: B1, so the B1 story.
     const story = await within(daily).findByRole("button", { name: "Een kat onder de auto" });
-    expect(within(story).getByText(/^B1 · \d+ words · \d+ new$/)).toBeInTheDocument();
+    expect(within(story).getByText(/^about B1 · \d+ words · \d+ new$/)).toBeInTheDocument();
     expect(within(daily).queryByText("De kat van Sem")).toBeNull();
     // No label over the story (No Kicker Rule); the list has its own heading.
     expect(within(daily).queryByText("Story of the day")).toBeNull();

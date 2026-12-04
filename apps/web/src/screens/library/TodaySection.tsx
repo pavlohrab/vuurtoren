@@ -165,7 +165,7 @@ function DailyRow({
           </span>
         ))}
         <span>
-          {sources.length ? "" : `${item.level} · `}
+          {sources.length ? "" : `about ${item.level} · `}
           {item.words} words · {item.newWords} new
         </span>
       </span>
@@ -212,7 +212,7 @@ function StoryCard({
           {story.summary}
         </span>
         <span className="daily-meta" id="daily-story-meta">
-          {story.level} · {story.words} words · {story.newWords} new
+          about {story.level} · {story.words} words · {story.newWords} new
         </span>
         {story.opened ? <span className="daily-meta daily-opened">In your texts</span> : null}
         {/* Continue keeps the page's one primary button: this one is secondary. */}

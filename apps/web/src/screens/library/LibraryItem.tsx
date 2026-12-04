@@ -143,7 +143,7 @@ export function LibraryItem({
         levelsLine(t.roughLevel, t.grammarLevel) ? (
           <span className="lib-item-levels">{levelsLine(t.roughLevel, t.grammarLevel)}</span>
         ) : null}
-        {t.level && variant === "grid" ? <span className="lib-level">{t.level}</span> : null}
+        {t.level && variant === "grid" ? <span className="lib-level">about {t.level}</span> : null}
         {/* Your own texts: a rough level from the common words (stories have their own). */}
         {variant === "grid" && !t.level && t.roughLevel ? (
           <span className="lib-level" title="How common its words are">

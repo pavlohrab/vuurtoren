@@ -17,10 +17,10 @@ function row(key: string, status: string) {
   return { key, lemma: key, entry: { anki: { status } } } as unknown as TextWordItem;
 }
 
-function show() {
+function show(statuses = ["absent", "absent", "present"]) {
   const services = {
     ...createMockServices({ latencyMs: 0 }),
-    textWords: async () => [row("a", "absent"), row("b", "absent"), row("c", "present")],
+    textWords: async () => statuses.map((st, i) => row(`w${i}`, st)),
   };
   const Page = () => (
     <TextComplete textId="t1" title="Een brief" wordCount={120} onReadAgain={() => {}} />
@@ -59,9 +59,16 @@ describe("TextComplete", () => {
 
   it("has Read next as its only filled button", async () => {
     const c = show();
-    await screen.findByText("Not chosen yet");
+    const next = await screen.findByRole("button", { name: "Read next" });
     const filled = c.querySelectorAll(".k-btn--primary");
-    expect(filled.length).toBeLessThanOrEqual(1);
-    for (const f of filled) expect(f).toHaveTextContent(/Read next|Back to library/);
+    expect(filled).toHaveLength(1);
+    expect(filled[0]).toBe(next);
+  });
+
+  it("shows 0 as the link when every word is chosen", async () => {
+    show(["present", "present"]);
+    const link = await screen.findByRole("link", { name: /0 not chosen yet/ });
+    expect(link).toHaveTextContent("0");
+    expect(link).toHaveAttribute("href", "/read/t1/words");
   });
 });

@@ -87,4 +87,9 @@ describe("LibraryItem", () => {
     expect(screen.queryByText(/words · .* grammar/)).toBeNull();
     expect(screen.queryByText(/A2 grammar/)).toBeNull();
   });
+
+  it("a grid card says its level with about", async () => {
+    show(false, "grid", { ...TEXT, level: "A1" } as TextListItem);
+    expect(await screen.findByText("about A1")).toBeVisible();
+  });
 });

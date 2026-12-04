@@ -180,7 +180,9 @@ describe("Read: the Today strip", () => {
   it("offers a story at the learner's level when there is nothing to continue", async () => {
     const { history } = setup({ listTexts: async () => [] });
     const today = await screen.findByRole("region", { name: "Today" });
-    expect(await within(today).findByText(/A story at your level/)).toBeInTheDocument();
+    expect(
+      await within(today).findByText(/A story at your level · about [ABC][12]/),
+    ).toBeInTheDocument();
     await userEvent.click(within(today).getByRole("button", { name: /Start reading/ }));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
   });
