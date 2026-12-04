@@ -173,7 +173,7 @@ for (const size of [
       await expect(page.getByRole("button", { name: "Skip the tour" })).toBeInViewport({
         ratio: 1,
       });
-      const next = card.getByRole("button", { name: /^(Next|Done|Go to Words)$/ });
+      const next = card.getByRole("button", { name: /^(Next|Back to the story|Go to Words)$/ });
       await expect(next).toBeInViewport({ ratio: 1 });
       const n = Number((await page.locator(".tour-count").textContent())!.split(" ")[0]);
       if (n === 11) break;
@@ -182,7 +182,7 @@ for (const size of [
     }
     await page
       .locator(".tour-card")
-      .getByRole("button", { name: /^(Next|Done)$/ })
+      .getByRole("button", { name: /^(Next|Back to the story)$/ })
       .click();
     await expect(page.locator(".tour-card")).toHaveCount(0);
   });
