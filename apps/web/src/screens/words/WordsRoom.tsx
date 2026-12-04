@@ -4,7 +4,7 @@
  * where the learner stands (the current starter level). Shared level helpers live here.
  */
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { RARER_GROUPS, rarerGroupOf, starterBand } from "@app/anki";
 import { Skeleton } from "@app/ui";
@@ -83,13 +83,25 @@ export function useCurrentLevel(): LevelProgress | null {
  * The strip on top of the Words sub-pages (the lists, Practice, Progress): the way back to the
  * Words home, and where the learner stands.
  */
-export function WordsRoom() {
+export function WordsRoom({ origin }: { origin?: "practice" | "more" | undefined } = {}) {
   const level = useCurrentLevel();
+  const router = useRouter();
   return (
     <div className="words-room">
-      <Link to="/words" className="words-room-back">
-        <ChevronLeft size={16} aria-hidden /> Words
-      </Link>
+      {origin === "practice" ? (
+        <Link to="/practice" className="words-room-back">
+          <ChevronLeft size={16} aria-hidden /> Practice
+        </Link>
+      ) : origin === "more" ? (
+        // More is a sheet, not a page: back returns to the page it was opened over.
+        <button type="button" className="words-room-back" onClick={() => router.history.back()}>
+          <ChevronLeft size={16} aria-hidden /> Back
+        </button>
+      ) : (
+        <Link to="/words" className="words-room-back">
+          <ChevronLeft size={16} aria-hidden /> Words
+        </Link>
+      )}
       <p className="words-room-summary" aria-label="Where you are">
         {level ? (
           <Link to="/words/all" search={{ group: "level" }} className="words-room-level">

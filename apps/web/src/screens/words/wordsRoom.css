@@ -17,6 +17,12 @@
   font-size: 15px;
   font-weight: 500;
   text-decoration: none;
+  /* Also a button (Progress opened from More). */
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
 }
 @media (hover: hover) {
   .words-room-back:hover {

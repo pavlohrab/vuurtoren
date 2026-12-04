@@ -750,7 +750,7 @@ function StartView({
             ) : null}
             <LadderBlock />
             {/* Lessons today and the stages in full are on Progress (PR6). */}
-            <Link to="/progress" className="practice-progress-link">
+            <Link to="/progress" search={{ from: "practice" }} className="practice-progress-link">
               Progress <ChevronRight size={16} aria-hidden />
             </Link>
             {wide ? null : options}

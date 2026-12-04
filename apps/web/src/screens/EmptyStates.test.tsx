@@ -75,20 +75,59 @@ describe("empty states", () => {
     expect(within(nav).queryByRole("link", { name: "Progress" })).toBeNull();
   });
 
-  it("Progress belongs to Words, with the way back to it; Talk hides without AI", async () => {
-    setup("/progress", {
+  it("Progress opened from Practice: back says Practice and the phone tab bar lights Practice", async () => {
+    setup("/progress?from=practice", {
       aiStatus: async () => ({ configured: false, provider: null, model: null }) as never,
     });
     const nav = await screen.findByRole("navigation", { name: "Main" });
     await waitFor(() =>
-      expect(within(nav).getByRole("link", { name: /^Words/ })).toHaveAttribute("data-active"),
+      expect(within(nav).getByRole("link", { name: /^Practice/ })).toHaveAttribute("data-active"),
     );
+    expect(within(nav).getByRole("link", { name: /^Words/ })).not.toHaveAttribute("data-active");
     expect(within(nav).queryByRole("link", { name: "Talk" })).toBeNull();
-    // The way back, on the page (the sidebar has a Words link too).
+    const back = (await screen.findAllByRole("link", { name: "Practice" })).find(
+      (l) => !nav.contains(l),
+    );
+    expect(back).toHaveAttribute("href", "/practice");
+  });
+
+  it("Progress opened from More: back goes to where it was opened from", async () => {
+    setup("/progress?from=more");
+    const back = await screen.findByRole("button", { name: "Back" });
+    expect(back).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(screen.getAllByRole("link", { name: "Words" }).every((l) => nav.contains(l))).toBe(true);
+  });
+
+  it("Progress with no origin keeps the way back to Words", async () => {
+    setup("/progress");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
     const back = (await screen.findAllByRole("link", { name: "Words" })).find(
       (l) => !nav.contains(l),
     );
     expect(back).toHaveAttribute("href", "/words");
+  });
+
+  it("Practice links to Progress with its origin; the More sheet does too", async () => {
+    const user = setup("/practice");
+    const link = await screen.findByRole("link", { name: /^Progress/ });
+    expect(link.getAttribute("href")).toContain("from=practice");
+    await user.click(await screen.findByRole("button", { name: "More" }));
+    const item = await screen.findByRole("menuitem", { name: "Progress" });
+    expect(item.getAttribute("href")).toContain("from=more");
+  });
+
+  it("Progress on day one: the numbers and one line, no charts", async () => {
+    setup("/progress", {
+      learnerSummary: async () => ({ ...emptySummary, learning: 3, known: 1 }),
+      activity: async () => [],
+    });
+    expect(await screen.findByText("Your weeks show here after your first lesson.")).toBeVisible();
+    expect(screen.getByText("Known words")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Reading per week" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Reviews per week" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Practice per week" })).toBeNull();
+    expect(screen.queryByText("No reviews yet")).toBeNull();
   });
 
   it("the demo (synced) shows no Connect Anki banner", async () => {
