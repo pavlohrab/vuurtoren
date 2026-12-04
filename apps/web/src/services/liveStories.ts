@@ -2,13 +2,14 @@
  * The Stories shelf over the repository: the bundled graded stories with the learner's coverage,
  * and opening one, which adds it to the Library as a normal text (once) with its bundled
  * analysis, so it reads at once and offline, and the bundle's word pairs and grammar hits for
- * side by side and the grammar marks. The daily news (Dutch) opens the same way, from the
- * cached day files, and goes on the News shelf.
+ * side by side and the grammar marks. The daily news and the story of the day (Dutch) open
+ * the same way, from the cached day files, and go on the Daily shelf.
  */
 import type { AnalyzedToken, GrammarHit, LearnerModel } from "@app/core";
 import { type VuurtorenRepository, contentHash } from "@app/db";
 import { ALIGN_MIN_CONFIDENCE, type AlignedMeaning } from "./liveDictionary.js";
 import {
+  type DailyCard,
   type NewsDay,
   type NewsItem,
   type NewsCredit,
@@ -51,12 +52,14 @@ export interface LiveStoriesDeps {
     days(): Promise<NewsItem[][]>;
     item(date: string, slug: string): Promise<NewsItem | null>;
   };
+  /** The learner's Daily switch (a per-device reader pref); off, the news is never fetched. */
+  daily?: () => boolean;
 }
 
 /**
- * The shelf opened news texts go on: the same id on every device, so sync sees one shelf. The
- * learner may rename it; once deleted it stays deleted (a later ShelfCreated for a deleted id
- * is ignored, see `projectShelves`).
+ * The shelf opened news texts and stories go on (named Daily when made): the same id on every
+ * device, so sync sees one shelf. The learner may rename it; once deleted it stays deleted (a
+ * later ShelfCreated for a deleted id is ignored, see `projectShelves`).
  */
 const newsShelfId = (lang: string): string => `news:${lang}`;
 
@@ -184,8 +187,12 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     return news && deps.news ? deps.news.item(news.date, news.slug) : null;
   }
 
-  /** The cached news days, newest first, with what the learner opened (Dutch only). */
+  /**
+   * The cached days, newest first, each split into its news and its stories, with what the
+   * learner opened (Dutch only). Nothing, and no request, with the Daily switch off.
+   */
   async function newsShelf(): Promise<NewsDay[]> {
+    if (deps.daily && !deps.daily()) return [];
     const lang = await deps.lang();
     if (lang !== "nl" || !deps.news) return [];
     const [days, model, texts] = await Promise.all([
@@ -194,20 +201,23 @@ export function createLiveStories(deps: LiveStoriesDeps) {
       deps.repo.listTexts(),
     ]);
     const ids = new Set(texts.map((t) => t.id));
+    const card = (i: NewsItem): DailyCard => ({
+      date: i.date,
+      slug: i.slug,
+      title: i.title,
+      summary: i.summary,
+      words: i.words,
+      level: i.level,
+      sources: i.sources.map((s) => s.name),
+      opened: ids.has(newsTextId(lang, i.date, i.slug)),
+      newWords: storyNewWords(i, model),
+    });
     return days
       .filter((items) => items.length > 0)
       .map((items) => ({
         date: items[0]!.date,
-        items: items.map((i) => ({
-          date: i.date,
-          slug: i.slug,
-          title: i.title,
-          summary: i.summary,
-          words: i.words,
-          sources: i.sources.map((s) => s.name),
-          opened: ids.has(newsTextId(lang, i.date, i.slug)),
-          newWords: storyNewWords(i, model),
-        })),
+        news: items.filter((i) => i.kind === "news").map(card),
+        stories: items.filter((i) => i.kind === "story").map(card),
       }));
   }
 
@@ -227,11 +237,11 @@ export function createLiveStories(deps: LiveStoriesDeps) {
       content: item.content,
     });
     // The credit goes with the text (and syncs), so it stays after the day leaves the cache.
-    const credit: NewsCredit = { date, sources: item.sources };
+    const credit: NewsCredit = { kind: item.kind, date, sources: item.sources };
     await deps.repo.append({
       type: "TextMetaUpdated",
       textId,
-      patch: { level: "A2", credit: JSON.stringify(credit) },
+      patch: { level: item.level, credit: JSON.stringify(credit) },
     });
     await deps.repo.saveTextAnalysis({
       textId,
@@ -241,7 +251,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     });
     const shelfId = newsShelfId(lang);
     if (!(await deps.repo.shelves()).some((s) => s.id === shelfId)) {
-      await deps.repo.append({ type: "ShelfCreated", shelfId, name: "News" });
+      await deps.repo.append({ type: "ShelfCreated", shelfId, name: "Daily" });
     }
     await deps.repo.append({ type: "ShelfTextAdded", shelfId, textIds: [textId] });
     return textId;
@@ -258,8 +268,8 @@ export function createLiveStories(deps: LiveStoriesDeps) {
   }
 
   /**
-   * The date and reports of a news text: stored with the text, else (a text opened before the
-   * credit was stored) from the cached day.
+   * The kind, date and reports of a news text or story: stored with the text, else (a text
+   * opened before the credit was stored) from the cached day.
    */
   async function newsItem(ref: string): Promise<NewsCredit | null> {
     const news = newsRefOf(ref);
@@ -268,7 +278,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     const stored = readNewsCredit(text?.credit);
     if (stored) return stored;
     const item = deps.news ? await deps.news.item(news.date, news.slug) : null;
-    return item ? { date: item.date, sources: item.sources } : null;
+    return item ? { kind: item.kind, date: item.date, sources: item.sources } : null;
   }
 
   /** The bundle's English and word pairs per sentence of a story text (empty otherwise). */

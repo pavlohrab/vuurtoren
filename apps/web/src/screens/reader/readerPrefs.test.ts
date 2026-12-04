@@ -50,3 +50,14 @@ describe("book settings", () => {
     expect(readPrefs().margins).toBe("normal");
   });
 });
+
+describe("the Daily switch", () => {
+  it("is on by default and keeps a stored off", () => {
+    expect(readPrefs().daily).toBe(true);
+    expect(DEFAULT_PREFS.daily).toBe(true);
+    localStorage.setItem(KEY, JSON.stringify({ daily: false }));
+    expect(readPrefs().daily).toBe(false);
+    localStorage.setItem(KEY, JSON.stringify({ daily: "no" }));
+    expect(readPrefs().daily).toBe(true);
+  });
+});

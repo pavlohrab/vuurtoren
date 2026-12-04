@@ -1,9 +1,16 @@
 /**
  * The daily news (Dutch): the day files the data host publishes under `news/nl/`, fetched
- * at most once an hour and kept in the browser's storage for a week. Reading never shows an
- * error: when the host is down or answers something else than JSON, the cached days are used.
+ * at most once an hour and kept in the browser's storage for a week. A day holds news items
+ * and the story of the day (A2 and B1). Reading never shows an error: when the host is down or
+ * answers something else than JSON, the cached days are used.
  */
-import { type BundledStory, type ExtrasMeta, type PackedStory, unpackStory } from "./stories.js";
+import {
+  type BundledStory,
+  type ExtrasMeta,
+  type PackedStory,
+  type StoryLevel,
+  unpackStory,
+} from "./stories.js";
 
 interface NewsSource {
   name: string;
@@ -11,43 +18,55 @@ interface NewsSource {
   url: string;
 }
 
+/** A news item is written from reports; a story is fiction written for the day, with no sources. */
+type DailyKind = "news" | "story";
+
 export interface NewsItem extends Omit<BundledStory, "kind"> {
-  kind: "news";
+  kind: DailyKind;
   date: string;
   sources: NewsSource[];
   published: string;
 }
 
-/** One day of the news shelf: its items, with what the learner opened. */
-export interface NewsDay {
+/** A card of the Daily shelf: a news item or a story, with what the learner opened. */
+export interface DailyCard {
   date: string;
-  items: {
-    date: string;
-    slug: string;
-    title: string;
-    summary: string;
-    words: number;
-    /** The names of the reports it was written from. */
-    sources: string[];
-    /** A Library text of it exists. */
-    opened: boolean;
-    /** Different words in it that are new to the learner. */
-    newWords: number;
-  }[];
+  slug: string;
+  title: string;
+  summary: string;
+  words: number;
+  level: StoryLevel;
+  /** The names of the reports it was written from (none for a story). */
+  sources: string[];
+  /** A Library text of it exists. */
+  opened: boolean;
+  /** Different words in it that are new to the learner. */
+  newWords: number;
 }
 
-/** What a news text credits: its day and the reports it was written from. */
+/** One day of the Daily shelf: its news items and its stories. */
+export interface NewsDay {
+  date: string;
+  news: DailyCard[];
+  stories: DailyCard[];
+}
+
+/** What a news text or story credits: its kind, its day and the reports it was written from. */
 export interface NewsCredit {
+  kind: DailyKind;
   date: string;
   sources: NewsSource[];
 }
 
-/** The credit stored with a news text (TextMetaUpdated `credit`), or null when it has none. */
+/**
+ * The credit stored with a news text or story (TextMetaUpdated `credit`), or null when it has
+ * none. A credit stored before stories existed has no kind: it is news.
+ */
 export function readNewsCredit(json: string | undefined): NewsCredit | null {
   try {
     const c = JSON.parse(json ?? "null") as Partial<NewsCredit> | null;
     return c && typeof c.date === "string" && Array.isArray(c.sources)
-      ? { date: c.date, sources: c.sources }
+      ? { kind: c.kind === "story" ? "story" : "news", date: c.date, sources: c.sources }
       : null;
   } catch {
     return null;
@@ -178,7 +197,7 @@ export function createNewsSource(deps: Deps): {
   function unpack(day: DayFile, date: string): NewsItem[] {
     return day.items.map((p) => ({
       ...unpackStory(p, day.extras),
-      kind: "news" as const,
+      kind: p.kind === "story" ? ("story" as const) : ("news" as const),
       date,
       sources: p.sources,
       published: p.published,

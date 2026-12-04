@@ -7,6 +7,7 @@ import { createLiveExtras } from "./liveExtras.js";
 import { createLiveStories } from "./liveStories.js";
 import { createNewsSource } from "./news.js";
 import fixture from "./news.fixture.json";
+import storyFixture from "./story.fixture.json";
 import {
   type BundledStory,
   STORY_LEVELS,
@@ -253,13 +254,22 @@ describe("opening the news", () => {
   const OTHER = "nog-een-bericht";
   const NOW = Date.parse(`${DATE}T20:00:00Z`);
 
-  /** The browser's storage with the day cached and checked just now (no request goes out). */
-  function cached(analyzerVersion?: string) {
+  /**
+   * The browser's storage with the day cached and checked just now (no request goes out), or
+   * with nothing at all (`empty`).
+   */
+  function cached(analyzerVersion?: string, opts: { stories?: boolean; empty?: boolean } = {}) {
     const m = new Map<string, string>();
     const extras = analyzerVersion ? { ...fixture.extras, analyzerVersion } : fixture.extras;
-    const items = [...fixture.items, { ...fixture.items[0]!, slug: OTHER }];
-    m.set(`vuurtoren.news.nl.${DATE}`, JSON.stringify({ ...fixture, extras, items }));
-    m.set("vuurtoren.news.nl.checked", String(NOW));
+    const items = [
+      ...fixture.items,
+      { ...fixture.items[0]!, slug: OTHER },
+      ...(opts.stories ? storyFixture.items : []),
+    ];
+    if (!opts.empty) {
+      m.set(`vuurtoren.news.nl.${DATE}`, JSON.stringify({ ...fixture, extras, items }));
+      m.set("vuurtoren.news.nl.checked", String(NOW));
+    }
     return {
       m,
       getItem: (k: string) => m.get(k) ?? null,
@@ -272,14 +282,25 @@ describe("opening the news", () => {
     };
   }
 
-  async function setup(opts: { lang?: string; analyzerVersion?: string; device?: string } = {}) {
+  async function setup(
+    opts: {
+      lang?: string;
+      analyzerVersion?: string;
+      device?: string;
+      stories?: boolean;
+      empty?: boolean;
+      daily?: boolean;
+    } = {},
+  ) {
     const repo = await createRepository(
       await createNodeDriver(),
       opts.device ? { deviceId: opts.device } : {},
     );
-    const storage = cached(opts.analyzerVersion);
+    const storage = cached(opts.analyzerVersion, opts);
+    const fetched: string[] = [];
     const news = createNewsSource({
-      fetch: (async () => {
+      fetch: (async (url: string) => {
+        fetched.push(url);
         throw new Error("offline");
       }) as unknown as typeof fetch,
       storage,
@@ -292,11 +313,12 @@ describe("opening the news", () => {
       lang: async () => opts.lang ?? "nl",
       stories: async () => [],
       news,
+      ...(opts.daily === undefined ? {} : { daily: () => opts.daily! }),
     });
-    return { repo, storage, live };
+    return { repo, storage, live, fetched };
   }
 
-  it("opening a news item twice gives one text on the News shelf", async () => {
+  it("opening a news item twice gives one text on the Daily shelf", async () => {
     const { repo, live } = await setup();
     const [a, b] = await Promise.all([
       live.services.openNews(DATE, SLUG),
@@ -314,15 +336,17 @@ describe("opening the news", () => {
     const other = await live.services.openNews(DATE, OTHER);
     const shelves = await repo.shelves();
     expect(shelves.map((s) => [s.name, [...s.textIds].sort()])).toEqual([
-      ["News", [a, other].sort()],
+      ["Daily", [a, other].sort()],
     ]);
 
     const [day] = await live.services.newsShelf();
     expect(day?.date).toBe(DATE);
-    expect(day?.items.find((i) => i.slug === SLUG)).toMatchObject({
+    expect(day?.news.find((i) => i.slug === SLUG)).toMatchObject({
       opened: true,
       sources: ["NU.nl"],
+      level: "A2",
     });
+    expect(day?.stories).toEqual([]);
     // The day's English and pairs read without a server.
     expect((await live.storyLines(stored!, stored!.tokens!)).size).toBeGreaterThan(0);
     expect((await live.storyPairs(stored!, stored!.tokens!)).size).toBeGreaterThan(0);
@@ -346,7 +370,7 @@ describe("opening the news", () => {
     for (const { repo } of [one, two]) {
       expect(await repo.listTexts()).toHaveLength(1);
       expect((await repo.shelves()).map((s) => [s.id, s.name, s.textIds])).toEqual([
-        ["news:nl", "News", [id]],
+        ["news:nl", "Daily", [id]],
       ]);
     }
   });
@@ -406,7 +430,7 @@ describe("opening the news", () => {
     const one = await setup({ device: "phone" });
     const id = await one.live.services.openNews(DATE, SLUG);
     const ref = (await one.repo.getText(id))!.sourceRef!;
-    const credit = { date: DATE, sources: fixture.items[0]!.sources };
+    const credit = { kind: "news", date: DATE, sources: fixture.items[0]!.sources };
     one.storage.removeItem(`vuurtoren.news.nl.${DATE}`);
     expect(await one.live.services.newsItem(ref)).toEqual(credit);
     // Another device that never cached the day.
@@ -425,6 +449,57 @@ describe("opening the news", () => {
     expect(await live.storyGrammar(stored, stored.tokens!)).toBeNull();
     // The day's English still reads.
     expect((await live.storyLines(stored, stored.tokens!)).size).toBeGreaterThan(0);
+  });
+
+  it("newsShelf splits a day into its news and its stories", async () => {
+    const { live } = await setup({ stories: true });
+    const [day, ...rest] = await live.services.newsShelf();
+    expect(rest).toEqual([]);
+    expect(day?.date).toBe(DATE);
+    expect(day?.news.map((i) => i.slug)).toEqual([SLUG, OTHER]);
+    expect(day?.stories.map((i) => [i.slug, i.level, i.sources])).toEqual([
+      ["verhaal-2026-12-04-a2", "A2", []],
+      ["verhaal-2026-12-04-b1", "B1", []],
+    ]);
+    expect(day?.stories[0]).toMatchObject({ title: "Soep voor Els", opened: false });
+  });
+
+  it("a story opens like news, at its level, on the Daily shelf, with a story credit", async () => {
+    const { repo, live } = await setup({ stories: true });
+    const slug = "verhaal-2026-12-04-b1";
+    const id = await live.services.openNews(DATE, slug);
+    expect(id).toBe(`news:nl:${DATE}:${slug}`);
+    const [text] = await repo.listTexts();
+    expect(text).toMatchObject({ sourceRef: `news:${DATE}:${slug}`, level: "B1" });
+    expect((await repo.shelves()).map((s) => [s.id, s.name, s.textIds])).toEqual([
+      ["news:nl", "Daily", [id]],
+    ]);
+    expect(await live.services.newsItem(`news:${DATE}:${slug}`)).toEqual({
+      kind: "story",
+      date: DATE,
+      sources: [],
+    });
+    expect((await live.services.newsShelf())[0]?.stories[1]?.opened).toBe(true);
+  });
+
+  it("a story's credit comes from the cached day when none is stored", async () => {
+    const { live } = await setup({ stories: true });
+    expect(await live.services.newsItem(`news:${DATE}:verhaal-2026-12-04-a2`)).toEqual({
+      kind: "story",
+      date: DATE,
+      sources: [],
+    });
+    expect(await live.services.newsItem(`news:${DATE}:${SLUG}`)).toMatchObject({ kind: "news" });
+  });
+
+  it("with Daily switched off, newsShelf is empty and asks the data host nothing", async () => {
+    const off = await setup({ empty: true, daily: false });
+    expect(await off.live.services.newsShelf()).toEqual([]);
+    expect(off.fetched).toEqual([]);
+    // Switched on, the same source asks again.
+    const on = await setup({ empty: true, daily: true });
+    await on.live.services.newsShelf();
+    expect(on.fetched).toEqual(["https://x/news/nl/index.json"]);
   });
 
   it("newsShelf is empty for a Ukrainian learner", async () => {

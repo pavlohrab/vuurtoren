@@ -38,6 +38,7 @@ import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js"
 import { type Platform, browserPlatform } from "./platform.js";
 import type { AppServices } from "./types.js";
 import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
+import { readPrefs } from "../screens/reader/readerPrefs.js";
 
 export interface LiveServicesOptions {
   /** Network and device storage; the browser's by default. */
@@ -145,6 +146,7 @@ export function createLiveServices(
           }),
         }
       : {}),
+    daily: () => readPrefs().daily,
   });
 
   const grammar = createLiveGrammar({

@@ -1,0 +1,223 @@
+{
+  "date": "2026-12-04",
+  "lang": "nl",
+  "extras": {
+    "format": 1,
+    "analyzerVersion": "a1-fba2386427f3",
+    "model": "mt-nl-en 2026.11.1",
+    "pairer": "p-418bbc893f06"
+  },
+  "items": [
+    {
+      "slug": "verhaal-2026-12-04-a2",
+      "title": "Soep voor Els",
+      "level": "A2",
+      "summary": "Op maandag ziet Noor Els op het pad.",
+      "kind": "story",
+      "licence": "",
+      "review": "ai-written",
+      "words": 12,
+      "content": "Op maandag ziet Noor Els op het pad. Els woont naast haar.",
+      "sentences": [
+        [0, 36, "On Monday, Noor sees Els on the path."],
+        [37, 58, "Els lives next door to her."]
+      ],
+      "analyzerVersion": "a1-fba2386427f3",
+      "tokens": [
+        ["op", [], "ADP", "", "case", 1, 0, 0, 2, 1, null, 7.12],
+        ["maandag", [], "PROPN", "Gender=Com|Number=Sing", "obl", 2, 0, 3, 10, 3, null, 4.91],
+        [
+          "zien",
+          [],
+          "VERB",
+          "Number=Sing|Tense=Pres|VerbForm=Fin",
+          "ROOT",
+          2,
+          0,
+          11,
+          15,
+          1,
+          null,
+          6.05
+        ],
+        ["Noor", [], "PROPN", "", "nsubj", 2, 0, 16, 20, 3, null, 3.47],
+        ["Els", [], "PROPN", "", "flat", 3, 0, 21, 24, 3, null, 3.78],
+        ["op", [], "ADP", "", "case", 7, 0, 25, 27, 1, null, 7.12],
+        ["het", [], "DET", "Definite=Def", "det", 7, 0, 28, 31, 1, null, 7.49],
+        ["pad", [], "NOUN", "Gender=Neut|Number=Sing", "obl", 2, 0, 32, 35, 1, null, 4.69],
+        [".", [], "PUNCT", "", "punct", 2, 0, 35, 36, 0, null, 0.0],
+        ["Els", [], "PROPN", "Gender=Com|Number=Sing", "nsubj", 10, 1, 37, 40, 3, null, 3.78],
+        [
+          "wonen",
+          [],
+          "VERB",
+          "Number=Sing|Tense=Pres|VerbForm=Fin",
+          "ROOT",
+          10,
+          1,
+          41,
+          46,
+          1,
+          null,
+          5.14
+        ],
+        ["naast", [], "ADP", "", "case", 12, 1, 47, 52, 1, null, 5.37],
+        ["haar", [], "PRON", "Case=Acc|Person=3|PronType=Prs", "obl", 10, 1, 53, 57, 1, null, 6.3],
+        [".", [], "PUNCT", "", "punct", 10, 1, 57, 58, 0, null, 0.0]
+      ],
+      "pairs": [
+        [
+          [[0], [0], 0.79],
+          [[1], [1], 0.97],
+          [[2], [4], 0.57],
+          [[3], [3], 0.94],
+          [[4], [5], 0.99],
+          [[5], [6], 0.86],
+          [[6], [7], 0.99],
+          [[7], [8], 0.96]
+        ],
+        [
+          [[0], [0], 0.97],
+          [[1], [1], 0.97],
+          [[2], [2, 3], 0.94],
+          [[3], [5], 0.99]
+        ]
+      ],
+      "grammar": [
+        [
+          "inversion",
+          [2, 3],
+          "«Op» comes first, so the verb «ziet» goes before the subject «Noor»."
+        ],
+        ["object-pronouns", [12], "After «naast» Dutch uses the object form «haar»."]
+      ],
+      "sources": [],
+      "published": "2026-12-04T00:00:00.000Z"
+    },
+    {
+      "slug": "verhaal-2026-12-04-b1",
+      "title": "Soep voor de buurvrouw",
+      "level": "B1",
+      "summary": "Op maandagochtend ziet Noor haar buurvrouw Els op het pad tussen hun huizen.",
+      "kind": "story",
+      "licence": "",
+      "review": "ai-written",
+      "words": 17,
+      "content": "Op maandagochtend ziet Noor haar buurvrouw Els op het pad tussen hun huizen. Els woont naast haar.",
+      "sentences": [
+        [0, 76, "On Monday morning, Noor sees her neighbor Els on the path between their homes."],
+        [77, 98, "Els lives next door to her."]
+      ],
+      "analyzerVersion": "a1-fba2386427f3",
+      "tokens": [
+        ["op", [], "ADP", "", "case", 1, 0, 0, 2, 1, null, 7.12],
+        ["maandagochtend", [], "NOUN", "Gender=Com|Number=Sing", "obl", 2, 0, 3, 17, 1, null, 3.51],
+        [
+          "zien",
+          [],
+          "VERB",
+          "Number=Sing|Tense=Pres|VerbForm=Fin",
+          "ROOT",
+          2,
+          0,
+          18,
+          22,
+          1,
+          null,
+          6.05
+        ],
+        ["Noor", [], "PROPN", "Gender=Com|Number=Sing", "nsubj", 2, 0, 23, 27, 3, null, 3.47],
+        [
+          "haar",
+          [],
+          "PRON",
+          "Person=3|Poss=Yes|PronType=Prs",
+          "nmod:poss",
+          5,
+          0,
+          28,
+          32,
+          1,
+          null,
+          6.3
+        ],
+        ["buurvrouw", [], "NOUN", "Gender=Com|Number=Sing", "obj", 2, 0, 33, 42, 1, null, 3.94],
+        ["Els", [], "PROPN", "Gender=Com|Number=Sing", "appos", 5, 0, 43, 46, 3, null, 3.78],
+        ["op", [], "ADP", "", "case", 9, 0, 47, 49, 1, null, 7.12],
+        ["het", [], "DET", "Definite=Def", "det", 9, 0, 50, 53, 1, null, 7.49],
+        ["pad", [], "NOUN", "Gender=Neut|Number=Sing", "obl", 2, 0, 54, 57, 1, null, 4.69],
+        ["tussen", [], "ADP", "", "case", 12, 0, 58, 64, 1, null, 5.9],
+        [
+          "hun",
+          [],
+          "PRON",
+          "Person=3|Poss=Yes|PronType=Prs",
+          "nmod:poss",
+          12,
+          0,
+          65,
+          68,
+          1,
+          null,
+          6.07
+        ],
+        ["huis", [], "NOUN", "Number=Plur", "obl", 2, 0, 69, 75, 1, null, 5.73],
+        [".", [], "PUNCT", "", "punct", 2, 0, 75, 76, 0, null, 0.0],
+        ["Els", [], "PROPN", "Gender=Com|Number=Sing", "nsubj", 15, 1, 77, 80, 3, null, 3.78],
+        [
+          "wonen",
+          [],
+          "VERB",
+          "Number=Sing|Tense=Pres|VerbForm=Fin",
+          "ROOT",
+          15,
+          1,
+          81,
+          86,
+          1,
+          null,
+          5.14
+        ],
+        ["naast", [], "ADP", "", "case", 17, 1, 87, 92, 1, null, 5.37],
+        ["haar", [], "PRON", "Case=Acc|Person=3|PronType=Prs", "obl", 15, 1, 93, 97, 1, null, 6.3],
+        [".", [], "PUNCT", "", "punct", 15, 1, 97, 98, 0, null, 0.0]
+      ],
+      "pairs": [
+        [
+          [[0], [0], 0.87],
+          [[1], [1, 2], 0.96],
+          [[2], [5], 0.91],
+          [[3], [4], 0.89],
+          [[4], [6], 0.98],
+          [[5], [7], 0.98],
+          [[6], [8], 0.95],
+          [[7], [9], 0.91],
+          [[8], [10], 0.98],
+          [[9], [11], 0.95],
+          [[10], [12], 0.96],
+          [[11], [13], 0.98],
+          [[12], [14], 0.99]
+        ],
+        [
+          [[0], [0], 0.97],
+          [[1], [1], 0.97],
+          [[2], [2, 3], 0.94],
+          [[3], [5], 0.99]
+        ]
+      ],
+      "grammar": [
+        [
+          "inversion",
+          [2, 3],
+          "«Op» comes first, so the verb «ziet» goes before the subject «Noor»."
+        ],
+        ["possessive-pronouns", [4, 5], "«haar» says whose «buurvrouw» it is."],
+        ["possessive-pronouns", [11, 12], "«hun» says whose «huizen» it is."],
+        ["plural-nouns", [12], "«huizen» is the plural of «huis» (-en)."],
+        ["object-pronouns", [17], "After «naast» Dutch uses the object form «haar»."]
+      ],
+      "sources": [],
+      "published": "2026-12-04T00:00:00.000Z"
+    }
+  ]
+}

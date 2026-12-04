@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newsRef, newsRefOf, newsTextId, createNewsSource, newsBaseUrl } from "./news.js";
 import fixture from "./news.fixture.json";
+import storyFixture from "./story.fixture.json";
 
 const DAY = 24 * 3600 * 1000;
 const NOW = Date.parse("2026-12-03T20:00:00Z");
@@ -109,6 +110,26 @@ describe("createNewsSource", () => {
       `${baseUrl}/2026-12-03.json`,
       `${baseUrl}/index.json`,
     ]);
+  });
+
+  it("keeps a story a story, with its level and no sources", async () => {
+    const storage = memStorage();
+    const withStories = { ...day("2026-12-03"), items: [...fixture.items, ...storyFixture.items] };
+    const { f } = fakeFetch({
+      "index.json": index(entry("2026-12-03", { items: 3 })),
+      "2026-12-03.json": withStories,
+    });
+    const src = createNewsSource({ fetch: f, storage, now: () => NOW, baseUrl });
+    const [items] = await src.days();
+    expect(items?.map((i) => [i.kind, i.level, i.sources.length])).toEqual([
+      ["news", "A2", 1],
+      ["story", "A2", 0],
+      ["story", "B1", 0],
+    ]);
+    expect(await src.item("2026-12-03", "verhaal-2026-12-04-b1")).toMatchObject({
+      kind: "story",
+      level: "B1",
+    });
   });
 
   it("a 404 or HTML answer keeps the cached days", async () => {

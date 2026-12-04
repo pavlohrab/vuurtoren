@@ -9,7 +9,7 @@ const AND = new Intl.ListFormat("en", { type: "conjunction" });
 /**
  * Under a news text: the reports it was written from, and a link to each full article, which
  * opens Add text with the link filled in. They are stored with the text, so they stay after
- * its day leaves the cache. Nothing for any other text.
+ * its day leaves the cache. Under a story of the day: its date only. Nothing for any other text.
  */
 export function NewsCredit({ sourceRef }: { sourceRef?: string | undefined }) {
   const services = useServices();
@@ -21,7 +21,15 @@ export function NewsCredit({ sourceRef }: { sourceRef?: string | undefined }) {
     staleTime: Infinity,
   });
   const n = item.data;
-  if (!isNews || !n || n.sources.length === 0) return null;
+  if (!isNews || !n) return null;
+  if (n.kind === "story") {
+    return (
+      <div className="reader-story-credit reader-news-credit">
+        <p>Written for Vuurtoren, {dayMonth(n.date)}.</p>
+      </div>
+    );
+  }
+  if (n.sources.length === 0) return null;
   const names = n.sources.map((s) => s.name);
   // An outlet with several reports names each report in its links.
   const several = (name: string) => names.indexOf(name) !== names.lastIndexOf(name);

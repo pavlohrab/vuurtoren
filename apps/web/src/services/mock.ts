@@ -39,7 +39,8 @@ import { createMockPractice } from "./mockPractice.js";
 import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
 import type { OcrFlag } from "@app/nlp-client";
 import { createMockSync } from "./mockSync.js";
-import { newsRef, newsRefOf, readNewsCredit } from "./news.js";
+import { type DailyCard, newsRef, newsRefOf, readNewsCredit } from "./news.js";
+import { readPrefs } from "../screens/reader/readerPrefs.js";
 import { mockAudioClip } from "./mockAudio.js";
 import { coverArtworkFor } from "./coverArtwork.js";
 import type {
@@ -233,6 +234,34 @@ const MOCK_NEWS = [
     ],
   },
 ];
+
+/** Two invented stories of the day for the demo, one per level; slug `verhaal-<date>-<level>`. */
+const MOCK_STORIES = [
+  {
+    level: "A2" as const,
+    title: "De kat van Sem",
+    summary: "Sem zoekt zijn kat in de regen.",
+    content:
+      "Sem heeft een kat. De kat heet Bob. Op een avond is Bob niet thuis.\n\n" +
+      "Sem pakt een jas en gaat naar buiten. Het regent. Hij roept: Bob! " +
+      "Dan hoort hij iets onder de auto van de buren. Daar zit Bob, nat en koud.",
+  },
+  {
+    level: "B1" as const,
+    title: "Een kat onder de auto",
+    summary: "Op een regenachtige avond is de kat van Sem verdwenen.",
+    content:
+      "Sem woont met zijn kat Bob in een klein huis aan de rand van de stad. " +
+      "Op een donkere avond in december komt Bob niet naar binnen, " +
+      "terwijl hij anders altijd om zes uur voor de deur zit.\n\n" +
+      "Sem trekt zijn jas aan en loopt door de regen langs de huizen. " +
+      "Hij roept de naam van zijn kat, maar hij hoort alleen de wind. " +
+      "Pas bij de auto van de buren hoort hij een zacht geluid. " +
+      "Onder de auto zit Bob, nat en koud, maar blij dat hij gevonden is.",
+  },
+];
+
+const storySlug = (date: string, level: string) => `verhaal-${date}-${level.toLowerCase()}`;
 
 const IMPORT_SAMPLE =
   "De fiets staat voor het huis. Mijn vader werkt vandaag thuis en maakt een grote pot soep.\n\nTegen de avond komen onze vrienden langs voor het eten.";
@@ -713,27 +742,40 @@ export function createMockServices(
 
     async newsShelf() {
       await wait();
-      if (profile.current().lang !== "nl") return [];
+      if (!readPrefs().daily || profile.current().lang !== "nl") return [];
       const date = localDate(Date.now());
+      const card = (
+        n: { slug: string; title: string; summary: string; content: string },
+        level: DailyCard["level"],
+        sources: string[],
+      ): DailyCard => {
+        const words = n.content.match(/\p{L}+/gu) ?? [];
+        const fresh = new Set(words.map((w) => w.toLowerCase()).filter((w) => !bySurface.has(w)));
+        return {
+          date,
+          slug: n.slug,
+          title: n.title,
+          summary: n.summary,
+          words: words.length,
+          level,
+          sources,
+          opened: [...texts.values()].some((t) => t.sourceRef === newsRef(date, n.slug)),
+          newWords: fresh.size,
+        };
+      };
       return [
         {
           date,
-          items: MOCK_NEWS.map((n) => {
-            const words = n.content.match(/\p{L}+/gu) ?? [];
-            const fresh = new Set(
-              words.map((w) => w.toLowerCase()).filter((w) => !bySurface.has(w)),
-            );
-            return {
-              date,
-              slug: n.slug,
-              title: n.title,
-              summary: n.summary,
-              words: words.length,
-              sources: n.sources.map((src) => src.name),
-              opened: [...texts.values()].some((t) => t.sourceRef === newsRef(date, n.slug)),
-              newWords: fresh.size,
-            };
-          }),
+          news: MOCK_NEWS.map((n) =>
+            card(
+              n,
+              "A2",
+              n.sources.map((src) => src.name),
+            ),
+          ),
+          stories: MOCK_STORIES.map((s) =>
+            card({ ...s, slug: storySlug(date, s.level) }, s.level, []),
+          ),
         },
       ];
     },
@@ -743,13 +785,16 @@ export function createMockServices(
       const ref = newsRef(date, slug);
       const had = [...texts.values()].find((t) => t.sourceRef === ref);
       if (had) return had.id;
-      const item = MOCK_NEWS.find((n) => n.slug === slug);
+      const story = MOCK_STORIES.find((s) => storySlug(date, s.level) === slug);
+      const news = MOCK_NEWS.find((n) => n.slug === slug);
+      const item = story ?? news;
       if (!item) throw new Error(`There is no news item "${slug}" on ${date}.`);
       const id = addText(item.title, item.content, "paste", ref);
       const t = texts.get(id);
       if (t) {
-        t.level = "A2";
-        t.credit = JSON.stringify({ date, sources: item.sources });
+        t.level = story?.level ?? "A2";
+        const kind = story ? "story" : "news";
+        t.credit = JSON.stringify({ kind, date, sources: news?.sources ?? [] });
       }
       return id;
     },
@@ -762,8 +807,11 @@ export function createMockServices(
       const stored = readNewsCredit(opened?.credit);
       if (stored) return stored;
       // Not opened yet: the demo's items are always "cached".
+      if (MOCK_STORIES.some((s) => storySlug(news.date, s.level) === news.slug)) {
+        return { kind: "story", date: news.date, sources: [] };
+      }
       const item = MOCK_NEWS.find((n) => n.slug === news.slug);
-      return item ? { date: news.date, sources: item.sources } : null;
+      return item ? { kind: "news", date: news.date, sources: item.sources } : null;
     },
 
     async getReading(textId): Promise<ReadingView | null> {

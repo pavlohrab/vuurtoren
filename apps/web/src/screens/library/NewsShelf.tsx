@@ -89,7 +89,7 @@ function NewsRow({
         </header>
       ) : null}
       <ul className="lib-story-row">
-        {day.items.map((n) => (
+        {day.news.map((n) => (
           <li key={n.slug}>
             <button
               type="button"

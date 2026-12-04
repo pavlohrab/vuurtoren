@@ -1,7 +1,8 @@
 /**
  * Reading comforts, remembered per device (localStorage): text size, line spacing, margins,
  * reading font, reading theme, whether cloze blanks show their meaning, when side by side
- * shows the English and where it comes from, and how pages turn (book mode, BookPages.tsx).
+ * shows the English and where it comes from, how pages turn (book mode, BookPages.tsx), and
+ * whether the daily story and news are fetched and shown.
  * Every read and write is guarded: blocked storage just means the defaults.
  */
 import { useCallback, useState } from "react";
@@ -57,6 +58,8 @@ export interface ReaderPrefs {
   justify: boolean;
   /** Android: the volume keys turn pages while the reader is open (on unless switched off). */
   volumeKeys: boolean;
+  /** The daily story and news on Read; off, nothing is fetched from the data host. */
+  daily: boolean;
 }
 
 export const DEFAULT_PREFS: ReaderPrefs = {
@@ -73,6 +76,7 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   turn: "paper",
   justify: true,
   volumeKeys: true,
+  daily: true,
 };
 
 const KEY = "vuurtoren-reader-prefs";
@@ -116,6 +120,7 @@ export function readPrefs(): ReaderPrefs {
       // Off by default on a phone: a narrow justified line leaves wide gaps between words.
       justify: typeof v["justify"] === "boolean" ? v["justify"] : !narrow(),
       volumeKeys: bool("volumeKeys"),
+      daily: bool("daily"),
     };
   } catch {
     return { ...DEFAULT_PREFS };

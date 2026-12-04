@@ -115,7 +115,7 @@ describe("NewsCredit", () => {
     ];
     show("news:2026-12-03:brug", {
       ...createMockServices({ latencyMs: 0 }),
-      newsItem: async () => ({ date: "2026-12-03", sources }),
+      newsItem: async () => ({ kind: "news", date: "2026-12-03", sources }),
     });
     expect(
       await screen.findByText(
@@ -137,11 +137,21 @@ describe("NewsCredit", () => {
     ];
     show("news:2026-12-03:brug", {
       ...createMockServices({ latencyMs: 0 }),
-      newsItem: async () => ({ date: "2026-12-03", sources }),
+      newsItem: async () => ({ kind: "news", date: "2026-12-03", sources }),
     });
     expect(
       await screen.findByText("Written for Vuurtoren from reports by NU.nl, 3 December."),
     ).toBeVisible();
+  });
+
+  it("credits a story to Vuurtoren with its date and no links", async () => {
+    const container = show("news:2026-12-04:verhaal-2026-12-04-a2", {
+      ...createMockServices({ latencyMs: 0 }),
+      newsItem: async () => ({ kind: "story", date: "2026-12-04", sources: [] }),
+    });
+    expect(await screen.findByText("Written for Vuurtoren, 4 December.")).toBeVisible();
+    expect(screen.queryAllByRole("link")).toEqual([]);
+    expect(container.textContent).toBe("Written for Vuurtoren, 4 December.");
   });
 
   it("shows nothing under a text that is not news", async () => {
