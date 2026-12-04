@@ -2,7 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { grammarTopic, grammarTopics } from "@app/content";
+import { curriculum, grammarTopic, grammarTopics } from "@app/content";
 import type { Exercise } from "@app/core";
 import { App } from "../../App.js";
 import { createMockAI } from "../../services/mockAI.js";
@@ -43,6 +43,33 @@ function setup(path: string, wrap?: (s: AppServices) => AppServices) {
 }
 
 describe("Grammar index", () => {
+  it("marks the first topic not yet practised with Next, and no other", async () => {
+    const path = curriculum();
+    setup("/grammar");
+    await shelf(/A1\s+Beginner/);
+    const marks = () =>
+      [...document.querySelectorAll(".grammar-row")].filter((r) =>
+        within(r as HTMLElement).queryByText("Next"),
+      );
+    expect(marks()).toHaveLength(1);
+    expect(marks()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(
+      "Spelling rules (one vowel or two)",
+    );
+    expect(path.length).toBeGreaterThan(2);
+  });
+
+  it("moves Next past the topics already practised", async () => {
+    const path = curriculum();
+    localStorage.setItem("vuurtoren.grammar.practised", JSON.stringify([path[0]!.id]));
+    setup("/grammar");
+    await shelf(/A1\s+Beginner/);
+    const marked = [...document.querySelectorAll(".grammar-row")].filter((r) =>
+      within(r as HTMLElement).queryByText("Next"),
+    );
+    expect(marked).toHaveLength(1);
+    expect(marked[0]!.querySelector(".grammar-row-title")?.textContent).toBe(path[1]!.title);
+  });
+
   it("groups topics by level with hit counts from the Library", async () => {
     setup("/grammar");
     const a1 = await shelf(/A1\s+Beginner/);

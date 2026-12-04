@@ -1,4 +1,5 @@
 import { useBrowserAppState } from "../platform/canAddTexts.js";
+import { markTopicPractised } from "./grammar/GrammarCommon.js";
 import { LadderBlock } from "./PracticeLadder.js";
 import { plural } from "../format.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1927,6 +1928,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           listening={phase.listening}
           onFinish={(answered, skipped, left) => {
             void client.invalidateQueries({ queryKey: ["practice"] });
+            if (answered.length > 0) markTopicPractised(topic.id);
             setPhase({ name: "summary", answered, skipped, empty: false, left: left ?? 0 });
           }}
           inspector={inspector}
