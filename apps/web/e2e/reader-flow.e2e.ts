@@ -50,6 +50,13 @@ test("phone: scrub to the end and turn past it to the finish, with its checkmark
   await page.mouse.click(404, vp.y + vp.height / 2);
   await expect(page.locator(".text-done-check")).toBeVisible();
   await expect(page.getByText(/You read all \d+ words/)).toBeVisible();
+  // "Not chosen yet": the number is the way to the text's words, so it looks like a link.
+  const num = page.locator(".text-done-learn a");
+  await expect(num).toBeVisible();
+  expect(await num.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("underline");
+  const box = (await num.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
   expect(errors).toEqual([]);
 });
 
