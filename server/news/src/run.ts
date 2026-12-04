@@ -10,7 +10,7 @@ import { createProvider, type AIProvider } from "@app/ai";
 import { normalizeKey } from "@app/core";
 import { providerOf } from "./config.js";
 import { feedPool, parseRss } from "./feeds.js";
-import { readHistory, recordTheme } from "./history.js";
+import { readHistory, readPreviousLabels, recordTheme } from "./history.js";
 import { makeAnalyze, probeNlp } from "./nlp.js";
 import { writeDay } from "./write.js";
 
@@ -108,6 +108,7 @@ const file = await writeDay({ provider, analyze, bands }, pool ?? [], {
   date,
   model,
   history: readHistory(out),
+  previous: readPreviousLabels(out, date),
 });
 const target = `${out}/drafts-${date}.json`;
 const temp = `${target}.tmp`;

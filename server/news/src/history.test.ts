@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { HISTORY_FILE, readHistory, recordTheme } from "./history.js";
+import { HISTORY_FILE, readHistory, readPreviousLabels, recordTheme } from "./history.js";
 
 const dir = () => mkdtempSync(join(tmpdir(), "news-history-"));
 const theme = (n: number) => ({ topic: `Onderwerp ${n}`, plot: `Plot ${n}.` });
@@ -49,5 +49,38 @@ describe("the stories history", () => {
     writeFileSync(join(d, HISTORY_FILE), "oops");
     recordTheme(d, "2026-12-04", theme(1));
     expect(readHistory(d)).toEqual([{ date: "2026-12-04", ...theme(1) }]);
+  });
+});
+
+describe("the previous day's labels", () => {
+  const drafts = (d: string, date: string, body: object) =>
+    writeFileSync(join(d, `drafts-${date}.json`), JSON.stringify({ date, ...body }));
+
+  it("are nothing without an earlier drafts file", () => {
+    const d = dir();
+    drafts(d, "2026-12-04", { labels: ["vandaag"] });
+    expect(readPreviousLabels(d, "2026-12-04")).toEqual([]);
+    expect(readPreviousLabels(dir(), "2026-12-04")).toEqual([]);
+  });
+
+  it("come from the newest drafts file before the date", () => {
+    const d = dir();
+    drafts(d, "2026-12-01", { labels: ["oud"] });
+    drafts(d, "2026-12-02", { labels: ["Storing bij NS", "Kabinet en ov"] });
+    drafts(d, "2026-12-04", { labels: ["morgen"] });
+    expect(readPreviousLabels(d, "2026-12-03")).toEqual(["Storing bij NS", "Kabinet en ov"]);
+  });
+
+  it("are the news titles in a file without labels, and nothing in a broken file", () => {
+    const d = dir();
+    drafts(d, "2026-12-02", {
+      items: [
+        { kind: "news", title: "Geen trein" },
+        { kind: "story", title: "Soep voor Els" },
+      ],
+    });
+    expect(readPreviousLabels(d, "2026-12-03")).toEqual(["Geen trein"]);
+    writeFileSync(join(d, "drafts-2026-12-02.json"), "{not json");
+    expect(readPreviousLabels(d, "2026-12-03")).toEqual([]);
   });
 });

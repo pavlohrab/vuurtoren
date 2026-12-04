@@ -45,6 +45,8 @@ export interface DraftsFile {
   model: string;
   items: NewsDraft[];
   dropped: Dropped[];
+  /** The events of the news that passed: tomorrow's picker is told not to repeat them. */
+  labels: string[];
   /** The story's theme, when a story was written: it goes into the stories history. */
   theme?: StoryTheme;
 }
@@ -118,14 +120,19 @@ const claimDrop = (claims: Claim[]): Drop => ({
   details: `unsupported: ${claims.map((c) => (c.why ? `${c.text} (${c.why})` : c.text)).join("; ")}`,
 });
 
+/** `previous`: the event labels of the news shown now, which the picker should not repeat. */
 export async function pickEvents(
   provider: AIProvider,
   pool: FeedItem[],
+  previous: string[] = [],
 ): Promise<{ label: string; items: number[] }[] | null> {
   const listing = pool.map((i) => `[${i.id}] (${i.source}) ${i.title} - ${i.summary}`).join("\n");
+  const yesterday = previous.length
+    ? `\n\nYesterday's events:\n${previous.map((l) => `- ${l}`).join("\n")}`
+    : "";
   const res = await provider.chat({
     system: { cached: PICK_PROMPT },
-    messages: [{ role: "user", content: listing }],
+    messages: [{ role: "user", content: listing + yesterday }],
     json: true,
     maxTokens: 4096,
   });
@@ -395,7 +402,7 @@ export async function writeStory(
 export async function writeDay(
   deps: WriteDeps,
   pool: FeedItem[],
-  meta: { date: string; model: string; history?: HistoryEntry[] },
+  meta: { date: string; model: string; history?: HistoryEntry[]; previous?: string[] },
 ): Promise<DraftsFile> {
   const file: DraftsFile = {
     date: meta.date,
@@ -403,11 +410,12 @@ export async function writeDay(
     model: meta.model,
     items: [],
     dropped: [],
+    labels: [],
   };
   const labels: string[] = [];
   let events: { label: string; items: number[] }[] | null = null;
   try {
-    events = await pickEvents(deps.provider, pool);
+    events = await pickEvents(deps.provider, pool, meta.previous);
     if (!events) file.dropped.push({ label: "pick", why: "invalid JSON from the picker" });
   } catch (e) {
     file.dropped.push({ label: "pick", why: asError(e) });
@@ -432,6 +440,7 @@ export async function writeDay(
     for (let n = 2; slugs.has(slug); n++) slug = `${r.slug}-${n}`;
     slugs.add(slug);
     file.items.push({ ...r, slug });
+    file.labels.push(ev.label);
   }
   // The story does not depend on the news: it is tried when the news fails too.
   const s = await writeStory(deps, labels, factsOf(pool), meta.date, meta.history);

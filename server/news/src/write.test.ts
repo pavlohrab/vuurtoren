@@ -248,6 +248,17 @@ describe("pickEvents", () => {
     expect(out?.[0]).toEqual({ label: "a", items: [0] });
     expect(out?.map((e) => e.label)).toEqual(["a", "c", "d", "e", "f", "g", "h", "i"]);
   });
+
+  it("gives the picker yesterday's events, and nothing when there are none", async () => {
+    const pool = [item(0, longSummary)];
+    const answer = JSON.stringify({ events: [{ label: "a", items: [0] }] });
+    const { provider, seen } = fake({ pick: [answer, answer] });
+    await pickEvents(provider, pool, ["Storing bij NS", "Kabinet en ov"]);
+    await pickEvents(provider, pool);
+    const [withYesterday, without] = seen.map((s) => s.req.messages[0]!.content);
+    expect(withYesterday).toMatch(/Yesterday's events:\n- Storing bij NS\n- Kabinet en ov/);
+    expect(without).not.toMatch(/Yesterday/);
+  });
 });
 
 const noTheme = "sorry";
@@ -280,6 +291,19 @@ describe("writeDay", () => {
       "nieuws-e",
     ]);
     expect(newsDropped(file).map((d) => d.label)).toEqual(["event 0", "event 1", "event 2"]);
+    // The labels of the news that passed, for tomorrow's picker.
+    expect(file.labels).toEqual(["event 3", "event 4", "event 5", "event 6", "event 7"]);
+  });
+
+  it("passes yesterday's labels to the picker", async () => {
+    const { provider, seen } = fake({ pick: ["geen json"], theme: [noTheme] });
+    await writeDay(deps(provider), eight, {
+      date: "2026-12-03",
+      model: "fake",
+      previous: ["Storing bij NS"],
+    });
+    const pick = seen.find((s) => s.kind === "pick")!;
+    expect(pick.req.messages[0]!.content).toContain("- Storing bij NS");
   });
 
   it("keeps the details of a dropped event", async () => {

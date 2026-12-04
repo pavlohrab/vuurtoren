@@ -5,7 +5,9 @@ From the numbered headlines and summaries, choose up to 8 different events that 
 people living in the Netherlands: politics, society, economy, weather, transport, health, science,
 international news. Skip celebrity gossip, sports results and crime without wider meaning.
 Prefer events covered by more than one item: they carry more facts. Group every item about
-the same event. List the events from most to least important. Answer with one JSON object only:
+the same event. List the events from most to least important. When yesterday's events follow
+the list, do not pick the same event again unless today's items give something new about it.
+Answer with one JSON object only:
 {"events": [{"label": "short Dutch label", "items": [ids], "why": "one line"}]}`;
 
 // Added to the app's writer and editor prompts through StorySetup.extraRules.
