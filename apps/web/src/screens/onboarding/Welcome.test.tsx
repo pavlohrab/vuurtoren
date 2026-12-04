@@ -294,7 +294,6 @@ describe("onboarding", () => {
         expect.any(Function),
       ),
     );
-    // The 500 words screen shows the dictionary only while it downloads or fails.
     // Then the first story; from there Practice, which can be skipped, and Check your level.
     await user.click(await screen.findByRole("button", { name: "Try a lesson" }));
     await user.click(await screen.findByRole("button", { name: "Back to your story" }));

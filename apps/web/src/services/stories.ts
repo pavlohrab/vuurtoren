@@ -449,8 +449,8 @@ function shelfLevel(covers: readonly StoryCover[], start: StoryLevel | null): St
 
 /**
  * The shelf's rows: one per level that has stories, the learner's level first ("A1 · Start
- * here" for a beginner, "A2 · Start here" for the level the check found while it is above the learner's, else "A2 · Your
- * level"), then the others from A1 up.
+ * here" for a beginner, "A2 · Start here" for the level the check found while it is above the
+ * learner's, else "A2 · Your level"), then the others from A1 up.
  */
 export function storyRows(
   covers: readonly StoryCover[],
