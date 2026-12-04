@@ -138,19 +138,40 @@ export function createNewsSource(deps: Deps): {
     }
   }
 
+  /** Storage can be full: then the day is not kept and the cached ones are still served. */
+  function store(key: string, value: string): void {
+    try {
+      storage.setItem(key, value);
+    } catch {
+      // Nothing to do; the next check tries again.
+    }
+  }
+
+  /** The cached day matches its index entry (same item count and analyzer version). */
+  function current(date: string, entry: { items?: unknown; analyzerVersion?: unknown }): boolean {
+    const day = read(date);
+    return (
+      !!day &&
+      day.items.length === entry.items &&
+      day.extras?.analyzerVersion === entry.analyzerVersion
+    );
+  }
+
   async function refresh(): Promise<void> {
     const checked = Number(storage.getItem(CHECKED));
     if (checked && deps.now() - checked < CHECK_EVERY) return;
     // Written before the request so a failed attempt also waits an hour.
-    storage.setItem(CHECKED, String(deps.now()));
-    const index = (await get("index.json")) as { days?: { date?: unknown }[] } | null;
+    store(CHECKED, String(deps.now()));
+    const index = (await get("index.json")) as {
+      days?: { date?: unknown; items?: unknown; analyzerVersion?: unknown }[];
+    } | null;
     if (!index || !Array.isArray(index.days)) return;
-    const have = new Set(cachedDates());
-    for (const { date } of index.days) {
-      if (typeof date !== "string" || !DATE.test(date) || have.has(date)) continue;
+    for (const entry of index.days) {
+      const { date } = entry ?? {};
+      if (typeof date !== "string" || !DATE.test(date) || current(date, entry)) continue;
       if (deps.now() - Date.parse(date) > KEEP) continue;
       const day = (await get(`${date}.json`)) as DayFile | null;
-      if (day && Array.isArray(day.items)) storage.setItem(PREFIX + date, JSON.stringify(day));
+      if (day && Array.isArray(day.items)) store(PREFIX + date, JSON.stringify(day));
     }
   }
 

@@ -42,11 +42,18 @@ function fakeFetch(files: Record<string, unknown>) {
   return { f, calls };
 }
 
-function index(...dates: string[]) {
+/** The index entry of a fixture day; `over` changes its count or analyzer version. */
+function entry(date: string, over: { items?: number; analyzerVersion?: string } = {}) {
   return {
-    lang: "nl",
-    days: dates.map((date) => ({ date, items: 1, analyzerVersion: "x" })),
+    date,
+    items: fixture.items.length,
+    analyzerVersion: fixture.extras.analyzerVersion,
+    ...over,
   };
+}
+
+function index(...dates: (string | ReturnType<typeof entry>)[]) {
+  return { lang: "nl", days: dates.map((d) => (typeof d === "string" ? entry(d) : d)) };
 }
 
 const baseUrl = "https://x/news/nl";
@@ -194,5 +201,54 @@ describe("createNewsSource", () => {
     expect(storage.getItem("vuurtoren.news.nl.2026-12-02")).toBeNull();
     storage.setItem("vuurtoren.news.nl.2026-12-02", JSON.stringify(bad));
     expect(await src.item("2026-12-02", "x")).toBeNull();
+  });
+
+  it("fetches a cached day again when its count or analyzer version changed", async () => {
+    const storage = memStorage();
+    const first = fakeFetch({
+      "index.json": index("2026-12-03", "2026-12-02"),
+      "2026-12-03.json": day("2026-12-03"),
+      "2026-12-02.json": day("2026-12-02"),
+    });
+    await createNewsSource({ fetch: first.f, storage, now: () => NOW, baseUrl }).days();
+
+    const later = NOW + 2 * 3600 * 1000;
+    const twoItems = { ...day("2026-12-03"), items: [...fixture.items, ...fixture.items] };
+    const changed = fakeFetch({
+      "index.json": index(
+        entry("2026-12-03", { items: 2 }),
+        entry("2026-12-02", { analyzerVersion: "a1-other" }),
+      ),
+      "2026-12-03.json": twoItems,
+      "2026-12-02.json": day("2026-12-02", "a1-other"),
+    });
+    const days = await createNewsSource({
+      fetch: changed.f,
+      storage,
+      now: () => later,
+      baseUrl,
+    }).days();
+    expect(changed.calls).toEqual([
+      `${baseUrl}/index.json`,
+      `${baseUrl}/2026-12-03.json`,
+      `${baseUrl}/2026-12-02.json`,
+    ]);
+    expect(days[0]).toHaveLength(2);
+    expect(days[1]![0]!.pairs).toBeUndefined();
+  });
+
+  it("keeps serving the cached days when the storage is full", async () => {
+    const storage = memStorage();
+    storage.m.set("vuurtoren.news.nl.2026-12-02", JSON.stringify(day("2026-12-02")));
+    storage.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    const { f, calls } = fakeFetch({
+      "index.json": index("2026-12-03", "2026-12-02"),
+      "2026-12-03.json": day("2026-12-03"),
+    });
+    const days = await createNewsSource({ fetch: f, storage, now: () => NOW, baseUrl }).days();
+    expect(calls).toContain(`${baseUrl}/2026-12-03.json`);
+    expect(days.map((d) => d[0]!.date)).toEqual(["2026-12-02"]);
   });
 });
