@@ -11,7 +11,7 @@ import {
 import type { VuurtorenRepository } from "@app/db";
 import { NlpClient, NlpError } from "@app/nlp-client";
 import { DEMO_SITE } from "../platform/demoSite.js";
-import { DEGRADED_MESSAGES, watchClient } from "./degraded.js";
+import { DEGRADED_MESSAGES, clearDegraded, watchClient } from "./degraded.js";
 import type { Platform } from "./platform.js";
 import type { AnkiStatus, AppServices, Settings } from "./types.js";
 
@@ -218,6 +218,8 @@ export function createLiveSettings({
     // The browser app has no language server of its own: that is not a fault to report.
     const standsAlone = DEMO_SITE && url === DEFAULT_NLP_URL && !theirs;
     aloneNow = standsAlone;
+    // Clearing the address ends an outage reported for the address that was there.
+    if (standsAlone) clearDegraded("nlp");
     const client = theirs
       ? new NlpClient({
           url: theirs.url,

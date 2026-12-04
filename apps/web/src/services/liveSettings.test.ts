@@ -126,4 +126,26 @@ describe("a language server that does not answer", () => {
     expect(browserAppAlone()).toBe(true);
     expect(degradedEntries()).toEqual([]);
   });
+
+  it("clearing the address in the browser app removes a stale report", async () => {
+    site.on = true;
+    resetDegraded();
+    const nlpUrl = "https://my.server/nlp";
+    const config = createLiveSettings({
+      repo: {
+        setting: async () => ({ nlpUrl }),
+        append: async () => undefined,
+      } as unknown as VuurtorenRepository,
+      platform: {
+        fetch: down as unknown as typeof fetch,
+        storage: { getItem: () => null, setItem: () => undefined } as never,
+      },
+      changed: () => undefined,
+    });
+    await (await config.nlp()).health().catch(() => undefined);
+    expect(degradedEntries().some((e) => e.source === "nlp")).toBe(true);
+    await config.services.saveSettings({ nlpUrl: DEFAULT_SETTINGS.nlpUrl });
+    await config.nlp();
+    expect(degradedEntries()).toEqual([]);
+  });
 });
