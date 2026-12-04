@@ -131,6 +131,15 @@ for (const size of SIZES) {
       expect(new Set(tops).size, `the row moved: ${tops.join(" → ")}`).toBe(1);
     });
 
+    test("Exam: the voice line under Listening fits the screen", async ({ page }) => {
+      await page.goto("/exam?demo");
+      const line = page.getByText(
+        "No Dutch voice in this browser. Try Chrome or Edge, or the desktop app.",
+      );
+      await expect(line).toBeVisible({ timeout: 20_000 });
+      expect(await overflowing(page, ".exam-part, .exam-part *")).toEqual([]);
+    });
+
     test("Read, the reader bar and the word sheet fit the screen", async ({ page }) => {
       // Page by page (the scroll reader): book mode is one flow, tested in book.e2e.ts.
       await page.addInitScript(() =>
