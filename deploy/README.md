@@ -63,5 +63,6 @@ cron job in TrueNAS (Tasks, Cron Jobs), as root:
 ```
 
 The log is `news.log` in the work folder. A day with fewer than three good texts publishes
-nothing, and yesterday's news stays. The images are `vuurtoren-news` and `vuurtoren-nlp`; pull
-them before the first run.
+nothing, and yesterday's news stays. The job runs the `vuurtoren-news` and `vuurtoren-nlp` images.
+The news image is not published to ghcr, so build and load it on the server with
+`deploy/push-images.sh` before the first run.
