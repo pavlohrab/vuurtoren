@@ -2099,6 +2099,9 @@ dl.card-meaning dd,
   padding: 0 52px;
   animation: k-fade-in var(--dur) var(--ease);
 }
+.book-margin-back {
+  display: none;
+}
 .book-margin-title {
   overflow: hidden;
   color: var(--ink-muted);
@@ -2300,8 +2303,41 @@ dl.card-meaning dd,
     align-items: flex-end;
     padding-bottom: 2px;
   }
+  /* R8-7 · One minimal row: ‹ Library and the title, in the page count's small grey type.
+     Focus mode hides it. */
+  :root[data-book-bare] .book-margin {
+    justify-content: flex-start;
+    gap: 12px;
+    padding-left: 16px;
+    padding-right: 52px;
+  }
+  :root[data-book-bare] .book-margin-back,
   :root[data-book-bare] .book-margin-title {
-    visibility: hidden;
+    color: var(--ink-muted);
+    font-size: 12px;
+    line-height: 1.5;
+    opacity: 0.7;
+  }
+  :root[data-book-bare] .book-margin-back {
+    display: block;
+    flex: none;
+    position: relative;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  /* A 44 px finger target around the small link, without moving anything. */
+  .book-margin-back::after {
+    content: "";
+    position: absolute;
+    inset: -12px -10px;
+  }
+  :root[data-book-bare] .book-margin-title {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  :root[data-reading-focus] .book-margin-back,
+  :root[data-reading-focus] .book-margin-title {
+    display: none;
   }
   :root[data-book-bare] .book-margin-more {
     width: 34px;
