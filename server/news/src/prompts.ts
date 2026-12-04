@@ -1,4 +1,4 @@
-// The three prompts of the daily news run. Tried on real headlines in a spike before use.
+// The prompts of the daily news run. Tried on real headlines in a spike before use.
 
 export const PICK_PROMPT = `You choose the day's news for adult learners of Dutch (A2-B1).
 From the numbered headlines and summaries, choose up to 8 different events that matter to
@@ -32,3 +32,14 @@ List every claim in the text that the facts do not support: a name, number, date
 quote, cause, consequence or detail that is not in the facts, or that the facts contradict.
 Simple explanations of common words or well-known institutions are fine.
 Answer with one JSON object only: {"unsupported": [{"text": "the Dutch words", "why": "short"}]}`;
+
+export const THEME_PROMPT = `You choose the theme of today's short story for adult learners of Dutch (A2-B1).
+The story is fiction about ordinary people in an everyday situation in the Netherlands:
+a small problem, a plan, a meeting. Pick something concrete and warm. Do not retell or hint at
+the day's news; the labels below only show what to stay away from.
+Answer with one JSON object only:
+{"topic": "short Dutch topic", "plot": "one line in English or Dutch: who, what happens, how it ends"}`;
+
+// Added to the app's writer and editor prompts for the stories.
+export const STORY_RULES =
+  "This is fiction. Use no real people and no real brands or organisations as characters. Make no claims about today's news. Use ordinary Dutch first names.";

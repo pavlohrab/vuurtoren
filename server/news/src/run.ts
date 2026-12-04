@@ -12,7 +12,8 @@ import { writeDay } from "./write.js";
 
 const NU_URL = "https://www.nu.nl/rss/Algemeen";
 const RTL_URL = "https://www.rtl.nl/rss.xml";
-const KNOWN_RANK = 2000;
+const A2_RANK = 2000;
+const B1_RANK = 3500;
 
 const fail = (msg: string): never => {
   console.error(`news: ${msg}`);
@@ -60,19 +61,23 @@ const provider: AIProvider = {
   },
 };
 
-// The known band: the starter list up to rank 2000.
+// The known bands: the starter list up to rank 2000 (A2) and 3500 (B1).
 const starterPath =
   process.env["NEWS_STARTER"] ??
   fileURLToPath(new URL("../../../content/starter/nl-5000.json", import.meta.url));
-const starter = (
+const starterWords = (
   JSON.parse(readFileSync(starterPath, "utf8")) as { words: { rank: number; word: string }[] }
-).words.filter((w) => w.rank <= KNOWN_RANK);
-const band = {
-  model: new Map(
-    starter.map((w) => [normalizeKey(w.word), { state: "known" as const, pKnown: 1 }]),
-  ),
-  lite: starter.map((w) => ({ key: normalizeKey(w.word), state: "known", pKnown: 1 })),
+).words;
+const bandOf = (maxRank: number) => {
+  const words = starterWords.filter((w) => w.rank <= maxRank);
+  return {
+    model: new Map(
+      words.map((w) => [normalizeKey(w.word), { state: "known" as const, pKnown: 1 }]),
+    ),
+    lite: words.map((w) => ({ key: normalizeKey(w.word), state: "known", pKnown: 1 })),
+  };
 };
+const bands = { A2: bandOf(A2_RANK), B1: bandOf(B1_RANK) };
 
 const nlp = (process.env["NLP_URL"] ?? "http://nlp:8000").replace(/\/+$/, "");
 if (!(await probeNlp(nlp))) fail(`the language server is not reachable at ${nlp}`);
@@ -86,7 +91,7 @@ try {
   fail(`feed fetch failed: ${e instanceof Error ? e.message : String(e)}`);
 }
 
-const file = await writeDay({ provider, analyze, band }, pool ?? [], { date, model });
+const file = await writeDay({ provider, analyze, bands }, pool ?? [], { date, model });
 mkdirSync(out, { recursive: true });
 const target = `${out}/drafts-${date}.json`;
 const temp = `${target}.tmp`;
@@ -95,7 +100,7 @@ renameSync(temp, target);
 
 const whys = [...new Set(file.dropped.map((d) => d.why))].join("; ");
 console.log(
-  `news ${date}: ${file.items.length} items, ${file.dropped.length} dropped${whys ? ` (${whys})` : ""}, ` +
+  `news ${date}: ${file.items.filter((i) => i.kind === "news").length} news, ${file.items.filter((i) => i.kind === "story").length} stories, ${file.dropped.length} dropped${whys ? ` (${whys})` : ""}, ` +
     `${tokens.input}/${tokens.output} tokens in/out` +
     (failures() ? `, ${failures()} analyze failures` : ""),
 );

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { AIProvider, ChatRequest } from "@app/ai";
 import { splitSystem } from "@app/ai";
 import type { FeedItem } from "./feeds.js";
-import { pickEvents, writeDay, writeEvent, type WriteDeps } from "./write.js";
+import { pickEvents, writeDay, writeEvent, writeStory, type WriteDeps } from "./write.js";
 
-type Kind = "pick" | "writer" | "editor" | "fact";
+type Kind = "pick" | "theme" | "writer" | "editor" | "fact";
 
 // Answers are queued per kind of call; every request is kept for the asserts.
 function fake(answers: Partial<Record<Kind, string[]>>) {
@@ -17,11 +17,13 @@ function fake(answers: Partial<Record<Kind, string[]>>) {
       const first = req.messages[0]?.content ?? "";
       const kind: Kind = sys.startsWith("You choose the day's news")
         ? "pick"
-        : sys.startsWith("You check a short Dutch news text")
-          ? "fact"
-          : first === "Review the draft now."
-            ? "editor"
-            : "writer";
+        : sys.startsWith("You choose the theme")
+          ? "theme"
+          : sys.startsWith("You check a short Dutch news text")
+            ? "fact"
+            : first === "Review the draft now."
+              ? "editor"
+              : "writer";
       seen.push({ kind, req });
       const text = queues[kind]?.shift();
       if (text === undefined) throw new Error(`no ${kind} answer queued`);
@@ -35,7 +37,7 @@ const deps = (provider: AIProvider): WriteDeps => ({
   provider,
   // Analysis down: the story keeps its text and skips the local checks.
   analyze: () => Promise.reject(new Error("no nlp")),
-  band: { model: new Map(), lite: [] },
+  bands: { A2: { model: new Map(), lite: [] }, B1: { model: new Map(), lite: [] } },
 });
 
 const item = (id: number, summary: string, title = `Titel ${id}`): FeedItem => ({
@@ -89,6 +91,7 @@ describe("writeEvent", () => {
     expect(r).toMatchObject({
       slug: "geen-trein",
       title: "Geen trein",
+      kind: "news",
       level: "A2",
       content: reworded,
       summary: "Reizigers tussen Utrecht en Arnhem nemen vandaag een bus.",
@@ -165,6 +168,10 @@ describe("pickEvents", () => {
   });
 });
 
+const noTheme = "sorry";
+const newsDropped = (f: { dropped: { label: string; why: string }[] }) =>
+  f.dropped.filter((d) => !d.label.startsWith("story"));
+
 describe("writeDay", () => {
   const eight = [..."abcdefgh"].map((l, i) => item(i, longSummary, `Titel ${l}`));
   const eightEvents = eight.map((it, i) => ({ label: `event ${i}`, items: [it.id] }));
@@ -172,6 +179,7 @@ describe("writeDay", () => {
   it("writes on down the list until 5 pass when the first events fail", async () => {
     const { provider } = fake({
       pick: [JSON.stringify({ events: eightEvents })],
+      theme: [noTheme],
       writer: [
         "geen json",
         "geen json",
@@ -189,19 +197,20 @@ describe("writeDay", () => {
       "nieuws-4",
       "nieuws-5",
     ]);
-    expect(file.dropped.map((d) => d.label)).toEqual(["event 0", "event 1", "event 2"]);
+    expect(newsDropped(file).map((d) => d.label)).toEqual(["event 0", "event 1", "event 2"]);
   });
 
   it("stops writing once 5 items pass", async () => {
     const { provider, seen } = fake({
       pick: [JSON.stringify({ events: eightEvents })],
+      theme: [noTheme],
       writer: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => story(reworded, `Nieuws ${n}`)),
       editor: Array(8).fill(pass),
       fact: Array(8).fill(clean),
     });
     const file = await writeDay(deps(provider), eight, { date: "2026-12-03", model: "fake" });
     expect(file.items).toHaveLength(5);
-    expect(file.dropped).toEqual([]);
+    expect(newsDropped(file)).toEqual([]);
     expect(seen.filter((s) => s.kind === "writer")).toHaveLength(5);
   });
 
@@ -213,32 +222,134 @@ describe("writeDay", () => {
     ];
     const { provider } = fake({
       pick: [JSON.stringify({ events })],
+      theme: [noTheme],
       writer: ["Sorry, dat kan ik niet.", story(reworded, "Twee")],
       editor: [pass],
       fact: [clean],
     });
     const file = await writeDay(deps(provider), pool, { date: "2026-12-03", model: "fake" });
     expect(file.items.map((i) => i.slug)).toEqual(["twee"]);
-    expect(file.dropped).toEqual([{ label: "een", why: "invalid JSON from the writer" }]);
+    expect(newsDropped(file)).toEqual([{ label: "een", why: "invalid JSON from the writer" }]);
     expect(file).toMatchObject({ date: "2026-12-03", lang: "nl", model: "fake" });
   });
 
   it("records a picker answer that is not JSON", async () => {
-    const { provider } = fake({ pick: ["sorry"] });
+    const { provider } = fake({ pick: ["sorry"], theme: [noTheme] });
     const file = await writeDay(deps(provider), [item(0, longSummary)], {
       date: "2026-12-03",
       model: "fake",
     });
-    expect(file.dropped).toEqual([{ label: "pick", why: "invalid JSON from the picker" }]);
+    expect(newsDropped(file)).toEqual([{ label: "pick", why: "invalid JSON from the picker" }]);
   });
 
   it("drops an event when the provider throws", async () => {
     const pool = [item(0, longSummary)];
     const { provider } = fake({
       pick: [JSON.stringify({ events: [{ label: "een", items: [0] }] })],
+      theme: [noTheme],
     });
     const file = await writeDay(deps(provider), pool, { date: "2026-12-03", model: "fake" });
     expect(file.items).toHaveLength(0);
     expect(file.dropped[0]?.why).toMatch(/^error: no writer answer/);
+  });
+});
+
+describe("the story of the day", () => {
+  const theme = JSON.stringify({ topic: "Een fiets repareren", plot: "Noor maakt haar fiets." });
+  const a2Text = "Noor heeft een kapotte fiets. Ze belt haar buurman Jan. Samen maken ze de band.";
+  const b1Text = "Op zaterdagochtend loopt Sanne naar de markt. Ze koopt appels en brood.";
+  const storyWriters = (seen: { kind: Kind; req: ChatRequest }[]) =>
+    seen.filter(
+      (s) => s.kind === "writer" && splitSystem(s.req.system).extra?.includes("This is fiction"),
+    );
+  const one = [item(0, longSummary, "Trein rijdt niet")];
+  const oneEvent = JSON.stringify({ events: [{ label: "trein", items: [0] }] });
+  const day = (date = "2026-12-03") => ({ date, model: "fake" });
+
+  it("writes an A2 and a B1 story after the news", async () => {
+    const { provider, seen } = fake({
+      pick: [oneEvent],
+      theme: [theme],
+      writer: [story(reworded, "Nieuws"), story(a2Text, "De fiets"), story(b1Text, "De markt")],
+      editor: [pass, pass, pass],
+      fact: [clean],
+    });
+    const file = await writeDay(deps(provider), one, day());
+    const stories = file.items.filter((i) => i.kind === "story");
+    expect(stories.map((s) => [s.slug, s.level, s.sources])).toEqual([
+      ["verhaal-2026-12-03-a2", "A2", []],
+      ["verhaal-2026-12-03-b1", "B1", []],
+    ]);
+    expect(file.items[0]).toMatchObject({ kind: "news", slug: "nieuws" });
+    const b1 = storyWriters(seen)[1]!;
+    const notes = splitSystem(b1.req.system).cached.match(/Learner's notes: (.*)/)?.[1] ?? "";
+    expect(notes).toContain("Noor maakt haar fiets.");
+    expect(notes).toContain("Ze belt haar buurman Jan.");
+    expect(notes).not.toContain("Samen maken");
+    expect(notes.length).toBeLessThanOrEqual(500);
+    expect(file.dropped).toEqual([]);
+  });
+
+  it("the story setup uses the levels' bands and lengths", async () => {
+    const { provider, seen } = fake({
+      theme: [theme],
+      writer: [story(a2Text), story(b1Text)],
+      editor: [pass, pass],
+    });
+    await writeStory(deps(provider), ["trein"], "x", "2026-12-03");
+    const [a2, b1] = storyWriters(seen);
+    const rules =
+      "This is fiction. Use no real people and no real brands or organisations as characters. Make no claims about today's news. Use ordinary Dutch first names.";
+    const sys = (s: typeof a2) => splitSystem(s!.req.system);
+    expect(sys(a2).cached).toContain("Approximate length: 400 words");
+    expect(sys(a2).cached).toContain("Estimated vocabulary size: 2000");
+    expect(sys(a2).cached).toContain("Format: story");
+    expect(sys(b1).cached).toContain("Approximate length: 900 words");
+    expect(sys(b1).cached).toContain("Estimated vocabulary size: 3500");
+    expect(sys(a2).extra).toContain(rules);
+    expect(sys(b1).extra).toContain(rules);
+  });
+
+  it("a failed theme drops the stories but keeps the news", async () => {
+    const { provider } = fake({
+      pick: [oneEvent],
+      theme: ["sorry"],
+      writer: [story(reworded, "Nieuws")],
+      editor: [pass],
+      fact: [clean],
+    });
+    const file = await writeDay(deps(provider), one, day());
+    expect(file.items.map((i) => i.kind)).toEqual(["news"]);
+    expect(file.dropped).toEqual([
+      { label: "story A2", why: "invalid JSON from the theme" },
+      { label: "story B1", why: "invalid JSON from the theme" },
+    ]);
+  });
+
+  it("a dropped A2 story still writes B1 from the theme", async () => {
+    const { provider, seen } = fake({
+      theme: [theme],
+      writer: ["geen json", story(b1Text, "De markt")],
+      editor: [pass],
+    });
+    const r = await writeStory(deps(provider), [], "x", "2026-12-03");
+    expect(r.dropped).toEqual([{ label: "story A2", why: "invalid JSON from the writer" }]);
+    expect(r.items.map((i) => i.slug)).toEqual(["verhaal-2026-12-03-b1"]);
+    const b1 = storyWriters(seen)[1]!;
+    expect(splitSystem(b1.req.system).cached).toContain("Learner's notes: Noor maakt haar fiets.");
+  });
+
+  it("a story that copies the feed wording gets one rewrite, then is dropped", async () => {
+    const { provider, seen } = fake({
+      theme: [theme],
+      writer: [story(longSummary), story(longSummary), story(b1Text), story(longSummary)],
+      editor: [pass, pass, pass],
+    });
+    const r = await writeStory(deps(provider), [], longSummary, "2026-12-03");
+    expect(r.dropped).toEqual([{ label: "story A2", why: "copied wording" }]);
+    expect(r.items.map((i) => i.level)).toEqual(["B1"]);
+    const writers = storyWriters(seen);
+    expect(writers).toHaveLength(3);
+    expect(splitSystem(writers[1]!.req.system).cached).toMatch(/Learner's notes:.*own words/);
   });
 });

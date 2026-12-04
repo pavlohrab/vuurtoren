@@ -11,13 +11,14 @@ import {
 import type { LearnerModel } from "@app/core";
 import { copiedShare, slugify } from "./checks.js";
 import { factsOf, type FeedItem } from "./feeds.js";
-import { FACT_CHECK_PROMPT, newsRules, PICK_PROMPT } from "./prompts.js";
+import { FACT_CHECK_PROMPT, newsRules, PICK_PROMPT, STORY_RULES, THEME_PROMPT } from "./prompts.js";
 
 export interface NewsDraft {
   slug: string;
   title: string;
   content: string;
-  level: "A2";
+  kind: "news" | "story";
+  level: "A2" | "B1";
   summary: string;
   sources: { name: string; title: string; url: string }[];
   /** ISO time of the newest source item. */
@@ -37,11 +38,14 @@ interface Band {
   lite: WordLite[];
 }
 
-export interface WriteDeps {
+export interface StoryWriteDeps {
   provider: AIProvider;
   analyze: StoryDeps["analyze"];
-  band: Band;
+  bands: { A2: Band; B1: Band };
 }
+
+/** The news is written at A2, with the A2 band. */
+export type WriteDeps = StoryWriteDeps;
 
 // The picker ranks up to 8 events; they are written in order until 5 pass.
 const MAX_PICKED = 8;
@@ -90,13 +94,18 @@ export async function writeEvent(
 
   const write = async (notes?: string) => {
     const r = await generateStory(
-      { provider: deps.provider, analyze: deps.analyze, model: deps.band.model, threshold: 0.92 },
+      {
+        provider: deps.provider,
+        analyze: deps.analyze,
+        model: deps.bands.A2.model,
+        threshold: 0.92,
+      },
       {
         topic: label,
         length: "short",
         style: "news",
         vocabEstimate: 2000,
-        knownLemmas: selectKnownLemmas(deps.band.lite, facts, 300),
+        knownLemmas: selectKnownLemmas(deps.bands.A2.lite, facts, 300),
         targetWords: [],
         mix: { learning: 0, fresh: 0.05 },
         checkDutch: true,
@@ -163,6 +172,7 @@ export async function writeEvent(
       slug: slugify(text.title) || `item-${items[0]?.id ?? 0}`,
       title: text.title,
       content: text.text,
+      kind: "news",
       level: "A2",
       summary: firstSentence(text.text),
       sources: items.map((i) => ({ name: i.source, title: i.title, url: i.url })),
@@ -171,6 +181,124 @@ export async function writeEvent(
   } catch (e) {
     return { dropped: `error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 120) };
   }
+}
+
+const asError = (e: unknown) =>
+  `error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 120);
+
+// Both levels: the band's size, the vocabulary estimate and the length.
+const STORY_LEVELS = [
+  { level: "A2", vocabEstimate: 2000, length: "medium" },
+  { level: "B1", vocabEstimate: 3500, length: "long" },
+] as const;
+
+/**
+ * The story of the day at A2 and B1. One theme call picks the topic, then A2 is written and
+ * B1 follows from a summary of A2. A failure at one step never stops the other level.
+ * The copy check is against `facts`, the day's feed; stories have no fact check.
+ */
+export async function writeStory(
+  deps: StoryWriteDeps,
+  labels: string[],
+  facts: string,
+  date: string,
+): Promise<{ items: NewsDraft[]; dropped: { label: string; why: string }[] }> {
+  const items: NewsDraft[] = [];
+  const dropped: { label: string; why: string }[] = [];
+  const dropBoth = (why: string) => {
+    for (const l of STORY_LEVELS) dropped.push({ label: `story ${l.level}`, why });
+  };
+
+  let theme: { topic: string; plot: string };
+  try {
+    const res = await deps.provider.chat({
+      system: { cached: THEME_PROMPT },
+      messages: [{ role: "user", content: `Today's labels: ${labels.join("; ") || "(none)"}` }],
+      json: true,
+      maxTokens: 1024,
+    });
+    const j = extractJson(res.text);
+    const topic = typeof j?.["topic"] === "string" ? j["topic"].trim() : "";
+    const plot = typeof j?.["plot"] === "string" ? j["plot"].trim() : "";
+    if (!topic || !plot) {
+      dropBoth("invalid JSON from the theme");
+      return { items, dropped };
+    }
+    theme = { topic, plot };
+  } catch (e) {
+    dropBoth(asError(e));
+    return { items, dropped };
+  }
+
+  let a2Summary = theme.plot;
+  for (const lv of STORY_LEVELS) {
+    const label = `story ${lv.level}`;
+    const band = deps.bands[lv.level];
+    const write = async (notes: string) => {
+      const r = await generateStory(
+        { provider: deps.provider, analyze: deps.analyze, model: band.model, threshold: 0.92 },
+        {
+          topic: theme.topic,
+          length: lv.length,
+          style: "story",
+          vocabEstimate: lv.vocabEstimate,
+          knownLemmas: selectKnownLemmas(band.lite, `${theme.topic} ${theme.plot}`, 300),
+          targetWords: [],
+          mix: { learning: 0, fresh: 0.05 },
+          checkDutch: true,
+          extraRules: STORY_RULES,
+          notes: notes.slice(0, MAX_NOTES),
+        },
+      );
+      return r.parseFailed ? null : { title: r.title, text: r.text };
+    };
+    const copied = (t: { title: string; text: string }) =>
+      copiedShare(`${t.title}\n${t.text}`, facts) > MAX_COPIED;
+    // B1 is written from what happened in A2; without A2 it has the theme's plot alone.
+    const plotNotes = lv.level === "A2" ? theme.plot : a2Summary;
+    try {
+      let text = await write(plotNotes);
+      if (!text) {
+        dropped.push({ label, why: "invalid JSON from the writer" });
+        continue;
+      }
+      if (copied(text)) {
+        text = await write(
+          `Your text copied wording from the news. Write every sentence in your own words. ${plotNotes}`,
+        );
+        if (!text) {
+          dropped.push({ label, why: "invalid JSON from the writer" });
+          continue;
+        }
+        if (copied(text)) {
+          dropped.push({ label, why: "copied wording" });
+          continue;
+        }
+      }
+      if (lv.level === "A2") {
+        const two =
+          text.text
+            .match(/[^.!?]+[.!?]+/g)
+            ?.slice(0, 2)
+            .join(" ")
+            .trim() ?? "";
+        a2Summary = `${theme.plot} ${two}`.trim().slice(0, MAX_NOTES);
+      }
+      items.push({
+        slug: `verhaal-${date}-${lv.level.toLowerCase()}`,
+        title: text.title,
+        content: text.text,
+        kind: "story",
+        level: lv.level,
+        summary: firstSentence(text.text),
+        sources: [],
+        published: `${date}T00:00:00.000Z`,
+      });
+    } catch (e) {
+      dropped.push({ label, why: asError(e) });
+    }
+  }
+  return { items, dropped };
 }
 
 export async function writeDay(
@@ -185,24 +313,19 @@ export async function writeDay(
     items: [],
     dropped: [],
   };
-  let events: { label: string; items: number[] }[] | null;
+  const labels: string[] = [];
+  let events: { label: string; items: number[] }[] | null = null;
   try {
     events = await pickEvents(deps.provider, pool);
+    if (!events) file.dropped.push({ label: "pick", why: "invalid JSON from the picker" });
   } catch (e) {
-    file.dropped.push({
-      label: "pick",
-      why: `error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 120),
-    });
-    return file;
-  }
-  if (!events) {
-    file.dropped.push({ label: "pick", why: "invalid JSON from the picker" });
-    return file;
+    file.dropped.push({ label: "pick", why: asError(e) });
   }
   const byId = new Map(pool.map((i) => [i.id, i]));
   const slugs = new Set<string>();
-  for (const ev of events) {
+  for (const ev of events ?? []) {
     if (file.items.length >= MAX_ITEMS) break;
+    labels.push(ev.label);
     const items = ev.items.flatMap((id) => byId.get(id) ?? []);
     const r = await writeEvent(deps, ev.label, items);
     if ("dropped" in r) {
@@ -215,5 +338,9 @@ export async function writeDay(
     slugs.add(slug);
     file.items.push({ ...r, slug });
   }
+  // The story does not depend on the news: it is tried when the news fails too.
+  const s = await writeStory(deps, labels, factsOf(pool), meta.date);
+  file.items.push(...s.items);
+  file.dropped.push(...s.dropped);
   return file;
 }
