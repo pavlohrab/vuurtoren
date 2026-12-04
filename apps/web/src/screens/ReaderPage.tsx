@@ -90,6 +90,7 @@ import { onFullScreenLeft, setFullScreen } from "../platform/fullScreen.js";
 import { setReadingFacts } from "../feedback/readingFacts.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
+import { isTourTap } from "../shell/tourTap.js";
 
 /**
  * Below this share of known words (%) the first page says the text is hard for the learner
@@ -1025,6 +1026,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // On a phone the inspector is a bottom sheet: keep the word visible above it. A book page
     // can't scroll: its text lifts instead (the effect below) and stays on its screen.
     if (!book) revealAboveSheet(document.querySelector(`.k-tok[data-i="${i}"]`));
+    // The tour opening a word's card is not the learner looking it up (R8-17).
+    if (isTourTap()) return;
     const key = plan?.tokens.find((t) => t.i === i)?.key;
     const tok = data?.tokens[i];
     const t = tok && tok.particle_of !== null ? (data?.tokens[tok.particle_of] ?? tok) : tok;

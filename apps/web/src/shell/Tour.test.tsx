@@ -187,4 +187,39 @@ describe("the walkthrough", () => {
     await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/practice");
   }, 60_000);
+
+  it("does not count the tour's own tap on a word as the learner's lookup (R8-17)", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const recorded = vi.spyOn(services, "recordLookup");
+    render(<App services={services} history={createMemoryHistory({ initialEntries: ["/"] })} />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    act(() => startTour());
+    const user = userEvent.setup();
+    const first = await screen.findByRole(
+      "dialog",
+      { name: /^Tap (a word|“kerk”)$/ },
+      { timeout: 20000 },
+    );
+    // The page's word plan comes in a moment after its words are on screen.
+    await new Promise((r) => setTimeout(r, 1500));
+    // The mock story has no "kerk", and the tour then takes a highlighted word, which may be on
+    // another page. Leave it the first word of this page (it has a lookup key).
+    document.querySelectorAll(".k-reader .k-tok[data-label]").forEach((el) => {
+      if (el.getAttribute("data-label") !== "known") el.removeAttribute("data-label");
+    });
+    await user.click(within(first).getByRole("button", { name: "Next" }));
+    // The tour opened the word's card itself.
+    expect(
+      await screen.findByRole("dialog", { name: "Its card" }, { timeout: 9000 }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(document.querySelector('.shell[data-inspector="open"]')).not.toBeNull(),
+    );
+    expect(recorded).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Skip the tour" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The learner's own tap afterwards still records.
+    await user.click(document.querySelector<HTMLElement>('.k-reader .k-tok[data-i="1"]')!);
+    await waitFor(() => expect(recorded).toHaveBeenCalledTimes(1));
+  }, 30_000);
 });

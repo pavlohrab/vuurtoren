@@ -36,6 +36,7 @@ import type { AppServices } from "../services/types.js";
 import { pickContinue } from "../textPages.js";
 import { useBackClose } from "./backStack.js";
 import { useShell } from "./ShellContext.js";
+import { asTourTap } from "./tourTap.js";
 
 const STATE = "vuurtoren.tour";
 const START = "vuurtoren-tour";
@@ -303,7 +304,7 @@ export function Tour() {
           const el = choices
             .map((c) => (c.startsWith("word:") ? storyWord(c.slice(5)) : document.querySelector(c)))
             .find(Boolean);
-          (el as HTMLElement | null | undefined)?.click();
+          asTourTap(() => (el as HTMLElement | null | undefined)?.click());
         }, k * 250),
       );
     }
