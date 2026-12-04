@@ -1,0 +1,61 @@
+# The daily news job: reads two Dutch news feeds, writes easy news texts and a story and publishes them to the
+# data folder. Run it with run.sh (once a day); the services start and stop there.
+#
+# Settings go in a .env next to this file (see .env.example).
+name: vuurtoren-news
+
+services:
+  # The language server, only while the job runs. It keeps its data packs on a volume.
+  nlp:
+    image: ${VUURTOREN_NLP_IMAGE:-ghcr.io/pavlohrab/vuurtoren-nlp:latest}
+    environment:
+      VUURTOREN_PACKS: download
+      VUURTOREN_PACKS_URL: ${VUURTOREN_PACKS_URL:-}
+    volumes:
+      - nlp-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=4)
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+
+  # Writes the day's drafts to /work.
+  writer:
+    image: ${VUURTOREN_NEWS_IMAGE:-ghcr.io/pavlohrab/vuurtoren-news:latest}
+    profiles: ["run"]
+    # Root, so it can write to any folder you point the job at.
+    user: "0:0"
+    depends_on:
+      nlp:
+        condition: service_healthy
+    environment:
+      NLP_URL: http://nlp:8000
+      NEWS_PROVIDER: ${NEWS_PROVIDER:-openai}
+      NEWS_MODEL: ${NEWS_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    command: ["--out", "/work", "--date", "${NEWS_DATE:?set NEWS_DATE}"]
+    volumes:
+      - ${VUURTOREN_NEWS_WORK:?set VUURTOREN_NEWS_WORK}:/work
+
+  # Translates the drafts and publishes them into the data folder.
+  build:
+    image: ${VUURTOREN_NLP_IMAGE:-ghcr.io/pavlohrab/vuurtoren-nlp:latest}
+    profiles: ["run"]
+    user: "0:0"
+    environment:
+      VUURTOREN_PACKS: "off"
+    command:
+      ["python", "scripts/build_news.py", "/work/drafts-${NEWS_DATE:?set NEWS_DATE}.json", "/out"]
+    volumes:
+      - nlp-data:/data
+      - ${VUURTOREN_NEWS_WORK:?set VUURTOREN_NEWS_WORK}:/work
+      - ${VUURTOREN_DATA_FOLDER:?set VUURTOREN_DATA_FOLDER}:/out
+
+volumes:
+  nlp-data:

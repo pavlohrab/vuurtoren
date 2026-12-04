@@ -14,7 +14,7 @@ import type {
 } from "@app/core";
 import { textDifficulty } from "@app/core";
 import type { ActivityEntry, StoredText, SuggestedWord, WordInfo } from "@app/db";
-import { groupActivity, knownByWeek } from "./activity.js";
+import { groupActivity, knownByWeek, localDate } from "./activity.js";
 import { suggestionEntry } from "./suggestions.js";
 import { pickTextWords } from "./textWordSet.js";
 import { createMockCourses } from "./mockCourses.js";
@@ -39,6 +39,8 @@ import { createMockPractice } from "./mockPractice.js";
 import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
 import type { OcrFlag } from "@app/nlp-client";
 import { createMockSync } from "./mockSync.js";
+import { type DailyCard, newsRef, newsRefOf, newsTextId, readNewsCredit } from "./news.js";
+import { readPrefs } from "../screens/reader/readerPrefs.js";
 import { mockAudioClip } from "./mockAudio.js";
 import { coverArtworkFor } from "./coverArtwork.js";
 import type {
@@ -189,6 +191,138 @@ const SAMPLE_TEXTS: {
     particles: [[5, 1]],
   },
 ];
+
+/** Two invented news items for the demo, on today's date. */
+const MOCK_NEWS = [
+  {
+    slug: "nieuwe-brug-in-utrecht",
+    title: "Nieuwe brug in Utrecht",
+    summary: "In Utrecht is een nieuwe brug voor fietsers open.",
+    content:
+      "In Utrecht is vandaag een nieuwe brug open. De brug is alleen voor fietsers en mensen die lopen. " +
+      "Hij ligt over het kanaal bij het station.\n\n" +
+      "De stad heeft twee jaar aan de brug gewerkt. Veel mensen fietsen elke dag naar hun werk. " +
+      "Met de brug zijn ze vijf minuten sneller.",
+    sources: [
+      {
+        name: "NU.nl",
+        title: "Nieuwe fietsbrug in Utrecht open",
+        url: "https://example.com/nieuws/brug-utrecht",
+      },
+    ],
+  },
+  {
+    slug: "koud-weer-dit-weekend",
+    title: "Koud weer dit weekend",
+    summary: "Het wordt dit weekend koud in heel Nederland.",
+    content:
+      "Het wordt dit weekend koud in Nederland. In de nacht vriest het op veel plaatsen. " +
+      "Overdag is het niet warmer dan drie graden.\n\n" +
+      "Op zondag kan er ook sneeuw vallen, vooral in het oosten van het land. " +
+      "Mensen moeten op de weg goed opletten.",
+    sources: [
+      {
+        name: "NU.nl",
+        title: "Weekend wordt koud, kans op sneeuw",
+        url: "https://example.com/nieuws/koud-weekend",
+      },
+      {
+        name: "RTL Nieuws",
+        title: "Vorst en sneeuw in het oosten",
+        url: "https://example.com/rtl/koud-weekend",
+      },
+    ],
+  },
+];
+
+/** Two invented stories of the day for the demo, one per level; slug `verhaal-<date>-<level>`. */
+const MOCK_STORIES = [
+  {
+    level: "A2" as const,
+    title: "De kat van Sem",
+    summary: "Sem zoekt zijn kat in de regen.",
+    content:
+      "Sem heeft een kat. De kat heet Bob. Op een avond is Bob niet thuis.\n\n" +
+      "Sem pakt een jas en gaat naar buiten. Het regent. Hij roept: Bob! " +
+      "Dan hoort hij iets onder de auto van de buren. Daar zit Bob, nat en koud.",
+  },
+  {
+    level: "B1" as const,
+    title: "Een kat onder de auto",
+    summary: "Op een regenachtige avond is de kat van Sem verdwenen.",
+    content:
+      "Sem woont met zijn kat Bob in een klein huis aan de rand van de stad. " +
+      "Op een donkere avond in december komt Bob niet naar binnen, " +
+      "terwijl hij anders altijd om zes uur voor de deur zit.\n\n" +
+      "Sem trekt zijn jas aan en loopt door de regen langs de huizen. " +
+      "Hij roept de naam van zijn kat, maar hij hoort alleen de wind. " +
+      "Pas bij de auto van de buren hoort hij een zacht geluid. " +
+      "Onder de auto zit Bob, nat en koud, maar blij dat hij gevonden is.",
+  },
+];
+
+/** Yesterday in the demo: one news item and the story at both levels. */
+const MOCK_NEWS_EARLIER = [
+  {
+    slug: "meer-mensen-met-de-trein",
+    title: "Meer mensen met de trein",
+    summary: "Dit jaar reizen meer mensen met de trein dan vorig jaar.",
+    content:
+      "Dit jaar reizen meer mensen met de trein dan vorig jaar. " +
+      "Vooral in het weekend zijn de treinen vol.\n\n" +
+      "Veel mensen gaan met de trein naar een andere stad om te winkelen of familie te bezoeken.",
+    sources: [
+      {
+        name: "RTL Nieuws",
+        title: "Drukte in de trein neemt toe",
+        url: "https://example.com/rtl/trein-drukte",
+      },
+    ],
+  },
+];
+
+const MOCK_STORIES_EARLIER = [
+  {
+    level: "A2" as const,
+    title: "Soep voor de buren",
+    summary: "Lotte maakt te veel soep.",
+    content:
+      "Lotte maakt soep. Ze maakt veel te veel. De pan is helemaal vol.\n\n" +
+      "Ze belt bij de buren aan. Wil je soep? De buren zeggen ja. " +
+      "Die avond eten ze samen aan een grote tafel.",
+  },
+  {
+    level: "B1" as const,
+    title: "Een pan vol soep",
+    summary: "Lotte kookt op zondag veel te veel soep en belt bij de buren aan.",
+    content:
+      "Op zondagmiddag staat Lotte in de keuken. Ze wil soep maken voor de hele week, " +
+      "maar als ze klaar is, ziet ze dat de pan veel te vol is.\n\n" +
+      "Ze pakt een paar kommen en belt bij de buren aan. Eerst kijken ze verbaasd, " +
+      "maar dan lachen ze. Die avond zitten zes mensen aan haar tafel, " +
+      "en niemand gaat met honger naar huis.",
+  },
+];
+
+/** The demo's days, newest first: today and yesterday. */
+const MOCK_DAYS = [
+  { ago: 0, news: MOCK_NEWS, stories: MOCK_STORIES },
+  { ago: 1, news: MOCK_NEWS_EARLIER, stories: MOCK_STORIES_EARLIER },
+];
+const mockDate = (ago: number) => localDate(Date.now() - ago * 24 * 3600 * 1000);
+/**
+ * A demo item by its date and slug. A news slug is found on any day, and a date the demo
+ * does not have gets today's stories, so older links still open.
+ */
+const mockItem = (date: string, slug: string) => {
+  const day = MOCK_DAYS.find((d) => mockDate(d.ago) === date) ?? MOCK_DAYS[0]!;
+  return {
+    story: day.stories.find((s) => storySlug(date, s.level) === slug),
+    news: MOCK_DAYS.flatMap((d) => d.news).find((n) => n.slug === slug),
+  };
+};
+
+const storySlug = (date: string, level: string) => `verhaal-${date}-${level.toLowerCase()}`;
 
 const IMPORT_SAMPLE =
   "De fiets staat voor het huis. Mijn vader werkt vandaag thuis en maakt een grote pot soep.\n\nTegen de avond komen onze vrienden langs voor het eten.";
@@ -583,8 +717,9 @@ export function createMockServices(
     content: string,
     kind: StoredText["sourceKind"],
     ref?: string,
+    fixedId?: string,
   ): string => {
-    const id = `t-${Date.now().toString(36)}-${texts.size}`;
+    const id = fixedId ?? `t-${Date.now().toString(36)}-${texts.size}`;
     const tokens = tokenize(content, (s) => ensure(s, true), []);
     texts.set(id, {
       id,
@@ -665,6 +800,90 @@ export function createMockServices(
       const t = texts.get(id);
       if (t) t.level = story.level;
       return id;
+    },
+
+    async newsShelf() {
+      await wait();
+      if (!readPrefs().daily || profile.current().lang !== "nl") return [];
+      const card = (
+        date: string,
+        n: { slug: string; title: string; summary: string; content: string },
+        level: DailyCard["level"],
+        sources: string[],
+      ): DailyCard => {
+        const words = n.content.match(/\p{L}+/gu) ?? [];
+        const fresh = new Set(words.map((w) => w.toLowerCase()).filter((w) => !bySurface.has(w)));
+        return {
+          date,
+          slug: n.slug,
+          title: n.title,
+          summary: n.summary,
+          words: words.length,
+          level,
+          sources,
+          opened: [...texts.values()].some((t) => t.sourceRef === newsRef(date, n.slug)),
+          newWords: fresh.size,
+          // The cover its text gets once opened (openNews keeps the live text id).
+          ...coverArtworkFor(
+            {
+              id: newsTextId("nl", date, n.slug),
+              title: n.title,
+              sourceKind: "paste",
+              sourceRef: newsRef(date, n.slug),
+            },
+            n.content,
+          ),
+        };
+      };
+      return MOCK_DAYS.map((d) => {
+        const date = mockDate(d.ago);
+        return {
+          date,
+          news: d.news.map((n) =>
+            card(
+              date,
+              n,
+              "A2",
+              n.sources.map((src) => src.name),
+            ),
+          ),
+          stories: d.stories.map((s) =>
+            card(date, { ...s, slug: storySlug(date, s.level) }, s.level, []),
+          ),
+        };
+      });
+    },
+
+    async openNews(date, slug) {
+      await wait();
+      const ref = newsRef(date, slug);
+      const had = [...texts.values()].find((t) => t.sourceRef === ref);
+      if (had) return had.id;
+      const { story, news } = mockItem(date, slug);
+      const item = story ?? news;
+      if (!item) throw new Error(`There is no news item "${slug}" on ${date}.`);
+      const id = addText(item.title, item.content, "paste", ref, newsTextId("nl", date, slug));
+      const t = texts.get(id);
+      if (t) {
+        t.level = story?.level ?? "A2";
+        const kind = story ? "story" : "news";
+        t.credit = JSON.stringify({ kind, date, sources: news?.sources ?? [] });
+      }
+      return id;
+    },
+
+    async newsItem(ref) {
+      await wait();
+      const news = newsRefOf(ref);
+      if (!news) return null;
+      const opened = [...texts.values()].find((t) => t.sourceRef === ref);
+      const stored = readNewsCredit(opened?.credit);
+      if (stored) return stored;
+      // Not opened yet: the demo's items are always "cached".
+      const found = mockItem(news.date, news.slug);
+      if (found.story) return { kind: "story", date: news.date, sources: [] };
+      const item = found.news;
+      return item ? { kind: "news", date: news.date, sources: item.sources } : null;
     },
 
     async getReading(textId): Promise<ReadingView | null> {

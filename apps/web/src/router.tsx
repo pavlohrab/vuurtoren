@@ -84,11 +84,13 @@ const wordsOfTextRoute = screen(
 );
 /**
  * /import?tab=paste|web|pdf|photo|story (story presets: topic, grammar, course + unit;
- * shared: a text or link shared from another Android app waits in platform/share.ts)
+ * shared: a text or link shared from another Android app waits in platform/share.ts;
+ * url: a link to fill in, as "Read the full article" under a news text gives)
  */
 const importRoute = searchScreen("/import", () => import("./screens/Import.js"), "ImportScreen", [
   "tab",
   "shared",
+  "url",
   "topic",
   "grammar",
   "course",

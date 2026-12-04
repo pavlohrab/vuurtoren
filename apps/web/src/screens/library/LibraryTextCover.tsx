@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { TextCover, coverKind, type TextCoverProps } from "@app/ui";
 import { storyCoverUrl } from "../../services/storyCovers.js";
 import { storySlugOf } from "../../services/stories.js";
@@ -14,7 +15,6 @@ type LibraryTextCoverProps = Pick<TextCoverProps, "size" | "showLabel" | "progre
 export function LibraryTextCover({ text, shelf, ...props }: LibraryTextCoverProps) {
   const imageUrl = useCoverUrl(text.coverId) ?? storyCoverUrl(storySlugOf(text.sourceRef)) ?? null;
   const artwork = imageUrl ? undefined : text.coverArtwork;
-  const tile = artwork === undefined ? undefined : artwork % 12;
   const tone = shelf && !imageUrl ? "deep" : undefined;
 
   return (
@@ -27,14 +27,21 @@ export function LibraryTextCover({ text, shelf, ...props }: LibraryTextCoverProp
       {...(artwork === undefined ? {} : { className: "lib-illustrated-cover" })}
       {...props}
     >
-      {artwork !== undefined && tile !== undefined ? (
-        <span
-          aria-hidden
-          className="lib-cover-artwork"
-          data-sheet={Math.floor(artwork / 12)}
-          style={{ backgroundPosition: `${((tile % 4) / 3) * 100}% ${Math.floor(tile / 4) * 50}%` }}
-        />
-      ) : null}
+      {artwork !== undefined ? <CoverArtwork artwork={artwork} /> : null}
     </TextCover>
+  );
+}
+
+/** One tile of the cover artwork sheets (coverArtwork.ts), inside a `lib-illustrated-cover`. */
+export function CoverArtwork({ artwork }: { artwork: number }) {
+  const tile = artwork % 12;
+  return (
+    <span
+      aria-hidden
+      className="lib-cover-artwork"
+      data-sheet={Math.floor(artwork / 12)}
+      // The tile's column and row in its sheet; libraryCover.css places it.
+      style={{ "--art-col": tile % 4, "--art-row": Math.floor(tile / 4) } as CSSProperties}
+    />
   );
 }

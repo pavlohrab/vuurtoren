@@ -60,6 +60,8 @@ export interface StorySetup {
   notes?: string;
   /** Check the Dutch (AI3): one more call in which an editor fixes what reads wrong. */
   checkDutch?: boolean;
+  /** Extra rules for the writer (uncached part) and the editor (under "## Also"). */
+  extraRules?: string;
 }
 
 export interface StoryDeps {
@@ -259,7 +261,8 @@ export function buildStoryPrompt(s: StorySetup): SystemPrompt {
     `Learner's notes: ${s.notes?.trim().slice(0, 500) ?? ""}`,
     "</request>",
   ];
-  return { cached: `${request.join("\n")}\n\n${WRITER_RULES}` };
+  const cached = `${request.join("\n")}\n\n${WRITER_RULES}`;
+  return s.extraRules ? { cached, extra: s.extraRules } : { cached };
 }
 
 const pct = (share: number) => `${Math.round(share * 100)}%`;
@@ -406,6 +409,7 @@ export async function generateStory(deps: StoryDeps, setup: StorySetup): Promise
         ...(setup.grammar ? { grammar: setup.grammar.title } : {}),
         localChecks: checked ? missingIn(checked).map((k) => `missing practice word: ${k}`) : [],
         draft: final.text,
+        ...(setup.extraRules ? { extra: setup.extraRules } : {}),
       }),
       messages: [{ role: "user", content: "Review the draft now." }],
       json: true,

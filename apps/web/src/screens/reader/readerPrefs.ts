@@ -1,10 +1,11 @@
 /**
  * Reading comforts, remembered per device (localStorage): text size, line spacing, margins,
  * reading font, reading theme, whether cloze blanks show their meaning, when side by side
- * shows the English and where it comes from, and how pages turn (book mode, BookPages.tsx).
+ * shows the English and where it comes from, how pages turn (book mode, BookPages.tsx), and
+ * whether the daily story and news are fetched and shown.
  * Every read and write is guarded: blocked storage just means the defaults.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { readingThemeStyle } from "@app/ui";
 
 export const TEXT_SIZES = [16, 17.5, 19.5, 22, 25] as const;
@@ -57,6 +58,8 @@ export interface ReaderPrefs {
   justify: boolean;
   /** Android: the volume keys turn pages while the reader is open (on unless switched off). */
   volumeKeys: boolean;
+  /** The daily story and news on Read; off, nothing is fetched from the data host. */
+  daily: boolean;
 }
 
 export const DEFAULT_PREFS: ReaderPrefs = {
@@ -73,6 +76,7 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   turn: "paper",
   justify: true,
   volumeKeys: true,
+  daily: true,
 };
 
 const KEY = "vuurtoren-reader-prefs";
@@ -116,10 +120,47 @@ export function readPrefs(): ReaderPrefs {
       // Off by default on a phone: a narrow justified line leaves wide gaps between words.
       justify: typeof v["justify"] === "boolean" ? v["justify"] : !narrow(),
       volumeKeys: bool("volumeKeys"),
+      daily: bool("daily"),
     };
   } catch {
     return { ...DEFAULT_PREFS };
   }
+}
+
+/**
+ * The stored preferences as one shared value, so every screen sees a change at once (the
+ * Daily switch in Settings and Read). Re-read when storage changes outside the app.
+ */
+let shared: { key: string; prefs: ReaderPrefs } | null = null;
+const listeners = new Set<() => void>();
+
+function storedRaw(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** What the prefs are read from: the stored string, and the width (justify's default). */
+const snapshotKey = (): string => `${narrow() ? "narrow" : "wide"}:${storedRaw() ?? ""}`;
+
+function snapshot(): ReaderPrefs {
+  const key = snapshotKey();
+  if (!shared || shared.key !== key) shared = { key, prefs: readPrefs() };
+  return shared.prefs;
+}
+
+function subscribe(onChange: () => void): () => void {
+  listeners.add(onChange);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY || e.key === null) onChange();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(onChange);
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
 export function writePrefs(p: ReaderPrefs): void {
@@ -128,18 +169,17 @@ export function writePrefs(p: ReaderPrefs): void {
   } catch {
     /* storage blocked: the change lasts for this visit */
   }
+  shared = { key: snapshotKey(), prefs: p };
+  for (const l of listeners) l();
 }
 
-/** The preferences plus an updater that stores every change. */
+/** The preferences plus an updater that stores every change; every user sees the change. */
 export function useReaderPrefs(): [ReaderPrefs, (patch: Partial<ReaderPrefs>) => void] {
-  const [prefs, setPrefs] = useState(readPrefs);
+  const prefs = useSyncExternalStore(subscribe, snapshot, snapshot);
   const update = useCallback((patch: Partial<ReaderPrefs>) => {
-    setPrefs((cur) => {
-      const next = { ...cur, ...patch };
-      next.size = Math.min(TEXT_SIZES.length - 1, Math.max(0, next.size));
-      writePrefs(next);
-      return next;
-    });
+    const next = { ...snapshot(), ...patch };
+    next.size = Math.min(TEXT_SIZES.length - 1, Math.max(0, next.size));
+    writePrefs(next);
   }, []);
   return [prefs, update];
 }

@@ -71,7 +71,7 @@ export function blobProblem(bytes: Uint8Array, type: string): string | null {
 }
 
 /** Fields of `text_meta` an event can set (column = field name). */
-const META_FIELDS = ["title", "author", "note", "level", "cover"] as const;
+const META_FIELDS = ["title", "author", "note", "level", "cover", "credit"] as const;
 type MetaField = (typeof META_FIELDS)[number];
 
 /** Longest title / author / note / level kept (longer input is cut). */
@@ -81,6 +81,7 @@ const MAX_LEN: Record<MetaField, number> = {
   note: 1000,
   level: 20,
   cover: 64,
+  credit: 8000,
 };
 
 /**
@@ -94,7 +95,7 @@ export async function applyTextMeta(
   patch: Partial<Record<MetaField, string | null | undefined>>,
 ): Promise<void> {
   const rows = await driver.exec(
-    "SELECT title, author, note, level, cover, hlcs FROM text_meta WHERE text_id = ?",
+    "SELECT title, author, note, level, cover, credit, hlcs FROM text_meta WHERE text_id = ?",
     [textId],
   );
   const row = rows[0];
@@ -105,6 +106,7 @@ export async function applyTextMeta(
     note: null,
     level: null,
     cover: null,
+    credit: null,
   };
   for (const f of META_FIELDS) {
     const v = row?.[f];
@@ -123,8 +125,8 @@ export async function applyTextMeta(
   }
   if (!changed) return;
   await driver.exec(
-    `INSERT OR REPLACE INTO text_meta (text_id, title, author, note, level, cover, hlcs)
-     VALUES (?,?,?,?,?,?,?)`,
+    `INSERT OR REPLACE INTO text_meta (text_id, title, author, note, level, cover, credit, hlcs)
+     VALUES (?,?,?,?,?,?,?,?)`,
     [
       textId,
       values.title,
@@ -132,6 +134,7 @@ export async function applyTextMeta(
       values.note,
       values.level,
       values.cover,
+      values.credit,
       JSON.stringify(hlcs),
     ],
   );
@@ -140,7 +143,7 @@ export async function applyTextMeta(
 /** The patch fields a TextMetaUpdated event may carry (anything else is ignored). */
 export function metaPatchFields(patch: TextMetaPatch): Partial<Record<MetaField, string | null>> {
   const out: Partial<Record<MetaField, string | null>> = {};
-  for (const f of ["title", "author", "note", "level"] as const) {
+  for (const f of ["title", "author", "note", "level", "credit"] as const) {
     const v = patch[f];
     if (v === undefined) continue;
     out[f] = typeof v === "string" ? v : null;

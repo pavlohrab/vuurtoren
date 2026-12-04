@@ -89,6 +89,8 @@ export interface TextMetaPatch {
   note?: string | null;
   /** A level tag, e.g. "A2". */
   level?: string | null;
+  /** Where the text came from, as JSON the app reads (a news text's date and reports). */
+  credit?: string | null;
 }
 
 /** A learner shelf: a named collection of texts (see library.ts). */
@@ -684,6 +686,8 @@ export interface TextSummary {
   note?: string;
   /** Level tag set by the learner, e.g. "A2". */
   level?: string;
+  /** Where the text came from, as JSON (TextMetaPatch.credit). */
+  credit?: string;
   /** Blob id of the saved cover image (TextCoverSet). */
   coverId?: string;
 }

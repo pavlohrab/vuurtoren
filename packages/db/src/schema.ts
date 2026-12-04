@@ -316,6 +316,10 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     // answers have none and count as before.
     `ALTER TABLE practice_answers ADD COLUMN point TEXT`,
   ],
+  [
+    // Where a text came from (TextMetaUpdated credit): a news text's date and reports.
+    `ALTER TABLE text_meta ADD COLUMN credit TEXT`,
+  ],
 ];
 
 /** Latest schema version. */

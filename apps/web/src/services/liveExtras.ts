@@ -19,7 +19,7 @@ import {
 import type { NlpClient } from "@app/nlp-client";
 import { ALIGN_MIN_CONFIDENCE, type LiveDictionary } from "./liveDictionary.js";
 import { pairItem } from "./livePairs.js";
-import { type StorySentencePairs, storySlugOf } from "./stories.js";
+import type { StorySentencePairs } from "./stories.js";
 
 /** The language server's offline translation model, the one that makes the extras' English. */
 const MT_MODEL = "opus-mt-nl-en";
@@ -28,6 +28,8 @@ export interface LiveExtrasDeps {
   repo: VuurtorenRepository;
   nlp: () => Promise<NlpClient>;
   dictionary: Pick<LiveDictionary, "seedSentences"> & Partial<Pick<LiveDictionary, "seedGlosses">>;
+  /** The bundled story or cached news item of a text's source ref, or null. */
+  bundledFor: (ref: string | undefined) => Promise<unknown>;
   /** Wait between two texts of the background run (ms). */
   pauseMs?: number;
 }
@@ -113,7 +115,13 @@ async function extrasFor(
   return (x.analyzerVersion ?? null) === (text.analyzerVersion ?? null) ? x : null;
 }
 
-export function createLiveExtras({ repo, nlp, dictionary, pauseMs = 1500 }: LiveExtrasDeps) {
+export function createLiveExtras({
+  repo,
+  nlp,
+  dictionary,
+  bundledFor,
+  pauseMs = 1500,
+}: LiveExtrasDeps) {
   /** Make and store a text's extras; false when it has no analysis or the server is not there. */
   async function make(textId: string): Promise<boolean> {
     const text = await repo.getText(textId);
@@ -132,14 +140,17 @@ export function createLiveExtras({ repo, nlp, dictionary, pauseMs = 1500 }: Live
     });
   }
 
-  /** Texts that never need extras made: bundled stories bring their own English and pairs. */
+  /**
+   * Texts that never need extras made: bundled stories and cached news bring their own English
+   * and pairs. A news text whose day is gone gets them made like any text.
+   */
   const notNeeded = new Set<string>();
   /** The next analysed text without extras that needs them, or null. */
   async function nextToMake(): Promise<string | null> {
     for (const s of await repo.analysisStates()) {
       if (s.extrasAt !== null || notNeeded.has(s.textId)) continue;
       const text = await repo.getText(s.textId);
-      if (text && storySlugOf(text.sourceRef)) {
+      if (text && (await bundledFor(text.sourceRef))) {
         notNeeded.add(s.textId);
         continue;
       }

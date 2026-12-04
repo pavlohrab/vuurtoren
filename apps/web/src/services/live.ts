@@ -23,6 +23,7 @@ import { browserSqlite } from "../native/openSqlite.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { createLivePractice } from "./livePractice.js";
 import { createLiveStories } from "./liveStories.js";
+import { createNewsSource, newsBaseUrl } from "./news.js";
 import { createLiveProfile } from "./liveProfile.js";
 import { createLiveSettings } from "./liveSettings.js";
 import { chunkText, createLiveTexts } from "./liveTexts.js";
@@ -37,6 +38,7 @@ import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js"
 import { type Platform, browserPlatform } from "./platform.js";
 import type { AppServices } from "./types.js";
 import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
+import { readPrefs } from "../screens/reader/readerPrefs.js";
 
 export interface LiveServicesOptions {
   /** Network and device storage; the browser's by default. */
@@ -52,6 +54,15 @@ function localClipOf(audio: DeviceAudio | undefined) {
     const bytes = await audio.clip(voice, id);
     return bytes && bytes.byteLength > 0 ? new Blob([bytes], { type: "audio/mpeg" }) : null;
   };
+}
+
+/** The browser's localStorage, or null where site data is blocked. */
+function browserStorage(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function createLiveServices(
@@ -91,7 +102,13 @@ export function createLiveServices(
   });
   // A text's English and in-context meanings, made where there is a language server and
   // synced with the text's analysis (liveExtras.ts).
-  const extras = createLiveExtras({ repo, nlp, dictionary });
+  // Resolved at call time: the stories are created below.
+  const extras = createLiveExtras({
+    repo,
+    nlp,
+    dictionary,
+    bundledFor: (ref) => stories.bundledFor(ref),
+  });
   // Native evidence is bound late: native mode is created after texts and practice.
   const evidence = () => native.evidence;
   const texts = createLiveTexts({
@@ -113,7 +130,24 @@ export function createLiveServices(
   });
   const model = learner.model;
 
-  const stories = createLiveStories({ repo, model, lang });
+  const newsStorage = browserStorage();
+  const stories = createLiveStories({
+    repo,
+    model,
+    lang,
+    // No news where the browser's storage is blocked.
+    ...(newsStorage
+      ? {
+          news: createNewsSource({
+            fetch: (input, init) => globalThis.fetch(input, init),
+            storage: newsStorage,
+            now: Date.now,
+            baseUrl: newsBaseUrl(),
+          }),
+        }
+      : {}),
+    daily: () => readPrefs().daily,
+  });
 
   const grammar = createLiveGrammar({
     repo,

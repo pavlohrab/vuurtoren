@@ -1,0 +1,208 @@
+/* Today on Read (TodaySection.tsx, mock B of 4 Dec): the story of the day as a card with its
+   cover on the left, the news in easy Dutch as a list of headlines on the right; one under the
+   other when the column is narrow. */
+.daily {
+  margin-bottom: var(--s-7);
+  container: daily / inline-size;
+}
+.daily .daily-title {
+  margin-bottom: var(--s-4);
+}
+.daily-body {
+  display: grid;
+  gap: var(--s-4);
+}
+/* Side by side once the column has room for both: the story a little wider. */
+@container daily (min-width: 640px) {
+  .daily-body[data-layout="both"] {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+
+/* The news list's own heading: the list's name in the interface face, sentence case. */
+.daily-news-h {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.daily-story,
+.daily-news {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--sheet, var(--surface));
+}
+
+/* ---------- The story card: the whole card opens the story ---------- */
+.daily-story {
+  display: grid;
+  grid-template-columns: 144px minmax(0, 1fr);
+  gap: var(--s-4) 20px;
+  align-items: start;
+  width: 100%;
+  padding: var(--s-4);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease);
+}
+.daily-story:disabled {
+  cursor: progress;
+}
+@media (hover: hover) {
+  .daily-story:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+  .daily-story:hover:not(:disabled) .daily-story-title {
+    color: var(--accent);
+  }
+}
+.daily-cover {
+  display: block;
+}
+.daily-cover > .k-cover {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 0;
+}
+/* The title stands beside the cover: the cover is the picture alone, top to bottom. */
+.daily-cover .k-cover-title,
+.daily-cover .k-cover-top,
+.daily-cover .k-cover-rule {
+  display: none;
+}
+/* The artwork fills the 4:5 cover with no dark foot: the tile keeps its square shape at the
+   cover's full height, centred, a little cut at the sides. */
+.daily-cover .lib-cover-artwork {
+  height: 100%;
+  background-size: auto 300%;
+  background-position: calc(var(--art-col) * 31.25% + 3.125%) calc(var(--art-row) * 50%);
+}
+.daily-cover .lib-cover-artwork::after {
+  background: linear-gradient(90deg, rgb(0 0 0 / 24%) 0 5px, transparent 5px);
+}
+.daily-story-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.daily-story-title {
+  font-family: var(--font-reading);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  transition: color var(--dur) var(--ease);
+}
+.daily-story-summary {
+  max-width: 60ch;
+  font-family: var(--font-reading);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+.daily-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.daily-read {
+  margin-top: var(--s-2);
+  pointer-events: none;
+}
+
+/* ---------- The news: headlines, each with its outlets, words and new words ---------- */
+.daily-news {
+  padding: var(--s-3) var(--s-4) var(--s-1);
+}
+.daily-news-list {
+  margin: var(--s-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.daily-news-list > li + li {
+  border-top: 1px solid var(--line);
+}
+.daily-news-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.daily-news-item:disabled {
+  cursor: progress;
+}
+.daily-news-title {
+  font-family: var(--font-reading);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  transition: color var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .daily-news-item:hover:not(:disabled) .daily-news-title {
+    color: var(--accent);
+  }
+}
+.daily-source {
+  padding: 1px 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+}
+
+/* ---------- Phones: a smaller cover, the card without its first sentence ---------- */
+@media (max-width: 699px) {
+  .daily {
+    margin-bottom: var(--s-6);
+  }
+  .daily-story {
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 14px;
+    padding: var(--s-3);
+  }
+  .daily-story-title {
+    font-size: 19px;
+  }
+  .daily-story-summary,
+  .daily-read {
+    display: none;
+  }
+  .daily-meta {
+    font-size: 14px;
+  }
+  .daily-news-title {
+    font-size: 16px;
+  }
+}
+
+/* ---------- The earlier days behind a disclosure ---------- */
+.daily-earlier {
+  margin-top: var(--s-4);
+}
+.daily-earlier-body {
+  display: grid;
+  gap: var(--s-5);
+  max-width: 720px;
+}
+.daily-day .daily-news-list {
+  margin-top: var(--s-1);
+}

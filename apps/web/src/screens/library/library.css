@@ -483,7 +483,6 @@
 .lib-story-added {
   color: var(--ink-muted);
 }
-
 /* Phones: the line under each cover at the supporting size, 14px. */
 @media (max-width: 699px) {
   .lib-item[data-variant="shelf"] .lib-item-meta {

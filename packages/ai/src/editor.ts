@@ -14,6 +14,8 @@ export interface EditorInput {
   grammar?: string;
   localChecks: string[];
   draft: string;
+  /** Extra rules for this run, added at the end under "## Also". */
+  extra?: string;
 }
 
 export interface EditorEdit {
@@ -104,6 +106,7 @@ export function buildEditorPrompt(i: EditorInput): string {
     "Draft:",
     i.draft,
     "</review_input>",
+    ...(i.extra ? ["", "## Also", i.extra] : []),
   ].join("\n");
 }
 

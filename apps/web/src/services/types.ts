@@ -24,6 +24,7 @@ import type { ExamServices } from "./examTypes.js";
 import type { LibraryServices } from "./libraryTypes.js";
 import type { AutoSync, SyncServices } from "./syncTypes.js";
 import type { NativeServices } from "./nativeTypes.js";
+import type { NewsCredit, NewsDay } from "./news.js";
 import type { StoryCover } from "./stories.js";
 
 /** Defined in @app/ui (the WordInspector consumes it); re-exported here as part of the contract. */
@@ -317,6 +318,21 @@ export interface AppServices
    * same text on every later open. Returns the text id.
    */
   openStory(slug: string): Promise<string>;
+  /**
+   * The cached daily news and stories, newest day first, each day split into its news and its
+   * stories; empty unless the learner learns Dutch, and empty (no fetch) with Daily off.
+   */
+  newsShelf(): Promise<NewsDay[]>;
+  /**
+   * The Library text of a news item or story: added on first open with its analysis and put on
+   * the Daily shelf, the same text on every later open. Returns the text id.
+   */
+  openNews(date: string, slug: string): Promise<string>;
+  /**
+   * The kind, date and reports of a news text or story, by its source ref: stored with the text
+   * when it was opened, so they stay after its day leaves the cache. Null for any other ref.
+   */
+  newsItem(ref: string): Promise<NewsCredit | null>;
   getReading(textId: string): Promise<ReadingView | null>;
   /**
    * Import a text. For a photo or a scanned PDF, `opts.review` is shown the recognised text and

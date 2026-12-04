@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
@@ -19,6 +19,9 @@ function setup(url: string) {
   render(<App services={services} history={createMemoryHistory({ initialEntries: [url] })} />);
   return { saves, user: userEvent.setup() };
 }
+
+// The reader prefs are per device: each test starts from the defaults.
+afterEach(() => localStorage.removeItem("vuurtoren-reader-prefs"));
 
 describe("Settings", () => {
   it("has five sections in plain words, with Anki's connection at the top of Your words", async () => {
@@ -52,6 +55,42 @@ describe("Settings", () => {
       clozeMeaning: false,
     });
     expect(screen.getByRole("combobox", { name: "English under sentences" })).toBeInTheDocument();
+  });
+
+  it("switches the daily story and news off on this device, and Read shows no Today", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const shelf = vi.spyOn(services, "newsShelf");
+    const history = createMemoryHistory({ initialEntries: ["/settings?section=reading"] });
+    render(<App services={services} history={history} />);
+    const user = userEvent.setup();
+    const daily = await screen.findByRole("checkbox", { name: /Daily story and news/ });
+    expect(daily).toBeChecked();
+    expect(daily.closest("label")).toHaveTextContent(
+      /^Daily story and newsSaved on this device\.$/,
+    );
+    await user.click(daily);
+    expect(daily).not.toBeChecked();
+    expect(JSON.parse(localStorage.getItem("vuurtoren-reader-prefs") ?? "{}")).toMatchObject({
+      daily: false,
+    });
+    await act(() => history.push("/"));
+    await screen.findByRole("heading", { name: "Stories for you" });
+    expect(screen.queryByRole("region", { name: "Today's story and news" })).toBeNull();
+    expect(shelf).not.toHaveBeenCalled();
+  });
+
+  it("has no Daily switch for a learner of another language than Dutch", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    await services.saveLanguageProfile({ ...(await services.languageProfile())!, lang: "uk" });
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/settings?section=reading"] })}
+      />,
+    );
+    await screen.findByRole("checkbox", { name: /Grammar marks/ });
+    expect(screen.queryByRole("checkbox", { name: /Daily story and news/ })).toBeNull();
+    expect(screen.queryByText("Daily story and news")).toBeNull();
   });
 
   it("saves reading settings on their own and says so quietly", async () => {

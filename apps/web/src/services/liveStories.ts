@@ -2,11 +2,23 @@
  * The Stories shelf over the repository: the bundled graded stories with the learner's coverage,
  * and opening one, which adds it to the Library as a normal text (once) with its bundled
  * analysis, so it reads at once and offline, and the bundle's word pairs and grammar hits for
- * side by side and the grammar marks.
+ * side by side and the grammar marks. The daily news and the story of the day (Dutch) open
+ * the same way, from the cached day files, and go on the Daily shelf.
  */
 import type { AnalyzedToken, GrammarHit, LearnerModel } from "@app/core";
 import { type VuurtorenRepository, contentHash } from "@app/db";
 import { ALIGN_MIN_CONFIDENCE, type AlignedMeaning } from "./liveDictionary.js";
+import {
+  type DailyCard,
+  type NewsDay,
+  type NewsItem,
+  type NewsCredit,
+  newsRef,
+  newsRefOf,
+  newsTextId,
+  readNewsCredit,
+} from "./news.js";
+import { coverArtworkFor } from "./coverArtwork.js";
 import { englishTokens } from "./livePairs.js";
 import { starterRanks } from "./textLevel.js";
 import {
@@ -20,6 +32,7 @@ import {
   storyEnglish,
   storyGrammar,
   storyPairs,
+  storyNewWords,
   storyRef,
   storySlugOf,
 } from "./stories.js";
@@ -35,7 +48,21 @@ export interface LiveStoriesDeps {
   lang: () => Promise<string>;
   /** Bundled stories; the app's chunk by default (tests pass their own). */
   stories?: () => Promise<BundledStory[]>;
+  /** The cached daily news; without it there is none. */
+  news?: {
+    days(): Promise<NewsItem[][]>;
+    item(date: string, slug: string): Promise<NewsItem | null>;
+  };
+  /** The learner's Daily switch (a per-device reader pref); off, the news is never fetched. */
+  daily?: () => boolean;
 }
+
+/**
+ * The shelf opened news texts and stories go on (named Daily when made): the same id on every
+ * device, so sync sees one shelf. The learner may rename it; once deleted it stays deleted (a
+ * later ShelfCreated for a deleted id is ignored, see `projectShelves`).
+ */
+const newsShelfId = (lang: string): string => `news:${lang}`;
 
 export function createLiveStories(deps: LiveStoriesDeps) {
   const stories = deps.stories ?? loadStories;
@@ -114,14 +141,12 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     return p;
   }
 
-  /** The story's English per analysed sentence of a text (empty for any other text). */
+  /** The story's or news item's English per analysed sentence of a text (empty otherwise). */
   async function storyLines(
     text: { content: string; sourceRef?: string | undefined },
     tokens: Parameters<typeof storyEnglish>[2],
   ): Promise<Map<number, string>> {
-    const slug = storySlugOf(text.sourceRef);
-    if (!slug) return new Map();
-    const story = (await stories()).find((s) => s.slug === slug);
+    const story = await bundledFor(text.sourceRef);
     return story ? storyEnglish(story, text.content, tokens) : new Map();
   }
 
@@ -152,10 +177,120 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     };
   }
 
-  async function storyOf(text: StoryTextRef): Promise<BundledStory | null> {
-    const slug = storySlugOf(text.sourceRef);
-    if (!slug) return null;
-    return (await stories()).find((s) => s.slug === slug) ?? null;
+  /**
+   * The bundled story or the cached news item of a text's source ref, with its English, pairs
+   * and grammar hits; null for any other text, or news whose day is no longer cached.
+   */
+  async function bundledFor(ref: string | undefined): Promise<BundledStory | NewsItem | null> {
+    const slug = storySlugOf(ref);
+    if (slug) return (await stories()).find((s) => s.slug === slug) ?? null;
+    const news = newsRefOf(ref);
+    return news && deps.news ? deps.news.item(news.date, news.slug) : null;
+  }
+
+  /**
+   * The cached days, newest first, each split into its news and its stories, with what the
+   * learner opened (Dutch only). Nothing, and no request, with the Daily switch off.
+   */
+  async function newsShelf(): Promise<NewsDay[]> {
+    if (deps.daily && !deps.daily()) return [];
+    const lang = await deps.lang();
+    if (lang !== "nl" || !deps.news) return [];
+    const [days, model, texts] = await Promise.all([
+      deps.news.days(),
+      deps.model(),
+      deps.repo.listTexts(),
+    ]);
+    const ids = new Set(texts.map((t) => t.id));
+    const card = (i: NewsItem): DailyCard => ({
+      date: i.date,
+      slug: i.slug,
+      title: i.title,
+      summary: i.summary,
+      words: i.words,
+      level: i.level,
+      sources: i.sources.map((s) => s.name),
+      opened: ids.has(newsTextId(lang, i.date, i.slug)),
+      newWords: storyNewWords(i, model),
+      // The text it becomes once opened (addNews), so the card shows that text's cover.
+      ...coverArtworkFor(
+        {
+          id: newsTextId(lang, i.date, i.slug),
+          title: i.title,
+          sourceKind: "paste",
+          sourceRef: newsRef(i.date, i.slug),
+        },
+        i.content,
+      ),
+    });
+    return days
+      .filter((items) => items.length > 0)
+      .map((items) => ({
+        date: items[0]!.date,
+        news: items.filter((i) => i.kind === "news").map(card),
+        stories: items.filter((i) => i.kind === "story").map(card),
+      }));
+  }
+
+  async function addNews(date: string, slug: string): Promise<string> {
+    const lang = await deps.lang();
+    // The same id on every device, so sync sees one text, not one per device.
+    const textId = newsTextId(lang, date, slug);
+    if (await deps.repo.getText(textId)) return textId;
+    const item = await deps.news?.item(date, slug);
+    if (!item) throw new Error(`There is no news item "${slug}" on ${date}.`);
+    await deps.repo.append({
+      type: "TextImported",
+      textId,
+      title: item.title,
+      lang,
+      source: { kind: "paste", ref: newsRef(date, slug) },
+      content: item.content,
+    });
+    // The credit goes with the text (and syncs), so it stays after the day leaves the cache.
+    const credit: NewsCredit = { kind: item.kind, date, sources: item.sources };
+    await deps.repo.append({
+      type: "TextMetaUpdated",
+      textId,
+      patch: { level: item.level, credit: JSON.stringify(credit) },
+    });
+    await deps.repo.saveTextAnalysis({
+      textId,
+      contentHash: contentHash(item.content),
+      tokens: item.tokens,
+      analyzerVersion: item.analyzerVersion,
+    });
+    const shelfId = newsShelfId(lang);
+    if (!(await deps.repo.shelves()).some((s) => s.id === shelfId)) {
+      await deps.repo.append({ type: "ShelfCreated", shelfId, name: "Daily" });
+    }
+    await deps.repo.append({ type: "ShelfTextAdded", shelfId, textIds: [textId] });
+    return textId;
+  }
+
+  /** The Library text of a news item: added on first open, the same text afterwards. */
+  function openNews(date: string, slug: string): Promise<string> {
+    const key = newsRef(date, slug);
+    const running = opening.get(key);
+    if (running) return running;
+    const p = addNews(date, slug).finally(() => opening.delete(key));
+    opening.set(key, p);
+    return p;
+  }
+
+  /**
+   * The kind, date and reports of a news text or story: stored with the text, else (a text
+   * opened before the credit was stored) from the cached day.
+   */
+  async function newsItem(ref: string): Promise<NewsCredit | null> {
+    const news = newsRefOf(ref);
+    if (!news) return null;
+    // News is Dutch only: the text id never follows the profile's language.
+    const [text] = await deps.repo.getTexts([newsTextId("nl", news.date, news.slug)]);
+    const stored = readNewsCredit(text?.credit);
+    if (stored) return stored;
+    const item = deps.news ? await deps.news.item(news.date, news.slug) : null;
+    return item ? { kind: item.kind, date: item.date, sources: item.sources } : null;
   }
 
   /** The bundle's English and word pairs per sentence of a story text (empty otherwise). */
@@ -163,7 +298,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     text: StoryTextRef,
     tokens: readonly AnalyzedToken[],
   ): Promise<Map<number, StorySentencePairs>> {
-    const story = await storyOf(text);
+    const story = await bundledFor(text.sourceRef);
     return story ? storyPairs(story, text.content, tokens) : new Map();
   }
 
@@ -172,12 +307,13 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     text: StoryTextRef,
     tokens: readonly AnalyzedToken[],
   ): Promise<GrammarHit[] | null> {
-    const story = await storyOf(text);
+    const story = await bundledFor(text.sourceRef);
     return story ? storyGrammar(story, text.content, tokens) : null;
   }
 
   return {
-    services: { storyShelf, openStory },
+    services: { storyShelf, openStory, newsShelf, openNews, newsItem },
+    bundledFor,
     storyLines,
     storyPairs: storySentencePairs,
     storyAlign,

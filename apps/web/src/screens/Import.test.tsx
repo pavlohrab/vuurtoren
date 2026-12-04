@@ -22,6 +22,14 @@ function setup(path: string, patch: Partial<AppServices> = {}) {
 
 afterEach(() => vi.restoreAllMocks());
 
+describe("Add text from a link", () => {
+  it("fills the web address from ?url", async () => {
+    const url = "https://example.com/nieuws/koud-weekend";
+    setup(`/import?tab=web&url=${encodeURIComponent(url)}`);
+    expect(await screen.findByLabelText("Web address")).toHaveValue(url);
+  });
+});
+
 describe("Add text on a phone", () => {
   it("offers Choose photo and Take photo (the camera), then a preview with Replace and Remove", async () => {
     touchScreen();

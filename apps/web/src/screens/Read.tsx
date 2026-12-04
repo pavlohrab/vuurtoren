@@ -46,6 +46,7 @@ import {
   sortTexts,
 } from "./library/shelving.js";
 import { StoriesShelf } from "./library/StoriesShelf.js";
+import { TodaySection } from "./library/TodaySection.js";
 import { TodayStrip } from "./library/TodayStrip.js";
 import { SupportCard } from "./library/SupportCard.js";
 import { UpdateCard } from "./library/UpdateCard.js";
@@ -530,6 +531,8 @@ export function Read() {
         </div>
       ) : null}
 
+      {/* The story of the day and the news in easy Dutch (Dutch only, unless switched off). */}
+      <TodaySection />
       {/* The built-in stories, right under Today: one entry for them (S3). */}
       <StoriesShelf />
 

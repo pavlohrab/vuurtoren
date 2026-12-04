@@ -67,6 +67,9 @@ function fakeServer() {
   return { asked, nlp: async () => client };
 }
 
+/** No text is a bundled story or a cached news item. */
+const none = async () => null;
+
 const down = async (): Promise<NlpClient> => {
   throw new Error("no language server");
 };
@@ -101,7 +104,13 @@ describe("text extras", () => {
     const repo = await repoWithText();
     const server = fakeServer();
     const dictionary = createLiveDictionary({ repo, lang: async () => "nl", nlp: server.nlp });
-    const extras = createLiveExtras({ repo, nlp: server.nlp, dictionary, pauseMs: 0 });
+    const extras = createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: server.nlp,
+      dictionary,
+      pauseMs: 0,
+    });
     extras.fillLater();
     await vi.waitFor(async () => expect((await repo.textExtras("t1"))?.sentences).toHaveLength(2));
     const x = (await repo.textExtras("t1"))!;
@@ -142,7 +151,13 @@ describe("text extras", () => {
     });
     const server = fakeServer();
     const dictionary = createLiveDictionary({ repo, lang: async () => "nl", nlp: server.nlp });
-    const extras = createLiveExtras({ repo, nlp: server.nlp, dictionary, pauseMs: 0 });
+    const extras = createLiveExtras({
+      repo,
+      bundledFor: async (ref) => (ref === storyRef("de-koe-op-de-toren") ? {} : null),
+      nlp: server.nlp,
+      dictionary,
+      pauseMs: 0,
+    });
     extras.fillLater();
     // The own text gets its extras; the story is passed over, and nothing is asked for it.
     await vi.waitFor(async () => expect(await repo.textExtras("t1")).not.toBeNull());
@@ -156,13 +171,14 @@ describe("text extras", () => {
     const server = fakeServer();
     await createLiveExtras({
       repo,
+      bundledFor: none,
       nlp: server.nlp,
       dictionary: { seedSentences: () => undefined },
     }).make("t1");
 
     // Now as the phone: no server at all.
     const dictionary = createLiveDictionary({ repo, lang: async () => "nl", nlp: down });
-    const extras = createLiveExtras({ repo, nlp: down, dictionary });
+    const extras = createLiveExtras({ repo, bundledFor: none, nlp: down, dictionary });
     const text = (await repo.getText("t1"))!;
     const here = await extras.seed(text, TOKENS);
     // Each word's English in its sentence, for the reader's per-sentence meanings (MEANING-1).
@@ -211,6 +227,7 @@ describe("text extras", () => {
     };
     await createLiveExtras({
       repo,
+      bundledFor: none,
       nlp: blank,
       dictionary: { seedSentences: () => undefined },
     }).make("t1");
@@ -221,7 +238,10 @@ describe("text extras", () => {
     // The phone: a server it must not ask.
     const nlp = vi.fn(down);
     const dictionary = createLiveDictionary({ repo, lang: async () => "nl", nlp });
-    await createLiveExtras({ repo, nlp, dictionary }).seed((await repo.getText("t1"))!, TOKENS);
+    await createLiveExtras({ repo, bundledFor: none, nlp, dictionary }).seed(
+      (await repo.getText("t1"))!,
+      TOKENS,
+    );
     const kat = { sentence: "De kat slaapt.", start: 3, end: 6 };
     expect((await dictionary.alignWords([kat])).get(dictionary.alignKey(kat))).toBeUndefined();
     expect(nlp).not.toHaveBeenCalled();
@@ -259,6 +279,7 @@ describe("text extras", () => {
     };
     await createLiveExtras({
       repo,
+      bundledFor: none,
       nlp: withGloss,
       dictionary: { seedSentences: () => undefined },
     }).make("t1");
@@ -266,7 +287,7 @@ describe("text extras", () => {
 
     // The phone: no server; the bundle's built meaning answers.
     const dictionary = createLiveDictionary({ repo, lang: async () => "nl", nlp: down });
-    await createLiveExtras({ repo, nlp: down, dictionary }).seed(
+    await createLiveExtras({ repo, bundledFor: none, nlp: down, dictionary }).seed(
       (await repo.getText("t1"))!,
       TOKENS,
     );
@@ -278,6 +299,7 @@ describe("text extras", () => {
     const repo = await repoWithText();
     await createLiveExtras({
       repo,
+      bundledFor: none,
       nlp: fakeServer().nlp,
       dictionary: { seedSentences: () => undefined },
     }).make("t1");
@@ -290,6 +312,7 @@ describe("text extras", () => {
     });
     const extras = createLiveExtras({
       repo,
+      bundledFor: none,
       nlp: down,
       dictionary: { seedSentences: () => undefined },
     });

@@ -16,6 +16,7 @@
   z-index: -1;
   background-image: url("/cover-artwork.webp");
   background-size: 400% 300%;
+  background-position: calc(var(--art-col) * 100% / 3) calc(var(--art-row) * 50%);
   background-repeat: no-repeat;
 }
 
