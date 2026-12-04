@@ -2979,6 +2979,10 @@
   .inspector-panel .k-inspector-tabs {
     margin-right: 48px;
   }
+  /* The word and its forms leave the corner to the close button too. */
+  .inspector-panel .k-card-top {
+    margin-right: 40px;
+  }
 }
 
 /* The lesson's bottom band reaches the screen's edges on a phone or tablet, instead of stopping

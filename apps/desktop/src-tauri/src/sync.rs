@@ -496,6 +496,8 @@ mod tests {
         .into_iter()
         .collect();
         let port = serve(answers);
+        // The app installs this at start (lib.rs); a test process has to do it itself.
+        let _ = rustls::crypto::ring::default_provider().install_default();
         let client = reqwest::Client::builder()
             .redirect(redirect_policy())
             .build()

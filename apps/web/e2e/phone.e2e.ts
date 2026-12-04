@@ -292,6 +292,49 @@ for (const size of SIZES) {
       await expect(page.locator(".sidebar")).toBeInViewport();
     });
 
+    test("a long word on the card: the speaker and the close button stay off the forms", async ({
+      page,
+    }) => {
+      // Feedback 4 Dec: "burgemeester" pushed its speaker onto "plural", and the close button
+      // sat on "burgemeesters".
+      await fakeNlp(page);
+      await fakeAnki(page);
+      await page.goto("/");
+      await finishOnboarding(page);
+      await page.goto("/");
+      await page
+        .getByRole("region", { name: /^A1/ })
+        .getByRole("button", { name: "De koe op de toren" })
+        .click();
+      const word = page.locator(".k-reader .k-tok", { hasText: /^burgemeester$/ }).first();
+      // In book mode the word may sit on another screen: focus brings that screen.
+      await word.focus();
+      await word.click();
+      const sheet = page.locator(".inspector-panel");
+      const forms = sheet.locator(".card-forms");
+      await expect(forms).toBeVisible();
+      await page.waitForTimeout(400);
+      const clashes = await sheet.evaluate((el) => {
+        const formsBox = el.querySelector(".card-forms")!.getBoundingClientRect();
+        const others = [
+          ...el.querySelectorAll<HTMLElement>(".k-card-top header button"),
+          el.querySelector<HTMLElement>('[aria-label="Close the word panel (Esc)"]')!,
+        ];
+        return others
+          .map((o) => [o.getAttribute("aria-label") ?? "", o.getBoundingClientRect()] as const)
+          .filter(
+            ([, r]) =>
+              r.width > 0 &&
+              r.left < formsBox.right &&
+              formsBox.left < r.right &&
+              r.top < formsBox.bottom &&
+              formsBox.top < r.bottom,
+          )
+          .map(([name]) => name);
+      });
+      expect(clashes).toEqual([]);
+    });
+
     test("a word with many meanings never makes Words wider than the phone", async ({ page }) => {
       // Feedback 28 Nov: in Learning, a long list of translations widened the whole screen.
       await page.goto("/?demo");
@@ -456,6 +499,53 @@ for (const size of SIZES) {
       await structure.tap();
       await expect(row.locator("[data-pc]")).toHaveCount(0);
       expect(asked).toEqual([]);
+    });
+
+    test("a card in Check your level opens its word again after the sheet is closed", async ({
+      page,
+    }) => {
+      // Feedback 4 Dec: the second tap opened the sheet, and the same tap's click closed it.
+      await page.goto("/?demo");
+      await expect(page.getByText("Demo data")).toBeVisible();
+      await page.goto("/words/all?layout=cards");
+      const card = page.getByRole("group", { name: /Swipe right/ });
+      const shell = page.locator(".shell");
+      for (let i = 0; i < 2; i++) {
+        await card.tap();
+        await expect(shell, `tap ${i + 1}`).toHaveAttribute("data-inspector", "open");
+        await page.waitForTimeout(300);
+        await expect(shell, `tap ${i + 1}, a moment later`).toHaveAttribute(
+          "data-inspector",
+          "open",
+        );
+        await page.getByRole("button", { name: "Close the word panel (Esc)" }).tap();
+        await expect(shell).toHaveAttribute("data-inspector", "closed");
+      }
+    });
+
+    test("a row of the word list opens its word again after the sheet is closed", async ({
+      page,
+    }) => {
+      await page.goto("/?demo");
+      await expect(page.getByText("Demo data")).toBeVisible();
+      await page.goto("/words/all?layout=list");
+      const row = page
+        .locator(".words-table tbody tr:not(.words-group)")
+        .first()
+        .locator("td:visible")
+        .last();
+      const shell = page.locator(".shell");
+      for (let i = 0; i < 2; i++) {
+        await row.tap();
+        await expect(shell, `tap ${i + 1}`).toHaveAttribute("data-inspector", "open");
+        await page.waitForTimeout(300);
+        await expect(shell, `tap ${i + 1}, a moment later`).toHaveAttribute(
+          "data-inspector",
+          "open",
+        );
+        await page.getByRole("button", { name: "Close the word panel (Esc)" }).tap();
+        await expect(shell).toHaveAttribute("data-inspector", "closed");
+      }
     });
 
     test("Check your level as cards: swipe right for I know it, Undo, swipe left to keep learning", async ({

@@ -219,7 +219,20 @@ async function handle(route: Route): Promise<void> {
                   },
                 ],
               }
-            : { word: body["word"], entries: [] },
+            : body["word"] === "burgemeester"
+              ? {
+                  // A long word with a form beside it: the card's head must not run into it.
+                  word: "burgemeester",
+                  entries: [
+                    {
+                      pos: "noun",
+                      article: "de",
+                      glosses: ["mayor"],
+                      forms: { plural: "burgemeesters" },
+                    },
+                  ],
+                }
+              : { word: body["word"], entries: [] },
       );
     case "/forms":
     case "/sentences":
