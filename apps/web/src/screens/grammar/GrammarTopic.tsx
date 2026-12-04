@@ -1,5 +1,5 @@
 import { NO_LANGUAGE_SERVER_SAID } from "../../services/errors.js";
-import { useBrowserAppAlone } from "../../platform/canAddTexts.js";
+import { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Check, ChevronRight, X } from "lucide-react";
@@ -357,7 +357,8 @@ function TopicExamplesSection({
   data: TopicExamples | undefined;
   onRetry: () => void;
 }) {
-  const alone = useBrowserAppAlone();
+  const state = useBrowserAppState();
+  const quiet = state === "alone" || state === "unknown";
   return (
     <>
       {/* Examples from your reading only when there are some (S6). */}
@@ -421,7 +422,7 @@ function TopicExamplesSection({
             </>
           ) : (
             <p className="k-hint">
-              {data.tatoebaUnavailable && !alone
+              {data.tatoebaUnavailable && !quiet
                 ? `Example sentences are unavailable. ${NO_LANGUAGE_SERVER_SAID}`
                 : "No example sentences found yet."}
             </p>

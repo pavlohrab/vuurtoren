@@ -1,5 +1,5 @@
 import { NO_LANGUAGE_SERVER_SAID } from "../../services/errors.js";
-import { useBrowserAppAlone } from "../../platform/canAddTexts.js";
+import { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Search } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -76,7 +76,8 @@ export function topicToPractise(
 export function Grammar() {
   const overview = useGrammarOverview();
   const o = overview.data;
-  const alone = useBrowserAppAlone();
+  const state = useBrowserAppState();
+  const quiet = state === "alone" || state === "unknown";
   const [view, setView] = useState<View>(readView);
   const [query, setQuery] = useState("");
 
@@ -116,7 +117,7 @@ export function Grammar() {
           ) : null
         }
       />
-      {o && o.missing > 0 && !alone ? (
+      {o && o.missing > 0 && !quiet ? (
         <p className="k-hint grammar-note" role="status">
           {plural(o.missing, "text")} could not be checked. {NO_LANGUAGE_SERVER_SAID}
         </p>

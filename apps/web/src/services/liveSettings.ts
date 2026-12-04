@@ -39,6 +39,11 @@ export const DEFAULT_SETTINGS: Settings = {
   audioRate: 1,
 };
 
+/** Set at each language-server call: is this the browser app with no server of its own? */
+let aloneNow = false;
+/** Requests still go out there; only the reporting of a missing server is left out. */
+export const browserAppAlone = (): boolean => aloneNow;
+
 /** The language server is down or unreachable (not: it refused one request). */
 export const nlpOutage = (e: unknown): boolean =>
   e instanceof NlpError && (e.status === null || e.status === 502 || e.status === 504);
@@ -212,6 +217,7 @@ export function createLiveSettings({
       noOwnLanguageServer || url === DEFAULT_SETTINGS.nlpUrl ? await languageServer?.() : null;
     // The browser app has no language server of its own: that is not a fault to report.
     const standsAlone = DEMO_SITE && url === DEFAULT_NLP_URL && !theirs;
+    aloneNow = standsAlone;
     const client = theirs
       ? new NlpClient({
           url: theirs.url,
@@ -222,13 +228,7 @@ export function createLiveSettings({
             url,
             fetch: (() => Promise.reject(new Error(NO_LANGUAGE_SERVER))) as typeof fetch,
           })
-        : standsAlone
-          ? new NlpClient({
-              url,
-              fetch: (() =>
-                Promise.reject(new Error("no language server in the browser app"))) as typeof fetch,
-            })
-          : new NlpClient({ url, fetch: platform.fetch });
+        : new NlpClient({ url, fetch: platform.fetch });
     // A phone reads without its computer; what it can't do then is take new texts.
     return watchClient(
       client,

@@ -17,7 +17,7 @@ import {
 import type { VuurtorenRepository, WordInfo } from "@app/db";
 import type { EntryResult, NlpClient } from "@app/nlp-client";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
-import { nlpOutage } from "./liveSettings.js";
+import { browserAppAlone, nlpOutage } from "./liveSettings.js";
 
 export type Dictionary = Awaited<ReturnType<NlpClient["gloss"]>>;
 
@@ -170,7 +170,8 @@ const alignKey = (w: WordInSentence) => `${w.start}:${w.end}:${w.sentence}`;
  * reported as "translate".
  */
 function translationFailed(e: unknown): void {
-  if (!nlpOutage(e)) reportDegraded("translate", DEGRADED_MESSAGES.translate, e);
+  if (!nlpOutage(e) && !browserAppAlone())
+    reportDegraded("translate", DEGRADED_MESSAGES.translate, e);
 }
 
 export interface LiveDictionaryDeps {
