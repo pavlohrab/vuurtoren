@@ -128,6 +128,7 @@ describe("the More sheet", () => {
   it("knows the level above each page", () => {
     expect(levelUp("/grammar/word-order")).toEqual({ to: "/grammar" });
     expect(levelUp("/grammar/word-order/practice")).toEqual({ to: "/grammar/word-order" });
+    expect(levelUp("/progress")).toEqual({ to: "/practice" });
     expect(levelUp("/exam/reading")).toEqual({ to: "/exam" });
     expect(levelUp("/courses/c1/u2")).toEqual({ to: "/courses/c1" });
     expect(levelUp("/courses/c1")).toEqual({ to: "/courses" });
