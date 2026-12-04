@@ -441,6 +441,24 @@ describe("opening the news", () => {
     expect(await two.live.services.newsItem(ref)).toEqual(credit);
   });
 
+  it("a news text keeps its credit when the profile language is another one", async () => {
+    const { repo, storage, live } = await setup();
+    const id = await live.services.openNews(DATE, SLUG);
+    const ref = (await repo.getText(id))!.sourceRef!;
+    storage.removeItem(`vuurtoren.news.nl.${DATE}`);
+    const uk = createLiveStories({
+      repo,
+      model: async () => known(),
+      lang: async () => "uk",
+      stories: async () => [],
+    });
+    expect(await uk.services.newsItem(ref)).toEqual({
+      kind: "news",
+      date: DATE,
+      sources: fixture.items[0]!.sources,
+    });
+  });
+
   it("an item with another analyzerVersion opens without pairs or grammar", async () => {
     const { repo, live } = await setup({ analyzerVersion: "a1-newer" });
     const id = await live.services.openNews(DATE, SLUG);

@@ -285,7 +285,8 @@ export function createLiveStories(deps: LiveStoriesDeps) {
   async function newsItem(ref: string): Promise<NewsCredit | null> {
     const news = newsRefOf(ref);
     if (!news) return null;
-    const [text] = await deps.repo.getTexts([newsTextId(await deps.lang(), news.date, news.slug)]);
+    // News is Dutch only: the text id never follows the profile's language.
+    const [text] = await deps.repo.getTexts([newsTextId("nl", news.date, news.slug)]);
     const stored = readNewsCredit(text?.credit);
     if (stored) return stored;
     const item = deps.news ? await deps.news.item(news.date, news.slug) : null;
