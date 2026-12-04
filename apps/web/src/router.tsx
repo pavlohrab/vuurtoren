@@ -3,11 +3,31 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
+  Link,
   redirect,
 } from "@tanstack/react-router";
+import { Compass } from "lucide-react";
+import { EmptyState } from "@app/ui";
 import type { RouterHistory } from "@tanstack/react-router";
 import { Root } from "./shell/Root.js";
 import { RouteError } from "./shell/CrashScreens.js";
+
+/** An unknown URL: a short message and the way back, inside the shell. */
+function NotFound() {
+  return (
+    <div className="page page--list">
+      <EmptyState
+        icon={<Compass size={20} />}
+        title="This page was not found."
+        action={
+          <Link to="/" className="k-btn k-btn--primary">
+            Back to Read
+          </Link>
+        }
+      />
+    </div>
+  );
+}
 
 const rootRoute = createRootRoute({ component: Root });
 
@@ -222,6 +242,7 @@ export function createAppRouter(history?: RouterHistory) {
     defaultViewTransition: true,
     // A screen that fails to draw says so, with Try again and Back to library (not a black app).
     defaultErrorComponent: RouteError,
+    defaultNotFoundComponent: NotFound,
     ...(history ? { history } : {}),
   });
 }
