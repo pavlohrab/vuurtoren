@@ -4,5 +4,7 @@
 	root * /srv
 	header Access-Control-Allow-Origin "*"
 	header Access-Control-Expose-Headers "Content-Length"
+	# The daily news changes each morning: browsers must check before using a stored copy.
+	header /news/* Cache-Control "no-cache"
 	file_server
 }

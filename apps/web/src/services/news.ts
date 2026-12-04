@@ -131,7 +131,8 @@ export function createNewsSource(deps: Deps): {
   /** The JSON at a path of the host, or null for any failure (offline, 404, HTML). */
   async function get(path: string): Promise<unknown> {
     try {
-      const res = await deps.fetch(`${deps.baseUrl}/${path}`);
+      // Revalidate with the host each time (ETag), so a new day is not hidden by a heuristic cache.
+      const res = await deps.fetch(`${deps.baseUrl}/${path}`, { cache: "no-cache" });
       if (!res.ok) return null;
       return (await res.json()) as unknown;
     } catch {

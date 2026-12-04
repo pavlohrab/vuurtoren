@@ -112,6 +112,21 @@ describe("createNewsSource", () => {
     ]);
   });
 
+  it("asks the host to revalidate every fetch, so fresh news is not hours late", async () => {
+    const inits: (RequestInit | undefined)[] = [];
+    const { f: inner } = fakeFetch({
+      "index.json": index("2026-12-03"),
+      "2026-12-03.json": day("2026-12-03"),
+    });
+    const f = ((url: string, init?: RequestInit) => {
+      inits.push(init);
+      return inner(url);
+    }) as unknown as typeof fetch;
+    await createNewsSource({ fetch: f, storage: memStorage(), now: () => NOW, baseUrl }).days();
+    expect(inits).toHaveLength(2);
+    for (const init of inits) expect(init).toEqual({ cache: "no-cache" });
+  });
+
   it("keeps a story a story, with its level and no sources", async () => {
     const storage = memStorage();
     const withStories = { ...day("2026-12-03"), items: [...fixture.items, ...storyFixture.items] };
