@@ -53,6 +53,17 @@ describe("names and titles", () => {
 });
 
 describe("copiedRuns", () => {
+  it("keeps a word with an apostrophe as one word", () => {
+    const s = "Dat kost honderden euro's per jaar";
+    expect(copiedRuns(s, s).runs).toEqual(["dat kost honderden euro's per jaar"]);
+    expect(
+      copiedShare(
+        "Het wordt honderden euro’s per jaar duurder",
+        "Dat kost honderden euro's per jaar extra",
+      ),
+    ).toBe(0);
+  });
+
   it("gives the share and the copied runs in the text's words", () => {
     const r = copiedRuns("de trein naar Utrecht rijdt vandaag niet want er is storing", facts);
     expect(r.share).toBe(7 / 11);

@@ -1,5 +1,7 @@
-const WORD = /\p{L}+|\d+/gu;
-const tokens = (s: string): string[] => s.toLowerCase().match(WORD) ?? [];
+// A word keeps its apostrophe: "euro's" is one word.
+const WORD = /\p{L}+(?:['’]\p{L}+)*|\d+/gu;
+const fold = (w: string) => w.toLowerCase().replace(/’/g, "'");
+const tokens = (s: string): string[] => (s.match(WORD) ?? []).map(fold);
 
 // Words that join the parts of a name or title: "de Tweede Kamer", "minister van Defensie".
 const GLUE = new Set(
@@ -13,7 +15,7 @@ function sourceWords(facts: string): { word: string; name: boolean }[] {
     // A word right after the start, an end mark or a line break starts a sentence.
     const starts = end === 0 || /[.!?:\n]/.test(facts.slice(end, m.index));
     end = m.index + m[0].length;
-    return { word: m[0].toLowerCase(), name: !starts && /^\p{Lu}/u.test(m[0]) };
+    return { word: fold(m[0]), name: !starts && /^\p{Lu}/u.test(m[0]) };
   });
 }
 
