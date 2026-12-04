@@ -38,17 +38,21 @@ export function Progress() {
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const coverage = texts.data ? libraryCoverage(texts.data) : null;
   const { from }: { from?: string } = useSearch({ from: "/progress" });
-  const origin = from === "practice" || from === "more" ? from : undefined;
+  // Progress sits under Practice: that is where back goes unless it came from More.
+  const origin = from === "more" ? "more" : "practice";
   const activity = useQuery({
     queryKey: ["activity", WEEKS * 7],
     queryFn: () => services.activity(WEEKS * 7),
     staleTime: 60_000,
   });
   // Until the first week has anything, the charts would be rows of zeros (R8-37).
+  const s = q.data;
+  // Words from Anki count too: they are not on day one with no lesson in the app.
   const dayOne =
     activity.data !== undefined &&
+    s !== undefined &&
+    s.known + s.learning === 0 &&
     activity.data.every((d) => d.reviews + d.exercises + d.pages + d.added === 0);
-  const s = q.data;
   const synced = Boolean(s?.lastSync) || s?.native === true;
 
   // Nothing synced and nothing read yet: one next step instead of a wall of zeros.
@@ -112,7 +116,9 @@ export function Progress() {
           A word is known when you still remember it three weeks later. Until then it's learning.
         </p>
       ) : null}
-      {dayOne ? (
+      {activity.isPending ? (
+        <Skeleton style={{ height: 160 }} />
+      ) : dayOne ? (
         <p className="progress-note">Your weeks show here after your first lesson.</p>
       ) : (
         <>

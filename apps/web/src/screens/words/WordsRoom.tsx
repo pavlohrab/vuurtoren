@@ -88,15 +88,15 @@ export function WordsRoom({ origin }: { origin?: "practice" | "more" | undefined
   const router = useRouter();
   return (
     <div className="words-room">
-      {origin === "practice" ? (
-        <Link to="/practice" className="words-room-back">
-          <ChevronLeft size={16} aria-hidden /> Practice
-        </Link>
-      ) : origin === "more" ? (
+      {origin === "more" && router.history.length > 1 ? (
         // More is a sheet, not a page: back returns to the page it was opened over.
         <button type="button" className="words-room-back" onClick={() => router.history.back()}>
           <ChevronLeft size={16} aria-hidden /> Back
         </button>
+      ) : origin ? (
+        <Link to="/practice" className="words-room-back">
+          <ChevronLeft size={16} aria-hidden /> Practice
+        </Link>
       ) : (
         <Link to="/words" className="words-room-back">
           <ChevronLeft size={16} aria-hidden /> Words
