@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copiedRuns, copiedShare, slugify } from "./checks.js";
+import { copiedRuns, copiedShare, numbersNotInFacts, slugify } from "./checks.js";
 
 const facts = "Vandaag: de trein naar Utrecht rijdt vandaag niet meer";
 
@@ -82,6 +82,58 @@ describe("copiedRuns", () => {
     const r = copiedRuns("de trein naar Utrecht rijdt vandaag niet want er is storing", facts);
     expect(r.share).toBe(7 / 11);
     expect(r.runs).toEqual(["de trein naar utrecht rijdt vandaag niet"]);
+  });
+});
+
+describe("numbersNotInFacts", () => {
+  const facts =
+    "NU.nl: Treinen rijden niet. Vanaf 18.00 uur rijden er geen treinen. Het kost 1,24 euro per rit " +
+    "en 31 miljoen in totaal. Veertien stations zijn dicht, 5% van de reizigers. Op maandag 3 december.";
+
+  it("passes a text whose numbers are all in the facts", () => {
+    expect(numbersNotInFacts("Vanaf 18.00 uur rijdt er geen trein.", facts)).toEqual([]);
+  });
+
+  it("gives the numbers that are not in the facts, as written", () => {
+    expect(numbersNotInFacts("Er zijn 300 reizigers. Om 19.30 uur is het over.", facts)).toEqual([
+      "300",
+      "19.30",
+    ]);
+  });
+
+  it("keeps a time or a decimal as one number", () => {
+    // "18.00" is not "18" and "00"; "18.05" is not in the facts.
+    expect(numbersNotInFacts("Om 18.05 uur.", facts)).toEqual(["18.05"]);
+    expect(numbersNotInFacts("Om 00 uur.", facts)).toEqual(["00"]);
+  });
+
+  it("takes 18:00 as 18.00, 1.24 as 1,24 and 09.00 as 9.00", () => {
+    expect(numbersNotInFacts("Vanaf 18:00 kost het 1.24 euro.", facts)).toEqual([]);
+    expect(numbersNotInFacts("Om 09.00 uur.", "Vanaf 9.00 uur.")).toEqual([]);
+  });
+
+  it("reads miljoen and miljard as their value", () => {
+    expect(numbersNotInFacts("Het kost 31 miljoen euro.", facts)).toEqual([]);
+    expect(numbersNotInFacts("Het kost 31.000.000 euro.", facts)).toEqual([]);
+    expect(numbersNotInFacts("Het kost 1,5 miljard.", "Het kost 1500 miljoen.")).toEqual([]);
+    expect(numbersNotInFacts("Het kost 32 miljoen euro.", facts)).toEqual(["32 miljoen"]);
+  });
+
+  it("counts a written number up to twenty as its digit", () => {
+    expect(numbersNotInFacts("Er zijn 14 stations dicht.", facts)).toEqual([]);
+    expect(numbersNotInFacts("Vijf procent van de reizigers.", facts)).toEqual([]);
+    expect(numbersNotInFacts("Twaalf stations zijn dicht.", facts)).toEqual(["Twaalf"]);
+    // "een" is the article.
+    expect(numbersNotInFacts("Er is een trein.", facts)).toEqual([]);
+  });
+
+  it("needs a weekday or a month in the text to be in the facts", () => {
+    expect(numbersNotInFacts("Op maandag 3 december.", facts)).toEqual([]);
+    expect(numbersNotInFacts("Op dinsdag in januari.", facts)).toEqual(["dinsdag", "januari"]);
+  });
+
+  it("names a missing number once", () => {
+    expect(numbersNotInFacts("300 en 300.", facts)).toEqual(["300"]);
   });
 });
 

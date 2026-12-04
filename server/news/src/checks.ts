@@ -80,6 +80,62 @@ export function copiedRuns(text: string, facts: string, n = 5): Copied {
 export const copiedShare = (text: string, facts: string, n = 5): number =>
   copiedRuns(text, facts, n).share;
 
+// Written numbers up to twenty. "een" is left out: it is mostly the article.
+const WRITTEN = new Map(
+  "één twee drie vier vijf zes zeven acht negen tien elf twaalf dertien veertien vijftien zestien zeventien achttien negentien twintig"
+    .split(" ")
+    .map((w, i) => [w, String(i + 1)]),
+);
+const CALENDAR = new Set(
+  (
+    "maandag dinsdag woensdag donderdag vrijdag zaterdag zondag januari februari maart april mei " +
+    "juni juli augustus september oktober november december"
+  ).split(" "),
+);
+const SCALE: Record<string, number> = {
+  duizend: 1e3,
+  miljoen: 1e6,
+  mln: 1e6,
+  miljard: 1e9,
+  mld: 1e9,
+};
+// A number keeps its separators ("18.00", "1,24", "31.000.000"), with an optional scale word
+// after it; or a word that may be a written number or a day or month name.
+const NUMBER_OR_WORD = /(\d+(?:[.,:]\d+)*)(?:\s+(duizend|miljoen|mln|miljard|mld)\b)?|\p{L}+/giu;
+
+// The values a number or word can stand for; any shared value is a match.
+function valuesOf(m: RegExpMatchArray): string[] {
+  const [raw, digits, scale] = m;
+  if (!digits) {
+    const w = raw.toLowerCase();
+    return WRITTEN.has(w) ? [WRITTEN.get(w)!] : CALENDAR.has(w) ? [w] : [];
+  }
+  const [head = "", ...rest] = digits.split(/[.,:]/);
+  // "09.00" and "9:00" are the same time; "1,24" and "1.24" the same amount.
+  const forms = [[String(Number(head)), ...rest].join(".")];
+  // "31.000.000" may be a whole number with thousands separators.
+  if (rest.length && rest.every((g) => g.length === 3))
+    forms.push(String(Number(head + rest.join(""))));
+  // "18.00" is also "18" ("18 uur").
+  if (rest.length === 1 && /^0+$/.test(rest[0]!)) forms.push(String(Number(head)));
+  if (!scale) return forms;
+  return forms.map((f) => String(Math.round(Number(f) * SCALE[scale.toLowerCase()]!)));
+}
+
+/**
+ * The numbers, amounts, times, dates and day or month names of a text that are not in its
+ * facts, as written in the text, each once.
+ */
+export function numbersNotInFacts(text: string, facts: string): string[] {
+  const known = new Set([...facts.matchAll(NUMBER_OR_WORD)].flatMap(valuesOf));
+  const missing = new Set<string>();
+  for (const m of text.matchAll(NUMBER_OR_WORD)) {
+    const values = valuesOf(m);
+    if (values.length && !values.some((v) => known.has(v))) missing.add(m[0].replace(/\s+/g, " "));
+  }
+  return [...missing];
+}
+
 export function slugify(title: string): string {
   return title
     .normalize("NFD")

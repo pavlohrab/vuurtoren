@@ -9,7 +9,7 @@ import {
   type WordLite,
 } from "@app/ai";
 import type { LearnerModel } from "@app/core";
-import { copiedRuns, slugify } from "./checks.js";
+import { copiedRuns, numbersNotInFacts, slugify } from "./checks.js";
 import { factsOf, type FeedItem } from "./feeds.js";
 import type { HistoryEntry, StoryTheme } from "./history.js";
 import { FACT_CHECK_PROMPT, newsRules, PICK_PROMPT, STORY_RULES, THEME_PROMPT } from "./prompts.js";
@@ -85,6 +85,19 @@ function copyCheck(t: { title: string; text: string }, facts: string): Drop | nu
     details: `copied ${share} > ${MAX_COPIED}; runs: ${c.runs.map((r) => `"${r}"`).join("; ")}`,
   };
 }
+
+// The numbers check of a text against the facts, and the drop it gives when it fails.
+function numbersCheck(t: { title: string; text: string }, facts: string): Drop | null {
+  const missing = numbersNotInFacts(`${t.title}\n${t.text}`, facts);
+  if (!missing.length) return null;
+  return {
+    dropped: short(`number not in facts: ${missing.join(", ")}`, MAX_WHY),
+    details: `numbers not in facts: ${missing.join(", ")}`,
+  };
+}
+
+const numbersNote = (missing: string[]): string =>
+  `Use only the numbers, times, dates, days and months the facts give. These are not in the facts: ${missing.join(", ")}`;
 
 interface Claim {
   text: string;
@@ -197,12 +210,23 @@ export async function writeEvent(
     let text = await write();
     if (!text) return { dropped: "invalid JSON from the writer" };
 
+    // Numbers are checked in code before the AI fact check.
+    const missing = numbersNotInFacts(`${text.title}\n${text.text}`, facts);
+    if (missing.length) {
+      text = await write(numbersNote(missing));
+      if (!text) return { dropped: "invalid JSON from the writer" };
+      const still = numbersCheck(text, facts);
+      if (still) return still;
+    }
+
     const BAD_CHECK = { dropped: "invalid JSON from the fact check" };
     let bad = await unsupported(text);
     if (!bad) return BAD_CHECK;
     if (bad.length) {
       text = await write(factNote(bad));
       if (!text) return { dropped: "invalid JSON from the writer" };
+      const numbers = numbersCheck(text, facts);
+      if (numbers) return numbers;
       const again = await unsupported(text);
       if (!again) return BAD_CHECK;
       if (again.length) return claimDrop(again);
@@ -213,7 +237,7 @@ export async function writeEvent(
         "Your text copied the sources. Write every sentence in your own words, not the sources' sentences or long phrases.",
       );
       if (!text) return { dropped: "invalid JSON from the writer" };
-      const still = copyCheck(text, facts);
+      const still = copyCheck(text, facts) ?? numbersCheck(text, facts);
       if (still) return still;
       // The rewrite is new text: check its claims once more.
       bad = await unsupported(text);

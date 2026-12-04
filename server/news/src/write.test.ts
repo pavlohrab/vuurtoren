@@ -87,7 +87,10 @@ describe("writeEvent", () => {
   it("puts the instruction first in the fact-check note, then each claim with its why", async () => {
     const hedge = JSON.stringify({
       unsupported: [
-        { text: "Het kabinet geeft meer geld", why: "lost hedge: the facts say the cabinet wants to" },
+        {
+          text: "Het kabinet geeft meer geld",
+          why: "lost hedge: the facts say the cabinet wants to",
+        },
         ...Array.from({ length: 12 }, (_, i) => ({
           text: `een heel lange zin met een extra bewering nummer ${i}`,
           why: "not in the facts at all",
@@ -182,6 +185,48 @@ describe("writeEvent", () => {
     });
   });
 
+  it("rewrites once naming the numbers not in the facts, before the fact check", async () => {
+    const { provider, seen } = fake({
+      writer: [
+        story(`${reworded} Er wachten 300 mensen.`, "Geen trein op dinsdag"),
+        story(reworded),
+      ],
+      editor: [pass, pass],
+      fact: [clean],
+    });
+    const r = await writeEvent(deps(provider), "Trein", rich);
+    expect(r).toMatchObject({ content: reworded });
+    // The first text never reached the fact check.
+    expect(seen.map((s) => s.kind)).toEqual(["writer", "editor", "writer", "editor", "fact"]);
+    const rewrite = seen.filter((s) => s.kind === "writer")[1]!;
+    const notes = splitSystem(rewrite.req.system).cached.match(/Learner's notes: (.*)/)?.[1];
+    expect(notes).toMatch(/not in the facts: dinsdag, 300\b/);
+  });
+
+  it("drops the event when the rewrite still has a number not in the facts", async () => {
+    const extra = `${reworded} Er wachten 300 mensen.`;
+    const { provider, seen } = fake({
+      writer: [story(extra), story(extra)],
+      editor: [pass, pass],
+    });
+    expect(await writeEvent(deps(provider), "Trein", rich)).toEqual({
+      dropped: "number not in facts: 300",
+      details: "numbers not in facts: 300",
+    });
+    expect(seen.some((s) => s.kind === "fact")).toBe(false);
+  });
+
+  it("drops a fact-check rewrite that brings in a number not in the facts", async () => {
+    const { provider } = fake({
+      writer: [story(reworded), story(`${reworded} Er wachten 300 mensen.`)],
+      editor: [pass, pass],
+      fact: [unsupported],
+    });
+    expect(await writeEvent(deps(provider), "Trein", rich)).toMatchObject({
+      dropped: "number not in facts: 300",
+    });
+  });
+
   it("never returns an empty slug", async () => {
     const { provider } = fake({ writer: [story(reworded, "!!!")], editor: [pass], fact: [clean] });
     const r = await writeEvent(deps(provider), "Trein", [item(7, longSummary, "Trein")]);
@@ -221,18 +266,18 @@ describe("writeDay", () => {
         "geen json",
         "geen json",
         "geen json",
-        ...[1, 2, 3, 4, 5].map((n) => story(reworded, `Nieuws ${n}`)),
+        ...[1, 2, 3, 4, 5].map((n) => story(reworded, `Nieuws ${"abcdefgh"[n - 1]}`)),
       ],
       editor: Array(5).fill(pass),
       fact: Array(5).fill(clean),
     });
     const file = await writeDay(deps(provider), eight, { date: "2026-12-03", model: "fake" });
     expect(file.items.map((i) => i.slug)).toEqual([
-      "nieuws-1",
-      "nieuws-2",
-      "nieuws-3",
-      "nieuws-4",
-      "nieuws-5",
+      "nieuws-a",
+      "nieuws-b",
+      "nieuws-c",
+      "nieuws-d",
+      "nieuws-e",
     ]);
     expect(newsDropped(file).map((d) => d.label)).toEqual(["event 0", "event 1", "event 2"]);
   });
@@ -276,7 +321,7 @@ describe("writeDay", () => {
     const { provider, seen } = fake({
       pick: [JSON.stringify({ events: eightEvents })],
       theme: [noTheme],
-      writer: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => story(reworded, `Nieuws ${n}`)),
+      writer: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => story(reworded, `Nieuws ${"abcdefgh"[n - 1]}`)),
       editor: Array(8).fill(pass),
       fact: Array(8).fill(clean),
     });
