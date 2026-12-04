@@ -58,7 +58,7 @@ DRAFT = {
     "content": "In Kampen staat een kerk. De kerk is oud. Veel mensen komen kijken.",
     "level": "A2",
     "summary": "In Kampen staat een kerk.",
-    "sources": [{"name": "NU.nl", "title": "Kerk", "url": "https://www.nu.nl/x"}],
+    "sources": [{"name": "NU.nl", "title": "Kerk", "url": "https://example.com/x"}],
     "published": "2026-12-03T10:00:00.000Z",
 }
 

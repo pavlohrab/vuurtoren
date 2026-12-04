@@ -16,18 +16,18 @@
       "kind": "news",
       "licence": "",
       "review": "ai-written",
-      "words": 46,
-      "content": "De landen van de Europese Unie zijn het eens over een bijdrage om elkaar te helpen bij de opvang van mensen die om asiel vragen.\n\nNederland betaalt volgend jaar niet meer dan iets meer dan 31 miljoen euro. Met dat geld helpt Nederland landen die veel mensen moeten opvangen.",
+      "words": 43,
+      "content": "De landen van de Europese Unie zijn het eens over een bijdrage om elkaar te helpen bij de opvang van mensen die om asiel vragen.\n\nNederland betaalt volgend jaar iets meer dan 31 miljoen euro. Met dat geld helpt Nederland landen die veel mensen moeten opvangen.",
       "sentences": [
         [
           0,
           130,
           "The countries of the European Union agree on a contribution to helping each other in receiving asylum seekers."
         ],
-        [130, 205, "Next year, the Netherlands will pay just over EUR 31 million."],
+        [130, 191, "The Netherlands will pay just over €31 million next year."],
         [
-          206,
-          274,
+          192,
+          260,
           "With that money, the Netherlands is helping countries that have to absorb a lot of people."
         ]
       ],
@@ -103,29 +103,26 @@
         ],
         ["volgen", [], "VERB", "VerbForm=Part", "amod", 30, 1, 148, 155, 1, null, 5.27],
         ["jaar", [], "NOUN", "Gender=Neut|Number=Sing", "obl", 28, 1, 156, 160, 1, null, 6.25],
-        ["niet", [], "ADV", "", "advmod", 28, 1, 161, 165, 1, null, 6.96],
-        ["veel", [], "PRON", "PronType=Ind", "advmod", 31, 1, 166, 170, 1, null, 6.26],
-        ["dan", [], "SCONJ", "", "mark", 34, 1, 171, 174, 1, null, 6.62],
-        ["iets", [], "PRON", "Person=3|PronType=Ind", "nmod", 35, 1, 175, 179, 1, null, 5.95],
-        ["veel", [], "PRON", "PronType=Ind", "amod", 37, 1, 180, 184, 1, null, 6.26],
-        ["dan", [], "SCONJ", "", "fixed", 35, 1, 185, 188, 1, null, 6.62],
-        ["31", [], "NUM", "", "nummod", 38, 1, 189, 191, 4, null, 0.0],
-        ["miljoen", [], "NOUN", "Gender=Neut|Number=Sing", "obj", 28, 1, 192, 199, 4, null, 0.0],
-        ["euro", [], "NOUN", "Gender=Com|Number=Sing", "nmod", 38, 1, 200, 204, 1, null, 5.25],
-        [".", [], "PUNCT", "", "punct", 28, 1, 204, 205, 0, null, 0.0],
-        ["met", [], "ADP", "", "case", 43, 2, 206, 209, 1, null, 7.0],
-        ["dat", [], "DET", "", "det", 43, 2, 210, 213, 1, null, 7.1],
-        ["geld", [], "NOUN", "Gender=Neut|Number=Sing", "obl", 44, 2, 214, 218, 1, null, 5.61],
+        ["iets", [], "PRON", "Person=3|PronType=Ind", "nmod", 32, 1, 161, 165, 1, null, 5.95],
+        ["veel", [], "PRON", "PronType=Ind", "amod", 34, 1, 166, 170, 1, null, 6.26],
+        ["dan", [], "SCONJ", "", "fixed", 32, 1, 171, 174, 1, null, 6.62],
+        ["31", [], "NUM", "", "nummod", 35, 1, 175, 177, 4, null, 0.0],
+        ["miljoen", [], "NOUN", "Gender=Neut|Number=Sing", "obj", 28, 1, 178, 185, 4, null, 0.0],
+        ["euro", [], "NOUN", "Gender=Com|Number=Sing", "nmod", 35, 1, 186, 190, 1, null, 5.25],
+        [".", [], "PUNCT", "", "punct", 28, 1, 190, 191, 0, null, 0.0],
+        ["met", [], "ADP", "", "case", 40, 2, 192, 195, 1, null, 7.0],
+        ["dat", [], "DET", "", "det", 40, 2, 196, 199, 1, null, 7.1],
+        ["geld", [], "NOUN", "Gender=Neut|Number=Sing", "obl", 41, 2, 200, 204, 1, null, 5.61],
         [
           "helpen",
           [],
           "VERB",
           "Number=Sing|Tense=Pres|VerbForm=Fin",
           "ROOT",
-          44,
+          41,
           2,
-          219,
-          224,
+          205,
+          210,
           1,
           null,
           5.5
@@ -136,28 +133,28 @@
           "PROPN",
           "Gender=Neut|Number=Sing",
           "nsubj",
-          44,
+          41,
           2,
-          225,
-          234,
+          211,
+          220,
           3,
           null,
           5.73
         ],
-        ["land", [], "NOUN", "Number=Plur", "obj", 44, 2, 235, 241, 1, null, 5.69],
-        ["die", [], "PRON", "PronType=Rel", "nsubj", 51, 2, 242, 245, 1, null, 6.9],
-        ["veel", [], "DET", "", "det", 49, 2, 246, 250, 1, null, 6.26],
-        ["mens", [], "NOUN", "Number=Plur", "obj", 51, 2, 251, 257, 1, null, 5.17],
+        ["land", [], "NOUN", "Number=Plur", "obj", 41, 2, 221, 227, 1, null, 5.69],
+        ["die", [], "PRON", "PronType=Rel", "nsubj", 48, 2, 228, 231, 1, null, 6.9],
+        ["veel", [], "DET", "", "det", 46, 2, 232, 236, 1, null, 6.26],
+        ["mens", [], "NOUN", "Number=Plur", "obj", 48, 2, 237, 243, 1, null, 5.17],
         [
           "moeten",
           [],
           "AUX",
           "Number=Plur|Tense=Pres|VerbForm=Fin",
           "aux",
-          51,
+          48,
           2,
-          258,
-          264,
+          244,
+          250,
           1,
           null,
           6.03
@@ -168,15 +165,15 @@
           "VERB",
           "VerbForm=Inf",
           "acl:relcl",
-          46,
+          43,
           2,
-          265,
-          273,
+          251,
+          259,
           1,
           null,
           3.78
         ],
-        [".", [], "PUNCT", "", "punct", 44, 2, 273, 274, 0, null, 0.0]
+        [".", [], "PUNCT", "", "punct", 41, 2, 259, 260, 0, null, 0.0]
       ],
       "pairs": [
         [
@@ -195,13 +192,12 @@
           [[19], [16], 0.74]
         ],
         [
-          [[0], [3, 4], 0.88],
-          [[1], [5], 0.57],
-          [[2], [0], 0.53],
-          [[3], [1], 0.98],
-          [[4], [6, 7], 0.53],
-          [[8], [8], 0.5],
-          [[10], [9], 0.6]
+          [[0], [0, 1], 0.76],
+          [[1], [2, 3], 0.89],
+          [[2], [9], 0.95],
+          [[3], [10], 0.99],
+          [[4], [4], 0.88],
+          [[5], [5], 0.69]
         ],
         [
           [[0], [0], 0.73],
@@ -240,31 +236,30 @@
           [28],
           "«be-» in «betalen» never splits off: «betaalt» stays one word."
         ],
-        ["negation", [31], "«niet» negates the verb or the word after it."],
         [
           "demonstratives",
-          [42],
+          [39],
           "«dat» points at something: de-word and plural «deze/die», het-word «dit/dat»."
         ],
         [
           "inversion",
-          [44, 45],
+          [41, 42],
           "«Met» comes first, so the verb «helpt» goes before the subject «Nederland»."
         ],
-        ["plural-nouns", [46], "«landen» is the plural of «land» (-en)."],
+        ["plural-nouns", [43], "«landen» is the plural of «land» (-en)."],
         [
           "relative-pronouns",
-          [47, 51],
+          [44, 48],
           "«die» introduces a relative clause; the verb «opvangen» stands at its end."
         ],
-        ["plural-nouns", [49], "«mensen» is the plural of «mens» (-en)."],
-        ["modal-verbs", [50, 51], "Modal «moeten» with the infinitive «opvangen» (no «te»)."]
+        ["plural-nouns", [46], "«mensen» is the plural of «mens» (-en)."],
+        ["modal-verbs", [47, 48], "Modal «moeten» with the infinitive «opvangen» (no «te»)."]
       ],
       "sources": [
         {
           "name": "NU.nl",
-          "title": "EU-landen akkoord met asielbijdrage: Nederland betaalt maximaal 31 miljoen",
-          "url": "https://www.nu.nl/politiek/6418659/eu-landen-akkoord-met-asielbijdrage-nederland-betaalt-maximaal-31-miljoen.html"
+          "title": "Nederland betaalt mee aan opvang in andere EU-landen",
+          "url": "https://example.com/nieuws/eu-asiel"
         }
       ],
       "published": "2026-12-03T15:06:19.000Z"
