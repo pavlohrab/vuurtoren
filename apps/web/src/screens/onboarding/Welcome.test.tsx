@@ -8,6 +8,14 @@ import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 
+// The dictionary line is its own component; here only where it is shown matters.
+vi.mock("../settings/DictionaryPack.js", () => ({
+  DictionaryPackKeeper: () => null,
+  DictionaryPack: (p: { onlyProblems?: boolean }) => (
+    <p data-testid="dictionary-pack">{p.onlyProblems ? "problems only" : "always"}</p>
+  ),
+}));
+
 vi.mock("../../platform/index.js", async (load) => {
   const real = await load<typeof import("../../platform/index.js")>();
   return { ...real, currentDevice: vi.fn(real.currentDevice) };
@@ -153,11 +161,14 @@ describe("onboarding", () => {
     expect(p).toMatchObject({ mode: "native", sources: [] });
     expect(ankiStatus).not.toHaveBeenCalled();
     expect(screen.queryByText(/Anki/)).toBeNull();
+    // The dictionary shows here only while it downloads or fails; the story screen has one thing.
+    expect(screen.getByTestId("dictionary-pack")).toHaveTextContent("problems only");
     // Then the first story (JR9); a lesson and Check your level are optional from there.
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    expect(screen.queryByTestId("dictionary-pack")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Try a lesson" }));
-    expect(await screen.findByRole("heading", { name: "Practise what you read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Try a lesson" })).toBeVisible();
     for (let i = 0; i < 3; i++) {
       await user.click(
         (await screen.findAllByRole("button", { name: /\w/ })).find((b) =>
@@ -171,15 +182,24 @@ describe("onboarding", () => {
         await screen.findByRole("button", { name: i < 2 ? /^(Continue|Got it)/ : /^Next/ }),
       );
     }
-    // The lesson done, back to the story; Check your level from there (RC3).
+    // The lesson done: how it went, then back to the story; Check your level from there (RC3).
+    expect(await screen.findByText(/^\d of 3 right$/)).toBeVisible();
+    expect(screen.getByText("Three questions with your first words.")).toBeVisible();
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Check your level" }));
-    expect(await screen.findByRole("heading", { name: "Check your level" })).toBeVisible();
-    for (let i = 0; i < 20; i++)
-      await user.click(screen.getByRole("button", { name: i < 10 ? "I know it" : "Not yet" }));
-    expect(
-      await screen.findByRole("heading", { name: /^You know about [\d,]+ words$/ }),
-    ).toBeVisible();
+    const checkLevel = async () => {
+      await user.click(screen.getByRole("button", { name: "Check your level" }));
+      expect(await screen.findByRole("heading", { name: "Check your level" })).toBeVisible();
+      for (let i = 0; i < 20; i++)
+        await user.click(screen.getByRole("button", { name: i < 10 ? "I know it" : "Not yet" }));
+      expect(
+        await screen.findByRole("heading", { name: /^You know about [\d,]+ words$/ }),
+      ).toBeVisible();
+    };
+    await checkLevel();
+    // A tap by mistake can be fixed: the result has the back arrow, to the first story.
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    await checkLevel();
     await user.click(screen.getByRole("button", { name: "Start reading" }));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
   });
@@ -204,6 +224,7 @@ describe("onboarding", () => {
         expect.any(Function),
       ),
     );
+    // The 500 words screen shows the dictionary only while it downloads or fails.
     // Then the first story; from there Practice, which can be skipped, and Check your level.
     await user.click(await screen.findByRole("button", { name: "Try a lesson" }));
     await user.click(await screen.findByRole("button", { name: "Back to your story" }));

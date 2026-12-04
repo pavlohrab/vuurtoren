@@ -438,12 +438,20 @@ export function Welcome() {
         </div>
         {/* OB8: a round back button, "Step 2 of 3" and one bar (the list is for screen readers). */}
         <div className="ob-top">
-          {draft.step === "server" || (at > 0 && draft.step !== "first") ? (
+          {draft.step === "server" ||
+          draft.step === "ready" ||
+          (at > 0 && draft.step !== "first") ? (
             <button
               type="button"
               className="ob-back"
               aria-label="Back"
-              onClick={back}
+              onClick={() => {
+                // The level result goes back to the story: a wrong tap can be fixed there.
+                if (draft.step === "ready") {
+                  setEstimate(null);
+                  go("first");
+                } else back();
+              }}
               disabled={starter.isPending}
             >
               <ChevronLeft size={18} aria-hidden />
@@ -762,7 +770,7 @@ export function Welcome() {
                   </p>
                 ) : null}
                 {/* A phone: the dictionary comes down now, and one yes or no for the recordings. */}
-                <DictionaryPack autoStart />
+                <DictionaryPack autoStart onlyProblems />
                 <RecordingsPack ask />
               </>
             ) : null}
@@ -837,7 +845,7 @@ export function Welcome() {
             {draft.step === "practise" ? (
               <>
                 <h1 ref={heading} tabIndex={-1}>
-                  Practise what you read
+                  Try a lesson
                 </h1>
                 <p className="ob-lede">Three questions with your first words.</p>
                 {bands.data ? (
@@ -954,8 +962,6 @@ export function Welcome() {
                     to see what it means.
                   </p>
                 )}
-                {/* A phone: the dictionary comes down now, so meanings work without a server. */}
-                <DictionaryPack autoStart />
                 {/* Then one yes or no for the recordings (230 MB): never a big download unasked. */}
                 <RecordingsPack ask />
                 <div className="ob-first-actions">
