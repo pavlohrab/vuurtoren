@@ -8,14 +8,32 @@ const GLUE = new Set(
   "de het een van in op aan voor met en bij uit naar over door te tot om of der den".split(" "),
 );
 
+// The headline of each facts line ("source: headline. summary"), as [start, end) offsets.
+// A headline may be in Title Case, so its capitals do not mark names.
+function headlines(facts: string): [number, number][] {
+  const spans: [number, number][] = [];
+  let at = 0;
+  for (const line of facts.split("\n")) {
+    const colon = line.indexOf(":");
+    if (colon >= 0) {
+      const dot = line.indexOf(".", colon);
+      spans.push([at + colon, at + (dot >= 0 ? dot : line.length)]);
+    }
+    at += line.length + 1;
+  }
+  return spans;
+}
+
 // The facts' words with whether each is capitalized inside a sentence, which marks a name.
 function sourceWords(facts: string): { word: string; name: boolean }[] {
+  const titles = headlines(facts);
   let end = 0;
   return [...facts.matchAll(WORD)].map((m) => {
     // A word right after the start, an end mark or a line break starts a sentence.
     const starts = end === 0 || /[.!?:\n]/.test(facts.slice(end, m.index));
     end = m.index + m[0].length;
-    return { word: fold(m[0]), name: !starts && /^\p{Lu}/u.test(m[0]) };
+    const inTitle = titles.some(([a, b]) => m.index > a && m.index < b);
+    return { word: fold(m[0]), name: !starts && !inTitle && /^\p{Lu}/u.test(m[0]) };
   });
 }
 

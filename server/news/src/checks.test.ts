@@ -52,6 +52,20 @@ describe("names and titles", () => {
   });
 });
 
+describe("headline capitals", () => {
+  it("does not take Title Case words in a headline as names", () => {
+    const facts =
+      "NU.nl: Kabinet Wil Meer Geld Voor Het Openbaar Vervoer. Het kabinet trekt extra geld uit.";
+    expect(copiedShare("Kabinet wil meer geld voor het openbaar vervoer.", facts)).toBe(1);
+  });
+
+  it("still takes a capital after the headline as a name", () => {
+    const facts =
+      "NU.nl: Nieuwe minister. Volgens minister Vincent Karremans van Infrastructuur moet het.";
+    expect(copiedShare("Dat zegt minister Vincent Karremans van Infrastructuur", facts)).toBe(0);
+  });
+});
+
 describe("copiedRuns", () => {
   it("keeps a word with an apostrophe as one word", () => {
     const s = "Dat kost honderden euro's per jaar";
