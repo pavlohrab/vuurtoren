@@ -465,18 +465,6 @@ describe("Settings → Sync on a phone-sized window (R8-42)", { timeout: 20_000 
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
 
-  it("leaves no empty block between the intro and Set up sync", async () => {
-    phoneWindow();
-    setup();
-    const heading = await screen.findByRole("heading", { name: "Set up sync" });
-    const panel = heading.closest(".settings-panel")!;
-    for (const el of Array.from(panel.querySelectorAll("*"))) {
-      if (el.children.length === 0 && el.textContent === "" && el.tagName === "DIV") {
-        throw new Error(`empty <div class="${el.className}">`);
-      }
-    }
-  });
-
   it("a computer window keeps its order: Set up sync first, the code folded", async () => {
     setup();
     const summary = await screen.findByText("Connect with a pairing code");

@@ -4,6 +4,25 @@
  * A book page can't scroll: `liftAboveSheet` says how far to lift the text instead, and the
  * page stays on its screen.
  */
+import { useSyncExternalStore } from "react";
+
+/** The phone check: below this the layout is the phone's (the CSS breakpoint). */
+export const PHONE_QUERY = "(max-width: 899px)";
+
+/** True on a phone-sized window, following the window. */
+export function usePhoneWindow(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      if (typeof window.matchMedia !== "function") return () => {};
+      const q = window.matchMedia(PHONE_QUERY);
+      q.addEventListener?.("change", changed);
+      return () => q.removeEventListener?.("change", changed);
+    },
+    isSheet,
+    () => false,
+  );
+}
+
 /** The share of the screen the sheet shows at its peek before it has been measured. */
 const SHEET_PEEK = 0.3;
 const MARGIN = 24;
@@ -15,7 +34,7 @@ function peekHeight(sheet: HTMLElement): number {
 }
 
 const isSheet = () =>
-  typeof window.matchMedia === "function" && window.matchMedia("(max-width: 899px)").matches;
+  typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
 
 /** Where the sheet's top comes to rest (it may still be sliding up), or null without one. */
 function sheetTop(): number | null {

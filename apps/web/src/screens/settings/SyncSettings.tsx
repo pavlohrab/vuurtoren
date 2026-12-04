@@ -10,7 +10,7 @@ import { makePassphrase } from "../../sync/passphrase.js";
 import { currentDevice } from "../../platform/index.js";
 import { ScanOverlay } from "./ScanOverlay.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button, Input, Skeleton, Spinner, useToast } from "@app/ui";
 import { createSyncTokenClient } from "../../auth/tokens.js";
 import {
@@ -25,26 +25,12 @@ import { useServices } from "../../services/context.js";
 import type { SetUpHow, SyncPlace, SyncStatus } from "../../services/syncTypes.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
 import { useBackClose } from "../../shell/backStack.js";
+import { usePhoneWindow } from "../../shell/revealAboveSheet.js";
 import { QrCode } from "./QrCode.js";
 import { CopyBlock } from "./shared.js";
 import { errorText } from "../../services/errors.js";
 
 const tokens = createSyncTokenClient();
-
-const PHONE_QUERY = "(max-width: 899px)";
-/** The app's phone check (the CSS breakpoint), following the window. */
-function usePhoneWindow(): boolean {
-  return useSyncExternalStore(
-    (changed) => {
-      if (typeof window.matchMedia !== "function") return () => {};
-      const q = window.matchMedia(PHONE_QUERY);
-      q.addEventListener?.("change", changed);
-      return () => q.removeEventListener?.("change", changed);
-    },
-    () => typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches,
-    () => false,
-  );
-}
 
 type Kind = SyncPlace["kind"];
 /**
