@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from vuurtoren_nlp import news
+from vuurtoren_nlp import news, story_extras
 from vuurtoren_nlp import translate as mt
 from vuurtoren_nlp.align import AttentionResult
 from vuurtoren_nlp.pipeline import analyze_texts
@@ -43,6 +43,12 @@ class DiagonalEngine:
         return out
 
 
+@pytest.fixture(autouse=True)
+def model_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI has no translation model whose files name the version."""
+    monkeypatch.setattr(story_extras, "model_version", lambda: "mt-nl-en test")
+
+
 @pytest.fixture
 def engine(monkeypatch: pytest.MonkeyPatch) -> Iterator[DiagonalEngine]:
     fake = DiagonalEngine()
@@ -67,11 +73,15 @@ def test_pack_tokens_matches_bundle_layout():
     story = json.loads(BUNDLE.read_text(encoding="utf-8"))["stories"][0]
     tokens = analyze_texts("nl", [story["content"]])[0].tokens
     packed = pack_tokens(tokens)
-    if not tokens[0].syn:  # SyntaxDot is not installed here: compare without its column
-        want = [t[:12] for t in story["tokens"]]
-        assert [t[:12] for t in packed] == want
-    else:
-        assert packed == story["tokens"]
+
+    # Lemmas, frequency and the unlisted flag come from the lexicon pack, SyntaxDot's column from
+    # SyntaxDot; CI has neither. So: the same columns, and spaCy's pos, morph, dep, head, sentence
+    # and offsets as the bundle.
+    assert len(packed) == len(story["tokens"])
+    assert all(
+        len(t[:12]) == len(w[:12]) == 12 for t, w in zip(packed, story["tokens"], strict=True)
+    )
+    assert [t[2:9] for t in packed] == [w[2:9] for w in story["tokens"]]
 
 
 def test_news_entry_has_one_line_per_sentence(engine: DiagonalEngine):
