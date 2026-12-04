@@ -91,6 +91,15 @@ interface Claim {
   why: string;
 }
 
+// The rewrite note after a failed fact check. The instruction comes first, so the notes'
+// length cut only ever shortens the list of claims.
+const FACT_NOTE =
+  "Fix these parts so the text says only what the facts say. Remove a claim the facts do not give. " +
+  "When a part lost who says it or how sure it is, keep the sentence and restore who says it " +
+  '("volgens", "wil", "naar verwachting"). The parts:';
+const factNote = (claims: Claim[]): string =>
+  `${FACT_NOTE} ${claims.map((c) => (c.why ? `${c.text} (${c.why})` : c.text)).join("; ")}`;
+
 const claimDrop = (claims: Claim[]): Drop => ({
   dropped: short(`unsupported claim: ${claims.map((c) => c.text).join("; ")}`, MAX_WHY),
   details: `unsupported: ${claims.map((c) => (c.why ? `${c.text} (${c.why})` : c.text)).join("; ")}`,
@@ -192,9 +201,7 @@ export async function writeEvent(
     let bad = await unsupported(text);
     if (!bad) return BAD_CHECK;
     if (bad.length) {
-      text = await write(
-        `Your text claimed things the facts do not support: ${bad.map((c) => c.text).join("; ")}. Remove them and use only the facts.`,
-      );
+      text = await write(factNote(bad));
       if (!text) return { dropped: "invalid JSON from the writer" };
       const again = await unsupported(text);
       if (!again) return BAD_CHECK;

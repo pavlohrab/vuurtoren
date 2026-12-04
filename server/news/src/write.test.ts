@@ -84,6 +84,33 @@ describe("writeEvent", () => {
     expect(splitSystem(rewrite!.req.system).cached).toContain("drie doden");
   });
 
+  it("puts the instruction first in the fact-check note, then each claim with its why", async () => {
+    const hedge = JSON.stringify({
+      unsupported: [
+        { text: "Het kabinet geeft meer geld", why: "lost hedge: the facts say the cabinet wants to" },
+        ...Array.from({ length: 12 }, (_, i) => ({
+          text: `een heel lange zin met een extra bewering nummer ${i}`,
+          why: "not in the facts at all",
+        })),
+      ],
+    });
+    const { provider, seen } = fake({
+      writer: [story(reworded), story(reworded)],
+      editor: [pass, pass],
+      fact: [hedge, clean],
+    });
+    await writeEvent(deps(provider), "Trein", rich);
+    const rewrite = seen.filter((s) => s.kind === "writer")[1]!;
+    const notes = splitSystem(rewrite.req.system).cached.match(/Learner's notes: (.*)/)?.[1] ?? "";
+    expect(notes.length).toBeLessThanOrEqual(500);
+    expect(notes).toMatch(/^Fix /);
+    expect(notes).toMatch(/keep the sentence and restore who says it/);
+    expect(notes).toContain(
+      "Het kabinet geeft meer geld (lost hedge: the facts say the cabinet wants to)",
+    );
+    expect(notes.indexOf("restore who says it")).toBeLessThan(notes.indexOf("Het kabinet"));
+  });
+
   it("rewrites once when the text copies the facts, and keeps the reworded one", async () => {
     const copied = longSummary;
     const { provider, seen } = fake({
