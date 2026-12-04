@@ -594,9 +594,15 @@ export function createLiveWords(deps: LiveWordsDeps) {
         .filter((t) => t.analyzed)
         .sort((a, b) => b.createdAt - a.createdAt);
       const keys = new Set<string>();
+      // Where each word was first met: its meaning there, when the dictionary has none.
+      const metAt = new Map<string, { textId: string; tokenIndex: number }>();
       const views = await texts.views(list);
       for (const v of views) {
-        if (v) for (const w of pickTextWords(v, new Set())) keys.add(w.key);
+        if (!v) continue;
+        for (const w of pickTextWords(v, new Set())) {
+          keys.add(w.key);
+          if (!metAt.has(w.key)) metAt.set(w.key, { textId: v.text.id, tokenIndex: w.tokenIndex });
+        }
       }
       const infos = new Map((await repo.wordsByKeys(l, [...keys])).map((w) => [w.key, w]));
       const open = [...keys]
@@ -607,9 +613,40 @@ export function createLiveWords(deps: LiveWordsDeps) {
         .slice(0, limit);
       // A count needs the rows, not the meanings.
       const dict = countOnly ? {} : await dictionary.dictionaryFor(open);
+      const composed = new Map(
+        open.map((key) => [key, composeGlosses(infos.get(key) ?? null, dict[key], "")]),
+      );
+      // Compounds and small forms (vriendinnetje, woonwijk) have no entry of their own: the
+      // English they became in their sentence, as the word card shows it.
+      const inSentence = new Map<string, string>();
+      if (!countOnly) {
+        const byText = new Map<string, { key: string; tokenIndex: number }[]>();
+        for (const key of open) {
+          const at = metAt.get(key);
+          if (composed.get(key)?.glosses[0] || !at) continue;
+          byText.set(at.textId, [
+            ...(byText.get(at.textId) ?? []),
+            { key, tokenIndex: at.tokenIndex },
+          ]);
+        }
+        for (const [textId, words] of byText) {
+          const found = await texts.services
+            .glosses(
+              textId,
+              words.map((w) => w.tokenIndex),
+            )
+            .catch(() => ({}) as Record<number, { text: string }>);
+          for (const w of words) {
+            const g = found[w.tokenIndex]?.text;
+            if (g) inSentence.set(w.key, g);
+          }
+        }
+      }
       return open.map((key): WordInfo => {
         const info = infos.get(key) ?? null;
-        const { glosses, article } = composeGlosses(info, dict[key], "");
+        const { glosses: dictGlosses, article } = composed.get(key)!;
+        const here = inSentence.get(key);
+        const glosses = dictGlosses[0] ? dictGlosses : here ? [here] : [];
         return {
           ...(info ?? {
             key,

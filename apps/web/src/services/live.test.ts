@@ -658,6 +658,18 @@ describe("live words to decide", () => {
     expect(rows.filter((r) => asked.has(r.key))).toEqual([]);
   });
 
+  it("words to decide: a word the dictionary lacks shows the English of its sentence", async () => {
+    // Compounds and small forms (vriendinnetje, woonwijk) have no entry; the word card then
+    // shows the English the word became in its sentence, and so does the list.
+    const backend = fakeBackend({ dict: { gracht: [] }, aligned: { gracht: "canal" } });
+    const { repo } = await setup(backend);
+    repoToClose = repo;
+    const services = createLiveServices(repo);
+    const rows = await services.wordsToDecide({});
+    expect(rows.find((r) => r.key === "gracht")?.gloss).toBe("canal");
+    expect(rows.find((r) => r.key === "schuur")?.gloss).toBe("schuur (dictionary)");
+  });
+
   it("words to decide: one gloss lookup for all texts, not one per text (P8)", async () => {
     const backend = fakeBackend({});
     const { repo } = await setup(backend);
