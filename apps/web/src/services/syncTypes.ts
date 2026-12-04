@@ -91,7 +91,7 @@ export interface SyncServices {
   ): Promise<SyncStatus & { created: boolean; recoveryKey: string | null }>;
   /**
    * SY-R, behind a flag: start sync again on a place that holds other sync data. The old data
-   * moves aside as a backup (a Vuurtoren server only, for now), new sync data is made with this
+   * moves aside as a backup (a server, WebDAV or a sync folder), new sync data is made with this
    * passphrase and filled with this device's whole library, every device's events under its
    * own name. Other devices join again with the new passphrase.
    */

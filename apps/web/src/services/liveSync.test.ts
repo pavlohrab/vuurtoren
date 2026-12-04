@@ -249,6 +249,68 @@ describe("starting sync again (SY-R)", () => {
   });
 });
 
+describe("starting sync again in a folder (RC5)", () => {
+  /** A folder on this computer in memory; devices share it by root and path, as a shared folder. */
+  function fakeDesktop(files: Map<string, Uint8Array>, withMove = true) {
+    const move = async (root: string, from: string, to: string) => {
+      const keys = [...files.keys()].filter((k) => k.startsWith(`${root}/${from}/`));
+      if (keys.length === 0) return false;
+      for (const k of keys) {
+        files.set(`${root}/${to}/${k.slice(`${root}/${from}/`.length)}`, files.get(k)!);
+        files.delete(k);
+      }
+      return true;
+    };
+    return {
+      ...(withMove ? { move } : {}),
+      pickFolder: async () => "/sync",
+      list: async (root: string, dir: string) => [
+        ...new Set(
+          [...files.keys()]
+            .filter((k) => k.startsWith(`${root}/${dir}/`))
+            .map((k) => k.slice(`${root}/${dir}/`.length).split("/")[0]!),
+        ),
+      ],
+      get: async (root: string, path: string) => files.get(`${root}/${path}`) ?? null,
+      put: async (root: string, path: string, bytes: Uint8Array) =>
+        void files.set(`${root}/${path}`, bytes),
+      remove: async (root: string, path: string) => void files.delete(`${root}/${path}`),
+      fetch: async () => ({ status: 404, headers: {}, body: new Uint8Array() }),
+    } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
+  }
+
+  it("a folder: replaced, joined with the new passphrase, the old data aside", async () => {
+    const clock = { t: Date.UTC(2026, 11, 1, 9) };
+    const files = new Map<string, Uint8Array>();
+    const desktop = fakeDesktop(files);
+    const place: SyncPlace = { kind: "folder", path: "/sync" };
+    const never = (async () => new Response("{}", { status: 500 })) as typeof globalThis.fetch;
+    const laptop = await device("aaaaaaaaaaaa", never, clock, { desktop });
+    const phone = await device("bbbbbbbbbbbb", never, clock, { desktop });
+    await laptop.repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
+    await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
+    await phone.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
+
+    const NEW = "nieuwe zinnen lezen";
+    const again = await phone.sync.services.replaceSyncData!(place, NEW, "Phone");
+    expect(again).toMatchObject({ created: true, error: null });
+    expect(again.backup).toMatch(/^vuurtoren-replaced-/);
+    expect(again.recoveryKey).toBeTruthy();
+    expect(files.has(`/sync/${again.backup}/vault.json`)).toBe(true);
+
+    const tablet = await device("cccccccccccc", never, clock, { desktop });
+    const joined = await tablet.sync.services.setUpSync(place, "join", NEW, "Tablet");
+    expect(joined.devices.map((d) => d.name).sort()).toEqual(["Laptop", "Phone", "Tablet"]);
+    expect((await tablet.repo.word("nl", "fiets"))?.state).toBe("known");
+    expect((await tablet.repo.word("nl", "huis"))?.state).toBe("known");
+    const late = await device("dddddddddddd", never, clock, { desktop });
+    await expect(late.sync.services.setUpSync(place, "join", PASS, "Late")).rejects.toThrow(
+      /passphrase/,
+    );
+  });
+});
+
 describe("starting sync again fails halfway (RC5)", () => {
   it("puts the old data and this device's key back", async () => {
     const clock = { t: Date.UTC(2026, 11, 1, 9) };
