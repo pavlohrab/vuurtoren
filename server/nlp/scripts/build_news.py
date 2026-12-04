@@ -5,7 +5,8 @@ Usage (from server/nlp)::
     uv run python scripts/build_news.py <drafts.json> <out_dir>
 
 Writes ``<out_dir>/news/nl/<date>.json`` and ``index.json``. Needs the translation model.
-Exit code 0 when published or skipped (no story, fewer than 3 news), 1 for a bad drafts file.
+Exit code 0 when published or skipped (no story, fewer than 3 news), 1 for a bad drafts file
+or when the translation service fails.
 """
 
 from __future__ import annotations
