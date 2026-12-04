@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
+import { useSyncExternalStore } from "react";
 import { TextCover, useToast } from "@app/ui";
 import { localDate } from "../../services/activity.js";
 import { useServices } from "../../services/context.js";
@@ -32,6 +33,23 @@ function useOpenDaily() {
   });
 }
 
+// The clock as a store: read at each draw, and checked every minute and when the page shows
+// again, so a page left open past midnight dates the same day.
+const subscribeClock = (onChange: () => void) => {
+  const timer = setInterval(onChange, 60_000);
+  document.addEventListener("visibilitychange", onChange);
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", onChange);
+  };
+};
+const todayNow = () => localDate(Date.now());
+
+/** Today's local date, "YYYY-MM-DD". */
+function useToday(): string {
+  return useSyncExternalStore(subscribeClock, todayNow);
+}
+
 /**
  * Today on Read (Dutch only): the newest day's story at the learner's level and its news in
  * easy Dutch, side by side on a computer, one under the other on a phone; the older cached
@@ -49,6 +67,7 @@ export function TodaySection() {
   });
   const learner = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
   const open = useOpenDaily();
+  const today = useToday();
 
   const day = shelf.data?.[0];
   // Wait for the learner's level, so the story does not change under their eyes.
@@ -61,8 +80,7 @@ export function TodaySection() {
     .map((d) => ({ ...d, story: pickStory(d.stories, level) }))
     .filter((d) => d.story || d.news.length);
 
-  // Read at each draw: a page left open past midnight dates the same day.
-  const isToday = day.date === localDate(Date.now());
+  const isToday = day.date === today;
   const layout = story && day.news.length ? "both" : story ? "story" : "news";
   const openItem = (c: DailyCard) => open.mutate({ date: c.date, slug: c.slug });
   return (
