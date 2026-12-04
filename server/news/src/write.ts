@@ -43,7 +43,9 @@ export interface WriteDeps {
   band: Band;
 }
 
-const MAX_EVENTS = 5;
+// The picker ranks up to 8 events; they are written in order until 5 pass.
+const MAX_PICKED = 8;
+const MAX_ITEMS = 5;
 const MIN_FACT_WORDS = 40;
 const MAX_COPIED = 0.1;
 const MAX_NOTES = 500;
@@ -72,7 +74,7 @@ export async function pickEvents(
     ];
     if (label && items.length) out.push({ label, items });
   }
-  return out.slice(0, MAX_EVENTS);
+  return out.slice(0, MAX_PICKED);
 }
 
 const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
@@ -143,12 +145,14 @@ export async function writeEvent(
       if (again.length) return { dropped: "unsupported claim" };
     }
 
-    if (copiedShare(text.text, facts) > MAX_COPIED) {
+    const copied = (t: { title: string; text: string }) =>
+      copiedShare(`${t.title}\n${t.text}`, facts) > MAX_COPIED;
+    if (copied(text)) {
       text = await write(
         "Your text copied the sources. Write every sentence in your own words, not the sources' sentences or long phrases.",
       );
       if (!text) return { dropped: "invalid JSON from the writer" };
-      if (copiedShare(text.text, facts) > MAX_COPIED) return { dropped: "copied wording" };
+      if (copied(text)) return { dropped: "copied wording" };
       // The rewrite is new text: check its claims once more.
       bad = await unsupported(text);
       if (!bad) return BAD_CHECK;
@@ -198,6 +202,7 @@ export async function writeDay(
   const byId = new Map(pool.map((i) => [i.id, i]));
   const slugs = new Set<string>();
   for (const ev of events) {
+    if (file.items.length >= MAX_ITEMS) break;
     const items = ev.items.flatMap((id) => byId.get(id) ?? []);
     const r = await writeEvent(deps, ev.label, items);
     if ("dropped" in r) {

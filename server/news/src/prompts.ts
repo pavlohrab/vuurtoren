@@ -1,11 +1,11 @@
 // The three prompts of the daily news run. Tried on real headlines in a spike before use.
 
 export const PICK_PROMPT = `You choose the day's news for adult learners of Dutch (A2-B1).
-From the numbered headlines and summaries, choose 5 different events that matter to people
-living in the Netherlands: politics, society, economy, weather, transport, health, science,
+From the numbered headlines and summaries, choose up to 8 different events that matter to
+people living in the Netherlands: politics, society, economy, weather, transport, health, science,
 international news. Skip celebrity gossip, sports results and crime without wider meaning.
 Prefer events covered by more than one item: they carry more facts. Group every item about
-the same event. Answer with one JSON object only:
+the same event. List the events from most to least important. Answer with one JSON object only:
 {"events": [{"label": "short Dutch label", "items": [ids], "why": "one line"}]}`;
 
 // Added to the app's writer and editor prompts through StorySetup.extraRules.

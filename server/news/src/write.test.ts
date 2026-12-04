@@ -100,6 +100,18 @@ describe("writeEvent", () => {
     expect(splitSystem(writers[1]!.req.system).cached).toMatch(/Learner's notes:.*own words/);
   });
 
+  it("counts a copied title in the copy check", async () => {
+    const copiedTitle = "Door een storing aan een wissel rijdt er vandaag geen trein";
+    const { provider, seen } = fake({
+      writer: [story(reworded, copiedTitle), story(reworded)],
+      editor: [pass, pass],
+      fact: [clean, clean],
+    });
+    const r = await writeEvent(deps(provider), "Trein", rich);
+    expect(r).toMatchObject({ title: "Geen trein", content: reworded });
+    expect(seen.filter((s) => s.kind === "writer")).toHaveLength(2);
+  });
+
   it("drops when the rewrite still copies", async () => {
     const { provider } = fake({
       writer: [story(longSummary), story(longSummary)],
@@ -138,22 +150,61 @@ describe("writeEvent", () => {
 });
 
 describe("pickEvents", () => {
-  it("ignores ids not in the pool and keeps at most 5", async () => {
+  it("ignores ids not in the pool and keeps at most 8", async () => {
     const pool = [0, 1, 2].map((i) => item(i, longSummary));
     const events = [
       { label: "a", items: [0, 99] },
       { label: "b", items: [98] },
-      ...["c", "d", "e", "f", "g"].map((label) => ({ label, items: [1] })),
+      ...["c", "d", "e", "f", "g", "h", "i", "j", "k"].map((label) => ({ label, items: [1] })),
     ];
     const { provider } = fake({ pick: [JSON.stringify({ events })] });
     const out = await pickEvents(provider, pool);
-    expect(out).toHaveLength(5);
+    expect(out).toHaveLength(8);
     expect(out?.[0]).toEqual({ label: "a", items: [0] });
-    expect(out?.map((e) => e.label)).toEqual(["a", "c", "d", "e", "f"]);
+    expect(out?.map((e) => e.label)).toEqual(["a", "c", "d", "e", "f", "g", "h", "i"]);
   });
 });
 
 describe("writeDay", () => {
+  const eight = [..."abcdefgh"].map((l, i) => item(i, longSummary, `Titel ${l}`));
+  const eightEvents = eight.map((it, i) => ({ label: `event ${i}`, items: [it.id] }));
+
+  it("writes on down the list until 5 pass when the first events fail", async () => {
+    const { provider } = fake({
+      pick: [JSON.stringify({ events: eightEvents })],
+      writer: [
+        "geen json",
+        "geen json",
+        "geen json",
+        ...[1, 2, 3, 4, 5].map((n) => story(reworded, `Nieuws ${n}`)),
+      ],
+      editor: Array(5).fill(pass),
+      fact: Array(5).fill(clean),
+    });
+    const file = await writeDay(deps(provider), eight, { date: "2026-12-03", model: "fake" });
+    expect(file.items.map((i) => i.slug)).toEqual([
+      "nieuws-1",
+      "nieuws-2",
+      "nieuws-3",
+      "nieuws-4",
+      "nieuws-5",
+    ]);
+    expect(file.dropped.map((d) => d.label)).toEqual(["event 0", "event 1", "event 2"]);
+  });
+
+  it("stops writing once 5 items pass", async () => {
+    const { provider, seen } = fake({
+      pick: [JSON.stringify({ events: eightEvents })],
+      writer: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => story(reworded, `Nieuws ${n}`)),
+      editor: Array(8).fill(pass),
+      fact: Array(8).fill(clean),
+    });
+    const file = await writeDay(deps(provider), eight, { date: "2026-12-03", model: "fake" });
+    expect(file.items).toHaveLength(5);
+    expect(file.dropped).toEqual([]);
+    expect(seen.filter((s) => s.kind === "writer")).toHaveLength(5);
+  });
+
   it("drops an event whose writer answers with invalid JSON and goes on", async () => {
     const pool = [item(0, longSummary, "Een"), item(1, longSummary, "Twee")];
     const events = [
