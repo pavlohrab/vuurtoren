@@ -223,7 +223,7 @@ export function SentenceTab({
           {english}
           {english && pairs?.pairs.length ? (
             <p className="k-pairs-hint">
-              {touchScreen() ? "Long press" : "Ctrl + click"} to mark more words.
+              {touchScreen() ? "Long press" : "Ctrl + click"} another word to add it to this phrase.
             </p>
           ) : null}
         </div>
