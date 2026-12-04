@@ -104,6 +104,23 @@ for (const size of SIZES) {
   test.describe(`phone ${size.width}px`, () => {
     test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
 
+    test("Your devices: the pairing code comes first and open; Next waits for a choice", async ({
+      page,
+    }) => {
+      await page.goto("/settings?section=devices&demo");
+      const code = page.locator("details", { hasText: "Connect with a pairing code" }).first();
+      await expect(code).toHaveAttribute("open", "");
+      const next = page.getByRole("button", { name: "Next" });
+      await expect(next).toBeDisabled();
+      const tops = await page.evaluate(() => [
+        document.querySelector("details.k-disclosure")!.getBoundingClientRect().top,
+        document.querySelector("#sync-h")!.getBoundingClientRect().top,
+      ]);
+      expect(tops[0]).toBeLessThan(tops[1]!);
+      await page.getByRole("radio", { name: /Start new sync data/ }).check();
+      await expect(next).toBeEnabled();
+    });
+
     test("Read: the Continue reading card does not push the page down as it comes", async ({
       page,
     }) => {

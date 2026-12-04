@@ -10,7 +10,7 @@ import { makePassphrase } from "../../sync/passphrase.js";
 import { currentDevice } from "../../platform/index.js";
 import { ScanOverlay } from "./ScanOverlay.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, Input, Skeleton, Spinner, useToast } from "@app/ui";
 import { createSyncTokenClient } from "../../auth/tokens.js";
 import {
@@ -30,6 +30,21 @@ import { CopyBlock } from "./shared.js";
 import { errorText } from "../../services/errors.js";
 
 const tokens = createSyncTokenClient();
+
+const PHONE_QUERY = "(max-width: 899px)";
+/** The app's phone check (the CSS breakpoint), following the window. */
+function usePhoneWindow(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      if (typeof window.matchMedia !== "function") return () => {};
+      const q = window.matchMedia(PHONE_QUERY);
+      q.addEventListener?.("change", changed);
+      return () => q.removeEventListener?.("change", changed);
+    },
+    () => typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches,
+    () => false,
+  );
+}
 
 type Kind = SyncPlace["kind"];
 /**
@@ -214,6 +229,7 @@ function NotSyncing({
   bare?: boolean;
 }) {
   const [withToken, setWithToken] = useState(false);
+  const small = usePhoneWindow();
   const phone = status.scan && !status.thisServer;
   if (status.paired || status.thisServer) {
     return <SetUp key={status.paired ?? ""} status={status} onRecovery={onRecovery} />;
@@ -233,19 +249,24 @@ function NotSyncing({
   if (phone)
     return <ConnectServer status={status} bare={bare} onUseToken={() => setWithToken(true)} />;
   if (bare) return <ConnectServer status={status} bare />;
-  // One place to begin (JR8): setting up sync; a pairing code or link folded under it.
+  // A phone-sized window joins a computer or server: the pairing code first and open, then the
+  // passphrase steps. Elsewhere (JR8): setting up sync, the code folded under it.
+  const code = (
+    <details className="k-disclosure" open={small || undefined}>
+      <summary>
+        <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+        Connect with a pairing code
+      </summary>
+      <div className="k-disclosure-body">
+        <ConnectServer status={status} bare />
+      </div>
+    </details>
+  );
   return (
     <>
-      <SetUp key="" status={status} onRecovery={onRecovery} />
-      <details className="k-disclosure">
-        <summary>
-          <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
-          Connect with a pairing code
-        </summary>
-        <div className="k-disclosure-body">
-          <ConnectServer status={status} bare />
-        </div>
-      </details>
+      {small ? code : null}
+      <SetUp key="" status={status} onRecovery={onRecovery} needsChoice={small} />
+      {small ? null : code}
     </>
   );
 }
@@ -426,7 +447,16 @@ function Secrets({ onRecovery }: { onRecovery: (key: string) => void }) {
 }
 
 /** Choose a place, a passphrase and this device's name; then the first sync. */
-function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: string) => void }) {
+function SetUp({
+  status,
+  onRecovery,
+  needsChoice = false,
+}: {
+  status: SyncStatus;
+  onRecovery: (key: string) => void;
+  /** Phones: Next waits until This device has a choice. */
+  needsChoice?: boolean;
+}) {
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
@@ -861,7 +891,11 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
             {how === "join" ? "Join and sync" : "Start syncing"}
           </Button>
         ) : (
-          <Button type="submit" variant="primary">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={needsChoice && step === "how" && how === null}
+          >
             Next
           </Button>
         )}
