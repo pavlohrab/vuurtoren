@@ -4,16 +4,37 @@
  */
 import type { SyncStore } from "@app/db";
 import type { DesktopSync } from "../desktop/bridge.js";
+import { archiveStamp } from "./archiveName.js";
 import { placeLabel } from "./labels.js";
 
 /** A synced folder on this computer as a sync place. */
-export function folderStore(sync: DesktopSync, root: string): SyncStore {
+export function folderStore(
+  sync: DesktopSync,
+  root: string,
+  now: () => Date = () => new Date(),
+): SyncStore {
+  const mv = sync.move?.bind(sync);
+  const move = mv && ((from: string, to: string) => mv(root, from, to));
   return {
     label: placeLabel({ kind: "folder", path: root }),
     list: (dir) => sync.list(root, dir),
     get: (path) => sync.get(root, path),
     put: (path, bytes) => sync.put(root, path, bytes),
     remove: (path) => sync.remove(root, path),
+    // Start sync again: the vuurtoren folder is renamed aside, never deleted.
+    ...(move && {
+      async archive() {
+        const name = `vuurtoren-replaced-${archiveStamp(now())}`;
+        return (await move("vuurtoren", name)) ? name : null;
+      },
+      // What a failed start left moves aside too, then the backup goes back.
+      async restore(name: string) {
+        await move("vuurtoren", `vuurtoren-failed-${archiveStamp(now())}`);
+        if (!(await move(name, "vuurtoren"))) {
+          throw new Error(`No backup named ${name} in this folder.`);
+        }
+      },
+    }),
   };
 }
 

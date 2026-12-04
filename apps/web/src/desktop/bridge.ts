@@ -176,6 +176,11 @@ export interface DesktopSync {
   put(root: string, path: string, bytes: Uint8Array): Promise<void>;
   remove(root: string, path: string): Promise<void>;
   /**
+   * Rename `from` to `to` inside a chosen folder (relative names). False when `from` does not
+   * exist; rejects when `to` exists. Optional: older builds and test fakes lack it.
+   */
+  move?(root: string, from: string, to: string): Promise<boolean>;
+  /**
    * Allow `fetch` to reach the address (scheme, host and port) of `url`. The first time, the
    * app asks the user in its own dialog; rejects when they decline. Optional: older builds and
    * test fakes have no list of allowed addresses.
