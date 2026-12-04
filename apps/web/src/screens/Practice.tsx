@@ -57,12 +57,15 @@ import { writePracticeAgain } from "../lastPractice.js";
 import { readLastText } from "../lastText.js";
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
 import { countLessonToday, readToday } from "./lessonToday.js";
+import { storyToStart } from "../services/stories.js";
+import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
 
-export { countLessonToday };
 import { type WordInspectorHandle, useWordInspector } from "./useWordInspector.js";
 import { pickContinue } from "../textPages.js";
 import { useToday } from "../today.js";
 import { useWideDesk } from "./words/WordsHome.js";
+
+export { countLessonToday };
 
 export const SKILLS: { skill: Skill; label: string; long: string }[] = [
   { skill: "recognition", label: "Recognition", long: "Recognise a word" },
@@ -84,12 +87,13 @@ function dueFor(overview: PracticeOverview | undefined, skills: Skill[]): number
 function practiceForecast(overview: PracticeOverview, head?: string): string {
   const today =
     head ?? (overview.due ? `${plural(overview.due, "exercise")} ready` : "No exercises ready");
+  const only = head === "";
   const later = overview.laterToday
     ? ` · ${plural(overview.laterToday, "exercise")} later today`
     : "";
   const tomorrow =
     overview.tomorrow === undefined ? "" : ` · ${plural(overview.tomorrow, "exercise")} tomorrow`;
-  return `${today}${later}${tomorrow}`;
+  return only ? `${later}${tomorrow}`.replace(/^ · /, "") : `${today}${later}${tomorrow}`;
 }
 
 /** Before starting: the day's line (as on Read and Words), what comes later, the daily limit. */
@@ -455,6 +459,9 @@ function StartView({
     writeLocalJSON(OPTIONS_KEY, { skills, size, ai: aiFill });
   }, [skills, size, aiFill]);
   const o = overview.data;
+  const stories = useStoryShelf();
+  const openStory = useOpenStory();
+  const story = stories.data ? storyToStart(stories.data) : null;
   // Listening needs a Dutch voice; while the check runs it stays available.
   const noVoice = voice === false;
   const effective = skills.filter((s) => !(s === "listening" && noVoice));
@@ -525,13 +532,23 @@ function StartView({
           title={fresh ? "Nothing to practise yet" : "All caught up"}
           description={
             fresh
-              ? "Exercises come from words you are learning. Read a text and add the words you want to keep."
+              ? "Exercises start with the words you choose Study first on while you read."
               : "You’re done with today’s exercises."
           }
           action={
-            <Link to="/" className="k-btn k-btn--primary">
-              Find something to read
-            </Link>
+            fresh && story ? (
+              <Button
+                variant="primary"
+                disabled={openStory.isPending}
+                onClick={() => openStory.mutate(story.slug)}
+              >
+                Read {story.title}
+              </Button>
+            ) : (
+              <Link to="/" className="k-btn k-btn--primary">
+                Find something to read
+              </Link>
+            )
           }
         />
       </>
@@ -670,7 +687,6 @@ function StartView({
                       : `${plural(o.newAvailable, "word")} you haven’t practised yet`
                 }
                 label={startLabel}
-                scheduled={startReviews}
                 disabled={loading || !canStart || effective.length === 0}
                 onClick={go}
               />
@@ -1413,19 +1429,15 @@ function LessonHero({
   label,
   disabled = false,
   onClick,
-  scheduled = false,
 }: {
   title: string;
   sub: string;
   label: string;
   disabled?: boolean;
   onClick: () => void;
-  scheduled?: boolean;
 }) {
   return (
     <section className="lesson-hero" aria-labelledby="lesson-hero-h">
-      {/* Only when it says what the title doesn't: a scheduled lesson's title already says today. */}
-      {scheduled ? null : <span className="lesson-hero-k">Optional practice</span>}
       <h2 id="lesson-hero-h" className="lesson-hero-title">
         {title}
       </h2>
@@ -1707,6 +1719,12 @@ function NextSteps({
   const plan = overview.isFetching ? undefined : overview.data;
   const remaining = dueFor(plan, reviewSkills ?? SKILLS.map(({ skill }) => skill));
   const continueDue = remaining > 0 ? onContinueDue : undefined;
+  // The Continue button says what is ready; the line keeps only what comes later.
+  const status = !plan
+    ? ""
+    : plan.due === 0 && !plan.laterToday
+      ? `Done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "exercise")} tomorrow.`}`
+      : practiceForecast(plan, continueDue ? "" : undefined);
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const next = texts.data ? pickContinue(texts.data, readLastText()) : null;
   const talkWords = (again.length ? again : practised).slice(0, 6);
@@ -1732,11 +1750,9 @@ function NextSteps({
   }, [next, navigate, onAgain, continueDue]);
   return (
     <nav className="practice-next" aria-label="Next steps">
-      {plan ? (
+      {plan && status ? (
         <p className="k-hint practice-note" role="status">
-          {plan.due === 0 && !plan.laterToday
-            ? `Done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "exercise")} tomorrow.`}`
-            : practiceForecast(plan)}
+          {status}
         </p>
       ) : null}
       {continueDue ? (
@@ -1757,7 +1773,7 @@ function NextSteps({
       >
         <ListChecks size={18} aria-hidden />
         <span>
-          See these words
+          See these words in Words
           <small>
             {again.length
               ? `${again.length} to look at again, in Words`

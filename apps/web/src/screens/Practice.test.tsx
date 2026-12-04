@@ -7,6 +7,7 @@ import { App } from "../App.js";
 import { MOCK_EXERCISES } from "../services/mockPractice.js";
 import { countLessonToday, readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
+import { storyToStart } from "../services/stories.js";
 import type { AppServices } from "../services/types.js";
 
 function setup(
@@ -256,6 +257,11 @@ describe("Practice session", () => {
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
     await user.click(await screen.findByRole("button", { name: "Finish" }));
     expect(await screen.findByText(/3 exercises tomorrow/)).toBeVisible();
+    expect(screen.queryByText(/exercises? ready/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Continue/ })).toHaveClass("k-btn--primary");
+    expect(screen.getByRole("button", { name: /^Back to Practice/ })).not.toHaveClass(
+      "k-btn--primary",
+    );
     await user.click(
       await screen.findByRole("button", { name: "Continue · 1 exercise left today" }),
     );
@@ -302,10 +308,11 @@ describe("Practice session", () => {
     expect(screen.getByRole("link", { name: "Find something to read" })).toBeInTheDocument();
   });
 
-  it("shows an empty state with one next step when there is nothing to practise", async () => {
+  const emptyServices = (stories: boolean) => {
     const base = createMockServices({ latencyMs: 0 });
     const services: AppServices = {
       ...base,
+      storyShelf: async () => (stories ? base.storyShelf() : []),
       practiceOverview: async () => ({
         due: 0,
         newAvailable: 0,
@@ -314,14 +321,57 @@ describe("Practice session", () => {
         lastSession: null,
       }),
     };
+    return { base, services };
+  };
+
+  it("an empty Practice points to the next story to read", async () => {
+    const { base, services } = emptyServices(true);
+    const story = storyToStart(await base.storyShelf())!;
     render(
       <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
     );
     expect(
       await screen.findByRole("heading", { name: "Nothing to practise yet" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText("Exercises start with the words you choose Study first on while you read."),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: START })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Find something to read" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: `Read ${story.title}` })).toBeInTheDocument();
+  });
+
+  it("an empty Practice without a story to read offers Find something to read", async () => {
+    const { services } = emptyServices(false);
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Nothing to practise yet" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Find something to read" })).toBeInTheDocument();
+  });
+
+  it("the lesson from the last text has no Optional practice label", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const services: AppServices = {
+      ...base,
+      practiceOverview: async () => ({
+        ...(await base.practiceOverview()),
+        due: 0,
+        dueBySkill: {},
+      }),
+      lessonSources: async () => ({
+        page: { textId: "t-utrecht", title: "De koe op de toren", keys: ["toren"] },
+        mistakes: [],
+        weak: null,
+        tomorrow: [],
+      }),
+    };
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    expect(await screen.findByText("1 word you tapped")).toBeInTheDocument();
+    expect(screen.queryByText("Optional practice")).not.toBeInTheDocument();
   });
 
   it("a lesson from a text ends with its book, what to practise again and Back to the text", async () => {
@@ -437,7 +487,7 @@ describe("Practice session", () => {
     await waitFor(() => expect(panel).toHaveTextContent(/gracht/));
     // Every next step leads somewhere: Words filtered to the misses, Talk seeded, a next text.
     const next = screen.getByRole("navigation", { name: "Next steps" });
-    expect(within(next).getByRole("link", { name: /See these words/ })).toHaveAttribute(
+    expect(within(next).getByRole("link", { name: /See these words in Words/ })).toHaveAttribute(
       "href",
       "/words/all?source=practice-again",
     );
