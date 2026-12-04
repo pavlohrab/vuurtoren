@@ -204,6 +204,39 @@ describe("onboarding", () => {
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
   });
 
+  it("Start reading opens the first story of the level the check found (R8-6)", async () => {
+    const cover = (level: "A1" | "A2" | "B1" | "B2", n: number) => ({
+      slug: `${level.toLowerCase()}-${n}`,
+      title: `${level} story ${n}`,
+      level,
+      words: 100,
+      summary: "A story.",
+      kind: "original" as const,
+      coverage: 0.5,
+      newWords: 20,
+      wordsLevel: null,
+      grammarLevel: null,
+      stretch: true,
+      textId: null,
+    });
+    const covers = (["A1", "A2", "B1", "B2"] as const).flatMap((l) => [cover(l, 1), cover(l, 2)]);
+    const openStory = vi.fn(async (slug: string) => `text-${slug}`);
+    const { user, history } = setup({ storyShelf: async () => covers, openStory });
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    await user.click(await screen.findByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Check your level" }));
+    expect(await screen.findByRole("heading", { name: "Check your level" })).toBeVisible();
+    for (let i = 0; i < 20; i++)
+      await user.click(screen.getByRole("button", { name: "I know it" }));
+    const around = await screen.findByText(/^That.s around (A1|A2|B1|B2)\./);
+    const band = /around (A\d|B\d)/.exec(around.textContent ?? "")![1]!;
+    expect(band).not.toBe("A1");
+    await user.click(screen.getByRole("button", { name: "Start reading" }));
+    await waitFor(() => expect(openStory).toHaveBeenCalledWith(`${band.toLowerCase()}-1`));
+    await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+  });
+
   it("no Anki: adds every level of the most common words, new words from the first 500", async () => {
     const addStarterLevels = vi.fn(async () => ({ added: 4930, skipped: 0 }));
     const { user } = setup({ addStarterLevels });

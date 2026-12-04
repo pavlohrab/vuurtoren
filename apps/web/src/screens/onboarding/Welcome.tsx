@@ -38,7 +38,13 @@ import { DictionaryPack } from "../settings/DictionaryPack.js";
 import { RecordingsPack } from "../settings/RecordingsPack.js";
 import "../settings/settings.css";
 import { currentDevice } from "../../platform/index.js";
-import { storyToStart } from "../../services/stories.js";
+import {
+  type StoryLevel,
+  firstStoryFor,
+  readStartLevel,
+  storyToStart,
+  writeStartLevel,
+} from "../../services/stories.js";
 import { startTour } from "../../shell/Tour.js";
 import { DeckChecklist, DestinationFields, LanguageChoice, deckRows } from "./deckParts.js";
 import { ONBOARDING_DRAFT } from "./unfinished.js";
@@ -384,8 +390,14 @@ export function Welcome() {
   const startReading = useMutation({
     mutationFn: async () => {
       // A quick tap can come before the shelf has loaded: wait for it, don't open Read instead.
-      const start = story.data ?? storyToStart(await services.storyShelf());
-      return start ? services.openStory(start.slug) : null;
+      // The level the check found: its first story (R8-6); else the one at the learner's level.
+      const shelf = await services.storyShelf();
+      const found = readStartLevel();
+      const slug =
+        (found && found !== "A1" ? firstStoryFor(found, shelf) : null) ??
+        story.data?.slug ??
+        storyToStart(shelf)?.slug;
+      return slug ? services.openStory(slug) : null;
     },
     onSettled: async (textId) => {
       finish();
@@ -870,7 +882,9 @@ export function Welcome() {
                   <LevelCheck
                     words={checkWords}
                     onDone={(knownWords) => {
-                      setEstimate(estimateLevel(checkWords, knownWords));
+                      const found = estimateLevel(checkWords, knownWords);
+                      setEstimate(found);
+                      writeStartLevel(found.band as StoryLevel);
                       // Marked like I know it in Words: those cards leave the review.
                       setMarking(
                         Promise.all(

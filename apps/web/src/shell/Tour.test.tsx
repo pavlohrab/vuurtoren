@@ -145,11 +145,12 @@ describe("the walkthrough", () => {
     act(() => startTour());
     const user = userEvent.setup();
     const first = await screen.findByRole("dialog", { name: /^Tap / }, { timeout: 20000 });
-    // The word of the step's own target: the story's first token unless "kerk" is on the page.
-    const target = document.querySelector(".k-reader .k-tok");
-    const word =
-      /^Tap “(.+)”$/.exec(first.querySelector("h2")?.textContent ?? "")?.[1] ??
-      target?.firstChild?.textContent?.trim().toLowerCase();
+    // The word of the step's own target: the first new word on the page (R8-6), else the first token.
+    const target =
+      document.querySelector(
+        '.k-reader .k-tok[data-label="introduce"], .k-reader .k-tok[data-label="new"]',
+      ) ?? document.querySelector(".k-reader .k-tok");
+    const word = target?.firstChild?.textContent?.trim().toLowerCase();
     expect(word).toBeTruthy();
     expect(first).toHaveTextContent(
       `The words with a line are new to you. Tap “${word}” to see what it means.`,
@@ -234,8 +235,8 @@ describe("the walkthrough", () => {
     );
     // The page's word plan comes in a moment after its words are on screen.
     await new Promise((r) => setTimeout(r, 1500));
-    // The mock story has no "kerk", and the tour then takes a highlighted word, which may be on
-    // another page. Leave it the first word of this page (it has a lookup key).
+    // The tour takes the first new word, which may be on another page. Leave it the first word
+    // of this page (it has a lookup key).
     document.querySelectorAll(".k-reader .k-tok[data-label]").forEach((el) => {
       if (el.getAttribute("data-label") !== "known") el.removeAttribute("data-label");
     });

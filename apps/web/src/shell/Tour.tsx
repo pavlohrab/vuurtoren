@@ -31,7 +31,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { readLastText, readLastTextAt } from "../lastText.js";
 import { useServices } from "../services/context.js";
-import { storyToStart } from "../services/stories.js";
+import { readStartLevel, storyToStart } from "../services/stories.js";
 import type { AppServices } from "../services/types.js";
 import { pickContinue } from "../textPages.js";
 import { useBackClose } from "./backStack.js";
@@ -46,8 +46,8 @@ interface Step {
   target: string;
   title: string;
   text: string;
-  /** A word of the story to point at first, with the title for it ("Tap “kerk”"). */
-  prefer?: { word: string; title: string };
+  /** The step points at a word of the story: its text names the target token's word. */
+  word?: boolean;
   /** The target takes taps (the scrim has a hole there); a tap on it goes to the next step. */
   tap?: boolean;
   /** The step is about the reader: without one on screen, the current story opens. */
@@ -65,7 +65,7 @@ interface Step {
   enter?: {
     mode?: ReaderMode;
     /** Clicked one after another; each entry is a list of selectors, the first found wins
-     *  ("word:kerk" is that word of the story). */
+     *  (the first one on screen, like a step's target). */
     click?: string[][];
     /** Nothing is clicked when this is on screen already. */
     unless?: string;
@@ -76,9 +76,10 @@ interface Step {
 const STEPS: Step[] = [
   // The story you opened comes first; Read, then Words, after it (D4).
   {
-    target: ".k-reader .k-tok",
-    // The first story has "kerk": its card is a good first one (Pavlo, 1 Dec).
-    prefer: { word: "kerk", title: "Tap “kerk”" },
+    // The first new word on the page (a token with the new-word line), whatever the story is.
+    target:
+      '.k-reader .k-tok[data-label="introduce"], .k-reader .k-tok[data-label="new"] || .k-reader .k-tok',
+    word: true,
     title: "Tap a word",
     // "{word}" is the step's target token (the story varies); see `wordText`.
     text: "See what it means here.",
@@ -94,9 +95,7 @@ const STEPS: Step[] = [
     enter: {
       click: [
         [
-          "word:kerk",
-          '.k-reader .k-tok[data-label="introduce"]',
-          '.k-reader .k-tok[data-label="new"]',
+          '.k-reader .k-tok[data-label="introduce"], .k-reader .k-tok[data-label="new"]',
           ".k-reader .k-tok[data-i]",
         ],
       ],
@@ -220,28 +219,11 @@ function visible(selector: string): Element | null {
   return first;
 }
 
-/** The story's word `word` on the screen (its own text, not its gloss), or null. */
-function storyWord(word: string): Element | null {
-  for (const el of document.querySelectorAll(".k-reader .k-tok")) {
-    if (el.firstChild?.textContent?.trim().toLowerCase() !== word) continue;
-    const r = el.getBoundingClientRect();
-    if (
-      r.width &&
-      r.bottom > 0 &&
-      r.top < window.innerHeight &&
-      r.right > 0 &&
-      r.left < window.innerWidth
-    )
-      return el;
-  }
-  return null;
-}
-
 /** The learner's current story: Continue reading, else the story at their level (opened). */
 async function currentStory(services: AppServices): Promise<string | null> {
   const cont = pickContinue(await services.listTexts(), readLastText(), readLastTextAt());
   if (cont) return cont.text.id;
-  const story = storyToStart(await services.storyShelf());
+  const story = storyToStart(await services.storyShelf(), readStartLevel());
   return story ? services.openStory(story.slug) : null;
 }
 
@@ -269,8 +251,6 @@ export function Tour() {
   const [at, setAt] = useState(0);
   // The target's box, with the step it belongs to (a new step waits for its own target).
   const [spot, setSpot] = useState<{ at: number; rect: DOMRect } | null>(null);
-  // The step points at its preferred word (its own title then).
-  const [preferred, setPreferred] = useState(false);
   // The word the first step points at (its own text on the page).
   const [targetWord, setTargetWord] = useState("");
   // The safe box (inside --safe-*) and the bubble's height, to keep the bubble on screen.
@@ -321,9 +301,7 @@ export function Tour() {
       // One after another, a moment apart, so each click's effect is on screen for the next.
       click.forEach((choices, k) =>
         window.setTimeout(() => {
-          const el = choices
-            .map((c) => (c.startsWith("word:") ? storyWord(c.slice(5)) : document.querySelector(c)))
-            .find(Boolean);
+          const el = choices.map((c) => visible(c)).find(Boolean);
           asTourTap(() => (el as HTMLElement | null | undefined)?.click());
         }, k * 250),
       );
@@ -338,17 +316,14 @@ export function Tour() {
     const find = () => {
       const step = STEPS[at];
       if (!step) return;
-      const word = step.prefer ? storyWord(step.prefer.word) : null;
-      setPreferred(!!word);
       const el =
-        word ??
         visible(step.target) ??
         (step.onPage && router.state.location.pathname === step.route
           ? visible(step.onPage)
           : null);
       if (!story.current && router.state.location.pathname.startsWith("/read/"))
         story.current = router.state.location.href;
-      if (step.prefer) setTargetWord(el?.firstChild?.textContent?.trim().toLowerCase() ?? "");
+      if (step.word) setTargetWord(el?.firstChild?.textContent?.trim().toLowerCase() ?? "");
       if (!el && step.route && routed.current !== at) {
         routed.current = at;
         void navigate({ to: step.route });
@@ -540,14 +515,10 @@ export function Tour() {
           </span>
         </p>
         <h2 className="tour-title" id="tour-title">
-          {step.prefer && preferred
-            ? step.prefer.title
-            : !native && step.ankiTitle
-              ? step.ankiTitle
-              : step.title}
+          {!native && step.ankiTitle ? step.ankiTitle : step.title}
         </h2>
         <p className="tour-text" id="tour-text">
-          {step.prefer && targetWord
+          {step.word && targetWord
             ? wordText(targetWord)
             : !native && step.ankiText
               ? step.ankiText
