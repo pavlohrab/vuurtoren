@@ -237,6 +237,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     const out: ReviewCard = {
       cardId: card.id,
       deck: card.deck,
+      ...(v.origin !== "vuurtoren" ? { fromAnki: true } : {}),
       isNew: !card.schedule,
       layout: wordShown
         ? "vocab"

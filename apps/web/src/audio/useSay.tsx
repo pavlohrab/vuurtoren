@@ -121,7 +121,7 @@ export function PlayButton({
         e.stopPropagation();
         if (silent) {
           toast(
-            "No sound for this one",
+            "No recording",
             "It has no recording, and this device has no Dutch voice to read it aloud.",
           );
           return;

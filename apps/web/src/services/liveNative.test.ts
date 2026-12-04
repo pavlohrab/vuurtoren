@@ -325,6 +325,8 @@ describe("native services", () => {
     expect(q).toMatchObject({ due: 0, fresh: 1 });
     const card = q.cards[0]!;
     expect(card).toMatchObject({ layout: "vocab", word: "de kat", gloss: "cat", isNew: true });
+    // It came from a deck file, so the review shows its deck.
+    expect(card.fromAnki).toBe(true);
     expect(card.intervals).toEqual({ 1: "1m", 2: "6m", 3: "10m", 4: expect.stringMatching(/d$/) });
     const blob = await live.mediaFile(card.media["k.png"]!);
     expect(blob?.type).toBe("image/png");
@@ -614,6 +616,8 @@ describe("starter words", () => {
     const queue = await live.reviewQueue();
     expect(queue.fresh).toBe(20);
     expect(queue.cards.slice(0, 3).map((c) => c.word)).toEqual(["de", "zijn", "van"]);
+    // Cards the app made carry no Anki origin (the review screen shows no deck line for them).
+    expect(queue.cards.every((c) => !c.fromAnki)).toBe(true);
     // Nothing is marked known.
     expect(queue.due).toBe(0);
 

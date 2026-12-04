@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
+import type { ReviewCard } from "../../services/nativeTypes.js";
 import type { AppServices } from "../../services/types.js";
 import { sanitizeCardHtml } from "./sanitize.js";
 
@@ -228,22 +229,20 @@ describe("Review", () => {
 });
 
 describe("Review card deck line", () => {
-  it("shows no deck path without Anki", async () => {
-    setup("/review");
-    await screen.findByText("de fiets");
-    expect(document.querySelector(".review-meta")?.textContent ?? "").not.toMatch(/::/);
-  });
-  it("shows the deck with Anki connected", async () => {
+  async function withCard(patch: Partial<ReviewCard>) {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
     const queue = await base.reviewQueue();
-    const overview = await base.reviewOverview();
-    const reviewOverview = async () => ({ ...overview, native: false });
-    setup("/review", { reviewOverview });
+    const card = { ...queue.cards[0]!, ...patch };
+    setup("/review", { reviewQueue: async () => ({ ...queue, cards: [card] }) });
     await screen.findByText("de fiets");
-    await waitFor(() =>
-      expect(document.querySelector(".review-meta")?.textContent ?? "").toContain(
-        queue.cards[0]!.deck,
-      ),
-    );
+    return card;
+  }
+  it("shows no deck path on a card the app made", async () => {
+    await withCard({});
+    expect(document.querySelector(".review-meta")?.textContent ?? "").not.toMatch(/::/);
+  });
+  it("shows the deck on a card that came from Anki", async () => {
+    await withCard({ deck: "Dutch::Verbs", fromAnki: true });
+    expect(document.querySelector(".review-meta")?.textContent).toContain("Dutch::Verbs");
   });
 });

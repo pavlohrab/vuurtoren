@@ -518,11 +518,13 @@ async function views(
   if (cards.length === 0) return [];
   const noteIds = [...new Set(cards.map((c) => c.noteId))];
   const notes = new Map<number, NativeNote>();
+  const origins = new Map<number, string>();
   for (const r of await driver.exec(
-    "SELECT id, data FROM native_notes WHERE lang = ? AND id IN (SELECT value FROM json_each(?))",
+    "SELECT id, data, origin FROM native_notes WHERE lang = ? AND id IN (SELECT value FROM json_each(?))",
     [lang, JSON.stringify(noteIds)],
   )) {
     notes.set(Number(r["id"]), json<NativeNote>(r["data"]));
+    origins.set(Number(r["id"]), String(r["origin"]));
   }
   const typeIds = [...new Set([...notes.values()].map((n) => n.notetypeId))];
   const types = new Map<string, NativeNotetype>();
@@ -536,7 +538,15 @@ async function views(
     const note = notes.get(card.noteId);
     const notetype = note ? types.get(note.notetypeId) : undefined;
     if (!note || !notetype) return [];
-    return [{ card, note, notetype, options: options.get(card.deck) ?? DEFAULT_DECK_OPTIONS }];
+    return [
+      {
+        card,
+        note,
+        notetype,
+        origin: origins.get(card.noteId) ?? "vuurtoren",
+        options: options.get(card.deck) ?? DEFAULT_DECK_OPTIONS,
+      },
+    ];
   });
 }
 
