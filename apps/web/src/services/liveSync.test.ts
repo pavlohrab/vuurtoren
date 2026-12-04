@@ -255,6 +255,7 @@ describe("starting sync again in a folder (RC5)", () => {
     const move = async (root: string, from: string, to: string) => {
       const keys = [...files.keys()].filter((k) => k.startsWith(`${root}/${from}/`));
       if (keys.length === 0) return false;
+      if ([...files.keys()].some((k) => k.startsWith(`${root}/${to}/`))) throw new Error("exists");
       for (const k of keys) {
         files.set(`${root}/${to}/${k.slice(`${root}/${from}/`.length)}`, files.get(k)!);
         files.delete(k);

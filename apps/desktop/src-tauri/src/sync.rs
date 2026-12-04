@@ -206,6 +206,8 @@ pub fn move_dir(root: &Path, from: &str, to: &str) -> Result<bool, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(e) => return Err(format!("Could not read {}: {e}", src.display())),
     }
+    // Between this check and the rename only an empty folder could be replaced, since rename
+    // refuses a non-empty one, so nothing can be lost.
     if std::fs::symlink_metadata(&dst).is_ok() {
         return Err(format!("{to} is already in the sync folder."));
     }
@@ -322,6 +324,12 @@ mod tests {
         assert!(move_dir(root, "a", "b").is_err());
         assert_eq!(get(root, "a/f").unwrap(), Some(b"a".to_vec()));
         assert_eq!(get(root, "b/f").unwrap(), Some(b"b".to_vec()));
+        // An empty folder would be replaced by rename(2) on Linux, and a file is no place either.
+        std::fs::create_dir(root.join("b2")).unwrap();
+        std::fs::write(root.join("b3"), b"x").unwrap();
+        assert!(move_dir(root, "a", "b2").is_err());
+        assert!(move_dir(root, "a", "b3").is_err());
+        assert_eq!(get(root, "a/f").unwrap(), Some(b"a".to_vec()));
     }
 
     #[test]

@@ -491,7 +491,11 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
       if (r.recoveryKey) onRecovery(r.recoveryKey);
       toast(
         "Sync started again",
-        "The old data is kept on the server. Your other devices join again with the new passphrase.",
+        `${
+          place().kind === "folder"
+            ? "The old data is kept as a backup in this folder."
+            : "The old data is kept on the server."
+        } Your other devices join again with the new passphrase.`,
       );
       await qc.invalidateQueries();
     },
