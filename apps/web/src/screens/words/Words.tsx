@@ -71,7 +71,7 @@ import { useWordActions } from "../useWordActions.js";
 import { useReaderAudio } from "../../audio/ReaderAudio.js";
 import { dictionaryCard, useWordEntry } from "../reader/WordEntry.js";
 import { PracticeStepLine } from "../PracticeLadder.js";
-import { WordStack } from "./WordStack.js";
+import { type StackChoice, WordStack } from "./WordStack.js";
 import "./words.css";
 import { useCanAddTexts } from "../../platform/canAddTexts.js";
 
@@ -338,18 +338,28 @@ export interface WordsSearch {
   group?: string;
   q?: string;
   word?: string;
-  /** "cards" (the stack) or "list" (the table). */
+  /**
+   * "cards" (the stack) or "list" (the table); "search" is the list Find a word opens, the
+   * phone's only way to the list without a filter (Q7).
+   */
   layout?: string;
 }
 
 /**
  * The stack unless the list is asked for: by `layout=list`, or by a list's own filters in the
  * URL (a state, source, level, grouping or search), so links into the list keep working.
+ * The phone has no list layout (Q7): `layout=list` alone shows the cards there.
  */
-export function showsList(params: WordsSearch): boolean {
-  if (params.layout === "list") return true;
+export function showsList(params: WordsSearch, phone = false): boolean {
+  if (params.layout === "search") return true;
+  if (params.layout === "list" && !phone) return true;
   if (params.layout === "cards") return false;
   return Boolean(params.state || params.source || params.level || params.group || params.q);
+}
+
+/** The stack's first set from the URL: the level the ring or Check your level links to (Q6). */
+function initialStackChoice(raw: string | undefined): StackChoice | undefined {
+  return raw && /^\d+$/.test(raw) ? `level:${Number(raw)}` : undefined;
 }
 
 /** Cards or List: the two ways to see Your words. */
@@ -384,12 +394,13 @@ function WordsList() {
   const params: WordsSearch = useSearch({ from: "/words/all" });
   const navigate = useNavigate();
   const { inspectorEl, setInspectorAvailable, setInspectorOpen } = useShell();
+  const phone = !useWideDesk();
 
   const source = parseSource(params.source);
   const view = parseView(params.state);
   const defaultView: WordsView = "all";
   const word = params.word;
-  const asList = showsList(params);
+  const asList = showsList(params, phone);
   // The stack's search icon opens the list with its search field ready.
   const focusSearch = useRef(false);
   useEffect(() => {
@@ -402,6 +413,8 @@ function WordsList() {
     const clean: WordsSearch = {};
     for (const k of ["state", "source", "level", "group", "q", "word", "layout"] as const)
       if (next[k]) clean[k] = next[k];
+    // The phone's list stays a list when its filters are cleared.
+    if (phone && asList && !patch.layout && !showsList(clean, true)) clean.layout = "search";
     void navigate({ to: "/words/all", search: clean, replace: true });
   };
 
@@ -646,7 +659,8 @@ function WordsList() {
           inspectorEl,
         )
       : null;
-  const layoutToggle = (
+  // The phone is cards only (Q7); the computer has both.
+  const layoutToggle = phone ? null : (
     <LayoutToggle
       list={asList}
       onChange={(toList) => setSearch({ layout: toList ? "list" : "cards" })}
@@ -664,10 +678,11 @@ function WordsList() {
         />
         <WordStack
           levels={index.data?.levels.map((l) => l.level) ?? []}
+          initialChoice={initialStackChoice(params.level)}
           onOpen={(key) => open(key)}
           onSearch={() => {
             focusSearch.current = true;
-            setSearch({ layout: "list" });
+            setSearch({ layout: phone ? "search" : "list" });
           }}
         />
         {inspectorPortal}

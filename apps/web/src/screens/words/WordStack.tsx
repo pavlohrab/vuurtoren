@@ -86,10 +86,10 @@ async function loadStack(
   const level = Number(choice.slice("level:".length));
   if (!index) return [];
   const keys = [...index.rank.keys()].filter((k) => levelOf(index, k) === level);
+  // The whole level (500 words at most), so "N words left in A1 · 1–500" is true (R8-29).
   return (await services.words({ keys, limit: ALL_WORDS }))
     .filter((w) => LIVE_STATES.has(w.state))
     .sort((a, b) => rank(a.key) - rank(b.key))
-    .slice(0, STACK_SIZE)
     .map(card);
 }
 
@@ -136,11 +136,14 @@ function reducedMotion(): boolean {
 
 export function WordStack({
   levels,
+  initialChoice,
   onOpen,
   onSearch,
 }: {
   /** The starter levels to offer as chips. */
   levels: readonly number[];
+  /** The set to open on (the level ring's own level, Q6); without it, as below. */
+  initialChoice?: StackChoice | undefined;
   /** Show a word's details in the word sheet. */
   onOpen: (key: string) => void;
   /** Open the list to find a word. */
@@ -152,8 +155,9 @@ export function WordStack({
   const toast = useToast();
   const deckChoice = useDeckChoice("reading");
   const { play, playing } = useSay();
-  // Opens on the words met while reading; with none yet, on the learner's current level.
-  const [picked, setChoice] = useState<StackChoice | null>(null);
+  // Opens on the set asked for; else on the words met while reading, and with none yet, on the
+  // learner's current level.
+  const [picked, setChoice] = useState<StackChoice | null>(initialChoice ?? null);
   const current = useCurrentLevel();
   /** Keys answered in this visit (saved or waiting), so they leave the stack at once. */
   const [answered, setAnswered] = useState<readonly string[]>([]);
@@ -355,6 +359,23 @@ export function WordStack({
     { id: "new", label: "New" },
     ...levels.map((l) => ({ id: `level:${l}` as StackChoice, label: starterLevelName(l) })),
   ];
+  const left = choice.startsWith("level:")
+    ? (n: number) =>
+        `${n.toLocaleString("en")} ${n === 1 ? "word" : "words"} left in ${starterLevelName(Number(choice.slice("level:".length)))}`
+    : null;
+
+  // The chosen chip in view: a level chip sits past the phone's right edge (R8-29).
+  const chipsRef = useRef<HTMLDivElement>(null);
+  const chipCount = chips.length;
+  useEffect(() => {
+    const row = chipsRef.current;
+    const chip = row?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!row || !chip) return;
+    const r = row.getBoundingClientRect();
+    const c = chip.getBoundingClientRect();
+    if (c.left >= r.left && c.right <= r.right) return;
+    row.scrollLeft += c.left - r.left - (r.width - c.width) / 2;
+  }, [choice, chipCount]);
   const e = loaded;
   const [from, to] = e?.sentenceHighlight ?? [0, 0];
   const lemma = e?.lemma ?? top?.key ?? "";
@@ -365,7 +386,7 @@ export function WordStack({
   return (
     <section className="word-stack" aria-label="Your words, one at a time">
       <div className="word-stack-top">
-        <div className="word-stack-chips" role="radiogroup" aria-label="Which words">
+        <div ref={chipsRef} className="word-stack-chips" role="radiogroup" aria-label="Which words">
           {chips.map((c) => (
             <button
               key={c.id}
@@ -474,7 +495,11 @@ export function WordStack({
             </Button>
           </div>
           <p className="word-stack-count" aria-live="polite">
-            {cards.length === 1 ? "The last word here" : `${cards.length} words to go`}
+            {left
+              ? left(cards.length)
+              : cards.length === 1
+                ? "The last word here"
+                : `${cards.length} words to go`}
           </p>
         </>
       )}

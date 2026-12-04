@@ -60,7 +60,7 @@ describe("nextIn", () => {
 describe("Words", () => {
   it("native mode: a Next column says when each started card comes back (UI5)", async () => {
     const native = createMockServices({ latencyMs: 0, native: true });
-    const history = createMemoryHistory({ initialEntries: ["/words/all?layout=list"] });
+    const history = createMemoryHistory({ initialEntries: ["/words/all?layout=search"] });
     render(<App services={native} history={history} />);
     const table = await screen.findByRole("table");
     expect(within(table).getByRole("columnheader", { name: "Next" })).toBeInTheDocument();
@@ -86,13 +86,13 @@ describe("Words", () => {
   });
 
   it("has no Due view in connected mode", async () => {
-    setup("/words/all?layout=list");
+    setup("/words/all?layout=search");
     await screen.findByRole("radio", { name: "Met while reading" });
     expect(screen.queryByRole("radio", { name: "Due" })).toBeNull();
   });
 
   it("shows Claude's suggestions behind a chip: add one to Anki, dismiss another", async () => {
-    const { services, user } = setup("/words/all?layout=list");
+    const { services, user } = setup("/words/all?layout=search");
     const chip = await screen.findByRole("button", { name: /Suggested \(2\)/ });
     await user.click(chip);
     const list = screen.getByRole("list", { name: "Suggested words" });
@@ -207,7 +207,7 @@ describe("Words", () => {
   });
 
   it("opens on all your words, Word · Meaning · State · Level, no optional columns (UI5)", async () => {
-    setup("/words/all?layout=list");
+    setup("/words/all?layout=search");
     expect(await screen.findByRole("radio", { name: "All" })).toBeChecked();
     const table = await screen.findByRole("table");
     expect(

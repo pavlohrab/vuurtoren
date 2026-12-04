@@ -1,0 +1,72 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { App } from "../../App.js";
+import { createMockServices } from "../../services/mock.js";
+import type { AppServices } from "../../services/types.js";
+
+// jsdom has no wide window: these are the phone's Words (Q6, Q7, R8-29).
+function setup(url: string, patch: Partial<AppServices> = {}) {
+  const services: AppServices = {
+    ...createMockServices({ latencyMs: 0, native: true }),
+    ...patch,
+  };
+  const history = createMemoryHistory({ initialEntries: [url] });
+  render(<App services={services} history={history} />);
+  return { services, history, user: userEvent.setup() };
+}
+
+const ring = () => screen.findByRole("link", { name: /^Your level/ });
+
+describe("Words on a phone", () => {
+  it("is the day's cards and the level ring only", async () => {
+    setup("/words");
+    expect(await screen.findByRole("link", { name: "Start" })).toBeVisible();
+    expect(await ring()).toBeVisible();
+    expect(screen.queryByRole("radio", { name: /^Learning/ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /^Known/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "All words →" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your words" })).toBeNull();
+  });
+
+  it("the ring says how many words were met while reading, when there are some", async () => {
+    const base = createMockServices({ latencyMs: 0, native: true });
+    const some = (await base.wordsToDecide({ limit: 3 })).slice(0, 3);
+    expect(some).toHaveLength(3);
+    setup("/words", { wordsToDecide: async () => some });
+    await waitFor(async () => expect(await ring()).toHaveTextContent("3 met while reading"));
+  });
+
+  it("the ring has no met-while-reading line without such words", async () => {
+    setup("/words", { wordsToDecide: async () => [] });
+    const link = await ring();
+    await waitFor(() => expect(link).toHaveTextContent(/of [\d,]+ words/));
+    expect(link).not.toHaveTextContent(/met while reading/);
+  });
+
+  it("the ring opens Check your level on its level, even with words met while reading", async () => {
+    const { history, user } = setup("/words");
+    await user.click(await ring());
+    await waitFor(() => expect(history.location.search).toMatch(/level=(%22)?\d+/));
+    const level = await screen.findByRole("radio", {
+      name: /^(A1|A2|B1|B2) · \d+–\d+$/,
+      checked: true,
+    });
+    // The other sets stay.
+    const chips = screen.getByRole("radiogroup", { name: "Which words" });
+    for (const name of ["Met while reading", "Learning", "New"])
+      expect(within(chips).getByRole("radio", { name })).not.toBeChecked();
+    expect(within(chips).getAllByRole("radio").length).toBeGreaterThan(4);
+    expect(
+      await screen.findByText(new RegExp(`^[\\d,]+ words? left in ${level.textContent}$`)),
+    ).toBeVisible();
+  });
+
+  it("has no Cards/List switch, and the list layout shows the cards", async () => {
+    setup("/words/all?layout=list");
+    expect(await screen.findByRole("group", { name: /Swipe right/ })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Show your words as" })).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+});
