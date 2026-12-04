@@ -1016,6 +1016,7 @@ pub fn run() {
             desktop::sync_dir_put,
             #[cfg(desktop)]
             desktop::sync_dir_remove,
+            desktop::sync_dir_move,
             #[cfg(desktop)]
             desktop::db_reveal,
             #[cfg(desktop)]

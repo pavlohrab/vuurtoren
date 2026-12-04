@@ -196,6 +196,24 @@ pub fn remove(root: &Path, path: &str) -> Result<(), String> {
     }
 }
 
+/// Renames a folder or file inside the sync folder. It never overwrites and never deletes.
+/// Returns false when `from` is not there.
+pub fn move_dir(root: &Path, from: &str, to: &str) -> Result<bool, String> {
+    let src = inside(root, from, false)?;
+    let dst = inside(root, to, false)?;
+    match std::fs::symlink_metadata(&src) {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("Could not read {}: {e}", src.display())),
+    }
+    if std::fs::symlink_metadata(&dst).is_ok() {
+        return Err(format!("{to} is already in the sync folder."));
+    }
+    std::fs::rename(&src, &dst)
+        .map_err(|e| format!("Could not move {} to {}: {e}", src.display(), dst.display()))?;
+    Ok(true)
+}
+
 /// A sync request's address and method, checked: http(s) only, the methods a sync place needs.
 pub fn check_request(url: &str, method: &str) -> Result<(Url, String), String> {
     let parsed = Url::parse(url).map_err(|_| format!("\"{url}\" is not a web address."))?;
@@ -277,6 +295,49 @@ pub async fn read_capped(mut res: reqwest::Response, max: usize) -> Result<Vec<u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folders_move_aside_and_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        put(root, "vuurtoren/vault.json", b"v").unwrap();
+        assert_eq!(
+            move_dir(root, "vuurtoren", "vuurtoren-replaced-1"),
+            Ok(true)
+        );
+        assert_eq!(
+            get(root, "vuurtoren-replaced-1/vault.json").unwrap(),
+            Some(b"v".to_vec())
+        );
+        assert!(list(root, "vuurtoren").unwrap().is_empty());
+        assert_eq!(move_dir(root, "vuurtoren", "x"), Ok(false));
+    }
+
+    #[test]
+    fn refuses_to_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        put(root, "a/f", b"a").unwrap();
+        put(root, "b/f", b"b").unwrap();
+        assert!(move_dir(root, "a", "b").is_err());
+        assert_eq!(get(root, "a/f").unwrap(), Some(b"a".to_vec()));
+        assert_eq!(get(root, "b/f").unwrap(), Some(b"b".to_vec()));
+    }
+
+    #[test]
+    fn moves_stay_inside_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        assert!(move_dir(root, "../x", "y").is_err());
+        assert!(move_dir(root, "a", "../y").is_err());
+        #[cfg(unix)]
+        {
+            let other = tempfile::tempdir().unwrap();
+            std::os::unix::fs::symlink(other.path(), root.join("vuurtoren")).unwrap();
+            assert!(move_dir(root, "vuurtoren", "z").is_err());
+            assert!(other.path().exists());
+        }
+    }
 
     #[test]
     fn paths_stay_inside_the_folder() {
