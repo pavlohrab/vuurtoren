@@ -292,6 +292,49 @@ for (const size of SIZES) {
       await expect(page.locator(".sidebar")).toBeInViewport();
     });
 
+    test("a long word on the card: the speaker and the close button stay off the forms", async ({
+      page,
+    }) => {
+      // Feedback 4 Dec: "burgemeester" pushed its speaker onto "plural", and the close button
+      // sat on "burgemeesters".
+      await fakeNlp(page);
+      await fakeAnki(page);
+      await page.goto("/");
+      await finishOnboarding(page);
+      await page.goto("/");
+      await page
+        .getByRole("region", { name: /^A1/ })
+        .getByRole("button", { name: "De koe op de toren" })
+        .click();
+      const word = page.locator(".k-reader .k-tok", { hasText: /^burgemeester$/ }).first();
+      // In book mode the word may sit on another screen: focus brings that screen.
+      await word.focus();
+      await word.click();
+      const sheet = page.locator(".inspector-panel");
+      const forms = sheet.locator(".card-forms");
+      await expect(forms).toBeVisible();
+      await page.waitForTimeout(400);
+      const clashes = await sheet.evaluate((el) => {
+        const formsBox = el.querySelector(".card-forms")!.getBoundingClientRect();
+        const others = [
+          ...el.querySelectorAll<HTMLElement>(".k-card-top header button"),
+          el.querySelector<HTMLElement>('[aria-label="Close the word panel (Esc)"]')!,
+        ];
+        return others
+          .map((o) => [o.getAttribute("aria-label") ?? "", o.getBoundingClientRect()] as const)
+          .filter(
+            ([, r]) =>
+              r.width > 0 &&
+              r.left < formsBox.right &&
+              formsBox.left < r.right &&
+              r.top < formsBox.bottom &&
+              formsBox.top < r.bottom,
+          )
+          .map(([name]) => name);
+      });
+      expect(clashes).toEqual([]);
+    });
+
     test("a word with many meanings never makes Words wider than the phone", async ({ page }) => {
       // Feedback 28 Nov: in Learning, a long list of translations widened the whole screen.
       await page.goto("/?demo");

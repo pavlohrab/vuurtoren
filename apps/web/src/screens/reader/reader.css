@@ -728,9 +728,10 @@
   justify-content: space-between;
   gap: 8px 16px;
 }
+/* The head keeps the width of its word and speaker, so a long word moves the forms under it
+   instead of running into them. */
 .k-card-top > header {
   flex: 1 1 140px;
-  min-width: 0;
 }
 .k-card-note {
   margin: 2px 0 0;
