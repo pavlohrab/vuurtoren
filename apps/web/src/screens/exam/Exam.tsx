@@ -101,7 +101,9 @@ export function Exam() {
                     <Chip>{p.items}</Chip>
                     <span className="exam-muted">Pass: {p.passRule}</span>
                     {noVoice && p.part === "luisteren" ? (
-                      <Chip tone="warm">Needs a Dutch voice</Chip>
+                      <Chip tone="warm">
+                        No Dutch voice in this browser. Try Chrome or Edge, or the desktop app.
+                      </Chip>
                     ) : null}
                   </span>
                   <span className="exam-part-progress">
