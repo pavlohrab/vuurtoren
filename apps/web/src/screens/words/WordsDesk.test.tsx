@@ -53,12 +53,10 @@ describe("Words on a computer: the Inbox", () => {
   it("a word that has a card says so on its card", async () => {
     const { user } = setup("/words/all?layout=list&state=known");
     const pane = await screen.findByRole("complementary", { name: "The chosen word" });
-    // The list settles after it first shows; open the card until it stays open.
-    await waitFor(async () => {
-      const open = within(pane).queryByRole("button", { name: "Open word card" });
-      if (open) await user.click(open);
-      expect(within(pane).getByRole("button", { name: /Back/ })).toBeVisible();
-    });
+    // Click once the pane has finished loading its word (the reviews block is the last to
+    // arrive): a click while it still re-renders can land on a node that is replaced.
+    await waitFor(() => expect(pane.querySelector(".wd-review")).not.toBeEmptyDOMElement());
+    await user.click(within(pane).getByRole("button", { name: "Open word card" }));
     expect(await within(pane).findByText("In your words · known")).toBeVisible();
   });
 
