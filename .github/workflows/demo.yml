@@ -3,6 +3,7 @@
 # project keeps the repository). No server behind it: each visitor's data stays in their browser.
 #
 # Secrets (Settings > Secrets and variables > Actions):
+#   VITE_FEEDBACK_KEY       the feedback Worker's key, as in desktop.yml (Send feedback)
 #   CLOUDFLARE_API_TOKEN    a token with Account > Cloudflare Pages > Edit
 #   CLOUDFLARE_ACCOUNT_ID   the account's id (the dashboard's home, on the right)
 name: Demo
@@ -31,6 +32,7 @@ jobs:
         run: pnpm turbo run build --filter=@app/web
         env:
           VITE_DEMO_SITE: "1"
+          VITE_FEEDBACK_KEY: ${{ secrets.VITE_FEEDBACK_KEY }}
       - name: Upload to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
