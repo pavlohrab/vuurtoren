@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { createRepository } from "@app/db";
@@ -9,6 +9,7 @@ import { createLiveLibrary } from "../services/liveLibrary.js";
 import { createMockServices } from "../services/mock.js";
 import type { AppServices, TextListItem } from "../services/types.js";
 import { cropFor } from "./library/coverImage.js";
+import { readPrefs, writePrefs } from "./reader/readerPrefs.js";
 import { bySource, courseUnitOf, searchTexts, shelfRows, sortTexts } from "./library/shelving.js";
 
 const text = (over: Partial<TextListItem>): TextListItem => ({
@@ -307,39 +308,74 @@ describe("Library screen", () => {
   });
 });
 
-describe("News on Read", () => {
-  it("shows Today's news and opens an item in the reader", async () => {
+describe("Today on Read", () => {
+  /** The Daily section: labelled by its heading and its line, so it is not the Continue region. */
+  const findDaily = () => screen.findByRole("region", { name: /^Today .* in easy Dutch$/ });
+
+  it("shows Today above Stories for you: the story at the learner's level and the news", async () => {
     const { user, history } = setup("/");
-    const news = await screen.findByRole("region", { name: "Today's news" });
-    const card = await within(news).findByRole("button", { name: /Nieuwe brug in Utrecht/ });
-    expect(within(card).getByText(/^A2 · \d+ words · \d+ new · NU\.nl$/)).toBeInTheDocument();
-    const cold = within(news).getByRole("button", { name: /Koud weer dit weekend/ });
-    expect(within(cold).getByText(/ · NU\.nl, RTL Nieuws$/)).toBeVisible();
-    expect(within(news).queryByText("In your texts")).toBeNull();
-    await user.click(card);
+    const daily = await findDaily();
+    const stories = screen.getByRole("heading", { name: "Stories for you" });
+    expect(daily.compareDocumentPosition(stories) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The demo learner knows about 2650 words: B1, so the B1 story.
+    const story = await within(daily).findByRole("button", { name: "Een kat onder de auto" });
+    expect(within(story).getByText(/^B1 · \d+ words · \d+ new$/)).toBeInTheDocument();
+    expect(within(daily).queryByText("De kat van Sem")).toBeNull();
+    const list = within(daily).getByRole("list", { name: "News in easy Dutch" });
+    const bridge = within(list).getByRole("button", { name: /Nieuwe brug in Utrecht/ });
+    expect(within(bridge).getByText(/^\d+ words · \d+ new$/)).toBeInTheDocument();
+    expect(within(bridge).getByText("NU.nl")).toBeInTheDocument();
+    await user.click(story);
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
   });
 
-  it("marks an item that is already in your texts", async () => {
+  it("gives an A2 learner the A2 story", async () => {
     const services = createMockServices({ latencyMs: 0 });
-    const [day] = await services.newsShelf();
-    await services.openNews(day!.date, "koud-weer-dit-weekend");
+    const summary = await services.learnerSummary();
+    services.learnerSummary = async () => ({ ...summary, vocabEstimate: 900 });
     setup("/", services);
-    const news = await screen.findByRole("region", { name: "Today's news" });
-    const cold = await within(news).findByRole("button", { name: /Koud weer dit weekend/ });
-    expect(within(cold).getByText("In your texts")).toBeVisible();
-    const bridge = within(news).getByRole("button", { name: /Nieuwe brug in Utrecht/ });
-    expect(within(bridge).queryByText("In your texts")).toBeNull();
+    const daily = await findDaily();
+    expect(await within(daily).findByRole("button", { name: "De kat van Sem" })).toBeVisible();
   });
 
-  it("shows no news to a learner of Ukrainian", async () => {
+  it("opens a news item from the list in the reader", async () => {
+    const { user, history } = setup("/");
+    const daily = await findDaily();
+    await user.click(await within(daily).findByRole("button", { name: /Koud weer dit weekend/ }));
+    await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+  });
+
+  it("shows the story alone on a day without news", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const shelf = services.newsShelf.bind(services);
+    services.newsShelf = async () => (await shelf()).map((d) => ({ ...d, news: [] }));
+    setup("/", services);
+    const daily = await findDaily();
+    expect(
+      await within(daily).findByRole("button", { name: "Een kat onder de auto" }),
+    ).toBeVisible();
+    expect(within(daily).queryByRole("list", { name: "News in easy Dutch" })).toBeNull();
+  });
+
+  it("shows nothing to a learner of Ukrainian", async () => {
     const services = createMockServices({ latencyMs: 0 });
     await services.saveLanguageProfile({ ...(await services.languageProfile())!, lang: "uk" });
     const shelf = vi.spyOn(services, "newsShelf");
     setup("/", services);
     await screen.findByRole("heading", { name: "Stories for you" });
     await waitFor(() => expect(shelf).toHaveResolved());
-    expect(screen.queryByRole("heading", { name: /news/i })).toBeNull();
+    expect(screen.queryByText("Story of the day")).toBeNull();
+    expect(screen.queryByText("News in easy Dutch")).toBeNull();
+  });
+
+  it("goes when Daily is switched off and comes back when it is on, without a reload", async () => {
+    setup("/");
+    await findDaily();
+    act(() => writePrefs({ ...readPrefs(), daily: false }));
+    await waitFor(() => expect(screen.queryByText("Story of the day")).toBeNull());
+    act(() => writePrefs({ ...readPrefs(), daily: true }));
+    expect(await findDaily()).toBeVisible();
+    localStorage.removeItem("vuurtoren-reader-prefs");
   });
 });
 

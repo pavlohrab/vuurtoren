@@ -360,7 +360,7 @@ describe("opening the news", () => {
     );
   });
 
-  it("two devices that open their first news item make one News shelf after sync", async () => {
+  it("two devices that open their first news item make one Daily shelf after sync", async () => {
     const one = await setup({ device: "phone" });
     const two = await setup({ device: "laptop" });
     const id = await one.live.services.openNews(DATE, SLUG);
@@ -375,7 +375,7 @@ describe("opening the news", () => {
     }
   });
 
-  it("a renamed News shelf still gets the news", async () => {
+  it("a renamed Daily shelf still gets the news", async () => {
     const { repo, live } = await setup();
     const a = await live.services.openNews(DATE, SLUG);
     await repo.append({ type: "ShelfRenamed", shelfId: "news:nl", name: "Nieuws" });
@@ -386,7 +386,7 @@ describe("opening the news", () => {
     ]);
   });
 
-  it("a deleted News shelf is not made again; the news opens unshelved", async () => {
+  it("a deleted Daily shelf is not made again; the news opens unshelved", async () => {
     const { repo, live } = await setup();
     await live.services.openNews(DATE, SLUG);
     await repo.append({ type: "ShelfDeleted", shelfId: "news:nl" });

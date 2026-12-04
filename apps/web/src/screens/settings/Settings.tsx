@@ -12,6 +12,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BookOpen,
+  Check,
   ChevronRight,
   Database,
   Languages,
@@ -323,6 +324,21 @@ function ReadingSettings() {
           <small>A thin line beside sentences with grammar worth noticing at your level.</small>
         </span>
       </label>
+      <div className="settings-field settings-switch">
+        <span className="k-label" id="daily-switch">
+          Daily story and news
+        </span>
+        <button
+          type="button"
+          className="k-toggle k-toggle--sm"
+          aria-pressed={prefs.daily}
+          aria-labelledby="daily-switch"
+          onClick={() => setPrefs({ daily: !prefs.daily })}
+        >
+          {prefs.daily ? <Check size={14} aria-hidden /> : null}
+          {prefs.daily ? "On" : "Off"}
+        </button>
+      </div>
       <h3 className="settings-h3">Voice</h3>
       <p className="k-hint" style={{ margin: 0 }}>
         Choose the voice of the recordings. Words without a recording use your device&rsquo;s voice.

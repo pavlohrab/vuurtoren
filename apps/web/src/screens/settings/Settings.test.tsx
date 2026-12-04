@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
@@ -52,6 +52,26 @@ describe("Settings", () => {
       clozeMeaning: false,
     });
     expect(screen.getByRole("combobox", { name: "English under sentences" })).toBeInTheDocument();
+  });
+
+  it("switches the daily story and news off on this device, and Read shows no Today", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const shelf = vi.spyOn(services, "newsShelf");
+    const history = createMemoryHistory({ initialEntries: ["/settings?section=reading"] });
+    render(<App services={services} history={history} />);
+    const user = userEvent.setup();
+    const daily = await screen.findByRole("button", { name: "Daily story and news" });
+    expect(daily).toHaveAttribute("aria-pressed", "true");
+    await user.click(daily);
+    expect(daily).toHaveAttribute("aria-pressed", "false");
+    expect(JSON.parse(localStorage.getItem("vuurtoren-reader-prefs") ?? "{}")).toMatchObject({
+      daily: false,
+    });
+    await act(() => history.push("/"));
+    await screen.findByRole("heading", { name: "Stories for you" });
+    expect(screen.queryByText("Story of the day")).toBeNull();
+    expect(shelf).not.toHaveBeenCalled();
+    localStorage.removeItem("vuurtoren-reader-prefs");
   });
 
   it("saves reading settings on their own and says so quietly", async () => {

@@ -5,7 +5,7 @@
  * whether the daily story and news are fetched and shown.
  * Every read and write is guarded: blocked storage just means the defaults.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { readingThemeStyle } from "@app/ui";
 
 export const TEXT_SIZES = [16, 17.5, 19.5, 22, 25] as const;
@@ -127,24 +127,56 @@ export function readPrefs(): ReaderPrefs {
   }
 }
 
+/**
+ * The stored preferences as one shared value, so every screen sees a change at once (the
+ * Daily switch in Settings and Read). Re-read when storage changes outside the app.
+ */
+let shared: { raw: string | null; prefs: ReaderPrefs } | null = null;
+const listeners = new Set<() => void>();
+
+function storedRaw(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
+
+function snapshot(): ReaderPrefs {
+  const raw = storedRaw();
+  if (!shared || shared.raw !== raw) shared = { raw, prefs: readPrefs() };
+  return shared.prefs;
+}
+
+function subscribe(onChange: () => void): () => void {
+  listeners.add(onChange);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY || e.key === null) onChange();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(onChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
 export function writePrefs(p: ReaderPrefs): void {
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...p, englishV: 2 }));
   } catch {
     /* storage blocked: the change lasts for this visit */
   }
+  shared = { raw: storedRaw(), prefs: p };
+  for (const l of listeners) l();
 }
 
-/** The preferences plus an updater that stores every change. */
+/** The preferences plus an updater that stores every change; every user sees the change. */
 export function useReaderPrefs(): [ReaderPrefs, (patch: Partial<ReaderPrefs>) => void] {
-  const [prefs, setPrefs] = useState(readPrefs);
+  const prefs = useSyncExternalStore(subscribe, snapshot, snapshot);
   const update = useCallback((patch: Partial<ReaderPrefs>) => {
-    setPrefs((cur) => {
-      const next = { ...cur, ...patch };
-      next.size = Math.min(TEXT_SIZES.length - 1, Math.max(0, next.size));
-      writePrefs(next);
-      return next;
-    });
+    const next = { ...snapshot(), ...patch };
+    next.size = Math.min(TEXT_SIZES.length - 1, Math.max(0, next.size));
+    writePrefs(next);
   }, []);
   return [prefs, update];
 }

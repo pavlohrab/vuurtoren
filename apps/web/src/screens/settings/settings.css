@@ -85,6 +85,12 @@
 .settings-field .k-hint {
   margin: 0;
 }
+/* A per-device on/off: its name, and the toggle the Aa menu uses beside it. */
+.settings-field.settings-switch {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
 .settings-check {
   display: flex;
   align-items: flex-start;
