@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FACT_CHECK_PROMPT } from "./prompts.js";
+import { FACT_CHECK_PROMPT, newsRules } from "./prompts.js";
 
 describe("the fact check prompt", () => {
   it("flags only new specific information and contradictions", () => {
@@ -23,5 +23,16 @@ describe("the fact check prompt", () => {
     for (const hedge of ["melden ingewijden", "volgens", "wil", "naar verwachting", "mogelijk"])
       expect(FACT_CHECK_PROMPT).toContain(`"${hedge}"`);
     expect(FACT_CHECK_PROMPT).toMatch(/who says it must stay/i);
+  });
+});
+
+describe("the news rules", () => {
+  it("tell the writer to keep who says it and the facts' hedges", () => {
+    const rules = newsRules(
+      "NU.nl: Kabinet wil meer geld. Volgens ingewijden gaat het om 1 miljard.",
+    );
+    expect(rules).toMatch(/keep who says it/i);
+    for (const hedge of ["melden ingewijden", "volgens", "wil", "naar verwachting", "mogelijk"])
+      expect(rules).toContain(`"${hedge}"`);
   });
 });

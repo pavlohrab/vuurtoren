@@ -15,6 +15,8 @@ You are writing today's news for Dutch learners. The facts below are everything 
 
 - Use only these facts. Add no names, numbers, dates, places, quotes, causes or consequences
   that are not in them. Do not guess what happened next.
+- Keep who says it. When the facts attribute or hedge something
+  ("volgens", "melden ingewijden", "wil", "naar verwachting", "mogelijk"), your text keeps that.
 - You may explain a common word or a well-known place or institution in one simple clause
   (de Tweede Kamer, het KNMI), but add no new claims about today's event.
 - Write every sentence in your own words. Do not reuse the sources' sentences or long phrases.
