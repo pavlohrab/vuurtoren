@@ -196,3 +196,32 @@ test("on a phone, a word tapped in the card opens its card in the same sheet", a
   await panel.getByRole("button", { name: "← staan" }).click();
   await expect(panel.locator(".k-inspector-surface")).toHaveText("staan");
 });
+
+test("only new words are underlined in Read mode; Gloss words keep their dotted line in Gloss mode (R8-2)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await fakeNlp(page);
+  await fakeAnki(page);
+  await page.goto("/");
+  await finishOnboarding(page);
+  await page.goto("/");
+  await page
+    .getByRole("region", { name: /^A1/ })
+    .getByRole("button", { name: "De koe op de toren" })
+    .click();
+  const word = page.locator(".k-reader .k-tok[data-i]").nth(5);
+  await expect(word).toBeVisible();
+  const line = (label: string) =>
+    word.evaluate((el, l) => {
+      el.setAttribute("data-label", l);
+      el.removeAttribute("data-probable");
+      return getComputedStyle(el).textDecorationLine;
+    }, label);
+  await page.getByRole("tab", { name: "Read" }).click();
+  expect(await line("gloss")).toBe("none");
+  expect(await line("new")).toBe("underline");
+  await page.getByRole("tab", { name: "Gloss" }).click();
+  expect(await line("gloss")).toBe("underline");
+  expect(await line("new")).toBe("underline");
+});

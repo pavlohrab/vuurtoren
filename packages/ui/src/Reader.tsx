@@ -470,7 +470,12 @@ function ReaderView({
   };
 
   return (
-    <div ref={rootRef} className={cn("k-reader", focusParagraphs && "k-reader--focus")} lang="nl">
+    <div
+      ref={rootRef}
+      className={cn("k-reader", focusParagraphs && "k-reader--focus")}
+      data-mode={mode}
+      lang="nl"
+    >
       {buildParagraphs().map((nodes, idx) => (
         <p key={idx} {...(focusParagraphs && idx === currentPara ? { "data-current": "" } : {})}>
           {nodes}
