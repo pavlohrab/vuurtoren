@@ -32,7 +32,7 @@ const TEXT = {
   pages: null,
 } as unknown as TextListItem;
 
-function show(phone: boolean) {
+function show(phone: boolean, variant: "grid" | "shelf" = "grid", text: TextListItem = TEXT) {
   const real = currentDevice();
   vi.mocked(currentDevice).mockReturnValue({ ...real, kind: phone ? "android" : real.kind });
   const services = {
@@ -41,8 +41,8 @@ function show(phone: boolean) {
   };
   const Item = () => (
     <LibraryItem
-      text={TEXT}
-      variant="grid"
+      text={text}
+      variant={variant}
       menu={[]}
       onToggle={() => {}}
       selecting={false}
@@ -74,5 +74,17 @@ describe("LibraryItem", () => {
   it("on a computer it shows the word count as before", async () => {
     show(false);
     expect(await screen.findByText("120 words")).toBeVisible();
+  });
+
+  it("a shelf card with a level says it once, with no words and grammar line", async () => {
+    show(false, "shelf", {
+      ...TEXT,
+      level: "A1",
+      roughLevel: "A2",
+      grammarLevel: "A2",
+    } as TextListItem);
+    expect(await screen.findByText("about A1")).toBeVisible();
+    expect(screen.queryByText(/words · .* grammar/)).toBeNull();
+    expect(screen.queryByText(/A2 grammar/)).toBeNull();
   });
 });

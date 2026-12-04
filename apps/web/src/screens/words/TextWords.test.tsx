@@ -299,7 +299,7 @@ describe("routing to the review", () => {
       "href",
       expect.stringMatching(/^\/talk\?.*topic=/),
     );
-    await userEvent.click(within(done).getByRole("link", { name: /Words from this text/ }));
+    await userEvent.click(within(done).getByRole("link", { name: /not chosen yet/ }));
     expect(await screen.findByRole("heading", { name: "Words from this text" })).toBeVisible();
     expect(history.location.pathname).toBe(URL);
   });

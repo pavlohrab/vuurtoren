@@ -138,7 +138,9 @@ export function LibraryItem({
           ? coverLines(t.level ?? t.roughLevel, t.newTypes).map((l) => <span key={l}>{l}</span>)
           : null}
         {/* Quietly, how its words and its grammar compare (LV8, Pavlo: nice to see). */}
-        {variant === "shelf" && levelsLine(t.roughLevel, t.grammarLevel) ? (
+        {variant === "shelf" &&
+        !(t.level ?? t.roughLevel) &&
+        levelsLine(t.roughLevel, t.grammarLevel) ? (
           <span className="lib-item-levels">{levelsLine(t.roughLevel, t.grammarLevel)}</span>
         ) : null}
         {t.level && variant === "grid" ? <span className="lib-level">{t.level}</span> : null}

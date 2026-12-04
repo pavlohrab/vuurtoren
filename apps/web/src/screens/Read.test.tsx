@@ -121,7 +121,7 @@ describe("Library screen", () => {
     expect(screen.getByRole("region", { name: /^B2/ })).toBeInTheDocument();
     const klaas = within(a1).getByRole("button", { name: /Klaas Vaak/ });
     // A book cover with its level and new words under it.
-    expect(within(a1).getAllByText(/^Around A1$/).length).toBeGreaterThan(0);
+    expect(within(a1).getAllByText(/^about A1$/).length).toBeGreaterThan(0);
     await user.click(klaas);
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
     const first = history.location.pathname;
