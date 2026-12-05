@@ -391,9 +391,15 @@ export function Welcome() {
   }, [fromReviews]);
 
   // ---- Ready: the story at the learner's level opens in the reader (Read when there is none).
+  const startLevel = readStartLevel();
   const story = useQuery({
-    queryKey: ["onboarding", "story"],
-    queryFn: async () => storyToStart(await services.storyShelf()),
+    queryKey: ["onboarding", "story", startLevel],
+    queryFn: async () => {
+      const shelf = await services.storyShelf();
+      // The card shows the story Start reading opens: the found level's first (R8-6).
+      const slug = startLevel && startLevel !== "A1" ? firstStoryFor(startLevel, shelf) : null;
+      return shelf.find((c) => c.slug === slug) ?? storyToStart(shelf);
+    },
     enabled: ["first", "starter", "level", "ready", "convert", "known"].includes(draft.step),
   });
   const startReading = useMutation({
