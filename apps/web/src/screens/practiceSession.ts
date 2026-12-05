@@ -1,11 +1,30 @@
 /**
  * ARCH8 · A practice lesson's steps as one pure function. The screen sends what happened
  * (an answer saved, Continue, the slide done, Esc) and shows the state that comes back; the
- * service calls, the timer and the sounds stay outside.
+ * service calls, the timer and the sounds live in `usePracticeSession`.
  */
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  type MutableRefObject,
+} from "react";
 import type { Exercise } from "@app/core";
-import type { ExerciseFeedback } from "@app/ui";
+import type { ExerciseFeedback, ExerciseSubmit } from "@app/ui";
+import { stopSaying } from "../audio/play.js";
+import { buzz, moving, play as playSound, type PracticeFeel } from "../practice/feel.js";
+import { useServices } from "../services/context.js";
+import { errorText } from "../services/errors.js";
 import type { AnswerResult } from "../services/types.js";
+import { countLessonToday } from "./lessonToday.js";
+import { rememberLesson } from "./practiceReturn.js";
+
+/** How long the old exercise takes to leave; the card's CSS reads it too (review 3 Dec, M8). */
+export const LEAVE_MS = 120;
+/** Answers after which leaving a lesson halfway still counts it for today. */
+const LEAVE_COUNTS = 3;
 
 /** One answered exercise of the running session. */
 export interface Answered {
@@ -296,4 +315,213 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
       return finish(s, true);
     }
   }
+}
+
+interface SessionDeps {
+  /** The daily lesson or Practise these words: kept for coming back (P4). Others: not kept. */
+  focusKey: string | undefined;
+  listening: boolean;
+  feel: PracticeFeel;
+  onFinish: (answered: Answered[], skipped: number, left?: number) => void;
+}
+
+/** The latest value, for code that runs later (set before other layout effects read it). */
+function useLatest<T>(value: T): MutableRefObject<T> {
+  const ref = useRef(value);
+  useLayoutEffect(() => {
+    ref.current = value;
+  });
+  return ref;
+}
+
+/**
+ * The running lesson: its state from `practiceSession`, and the effects around it (saving
+ * answers, the slide's timer, stopping speech on a move, sounds, coming back, counting today).
+ */
+export function usePracticeSession(
+  planned: Exercise[],
+  resume: Resume | undefined,
+  { focusKey, listening, feel, onFinish }: SessionDeps,
+) {
+  const services = useServices();
+  const [s, dispatch] = useReducer(practiceSession, undefined, () => initSession(planned, resume));
+  const current = s.exercises[s.index];
+  const latest = useLatest(s);
+  const finishRef = useLatest(onFinish);
+
+  // The end shows at once, before the next paint (no frame of the old card).
+  const { ended } = s;
+  useLayoutEffect(() => {
+    if (ended) finishRef.current(ended.answered, ended.skipped, ended.left);
+  }, [ended, finishRef]);
+
+  // Every move stops what is still being said: it belongs to the exercise that went. A layout
+  // effect, so it runs before the next card says its word. Not at the start of the slide.
+  const shownIndex = useRef(s.index);
+  useLayoutEffect(() => {
+    if (shownIndex.current === s.index) return;
+    shownIndex.current = s.index;
+    stopSaying();
+  }, [s.index]);
+
+  const shownAt = useRef(0);
+  useEffect(() => {
+    shownAt.current = Date.now();
+  }, [s.index]);
+
+  // The slide out, then the next exercise (M8). A newer step or the end drops it.
+  useEffect(() => {
+    if (!s.leaving) return;
+    const step = s.step;
+    const t = window.setTimeout(() => dispatch({ type: "left", step }), LEAVE_MS);
+    return () => window.clearTimeout(t);
+  }, [s.leaving, s.step]);
+
+  // Leaving the lesson: nothing keeps talking. Leaving by the sidebar (or closing the app)
+  // after three answers still counts the lesson for today; ending it normally counts it in
+  // `finish`.
+  useEffect(
+    () => () => {
+      stopSaying();
+      const last = latest.current;
+      if (!last.ended && last.answered.length >= LEAVE_COUNTS) countLessonToday();
+    },
+    [latest],
+  );
+
+  // P4: the lesson as it is, for coming back from a grammar page. An exercise already answered
+  // (its feedback showing) counts as done: the lesson resumes at the next one.
+  useEffect(() => {
+    if (s.ended || s.endWhenSaved || focusKey === undefined) return;
+    rememberLesson({
+      focusKey,
+      exercises: s.exercises,
+      index: s.feedback !== null ? Math.min(s.index + 1, s.exercises.length - 1) : s.index,
+      answered: s.answered,
+      skipped: s.skipped,
+      listening,
+    });
+  });
+
+  // Dictation needs a Dutch voice: without one the exercise is skipped and counted once.
+  const skipDictation =
+    (current?.kind === "dictation" || current?.kind === "listen-build") && !listening;
+  const skippedAt = useRef(-1);
+  useEffect(() => {
+    if (!skipDictation || skippedAt.current === s.index) return;
+    skippedAt.current = s.index;
+    dispatch({ type: "skip-unheard" });
+  }, [skipDictation, s.index]);
+
+  const submit = async (sub: ExerciseSubmit) => {
+    if (!current || s.busy || s.feedback) return;
+    const step = s.step;
+    dispatch({ type: "answer-sent" });
+    try {
+      const result = await services.answerExercise(current, {
+        exerciseId: current.id,
+        answer: sub.answer,
+        hintsUsed: sub.hintsUsed,
+        ms: Date.now() - shownAt.current,
+      });
+      // One second go per word: not again after a retry, and not for a second go itself.
+      const again =
+        !result.correct && !current.id.endsWith("-again") && !s.retried.has(current.id)
+          ? ((await services.comeBack?.(current).catch(() => null)) ?? null)
+          : null;
+      dispatch({ type: "answered", step, exercise: current, answer: sub.answer, result, again });
+      playSound(result.correct ? "right" : "wrong", feel);
+      if (!result.correct) buzz(feel);
+    } catch (e) {
+      dispatch({
+        type: "answer-failed",
+        step,
+        message: errorText(e, "The answer could not be saved."),
+      });
+    }
+  };
+
+  /**
+   * The recogniser misheard "Say this sentence": save it again as right, show it as right, and
+   * take back the second go that the miss added.
+   */
+  const saidRight = async () => {
+    if (!current || s.busy) return;
+    const step = s.step;
+    dispatch({ type: "answer-sent", saidRight: true });
+    try {
+      const result = await services.answerExercise(current, {
+        exerciseId: current.id,
+        answer: current.answer,
+        hintsUsed: 0,
+        ms: Date.now() - shownAt.current,
+      });
+      dispatch({ type: "said-right", step, exercise: current, result });
+    } catch (e) {
+      dispatch({
+        type: "answer-failed",
+        step,
+        message: errorText(e, "The answer could not be saved."),
+      });
+    }
+  };
+
+  // Two presses before the screen updates move once.
+  const movedAt = useRef(-1);
+  const once = () => {
+    if (movedAt.current === s.step) return false;
+    movedAt.current = s.step;
+    return true;
+  };
+
+  /** Continue: the old exercise slides out, then the next slides in (mock-practice-miss.html). */
+  const goNext = () => {
+    if (s.leaving || !once()) return;
+    dispatch({ type: "continue", moving: moving(feel) });
+  };
+
+  /**
+   * "Another example" (VAR): after answering a sentence exercise, one more with the same word
+   * comes next, in another sentence. Moved on or ended meanwhile: the late one is dropped (RC4).
+   */
+  const another = async () => {
+    if (!current || !services.anotherExample) return;
+    const step = s.step;
+    dispatch({ type: "another-asked" });
+    const more = await services.anotherExample(current).catch(() => null);
+    dispatch({ type: "another-found", step, more });
+  };
+
+  /** "Try again" after a miss on "Say this sentence": the same sentence, the mic again. */
+  const tryAgain = () => {
+    if (!current) return;
+    dispatch({ type: "try-again" });
+    shownAt.current = Date.now();
+  };
+
+  /** "I can't talk now": no more speaking in this lesson; this one goes by unanswered. */
+  const skipSpeaking = () => {
+    if (once()) dispatch({ type: "skip-speaking" });
+  };
+
+  /** Esc / End button: ask first when something was answered or is saving, else end now. */
+  const requestEnd = useCallback(() => dispatch({ type: "end-asked" }), []);
+  /** End now; an answer being saved is waited for, so it is part of the summary (RC4). */
+  const endSession = useCallback(() => dispatch({ type: "end" }), []);
+  const cancelEnd = useCallback(() => dispatch({ type: "end-cancelled" }), []);
+
+  return {
+    state: s,
+    current,
+    skipDictation,
+    submit,
+    saidRight,
+    goNext,
+    another,
+    tryAgain,
+    skipSpeaking,
+    requestEnd,
+    endSession,
+    cancelEnd,
+  };
 }
