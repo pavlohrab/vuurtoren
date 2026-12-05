@@ -10,6 +10,12 @@ of a pack is a marker next to its data (``dictionary-nl.sqlite.pack.json``). A p
                   never replaced automatically; ``POST /admin/packs?force=true`` replaces it);
 * ``missing``.
 
+A pack can also need a library that only some images have (``PackSpec.needs``: the Dutch voice
+needs Piper, which the -slim image leaves out). Without it the pack is not fetched ("skipped: no
+runtime") and ``status()`` reports ``usable: false`` with the reason. One that is installed
+already stays as it is, so a volume can move between images; on an image with the library it is
+fetched or updated at the next start.
+
 ``ensure()`` installs missing and outdated packs, one at a time, from the first source that has
 them:
 
@@ -41,6 +47,7 @@ it again.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import logging
 import os
@@ -86,6 +93,26 @@ class PackSpec:
     on_demand: bool = False
     """Not fetched with the others: only when the person asks for it (``install_on_demand``).
     Once installed it is kept up to date like any pack."""
+    needs: str | None = None
+    """The module that must be importable to use the pack (None: none)."""
+
+
+class NoRuntime(RuntimeError):
+    """The pack's library is not installed here (``PackSpec.needs``)."""
+
+
+def runtime_ok(spec: PackSpec) -> bool:
+    """Is the library the pack needs installed here? Looked up without importing it."""
+    if spec.needs is None:
+        return True
+    try:
+        return importlib.util.find_spec(spec.needs) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _no_runtime(spec: PackSpec) -> str:
+    return f"no runtime: {spec.name} needs {spec.needs}, which is not installed here"
 
 
 def _py(script: str, *args: str) -> list[str]:
@@ -127,6 +154,7 @@ SPECS: dict[str, PackSpec] = {
             tts_dir,
             "dir",
             lambda out: _py("fetch_tts_voice.py", "--output", str(out)),
+            needs="piper",
         ),
         # Speech to text for "Say this sentence" (listen.py): about 160 MB, so only on request.
         PackSpec(
@@ -135,6 +163,7 @@ SPECS: dict[str, PackSpec] = {
             "dir",
             lambda out: _py("fetch_asr_model.py", "--output", str(out)),
             on_demand=True,
+            needs="sherpa_onnx",
         ),
     )
 }
@@ -236,7 +265,8 @@ def on_installed(hook: Callable[[], None]) -> None:
 
 
 def status() -> dict[str, dict[str, Any]]:
-    """Per pack: ``state``, ``wanted`` and ``installed`` versions, and current ``activity``."""
+    """Per pack: ``state``, ``wanted`` and ``installed`` versions, current ``activity``, and
+    ``usable`` (with a ``reason`` when its library is not installed here)."""
     wanted = manifest()
     out: dict[str, dict[str, Any]] = {}
     for name, spec in SPECS.items():
@@ -252,6 +282,9 @@ def status() -> dict[str, dict[str, Any]]:
             else:
                 state = "ok" if mark.get("version") == want else "outdated"
             entry = {"state": state, "wanted": want, "installed": (mark or {}).get("version")}
+            entry["usable"] = runtime_ok(spec)
+            if not entry["usable"]:
+                entry["reason"] = _no_runtime(spec)
         if not spec.derived and name in wanted:
             entry["size"] = int(wanted[name].get("size", 0))
         with _lock:
@@ -438,7 +471,8 @@ def _install_bundled_grammar() -> bool:
 def ensure(force: bool = False, allow_build: bool | None = None) -> dict[str, str]:
     """Install every missing/outdated pack (``force``: also replace unversioned ones).
 
-    Returns ``{name: result}`` ("ok", "download", "build", "bundled", "error: ...").
+    Returns ``{name: result}`` ("ok", "download", "build", "bundled", "skipped: ...",
+    "error: ..."). A pack whose library is missing here is neither fetched nor removed.
     """
     if allow_build is None:
         allow_build = mode() == "auto"
@@ -460,6 +494,10 @@ def ensure(force: bool = False, allow_build: bool | None = None) -> dict[str, st
                     results[name] = "ok" if state == "ok" else "skipped: no sentences"
             elif name not in published:
                 results[name] = "skipped: not published" if state == "missing" else "ok"
+            elif not runtime_ok(spec) and (
+                state in ("missing", "outdated") or (force and state == "unversioned")
+            ):
+                results[name] = "skipped: no runtime"
             elif spec.on_demand and state == "missing":
                 results[name] = "skipped: on request"
             elif state in ("missing", "outdated") or (force and state == "unversioned"):
@@ -501,10 +539,13 @@ def install_on_demand(name: str) -> bool:
 
     Raises:
         KeyError: ``name`` is not an on-request pack.
+        NoRuntime: the library it needs is not installed here.
     """
     spec = SPECS[name]
     if not spec.on_demand:
         raise KeyError(name)
+    if not runtime_ok(spec):
+        raise NoRuntime(_no_runtime(spec))
     global _thread
     with _lock:
         if _thread is not None and _thread.is_alive():

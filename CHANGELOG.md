@@ -19,6 +19,11 @@ the data format; the app migrates it and never downgrades it.
   leave; files that did not sync are listed; a device that lost its key asks for the passphrase.
 - GitHub is no longer a sync place. WebDAV is offered in the desktop app.
 - Use with Claude: the stdio MCP server opens the desktop app's data file.
+- The `-slim` language server no longer downloads the Dutch voice, which it can't use.
+  `GET /health` shows such a pack with `usable: false` and the reason; one installed before stays.
+- Building `-full` yourself: with `PACKS_URL`, or from the sources, it now holds the same packs
+  as the published image (no speech recognition), and it needs a `BASE` image of this version or
+  later.
 
 ## [0.1.0]
 

@@ -6,6 +6,8 @@ Usage (from server/nlp)::
     uv run python scripts/build_packs.py --out dist/packs --from-data data  # pack existing files
     uv run python scripts/build_packs.py --out dist/packs --download URL    # fetch + verify
         (URL may hold {version}: https://data.vuurtoren.app/packs-{version})
+    uv run python scripts/build_packs.py --out dist/packs --bundle full-image --download URL
+        (a bundle in pack_policy.json: its packs, then the grammar cache if it has one)
     uv run python scripts/build_packs.py --grammar-from dist/packs          # grammar cache only
     uv run python scripts/build_packs.py --out dist/packs --audio-from DIR  # audio pack only
 
@@ -42,11 +44,14 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "src" / "vuurtoren_nlp" / "packs.json"
+# Which packs each build bundles (the -full image, the offline desktop installer).
+POLICY = ROOT / "src" / "vuurtoren_nlp" / "pack_policy.json"
 # pack name -> data file/dir name inside the data directory
 TARGETS = {
     "dictionary-nl": "dictionary-nl.sqlite",
@@ -178,19 +183,36 @@ def levels(manifest: dict, out: Path, version: str) -> int:
     return 0
 
 
-def download(manifest: dict, url: str, out: Path, names: list[str]) -> int:
+def download(
+    manifest: dict, url: str, out: Path, names: list[str], optional: set[str] = frozenset()
+) -> int:
     """Fetch ``<url>/<name>-<version>.tar.gz`` for each pack and verify it against packs.json.
 
     ``{version}`` in ``url`` becomes each pack's version, for the data host's folders:
-    ``https://data.vuurtoren.app/packs-{version}``.
+    ``https://data.vuurtoren.app/packs-{version}``. A pack in ``optional`` may be unpublished.
     """
     for name in names:
-        entry = manifest["packs"][name]
+        entry = manifest["packs"].get(name)
+        if entry is None:
+            if name in optional:
+                print(f"leaving out the optional {name} pack (not in packs.json)")
+                continue
+            print(f"{name}: not in packs.json", file=sys.stderr)
+            return 1
         file = f"{name}-{entry['version']}.tar.gz"
         dest = out / file
         base = url.replace("{version}", entry["version"]).rstrip("/")
         req = urllib.request.Request(f"{base}/{file}", headers={"User-Agent": "vuurtoren"})
-        with urllib.request.urlopen(req, timeout=60) as resp, dest.open("wb") as fh:  # noqa: S310
+        try:
+            resp = urllib.request.urlopen(req, timeout=120)  # noqa: S310
+        except urllib.error.HTTPError as e:
+            e.close()
+            if e.code == 404 and name in optional:
+                print(f"leaving out the optional {name} pack (not at {base})")
+                continue
+            print(f"{file}: {e}", file=sys.stderr)
+            return 1
+        with resp, dest.open("wb") as fh:
             while chunk := resp.read(1 << 20):
                 fh.write(chunk)
         sha = hashlib.sha256(dest.read_bytes()).hexdigest()
@@ -202,12 +224,70 @@ def download(manifest: dict, url: str, out: Path, names: list[str]) -> int:
     return 0
 
 
+def pack(
+    manifest: dict,
+    out: Path,
+    names: list[str],
+    data: Path | None,
+    grammar: bool,
+    optional: set[str] = frozenset(),
+) -> int:
+    """Archive the packs from ``data`` (or build them first, with no ``data``) and record their
+    digests in ``manifest``; then the grammar cache from the sentences when ``grammar``."""
+    with tempfile.TemporaryDirectory() as d:
+        root = data or Path(d)
+        for name in names:
+            if name not in TARGETS or (data and not (data / TARGETS[name]).exists()):
+                if name in optional:
+                    print(f"leaving out the optional {name} pack")
+                    continue
+                print(f"{name}: nothing to pack it from", file=sys.stderr)
+                return 1
+            # A new pack (asr-nl) starts at today's version.
+            entry = manifest["packs"].setdefault(name, {"version": "2026.11.1"})
+            if data is None:
+                build(name, root)
+            dest = out / f"{name}-{entry['version']}.tar.gz"
+            make_archive(root / TARGETS[name], dest)
+            entry["sha256"] = hashlib.sha256(dest.read_bytes()).hexdigest()
+            entry["size"] = dest.stat().st_size
+            print(f"{dest.name}: {entry['size'] / 1e6:.1f} MB  sha256 {entry['sha256'][:16]}...")
+        if grammar:
+            build_grammar(root / TARGETS["sentences-nl"], out)
+    return 0
+
+
+def bundles() -> dict:
+    return json.loads(POLICY.read_text())["bundles"]
+
+
+def bundle(
+    manifest: dict, name: str, out: Path, *, url: str | None = None, data: Path | None = None
+) -> int:
+    """The packs of ``bundles[name]`` in pack_policy.json, fetched from ``url`` or packed from
+    ``data`` (built from the sources with neither), then the grammar cache if the bundle has
+    one. A pack in the bundle's "optional" list may be missing; any other missing pack fails."""
+    spec = bundles()[name]
+    optional = set(spec.get("optional", []))
+    grammar = bool(spec.get("grammar"))
+    if url:
+        code = download(manifest, url, out, spec["packs"], optional)
+        if code or not grammar:
+            return code
+        return grammar_from(manifest, out)
+    return pack(manifest, out, spec["packs"], data, grammar, optional)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--out", type=Path, help="directory for the archives")
     ap.add_argument("--from-data", type=Path, help="pack these existing files instead of building")
     ap.add_argument("--download", metavar="URL", help="fetch the published archives instead")
-    ap.add_argument("--only", nargs="*", choices=sorted(TARGETS), help="just these packs")
+    which = ap.add_mutually_exclusive_group()
+    which.add_argument("--only", nargs="*", choices=sorted(TARGETS), help="just these packs")
+    which.add_argument(
+        "--bundle", choices=sorted(bundles()), help="the packs of this pack_policy.json bundle"
+    )
     ap.add_argument(
         "--grammar-from", type=Path, metavar="DIR", help="only the grammar cache, from DIR"
     )
@@ -239,23 +319,17 @@ def main() -> int:
             MANIFEST.write_text(json.dumps(manifest, indent=1) + "\n")
             print(f"Updated {MANIFEST.relative_to(ROOT)}")
         return code
-    if args.download:
+    if args.bundle:
+        code = bundle(manifest, args.bundle, args.out, url=args.download, data=args.from_data)
+        if code or args.download:
+            return code
+    elif args.download:
         return download(manifest, args.download, args.out, args.only or list(TARGETS))
-    with tempfile.TemporaryDirectory() as d:
-        data = args.from_data or Path(d)
-        for name in args.only or list(TARGETS):
-            # A new pack (asr-nl) starts at today's version.
-            entry = manifest["packs"].setdefault(name, {"version": "2026.11.1"})
-            if args.from_data is None:
-                build(name, data)
-            src = data / TARGETS[name]
-            dest = args.out / f"{name}-{entry['version']}.tar.gz"
-            make_archive(src, dest)
-            entry["sha256"] = hashlib.sha256(dest.read_bytes()).hexdigest()
-            entry["size"] = dest.stat().st_size
-            print(f"{dest.name}: {entry['size'] / 1e6:.1f} MB  sha256 {entry['sha256'][:16]}...")
-        if "sentences-nl" in (args.only or TARGETS):
-            build_grammar(data / TARGETS["sentences-nl"], args.out)
+    else:
+        names = args.only or list(TARGETS)
+        code = pack(manifest, args.out, names, args.from_data, "sentences-nl" in names)
+        if code:
+            return code
     MANIFEST.write_text(json.dumps(manifest, indent=1) + "\n")
     print(f"Updated {MANIFEST.relative_to(ROOT)}")
     return 0

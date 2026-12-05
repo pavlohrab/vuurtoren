@@ -192,6 +192,8 @@ def pack_install(name: str) -> dict[str, object]:
         started = packs.install_on_demand(name)
     except KeyError as e:
         raise ServiceError(404, f"No pack to fetch on request: {name}.") from e
+    except packs.NoRuntime as e:
+        raise ServiceError(503, f"{e}.") from e
     return {"started": started, **packs_status()}
 
 

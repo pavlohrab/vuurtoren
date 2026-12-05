@@ -42,30 +42,13 @@ runs:
     - name: Data pack archives (offline installer)
       if: inputs.packs == 'true'
       shell: bash
-      # From the data host, where the packs are published (RL1); checked against packs.json.
+      # From the data host, where the packs are published (RL1); checked against packs.json. Which
+      # packs: the "desktop-offline" bundle in pack_policy.json, with the grammar-example cache, so
+      # the offline app does not build it.
       run: |
-        mkdir -p "$RUNNER_TEMP/packs"
-        python3 - "$RUNNER_TEMP/packs" <<'PY'
-        import hashlib, json, sys, urllib.request
-        out = sys.argv[1]
-        packs = json.load(open("server/nlp/src/vuurtoren_nlp/packs.json"))["packs"]
-        for name, p in packs.items():
-            if name == "levels-nl":
-                continue  # for phones only: the server has the file in its package
-            if name == "asr-nl":
-                continue  # speaking on a computer is off for now (SPEAK-DESK)
-            file = f"{name}-{p['version']}.tar.gz"
-            url = f"https://data.vuurtoren.app/packs-{p['version']}/{file}"
-            print("fetch", url, flush=True)
-            req = urllib.request.Request(url, headers={"User-Agent": "vuurtoren-ci"})
-            with urllib.request.urlopen(req, timeout=120) as r, open(f"{out}/{file}", "wb") as f:
-                while chunk := r.read(1 << 20):
-                    f.write(chunk)
-            sha = hashlib.sha256(open(f"{out}/{file}", "rb").read()).hexdigest()
-            assert sha == p["sha256"], f"{file}: checksum mismatch"
-        PY
-        # The grammar-example cache from that sentence pack: the offline app does not build it.
-        (cd server/nlp && uv run --locked --no-dev python scripts/build_packs.py --grammar-from "$RUNNER_TEMP/packs")
+        (cd server/nlp && uv run --locked --no-dev python scripts/build_packs.py \
+          --out "$RUNNER_TEMP/packs" --bundle desktop-offline \
+          --download 'https://data.vuurtoren.app/packs-{version}')
         echo "PACKS_ARG=--packs $RUNNER_TEMP/packs" >> "$GITHUB_ENV"
     - name: Language server sidecar (PyInstaller, one directory, RapidOCR included)
       shell: bash
