@@ -195,7 +195,7 @@ describe("Settings", () => {
       expect(within(status).getByText(/^\d+\.\d+\.\d+/)).toBeInTheDocument();
       expect(
         await within(status).findByText(
-          /version 9\.9\.9, missing: example sentences$/,
+          /version 9\.9\.9, not included: example sentences$/,
           {},
           {
             timeout: 3000,

@@ -26,6 +26,13 @@ const DATA_NAMES: Record<string, string> = {
   translation: "translation model",
   grammarExamples: "grammar examples",
 };
+/** The data pack that supplies each kind of data (server/nlp packs.py). */
+const DATA_PACKS: Record<string, string> = {
+  dictionary: "dictionary-nl",
+  sentences: "sentences-nl",
+  translation: "mt-nl-en",
+  grammarExamples: "grammar-examples-nl",
+};
 
 async function getJson<T>(url: string): Promise<T> {
   const r = await fetch(url, { credentials: "same-origin", signal: AbortSignal.timeout(8000) });
@@ -181,7 +188,16 @@ export function ServerStatus() {
             value: `At ${hostOf(h.url)} · this computer when it can't be reached`,
           });
       }
-      if (detail && "error" in detail.answer) {
+      const offline =
+        data?.mode === "phone" && (h.where === "none" || (h.where === "paired" && "error" in h));
+      if (offline) {
+        rows.push({
+          label: "Texts are analysed",
+          tone: "warn",
+          value: "Offline: this phone reads without its computer",
+        });
+        rows.push({ label: "Address", tone: "ok", value: h.url || "(none)", copyOnly: true });
+      } else if (detail && "error" in detail.answer) {
         if (!hush)
           rows.push(
             unreachable(
@@ -192,28 +208,38 @@ export function ServerStatus() {
           );
       } else if (detailHealth) {
         // SyntaxDot and speech recognition are optional, each with its own row or download.
-        const missing = Object.entries(detailHealth.data ?? {})
-          .filter(([k, present]) => !present && k !== "syntaxdot" && k !== "listen")
-          .map(([k]) => DATA_NAMES[k] ?? k);
-        const busy = detailHealth.packs?.busy === true;
-        const failed = Object.entries(detailHealth.packs?.items ?? {}).filter(([, p]) =>
+        const packs = detailHealth.packs;
+        const busy = packs?.busy === true;
+        const installing: string[] = [];
+        const available: string[] = [];
+        const absent: string[] = [];
+        for (const [k, present] of Object.entries(detailHealth.data ?? {})) {
+          if (k === "syntaxdot" || k === "listen") continue;
+          const name = DATA_NAMES[k] ?? k;
+          const pack = packs?.items[DATA_PACKS[k] ?? ""];
+          if (busy && pack && pack.state !== "ok") installing.push(name);
+          else if (pack && (pack.state === "missing" || pack.state === "outdated"))
+            available.push(name);
+          else if (!present) absent.push(name);
+        }
+        const failed = Object.entries(packs?.items ?? {}).filter(([, p]) =>
           p.activity?.startsWith("error"),
         );
-        // Where texts are analysed: the desktop app's own helper, or a server at an address.
-        const where = isLocal(nlp)
-          ? data?.mode === "desktop"
-            ? "On this computer"
-            : "On this computer (localhost)"
-          : `At ${hostOf(nlp)}`;
+        const said = [
+          installing.length ? `installing: ${installing.join(", ")}` : "",
+          available.length ? `available to download: ${available.join(", ")}` : "",
+          absent.length ? `not included: ${absent.join(", ")}` : "",
+        ].filter(Boolean);
+        // Where texts are analysed: this computer, or a server at an address.
+        const where = isLocal(nlp) ? "On this computer" : `At ${hostOf(nlp)}`;
         rows.push({
           label: h.where === "server" ? "This computer's language server" : "Texts are analysed",
-          tone: missing.length || failed.length ? (busy ? "pending" : "warn") : "ok",
-          value: `${where} · version ${detailHealth.version}${
-            missing.length
-              ? `, ${busy ? "installing language data" : "missing"}: ${missing.join(", ")}`
-              : ", all data present"
+          tone: installing.length ? "pending" : said.length || failed.length ? "warn" : "ok",
+          value: `${where} · version ${detailHealth.version}, ${
+            said.length ? said.join("; ") : "all data present"
           }${failed.length ? ` (data pack ${failed.map(([k]) => k).join(", ")} failed)` : ""}`,
         });
+        rows.push({ label: "Address", tone: "ok", value: nlp, copyOnly: true });
         if (detailHealth.analyzerVersion)
           rows.push({
             label: "Analysis version",
