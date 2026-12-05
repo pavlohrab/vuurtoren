@@ -14,7 +14,8 @@
 # once). See vuurtoren_nlp/packs.py and docs/dev/architecture.md ("Data packs").
 #
 # Size: a small wordfreq-based language detector,
-# Dutch-only simplemma data, wordfreq lists only for the detected languages, no tests or bytecode
+# Dutch-only simplemma data, wordfreq lists only for the detected languages (both lists in
+# src/vuurtoren_nlp/pack_policy.json, shared with the desktop sidecar), no tests or bytecode
 # in the venv, no build tools in the runtime. Base images are pinned to a patch release (all
 # stages share it: the venv is copied between them); .github/dependabot.yml proposes updates.
 

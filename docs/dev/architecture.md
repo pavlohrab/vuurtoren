@@ -214,6 +214,7 @@ The NLP image holds code and libraries only. Its data come as versioned **data p
 | `grammar-examples-nl` | derived: example sentences per topic         | 0.1 MB  | 0.4 MB    |
 | `audio-nl`            | optional: spoken starter words, sentences    | —       | —         |
 | `tts-nl`              | Piper Dutch voice, for computers without one | 58 MB   | —         |
+| `asr-nl`              | on request: Dutch speech recognition         | 94 MB   | —         |
 | `levels-nl`           | phones only: NT2Lex levels ("about A2")      | 0.07 MB | 0.07 MB   |
 
 Two small lists ship inside the Python package, not as packs: OpenTaal's separable compound verbs
@@ -239,6 +240,13 @@ from there.
   holding the old data are dropped. Data without a marker (a development build) is never replaced
   unless forced. Once installed, everything works offline. `GET /health` shows
   `packs.items.<name>.state` (`ok`, `outdated`, `unversioned`, `missing`) and `activity`.
+- **Runtime**: `tts-nl` needs Piper and `asr-nl` needs sherpa-onnx (`PackSpec.needs`). Where the
+  library is missing (Piper on `-slim`), the pack is not fetched, and `GET /health` shows
+  `usable: false` with a `reason`. An installed pack is kept, so a volume can move between images.
+- **Bundles**: which packs the `-full` image and the offline installer carry is in
+  `pack_policy.json` (`bundles`), next to `packs.json`. `build_packs.py --bundle NAME` fetches or
+  packs them, with the grammar examples. The same file lists the wordfreq and simplemma data the
+  image and the desktop sidecar keep (`trim`, applied by `scripts/trim_site_packages.py`).
 - **Grammar examples** are derived from the sentence pack and the grammar detectors, so they are
   not in `packs.json`. `build_packs.py` writes
   `grammar-examples-nl-<sentences version>-<detector hash>.tar.gz` next to the archives

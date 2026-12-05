@@ -295,3 +295,40 @@ def test_full_dockerfile_reads_the_bundle() -> None:
     assert len(calls) == 2
     assert all("--bundle full-image" in line for line in calls)
     assert "--grammar-from" not in text.split("FROM ${BASE} AS packs")[1]
+
+
+# ---- guard: every build reads the policy ----------------------------------------------------
+
+REPO = NLP.parents[1]
+# Each file and what it must call instead of keeping its own list.
+READERS = {
+    ".github/workflows/ci.yml": ("--bundle full-image", "trim_site_packages.py --expect"),
+    ".github/workflows/images.yml": ("--bundle full-image",),
+    ".github/workflows/sidecar-check.yml": ("--bundle full-image",),
+    ".github/actions/desktop-prep/action.yml": ("--bundle desktop-offline",),
+    "server/nlp/full.Dockerfile": ("--bundle full-image",),
+    "server/nlp/Dockerfile": ("trim_site_packages.py",),
+    "server/nlp/desktop/build_sidecar.py": ("trim_site_packages.py", '["desktop-offline"]'),
+}
+# Signs of a list kept by hand: pack names passed one by one, a wordfreq regex, a skip list.
+LISTS = ("--only", "small_(", "small_\\(", "large_nl", "nl.plzma", "levels-nl", "asr-nl")
+
+
+def test_builds_read_the_policy() -> None:
+    for path, calls in READERS.items():
+        text = (REPO / path).read_text()
+        for call in calls:
+            assert call in text, f"{path} does not call {call}"
+        code = text.replace("--only-shell", "")  # playwright's flag in ci.yml
+        for sign in LISTS:
+            assert sign not in code, f"{path} keeps its own list ({sign})"
+
+
+def test_pack_caches_follow_the_policy() -> None:
+    """A changed bundle must not ship the archives cached for the old one."""
+    for path in (".github/workflows/ci.yml", ".github/workflows/images.yml"):
+        keys = [
+            line for line in (REPO / path).read_text().splitlines() if "key: nlp-packs-" in line
+        ]
+        assert keys, path
+        assert all("server/nlp/src/vuurtoren_nlp/pack_policy.json" in k for k in keys), path

@@ -144,7 +144,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: server/nlp/dist/packs
-          key: nlp-packs-${{ hashFiles('server/nlp/src/vuurtoren_nlp/packs.json', 'server/nlp/scripts/**', 'server/nlp/uv.lock') }}
+          key: nlp-packs-${{ hashFiles('server/nlp/src/vuurtoren_nlp/packs.json', 'server/nlp/src/vuurtoren_nlp/pack_policy.json', 'server/nlp/scripts/**', 'server/nlp/uv.lock') }}
       # The published archives (packs.json pins their checksums), not a rebuild from upstream
       # sources that change. Which packs: the "full-image" bundle in pack_policy.json.
       - name: Get data packs

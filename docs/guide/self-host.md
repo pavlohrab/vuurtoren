@@ -29,7 +29,7 @@ Set `VUURTOREN_NLP_VARIANT` in `.env` to pick one. Leave it empty for the standa
 | `-full` | The standard one with the dictionary, sentences and translation inside | The server has no internet access         |
 
 All three download what they lack on the first start (`-full` only the voices and speech
-recognition). Settings → Advanced → Server status on a device shows what is still missing.
+recognition, `-slim` not the Dutch voice, which it can't use). Settings → Advanced → Server status on a device shows what is still missing.
 
 ## Start it
 
