@@ -9,8 +9,9 @@ a Tauri resource by ``tauri.sidecar.conf.json``). OCR is included: RapidOCR with
 PaddleOCR models (the ``ocr`` extra), so photo and scan import work offline from the first start
 and ``/health`` reports ``"ocr": true``.
 
-``--packs DIR`` also copies the data pack archives (``<name>-<version>.tar.gz`` for every pack in
-``packs.json``, and the grammar-example cache ``grammar-examples-nl-*.tar.gz``) to
+``--packs DIR`` also copies the data pack archives (``<name>-<version>.tar.gz`` for the packs of
+the "desktop-offline" bundle in ``pack_policy.json``, and the grammar-example cache
+``grammar-examples-nl-*.tar.gz``) to
 ``sidecar/packs/`` for the offline installer (``tauri.packs.conf.json``).
 """
 
@@ -47,28 +48,28 @@ def dir_size(path: Path) -> int:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
 
 
-#: Packs an offline build may leave out (it then works without them).
-#: levels-nl is for phones, and asr-nl is fetched on request (speaking on a computer is off).
-OPTIONAL_PACKS = {"audio-nl", "levels-nl", "asr-nl"}
-
-
 def copy_packs(src: Path, out: Path) -> None:
-    manifest = json.loads((NLP / "src" / "vuurtoren_nlp" / "packs.json").read_text())["packs"]
+    """The packs of the "desktop-offline" bundle in pack_policy.json (its "optional" ones may be
+    missing), at the versions in packs.json."""
+    pkg = NLP / "src" / "vuurtoren_nlp"
+    manifest = json.loads((pkg / "packs.json").read_text())["packs"]
+    bundle = json.loads((pkg / "pack_policy.json").read_text())["bundles"]["desktop-offline"]
+    optional = set(bundle.get("optional", []))
     dest = out / "packs"
     shutil.rmtree(dest, ignore_errors=True)
     dest.mkdir(parents=True)
-    for name, entry in manifest.items():
-        file = f"{name}-{entry['version']}.tar.gz"
+    for name in bundle["packs"]:
+        file = f"{name}-{manifest[name]['version']}.tar.gz"
         if not (src / file).is_file():
-            if name in OPTIONAL_PACKS:
+            if name in optional:
                 print(f"leaving out the optional {name} pack (not in {src})")
                 continue
             sys.exit(f"missing pack archive {src / file}")
         shutil.copyfile(src / file, dest / file)
     # The grammar-example cache (scripts/build_packs.py --grammar-from), so the offline app does
     # not build it at first start; the server checks that it fits.
-    grammar = sorted(src.glob("grammar-examples-nl-*.tar.gz"))
-    if not grammar:
+    grammar = sorted(src.glob("grammar-examples-nl-*.tar.gz")) if bundle.get("grammar") else []
+    if bundle.get("grammar") and not grammar:
         sys.exit(f"missing grammar-examples-nl-*.tar.gz in {src} (build_packs.py --grammar-from)")
     for f in grammar:
         shutil.copyfile(f, dest / f.name)

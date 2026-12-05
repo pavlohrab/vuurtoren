@@ -29,6 +29,5 @@ jobs:
         working-directory: server/nlp
         run: |
           uv run --no-dev python scripts/build_packs.py --out "$RUNNER_TEMP/packs" \
-            --download 'https://data.vuurtoren.app/packs-{version}' \
-            --only dictionary-nl sentences-nl mt-nl-en
+            --bundle full-image --download 'https://data.vuurtoren.app/packs-{version}'
           uv run --no-project python desktop/start_check.py --packs "$RUNNER_TEMP/packs"

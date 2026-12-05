@@ -3,13 +3,24 @@
 from __future__ import annotations
 
 import ast
+import hashlib
+import http.server
 import importlib.util
 import json
 import subprocess
 import sys
+import threading
+from collections.abc import Iterator
 from pathlib import Path
 
+import pytest
+
 from vuurtoren_nlp import detect
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
+import build_packs  # noqa: E402
+import build_sidecar  # noqa: E402
 
 NLP = Path(__file__).resolve().parents[1]
 POLICY = NLP / "src" / "vuurtoren_nlp" / "pack_policy.json"
@@ -112,3 +123,175 @@ def test_trim_script_imports_stdlib_only() -> None:
             modules.add(node.module.split(".")[0])
     assert modules
     assert modules <= set(sys.stdlib_module_names) | {"__future__"}, modules
+
+
+# ---- bundles -------------------------------------------------------------------------------
+
+# What the published -full image ships (images.yml nlp-full: dist/packs into full.Dockerfile).
+FULL_IMAGE = {"dictionary-nl", "sentences-nl", "mt-nl-en"}
+# Every pack published today, so a bundle that grows by accident shows up.
+ALL = ("dictionary-nl", "sentences-nl", "mt-nl-en", "audio-nl", "tts-nl", "levels-nl", "asr-nl")
+
+
+def test_every_bundle_pack_is_in_packs_json() -> None:
+    manifest = json.loads((NLP / "src" / "vuurtoren_nlp" / "packs.json").read_text())["packs"]
+    for name, bundle in json.loads(POLICY.read_text())["bundles"].items():
+        assert set(bundle["packs"]) <= set(manifest), name
+        assert set(bundle.get("optional", [])) <= set(bundle["packs"]), name
+
+
+@pytest.fixture
+def host(tmp_path: Path) -> Iterator[tuple[str, dict]]:
+    """A data host on localhost with every pack at packs-<version>/, and its manifest."""
+    root = tmp_path / "host"
+    manifest: dict = {"format": 1, "packs": {}}
+    for i, name in enumerate(ALL):
+        version = f"1.0.{i}"
+        src = tmp_path / "src" / name
+        src.mkdir(parents=True)
+        (src / "data").write_text(name)
+        (root / f"packs-{version}").mkdir(parents=True)
+        archive = root / f"packs-{version}" / f"{name}-{version}.tar.gz"
+        build_packs.make_archive(src, archive)
+        manifest["packs"][name] = {
+            "version": version,
+            "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+            "size": archive.stat().st_size,
+        }
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **kw) -> None:  # type: ignore[no-untyped-def]
+            super().__init__(*a, directory=str(root), **kw)
+
+        def log_message(self, *a) -> None:  # type: ignore[no-untyped-def]
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}/packs-{{version}}", manifest
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _fake_grammar(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """build_grammar runs spaCy over the sentences: here it only leaves a file."""
+    seen: list[Path] = []
+
+    def fake(sentences: Path, out: Path) -> Path:
+        seen.append(sentences)
+        dest = out / "grammar-examples-nl-test.tar.gz"
+        dest.write_bytes(b"g")
+        return dest
+
+    monkeypatch.setattr(build_packs, "build_grammar", fake)
+    return seen
+
+
+def _drop(host: tuple[str, dict], tmp_path: Path, name: str) -> None:
+    version = host[1]["packs"][name]["version"]
+    (tmp_path / "host" / f"packs-{version}" / f"{name}-{version}.tar.gz").unlink()
+
+
+def test_full_image_bundle_downloads_exactly_its_packs_and_grammar(
+    host: tuple[str, dict], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, manifest = host
+    seen = _fake_grammar(monkeypatch)
+    out = tmp_path / "out"
+    out.mkdir()
+    assert build_packs.bundle(manifest, "full-image", out, url=url) == 0
+    names = {f.name for f in out.iterdir()}
+    want = {f"{n}-{manifest['packs'][n]['version']}.tar.gz" for n in FULL_IMAGE}
+    assert names == want | {"grammar-examples-nl-test.tar.gz"}
+    assert [p.name for p in seen] == ["sentences-nl.sqlite"]
+
+
+def test_full_image_bundle_from_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """full.Dockerfile's source build: no asr-nl in the data dir, and none is asked for."""
+    seen = _fake_grammar(monkeypatch)
+    data = tmp_path / "data"
+    (data / "mt-nl-en").mkdir(parents=True)
+    (data / "mt-nl-en" / "model.bin").write_text("m")
+    for f in ("dictionary-nl.sqlite", "sentences-nl.sqlite"):
+        (data / f).write_text(f)
+    manifest = {"format": 1, "packs": {n: {"version": "2.0.0"} for n in ALL}}
+    out = tmp_path / "out"
+    out.mkdir()
+    assert build_packs.bundle(manifest, "full-image", out, data=data) == 0
+    names = {f.name for f in out.iterdir()}
+    assert names == {f"{n}-2.0.0.tar.gz" for n in FULL_IMAGE} | {"grammar-examples-nl-test.tar.gz"}
+    assert seen == [data / "sentences-nl.sqlite"]
+    for n in FULL_IMAGE:
+        assert manifest["packs"][n]["sha256"] and manifest["packs"][n]["size"]
+    assert "sha256" not in manifest["packs"]["asr-nl"]
+
+
+def test_desktop_offline_without_audio_works(
+    host: tuple[str, dict], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, manifest = host
+    _fake_grammar(monkeypatch)
+    _drop(host, tmp_path, "audio-nl")
+    out = tmp_path / "out"
+    out.mkdir()
+    assert build_packs.bundle(manifest, "desktop-offline", out, url=url) == 0
+    got = {f.name.rsplit("-", 1)[0] for f in out.glob("*.tar.gz")}
+    assert got == {"dictionary-nl", "sentences-nl", "mt-nl-en", "tts-nl", "grammar-examples-nl"}
+
+
+def test_desktop_offline_without_tts_fails(
+    host: tuple[str, dict], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, manifest = host
+    _fake_grammar(monkeypatch)
+    _drop(host, tmp_path, "tts-nl")
+    out = tmp_path / "out"
+    out.mkdir()
+    assert build_packs.bundle(manifest, "desktop-offline", out, url=url) != 0
+
+
+def test_bundle_checks_size_and_digest(
+    host: tuple[str, dict], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, manifest = host
+    _fake_grammar(monkeypatch)
+    manifest["packs"]["mt-nl-en"]["size"] += 1
+    out = tmp_path / "out"
+    out.mkdir()
+    assert build_packs.bundle(manifest, "full-image", out, url=url) != 0
+
+
+def _sidecar_src(tmp_path: Path, leave_out: str) -> Path:
+    manifest = json.loads((NLP / "src" / "vuurtoren_nlp" / "packs.json").read_text())["packs"]
+    src = tmp_path / "packs"
+    src.mkdir()
+    for name, entry in manifest.items():
+        if name != leave_out:
+            (src / f"{name}-{entry['version']}.tar.gz").write_bytes(b"x")
+    (src / "grammar-examples-nl-1-abc.tar.gz").write_bytes(b"g")
+    return src
+
+
+def test_sidecar_copies_the_desktop_offline_bundle(tmp_path: Path) -> None:
+    out = tmp_path / "sidecar"
+    build_sidecar.copy_packs(_sidecar_src(tmp_path, "audio-nl"), out)
+    got = {f.name.rsplit("-", 1)[0] for f in (out / "packs").iterdir()}
+    # Only the bundle: asr-nl and levels-nl in the source dir stay out.
+    assert got == {"dictionary-nl", "sentences-nl", "mt-nl-en", "tts-nl", "grammar-examples-nl-1"}
+
+
+def test_sidecar_needs_tts(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        build_sidecar.copy_packs(_sidecar_src(tmp_path, "tts-nl"), tmp_path / "sidecar")
+
+
+def test_full_dockerfile_reads_the_bundle() -> None:
+    """Its URL and source paths fetch or build what the published -full image ships."""
+    text = (NLP / "full.Dockerfile").read_text()
+    code = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+    calls = [line for line in code if "build_packs.py" in line and "--out" in line]
+    assert len(calls) == 2
+    assert all("--bundle full-image" in line for line in calls)
+    assert "--grammar-from" not in text.split("FROM ${BASE} AS packs")[1]
