@@ -86,12 +86,13 @@ export function createLiveServices(
     noOwnLanguageServer:
       currentDevice().languageServer !== "bundled" && currentDevice().kind === "android",
   });
-  const { settings, lang, nlp, anki } = config;
+  const { settings, lang, nlp, alone, anki } = config;
   const learner = createLearnerCache(repo, lang);
   const dictionary = createLiveDictionary({
     repo,
     lang,
     nlp,
+    alone,
     localGloss: deviceDictionary()?.gloss,
     localEntry: deviceDictionary()?.entry,
   });
@@ -247,6 +248,7 @@ export function createLiveServices(
   const pairs = createLivePairs({
     view: texts.view,
     nlp,
+    alone,
     aiReady: ai.aiReady,
     aiTranslate: ai.translateSentences,
     storyLines: (v) => stories.storyLines(v.text, v.tokens),

@@ -281,6 +281,18 @@ export type KnownUndo =
   | { cards: { cardId: number; schedule: CardSchedule | null; suspended: boolean }[] };
 
 /**
+ * The language server the language calls use, resolved at each call. `here`: this computer, or
+ * the default address. `server`: the synced server, with this computer behind it. `paired`: the
+ * server a phone (or the web app) syncs with, with its token. `own`: an address the learner set.
+ * `alone`: the browser app with no server. `none`: a phone without a server.
+ */
+export type LanguageConnection = {
+  where: "here" | "server" | "paired" | "own" | "alone" | "none";
+  url: string;
+  fetch: typeof fetch;
+};
+
+/**
  * Everything the UI needs from the outside world. The app never talks to the database,
  * AnkiConnect or the NLP server directly; swap the implementation passed to <ServicesProvider>.
  */
@@ -468,6 +480,8 @@ export interface AppServices
   ocrAvailable(): Promise<boolean>;
   /** Where texts are analysed now: the synced server (with this computer behind it) or here. */
   analysisPlace?(): Promise<{ where: "server"; url: string } | { where: "here" }>;
+  /** The language server every language call uses now: where it is and its address. */
+  languageConnection?(): Promise<Omit<LanguageConnection, "fetch">>;
   syncAnki(onProgress?: (msg: string) => void): Promise<LearnerSummary>;
   learnerSummary(): Promise<LearnerSummary>;
   /** The last `days` (default 7) local days of pages read, exercises answered and words added. */

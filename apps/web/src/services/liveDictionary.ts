@@ -17,7 +17,7 @@ import {
 import type { VuurtorenRepository, WordInfo } from "@app/db";
 import type { EntryResult, NlpClient } from "@app/nlp-client";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
-import { browserAppAlone, nlpOutage } from "./liveSettings.js";
+import { nlpOutage } from "./liveSettings.js";
 
 export type Dictionary = Awaited<ReturnType<NlpClient["gloss"]>>;
 
@@ -164,16 +164,6 @@ export interface AlignedMeaning {
 
 const alignKey = (w: WordInSentence) => `${w.start}:${w.end}:${w.sentence}`;
 
-/**
- * Dictionary or sentence translation failed. An outage is already reported as "nlp" by the
- * client watcher; a missing feature (503: dictionary not built, model not fetched) is
- * reported as "translate".
- */
-function translationFailed(e: unknown): void {
-  if (!nlpOutage(e) && !browserAppAlone())
-    reportDegraded("translate", DEGRADED_MESSAGES.translate, e);
-}
-
 export interface LiveDictionaryDeps {
   repo: VuurtorenRepository;
   lang: () => Promise<string>;
@@ -185,6 +175,8 @@ export interface LiveDictionaryDeps {
   localGloss?: ((words: string[]) => Promise<Dictionary | null>) | undefined;
   /** The same pack's full entry of one word for the word card (dictionary v2), or null. */
   localEntry?: ((word: string, pos?: string) => Promise<EntryResult | null>) | undefined;
+  /** The browser app with no server: its failures are not reported. */
+  alone?: () => Promise<boolean>;
 }
 
 /** An inline meaning; `note` marks a guess ("from woord + -loos", "in this sentence"). */
@@ -201,7 +193,18 @@ export function createLiveDictionary({
   nlp,
   localGloss,
   localEntry,
+  alone,
 }: LiveDictionaryDeps) {
+  /**
+   * Dictionary or sentence translation failed. An outage is already reported as "nlp" by the
+   * client watcher; a missing feature (503: dictionary not built, model not fetched) is
+   * reported as "translate".
+   */
+  async function translationFailed(e: unknown): Promise<void> {
+    if (!nlpOutage(e) && !(await alone?.()))
+      reportDegraded("translate", DEGRADED_MESSAGES.translate, e);
+  }
+
   /**
    * Everything the word card shows about one word: from the pack on the device when it is
    * there, else from the language server; null when neither can answer.
@@ -349,7 +352,7 @@ export function createLiveDictionary({
       } catch (e) {
         // dictionary unavailable (503 when not built, or the server is down): retry next time
         complete = false;
-        translationFailed(e);
+        await translationFailed(e);
       }
     }
     const found = new Map<string, string>();
@@ -400,7 +403,7 @@ export function createLiveDictionary({
         }
       } catch (e) {
         // optional: model not fetched (503) or server down
-        translationFailed(e);
+        await translationFailed(e);
       }
     }
     const out = new Map<string, AlignedMeaning>();
@@ -421,7 +424,7 @@ export function createLiveDictionary({
         clearDegraded("translate");
       } catch (e) {
         // optional: model not fetched (503) or server down
-        translationFailed(e);
+        await translationFailed(e);
       }
     }
     const out = new Map<string, string>();
@@ -441,7 +444,7 @@ export function createLiveDictionary({
       return dict;
     } catch (e) {
       // The dictionary is optional (503 when not built): words show without meanings.
-      translationFailed(e);
+      await translationFailed(e);
       return {};
     }
   }
