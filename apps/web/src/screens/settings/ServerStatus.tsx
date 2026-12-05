@@ -62,10 +62,21 @@ export function ServerStatus() {
     enabled: server,
     retry: false,
   });
-  const lang = useQuery({
-    queryKey: ["server-status", "nlp", settings.data?.nlpUrl ?? ""],
-    queryFn: () => services.languageHealth(),
+  const conn = useQuery({
+    queryKey: ["server-status", "connection", settings.data?.nlpUrl ?? ""],
+    queryFn: () => services.languageConnection?.() ?? Promise.resolve(null),
     enabled: !demo && settings.isSuccess,
+  });
+  const lang = useQuery({
+    queryKey: [
+      "server-status",
+      "nlp",
+      settings.data?.nlpUrl ?? "",
+      conn.data?.where ?? "",
+      conn.data?.url ?? "",
+    ],
+    queryFn: () => services.languageHealth(),
+    enabled: !demo && settings.isSuccess && !conn.isPending,
     retry: false,
   });
   const info = useQuery({

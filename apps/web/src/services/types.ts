@@ -290,6 +290,8 @@ export type LanguageConnection = {
   where: "here" | "server" | "paired" | "own" | "alone" | "none";
   url: string;
   fetch: typeof fetch;
+  /** `server` only: the same request without the fallback to this computer (for the status). */
+  direct?: typeof fetch;
 };
 
 /** What a language server's `/health` says (Settings > Server status). */

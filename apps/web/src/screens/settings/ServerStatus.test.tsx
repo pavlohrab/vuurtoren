@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { VuurtorenRepository } from "@app/db";
+import { createLiveSettings } from "../../services/liveSettings.js";
 import { ToastProvider } from "@app/ui";
 import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
@@ -35,5 +37,38 @@ describe("Server status asks the connection (ARCH4)", () => {
     ).toBeVisible();
     expect(within(status).getByText("This computer's language server")).toBeVisible();
     expect(within(status).getByText(/version 3\.1\.4/)).toBeVisible();
+  });
+
+  it("a paired phone shows the paired server's answer, asked with the bearer", async () => {
+    const paired = vi.fn<(u: RequestInfo | URL, i?: RequestInit) => Promise<Response>>(
+      async () => new Response(JSON.stringify({ status: "ok", version: "7.7.7" })),
+    );
+    const live = createLiveSettings({
+      repo: { setting: async () => ({}) } as unknown as VuurtorenRepository,
+      platform: {
+        fetch: vi.fn() as unknown as typeof fetch,
+        storage: { getItem: () => null, setItem: () => undefined } as never,
+      },
+      changed: () => undefined,
+      noOwnLanguageServer: true,
+      languageServer: async () => ({
+        url: "https://srv.example/nlp",
+        token: "tok",
+        fetch: paired as unknown as typeof fetch,
+      }),
+    });
+    const services = { ...createMockServices({ latencyMs: 0 }), ...live.services };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ServicesProvider services={services}>
+          <ToastProvider>
+            <ServerStatus />
+          </ToastProvider>
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/At srv\.example · version 7\.7\.7/)).toBeVisible();
+    expect(String(paired.mock.calls[0]![0])).toBe("https://srv.example/nlp/health");
+    expect(new Headers(paired.mock.calls[0]![1]?.headers).get("authorization")).toBe("Bearer tok");
   });
 });

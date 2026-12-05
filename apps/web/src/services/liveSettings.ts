@@ -199,17 +199,15 @@ export function createLiveSettings({
     // A computer with a server to sync with analyses there (B6), itself when it can't.
     const server =
       serverLanguageServer && s.analyseOnServer !== false ? await serverLanguageServer() : null;
-    if (server)
+    if (server) {
+      const direct = withBearer(server.fetch ?? platform.fetch, server.url, server.token);
       return {
         where: "server",
         url: server.url,
-        fetch: withFallback(
-          withBearer(server.fetch ?? platform.fetch, server.url, server.token),
-          server.url,
-          url,
-          platform.fetch,
-        ),
+        fetch: withFallback(direct, server.url, url, platform.fetch),
+        direct,
       };
+    }
     // A synced Settings event can carry the computer's custom URL (including localhost).
     // On a paired phone the server connection and its token belong to this device.
     const theirs =
@@ -253,13 +251,9 @@ export function createLiveSettings({
     const c = await connection();
     if (c.where !== "server")
       return { where: c.where, url: c.url, ...(await askHealth(c.url, c.fetch)) };
-    const server = await serverLanguageServer?.();
-    const direct = server
-      ? withBearer(server.fetch ?? platform.fetch, server.url, server.token)
-      : c.fetch;
     const ownUrl = (await settings()).nlpUrl;
     const [answer, own] = await Promise.all([
-      askHealth(c.url, direct),
+      askHealth(c.url, c.direct ?? c.fetch),
       askHealth(ownUrl, platform.fetch),
     ]);
     return { where: c.where, url: c.url, ...answer, own: { url: ownUrl, ...own } };
