@@ -58,7 +58,7 @@ import { writePracticeAgain } from "../lastPractice.js";
 import { readLastText } from "../lastText.js";
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
 import { countLessonToday, readToday } from "./lessonToday.js";
-import { storyToStart } from "../services/stories.js";
+import { readStartLevel, storyToStart } from "../services/stories.js";
 import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
 
 import { type WordInspectorHandle, useWordInspector } from "./useWordInspector.js";
@@ -464,7 +464,7 @@ function StartView({
   const o = overview.data;
   const stories = useStoryShelf();
   const openStory = useOpenStory();
-  const story = stories.data ? storyToStart(stories.data) : null;
+  const story = stories.data ? storyToStart(stories.data, readStartLevel()) : null;
   // Listening needs a Dutch voice; while the check runs it stays available.
   const noVoice = voice === false;
   const effective = skills.filter((s) => !(s === "listening" && noVoice));

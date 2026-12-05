@@ -340,6 +340,19 @@ describe("Practice session", () => {
     expect(await screen.findByRole("button", { name: `Read ${story.title}` })).toBeInTheDocument();
   });
 
+  it("an empty Practice starts at the level the check found (R8-6)", async () => {
+    const { base, services } = emptyServices(true);
+    const shelf = await base.storyShelf();
+    const a2 = storyToStart(shelf, "A2")!;
+    expect(a2.level).toBe("A2");
+    expect(storyToStart(shelf)!.slug).not.toBe(a2.slug);
+    localStorage.setItem("vuurtoren.startLevel", "A2");
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    expect(await screen.findByRole("button", { name: `Read ${a2.title}` })).toBeInTheDocument();
+  });
+
   it("an empty Practice shows no button until the shelf has loaded", async () => {
     const { base, services } = emptyServices(true);
     let release: () => void = () => {};
