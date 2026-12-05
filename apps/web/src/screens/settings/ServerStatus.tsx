@@ -180,7 +180,12 @@ export function ServerStatus() {
       });
       if (h.where === "server") {
         if ("error" in h) {
-          if (!hush) rows.push(unreachable("Language server", h.url, h.error));
+          rows.push({
+            label: "Server address",
+            tone: "error",
+            value: `${h.url} (${h.error})`,
+            copyOnly: true,
+          });
         } else
           rows.push({
             label: "Texts are analysed",
@@ -201,7 +206,7 @@ export function ServerStatus() {
         if (!hush)
           rows.push(
             unreachable(
-              h.where === "server" ? "This computer's language server" : "Language server",
+              h.where === "server" ? "Texts are analysed" : "Language server",
               detail.url,
               detail.answer.error,
             ),
@@ -217,11 +222,18 @@ export function ServerStatus() {
           if (k === "syntaxdot" || k === "listen") continue;
           const name = DATA_NAMES[k] ?? k;
           const pack = packs?.items[DATA_PACKS[k] ?? ""];
+          if (present) continue;
           if (busy && pack && pack.state !== "ok") installing.push(name);
           else if (pack && (pack.state === "missing" || pack.state === "outdated"))
             available.push(name);
-          else if (!present) absent.push(name);
+          else absent.push(name);
         }
+        const updates = Object.entries(DATA_PACKS)
+          .filter(
+            ([k, pack]) =>
+              detailHealth.data?.[k] === true && packs?.items[pack]?.state === "outdated",
+          )
+          .map(([k]) => DATA_NAMES[k] ?? k);
         const failed = Object.entries(packs?.items ?? {}).filter(([, p]) =>
           p.activity?.startsWith("error"),
         );
@@ -231,15 +243,28 @@ export function ServerStatus() {
           absent.length ? `not included: ${absent.join(", ")}` : "",
         ].filter(Boolean);
         // Where texts are analysed: this computer, or a server at an address.
-        const where = isLocal(nlp) ? "On this computer" : `At ${hostOf(nlp)}`;
+        const down = h.where === "server" && "error" in h;
+        const where = `${isLocal(nlp) ? "On this computer" : `At ${hostOf(nlp)}`}${
+          down ? ` · ${hostOf(h.url)} can't be reached` : ""
+        }`;
         rows.push({
-          label: h.where === "server" ? "This computer's language server" : "Texts are analysed",
+          label:
+            h.where === "server" && !down
+              ? "This computer's language server"
+              : "Texts are analysed",
           tone: installing.length ? "pending" : said.length || failed.length ? "warn" : "ok",
           value: `${where} · version ${detailHealth.version}, ${
             said.length ? said.join("; ") : "all data present"
           }${failed.length ? ` (data pack ${failed.map(([k]) => k).join(", ")} failed)` : ""}`,
         });
         rows.push({ label: "Address", tone: "ok", value: nlp, copyOnly: true });
+        if (updates.length)
+          rows.push({
+            label: "Data updates",
+            tone: "ok",
+            value: updates.join(", "),
+            copyOnly: true,
+          });
         if (detailHealth.analyzerVersion)
           rows.push({
             label: "Analysis version",

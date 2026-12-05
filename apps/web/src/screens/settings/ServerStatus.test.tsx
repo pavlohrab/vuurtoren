@@ -32,18 +32,23 @@ function show(
 
 describe("Server status asks the connection (ARCH4)", () => {
   it("the server down: its row says so, and this computer's row has its own answer", async () => {
-    show(async () => ({
-      where: "server",
-      url: "https://srv.example/nlp",
-      error: "Failed to fetch",
-      own: { url: "http://127.0.0.1:9000", health: { version: "3.1.4", data: {} } },
-    }));
+    show(
+      async () => ({
+        where: "server",
+        url: "https://srv.example/nlp",
+        error: "Failed to fetch",
+        own: { url: "http://127.0.0.1:9000", health: { version: "3.1.4", data: {} } },
+      }),
+      new QueryClient(),
+      mode("desktop"),
+    );
     const status = await screen.findByRole("region", { name: "Server status" });
     expect(
-      await within(status).findByText(/Not reachable at https:\/\/srv\.example\/nlp/),
+      await within(status).findByText(
+        /^On this computer · srv\.example can't be reached · version 3\.1\.4/,
+      ),
     ).toBeVisible();
-    expect(within(status).getByText("This computer's language server")).toBeVisible();
-    expect(within(status).getByText(/version 3\.1\.4/)).toBeVisible();
+    expect(within(status).queryByText(/Not answering yet/)).toBeNull();
   });
 
   it("a paired phone shows the paired server's answer, asked with the bearer", async () => {
@@ -183,6 +188,25 @@ describe("Server status says where texts are analysed and what is missing (ARCH4
     );
     const row = await screen.findByText(/^On this computer · version 3\.1\.4/);
     expect(row.textContent).toContain("available to download: dictionary");
+  });
+
+  it("present data is never listed as missing; an outdated pack goes in the copy only", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    show(
+      async () =>
+        here({
+          data: { dictionary: true },
+          packs: { busy: false, items: { "dictionary-nl": { state: "outdated" } } },
+        }),
+      new QueryClient(),
+      mode("desktop"),
+    );
+    const row = await screen.findByText(/^On this computer · version 3\.1\.4/);
+    expect(row.textContent).toContain("all data present");
+    screen.getByRole("button", { name: "Copy" }).click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(String((writeText.mock.calls[0] as unknown[])[0])).toContain("Data updates: dictionary");
   });
 
   it("the copied status keeps the address and versions", async () => {
