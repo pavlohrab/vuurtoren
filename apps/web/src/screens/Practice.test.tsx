@@ -691,6 +691,37 @@ describe("Practice session", () => {
     expect(await screen.findByText("1 of 1 correct.")).toBeInTheDocument();
   });
 
+  it("keeps asking while the answer saves after End session is clicked", async () => {
+    const list = MOCK_EXERCISES.filter((e) => e.kind === "gender");
+    const base = createMockServices({ latencyMs: 0 });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const services: AppServices = {
+      ...base,
+      startPractice: async () => list,
+      answerExercise: async (e, a) => {
+        await gate;
+        return base.answerExercise(e, a);
+      },
+    };
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    const user = userEvent.setup();
+    await begin(user);
+    await user.keyboard("d");
+    await user.keyboard("{Escape}");
+    await user.click(
+      within(screen.getByRole("group", { name: "End the session?" })).getByRole("button", {
+        name: "End session",
+      }),
+    );
+    // A slow (AI-checked) answer: the question stays until the summary.
+    expect(screen.getByRole("group", { name: "End the session?" })).toBeInTheDocument();
+    release();
+    expect(await screen.findByText("1 of 1 correct.")).toBeInTheDocument();
+  });
+
   it("waits for an answer that is still being saved before ending", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "gender");
     const base = createMockServices({ latencyMs: 0 });

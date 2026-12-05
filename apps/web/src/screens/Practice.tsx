@@ -933,6 +933,7 @@ function Session({
           !(e.target instanceof Element && e.target.closest(".practice-confirm button"))
         ) {
           e.preventDefault();
+          cancelEnd();
           endSession();
         }
         return;

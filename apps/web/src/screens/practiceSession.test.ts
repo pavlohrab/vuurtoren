@@ -334,7 +334,7 @@ describe("practiceSession", () => {
     s = run(s, { type: "end-asked" }, { type: "end" });
     expect(s.ended).toBeNull();
     expect(s.endWhenSaved).toBe(true);
-    expect(s.confirmEnd).toBe(false);
+    expect(s.confirmEnd).toBe(true);
     s = practiceSession(s, {
       type: "answered",
       step: sent,
@@ -346,6 +346,27 @@ describe("practiceSession", () => {
     // The answer is in the summary; the second go it brought is not counted as left (as today).
     expect(s.ended?.answered.map((a) => a.exercise.id)).toEqual(["a"]);
     expect(s.ended?.left).toBe(2);
+  });
+
+  it("keeps the end question while the answer saves, unless Enter hid it first", () => {
+    const asking = run(
+      initSession([ex("a"), ex("b")]),
+      { type: "answer-sent" },
+      { type: "end-asked" },
+    );
+    // The End session button: the question stays until the summary.
+    const clicked = practiceSession(asking, { type: "end" });
+    expect(clicked.confirmEnd).toBe(true);
+    expect(clicked.endWhenSaved).toBe(true);
+    // Enter in the question: the screen hides it, then ends.
+    const entered = run(asking, { type: "end-cancelled" }, { type: "end" });
+    expect(entered.confirmEnd).toBe(false);
+    expect(entered.endWhenSaved).toBe(true);
+    // Keep going after End: hidden, and it still ends once saved.
+    const kept = run(clicked, { type: "end-cancelled" });
+    expect(kept.endWhenSaved).toBe(true);
+    const done = run(kept, { type: "answer-failed", step: kept.step, message: "x" });
+    expect(done.ended).not.toBeNull();
   });
 
   it("ends without the answer when saving it failed", () => {

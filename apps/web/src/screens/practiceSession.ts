@@ -311,7 +311,8 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
 
     case "end": {
       // The summary waits for the answer being saved, which counts as done (RC4).
-      if (s.busy) return { ...s, confirmEnd: false, endWhenSaved: true };
+      // The question stays until then; Enter in it hides it first (end-cancelled).
+      if (s.busy) return { ...s, endWhenSaved: true };
       return finish(s, true);
     }
   }
