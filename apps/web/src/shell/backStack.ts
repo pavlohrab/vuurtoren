@@ -104,6 +104,8 @@ export function levelUp(
     return { to: sub ? `/grammar/${id}` : "/grammar" };
   }
   if (area === "exam" && id) return { to: "/exam" };
+  // Progress is opened from Practice (R8-36): Back leads there, not to Read.
+  if (area === "progress") return { to: "/practice" };
   if (area === "courses" && id)
     return { to: sub && id !== "import" ? `/courses/${id}` : "/courses" };
   if (area === "read" && id && sub) return { to: `/read/${id}` };

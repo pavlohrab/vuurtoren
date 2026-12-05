@@ -80,6 +80,7 @@ describe("native card store", () => {
     expect(await repo.nativeNoteStatus("nl", [11], T0)).toEqual([]);
     // The other notes and the deck are untouched.
     expect((await repo.nativeCard("nl", 102))?.card.id).toBe(102);
+    expect((await repo.nativeCard("nl", 102))?.origin).toBe("apkg");
     expect((await repo.nativeDecks("nl", T0)).map((d) => d.name)).toContain("Dutch");
   });
 

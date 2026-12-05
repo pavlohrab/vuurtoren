@@ -887,6 +887,8 @@ export interface NativeCardView {
   card: NativeCard;
   note: NativeNote;
   notetype: NativeNotetype;
+  /** Where the note came from: "vuurtoren" (made here), "apkg" or "anki". */
+  origin: string;
   options: DeckOptions;
 }
 

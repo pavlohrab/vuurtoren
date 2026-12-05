@@ -80,7 +80,7 @@ describe("App with mock services", () => {
   });
 
   it("shows the words table", async () => {
-    renderApp("/words/all?layout=list");
+    renderApp("/words/all?layout=search");
     await waitFor(() => expect(screen.getByText("gracht")).toBeInTheDocument());
   });
 });

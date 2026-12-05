@@ -433,7 +433,7 @@ export function Review() {
             {waiting > 0
               ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
               : deferred > 0
-                ? `${plural(deferred, "review")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit).`
+                ? `${plural(deferred, "card")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit).`
                 : "More cards are optional."}
           </p>
           <div className="review-end-actions">
@@ -488,6 +488,10 @@ function CardView({
   playing: string | null;
   onPlay: (which: "word" | "sentence") => void;
 }) {
+  // The deck path means something only for cards that came from Anki.
+  const meta = [card.isNew ? "New" : "", card.fromAnki ? card.deck : ""]
+    .filter(Boolean)
+    .join(" · ");
   const urls = useMediaUrls(card.media);
   const front = useMemo(() => sanitizeCardHtml(card.front, urls), [card.front, urls]);
   const back = useMemo(() => sanitizeCardHtml(card.back, urls), [card.back, urls]);
@@ -519,10 +523,7 @@ function CardView({
         if (!shown && !(e.target as HTMLElement).closest("button")) onReveal();
       }}
     >
-      <div className="review-meta k-overline">
-        {card.isNew ? "New · " : ""}
-        {card.deck}
-      </div>
+      {meta ? <div className="review-meta k-overline">{meta}</div> : null}
       {card.layout === "vocab" ? (
         <>
           <div className="review-said">

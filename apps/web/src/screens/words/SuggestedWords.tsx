@@ -8,6 +8,7 @@ import { useState } from "react";
 import { AddToAnki, Button, deckName, useNativeMode, useToast } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
+import { plural } from "../../format.js";
 import { useDeckChoice } from "../useDeckChoice.js";
 
 export function SuggestedWords() {
@@ -49,7 +50,7 @@ export function SuggestedWords() {
           aria-controls="suggested-words"
           onClick={() => setOpen((o) => !o)}
         >
-          <Sparkles size={14} aria-hidden /> Suggested ({list.length})
+          <Sparkles size={14} aria-hidden /> {plural(list.length, "word")} to add
         </button>
       </div>
       {open ? (

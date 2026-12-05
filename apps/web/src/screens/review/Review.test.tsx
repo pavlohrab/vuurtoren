@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
+import type { ReviewCard } from "../../services/nativeTypes.js";
 import type { AppServices } from "../../services/types.js";
 import { sanitizeCardHtml } from "./sanitize.js";
 
@@ -209,7 +210,7 @@ describe("Review", () => {
     const words = await within(nav).findByRole("link", { name: /^Words/ });
     expect(await within(words).findByLabelText("2 cards due")).toBeVisible();
     // From Today on Read, so the review goes back to Read (JR1).
-    expect(await screen.findByRole("link", { name: "4 cards to review" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "4 cards today" })).toHaveAttribute(
       "href",
       "/review?from=read",
     );
@@ -224,5 +225,24 @@ describe("Review", () => {
     expect(sanitizeCardHtml(html, { "a.png": "blob:1" })).toBe(
       '<div>a<img src="blob:1"><b>b</b></div>',
     );
+  });
+});
+
+describe("Review card deck line", () => {
+  async function withCard(patch: Partial<ReviewCard>) {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const queue = await base.reviewQueue();
+    const card = { ...queue.cards[0]!, ...patch };
+    setup("/review", { reviewQueue: async () => ({ ...queue, cards: [card] }) });
+    await screen.findByText("de fiets");
+    return card;
+  }
+  it("shows no deck path on a card the app made", async () => {
+    await withCard({});
+    expect(document.querySelector(".review-meta")?.textContent ?? "").not.toMatch(/::/);
+  });
+  it("shows the deck on a card that came from Anki", async () => {
+    await withCard({ deck: "Dutch::Verbs", fromAnki: true });
+    expect(document.querySelector(".review-meta")?.textContent).toContain("Dutch::Verbs");
   });
 });

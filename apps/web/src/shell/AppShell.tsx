@@ -99,7 +99,7 @@ const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigat
 /** The two rooms: which one a path belongs to (the nav marks it), or null for the others. */
 function roomOf(pathname: string): "read" | "words" | null {
   if (pathname === "/" || pathname === "/import" || pathname.startsWith("/read/")) return "read";
-  if (/^\/(words|review|progress)(\/|$)/.test(pathname)) return "words";
+  if (/^\/(words|review)(\/|$)/.test(pathname)) return "words";
   return null;
 }
 
@@ -236,7 +236,8 @@ export function AppShell() {
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
   const talk = ai.data?.configured === true;
   const room = roomOf(pathname);
-  const onPractice = /^\/practice(\/|$)/.test(pathname);
+  // Progress is reached from Practice (or More), so the tab bar lights Practice there (R8-36).
+  const onPractice = /^\/(practice|progress)(\/|$)/.test(pathname);
 
   // ⌘K / Ctrl+K opens the palette from anywhere.
   useEffect(() => {
@@ -693,7 +694,14 @@ function MoreLink({
   onSelect: () => void;
 }) {
   return (
-    <Link to={to} className="nav-more-item" role="menuitem" onClick={onSelect}>
+    <Link
+      to={to}
+      // Progress remembers that it was opened from here, so its back link leads back (R8-36).
+      {...(to === "/progress" ? { search: { from: "more" } } : {})}
+      className="nav-more-item"
+      role="menuitem"
+      onClick={onSelect}
+    >
       {icon}
       <span>{label}</span>
     </Link>

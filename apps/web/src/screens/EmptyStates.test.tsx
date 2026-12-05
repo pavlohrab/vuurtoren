@@ -42,7 +42,7 @@ describe("empty states", () => {
   });
 
   it("Words: a real empty state when there are no words at all", async () => {
-    setup("/words/all?layout=list", { words: async () => [], wordsToDecide: async () => [] });
+    setup("/words/all?layout=search", { words: async () => [], wordsToDecide: async () => [] });
     expect(await screen.findByRole("heading", { name: "No words yet" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Add text" })).toBeInTheDocument();
   });
@@ -75,20 +75,102 @@ describe("empty states", () => {
     expect(within(nav).queryByRole("link", { name: "Progress" })).toBeNull();
   });
 
-  it("Progress belongs to Words, with the way back to it; Talk hides without AI", async () => {
-    setup("/progress", {
+  it("Progress opened from Practice: back says Practice and the phone tab bar lights Practice", async () => {
+    setup("/progress?from=practice", {
       aiStatus: async () => ({ configured: false, provider: null, model: null }) as never,
     });
     const nav = await screen.findByRole("navigation", { name: "Main" });
     await waitFor(() =>
-      expect(within(nav).getByRole("link", { name: /^Words/ })).toHaveAttribute("data-active"),
+      expect(within(nav).getByRole("link", { name: /^Practice/ })).toHaveAttribute("data-active"),
     );
+    expect(within(nav).getByRole("link", { name: /^Words/ })).not.toHaveAttribute("data-active");
     expect(within(nav).queryByRole("link", { name: "Talk" })).toBeNull();
-    // The way back, on the page (the sidebar has a Words link too).
-    const back = (await screen.findAllByRole("link", { name: "Words" })).find(
+    const back = (await screen.findAllByRole("link", { name: "Practice" })).find(
       (l) => !nav.contains(l),
     );
-    expect(back).toHaveAttribute("href", "/words");
+    expect(back).toHaveAttribute("href", "/practice");
+  });
+
+  it("Progress opened from More: back goes to the page before it", async () => {
+    render(
+      <App
+        services={{ ...createMockServices({ latencyMs: 0, synced: false }) }}
+        history={createMemoryHistory({
+          initialEntries: ["/exam", "/progress?from=more"],
+          initialIndex: 1,
+        })}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("heading", { level: 1, name: /exam/i })).toBeVisible();
+  });
+
+  it("Progress from More with no history falls back to Practice", async () => {
+    setup("/progress?from=more");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    const back = (await screen.findAllByRole("link", { name: "Practice" })).find(
+      (l) => !nav.contains(l),
+    );
+    expect(back).toHaveAttribute("href", "/practice");
+  });
+
+  it("Progress with no origin (a direct load) goes back to Practice, like the lit tab", async () => {
+    setup("/progress");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    const back = (await screen.findAllByRole("link", { name: "Practice" })).find(
+      (l) => !nav.contains(l),
+    );
+    expect(back).toHaveAttribute("href", "/practice");
+  });
+
+  it("the command palette opens Progress, with Practice as the way back", async () => {
+    const user = setup("/");
+    await screen.findByRole("navigation", { name: "Main" });
+    await user.keyboard("{Control>}k{/Control}");
+    await user.click(await screen.findByRole("option", { name: /Progress/ }));
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    const back = (await screen.findAllByRole("link", { name: "Practice" })).find(
+      (l) => !nav.contains(l),
+    );
+    expect(back).toHaveAttribute("href", "/practice");
+  });
+
+  it("Progress with synced words but no recent activity keeps the full page", async () => {
+    setup("/progress", {
+      learnerSummary: async () => ({
+        ...emptySummary,
+        known: 2000,
+        learning: 300,
+        lastSync: Date.now(),
+      }),
+      activity: async () => [],
+    });
+    expect(await screen.findByRole("heading", { name: "Reading per week" })).toBeVisible();
+    expect(screen.queryByText("Your weeks show here after your first lesson.")).toBeNull();
+  });
+
+  it("Practice links to Progress with its origin; the More sheet does too", async () => {
+    const user = setup("/practice");
+    const link = await screen.findByRole("link", { name: /^Progress/ });
+    expect(link.getAttribute("href")).toContain("from=practice");
+    await user.click(await screen.findByRole("button", { name: "More" }));
+    const item = await screen.findByRole("menuitem", { name: "Progress" });
+    expect(item.getAttribute("href")).toContain("from=more");
+  });
+
+  it("Progress on day one: the numbers and one line, no charts", async () => {
+    setup("/progress", {
+      learnerSummary: async () => ({ ...emptySummary, lastSync: Date.now() }),
+      activity: async () => [],
+    });
+    expect(await screen.findByText("Your weeks show here after your first lesson.")).toBeVisible();
+    expect(screen.getByText("Known words")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Reading per week" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Reviews per week" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Practice per week" })).toBeNull();
+    expect(screen.queryByText("No reviews yet")).toBeNull();
   });
 
   it("the demo (synced) shows no Connect Anki banner", async () => {

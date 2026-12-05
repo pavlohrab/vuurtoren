@@ -10,6 +10,8 @@ export type { CardRating, NativeDeckSummary };
 export interface ReviewCard {
   cardId: number;
   deck: string;
+  /** The card came from Anki (an imported deck or a move from Anki), not made by the app. */
+  fromAnki?: boolean;
   /** Never answered before. */
   isNew: boolean;
   /**

@@ -31,7 +31,7 @@ import { errorText } from "../../services/errors.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import { useDeckChoice } from "../useDeckChoice.js";
 import { type StarterIndex, levelOf } from "./levels.js";
-import { ALL_WORDS, loadStarterIndex, useCurrentLevel } from "./WordsRoom.js";
+import { ALL_WORDS, loadStarterIndex, useCurrentLevel, useLevelProgress } from "./WordsRoom.js";
 import "./wordStack.css";
 
 /** Which words the stack holds. */
@@ -136,11 +136,14 @@ function reducedMotion(): boolean {
 
 export function WordStack({
   levels,
+  initialChoice,
   onOpen,
   onSearch,
 }: {
   /** The starter levels to offer as chips. */
   levels: readonly number[];
+  /** The set to open on (the level ring's own level, Q6); without it, as below. */
+  initialChoice?: StackChoice | undefined;
   /** Show a word's details in the word sheet. */
   onOpen: (key: string) => void;
   /** Open the list to find a word. */
@@ -152,9 +155,11 @@ export function WordStack({
   const toast = useToast();
   const deckChoice = useDeckChoice("reading");
   const { play, playing } = useSay();
-  // Opens on the words met while reading; with none yet, on the learner's current level.
-  const [picked, setChoice] = useState<StackChoice | null>(null);
+  // Opens on the set asked for; else on the words met while reading, and with none yet, on the
+  // learner's current level.
+  const [picked, setChoice] = useState<StackChoice | null>(initialChoice ?? null);
   const current = useCurrentLevel();
+  const progress = useLevelProgress();
   /** Keys answered in this visit (saved or waiting), so they leave the stack at once. */
   const [answered, setAnswered] = useState<readonly string[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -355,6 +360,30 @@ export function WordStack({
     { id: "new", label: "New" },
     ...levels.map((l) => ({ id: `level:${l}` as StackChoice, label: starterLevelName(l) })),
   ];
+  // Words left in a level: the slice's size less its known words, as in the strip on top
+  // ("69 of 500 known"), so the two add up; with Anki the stack holds fewer (Q7).
+  const stackLevel = choice.startsWith("level:") ? Number(choice.slice("level:".length)) : null;
+  const inLevel = progress.data?.find((p) => p.level === stackLevel);
+  const leftCount = inLevel
+    ? Math.max(0, inLevel.size - inLevel.known - (pending?.answer === "known" ? 1 : 0))
+    : null;
+  const left =
+    stackLevel !== null && leftCount !== null
+      ? `${leftCount.toLocaleString("en")} ${leftCount === 1 ? "word" : "words"} left in ${starterLevelName(stackLevel)}`
+      : null;
+
+  // The chosen chip in view: a level chip sits past the phone's right edge (R8-29).
+  const chipsRef = useRef<HTMLDivElement>(null);
+  const chipCount = chips.length;
+  useEffect(() => {
+    const row = chipsRef.current;
+    const chip = row?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!row || !chip) return;
+    const r = row.getBoundingClientRect();
+    const c = chip.getBoundingClientRect();
+    if (c.left >= r.left && c.right <= r.right) return;
+    row.scrollLeft += c.left - r.left - (r.width - c.width) / 2;
+  }, [choice, chipCount]);
   const e = loaded;
   const [from, to] = e?.sentenceHighlight ?? [0, 0];
   const lemma = e?.lemma ?? top?.key ?? "";
@@ -365,7 +394,7 @@ export function WordStack({
   return (
     <section className="word-stack" aria-label="Your words, one at a time">
       <div className="word-stack-top">
-        <div className="word-stack-chips" role="radiogroup" aria-label="Which words">
+        <div ref={chipsRef} className="word-stack-chips" role="radiogroup" aria-label="Which words">
           {chips.map((c) => (
             <button
               key={c.id}
@@ -474,7 +503,11 @@ export function WordStack({
             </Button>
           </div>
           <p className="word-stack-count" aria-live="polite">
-            {cards.length === 1 ? "The last word here" : `${cards.length} words to go`}
+            {left
+              ? left
+              : cards.length === 1
+                ? "The last word here"
+                : `${cards.length} words to go`}
           </p>
         </>
       )}

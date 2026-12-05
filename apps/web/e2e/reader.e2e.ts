@@ -129,7 +129,7 @@ test("Words on a computer: the Inbox (folders, the words, the chosen word)", asy
   await page.getByRole("link", { name: "Words" }).first().click();
   await expect(page).toHaveURL(/\/words\/all\?layout=list/);
   const rail = page.getByRole("navigation", { name: "Your words" });
-  await expect(rail.getByRole("link", { name: "Start review" })).toBeVisible();
+  await expect(rail.getByRole("link", { name: "Start" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "All words" })).toBeVisible();
   const pane = page.getByRole("complementary", { name: "The chosen word" });
   await expect(pane.getByRole("button", { name: "Open word card" })).toBeVisible();

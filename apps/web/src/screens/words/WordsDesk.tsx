@@ -329,13 +329,13 @@ export function WordsDesk() {
               <span className="wd-today-n">{due === undefined ? "…" : fmt(due)}</span>
               {today.data ? (
                 <span className="wd-muted">
-                  {plural(today.data.due, "review")} · {fmt(today.data.fresh)} new
+                  {fmt(today.data.due)} to repeat · {fmt(today.data.fresh)} new
                   {today.data.tomorrow ? ` · ${fmt(today.data.tomorrow)} tomorrow` : ""}
                 </span>
               ) : null}
             </p>
             <Link to="/review" className="k-btn k-btn--primary wd-wide">
-              Start review
+              Start
             </Link>
             <Link to="/practice" className="wd-ghost">
               Practise these words
@@ -343,9 +343,9 @@ export function WordsDesk() {
           </section>
         ) : (
           <section className="wd-today">
-            <h2 className="wd-over">Reviews</h2>
+            <h2 className="wd-over">Cards</h2>
             <p className="wd-muted" style={{ margin: 0 }}>
-              You review your cards in Anki. Words you add go to your Anki deck.
+              You study your cards in Anki. Words you add go to your Anki deck.
             </p>
             <Link to="/practice" className="wd-ghost">
               Practise these words

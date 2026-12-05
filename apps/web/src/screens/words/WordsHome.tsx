@@ -1,15 +1,14 @@
 /**
- * Words: what is due today first (Start opens the review in focus mode), then your level and
- * your list. With Vuurtoren's own cards the day's work is the review queue,
+ * Words: what is due today first (Start opens the review in focus mode), then your level; the
+ * computer also has your list. With Vuurtoren's own cards the day's work is the review queue,
  * as in Anki: due cards first, then new words up to the daily limit (Settings → Your words).
  * Connected to Anki, the reviews happen in Anki and Words shows the lists.
  */
-import { splitMeaningKey } from "@app/core";
 import { limitNote, useToday } from "../../today.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { type CSSProperties, useState, useSyncExternalStore } from "react";
+import { type CSSProperties, useSyncExternalStore } from "react";
 import { Skeleton, useNativeMode } from "@app/ui";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
@@ -59,7 +58,10 @@ export function WordsHome() {
   );
 }
 
-/** The phone's Words home (mock-practice-words A): the review, your level, then your list. */
+/**
+ * The phone's Words home: the day's cards and your level, nothing else (Q7). The lists stay on
+ * the computer.
+ */
 export function WordsAside() {
   const services = useServices();
   const native = useNativeMode();
@@ -82,8 +84,7 @@ export function WordsAside() {
       ) : (
         <AnkiNote />
       )}
-      <LevelRing />
-      <WordsPeek />
+      <LevelRing metWhileReading />
     </>
   );
 }
@@ -93,10 +94,18 @@ const BANDS = ["A1", "A2", "B1", "B2"] as const;
 
 /**
  * Your level, moving (mock progress-words-practice.html A): a ring for the band you're in,
- * "640 of 1,000", what changed this week and what's left to the next band. Opens Check your level.
+ * "640 of 1,000", what changed this week and what's left to the next band. Opens Check your
+ * level on that level (Q6). On the phone also how many words were met while reading.
  */
-export function LevelRing() {
+export function LevelRing({ metWhileReading = false }: { metWhileReading?: boolean }) {
   const services = useServices();
+  const met = useQuery({
+    queryKey: ["words", "to-decide-count"],
+    queryFn: async () =>
+      (await services.wordsToDecide({ limit: DECIDE_CAP, countOnly: true })).length,
+    staleTime: 30_000,
+    enabled: metWhileReading,
+  });
   const progress = useLevelProgress();
   const week = useQuery({
     queryKey: ["progress", "known", 2],
@@ -128,6 +137,9 @@ export function LevelRing() {
         <b>
           {fmt(known)} of {fmt(size)} words
         </b>
+        {metWhileReading && met.data ? (
+          <span>{met.data >= DECIDE_CAP ? `${DECIDE_CAP}+` : fmt(met.data)} met while reading</span>
+        ) : null}
         {up > 0 ? (
           <span>
             <span className="stages-up">+{fmt(up)}</span> known this week
@@ -141,74 +153,6 @@ export function LevelRing() {
       </span>
       <ChevronRight size={18} aria-hidden className="words-home-chevron" />
     </Link>
-  );
-}
-
-/** How many words the phone's home shows before All words. */
-const PEEK = 12;
-
-/** Your words on the phone's home: Learning or Known, the first few, and All words. */
-function WordsPeek() {
-  const services = useServices();
-  const [state, setState] = useState<"learning" | "known">("learning");
-  const summary = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
-  const words = useQuery({
-    queryKey: ["words", "peek", state],
-    queryFn: () => services.words({ state, limit: PEEK }),
-    staleTime: 30_000,
-  });
-  const count = (n: number | undefined) => (n === undefined ? "" : ` ${fmt(n)}`);
-  return (
-    <section className="words-peek" aria-labelledby="words-peek-h">
-      <h2 id="words-peek-h" className="due-today-label">
-        Your words
-      </h2>
-      <div className="words-peek-chips" role="radiogroup" aria-label="Show">
-        {(
-          [
-            ["learning", "Learning", summary.data?.learning],
-            ["known", "Known", summary.data?.known],
-          ] as const
-        ).map(([value, label, n]) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={state === value}
-            className="words-peek-chip"
-            onClick={() => setState(value)}
-          >
-            {label}
-            {count(n)}
-          </button>
-        ))}
-      </div>
-      {words.data === undefined ? (
-        <Skeleton style={{ height: 160 }} />
-      ) : words.data.length === 0 ? (
-        <p className="due-today-parts">
-          {state === "learning" ? "Words you add while reading show here." : "None yet."}
-        </p>
-      ) : (
-        <ul className="words-peek-list">
-          {words.data.map((w) => (
-            <li key={w.key}>
-              <Link to="/words/all" search={{ word: w.key }} className="words-peek-row">
-                <span className="words-peek-word">
-                  {w.article
-                    ? `${w.article} ${splitMeaningKey(w.key).lemma}`
-                    : splitMeaningKey(w.key).lemma}
-                </span>
-                {w.gloss ? <span className="words-peek-gloss">{w.gloss}</span> : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Link to="/words/all" search={{ state, layout: "list" }} className="words-aside-link">
-        All words →
-      </Link>
-    </section>
   );
 }
 
@@ -399,7 +343,7 @@ function DueToday({
         <>
           <p className="due-today-count">{plural(total, "card")}</p>
           <p className="due-today-parts">
-            {fmt(due)} to review · {fmt(fresh)} new{waiting ? ` · ${fmt(waiting)} to retry` : null}
+            {fmt(due)} to repeat · {fmt(fresh)} new{waiting ? ` · ${fmt(waiting)} to retry` : null}
           </p>
           <Link to="/review" className="k-btn k-btn--primary due-today-start">
             Start
@@ -425,7 +369,7 @@ function DueToday({
         </>
       )}
       {limitNote(deferred) ? <p className="due-today-parts">{limitNote(deferred)}</p> : null}
-      {tomorrow ? <p className="due-today-parts">{plural(tomorrow, "review")} tomorrow</p> : null}
+      {tomorrow ? <p className="due-today-parts">{plural(tomorrow, "card")} tomorrow</p> : null}
     </section>
   );
 }
@@ -433,9 +377,9 @@ function DueToday({
 function AnkiNote() {
   return (
     <section className="due-today due-today--anki">
-      <h2 className="due-today-label">Reviews</h2>
+      <h2 className="due-today-label">Cards</h2>
       <p className="due-today-parts">
-        You review your cards in Anki. Words you add go to your Anki deck.
+        You study your cards in Anki. Words you add go to your Anki deck.
       </p>
     </section>
   );

@@ -142,7 +142,10 @@ const reviewRoute = searchScreen("/review", () => import("./screens/review/Revie
   "more",
   "from",
 ]);
-const progressRoute = screen("/progress", () => import("./screens/Progress.js"), "Progress");
+/** /progress?from=practice|more (where it was opened from: its back link leads there, R8-36) */
+const progressRoute = searchScreen("/progress", () => import("./screens/Progress.js"), "Progress", [
+  "from",
+]);
 /** /settings?section=words|reading|devices|ai|data (older names: language, sync, account, advanced) */
 const settingsRoute = searchScreen(
   "/settings",

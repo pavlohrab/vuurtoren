@@ -106,3 +106,20 @@ describe("Words on a computer: the Inbox", () => {
     expect(screen.queryByRole("region", { name: "Selected words" })).toBeNull();
   });
 });
+
+describe("Words on a computer: what the phone drops stays (Q7)", () => {
+  it("the cards keep the Cards/List switch, and Find a word opens the list", async () => {
+    const { user, history } = setup("/words/all?layout=cards");
+    expect(await screen.findByRole("group", { name: "Show your words as" })).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Find a word" }));
+    await waitFor(() => expect(String(history.location.search)).toContain("layout=list"));
+    expect(await screen.findByRole("navigation", { name: "Your words" })).toBeVisible();
+  });
+
+  it("the level ring has no met-while-reading line", async () => {
+    setup("/words/all?layout=list");
+    const ring = await screen.findByRole("link", { name: /^Your level/ });
+    await waitFor(() => expect(ring).toHaveTextContent(/of [\d,]+ words/));
+    expect(ring).not.toHaveTextContent(/met while reading/);
+  });
+});

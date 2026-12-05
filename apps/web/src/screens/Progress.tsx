@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState, Skeleton } from "@app/ui";
@@ -37,14 +37,29 @@ export function Progress() {
   const q = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const coverage = texts.data ? libraryCoverage(texts.data) : null;
+  const { from }: { from?: string } = useSearch({ from: "/progress" });
+  // Progress sits under Practice: that is where back goes unless it came from More.
+  const origin = from === "more" ? "more" : "practice";
+  const activity = useQuery({
+    queryKey: ["activity", WEEKS * 7],
+    queryFn: () => services.activity(WEEKS * 7),
+    staleTime: 60_000,
+  });
+  // Until the first week has anything, the charts would be rows of zeros (R8-37).
   const s = q.data;
+  // Words from Anki count too: they are not on day one with no lesson in the app.
+  const dayOne =
+    activity.data !== undefined &&
+    s !== undefined &&
+    s.known + s.learning === 0 &&
+    activity.data.every((d) => d.reviews + d.exercises + d.pages + d.added === 0);
   const synced = Boolean(s?.lastSync) || s?.native === true;
 
   // Nothing synced and nothing read yet: one next step instead of a wall of zeros.
   if (s && !synced && s.known + s.learning === 0) {
     return (
       <div className="page page--list">
-        <WordsRoom />
+        <WordsRoom origin={origin} />
         <PageHeader title="Progress" />
         <EmptyState
           icon={<TrendingUp size={20} />}
@@ -62,7 +77,7 @@ export function Progress() {
 
   return (
     <div className="page page--list progress">
-      <WordsRoom />
+      <WordsRoom origin={origin} />
       <PageHeader
         title="Progress"
         lede={
@@ -101,16 +116,24 @@ export function Progress() {
           A word is known when you still remember it three weeks later. Until then it's learning.
         </p>
       ) : null}
-      <ThisWeek />
-      <div className="progress-charts">
-        {/* Known words grow only from three weeks on: the reviews show the work from day one,
+      {activity.isPending ? (
+        <Skeleton style={{ height: 160 }} />
+      ) : dayOne ? (
+        <p className="progress-note">Your weeks show here after your first lesson.</p>
+      ) : (
+        <>
+          <ThisWeek />
+          <div className="progress-charts">
+            {/* Known words grow only from three weeks on: the reviews show the work from day one,
             and the known line joins once there are enough known words to draw. */}
-        <WeeklyChart kind="reviews" />
-        <WeeklyChart kind="exercises" />
-        <WeeklyChart kind="pages" />
-        {s && s.known >= KNOWN_CHART_MIN ? <KnownChart /> : null}
-      </div>
-      <PracticeSection />
+            <WeeklyChart kind="reviews" />
+            <WeeklyChart kind="exercises" />
+            <WeeklyChart kind="pages" />
+            {s && s.known >= KNOWN_CHART_MIN ? <KnownChart /> : null}
+          </div>
+          <PracticeSection />
+        </>
+      )}
     </div>
   );
 }

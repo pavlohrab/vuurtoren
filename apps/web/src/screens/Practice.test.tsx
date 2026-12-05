@@ -7,6 +7,7 @@ import { App } from "../App.js";
 import { MOCK_EXERCISES } from "../services/mockPractice.js";
 import { countLessonToday, readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
+import { storyToStart } from "../services/stories.js";
 import type { AppServices } from "../services/types.js";
 
 function setup(
@@ -72,8 +73,10 @@ describe("Practice start view", () => {
     stubSpeech([{ lang: "nl-NL" }]);
     const { services, user } = setup();
     await waitFor(() => expect(screen.getByRole("button", { name: "Listening" })).toBeEnabled());
-    expect(await screen.findByText(/^\d+ reviews?$/)).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Start lesson" })).toBeInTheDocument();
+    expect(await screen.findByText(/^\d+ exercises?$/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Start" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Today’s exercises" })).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/review/i);
     await user.click(screen.getByText("Practice options"));
     const chips = [
       "Recognise a word",
@@ -197,7 +200,7 @@ describe("Practice start view", () => {
     const { user } = setup([]);
     await begin(user);
     expect(
-      await screen.findByText(/The other reviews have no exercise right now/),
+      await screen.findByText(/The other due words have no exercise right now/),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("button", { name: START })).toBeInTheDocument();
@@ -222,7 +225,7 @@ describe("Practice session", () => {
       <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
     );
     expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
-    expect(screen.getByText("21 reviews tomorrow")).toBeVisible();
+    expect(screen.getByText("21 exercises tomorrow")).toBeVisible();
     expect(screen.getByText(/19 words you haven’t practised yet · optional/)).toBeVisible();
   });
 
@@ -253,8 +256,15 @@ describe("Practice session", () => {
     await begin(user);
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
     await user.click(await screen.findByRole("button", { name: "Finish" }));
-    expect(await screen.findByText(/3 reviews tomorrow/)).toBeVisible();
-    await user.click(await screen.findByRole("button", { name: "Continue · 1 review left today" }));
+    expect(await screen.findByText(/3 exercises tomorrow/)).toBeVisible();
+    expect(screen.queryByText(/exercises? ready/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Continue/ })).toHaveClass("k-btn--primary");
+    expect(screen.getByRole("button", { name: /^Back to Practice/ })).not.toHaveClass(
+      "k-btn--primary",
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Continue · 1 exercise left today" }),
+    );
     expect(startPractice).toHaveBeenCalledTimes(2);
     expect(startPractice.mock.lastCall).toEqual([expect.objectContaining({ dueOnly: true })]);
   });
@@ -298,10 +308,11 @@ describe("Practice session", () => {
     expect(screen.getByRole("link", { name: "Find something to read" })).toBeInTheDocument();
   });
 
-  it("shows an empty state with one next step when there is nothing to practise", async () => {
+  const emptyServices = (stories: boolean) => {
     const base = createMockServices({ latencyMs: 0 });
     const services: AppServices = {
       ...base,
+      storyShelf: async () => (stories ? base.storyShelf() : []),
       practiceOverview: async () => ({
         due: 0,
         newAvailable: 0,
@@ -310,14 +321,74 @@ describe("Practice session", () => {
         lastSession: null,
       }),
     };
+    return { base, services };
+  };
+
+  it("an empty Practice points to the next story to read", async () => {
+    const { base, services } = emptyServices(true);
+    const story = storyToStart(await base.storyShelf())!;
     render(
       <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
     );
     expect(
       await screen.findByRole("heading", { name: "Nothing to practise yet" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText("Exercises start with the words you choose Study first on while you read."),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: START })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Find something to read" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: `Read ${story.title}` })).toBeInTheDocument();
+  });
+
+  it("an empty Practice shows no button until the shelf has loaded", async () => {
+    const { base, services } = emptyServices(true);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    services.storyShelf = async () => {
+      await gate;
+      return base.storyShelf();
+    };
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    await screen.findByRole("heading", { name: "Nothing to practise yet" });
+    expect(screen.queryByRole("link", { name: "Find something to read" })).toBeNull();
+    release();
+    expect(await screen.findByRole("button", { name: /^Read / })).toBeInTheDocument();
+  });
+
+  it("an empty Practice without a story to read offers Find something to read", async () => {
+    const { services } = emptyServices(false);
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Nothing to practise yet" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Find something to read" })).toBeInTheDocument();
+  });
+
+  it("the lesson from the last text has no Optional practice label", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const services: AppServices = {
+      ...base,
+      practiceOverview: async () => ({
+        ...(await base.practiceOverview()),
+        due: 0,
+        dueBySkill: {},
+      }),
+      lessonSources: async () => ({
+        page: { textId: "t-utrecht", title: "De koe op de toren", keys: ["toren"] },
+        mistakes: [],
+        weak: null,
+        tomorrow: [],
+      }),
+    };
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    expect(await screen.findByText("1 word you tapped")).toBeInTheDocument();
+    expect(screen.queryByText("Optional practice")).not.toBeInTheDocument();
   });
 
   it("a lesson from a text ends with its book, what to practise again and Back to the text", async () => {
@@ -412,7 +483,7 @@ describe("Practice session", () => {
     expect(screen.queryByText("Every word right")).toBeNull();
   });
 
-  it("uses 1-4 for choices, shows the right answer after a miss and lists words to review", async () => {
+  it("uses 1-4 for choices, shows the right answer after a miss and lists words to look at again", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 1);
     const { answers, user } = setup(list);
     await begin(user);
@@ -433,9 +504,12 @@ describe("Practice session", () => {
     await waitFor(() => expect(panel).toHaveTextContent(/gracht/));
     // Every next step leads somewhere: Words filtered to the misses, Talk seeded, a next text.
     const next = screen.getByRole("navigation", { name: "Next steps" });
-    expect(within(next).getByRole("link", { name: /Review these words/ })).toHaveAttribute(
+    expect(within(next).getByRole("link", { name: /See these words in Words/ })).toHaveAttribute(
       "href",
       "/words/all?source=practice-again",
+    );
+    expect(within(next).getByRole("link", { name: /See these words in Words/ })).toHaveTextContent(
+      /^See these words in Words\d+ to look at again$/,
     );
     expect(within(next).getByRole("link", { name: /Talk about these words/ })).toHaveAttribute(
       "href",

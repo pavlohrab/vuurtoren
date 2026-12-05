@@ -1,6 +1,6 @@
 /**
  * The one line that says what today holds, the same on Read, Words and Practice:
- * "Today · 6 cards and 2 exercises". Reviews the daily limit keeps for tomorrow are said
+ * "Today · 6 cards and 2 exercises". Cards the daily limit keeps for tomorrow are said
  * before starting, not only at the end.
  */
 import { useQuery } from "@tanstack/react-query";
@@ -17,10 +17,10 @@ export function todayLine(cards: number | null, exercises: number): string {
   return `Today · ${parts.length ? parts.join(" and ") : "nothing due"}`;
 }
 
-/** "4 reviews wait for tomorrow (today’s limit)", or null. */
+/** "4 cards wait for tomorrow (today’s limit)", or null. */
 export function limitNote(deferred: number | undefined): string | null {
   if (!deferred) return null;
-  return `${plural(deferred, "review")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit)`;
+  return `${plural(deferred, "card")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit)`;
 }
 
 /** Today's cards and exercises, from the same queries the screens already use. */

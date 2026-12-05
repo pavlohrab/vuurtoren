@@ -36,7 +36,7 @@
   }
 }
 
-/* Nothing to play (no recording, no Dutch voice): the speaker crossed out, in red. */
+/* Nothing to play (no recording, no Dutch voice): the speaker crossed out, in muted ink (red reads as a fault). */
 .play-btn.play-btn--none {
-  color: var(--danger);
+  color: var(--ink-muted);
 }

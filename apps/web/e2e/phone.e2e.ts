@@ -386,15 +386,21 @@ for (const size of SIZES) {
       expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1);
     });
 
-    test("Words and Practice are tabs: the review, your level and list; today's lesson", async ({
+    test("Words and Practice are tabs: the day's cards and your level; today's lesson", async ({
       page,
     }) => {
       await page.goto("/?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
       const nav = page.getByRole("navigation", { name: "Main" });
       await nav.getByRole("link", { name: /^Words/ }).click();
-      await expect(page.getByRole("heading", { name: "Your words" })).toBeVisible();
-      await expect(page.getByRole("link", { name: "All words →" })).toBeVisible();
+      // Q7: the day's cards and the level ring only; the lists stay on the computer.
+      await expect(page.locator(".due-today")).toBeVisible();
+      const ring = page.getByRole("link", { name: /^Your level/ });
+      await expect(ring).toBeVisible();
+      await expect(ring).toContainText(/\d+ met while reading/);
+      await expect(page.getByRole("heading", { name: "Your words" })).toHaveCount(0);
+      await expect(page.getByRole("radio", { name: /^(Learning|Known)/ })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "All words →" })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
@@ -555,7 +561,7 @@ for (const size of SIZES) {
     }) => {
       await page.goto("/?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
-      await page.goto("/words/all?layout=list");
+      await page.goto("/words/all?layout=search");
       const row = page
         .locator(".words-table tbody tr:not(.words-group)")
         .first()
@@ -625,6 +631,74 @@ for (const size of SIZES) {
       await swipe(page, [box.x + box.width / 2, y], [box.x + box.width / 2 + 40, y]);
       await page.waitForTimeout(400);
       expect(await word()).toBe(second);
+    });
+
+    test("the level ring opens Check your level on its level, its chip in view (Q6, R8-29)", async ({
+      page,
+    }) => {
+      await page.goto("/?demo");
+      await expect(page.getByText("Demo data")).toBeVisible();
+      await page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: /^Words/ })
+        .click();
+      await page.getByRole("link", { name: /^Your level/ }).click();
+      const chips = page.getByRole("radiogroup", { name: "Which words" });
+      const level = chips.locator('[aria-checked="true"]');
+      await expect(level).toHaveText(/^(A1|A2|B1|B2) · \d+–\d+$/);
+      const name = (await level.textContent())!;
+      // Met while reading has words, and the other sets stay as chips.
+      for (const other of ["Met while reading", "Learning", "New"])
+        await expect(chips.getByRole("radio", { name: other })).toHaveAttribute(
+          "aria-checked",
+          "false",
+        );
+      await expect(
+        chips.getByRole("radio", { name: /^(A1|A2|B1|B2) · /, checked: false }),
+      ).not.toHaveCount(0);
+      await expect(page.getByText(`left in ${name}`)).toHaveText(
+        new RegExp(`^\\d+ words? left in ${name}$`),
+      );
+      // The chosen chip is inside its row, not cut off at the right edge.
+      await expect
+        .poll(async () => {
+          const row = (await chips.boundingBox())!;
+          const chip = (await level.boundingBox())!;
+          return chip.x >= row.x - 1 && chip.x + chip.width <= row.x + row.width + 1;
+        })
+        .toBe(true);
+      // Cards only on the phone: no Cards/List switch.
+      await expect(page.getByRole("group", { name: "Show your words as" })).toHaveCount(0);
+      await page.goto("/words/all?layout=list");
+      await expect(page.getByRole("group", { name: /Swipe right/ })).toBeVisible();
+      await expect(page.locator(".words-table")).toHaveCount(0);
+      // Find a word still opens the list with its search.
+      await page.getByRole("button", { name: "Find a word" }).click();
+      await expect(page.getByLabel("Search")).toBeFocused();
+    });
+
+    test("with Vuurtoren's own cards, Words is Today's cards and the ring (Q7)", async ({
+      page,
+    }) => {
+      await fakeNlp(page);
+      await fakeAnki(page);
+      await page.goto("/");
+      await finishOnboarding(page);
+      // Onboarding ends in the reader, which has no tab bar.
+      await page.goto("/words");
+      await expect(page.locator(".due-today").getByRole("link", { name: "Start" })).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Your level/ })).toBeVisible();
+      await expect(page.getByRole("link", { name: "All words →" })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        size.width,
+      );
+      await shot(page, `words-home-native-${size.width}`);
+      await page.getByRole("link", { name: /^Your level/ }).click();
+      await expect(page.getByText(/^\d+ words? left in A1 · 1–500$/)).toBeVisible();
+      await expect(page.getByRole("radio", { name: "A1 · 1–500", checked: true })).toBeInViewport({
+        ratio: 1,
+      });
+      await shot(page, `words-level-native-${size.width}`);
     });
 
     test("the word sheet opens as a peek with the sentence, above the gesture line", async ({
