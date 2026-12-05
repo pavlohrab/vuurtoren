@@ -11,7 +11,7 @@ import { type CSSProperties, useState } from "react";
 import { Button, Skeleton, TextCover } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
-import { storyToStart } from "../../services/stories.js";
+import { readStartLevel, storyToStart } from "../../services/stories.js";
 import { pickContinue, pickOpened, pagesOf } from "../../textPages.js";
 import { plural } from "../../format.js";
 import { useOpenStory, useStoryShelf } from "./StoriesShelf.js";
@@ -136,7 +136,7 @@ function ContinueSlot() {
       </div>
     );
   }
-  const story = stories.data ? storyToStart(stories.data) : null;
+  const story = stories.data ? storyToStart(stories.data, readStartLevel()) : null;
   if (stories.isPending) return <ContinueWaiting />;
   if (!story) {
     return (

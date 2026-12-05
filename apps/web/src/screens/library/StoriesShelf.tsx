@@ -8,7 +8,7 @@ import { storyHue } from "./coverLine.js";
 import { STORY_TYPE } from "./LibraryItem.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
-import { storyRows } from "../../services/stories.js";
+import { readStartLevel, storyRows } from "../../services/stories.js";
 import { plural } from "../../format.js";
 
 /** The bundled stories with the learner's coverage (shared by the shelf and Today). */
@@ -43,7 +43,7 @@ export function useOpenStory() {
  */
 export function StoriesShelf() {
   const shelf = useStoryShelf();
-  const rows = useMemo(() => storyRows(shelf.data ?? []), [shelf.data]);
+  const rows = useMemo(() => storyRows(shelf.data ?? [], readStartLevel()), [shelf.data]);
   const open = useOpenStory();
 
   if (shelf.isError) return null;

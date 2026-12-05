@@ -38,12 +38,19 @@ import { DictionaryPack } from "../settings/DictionaryPack.js";
 import { RecordingsPack } from "../settings/RecordingsPack.js";
 import "../settings/settings.css";
 import { currentDevice } from "../../platform/index.js";
-import { storyToStart } from "../../services/stories.js";
+import {
+  type StoryLevel,
+  firstStoryFor,
+  START_LEVEL_KEY,
+  readStartLevel,
+  storyToStart,
+  writeStartLevel,
+} from "../../services/stories.js";
 import { startTour } from "../../shell/Tour.js";
 import { DeckChecklist, DestinationFields, LanguageChoice, deckRows } from "./deckParts.js";
 import { ONBOARDING_DRAFT } from "./unfinished.js";
 import "./onboarding.css";
-import { readLocalJSON, writeLocalJSON } from "../../storage/local.js";
+import { readLocalJSON, writeLocal, writeLocalJSON } from "../../storage/local.js";
 import { runAnkiSync } from "../../shell/ankiSync.js";
 import { useCanAddTexts } from "../../platform/canAddTexts.js";
 import {
@@ -155,7 +162,11 @@ const fresh = (): Draft => ({
 
 function readDraft(): Draft {
   const saved = readLocalJSON(STORAGE) as Partial<Draft> | undefined;
-  if (!saved || typeof saved !== "object") return fresh();
+  if (!saved || typeof saved !== "object") {
+    // Starting over: the level an earlier run found no longer applies.
+    writeLocal(START_LEVEL_KEY, null);
+    return fresh();
+  }
   const d = { ...fresh(), ...saved };
   return d.step === "language" && !PICK_LANGUAGE ? { ...d, step: "uses" } : d;
 }
@@ -214,6 +225,13 @@ export function Welcome() {
                 : (["first"] as const)),
           ];
   const at = Math.max(0, steps.indexOf(draft.step));
+  // "Step N of M" counts only the steps the answers so far show. Before the Anki answer the
+  // shortest flow is assumed; a later screen the flow doesn't list counts as its last step.
+  const counted: Step[] = draft.usesAnki === null ? [...start, "starter"] : steps;
+  const stepNo = Math.min(
+    counted.length,
+    Math.max(1, counted.filter((s) => ORDER.indexOf(s) <= ORDER.indexOf(draft.step)).length),
+  );
   const go = (step: Step) => setDraft({ step });
   // Relative to the overall order, so a step the current flow does not show (after an answer
   // changed the flow) still goes on forward, never back to the start.
@@ -367,6 +385,10 @@ export function Welcome() {
       band: starterBand(Math.max(1, Math.ceil(known / STARTER_LEVEL_SIZE))),
     };
   }, [levels.data]);
+  // The level from the Anki reviews starts the stories too, like the level check's.
+  useEffect(() => {
+    if (fromReviews) writeStartLevel(fromReviews.band as StoryLevel);
+  }, [fromReviews]);
 
   // ---- Ready: the story at the learner's level opens in the reader (Read when there is none).
   const story = useQuery({
@@ -377,8 +399,14 @@ export function Welcome() {
   const startReading = useMutation({
     mutationFn: async () => {
       // A quick tap can come before the shelf has loaded: wait for it, don't open Read instead.
-      const start = story.data ?? storyToStart(await services.storyShelf());
-      return start ? services.openStory(start.slug) : null;
+      // The level the check found: its first story (R8-6); else the one at the learner's level.
+      const shelf = await services.storyShelf();
+      const found = readStartLevel();
+      const slug =
+        (found && found !== "A1" ? firstStoryFor(found, shelf) : null) ??
+        story.data?.slug ??
+        storyToStart(shelf)?.slug;
+      return slug ? services.openStory(slug) : null;
     },
     onSettled: async (textId) => {
       finish();
@@ -431,12 +459,21 @@ export function Welcome() {
         </div>
         {/* OB8: a round back button, "Step 2 of 3" and one bar (the list is for screen readers). */}
         <div className="ob-top">
-          {draft.step === "server" || (at > 0 && draft.step !== "first") ? (
+          {draft.step === "server" ||
+          draft.step === "ready" ||
+          (at > 0 && draft.step !== "first") ? (
             <button
               type="button"
               className="ob-back"
               aria-label="Back"
-              onClick={back}
+              onClick={() => {
+                // The level result goes back to the story: a wrong tap can be fixed there.
+                if (draft.step === "ready") {
+                  setEstimate(null);
+                  writeLocal(START_LEVEL_KEY, null);
+                  go("first");
+                } else back();
+              }}
               disabled={starter.isPending}
             >
               <ChevronLeft size={18} aria-hidden />
@@ -444,10 +481,10 @@ export function Welcome() {
           ) : null}
           <div className="ob-progress" aria-hidden>
             <span>
-              Step {PART[draft.step] + 1} of {PARTS.length}
+              Step {stepNo} of {counted.length}
             </span>
             <i>
-              <b style={{ width: `${((PART[draft.step] + 1) / PARTS.length) * 100}%` }} />
+              <b style={{ width: `${(stepNo / counted.length) * 100}%` }} />
             </i>
           </div>
         </div>
@@ -498,6 +535,9 @@ export function Welcome() {
                 <h1 ref={heading} tabIndex={-1}>
                   Do you use Anki?
                 </h1>
+                <p className="ob-lede">
+                  Vuurtoren helps you read Dutch and keep the words you meet.
+                </p>
                 {/* The answer is the button: Yes or No, low on the screen (mock MK4 A). */}
                 <div className="ob-answers">
                   <Button
@@ -737,6 +777,7 @@ export function Welcome() {
                 <h1 ref={heading} tabIndex={-1}>
                   You start with the 500 most common words
                 </h1>
+                <p className="ob-lede">They come to Words as cards, 10 new ones a day.</p>
                 {starter.isPending ? (
                   <p role="status">
                     <Spinner label="Adding words" />{" "}
@@ -751,7 +792,7 @@ export function Welcome() {
                   </p>
                 ) : null}
                 {/* A phone: the dictionary comes down now, and one yes or no for the recordings. */}
-                <DictionaryPack autoStart />
+                <DictionaryPack autoStart onlyProblems />
                 <RecordingsPack ask />
               </>
             ) : null}
@@ -826,7 +867,7 @@ export function Welcome() {
             {draft.step === "practise" ? (
               <>
                 <h1 ref={heading} tabIndex={-1}>
-                  Practise what you read
+                  Try a lesson
                 </h1>
                 <p className="ob-lede">Three questions with your first words.</p>
                 {bands.data ? (
@@ -851,7 +892,9 @@ export function Welcome() {
                   <LevelCheck
                     words={checkWords}
                     onDone={(knownWords) => {
-                      setEstimate(estimateLevel(checkWords, knownWords));
+                      const found = estimateLevel(checkWords, knownWords);
+                      setEstimate(found);
+                      writeStartLevel(found.band as StoryLevel);
                       // Marked like I know it in Words: those cards leave the review.
                       setMarking(
                         Promise.all(
@@ -943,8 +986,6 @@ export function Welcome() {
                     to see what it means.
                   </p>
                 )}
-                {/* A phone: the dictionary comes down now, so meanings work without a server. */}
-                <DictionaryPack autoStart />
                 {/* Then one yes or no for the recordings (230 MB): never a big download unasked. */}
                 <RecordingsPack ask />
                 <div className="ob-first-actions">
@@ -978,9 +1019,12 @@ export function Welcome() {
                     <button type="button" className="ob-skip" onClick={() => go("practise")}>
                       Try a lesson
                     </button>
-                    <button type="button" className="ob-skip" onClick={() => go("level")}>
-                      Check your level
-                    </button>
+                    {/* Words you already know set the level already (R8-15). */}
+                    {steps.includes("placement") ? null : (
+                      <button type="button" className="ob-skip" onClick={() => go("level")}>
+                        Check your level
+                      </button>
+                    )}
                   </div>
                 </div>
               </>

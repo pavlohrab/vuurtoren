@@ -8,6 +8,14 @@ import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 
+// The dictionary line is its own component; here only where it is shown matters.
+vi.mock("../settings/DictionaryPack.js", () => ({
+  DictionaryPackKeeper: () => null,
+  DictionaryPack: (p: { onlyProblems?: boolean }) => (
+    <p data-testid="dictionary-pack">{p.onlyProblems ? "problems only" : "always"}</p>
+  ),
+}));
+
 vi.mock("../../platform/index.js", async (load) => {
   const real = await load<typeof import("../../platform/index.js")>();
   return { ...real, currentDevice: vi.fn(real.currentDevice) };
@@ -75,7 +83,9 @@ describe("onboarding", () => {
 
     expect(await screen.findByRole("heading", { name: "Where new words go" })).toBeVisible();
     expect(screen.getByLabelText("Default deck")).toHaveValue("Vuurtoren::Nederlands");
-    await user.click(screen.getByRole("radio", { name: "One deck per course" }));
+    // Course decks are a Settings choice (R8-16): no question about them here.
+    expect(screen.queryByText("Words from a course go to")).toBeNull();
+    expect(screen.queryByRole("radio", { name: "One deck per course" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Save and continue" }));
 
     // Decks were chosen: no placement check.
@@ -88,7 +98,7 @@ describe("onboarding", () => {
       wordField: "Front",
     });
     expect(p.destinations.reading).toBe("Vuurtoren::Nederlands::Reading");
-    expect(p.courseDecks).toBe("course");
+    expect(p.courseDecks).toBe("unit");
     expect(p.tags).toEqual(["nl"]);
     expect(p.mode).toBe("connected");
 
@@ -123,6 +133,25 @@ describe("onboarding", () => {
     await user.click(screen.getByRole("button", { name: "Continue with 2 known" }));
     await waitFor(() => expect(savePlacement).toHaveBeenCalledWith(["huis", "gezellig"]));
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    // The words check already set the level (R8-15): no second test offered.
+    expect(screen.queryByRole("button", { name: "Check your level" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Try a lesson" })).toBeVisible();
+  });
+
+  it("says what the app is and what the 500 words do, and counts only the steps shown", async () => {
+    const { user } = setup();
+    const heading = await screen.findByRole("heading", { name: "Do you use Anki?" });
+    expect(heading).toBeVisible();
+    expect(
+      screen.getByText("Vuurtoren helps you read Dutch and keep the words you meet."),
+    ).toBeVisible();
+    expect(screen.getByText("Step 1 of 2")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "No" }));
+    expect(
+      await screen.findByRole("heading", { name: "You start with the 500 most common words" }),
+    ).toBeVisible();
+    expect(screen.getByText("They come to Words as cards, 10 new ones a day.")).toBeVisible();
+    expect(screen.getByText("Step 2 of 2")).toBeVisible();
   });
 
   it("no Anki: three steps to a story at your level, no Anki and no deck questions", async () => {
@@ -137,11 +166,14 @@ describe("onboarding", () => {
     expect(p).toMatchObject({ mode: "native", sources: [] });
     expect(ankiStatus).not.toHaveBeenCalled();
     expect(screen.queryByText(/Anki/)).toBeNull();
+    // The dictionary shows here only while it downloads or fails; the story screen has one thing.
+    expect(screen.getByTestId("dictionary-pack")).toHaveTextContent("problems only");
     // Then the first story (JR9); a lesson and Check your level are optional from there.
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    expect(screen.queryByTestId("dictionary-pack")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Try a lesson" }));
-    expect(await screen.findByRole("heading", { name: "Practise what you read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Try a lesson" })).toBeVisible();
     for (let i = 0; i < 3; i++) {
       await user.click(
         (await screen.findAllByRole("button", { name: /\w/ })).find((b) =>
@@ -155,17 +187,91 @@ describe("onboarding", () => {
         await screen.findByRole("button", { name: i < 2 ? /^(Continue|Got it)/ : /^Next/ }),
       );
     }
-    // The lesson done, back to the story; Check your level from there (RC3).
+    // The lesson done: how it went, then back to the story; Check your level from there (RC3).
+    expect(await screen.findByText(/^\d of 3 right$/)).toBeVisible();
+    expect(screen.getByText("Three questions with your first words.")).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    const checkLevel = async () => {
+      await user.click(screen.getByRole("button", { name: "Check your level" }));
+      expect(await screen.findByRole("heading", { name: "Check your level" })).toBeVisible();
+      for (let i = 0; i < 20; i++)
+        await user.click(screen.getByRole("button", { name: i < 10 ? "I know it" : "Not yet" }));
+      expect(
+        await screen.findByRole("heading", { name: /^You know about [\d,]+ words$/ }),
+      ).toBeVisible();
+    };
+    await checkLevel();
+    // A tap by mistake can be fixed: the result has the back arrow, to the first story.
+    expect(localStorage.getItem("vuurtoren.startLevel")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    // The estimate is gone, so is the start level it wrote.
+    expect(localStorage.getItem("vuurtoren.startLevel")).toBeNull();
+    await checkLevel();
+    await user.click(screen.getByRole("button", { name: "Start reading" }));
+    await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+  });
+
+  it("Start reading opens the first story of the level the check found (R8-6)", async () => {
+    const cover = (level: "A1" | "A2" | "B1" | "B2", n: number) => ({
+      slug: `${level.toLowerCase()}-${n}`,
+      title: `${level} story ${n}`,
+      level,
+      words: 100,
+      summary: "A story.",
+      kind: "original" as const,
+      coverage: 0.5,
+      newWords: 20,
+      wordsLevel: null,
+      grammarLevel: null,
+      stretch: true,
+      textId: null as string | null,
+    });
+    const covers = (["A1", "A2", "B1", "B2"] as const).flatMap((l) => [cover(l, 1), cover(l, 2)]);
+    const openStory = vi.fn(async (slug: string) => {
+      const c = covers.find((x) => x.slug === slug)!;
+      c.textId = `text-${slug}`;
+      return c.textId;
+    });
+    const { user, history } = setup({ storyShelf: async () => covers, openStory });
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    await user.click(await screen.findByRole("button", { name: "Next" }));
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Check your level" }));
     expect(await screen.findByRole("heading", { name: "Check your level" })).toBeVisible();
     for (let i = 0; i < 20; i++)
-      await user.click(screen.getByRole("button", { name: i < 10 ? "I know it" : "Not yet" }));
-    expect(
-      await screen.findByRole("heading", { name: /^You know about [\d,]+ words$/ }),
-    ).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "I know it" }));
+    const around = await screen.findByText(/^That.s around (A1|A2|B1|B2)\./);
+    const band = /around (A\d|B\d)/.exec(around.textContent ?? "")![1]!;
+    expect(band).not.toBe("A1");
     await user.click(screen.getByRole("button", { name: "Start reading" }));
+    await waitFor(() => expect(openStory).toHaveBeenCalledWith(`${band.toLowerCase()}-1`));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+    // Read still puts that level first as "Start here", though its first story is open now.
+    act(() => history.push("/"));
+    expect(
+      await screen.findByRole("heading", { name: new RegExp(`^${band} . Start here$`) }),
+    ).toBeVisible();
+  });
+
+  it("the level from Anki reviews is the start level too (R8-6)", async () => {
+    const words = vi.fn(async (q: { keys?: string[] }) =>
+      (q.keys ?? []).map((key) => ({ key, state: "known" })),
+    );
+    // The saved wizard is at its last step, after the Anki import.
+    localStorage.setItem("vuurtoren.onboarding", JSON.stringify({ step: "known", usesAnki: true }));
+    setup({ words: words as never });
+    const around = await screen.findByText(/around (A\d|B\d)/);
+    const band = /around (A\d|B\d)/.exec(around.textContent ?? "")![1]!;
+    expect(band).not.toBe("A1");
+    await waitFor(() => expect(localStorage.getItem("vuurtoren.startLevel")).toBe(band));
+  });
+
+  it("starting onboarding over clears the start level", async () => {
+    localStorage.setItem("vuurtoren.startLevel", "B1");
+    setup();
+    expect(await screen.findByRole("heading", { name: "Do you use Anki?" })).toBeVisible();
+    expect(localStorage.getItem("vuurtoren.startLevel")).toBeNull();
   });
 
   it("no Anki: adds every level of the most common words, new words from the first 500", async () => {

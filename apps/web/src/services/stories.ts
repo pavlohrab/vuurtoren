@@ -8,6 +8,7 @@
  * text's grammar hits (`/grammar`), so side by side, its structure view and the grammar marks
  * work without the server too (see `storyExtras`).
  */
+import { readLocal, writeLocal } from "../storage/local.js";
 import { grammarLevel, levelOfRanks, roughTextLevel } from "./textLevel.js";
 import type { ShelfStory } from "./storyShelfBuild.js";
 import {
@@ -422,49 +423,89 @@ function learnerStoryLevel(covers: readonly StoryCover[]): StoryLevel {
   return STORY_LEVELS[easy.length ? Math.max(...easy) : 0]!;
 }
 
+export const START_LEVEL_KEY = "vuurtoren.startLevel";
+
+/** The level the level check found at setup (R8-6), or null when it was not taken. */
+export function readStartLevel(): StoryLevel | null {
+  const v = readLocal(START_LEVEL_KEY);
+  return STORY_LEVELS.find((l) => l === v) ?? null;
+}
+
+/** Remember the level the check found: Start reading and Read begin there. */
+export function writeStartLevel(level: StoryLevel): void {
+  writeLocal(START_LEVEL_KEY, level);
+}
+
+/** The first story of a level, in the order of the bundle (null when the level has none). */
+export function firstStoryFor(level: StoryLevel, covers: readonly StoryCover[]): string | null {
+  return covers.find((c) => c.level === level)?.slug ?? null;
+}
+
+/** The level the shelf starts at: the learner's, or the level the check found when it is higher. */
+function shelfLevel(covers: readonly StoryCover[], start: StoryLevel | null): StoryLevel {
+  const mine = learnerStoryLevel(covers);
+  return start && STORY_LEVELS.indexOf(start) > STORY_LEVELS.indexOf(mine) ? start : mine;
+}
+
 /**
  * The shelf's rows: one per level that has stories, the learner's level first ("A1 · Start
- * here" for a beginner, else "A2 · Your level"), then the others from A1 up.
+ * here" for a beginner, "A2 · Start here" for the level the check found while it is above the
+ * learner's, else "A2 · Your level"), then the others from A1 up.
  */
 export function storyRows(
   covers: readonly StoryCover[],
+  start: StoryLevel | null = null,
 ): { level: StoryLevel; name: string; covers: StoryCover[] }[] {
-  const mine = learnerStoryLevel(covers);
+  const mine = shelfLevel(covers, start);
+  // The level the check found stays "Start here" for as long as it applies (it is above the
+  // level the learner's coverage gives), whether or not one of its stories is open.
+  const found = start !== null && mine === start && start !== learnerStoryLevel(covers);
   const order = [mine, ...STORY_LEVELS.filter((l) => l !== mine)];
   return order
-    .map((level) => ({
-      level,
-      // "Your level" only means something with more than one story to choose from.
-      name:
-        level !== mine
-          ? level
-          : level === "A1"
-            ? "A1 · Start here"
-            : covers.filter((c) => c.level === level).length > 1
-              ? `${level} · Your level`
-              : level,
-      covers: covers.filter((c) => c.level === level),
-    }))
+    .map((level) => {
+      const own = covers.filter((c) => c.level === level);
+      return {
+        level,
+        // "Your level" only means something with more than one story to choose from.
+        name:
+          level !== mine
+            ? level
+            : level === "A1" || found
+              ? `${level} · Start here`
+              : own.length > 1
+                ? `${level} · Your level`
+                : level,
+        covers: own,
+      };
+    })
     .filter((r) => r.covers.length > 0);
 }
 
 /**
- * The story to start with: the first story of the learner's level not opened yet, a comfortable
- * one before a stretch. Null when every story of that level is in the Library.
+ * The story to start with: the first story of the learner's level (or the level the check found)
+ * not opened yet, a comfortable one before a stretch. Null when every story of that level is in
+ * the Library.
  */
-export function storyToStart(covers: readonly StoryCover[]): StoryCover | null {
-  const level = learnerStoryLevel(covers);
+export function storyToStart(
+  covers: readonly StoryCover[],
+  start: StoryLevel | null = null,
+): StoryCover | null {
+  const level = shelfLevel(covers, start);
   const open = covers.filter((c) => c.level === level && c.textId === null);
+  if (level === start && level !== learnerStoryLevel(covers)) return open[0] ?? null;
   return open.find((c) => !c.stretch) ?? open[0] ?? null;
 }
 
 /**
  * The story to read next, after finishing a text (R7): an unread story of the learner's level
- * (a comfortable one first), then the next level up, then the ones below. Null when every story
- * near the learner is in the Library.
+ * (or the level the check found, when higher; a comfortable one first), then the next level up,
+ * then the ones below. Null when every story near the learner is in the Library.
  */
-export function nextStory(covers: readonly StoryCover[]): StoryCover | null {
-  const mine = STORY_LEVELS.indexOf(learnerStoryLevel(covers));
+export function nextStory(
+  covers: readonly StoryCover[],
+  start: StoryLevel | null = null,
+): StoryCover | null {
+  const mine = STORY_LEVELS.indexOf(shelfLevel(covers, start));
   const order = [...STORY_LEVELS.keys()].sort(
     (a, b) => Math.abs(a - mine) - Math.abs(b - mine) || b - a,
   );

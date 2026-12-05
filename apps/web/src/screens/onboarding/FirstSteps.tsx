@@ -6,12 +6,14 @@
 import type { Exercise } from "@app/core";
 import { starterBand } from "@app/anki";
 import { Button, ExerciseCard, type ExerciseFeedback } from "@app/ui";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlacementBand } from "../../services/profileTypes.js";
 import { buzz, moving, play as playSound, useFeel, useSoundUnlock } from "../../practice/feel.js";
 
 /** Practice questions before the level check. */
 const QUESTIONS = 3;
+/** How long "2 of 3 right" shows before the story. */
+const RESULT_MS = 1200;
 /** Words per band in the level check (four bands: 20 words). */
 const PER_BAND = 5;
 /** How many of the most common words each band stands for (its rank range). */
@@ -61,12 +63,30 @@ export function TryPractice({
   const [at, setAt] = useState(0);
   const [feedback, setFeedback] = useState<ExerciseFeedback | null>(null);
   const [submitted, setSubmitted] = useState<string | null>(null);
+  const [right, setRight] = useState(0);
+  const [finished, setFinished] = useState(false);
+  // How it went stays on screen for a second, then the story.
+  const done = useRef(onDone);
+  useEffect(() => {
+    done.current = onDone;
+  });
+  useEffect(() => {
+    if (!finished) return;
+    const t = window.setTimeout(() => done.current(), RESULT_MS);
+    return () => window.clearTimeout(t);
+  }, [finished]);
   // Practice's own sounds and movement (Settings → Practice), so this is a real taste of it.
   const feel = useFeel();
   useSoundUnlock();
   const current = questions[at];
   if (!current) return null;
   const last = at === questions.length - 1;
+  if (finished)
+    return (
+      <p role="status" className="ob-lede">
+        {right} of {questions.length} right
+      </p>
+    );
   return (
     <div className={`ob-practice${moving(feel) ? " practice-move" : ""}`}>
       <ExerciseCard
@@ -79,13 +99,14 @@ export function TryPractice({
           const correct = answer === current.answer;
           setSubmitted(answer);
           setFeedback({ correct });
+          if (correct) setRight((n) => n + 1);
           playSound(correct ? "right" : "wrong", feel);
           if (!correct) buzz(feel);
         }}
         onTick={() => playSound("tick", feel)}
         onMiss={() => playSound("wrong", feel)}
         onContinue={() => {
-          if (last) return onDone();
+          if (last) return setFinished(true);
           setAt(at + 1);
           setFeedback(null);
           setSubmitted(null);

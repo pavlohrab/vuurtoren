@@ -17,6 +17,7 @@ import {
   storyEnglish,
   storyRows,
   storyToStart,
+  firstStoryFor,
   nextStory,
   storySlugOf,
 } from "./stories.js";
@@ -123,9 +124,25 @@ describe("stories", () => {
     const beginner = storyCovers([hard, easy, mid], known(), []);
     expect(storyRows(beginner)[0]?.name).toBe("A1 · Start here");
     expect(storyToStart(beginner)?.slug).toBe("easy");
+    // The level the check found (R8-6): its first story, and its shelf first as "Start here".
+    expect(firstStoryFor("A2", beginner)).toBe("mid");
+    expect(firstStoryFor("A1", beginner)).toBe("easy");
+    expect(storyToStart(beginner, "A2")?.slug).toBe("mid");
+    expect(storyRows(beginner, "A2").map((r) => r.name)).toEqual(["A2 · Start here", "A1", "B1"]);
+    // Start reading opened that story: the shelf stays "Start here" until coverage catches up.
+    const opened = beginner.map((c) => (c.slug === "mid" ? { ...c, textId: "t9" } : c));
+    expect(storyRows(opened, "A2")[0]?.name).toBe("A2 · Start here");
+    // An A1 result, or none, is what it was.
+    expect(storyRows(beginner, "A1")[0]?.name).toBe("A1 · Start here");
+    expect(storyToStart(beginner, "A1")?.slug).toBe("easy");
+    // Once a story of that level is open, the shelf is "Your level" (with a choice) or just the level.
+    expect(storyRows(covers, "A2")[0]?.name).toBe("A2");
     // After a text, the next story: the level's unread one, then the next level up, then below.
     expect(nextStory(covers)?.slug).toBe("hard");
     expect(nextStory(beginner)?.slug).toBe("easy");
+    // The level the check found counts as the learner's level here too.
+    expect(nextStory(beginner, "A2")?.slug).toBe("mid");
+    expect(nextStory(beginner, "A1")?.slug).toBe("easy");
   });
 
   it("bundles every level, with one English line per Dutch sentence", async () => {

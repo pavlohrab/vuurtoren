@@ -13,6 +13,8 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
 });
@@ -116,18 +118,141 @@ describe("the walkthrough", () => {
     const user = userEvent.setup();
     await screen.findByRole("dialog", {}, { timeout: 9000 });
     // Next until the last step (the reader steps open the current story on the way).
+    let story = "";
     for (let i = 0; i < 11 && !screen.queryByRole("dialog", { name: "Words" }); i++) {
       const step = await screen.findByRole("dialog", {}, { timeout: 9000 });
+      if (!story && history.location.pathname.startsWith("/read/"))
+        story = history.location.pathname;
       await user.click(within(step).getByRole("button", { name: "Next" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
     }
+    expect(story).toMatch(/^\/read\//);
     const words = await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/words");
     expect(words).toHaveTextContent(/your level and your words/);
     await user.click(within(words).getByRole("button", { name: "Next" }));
     await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/practice");
-    await user.click(screen.getByRole("button", { name: "Done" }));
+    // R8-3: the last step takes the learner back to the story the tour started in.
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Back to the story" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(history.location.pathname).toBe(story));
   }, 60_000);
+  it("step texts: the word comes from the tapped token, and the modes step counts four (R8-2, R8-18)", async () => {
+    renderApp();
+    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    act(() => startTour());
+    const user = userEvent.setup();
+    const first = await screen.findByRole("dialog", { name: /^Tap / }, { timeout: 20000 });
+    // The word of the step's own target: the first new word on the page (R8-6), else the first token.
+    const target =
+      document.querySelector(
+        '.k-reader .k-tok[data-label="introduce"], .k-reader .k-tok[data-label="new"]',
+      ) ?? document.querySelector(".k-reader .k-tok");
+    const word = target?.firstChild?.textContent?.trim().toLowerCase();
+    expect(word).toBeTruthy();
+    expect(first).toHaveTextContent(
+      `The words with a line are new to you. Tap “${word}” to see what it means.`,
+    );
+    for (let i = 0; i < 6 && !screen.queryByRole("dialog", { name: "Four ways to read" }); i++) {
+      const step = await screen.findByRole("dialog", {}, { timeout: 9000 });
+      await user.click(within(step).getByRole("button", { name: "Next" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
+    }
+    expect(await screen.findByRole("dialog", { name: "Four ways to read" })).toHaveTextContent(
+      "Choose how much help you get. You are in Read now; the next steps show the other three.",
+    );
+  }, 60_000);
+
+  // R8-1: on a computer Words redirects to /words/all, which has no phone `.due-today`.
+  const wideWindow = () =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("min-width: 1100px"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  const toWords = async (history: ReturnType<typeof createMemoryHistory>) => {
+    render(<App services={createMockServices({ latencyMs: 0, native: true })} history={history} />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    act(() => startTour());
+    const user = userEvent.setup();
+    await screen.findByRole("dialog", {}, { timeout: 9000 });
+    // Next to the last reader step, then the Read step's Next opens Words.
+    for (let i = 0; i < 11; i++) {
+      const step = await screen.findByRole("dialog", {}, { timeout: 9000 });
+      const last = document.getElementById("tour-title")?.textContent === "Read";
+      await user.click(within(step).getByRole("button", { name: "Next" }));
+      if (last) return;
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
+    }
+  };
+
+  it("the Words step finds its target on a computer", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    wideWindow();
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    await toWords(history);
+    await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
+    expect(history.location.pathname).toBe("/words/all");
+    // The spot is on the computer's due box, not passed over: still Words after 4 s.
+    await act(() => vi.advanceTimersByTimeAsync(4000));
+    expect(screen.getByRole("dialog", { name: "Words" })).toBeVisible();
+  }, 60_000);
+
+  it("a step whose target never comes moves on after its route opened", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    wideWindow();
+    // Nothing on the Words screen has a box: its target never shows.
+    const box = DOMRect.fromRect({ x: 10, y: 10, width: 40, height: 20 });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.closest(".wd-a, .words-home, .due-today")
+        ? DOMRect.fromRect({ x: 0, y: 0, width: 0, height: 0 })
+        : box;
+    });
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    await toWords(history);
+    // The target never comes: after the 11 ticks (about 3 s) the tour goes on.
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
+    expect(history.location.pathname).toBe("/practice");
+  }, 60_000);
+
+  it("does not count the tour's own tap on a word as the learner's lookup (R8-17)", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const recorded = vi.spyOn(services, "recordLookup");
+    render(<App services={services} history={createMemoryHistory({ initialEntries: ["/"] })} />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    act(() => startTour());
+    const user = userEvent.setup();
+    const first = await screen.findByRole(
+      "dialog",
+      { name: /^Tap (a word|“kerk”)$/ },
+      { timeout: 20000 },
+    );
+    // The page's word plan comes in a moment after its words are on screen.
+    await new Promise((r) => setTimeout(r, 1500));
+    // The tour takes the first new word, which may be on another page. Leave it the first word
+    // of this page (it has a lookup key).
+    document.querySelectorAll(".k-reader .k-tok[data-label]").forEach((el) => {
+      if (el.getAttribute("data-label") !== "known") el.removeAttribute("data-label");
+    });
+    await user.click(within(first).getByRole("button", { name: "Next" }));
+    // The tour opened the word's card itself.
+    expect(
+      await screen.findByRole("dialog", { name: "Its card" }, { timeout: 9000 }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(document.querySelector('.shell[data-inspector="open"]')).not.toBeNull(),
+    );
+    expect(recorded).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Skip the tour" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The learner's own tap afterwards still records.
+    await user.click(document.querySelector<HTMLElement>('.k-reader .k-tok[data-i="1"]')!);
+    await waitFor(() => expect(recorded).toHaveBeenCalledTimes(1));
+  }, 30_000);
 });

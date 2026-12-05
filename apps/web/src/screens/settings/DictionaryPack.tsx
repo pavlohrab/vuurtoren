@@ -43,7 +43,14 @@ function onMobileData(): boolean {
   return c?.type === "cellular";
 }
 
-export function DictionaryPack({ autoStart = false }: { autoStart?: boolean }) {
+export function DictionaryPack({
+  autoStart = false,
+  onlyProblems = false,
+}: {
+  autoStart?: boolean;
+  /** The first-run screens: nothing once it is installed, only the download and its problems. */
+  onlyProblems?: boolean;
+}) {
   const pack = deviceDictionary();
   const wanted = usePackWanted();
   const services = useServices();
@@ -97,6 +104,7 @@ export function DictionaryPack({ autoStart = false }: { autoStart?: boolean }) {
   const s = status.data;
   // A browser with its language server needs none: nothing to show unless it has one already.
   if (!wanted && !s.installed && !busy) return null;
+  if (onlyProblems && s.installed) return null;
   const total = s.download || s.bytes;
   const received = s.received ?? 0;
   const size = formatBytes(total);

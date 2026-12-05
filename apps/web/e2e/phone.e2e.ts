@@ -211,7 +211,7 @@ for (const size of SIZES) {
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
       await shot(page, `welcome-first-${size.width}`);
       await page.getByRole("button", { name: "Try a lesson" }).click();
-      await expect(page.getByRole("heading", { name: "Practise what you read" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Try a lesson" })).toBeVisible();
       await expect(page.locator(".ex-choices")).toBeVisible();
       // The exercise slides in: measure once it has arrived.
       await page

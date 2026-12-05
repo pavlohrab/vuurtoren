@@ -231,23 +231,25 @@ export function DestinationFields({
           />
         ))
       )}
-      <fieldset className="ob-choices ob-choices--row">
-        <legend className="k-label">Words from a course go to</legend>
-        {COURSE_MODES.map((m) => (
-          <label key={m.value} className="ob-choice">
-            <input
-              type="radio"
-              name="courseDecks"
-              checked={profile.courseDecks === m.value}
-              onChange={() => onChange({ ...profile, courseDecks: m.value })}
-            />
-            <span className="ob-choice-title">{m.label}</span>
-          </label>
-        ))}
-        <span className="ob-choice-sub">
-          {profile.courseDecks === "default" ? d.default : example}
-        </span>
-      </fieldset>
+      {compact ? null : (
+        <fieldset className="ob-choices ob-choices--row">
+          <legend className="k-label">Words from a course go to</legend>
+          {COURSE_MODES.map((m) => (
+            <label key={m.value} className="ob-choice">
+              <input
+                type="radio"
+                name="courseDecks"
+                checked={profile.courseDecks === m.value}
+                onChange={() => onChange({ ...profile, courseDecks: m.value })}
+              />
+              <span className="ob-choice-title">{m.label}</span>
+            </label>
+          ))}
+          <span className="ob-choice-sub">
+            {profile.courseDecks === "default" ? d.default : example}
+          </span>
+        </fieldset>
+      )}
     </div>
   );
 }

@@ -19,6 +19,9 @@ function onPhone(
     received?: number;
     connection?: string;
     install?: () => Promise<"server" | "release">;
+    installed?: boolean;
+    downloading?: boolean;
+    onlyProblems?: boolean;
   } = {},
 ) {
   const install = vi.fn(opts.install ?? (() => Promise.resolve("server" as const)));
@@ -26,8 +29,9 @@ function onPhone(
   const dictionary = {
     status: vi.fn(() =>
       Promise.resolve({
-        installed: false,
-        bytes: 0,
+        installed: opts.installed ?? false,
+        downloading: opts.downloading ?? false,
+        bytes: opts.installed ? 14_073_216 : 0,
         download: 14_073_216,
         received: opts.received ?? 0,
       }),
@@ -48,7 +52,7 @@ function onPhone(
   render(
     <ServicesProvider services={services}>
       <QueryClientProvider client={new QueryClient()}>
-        <DictionaryPack autoStart />
+        <DictionaryPack autoStart onlyProblems={opts.onlyProblems ?? false} />
       </QueryClientProvider>
     </ServicesProvider>,
   );
@@ -115,5 +119,18 @@ describe("DictionaryPack", () => {
     );
     expect(install).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
+  });
+
+  it("onlyProblems: nothing once it is installed", async () => {
+    onPhone({ installed: true, onlyProblems: true });
+    await vi.waitFor(() => expect(currentDevice().bridge?.dictionary?.status).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole("heading", { name: /Dictionary/ })).toBeNull();
+    expect(screen.queryByText(/Installed/)).toBeNull();
+  });
+
+  it("onlyProblems: a download in progress still shows", async () => {
+    onPhone({ connection: "wifi", downloading: true, received: 7_000_000, onlyProblems: true });
+    expect(await screen.findByText(/Downloading the dictionary/)).toBeVisible();
   });
 });
