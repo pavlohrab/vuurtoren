@@ -261,3 +261,67 @@ describe("one resolved language connection (ARCH4)", () => {
     site.on = false;
   });
 });
+
+describe("language health asks the server the calls use (ARCH4)", () => {
+  const storage = { getItem: () => null, setItem: () => undefined } as never;
+  const answer = (version: string) => () =>
+    new Response(JSON.stringify({ status: "ok", version }), {
+      headers: { "content-type": "application/json" },
+    });
+
+  it("a paired phone's health request goes to the paired url with the bearer", async () => {
+    site.on = false;
+    const paired = vi.fn<(u: RequestInfo | URL, i?: RequestInit) => Promise<Response>>(async () =>
+      answer("2")(),
+    );
+    const own = vi.fn(async () => answer("1")());
+    const config = createLiveSettings({
+      repo: { setting: async () => ({}) } as unknown as VuurtorenRepository,
+      platform: { fetch: own as unknown as typeof fetch, storage },
+      changed: () => undefined,
+      noOwnLanguageServer: true,
+      languageServer: async () => ({
+        url: "https://srv.example/nlp",
+        token: "tok",
+        fetch: paired as unknown as typeof fetch,
+      }),
+    });
+    const h = await config.services.languageHealth();
+    expect(h).toMatchObject({
+      where: "paired",
+      url: "https://srv.example/nlp",
+      health: { version: "2" },
+    });
+    expect(String(paired.mock.calls[0]![0])).toBe("https://srv.example/nlp/health");
+    expect(new Headers(paired.mock.calls[0]![1]?.headers).get("authorization")).toBe("Bearer tok");
+    expect(own).not.toHaveBeenCalled();
+  });
+
+  it("with the server down the server's own answer is the error, and this computer answers apart", async () => {
+    site.on = false;
+    const server = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    const local = vi.fn<(u: RequestInfo | URL) => Promise<Response>>(async () => answer("1")());
+    const config = createLiveSettings({
+      repo: {
+        setting: async () => ({ nlpUrl: "http://127.0.0.1:9000" }),
+      } as unknown as VuurtorenRepository,
+      platform: { fetch: local as unknown as typeof fetch, storage },
+      changed: () => undefined,
+      serverLanguageServer: async () => ({
+        url: "https://srv.example/nlp",
+        token: "t",
+        fetch: server as unknown as typeof fetch,
+      }),
+    });
+    const h = await config.services.languageHealth();
+    expect(h).toMatchObject({
+      where: "server",
+      url: "https://srv.example/nlp",
+      error: expect.stringContaining("Failed to fetch"),
+      own: { health: { version: "1" } },
+    });
+    expect(String(local.mock.calls[0]![0])).toBe("http://127.0.0.1:9000/health");
+  });
+});

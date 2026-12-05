@@ -13,7 +13,15 @@ import { NlpClient, NlpError } from "@app/nlp-client";
 import { DEMO_SITE } from "../platform/demoSite.js";
 import { DEGRADED_MESSAGES, clearDegraded, watchClient } from "./degraded.js";
 import type { Platform } from "./platform.js";
-import type { AnkiStatus, AppServices, LanguageConnection, Settings } from "./types.js";
+import type {
+  AnkiStatus,
+  AppServices,
+  HealthAnswer,
+  LanguageConnection,
+  LanguageHealth,
+  NlpHealth,
+  Settings,
+} from "./types.js";
 
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 
@@ -227,6 +235,36 @@ export function createLiveSettings({
   /** The browser app with no server: requests still go out, a missing server is not reported. */
   const alone = async () => (await connection()).where === "alone";
 
+  /** One server's `/health`, or why it could not be asked. */
+  const askHealth = async (url: string, fetch: typeof globalThis.fetch): Promise<HealthAnswer> => {
+    try {
+      const health = await new NlpClient({ url, fetch, timeoutMs: 8000 }).health();
+      return { health: health as NlpHealth };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
+  };
+
+  /**
+   * The health of the server the calls use. A synced server is asked without the fallback to
+   * this computer (which would answer for it), and this computer is asked apart.
+   */
+  const languageHealth = async (): Promise<LanguageHealth> => {
+    const c = await connection();
+    if (c.where !== "server")
+      return { where: c.where, url: c.url, ...(await askHealth(c.url, c.fetch)) };
+    const server = await serverLanguageServer?.();
+    const direct = server
+      ? withBearer(server.fetch ?? platform.fetch, server.url, server.token)
+      : c.fetch;
+    const ownUrl = (await settings()).nlpUrl;
+    const [answer, own] = await Promise.all([
+      askHealth(c.url, direct),
+      askHealth(ownUrl, platform.fetch),
+    ]);
+    return { where: c.where, url: c.url, ...answer, own: { url: ownUrl, ...own } };
+  };
+
   // Every language-server call feeds the shared degraded signal.
   const nlp = async () => {
     const c = await connection();
@@ -268,6 +306,7 @@ export function createLiveSettings({
     | "ocrAvailable"
     | "analysisPlace"
     | "languageConnection"
+    | "languageHealth"
     | "audioClip"
     | "ownVoice"
     | "listening"
@@ -285,6 +324,8 @@ export function createLiveSettings({
       const { where, url } = await connection();
       return { where, url };
     },
+
+    languageHealth,
 
     async saveSettings(patch: Partial<Settings>): Promise<void> {
       const next = { ...(await settings()), ...patch };

@@ -187,6 +187,8 @@ function useSettingsDraft() {
     await qc.invalidateQueries({ queryKey: ["settings"] });
     // A changed address may connect (or disconnect) Anki.
     void qc.invalidateQueries({ queryKey: ["anki-status"] });
+    // ... and the language server status asks the server the calls now use.
+    void qc.invalidateQueries({ queryKey: ["server-status"] });
   });
   const set = (patch: Partial<SettingsData>) => {
     if (form) setDraft({ ...form, ...patch });
@@ -493,7 +495,7 @@ function AdvancedSettings() {
           }
         }}
       />
-      <ServerStatus nlpUrl={form.nlpUrl} />
+      <ServerStatus />
       <UpdateSetting />
       <InstallApp />
     </div>

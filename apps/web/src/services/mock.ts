@@ -37,7 +37,7 @@ import {
 } from "./stories.js";
 import { createMockPractice } from "./mockPractice.js";
 import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
-import type { OcrFlag } from "@app/nlp-client";
+import { NlpClient, type OcrFlag } from "@app/nlp-client";
 import { createMockSync } from "./mockSync.js";
 import { type DailyCard, newsRef, newsRefOf, newsTextId, readNewsCredit } from "./news.js";
 import { readPrefs } from "../screens/reader/readerPrefs.js";
@@ -49,6 +49,7 @@ import type {
   ImportInput,
   InspectorEntry,
   LearnerSummary,
+  NlpHealth,
   ReadingView,
   Settings,
   TextListItem,
@@ -1207,6 +1208,19 @@ export function createMockServices(
 
     async ocrAvailable() {
       return true;
+    },
+
+    async languageHealth() {
+      try {
+        const health = await new NlpClient({ url: "/nlp", timeoutMs: 8000 }).health();
+        return { where: "here" as const, url: "/nlp", health: health as NlpHealth };
+      } catch (e) {
+        return {
+          where: "here" as const,
+          url: "/nlp",
+          error: e instanceof Error ? e.message : String(e),
+        };
+      }
     },
 
     async connectAnki() {

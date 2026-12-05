@@ -292,6 +292,30 @@ export type LanguageConnection = {
   fetch: typeof fetch;
 };
 
+/** What a language server's `/health` says (Settings > Server status). */
+export interface NlpHealth {
+  version: string;
+  analyzerVersion?: string;
+  data?: Record<string, boolean>;
+  /** SyntaxDot is installed but failed to run last time: why (spaCy's parse is used). */
+  syntaxdotError?: string | null;
+  /** Data packs: installed in the background after the server starts. */
+  packs?: { busy: boolean; items: Record<string, { state: string; activity?: string }> };
+}
+
+/** One language server's answer: its health, or why it could not be asked. */
+export type HealthAnswer = { health: NlpHealth } | { error: string };
+
+/**
+ * The health of the language server the app's calls use. `own` is this computer's own server,
+ * asked too when the calls go to a synced server (its calls fall back to it).
+ */
+export type LanguageHealth = {
+  where: LanguageConnection["where"];
+  url: string;
+  own?: HealthAnswer & { url: string };
+} & HealthAnswer;
+
 /**
  * Everything the UI needs from the outside world. The app never talks to the database,
  * AnkiConnect or the NLP server directly; swap the implementation passed to <ServicesProvider>.
@@ -482,6 +506,8 @@ export interface AppServices
   analysisPlace?(): Promise<{ where: "server"; url: string } | { where: "here" }>;
   /** The language server every language call uses now: where it is and its address. */
   languageConnection?(): Promise<Omit<LanguageConnection, "fetch">>;
+  /** Asks the language server the calls use (not a guessed address) how it is. */
+  languageHealth(): Promise<LanguageHealth>;
   syncAnki(onProgress?: (msg: string) => void): Promise<LearnerSummary>;
   learnerSummary(): Promise<LearnerSummary>;
   /** The last `days` (default 7) local days of pages read, exercises answered and words added. */

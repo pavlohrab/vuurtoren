@@ -10,8 +10,8 @@ import { Button, useToast } from "@app/ui";
 import { formatBytes } from "../../format.js";
 import { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { useServices } from "../../services/context.js";
+import type { HealthAnswer } from "../../services/types.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
-import { useDebounced } from "../../useDebounced.js";
 import { appVersionLabel } from "../../version.js";
 
 type Tone = "ok" | "warn" | "error" | "pending";
@@ -20,16 +20,6 @@ interface ApiHealth {
   authRequired: boolean;
   authMethods?: string[];
 }
-interface NlpHealth {
-  version: string;
-  analyzerVersion?: string;
-  data?: Record<string, boolean>;
-  /** SyntaxDot is installed but failed to run last time: why (spaCy's parse is used). */
-  syntaxdotError?: string | null;
-  /** Data packs: installed in the background after the server starts. */
-  packs?: { busy: boolean; items: Record<string, { state: string; activity?: string }> };
-}
-
 const DATA_NAMES: Record<string, string> = {
   dictionary: "dictionary",
   sentences: "example sentences",
@@ -53,8 +43,8 @@ interface Row {
   copyOnly?: boolean;
 }
 
-/** The status rows, newest answers first; `nlpUrl` is the address from Advanced. */
-export function ServerStatus({ nlpUrl }: { nlpUrl: string }) {
+/** The status rows, newest answers first. */
+export function ServerStatus() {
   const { data, account, demo } = useAppInfo();
   const appState = useBrowserAppState();
   const quiet = appState === "alone" || appState === "unknown";
@@ -63,7 +53,8 @@ export function ServerStatus({ nlpUrl }: { nlpUrl: string }) {
   const toast = useToast();
   // The page comes from a Vuurtoren server (its sync place and sign-in).
   const server = Boolean(account);
-  const nlp = useDebounced(nlpUrl.replace(/\/+$/, ""), 600);
+  // The saved address is in the key: a new one (Settings saves it) is asked again.
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
 
   const api = useQuery({
     queryKey: ["server-status", "api"],
@@ -72,21 +63,15 @@ export function ServerStatus({ nlpUrl }: { nlpUrl: string }) {
     retry: false,
   });
   const lang = useQuery({
-    queryKey: ["server-status", "nlp", nlp],
-    queryFn: () => getJson<NlpHealth>(`${nlp}/health`),
-    enabled: !demo && nlp !== "",
+    queryKey: ["server-status", "nlp", settings.data?.nlpUrl ?? ""],
+    queryFn: () => services.languageHealth(),
+    enabled: !demo && settings.isSuccess,
     retry: false,
   });
   const info = useQuery({
     queryKey: ["data-info"],
     queryFn: () => (data ? data.admin.info() : Promise.reject(new Error("no data"))),
     enabled: Boolean(data),
-  });
-  // Where texts are analysed (B6): the synced server, or this language server.
-  const place = useQuery({
-    queryKey: ["server-status", "place"],
-    queryFn: () => services.analysisPlace?.() ?? Promise.resolve({ where: "here" as const }),
-    enabled: !demo,
   });
   const anki = useQuery({
     queryKey: ["anki-status"],
@@ -141,69 +126,102 @@ export function ServerStatus({ nlpUrl }: { nlpUrl: string }) {
     }
   }
 
+  // The server the calls use; with a synced server, this computer's own is asked apart.
+  const h = lang.data;
+  const ownAnswer = h?.where === "server" ? h.own : undefined;
+  const detail: { url: string; answer: HealthAnswer } | null = !h
+    ? null
+    : ownAnswer
+      ? { url: ownAnswer.url, answer: ownAnswer }
+      : { url: h.url, answer: h };
+  const nlp = detail?.url.replace(/\/+$/, "") ?? "";
+  const detailHealth = detail && "health" in detail.answer ? detail.answer.health : null;
+  // Downloads go to this computer's server; a paired server isn't asked without its token.
+  const mine = h ? h.where === "here" || h.where === "own" || h.where === "server" : false;
+
   if (!demo) {
-    if (lang.isPending) {
+    if (lang.isPending || settings.isPending) {
       if (!quiet) rows.push({ label: "Language server", tone: "pending", value: "Checking…" });
     } else if (lang.error) {
-      // The browser app with no server of its own has none to miss.
       if (!quiet)
         rows.push({
           label: "Language server",
           tone: "error",
-          value:
-            data?.mode === "desktop"
-              ? `Not answering yet (${why(lang.error)})`
-              : `Not reachable at ${nlp || "(no address)"} (${why(lang.error)})`,
+          value: `Not answering (${why(lang.error)})`,
         });
-    } else if (lang.data) {
-      // SyntaxDot and speech recognition are optional, each with its own row or download.
-      const missing = Object.entries(lang.data.data ?? {})
-        .filter(([k, present]) => !present && k !== "syntaxdot" && k !== "listen")
-        .map(([k]) => DATA_NAMES[k] ?? k);
-      const busy = lang.data.packs?.busy === true;
-      const failed = Object.entries(lang.data.packs?.items ?? {}).filter(([, p]) =>
-        p.activity?.startsWith("error"),
-      );
-      // Where texts are analysed: the desktop app's own helper, or a server at an address.
-      const onServer = place.data?.where === "server" ? place.data.url : null;
-      if (onServer)
-        rows.push({
-          label: "Texts are analysed",
-          tone: "ok",
-          value: `At ${hostOf(onServer)} · this computer when it can't be reached`,
-        });
-      const where = isLocal(nlp)
-        ? data?.mode === "desktop"
-          ? "On this computer"
-          : "On this computer (localhost)"
-        : `At ${hostOf(nlp)}`;
-      rows.push({
-        label: onServer ? "This computer's language server" : "Texts are analysed",
-        tone: missing.length || failed.length ? (busy ? "pending" : "warn") : "ok",
-        value: `${where} · version ${lang.data.version}${
-          missing.length
-            ? `, ${busy ? "installing language data" : "missing"}: ${missing.join(", ")}`
-            : ", all data present"
-        }${failed.length ? ` (data pack ${failed.map(([k]) => k).join(", ")} failed)` : ""}`,
+    } else if (h) {
+      // The browser app with no server of its own has none to miss.
+      const hush = quiet || h.where === "alone";
+      const desktop = data?.mode === "desktop";
+      const unreachable = (label: string, url: string, e: string): Row => ({
+        label,
+        tone: "error",
+        value: desktop
+          ? `Not answering yet (${e})`
+          : `Not reachable at ${url.replace(/\/+$/, "") || "(no address)"} (${e})`,
       });
-      if (lang.data.analyzerVersion)
+      if (h.where === "server") {
+        if ("error" in h) {
+          if (!hush) rows.push(unreachable("Language server", h.url, h.error));
+        } else
+          rows.push({
+            label: "Texts are analysed",
+            tone: "ok",
+            value: `At ${hostOf(h.url)} · this computer when it can't be reached`,
+          });
+      }
+      if (detail && "error" in detail.answer) {
+        if (!hush)
+          rows.push(
+            unreachable(
+              h.where === "server" ? "This computer's language server" : "Language server",
+              detail.url,
+              detail.answer.error,
+            ),
+          );
+      } else if (detailHealth) {
+        // SyntaxDot and speech recognition are optional, each with its own row or download.
+        const missing = Object.entries(detailHealth.data ?? {})
+          .filter(([k, present]) => !present && k !== "syntaxdot" && k !== "listen")
+          .map(([k]) => DATA_NAMES[k] ?? k);
+        const busy = detailHealth.packs?.busy === true;
+        const failed = Object.entries(detailHealth.packs?.items ?? {}).filter(([, p]) =>
+          p.activity?.startsWith("error"),
+        );
+        // Where texts are analysed: the desktop app's own helper, or a server at an address.
+        const where = isLocal(nlp)
+          ? data?.mode === "desktop"
+            ? "On this computer"
+            : "On this computer (localhost)"
+          : `At ${hostOf(nlp)}`;
         rows.push({
-          label: "Analysis version",
-          tone: "ok",
-          value: lang.data.analyzerVersion,
-          copyOnly: true,
+          label: h.where === "server" ? "This computer's language server" : "Texts are analysed",
+          tone: missing.length || failed.length ? (busy ? "pending" : "warn") : "ok",
+          value: `${where} · version ${detailHealth.version}${
+            missing.length
+              ? `, ${busy ? "installing language data" : "missing"}: ${missing.join(", ")}`
+              : ", all data present"
+          }${failed.length ? ` (data pack ${failed.map(([k]) => k).join(", ")} failed)` : ""}`,
         });
-      // The sentence structure's parser: SyntaxDot where it runs (Linux), else spaCy's parse.
-      if (lang.data.data && "syntaxdot" in lang.data.data)
-        rows.push({
-          label: "Sentence structure",
-          tone: lang.data.syntaxdotError ? "warn" : "ok",
-          value: lang.data.data.syntaxdot
-            ? lang.data.syntaxdotError
-              ? `spaCy (SyntaxDot failed: ${lang.data.syntaxdotError})`
-              : "SyntaxDot"
-            : `spaCy${isLocal(nlp) ? " (SyntaxDot can be added below on Linux)" : ""}`,
-        });
+        if (detailHealth.analyzerVersion)
+          rows.push({
+            label: "Analysis version",
+            tone: "ok",
+            value: detailHealth.analyzerVersion,
+            copyOnly: true,
+          });
+        // The sentence structure's parser: SyntaxDot where it runs (Linux), else spaCy's parse.
+        if (detailHealth.data && "syntaxdot" in detailHealth.data)
+          rows.push({
+            label: "Sentence structure",
+            tone: detailHealth.syntaxdotError ? "warn" : "ok",
+            value: detailHealth.data.syntaxdot
+              ? detailHealth.syntaxdotError
+                ? `spaCy (SyntaxDot failed: ${detailHealth.syntaxdotError})`
+                : "SyntaxDot"
+              : `spaCy${isLocal(nlp) ? " (SyntaxDot can be added below on Linux)" : ""}`,
+          });
+      }
     }
   }
 
@@ -270,14 +288,14 @@ export function ServerStatus({ nlpUrl }: { nlpUrl: string }) {
             </div>
           ))}
       </dl>
-      {!demo && nlp && lang.data?.data?.["syntaxdot"] === false ? (
+      {!demo && nlp && mine && detailHealth?.data?.["syntaxdot"] === false ? (
         <SyntaxDotDownload
           nlp={nlp}
           onDone={() => void qc.invalidateQueries({ queryKey: ["server-status", "nlp"] })}
         />
       ) : null}
       {/* Speaking listens on your own computer only, never on a hosted server. */}
-      {!demo && nlp && isLocal(nlp) && lang.data?.data?.["listen"] === false ? (
+      {!demo && nlp && mine && isLocal(nlp) && detailHealth?.data?.["listen"] === false ? (
         <SpeakingDownload
           nlp={nlp}
           onDone={() => void qc.invalidateQueries({ queryKey: ["server-status", "nlp"] })}
