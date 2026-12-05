@@ -129,7 +129,7 @@ describe("the walkthrough", () => {
     expect(story).toMatch(/^\/read\//);
     const words = await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/words");
-    expect(words).toHaveTextContent(/your level and your words/);
+    expect(words).toHaveTextContent(/Below, your level\./);
     await user.click(within(words).getByRole("button", { name: "Next" }));
     await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/practice");
@@ -196,6 +196,10 @@ describe("the walkthrough", () => {
     await toWords(history);
     await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/words/all");
+    // "Review" leaves the screens (R8-4): the cards are Today's, and Anki's when it holds them.
+    const step = screen.getByRole("dialog", { name: "Words" });
+    expect(step).toHaveTextContent("Today's cards are here. Below, your level.");
+    expect(step).not.toHaveTextContent(/Review/);
     // The spot is on the computer's due box, not passed over: still Words after 4 s.
     await act(() => vi.advanceTimersByTimeAsync(4000));
     expect(screen.getByRole("dialog", { name: "Words" })).toBeVisible();

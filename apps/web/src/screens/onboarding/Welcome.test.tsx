@@ -254,6 +254,34 @@ describe("onboarding", () => {
     ).toBeVisible();
   });
 
+  it("the first story card is the story Start reading opens, with its level (R8-6, R8-20)", async () => {
+    const cover = (level: "A1" | "A2", n: number) => ({
+      slug: `${level.toLowerCase()}-${n}`,
+      title: `${level} story ${n}`,
+      level,
+      words: 100,
+      summary: "A story.",
+      kind: "original" as const,
+      coverage: 0.5,
+      newWords: 20,
+      wordsLevel: null,
+      grammarLevel: null,
+      stretch: true,
+      textId: null as string | null,
+    });
+    const covers = [cover("A1", 1), cover("A2", 1), cover("A2", 2)];
+    // The check found A2 and the learner went back to the story.
+    localStorage.setItem("vuurtoren.startLevel", "A2");
+    localStorage.setItem(
+      "vuurtoren.onboarding",
+      JSON.stringify({ step: "first", usesAnki: false }),
+    );
+    setup({ storyShelf: async () => covers });
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    expect(await screen.findByText("A2 story 1", { selector: "cite" })).toBeVisible();
+    expect(screen.getByText(/^about A2 ·/)).toBeVisible();
+  });
+
   it("the level from Anki reviews is the start level too (R8-6)", async () => {
     const words = vi.fn(async (q: { keys?: string[] }) =>
       (q.keys ?? []).map((key) => ({ key, state: "known" })),

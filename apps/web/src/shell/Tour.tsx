@@ -163,9 +163,9 @@ const STEPS: Step[] = [
     target: ".due-today, .wd-today",
     route: "/words",
     title: "Words",
-    text: "Review today's cards here. Below, your level and your words.",
+    text: "Today's cards are here. Below, your level.",
     ankiTitle: "Words",
-    ankiText: "You review your cards in Anki. Here are your level and your words.",
+    ankiText: "Your cards are in Anki.",
   },
   {
     target: ".lesson-hero, .practice-start",
