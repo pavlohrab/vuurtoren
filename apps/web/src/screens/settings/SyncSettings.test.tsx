@@ -435,6 +435,44 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
   });
 });
 
+/** A phone-sized window: matchMedia says max-width: 899px matches. */
+function phoneWindow() {
+  const real = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (q: string) => ({ ...real(q), matches: q.includes("max-width: 899px") }) as MediaQueryList,
+  );
+}
+
+describe("Settings → Sync on a phone-sized window (R8-42)", { timeout: 20_000 }, () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("starts with the pairing code, open, above Set up sync", async () => {
+    phoneWindow();
+    setup();
+    const summary = await screen.findByText("Connect with a pairing code");
+    const code = summary.closest("details")!;
+    expect(code).toHaveAttribute("open");
+    const heading = screen.getByRole("heading", { name: "Set up sync" });
+    expect(code.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("keeps Next disabled until This device has a choice", async () => {
+    phoneWindow();
+    const { user } = setup();
+    const next = await screen.findByRole("button", { name: "Next" });
+    expect(next).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: /Start new sync data/ }));
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  });
+
+  it("a computer window keeps its order: Set up sync first, the code folded", async () => {
+    setup();
+    const summary = await screen.findByText("Connect with a pairing code");
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  });
+});
+
 describe("a phone that can't reach its computer", { timeout: 20_000 }, () => {
   it("offers to scan the computer's code again, and passes it on as a move", async () => {
     const link = `vuurtoren://connect?lan=192.168.1.31:47120&cert=${"ab".repeat(32)}&code=ABCDE-FGHJK`;

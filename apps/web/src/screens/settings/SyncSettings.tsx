@@ -25,6 +25,7 @@ import { useServices } from "../../services/context.js";
 import type { SetUpHow, SyncPlace, SyncStatus } from "../../services/syncTypes.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
 import { useBackClose } from "../../shell/backStack.js";
+import { usePhoneWindow } from "../../shell/revealAboveSheet.js";
 import { QrCode } from "./QrCode.js";
 import { CopyBlock } from "./shared.js";
 import { errorText } from "../../services/errors.js";
@@ -214,6 +215,7 @@ function NotSyncing({
   bare?: boolean;
 }) {
   const [withToken, setWithToken] = useState(false);
+  const small = usePhoneWindow();
   const phone = status.scan && !status.thisServer;
   if (status.paired || status.thisServer) {
     return <SetUp key={status.paired ?? ""} status={status} onRecovery={onRecovery} />;
@@ -233,19 +235,24 @@ function NotSyncing({
   if (phone)
     return <ConnectServer status={status} bare={bare} onUseToken={() => setWithToken(true)} />;
   if (bare) return <ConnectServer status={status} bare />;
-  // One place to begin (JR8): setting up sync; a pairing code or link folded under it.
+  // A phone-sized window joins a computer or server: the pairing code first and open, then the
+  // passphrase steps. Elsewhere (JR8): setting up sync, the code folded under it.
+  const code = (
+    <details className="k-disclosure" open={small || undefined}>
+      <summary>
+        <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+        Connect with a pairing code
+      </summary>
+      <div className="k-disclosure-body">
+        <ConnectServer status={status} bare />
+      </div>
+    </details>
+  );
   return (
     <>
-      <SetUp key="" status={status} onRecovery={onRecovery} />
-      <details className="k-disclosure">
-        <summary>
-          <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
-          Connect with a pairing code
-        </summary>
-        <div className="k-disclosure-body">
-          <ConnectServer status={status} bare />
-        </div>
-      </details>
+      {small ? code : null}
+      <SetUp key="" status={status} onRecovery={onRecovery} needsChoice={small} />
+      {small ? null : code}
     </>
   );
 }
@@ -426,7 +433,16 @@ function Secrets({ onRecovery }: { onRecovery: (key: string) => void }) {
 }
 
 /** Choose a place, a passphrase and this device's name; then the first sync. */
-function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: string) => void }) {
+function SetUp({
+  status,
+  onRecovery,
+  needsChoice = false,
+}: {
+  status: SyncStatus;
+  onRecovery: (key: string) => void;
+  /** Phones: Next waits until This device has a choice. */
+  needsChoice?: boolean;
+}) {
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
@@ -861,7 +877,11 @@ function SetUp({ status, onRecovery }: { status: SyncStatus; onRecovery: (key: s
             {how === "join" ? "Join and sync" : "Start syncing"}
           </Button>
         ) : (
-          <Button type="submit" variant="primary">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={needsChoice && step === "how" && how === null}
+          >
             Next
           </Button>
         )}

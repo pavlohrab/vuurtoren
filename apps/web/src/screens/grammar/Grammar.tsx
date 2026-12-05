@@ -8,7 +8,13 @@ import { Button, Chip, Tabs } from "@app/ui";
 import { PageHeader } from "../../shell/PageHeader.js";
 import type { GrammarOverview } from "../../services/types.js";
 import { inline } from "../Markdown.js";
-import { LEVEL_LABEL, LEVEL_LINE, topicCount, useGrammarOverview } from "./GrammarCommon.js";
+import {
+  LEVEL_LABEL,
+  LEVEL_LINE,
+  topicCount,
+  useGrammarOverview,
+  usePractisedTopics,
+} from "./GrammarCommon.js";
 import { plural } from "../../format.js";
 import "./grammar.css";
 import { readLocal, writeLocal } from "../../storage/local.js";
@@ -98,6 +104,13 @@ export function Grammar() {
     .map((s) => ({ ...s, topics: s.topics.filter((t) => matchTopic(t, query)) }))
     .filter((s) => s.topics.length > 0);
   const total = shown.reduce((n, s) => n + s.topics.length, 0);
+  // Where the learner is on the path: the first topic with exercises that they have not finished.
+  const practisedIds = usePractisedTopics().data;
+  const nextId = useMemo(() => {
+    if (!practisedIds) return undefined;
+    const done = new Set(practisedIds);
+    return curriculum().find((t) => practiceOffer(t, false) === "practise" && !done.has(t.id))?.id;
+  }, [practisedIds]);
   const practise = useMemo(() => topicToPractise(curriculum(), o), [o]);
 
   return (
@@ -171,7 +184,13 @@ export function Grammar() {
             {s.line ? <p className="grammar-level-line">{s.line}</p> : null}
             <ul className="grammar-list">
               {s.topics.map((t) => (
-                <TopicRow key={t.id} topic={t} overview={o} numbered={view === "path"} />
+                <TopicRow
+                  key={t.id}
+                  topic={t}
+                  overview={o}
+                  numbered={view === "path"}
+                  next={view === "path" && t.id === nextId}
+                />
               ))}
             </ul>
           </section>
@@ -185,10 +204,12 @@ function TopicRow({
   topic: t,
   overview,
   numbered,
+  next,
 }: {
   topic: GrammarTopic;
   overview: GrammarOverview | undefined;
   numbered: boolean;
+  next: boolean;
 }) {
   const count = topicCount(t, overview);
   return (
@@ -209,6 +230,7 @@ function TopicRow({
               seen {count.hits}× in your texts
             </span>
           ) : null}
+          {next ? <Chip tone="accent">Next</Chip> : null}
           {numbered ? null : <Chip title={LEVEL_LABEL[t.level]}>{t.level}</Chip>}
         </span>
         <ChevronRight size={16} aria-hidden className="grammar-row-chevron" />

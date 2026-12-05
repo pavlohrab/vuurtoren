@@ -104,6 +104,43 @@ for (const size of SIZES) {
   test.describe(`phone ${size.width}px`, () => {
     test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
 
+    test("Your devices: the pairing code comes first and open; Next waits for a choice", async ({
+      page,
+    }) => {
+      await page.goto("/settings?section=devices&demo");
+      const code = page.locator("details", { hasText: "Connect with a pairing code" }).first();
+      await expect(code).toHaveAttribute("open", "");
+      const next = page.getByRole("button", { name: "Next" });
+      await expect(next).toBeDisabled();
+      const tops = await page.evaluate(() => [
+        document.querySelector("details.k-disclosure")!.getBoundingClientRect().top,
+        document.querySelector("#sync-h")!.getBoundingClientRect().top,
+      ]);
+      expect(tops[0]).toBeLessThan(tops[1]!);
+      await page.getByRole("radio", { name: /Start new sync data/ }).check();
+      await expect(next).toBeEnabled();
+    });
+
+    test("Your devices: no empty band between the intro and the first sync block", async ({
+      page,
+    }) => {
+      await page.goto("/settings?section=devices&demo");
+      await expect(page.locator("#sync-h")).toBeVisible();
+      const m = await page.evaluate(() => {
+        const head = document.querySelector(".settings-panel-head")!.getBoundingClientRect();
+        const stack = document.querySelector(".settings-panel-head + *")!;
+        const first = stack.querySelector("details, #sync-h")!.getBoundingClientRect();
+        return {
+          section: stack.getBoundingClientRect().top - head.bottom,
+          first: first.top - head.bottom,
+        };
+      });
+      expect(
+        m.first,
+        `first block ${m.first}px under the intro, section gap ${m.section}px`,
+      ).toBeLessThanOrEqual(m.section + 1);
+    });
+
     test("Read: the Continue reading card does not push the page down as it comes", async ({
       page,
     }) => {
@@ -941,5 +978,15 @@ test.describe("phone landscape 844x390", () => {
     await expect(row.getByRole("link", { name: /Library/ })).toBeVisible();
     await expect(row.locator(".book-margin-title")).toBeVisible();
     expect(await overflowing(page, ".book-margin, .book-margin *")).toEqual([]);
+  });
+});
+
+test.describe("computer width", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+  test("Your devices: Set up sync keeps its hairline above the heading", async ({ page }) => {
+    await page.goto("/settings?section=devices&demo");
+    const h = page.locator("#sync-h");
+    await expect(h).toBeVisible();
+    expect(await h.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
   });
 });

@@ -28,6 +28,15 @@ export function groupTitle(group: GrammarTopic["group"]): string | undefined {
   return GRAMMAR_GROUPS.find((g) => g.id === group)?.title;
 }
 
+/** Ids of the topics whose practice was finished (synced across devices). */
+export function usePractisedTopics() {
+  const services = useServices();
+  return useQuery({
+    queryKey: ["grammar", "practised"],
+    queryFn: () => services.practisedTopics(),
+  });
+}
+
 /** Hits of a topic page: the sum over the detectors it lists. */
 export function topicCount(
   topic: GrammarTopic,

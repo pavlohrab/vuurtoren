@@ -89,9 +89,9 @@ const THEME_ICON: Record<ThemeChoice, ReactNode> = {
 
 /** The phone's More sheet: short enough for two columns at 360 px, nothing cut off. */
 const THEME_LABEL: Record<ThemeChoice, string> = {
-  system: "Device theme",
-  light: "Light theme",
-  dark: "Dark theme",
+  system: "Theme: device",
+  light: "Theme: light",
+  dark: "Theme: dark",
 };
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);

@@ -51,3 +51,19 @@ describe("AppShell: the word panel (P2)", () => {
     expect(renders.mock.calls.length).toBe(before);
   });
 });
+
+describe("AppShell: the More sheet theme item (R8-41)", () => {
+  it("names its state and steps device, light, dark", async () => {
+    localStorage.removeItem("vuurtoren-theme");
+    const history = createMemoryHistory({ initialEntries: ["/settings"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    await userEvent.click(await screen.findByRole("button", { name: /More/ }));
+    const item = (name: string) => screen.getByRole("menuitem", { name });
+    await userEvent.click(item("Theme: device"));
+    await userEvent.click(item("Theme: light"));
+    expect(item("Theme: dark")).toBeInTheDocument();
+    await userEvent.click(item("Theme: dark"));
+    expect(item("Theme: device")).toBeInTheDocument();
+    localStorage.removeItem("vuurtoren-theme");
+  });
+});
