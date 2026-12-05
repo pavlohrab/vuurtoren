@@ -37,20 +37,17 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN extra=""; [ "$OCR" = 1 ] && extra="--extra ocr --extra speech"; \
     uv sync --locked --no-dev --no-install-project $extra
-# Trim what the service never loads:
-#   debug symbols of the compiled extensions (strip: ~220 MB, mostly ctranslate2 and spaCy);
-#   simplemma: Dutch only; wordfreq: Dutch (large, for frequencies) + the small lists of the
-#   languages /detect knows (vuurtoren_nlp/detect.py); test suites; bytecode (compiled on first
-#   start into PYTHONPYCACHEPREFIX instead); setuptools (build-time only).
-# binutils (strip) stays in this throwaway stage.
+# Trim what the service never loads: debug symbols of the compiled extensions (strip: ~220 MB,
+# mostly ctranslate2 and spaCy), then scripts/trim_site_packages.py with the lists in
+# pack_policy.json, which the desktop helper uses too (Dutch-only simplemma, the wordfreq lists
+# /detect needs, no test suites, no setuptools). Bytecode is compiled on first start into
+# PYTHONPYCACHEPREFIX instead. binutils (strip) stays in this throwaway stage.
 RUN apt-get update && apt-get install -y --no-install-recommends binutils \
     && rm -rf /var/lib/apt/lists/*
-RUN set -eu; sp=/opt/venv/lib/python3.12/site-packages; \
-    find /opt/venv -name '*.so*' -type f -exec strip --strip-unneeded {} +; \
-    find "$sp/simplemma/strategies/dictionaries/data" -type f ! -name 'nl.plzma' -delete; \
-    find "$sp/wordfreq/data" -type f ! -regex '.*/\(large_nl\|small_\(nl\|en\|de\|fr\|es\|it\|pt\|pl\|uk\|ru\)\)\.msgpack\.gz' -delete; \
-    find /opt/venv -depth -type d \( -name tests -o -name __pycache__ \) -exec rm -rf {} +; \
-    rm -rf "$sp/setuptools" "$sp"/setuptools-*.dist-info "$sp/pkg_resources" "$sp/_distutils_hack"
+COPY scripts/trim_site_packages.py ./scripts/
+COPY src/vuurtoren_nlp/pack_policy.json ./src/vuurtoren_nlp/
+RUN set -eu; find /opt/venv -name '*.so*' -type f -exec strip --strip-unneeded {} +; \
+    /opt/venv/bin/python scripts/trim_site_packages.py /opt/venv/lib/python3.12/site-packages
 COPY src ./src
 COPY scripts ./scripts
 RUN extra=""; [ "$OCR" = 1 ] && extra="--extra ocr --extra speech"; \

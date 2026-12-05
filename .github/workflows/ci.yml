@@ -244,6 +244,16 @@ jobs:
           tags: ghcr.io/ci-local/vuurtoren-nlp:ci-slim
           cache-from: type=gha,scope=ci-nlp-slim
           cache-to: type=gha,mode=max,scope=ci-nlp-slim
+      # ARCH5: the trimmed language data in both images is what pack_policy.json lists.
+      - name: Language data follows pack_policy.json
+        run: |
+          set -eu
+          python3 server/nlp/scripts/trim_site_packages.py --expect | sort > /tmp/expect.txt
+          for img in ghcr.io/ci-local/vuurtoren-nlp:ci ghcr.io/ci-local/vuurtoren-nlp:ci-slim; do
+            docker run --rm -w /opt/venv/lib/python3.12/site-packages "$img" \
+              find wordfreq/data simplemma/strategies/dictionaries/data -type f | sort > /tmp/got.txt
+            diff /tmp/expect.txt /tmp/got.txt || { echo "::error::$img: language data differs from pack_policy.json"; exit 1; }
+          done
       - name: Standard and -slim do what the guide says
         run: |
           check() {

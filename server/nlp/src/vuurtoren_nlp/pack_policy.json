@@ -1,0 +1,18 @@
+{
+  "trim": {
+    "simplemma": ["nl"],
+    "wordfreq_large": ["nl"],
+    "wordfreq_small": ["nl", "en", "de", "fr", "es", "it", "pt", "pl", "uk", "ru"]
+  },
+  "bundles": {
+    "full-image": {
+      "packs": ["dictionary-nl", "sentences-nl", "mt-nl-en"],
+      "grammar": true
+    },
+    "desktop-offline": {
+      "packs": ["dictionary-nl", "sentences-nl", "mt-nl-en", "tts-nl", "audio-nl"],
+      "optional": ["audio-nl"],
+      "grammar": true
+    }
+  }
+}

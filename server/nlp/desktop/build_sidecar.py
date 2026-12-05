@@ -2,8 +2,8 @@
 
     uv run --no-project python server/nlp/desktop/build_sidecar.py [--out DIR] [--packs]
 
-Steps: a fresh build venv from uv.lock (no dev tools), trimmed like the slim Docker image
-(Dutch-only simplemma, the wordfreq lists /detect needs, no tests), then PyInstaller with
+Steps: a fresh build venv from uv.lock (no dev tools), trimmed by scripts/trim_site_packages.py
+with the lists in pack_policy.json, as the Docker image is, then PyInstaller with
 vuurtoren-nlp.spec. The result goes to ``apps/desktop/src-tauri/sidecar/vuurtoren-nlp/`` (bundled as
 a Tauri resource by ``tauri.sidecar.conf.json``). OCR is included: RapidOCR with its bundled
 PaddleOCR models (the ``ocr`` extra), so photo and scan import work offline from the first start
@@ -19,7 +19,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -31,7 +30,6 @@ REPO = NLP.parents[1]
 DEFAULT_OUT = REPO / "apps" / "desktop" / "src-tauri" / "sidecar"
 PYTHON = "3.12"
 PYINSTALLER = "pyinstaller==6.22.3"
-WORDFREQ_KEEP = re.compile(r"(large_nl|small_(nl|en|de|fr|es|it|pt|pl|uk|ru))\.msgpack\.gz$")
 
 
 def run(cmd: list[str], **kw: object) -> None:
@@ -43,22 +41,6 @@ def site_packages(venv: Path) -> Path:
     if os.name == "nt":
         return venv / "Lib" / "site-packages"
     return next((venv / "lib").glob("python3*/site-packages"))
-
-
-def trim(sp: Path) -> None:
-    """What the service never loads (same list as server/nlp/Dockerfile)."""
-    for f in (sp / "simplemma" / "strategies" / "dictionaries" / "data").glob("*"):
-        if f.is_file() and f.name != "nl.plzma":
-            f.unlink()
-    for f in (sp / "wordfreq" / "data").glob("*"):
-        if f.is_file() and not WORDFREQ_KEEP.search(f.name):
-            f.unlink()
-    for d in sorted(sp.rglob("*"), reverse=True):
-        if d.is_dir() and d.name in ("tests", "__pycache__"):
-            shutil.rmtree(d, ignore_errors=True)
-    for name in ("setuptools", "pkg_resources", "_distutils_hack"):
-        shutil.rmtree(sp / name, ignore_errors=True)
-    (sp / "distutils-precedence.pth").unlink(missing_ok=True)
 
 
 def dir_size(path: Path) -> int:
@@ -126,7 +108,7 @@ def main() -> None:
     )
     py = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     run(["uv", "pip", "install", "--python", str(py), PYINSTALLER], cwd=NLP, env=env)
-    trim(site_packages(venv))
+    run([sys.executable, str(NLP / "scripts" / "trim_site_packages.py"), str(site_packages(venv))])
     built = site_packages(venv) / "vuurtoren_nlp" / "pairs.py"
     if not built.is_file() and (NLP / "src" / "vuurtoren_nlp" / "pairs.py").is_file():
         sys.exit(
