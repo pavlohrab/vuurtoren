@@ -332,3 +332,21 @@ def test_pack_caches_follow_the_policy() -> None:
         ]
         assert keys, path
         assert all("server/nlp/src/vuurtoren_nlp/pack_policy.json" in k for k in keys), path
+
+
+# ---- the frozen desktop helper can use the voice (start_check.py) ----------------------------
+
+
+def test_start_check_fails_when_the_helper_cannot_use_the_voice() -> None:
+    import start_check
+
+    def health(tts: dict) -> dict:
+        return {"status": "ok", "packs": {"mode": "off", "items": {"tts-nl": tts}}}
+
+    assert start_check.voice_problem(health({"state": "missing", "usable": True})) == ""
+    reason = "no runtime: tts-nl needs piper, which is not installed here"
+    problem = start_check.voice_problem(health({"usable": False, "reason": reason}))
+    assert "tts-nl" in problem and reason in problem
+    # An older server without the key, or no tts-nl at all, is a failure too.
+    assert start_check.voice_problem(health({"state": "missing"}))
+    assert start_check.voice_problem({"status": "ok"})

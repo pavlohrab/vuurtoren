@@ -265,10 +265,10 @@ from there.
   missing it falls back to the system voice, and then to nothing. `.apkg` exports carry the clips
   as `[sound:<id>.mp3]`.
 - **Releasing new data**: bump the pack's version in `packs.json` and run
-  `uv run python scripts/build_packs.py --out dist/packs`. Then upload `dist/packs/*` as assets of
-  a `packs-<version>` release (the `packs` workflow does both of these), and commit the updated
-  `packs.json`.
-  By default the server downloads them from this repository's GitHub releases.
+  `uv run python scripts/build_packs.py --out dist/packs` (the `packs` workflow does this and
+  keeps the archives and `packs.json` as an artifact). Then upload each archive to
+  `packs-<version>/` on the data host, and commit the updated `packs.json`.
+  By default the server downloads them from the data host.
 - **Analyzer version**: `GET /health` and every `/analyze/text` result carry
   `analyzerVersion`. It is a hash of the spaCy, model and library versions, the token-shaping
   modules, the grammar detectors and the installed dictionary pack. The analysis cache stores it

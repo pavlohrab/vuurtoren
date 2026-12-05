@@ -1,8 +1,16 @@
 # Build the desktop language server on each OS and start it, without building the app.
 # Run by hand (Actions > Sidecar check > Run workflow) to see why it doesn't start somewhere.
+# With packs = true it also fetches the offline installer's packs and bundles them, as a release
+# does (desktop-prep), on every OS.
 name: Sidecar check
 on:
   workflow_dispatch:
+    inputs:
+      packs:
+        description: "true: also fetch and bundle the offline installer's packs (about 300 MB)"
+        type: choice
+        options: ["false", "true"]
+        default: "false"
 
 jobs:
   check:
@@ -15,6 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/desktop-prep
+        with:
+          packs: ${{ inputs.packs }}
       # The recordings pack (24,000 files) installs the way the app does it.
       - name: Install the recordings pack
         if: runner.os == 'Windows'
