@@ -33,8 +33,9 @@ function json(body: unknown, status = 200) {
 function fakeFetch(files: Record<string, unknown>) {
   const calls: string[] = [];
   const f = (async (url: string) => {
-    calls.push(url);
-    const name = url.replace("https://x/news/nl/", "");
+    // The path alone: the query only keys the host's edge cache (see the edge cache test).
+    calls.push(url.replace(/\?.*$/, ""));
+    const name = url.replace("https://x/news/nl/", "").replace(/\?.*$/, "");
     const body = files[name];
     if (body === undefined) return new Response("not found", { status: 404 });
     if (typeof body === "string") return new Response(body, { status: 200 });
@@ -125,6 +126,31 @@ describe("createNewsSource", () => {
     await createNewsSource({ fetch: f, storage: memStorage(), now: () => NOW, baseUrl }).days();
     expect(inits).toHaveLength(2);
     for (const init of inits) expect(init).toEqual({ cache: "no-cache" });
+  });
+
+  it("sees a new day although the host's edge cache keeps an old index", async () => {
+    // The CDN in front of the data host keeps the first answer for a URL and ignores the
+    // browser's revalidation, as data.vuurtoren.app did for the phone's origin (5 Dec).
+    let files: Record<string, unknown> = {
+      "index.json": index("2026-12-03"),
+      "2026-12-03.json": day("2026-12-03"),
+    };
+    const edge = new Map<string, Response>();
+    const f = (async (url: string) => {
+      const hit = edge.get(url);
+      if (hit) return hit.clone();
+      const res = await fakeFetch(files).f(url);
+      edge.set(url, res.clone());
+      return res;
+    }) as unknown as typeof fetch;
+    let now = NOW;
+    const src = createNewsSource({ fetch: f, storage: memStorage(), now: () => now, baseUrl });
+    expect((await src.days()).map((d) => d[0]!.date)).toEqual(["2026-12-03"]);
+
+    files = { ...files, "index.json": index("2026-12-04", "2026-12-03") };
+    files["2026-12-04.json"] = day("2026-12-04");
+    now += 3600 * 1000;
+    expect((await src.days()).map((d) => d[0]!.date)).toEqual(["2026-12-04", "2026-12-03"]);
   });
 
   it("keeps a story a story, with its level and no sources", async () => {

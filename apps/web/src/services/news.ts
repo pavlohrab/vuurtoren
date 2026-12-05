@@ -132,7 +132,10 @@ export function createNewsSource(deps: Deps): {
   async function get(path: string): Promise<unknown> {
     try {
       // Revalidate with the host each time (ETag), so a new day is not hidden by a heuristic cache.
-      const res = await deps.fetch(`${deps.baseUrl}/${path}`, { cache: "no-cache" });
+      // The CDN in front of the host ignores that and served a day-old index (5 Dec), so the hour
+      // is in the URL too: each check is a new URL there.
+      const hour = Math.floor(deps.now() / CHECK_EVERY);
+      const res = await deps.fetch(`${deps.baseUrl}/${path}?h=${hour}`, { cache: "no-cache" });
       if (!res.ok) return null;
       return (await res.json()) as unknown;
     } catch {

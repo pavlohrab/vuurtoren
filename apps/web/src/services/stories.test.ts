@@ -549,7 +549,7 @@ describe("opening the news", () => {
     // Switched on, the same source asks again.
     const on = await setup({ empty: true, daily: true });
     await on.live.services.newsShelf();
-    expect(on.fetched).toEqual(["https://x/news/nl/index.json"]);
+    expect(on.fetched.map((u) => u.replace(/\?.*$/, ""))).toEqual(["https://x/news/nl/index.json"]);
   });
 
   it("newsShelf is empty for a Ukrainian learner", async () => {
