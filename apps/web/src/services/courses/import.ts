@@ -30,6 +30,7 @@ import type {
   PendingImport,
 } from "../courseTypes.js";
 import type { CourseContext } from "./context.js";
+import { OurError } from "../errors.js";
 
 const PENDING_KEY = "vuurtoren.course.pendingImport";
 
@@ -205,7 +206,7 @@ export function createCourseImport(ctx: CourseContext) {
     } catch (e) {
       if (/unknown or expired|404/i.test(String((e as Error).message ?? e))) {
         writePending(null);
-        throw new Error(
+        throw new OurError(
           "The language server no longer has this reading job (it was restarted, or the job finished more than an hour ago). Choose the file again: pages it already read come from its cache.",
           { cause: e },
         );

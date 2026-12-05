@@ -6,11 +6,13 @@
  * ErrorNotice; this is only for "works, but with less".
  */
 
+import { NO_LANGUAGE_SERVER_SAID } from "./errors.js";
+
 export type DegradedSource = "nlp" | "anki" | "ai" | "translate" | "sync";
 
 export interface DegradedEntry {
   source: DegradedSource;
-  /** Plain-language summary, e.g. "Language server unreachable — some features limited". */
+  /** Plain-language summary, e.g. "No language server. New texts can't be added.". */
   message: string;
   /** Technical detail of the last failure (shown in the details popover). */
   detail?: string;
@@ -89,7 +91,7 @@ export function resetDegraded(): void {
 
 /** Messages of the shared sources (one wording everywhere). */
 export const DEGRADED_MESSAGES = {
-  nlp: "Language server unreachable — some features limited",
+  nlp: NO_LANGUAGE_SERVER_SAID,
   translate: "Translations unavailable — meanings and sentence translations may be missing",
   anki: "Anki not reachable — card status and adding cards unavailable",
   ai: "AI provider not answering — AI features limited",

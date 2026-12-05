@@ -1,3 +1,4 @@
+import { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Check, ChevronRight, X } from "lucide-react";
@@ -355,6 +356,8 @@ function TopicExamplesSection({
   data: TopicExamples | undefined;
   onRetry: () => void;
 }) {
+  const state = useBrowserAppState();
+  const quiet = state === "alone" || state === "unknown";
   return (
     <>
       {/* Examples from your reading only when there are some (S6). */}
@@ -418,8 +421,8 @@ function TopicExamplesSection({
             </>
           ) : (
             <p className="k-hint">
-              {data.tatoebaUnavailable
-                ? "Example sentences are unavailable: the language server is unreachable or its sentence database is not built."
+              {data.tatoebaUnavailable && !quiet
+                ? "Example sentences are unavailable."
                 : "No example sentences found yet."}
             </p>
           )}

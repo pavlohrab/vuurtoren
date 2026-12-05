@@ -23,6 +23,8 @@ import { Button, Input, Select, Skeleton, Slider, useNativeMode, useToast } from
 import { InstallApp } from "../../pwa/PwaControls.js";
 import { UpdateSetting } from "../library/UpdateCard.js";
 import { useServices } from "../../services/context.js";
+import { ADD_TEXTS_ELSEWHERE } from "../../services/errors.js";
+import { useBrowserAppAlone } from "../../platform/canAddTexts.js";
 import type { Settings as SettingsData } from "../../services/types.js";
 import { PageHeader } from "../../shell/PageHeader.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
@@ -440,6 +442,7 @@ function SpeedReport() {
 function AdvancedSettings() {
   const { form, set, setDraft, save } = useSettingsDraft();
   const { data } = useAppInfo();
+  const alone = useBrowserAppAlone();
   if (!form) return <Skeleton style={{ height: 160 }} />;
   return (
     <div className="stack settings-stack">
@@ -463,7 +466,11 @@ function AdvancedSettings() {
       <Input
         label="Language server address"
         value={form.nlpUrl}
-        hint="The server that reads Dutch grammar and looks up words. Change it only if you run your own."
+        hint={
+          alone
+            ? ADD_TEXTS_ELSEWHERE
+            : "The server that reads Dutch grammar and looks up words. Change it only if you run your own."
+        }
         onChange={(e) => set({ nlpUrl: e.target.value })}
       />
       <Input

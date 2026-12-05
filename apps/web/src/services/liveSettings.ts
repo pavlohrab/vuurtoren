@@ -10,16 +10,19 @@ import {
 } from "@app/anki";
 import type { VuurtorenRepository } from "@app/db";
 import { NlpClient, NlpError } from "@app/nlp-client";
-import { DEGRADED_MESSAGES, watchClient } from "./degraded.js";
+import { DEMO_SITE } from "../platform/demoSite.js";
+import { DEGRADED_MESSAGES, clearDegraded, watchClient } from "./degraded.js";
 import type { Platform } from "./platform.js";
 import type { AnkiStatus, AppServices, Settings } from "./types.js";
 
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 
+export const DEFAULT_NLP_URL = (import.meta.env["VITE_NLP_URL"] as string | undefined) ?? "/nlp";
+
 export const DEFAULT_SETTINGS: Settings = {
   // Dev server proxies /anki and /nlp (vite.config.ts); nginx proxies /nlp in production.
   ankiUrl: import.meta.env.DEV ? "/anki" : "http://127.0.0.1:8765",
-  nlpUrl: (import.meta.env["VITE_NLP_URL"] as string | undefined) ?? "/nlp",
+  nlpUrl: DEFAULT_NLP_URL,
   lang: "nl",
   targetDeck: "Vuurtoren::Nederlands",
   theme: "system",
@@ -35,6 +38,11 @@ export const DEFAULT_SETTINGS: Settings = {
   autoplaySentence: true,
   audioRate: 1,
 };
+
+/** Set at each language-server call: is this the browser app with no server of its own? */
+let aloneNow = false;
+/** Requests still go out there; only the reporting of a missing server is left out. */
+export const browserAppAlone = (): boolean => aloneNow;
 
 /** The language server is down or unreachable (not: it refused one request). */
 export const nlpOutage = (e: unknown): boolean =>
@@ -207,6 +215,11 @@ export function createLiveSettings({
     // On a paired phone the server connection and its token belong to this device.
     const theirs =
       noOwnLanguageServer || url === DEFAULT_SETTINGS.nlpUrl ? await languageServer?.() : null;
+    // The browser app has no language server of its own: that is not a fault to report.
+    const standsAlone = DEMO_SITE && url === DEFAULT_NLP_URL && !theirs;
+    aloneNow = standsAlone;
+    // Clearing the address ends an outage reported for the address that was there.
+    if (standsAlone) clearDegraded("nlp");
     const client = theirs
       ? new NlpClient({
           url: theirs.url,
@@ -222,7 +235,7 @@ export function createLiveSettings({
     return watchClient(
       client,
       "nlp",
-      nlpOutage,
+      standsAlone ? () => false : nlpOutage,
       noOwnLanguageServer ? PHONE_AWAY : DEGRADED_MESSAGES.nlp,
     );
   };

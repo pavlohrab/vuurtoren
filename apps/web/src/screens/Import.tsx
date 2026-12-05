@@ -20,7 +20,9 @@ import {
   suggestionCount,
 } from "../services/ocrReview.js";
 import { OcrReview } from "./ocr/OcrReview.js";
-import { errorText } from "../services/errors.js";
+import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
+import { DOWNLOAD_URL } from "../platform/demoSite.js";
+import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { StoryForm, useAIReady, type StoryPreset } from "./StoryForm.js";
@@ -203,6 +205,8 @@ export function ImportScreen() {
     url?: string;
   } = useSearch({ from: "/import" });
   const aiReady = useAIReady();
+  const appState = useBrowserAppState();
+  const alone = appState === "alone";
   const qc = useQueryClient();
   const toast = useToast();
   // False once the learner has left this page; a finished import then must not pull them back.
@@ -434,7 +438,14 @@ export function ImportScreen() {
         }
         title="Add text"
       />
-      {noServer ? (
+      {alone ? (
+        <div className="k-hint import-needs-server" role="note">
+          {ADD_TEXTS_ELSEWHERE}{" "}
+          <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
+            Download the desktop app
+          </a>
+        </div>
+      ) : noServer ? (
         <div className="k-hint import-needs-server" role="note">
           Your phone needs a computer or a server to read new texts.{" "}
           <Link to="/settings" search={{ section: "devices" }}>
@@ -443,59 +454,63 @@ export function ImportScreen() {
           , or add the text on your computer: it comes here when you sync.
         </div>
       ) : null}
-      <Tabs
-        aria-label="Add text from"
-        value={tab}
-        onValueChange={(v) => setTab(v as Tab)}
-        items={[
-          { value: "paste", label: "Paste" },
-          { value: "url", label: "Web link" },
-          { value: "pdf", label: "PDF" },
-          ...(ocr ? [{ value: "image", label: "Photo" }] : []),
-          ...(aiReady ? [{ value: "story", label: "Write with AI" }] : []),
-        ]}
-      />
-      {tab === "story" ? (
-        <div className="import-story">
-          <StoryForm key={JSON.stringify(storyPreset)} preset={storyPreset} />
-        </div>
-      ) : (
-        <form
-          className="stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          {fields[kind]}
-          {!ocr && kind === "pdf" ? (
-            <p className="k-hint" role="note" style={{ margin: 0 }}>
-              This language server can't read scanned pages. A PDF with text in it works.
-            </p>
-          ) : null}
+      {alone || appState === "unknown" ? null : (
+        <>
+          <Tabs
+            aria-label="Add text from"
+            value={tab}
+            onValueChange={(v) => setTab(v as Tab)}
+            items={[
+              { value: "paste", label: "Paste" },
+              { value: "url", label: "Web link" },
+              { value: "pdf", label: "PDF" },
+              ...(ocr ? [{ value: "image", label: "Photo" }] : []),
+              ...(aiReady ? [{ value: "story", label: "Write with AI" }] : []),
+            ]}
+          />
+          {tab === "story" ? (
+            <div className="import-story">
+              <StoryForm key={JSON.stringify(storyPreset)} preset={storyPreset} />
+            </div>
+          ) : (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit();
+              }}
+            >
+              {fields[kind]}
+              {!ocr && kind === "pdf" ? (
+                <p className="k-hint" role="note" style={{ margin: 0 }}>
+                  This language server can't read scanned pages. A PDF with text in it works.
+                </p>
+              ) : null}
 
-          {progress.length > 0 || busy ? (
-            <ul className="progress-log" aria-live="polite">
-              {progress.map((m, i) => (
-                <li key={i}>{m}</li>
-              ))}
-            </ul>
-          ) : null}
-          {error ? (
-            <ErrorNotice
-              error={error}
-              title="This text didn't come in. Try again."
-              onRetry={ready ? () => void submit() : undefined}
-            />
-          ) : null}
+              {progress.length > 0 || busy ? (
+                <ul className="progress-log" aria-live="polite">
+                  {progress.map((m, i) => (
+                    <li key={i}>{m}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {error ? (
+                <ErrorNotice
+                  error={error}
+                  title="This text didn't come in. Try again."
+                  onRetry={ready ? () => void submit() : undefined}
+                />
+              ) : null}
 
-          <div className="row">
-            <Button type="submit" variant="primary" disabled={!ready || busy}>
-              {busy ? <Spinner label="Adding" /> : null}
-              {busy ? "Adding…" : "Add text"}
-            </Button>
-          </div>
-        </form>
+              <div className="row">
+                <Button type="submit" variant="primary" disabled={!ready || busy}>
+                  {busy ? <Spinner label="Adding" /> : null}
+                  {busy ? "Adding…" : "Add text"}
+                </Button>
+              </div>
+            </form>
+          )}
+        </>
       )}
     </div>
   );

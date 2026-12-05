@@ -1,0 +1,199 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../App.js";
+import { createMockServices } from "../services/mock.js";
+import { resetDegraded } from "../services/degraded.js";
+import type { AppServices } from "../services/types.js";
+
+const site = vi.hoisted(() => ({ on: true }));
+vi.mock("../platform/demoSite.js", async (load) => {
+  const real = await load<typeof import("../platform/demoSite.js")>();
+  return {
+    ...real,
+    get DEMO_SITE() {
+      return site.on;
+    },
+  };
+});
+
+const ADD_TEXTS = "To add your own texts, use the desktop app or your own server.";
+const COURSE = "Adding a course book needs the desktop app or your own server.";
+
+/** The browser app as the site serves it: no address of its own, so the default one. */
+function setup(path: string, nlpUrl = "/nlp", patch: Partial<AppServices> = {}) {
+  const base = createMockServices({ latencyMs: 0 });
+  const services: AppServices = {
+    ...base,
+    getSettings: async () => ({ ...(await base.getSettings()), nlpUrl }),
+    ...patch,
+  };
+  render(<App services={services} history={createMemoryHistory({ initialEntries: [path] })} />);
+}
+
+beforeEach(() => {
+  site.on = true;
+  resetDegraded();
+});
+afterEach(() => resetDegraded());
+
+describe("the browser app without a server", () => {
+  it("Read says where adding texts works, under Your texts", async () => {
+    setup("/library", "/nlp", { listTexts: async () => [] });
+    expect(await screen.findByText(ADD_TEXTS, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Add text" })).toBeNull();
+  });
+
+  it("/import shows the line and a link to the download page, no form", async () => {
+    setup("/import");
+    expect(await screen.findByText(ADD_TEXTS)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download the desktop app" })).toHaveAttribute(
+      "href",
+      "https://vuurtoren.app/#get",
+    );
+    expect(screen.queryByLabelText("Dutch text", { exact: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add text" })).toBeNull();
+  });
+
+  it("Read shows no line while it is not known whether a server is set", async () => {
+    setup("/library", "/nlp", { getSettings: () => new Promise(() => undefined) });
+    await screen.findByRole("heading", { level: 2, name: "Your texts" });
+    expect(screen.queryByText(ADD_TEXTS, { exact: false })).toBeNull();
+  });
+
+  it("Courses says a course book needs the desktop app or a server", async () => {
+    setup("/courses");
+    expect(await screen.findByText(COURSE)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Add a course book" })).toBeNull();
+  });
+
+  it("Settings says the same next to the language server address", async () => {
+    setup("/settings?section=data");
+    const user = userEvent.setup();
+    await user.click(await screen.findByText("Advanced"));
+    await screen.findByLabelText("Language server address");
+    expect(await screen.findByText(ADD_TEXTS)).toBeInTheDocument();
+  });
+
+  it("with a server address set, Settings does not say it", async () => {
+    setup("/settings?section=data", "https://my.server/nlp");
+    const user = userEvent.setup();
+    await user.click(await screen.findByText("Advanced"));
+    await screen.findByLabelText("Language server address");
+    expect(screen.queryByText(ADD_TEXTS, { exact: false })).toBeNull();
+  });
+
+  it("Grammar says nothing about the server when texts could not be checked", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    setup("/grammar", "/nlp", {
+      grammarOverview: async () => ({ ...(await base.grammarOverview()), missing: 2 }),
+    });
+    await screen.findByRole("heading", { level: 1, name: "Grammar" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/unreachable/)).toBeNull();
+  });
+
+  it("a topic with no examples says nothing about the server", async () => {
+    setup("/grammar/separable-verbs", "/nlp", {
+      grammarExamples: async () => ({ library: [], tatoeba: [], tatoebaUnavailable: true }),
+    });
+    expect(await screen.findByText("No example sentences found yet.")).toBeInTheDocument();
+    expect(screen.queryByText(/unreachable|language server/i)).toBeNull();
+  });
+
+  it("a topic with no examples says only that they are unavailable", async () => {
+    for (const on of [true, false]) {
+      site.on = on;
+      cleanup();
+      setup("/grammar/separable-verbs", "https://my.server/nlp", {
+        grammarExamples: async () => ({ library: [], tatoeba: [], tatoebaUnavailable: true }),
+      });
+      const line = await screen.findByText(/^Example sentences are unavailable/);
+      expect(line.textContent).toBe("Example sentences are unavailable.");
+    }
+  });
+
+  it("Settings shows no Language server row, and Practice no server note, while alone", async () => {
+    const down = (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    vi.stubGlobal("fetch", down);
+    try {
+      setup("/settings?section=data", "/nlp");
+      await screen.findByText("Advanced").then((el) => userEvent.setup().click(el));
+      await screen.findByText("Vuurtoren");
+      await new Promise((r) => setTimeout(r, 100));
+      expect(screen.queryByText("Language server")).toBeNull();
+      expect(screen.queryByText(/Not reachable/)).toBeNull();
+      cleanup();
+      setup("/practice", "/nlp", {
+        practiceOverview: async () => ({
+          ...(await createMockServices({ latencyMs: 0 }).practiceOverview()),
+          degraded: true,
+        }),
+      });
+      await screen.findByRole("heading", { level: 1, name: "Practice" });
+      await new Promise((r) => setTimeout(r, 100));
+      expect(screen.queryByText(/doesn.t answer/)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("Practice keeps the server note with a server address set", async () => {
+    setup("/practice", "https://my.server/nlp", {
+      practiceOverview: async () => ({
+        ...(await createMockServices({ latencyMs: 0 }).practiceOverview()),
+        degraded: true,
+      }),
+    });
+    expect(await screen.findByText(/The language server doesn.t answer/)).toBeInTheDocument();
+  });
+
+  it("the topic practice empty text drops the server part while alone", async () => {
+    const run = async (url: string) => {
+      cleanup();
+      setup("/grammar/separable-verbs/practice", url, { startTopicPractice: async () => [] });
+      return screen.findByText(/There are no sentences with this topic/);
+    };
+    expect((await run("/nlp")).textContent).toBe(
+      "There are no sentences with this topic to practise yet. Read a text that uses it.",
+    );
+    expect((await run("https://my.server/nlp")).textContent).toMatch(
+      /language server is reachable/,
+    );
+  });
+
+  it("/courses/import has the sentence and the link, no upload form", async () => {
+    setup("/courses/import");
+    expect(await screen.findByText(COURSE)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download the desktop app" })).toHaveAttribute(
+      "href",
+      "https://vuurtoren.app/#get",
+    );
+    expect(screen.queryByLabelText("Book file", { exact: false })).toBeNull();
+    expect(screen.queryByText(/language server/i)).toBeNull();
+  });
+
+  it("shows neither line nor form until it is known whether a server is set", async () => {
+    setup("/import", "/nlp", { getSettings: () => new Promise(() => undefined) });
+    await screen.findByRole("heading", { level: 1, name: "Add text" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(ADD_TEXTS)).toBeNull();
+    expect(screen.queryByLabelText("Dutch text", { exact: true })).toBeNull();
+  });
+
+  it("with a server address set, the lines are gone and Add text is there", async () => {
+    setup("/import", "https://my.server/nlp");
+    expect(await screen.findByLabelText("Dutch text", { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText(ADD_TEXTS)).toBeNull();
+    expect(screen.getByRole("button", { name: "Add text" })).toBeInTheDocument();
+  });
+
+  it("with a server address set, Courses offers the course book", async () => {
+    setup("/courses", "https://my.server/nlp");
+    expect(await screen.findByRole("link", { name: "Nederlands voor beginners" })).toBeVisible();
+    expect(screen.queryByText(COURSE)).toBeNull();
+  });
+});

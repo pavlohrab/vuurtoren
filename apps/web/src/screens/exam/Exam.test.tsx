@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { examBank } from "@app/content";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
+import { currentDevice } from "../../platform/index.js";
 import { systemBack } from "../../shell/backStack.js";
 import type { AppServices } from "../../services/types.js";
 
@@ -15,6 +16,11 @@ function setup(path: string, patch: Partial<AppServices> = {}) {
   render(<App services={services} history={createMemoryHistory({ initialEntries: [path] })} />);
   return { user: userEvent.setup(), record, services };
 }
+
+vi.mock("../../platform/index.js", async (load) => {
+  const real = await load<typeof import("../../platform/index.js")>();
+  return { ...real, currentDevice: vi.fn(real.currentDevice) };
+});
 
 const bank = examBank();
 
@@ -95,11 +101,26 @@ describe("Multiple-choice sessions", () => {
   it("flags Luisteren on the overview and its page without a Dutch voice", async () => {
     setup("/exam");
     // The overview: one line on the Listening card (S6c); the setup help is on its page.
-    expect(await screen.findByText("Needs a Dutch voice")).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "No Dutch voice in this browser. Try Chrome or Edge, or the desktop app.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("note")).toBeNull();
     cleanup();
     setup("/exam/luisteren");
     expect(await screen.findByRole("note")).toHaveTextContent(/Listening needs a Dutch voice/);
+  });
+
+  it("names the browser only in the browser: desktop and Android say what is needed", async () => {
+    for (const kind of ["desktop", "android"] as const) {
+      cleanup();
+      vi.mocked(currentDevice).mockReturnValue({ ...currentDevice(), kind });
+      setup("/exam");
+      expect(await screen.findByText("Needs a Dutch voice")).toBeInTheDocument();
+      expect(screen.queryByText(/Try Chrome or Edge/)).toBeNull();
+    }
+    vi.mocked(currentDevice).mockReset();
   });
 
   it("Luisteren: falls back to the transcript without a Dutch voice", async () => {

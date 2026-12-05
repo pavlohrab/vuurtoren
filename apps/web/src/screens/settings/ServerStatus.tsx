@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Button, useToast } from "@app/ui";
 import { formatBytes } from "../../format.js";
+import { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { useServices } from "../../services/context.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
 import { useDebounced } from "../../useDebounced.js";
@@ -55,6 +56,8 @@ interface Row {
 /** The status rows, newest answers first; `nlpUrl` is the address from Advanced. */
 export function ServerStatus({ nlpUrl }: { nlpUrl: string }) {
   const { data, account, demo } = useAppInfo();
+  const appState = useBrowserAppState();
+  const quiet = appState === "alone" || appState === "unknown";
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
@@ -139,17 +142,19 @@ export function ServerStatus({ nlpUrl }: { nlpUrl: string }) {
   }
 
   if (!demo) {
-    if (lang.isPending)
-      rows.push({ label: "Language server", tone: "pending", value: "Checking…" });
-    else if (lang.error) {
-      rows.push({
-        label: "Language server",
-        tone: "error",
-        value:
-          data?.mode === "desktop"
-            ? `Not answering yet (${why(lang.error)})`
-            : `Not reachable at ${nlp || "(no address)"} (${why(lang.error)})`,
-      });
+    if (lang.isPending) {
+      if (!quiet) rows.push({ label: "Language server", tone: "pending", value: "Checking…" });
+    } else if (lang.error) {
+      // The browser app with no server of its own has none to miss.
+      if (!quiet)
+        rows.push({
+          label: "Language server",
+          tone: "error",
+          value:
+            data?.mode === "desktop"
+              ? `Not answering yet (${why(lang.error)})`
+              : `Not reachable at ${nlp || "(no address)"} (${why(lang.error)})`,
+        });
     } else if (lang.data) {
       // SyntaxDot and speech recognition are optional, each with its own row or download.
       const missing = Object.entries(lang.data.data ?? {})

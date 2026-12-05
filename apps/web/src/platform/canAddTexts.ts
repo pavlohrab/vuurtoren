@@ -3,17 +3,48 @@
  * phone alone has no language server, A46). Without one, "Add text" is not offered on the phone:
  * its texts come from the computer through sync. A phone linked to its own computer doesn't add
  * texts either (SY6): you add them on the computer. Nor while its server can't be reached
- * (OF3): a text added then would wait without an analysis. Nor in the demo, which has no server.
+ * (OF3): a text added then would wait without an analysis. Nor in the browser app without a server.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { degradedEntries, subscribeDegraded } from "../services/degraded.js";
 import { useServices } from "../services/context.js";
 import { currentDevice } from "./index.js";
+import { DEFAULT_NLP_URL } from "../services/liveSettings.js";
 import { DEMO_SITE } from "./demoSite.js";
+
+/**
+ * The browser app (app.vuurtoren.app) with no server of its own: no address in Settings and no
+ * server to sync with. It stands on its own, and says where adding texts works instead.
+ * "unknown" while that is being read: nothing is said or hidden yet.
+ */
+export function useBrowserAppState(): "alone" | "server" | "unknown" | "elsewhere" {
+  const services = useServices();
+  const settings = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => services.getSettings(),
+    enabled: DEMO_SITE,
+  });
+  const sync = useQuery({
+    queryKey: ["sync", "status"],
+    queryFn: () => services.syncStatus(),
+    enabled: DEMO_SITE,
+  });
+  if (!DEMO_SITE) return "elsewhere";
+  if (settings.isPending || sync.isPending) return "unknown";
+  const own = settings.isSuccess && settings.data.nlpUrl !== DEFAULT_NLP_URL;
+  const synced = sync.isSuccess && sync.data.place?.kind === "server";
+  return own || synced ? "server" : "alone";
+}
+
+/** True once it is known that this is the browser app with no server. */
+export function useBrowserAppAlone(): boolean {
+  return useBrowserAppState() === "alone";
+}
 
 export function useCanAddTexts(): boolean {
   const services = useServices();
+  const state = useBrowserAppState();
   const phone = currentDevice().kind === "android";
   const sync = useQuery({
     queryKey: ["sync", "status"],
@@ -23,8 +54,8 @@ export function useCanAddTexts(): boolean {
   const away = useSyncExternalStore(subscribeDegraded, () =>
     degradedEntries().some((e) => e.source === "nlp"),
   );
-  // The demo has no language server to prepare a text: its stories only.
-  if (DEMO_SITE) return false;
+  // The browser app alone has no language server to prepare a text: its stories only.
+  if (state === "alone" || state === "unknown") return false;
   if (!phone) return true;
   const place = sync.isSuccess ? sync.data.place : null;
   return place?.kind === "server" && !place.computer && !away;

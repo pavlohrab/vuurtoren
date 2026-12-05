@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, ExternalLink } from "lucide-react";
 import { A2_EXAM, type ExamPart } from "@app/content";
 import { Chip, Skeleton } from "@app/ui";
+import { currentDevice } from "../../platform/index.js";
 import { useDutchVoice } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
 import type { ExamAttemptRecord } from "../../services/examTypes.js";
@@ -63,6 +64,7 @@ export function Exam() {
   usePageHeader("Exam");
   const attempts = useExamAttempts();
   const noVoice = useDutchVoice() === false;
+  const inBrowser = currentDevice().kind === "browser";
   return (
     <div className="page page--narrow exam">
       <PageHeader
@@ -100,10 +102,14 @@ export function Exam() {
                     <Chip>{p.minutes} min</Chip>
                     <Chip>{p.items}</Chip>
                     <span className="exam-muted">Pass: {p.passRule}</span>
-                    {noVoice && p.part === "luisteren" ? (
-                      <Chip tone="warm">Needs a Dutch voice</Chip>
-                    ) : null}
                   </span>
+                  {noVoice && p.part === "luisteren" ? (
+                    <span className="k-hint exam-part-voice">
+                      {inBrowser
+                        ? "No Dutch voice in this browser. Try Chrome or Edge, or the desktop app."
+                        : "Needs a Dutch voice"}
+                    </span>
+                  ) : null}
                   <span className="exam-part-progress">
                     {attempts.isPending ? (
                       <Skeleton style={{ height: 16, width: 120 }} />

@@ -11,7 +11,7 @@
 import type { AnalyzedToken, SentencePairs, WordPair } from "@app/core";
 import type { NlpClient, PairItem, PairedText } from "@app/nlp-client";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
-import { nlpOutage } from "./liveSettings.js";
+import { browserAppAlone, nlpOutage } from "./liveSettings.js";
 import type { StoryPair, StorySentencePairs } from "./stories.js";
 import type { ReadingView } from "./types.js";
 
@@ -172,7 +172,8 @@ export function createLivePairs(deps: LivePairsDeps) {
     } catch (e) {
       // optional: model not fetched (503) or server down (or still starting): asked again later
       failed = true;
-      if (!nlpOutage(e)) reportDegraded("translate", DEGRADED_MESSAGES.translate, e);
+      if (!nlpOutage(e) && !browserAppAlone())
+        reportDegraded("translate", DEGRADED_MESSAGES.translate, e);
     }
     const answered = asked.map((s, k): SentencePairs => {
       const r = paired[k];
