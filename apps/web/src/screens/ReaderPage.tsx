@@ -88,17 +88,13 @@ import { DictionaryMissing } from "./reader/DictionaryMissing.js";
 import { SentenceTab } from "./reader/SentenceTab.js";
 import { onFullScreenLeft, setFullScreen } from "../platform/fullScreen.js";
 import { setReadingFacts } from "../feedback/readingFacts.js";
+import { pageNeedsHelp } from "./reader/pageNeedsHelp.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
 import { isTourTap } from "../shell/tourTap.js";
 
-/**
- * Below this share of known words (%) the first page says the text is hard for the learner
- * (a Wikipedia page for an A1 learner), with Gloss mode or a story at their level.
- */
 /** Words tapped on a page before its end offers to practise them. */
 const PRACTISE_FROM = 2;
-const HARD_TEXT = 80;
 const HARD_SEEN = "vuurtoren-hard-seen:";
 /** The reader's own speed, words a minute (book mode's time left), per device. */
 const WPM_KEY = "vuurtoren-reading-wpm";
@@ -1410,7 +1406,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const pageBody = (
     <>
       {current === 0 &&
-      known < HARD_TEXT &&
+      pageNeedsHelp(
+        plan.newTypes.length,
+        settingsQ.data?.newWords ?? "auto",
+        data.staircase.newWordBudget,
+        plan.tokens.filter((t) => t.label !== "nonword").length,
+      ) &&
       mode !== "gloss" &&
       !hardSeen &&
       !data.text.sourceRef?.startsWith("story:") ? (
@@ -1766,6 +1767,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         </AnchoredPopover>
         {book ? (
           <div className="book-margin" aria-hidden={!bare}>
+            {/* The phone's way back while the controls are hidden (R8-7). */}
+            <Link to="/" className="book-margin-back" tabIndex={bare ? 0 : -1}>
+              <span aria-hidden>‹</span> Library
+            </Link>
             <span className="book-margin-title">{data.text.title}</span>
             <button
               type="button"

@@ -796,5 +796,67 @@ for (const size of SIZES) {
         );
       }
     });
+
+    test("book mode keeps a way back and the title in one quiet row (R8-7)", async ({ page }) => {
+      await fakeNlp(page);
+      await fakeAnki(page);
+      await page.goto("/");
+      await finishOnboarding(page);
+      await expect(page.locator(".book .k-reader .k-tok").first()).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
+      const row = page.locator(".book-margin");
+      const back = row.getByRole("link", { name: /Library/ });
+      const title = row.locator(".book-margin-title");
+      await expect(back).toBeVisible();
+      await expect(back).toHaveText(/Library/);
+      await expect(title).toBeVisible();
+      // The page count's small grey type.
+      const type = (loc: Locator) =>
+        loc.evaluate((el) => {
+          const c = getComputedStyle(el);
+          return [c.fontSize, c.color];
+        });
+      expect(await type(back)).toEqual(await type(page.locator(".book-left")));
+      expect(await type(title)).toEqual(await type(page.locator(".book-left")));
+      // The mode switch and Aa stay behind the dots.
+      await expect(page.locator(".rbar-modes")).toBeHidden();
+      await expect(page.getByRole("button", { name: "Reading settings" })).toBeHidden();
+      // A long title stays on one line and inside the screen.
+      await title.evaluate((el) => {
+        el.textContent =
+          "Een heel lange titel van een verhaal dat nooit op een telefoon past ".repeat(3);
+      });
+      expect(await overflowing(page, ".book-margin, .book-margin *")).toEqual([]);
+      const lines = await title.evaluate((el) => el.getBoundingClientRect().height);
+      expect(lines).toBeLessThan(24);
+      await shot(page, `book-row-${size.width}`);
+      // Focus mode hides the row.
+      await page.keyboard.press("f");
+      await expect(page.locator(".reader-page")).toHaveAttribute("data-focus", "");
+      await expect(back).toBeHidden();
+      await expect(title).toBeHidden();
+    });
   });
 }
+
+test.describe("phone landscape 844x390", () => {
+  test.use({
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+  });
+
+  test("book mode keeps the way back and the title in the row (R8-7)", async ({ page }) => {
+    await fakeNlp(page);
+    await fakeAnki(page);
+    await page.goto("/");
+    await finishOnboarding(page);
+    await expect(page.locator(".book .k-reader .k-tok").first()).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
+    const row = page.locator(".book-margin");
+    await expect(row.getByRole("link", { name: /Library/ })).toBeVisible();
+    await expect(row.locator(".book-margin-title")).toBeVisible();
+    expect(await overflowing(page, ".book-margin, .book-margin *")).toEqual([]);
+  });
+});

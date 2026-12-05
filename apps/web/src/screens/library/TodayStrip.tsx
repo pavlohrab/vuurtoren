@@ -163,7 +163,7 @@ function ContinueSlot() {
         />
       </span>
       <div className="today-continue-main">
-        <span className="today-kicker">A story at your level · {story.level}</span>
+        <span className="today-kicker">A story at your level · about {story.level}</span>
         <span className="today-text-title">{story.title}</span>
         <span className="today-meta">
           {fmt(story.words)} words · you know {Math.round(story.coverage * 100)}%

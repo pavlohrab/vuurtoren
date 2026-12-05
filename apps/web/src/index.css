@@ -499,6 +499,10 @@
   .inspector-panel[data-sheet="peek"] {
     touch-action: none;
   }
+  /* "In your words" is a detail: the peek keeps its height, the pulled-up card shows it. */
+  .inspector-panel[data-sheet="peek"] .k-card-yours {
+    display: none;
+  }
   /* The peek: the word with its article and play, the short meaning on one line, and the two
      main buttons side by side, thumb-sized. The details follow below the fold. */
   .inspector-panel .k-inspector-peek {
@@ -2113,6 +2117,23 @@
 }
 .text-done-learn {
   color: var(--learn-ink);
+}
+/* The number opens the text's words, so it reads as a link and has a finger-sized target. The
+   negative margin keeps the 44 px box from moving the row. */
+.text-done-learn a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -12px -14px;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.text-done-learn a:hover,
+.text-done-learn a:focus-visible {
+  color: var(--ink);
 }
 .text-done-home {
   align-self: stretch;

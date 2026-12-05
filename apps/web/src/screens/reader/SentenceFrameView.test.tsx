@@ -53,16 +53,9 @@ describe("SentenceFrameView", () => {
     expect(screen.getByText("ze · pronoun · who does it")).toBeVisible();
   });
 
-  it("says which parser read the sentence", () => {
-    const { unmount } = render(<SentenceFrameView tokens={TOKENS} sent={0} text={TEXT} />);
-    expect(screen.getByText("Structure by spaCy")).toBeVisible();
-    unmount();
-    const withSyn = TOKENS.map((t) => ({
-      ...t,
-      syn: { pos: t.pos, morph: t.morph, dep: t.dep, head: t.head, particle_of: t.particle_of },
-    })) as AnalyzedToken[];
-    render(<SentenceFrameView tokens={withSyn} sent={0} text={TEXT} />);
-    expect(screen.getByText("Structure by SyntaxDot")).toBeVisible();
+  it("does not credit the parser under the sentence", () => {
+    render(<SentenceFrameView tokens={TOKENS} sent={0} text={TEXT} />);
+    expect(screen.queryByText(/Structure by/)).toBeNull();
   });
 
   it("Word types puts the kind under every word", async () => {

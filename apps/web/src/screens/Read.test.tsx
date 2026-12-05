@@ -121,7 +121,7 @@ describe("Library screen", () => {
     expect(screen.getByRole("region", { name: /^B2/ })).toBeInTheDocument();
     const klaas = within(a1).getByRole("button", { name: /Klaas Vaak/ });
     // A book cover with its level and new words under it.
-    expect(within(a1).getAllByText(/^Around A1$/).length).toBeGreaterThan(0);
+    expect(within(a1).getAllByText(/^about A1$/).length).toBeGreaterThan(0);
     await user.click(klaas);
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
     const first = history.location.pathname;
@@ -323,7 +323,7 @@ describe("Today on Read", () => {
     expect(daily.compareDocumentPosition(stories) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The demo learner knows about 2650 words: B1, so the B1 story.
     const story = await within(daily).findByRole("button", { name: "Een kat onder de auto" });
-    expect(within(story).getByText(/^B1 · \d+ words · \d+ new$/)).toBeInTheDocument();
+    expect(within(story).getByText(/^about B1 · \d+ words · \d+ new$/)).toBeInTheDocument();
     expect(within(daily).queryByText("De kat van Sem")).toBeNull();
     // No label over the story (No Kicker Rule); the list has its own heading.
     expect(within(daily).queryByText("Story of the day")).toBeNull();

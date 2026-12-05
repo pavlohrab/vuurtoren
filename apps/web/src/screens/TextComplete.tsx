@@ -1,13 +1,13 @@
 /**
  * The end of a text, in three parts (mock journey 05): Reading (the next text with Read next, and
- * Back to library always), Words (what was met, Words from this text) and Practice (these words,
+ * Back to library always), Words (what was met, with Not chosen yet linking to the words of this text) and Practice (these words,
  * Talk about this text), each only when it has something. No confetti.
  */
 import { useEffect } from "react";
 import { play as playSound } from "../practice/feel.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Dumbbell, ListChecks, MessagesSquare, RotateCcw } from "lucide-react";
+import { ArrowRight, Dumbbell, MessagesSquare, RotateCcw } from "lucide-react";
 import { Button, Skeleton, TextCover, useNativeMode } from "@app/ui";
 import { readLastText } from "../lastText.js";
 import { useServices } from "../services/context.js";
@@ -59,7 +59,7 @@ export function TextComplete({
   // Next: an unread story near the learner's level, else one of their own texts (R7).
   const story = stories.data ? nextStory(stories.data, readStartLevel()) : null;
   const nextLine = story
-    ? `Around ${story.level}${story.newWords ? ` · ${plural(story.newWords, "new word")}` : ""}`
+    ? `about ${story.level}${story.newWords ? ` · ${plural(story.newWords, "new word")}` : ""}`
     : next
       ? coverLine(next.text.level ?? next.text.roughLevel, next.text.newTypes)
       : null;
@@ -96,7 +96,6 @@ export function TextComplete({
             )}
           </span>
           <div className="text-done-nextmain">
-            <span className="k-overline">Next</span>
             <span className="text-done-nexttitle">{story ? story.title : next!.text.title}</span>
             {nextLine ? <span className="text-done-nextmeta">{nextLine}</span> : null}
             <div className="text-done-nextgo">
@@ -131,10 +130,7 @@ export function TextComplete({
       {words.isPending ? (
         <Skeleton style={{ height: 72, width: "100%" }} />
       ) : list.length > 0 ? (
-        <section className="text-done-part" aria-labelledby="text-done-words">
-          <h3 id="text-done-words" className="k-overline">
-            Words
-          </h3>
+        <section className="text-done-part" aria-label="Words">
           <dl className="text-done-stats">
             <div>
               <dt>New words</dt>
@@ -145,22 +141,22 @@ export function TextComplete({
               <dd className="text-done-known">{fmt(inAnki)}</dd>
             </div>
             <div>
-              <dt>Still to decide</dt>
-              <dd className="text-done-learn">{fmt(toDecide)}</dd>
+              <dt>Not chosen yet</dt>
+              <dd className="text-done-learn">
+                <Link
+                  to="/read/$textId/words"
+                  params={{ textId }}
+                  aria-label={`${fmt(toDecide)} not chosen yet, open the words from this text`}
+                >
+                  {fmt(toDecide)}
+                </Link>
+              </dd>
             </div>
           </dl>
-          <Link to="/read/$textId/words" params={{ textId }} className="practice-next-link">
-            <ListChecks size={18} aria-hidden />
-            <span>Words from this text</span>
-            <ArrowRight size={16} aria-hidden />
-          </Link>
         </section>
       ) : null}
       {keys.length > 0 || aiReady ? (
-        <nav className="text-done-part" aria-labelledby="text-done-practice">
-          <h3 id="text-done-practice" className="k-overline">
-            Practice
-          </h3>
+        <nav className="text-done-part" aria-label="Practice">
           {keys.length > 0 ? (
             <Link
               to="/practice"

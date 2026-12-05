@@ -15,6 +15,7 @@ import {
   meaningKey,
   studyDayStart,
 } from "@app/core";
+import { inYourWords } from "@app/ui";
 import { type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import type { NlpClient } from "@app/nlp-client";
@@ -250,6 +251,8 @@ describe("native services", () => {
     const again = await app.inspectWord("fiets");
     expect(again.state).not.toBe("known");
     expect(again.anki.status).toBe("new");
+    // The card, not studied yet, is "unknown" in the real classification and still says so (R8-22).
+    expect(inYourWords(again)).toBe("In your words · new");
     vi.unstubAllGlobals();
   });
 

@@ -1340,7 +1340,8 @@ button.k-word-chip {
   text-decoration-thickness: 1.5px;
   text-underline-offset: 4px;
 }
-.k-tok[data-label="gloss"] {
+/* Only new words get a line in Read mode; gloss words keep theirs in Gloss mode only. */
+.k-reader[data-mode="gloss"] .k-tok[data-label="gloss"] {
   text-decoration: underline dotted var(--state-gloss-line);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;

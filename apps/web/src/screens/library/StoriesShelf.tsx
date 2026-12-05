@@ -90,7 +90,7 @@ export function StoriesShelf() {
 
 /**
  * One level as a shelf (F5): its name, and its stories as book covers on a ledge like your own
- * shelves, each in its own colour, with "Around A2" under it.
+ * shelves, each in its own colour, with "about A2" under it.
  */
 function StoryRow({
   row,
@@ -154,7 +154,7 @@ function StoryRow({
               </div>
               <div className="lib-item-meta">
                 {/* One difficulty cue per cover (S3); new words and grammar are in its details. */}
-                <span>Around {c.level}</span>
+                <span>about {c.level}</span>
                 {c.textId ? <span className="lib-story-added">In your texts</span> : null}
               </div>
             </li>
