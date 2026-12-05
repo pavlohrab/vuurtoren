@@ -894,8 +894,19 @@ function Session({
   );
   const feel = useFeel();
   const {
-    state: { exercises, index, feedback, submitted, comesBack, streak, leaving, busy, error },
-    state,
+    state: {
+      exercises,
+      index,
+      feedback,
+      submitted,
+      comesBack,
+      streak,
+      leaving,
+      busy,
+      error,
+      confirmEnd,
+      askedAnother,
+    },
     current,
     skipDictation,
     submit,
@@ -908,7 +919,6 @@ function Session({
     endSession,
     cancelEnd,
   } = usePracticeSession(planned, resume, { focusKey, listening, feel, onFinish });
-  const { confirmEnd } = state;
   // Another device's changes wait until the session ends.
   useHoldFreshness();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -956,7 +966,7 @@ function Session({
     !!services.anotherExample &&
     !!current?.prompt.sentence &&
     !/-(again|more)$/.test(current.id) &&
-    !state.askedAnother.has(current.id);
+    !askedAnother.has(current.id);
 
   if (!current || skipDictation) return null;
   const last = index === exercises.length - 1;

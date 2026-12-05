@@ -771,8 +771,17 @@ describe("Practice session", () => {
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
     await user.click(await screen.findByRole("button", { name: "Another example" }));
     expect(await screen.findByText("Finding another example…")).toBeInTheDocument();
-    await user.keyboard("{Enter}");
-    expect(await screen.findByText("2 of 2")).toBeInTheDocument();
+    // The slide on fake timers: no real timer races a timeout.
+    vi.useFakeTimers();
+    try {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" });
+      act(() => void vi.advanceTimersByTime(119));
+      expect(screen.getByText("1 of 2")).toBeInTheDocument();
+      act(() => void vi.advanceTimersByTime(2));
+      expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
     // The late one arrives; a macrotask inside act lets every promise after it settle and
     // React render, so the check below is not passed by being early.
     await act(async () => {
@@ -803,6 +812,23 @@ describe("Practice session", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("moves once when Continue is pressed twice before the screen updates (Movement off)", async () => {
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: false }));
+    const one = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
+    const list = [one, { ...one, id: `${one.id}-b` }, { ...one, id: `${one.id}-c` }];
+    const { user } = setup(list);
+    await begin(user);
+    await screen.findByText("1 of 3");
+    await user.keyboard(String(one.choices!.indexOf(one.answer) + 1));
+    const next = await screen.findByRole("button", { name: "Continue" });
+    // Both clicks in one act: the second runs before React renders the first move.
+    act(() => {
+      next.click();
+      next.click();
+    });
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
   });
 
   it("ignores shortcuts while a dialog is open or another input has focus", async () => {
