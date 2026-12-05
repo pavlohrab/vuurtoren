@@ -184,6 +184,31 @@ describe("practiceSession", () => {
     expect(s.feedback).toEqual({ correct: true, note: "No other example for this word yet." });
   });
 
+  it("drops a late example on the last question, and ends the lesson once (RC4)", () => {
+    let s = answer(initSession([ex("a"), ex("b")]), true);
+    s = run(s, { type: "continue", moving: false });
+    s = answer(s, true);
+    s = run(s, { type: "another-asked" });
+    const asked = s.step;
+    s = run(s, { type: "continue", moving: true });
+    // The late example in the slide: dropped, so the slide's end is still the lesson's end.
+    expect(practiceSession(s, { type: "another-found", step: asked, more: ex("b-more") })).toBe(s);
+    s = run(s, { type: "left", step: s.step });
+    const ended = s.ended;
+    expect(ended).toEqual({ answered: s.answered, skipped: 0, left: 0 });
+    expect(ids(s)).toEqual(["a", "b"]);
+    // Nothing after it ends it again or moves it.
+    const after = run(
+      s,
+      { type: "another-found", step: asked, more: ex("b-more") },
+      { type: "left", step: s.step },
+      { type: "continue", moving: false },
+      { type: "end" },
+    );
+    expect(after).toBe(s);
+    expect(after.ended).toBe(ended);
+  });
+
   it("drops another example that comes after Continue (RC4)", () => {
     let s = answer(initSession([ex("a"), ex("b")]), true);
     s = run(s, { type: "another-asked" });
@@ -271,7 +296,7 @@ describe("practiceSession", () => {
     expect(s.busy).toBe(false);
   });
 
-  it("moves once when Continue is pressed twice in a slide", () => {
+  it("moves on once when Continue is pressed twice while the exercise slides out", () => {
     let s = answer(initSession([ex("a"), ex("b"), ex("c")]), true);
     s = run(s, { type: "continue", moving: true });
     expect(s.leaving).toBe(true);

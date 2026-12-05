@@ -773,8 +773,12 @@ describe("Practice session", () => {
     expect(await screen.findByText("Finding another example…")).toBeInTheDocument();
     await user.keyboard("{Enter}");
     expect(await screen.findByText("2 of 2")).toBeInTheDocument();
-    found({ ...ex, id: `${ex.id}-more`, prompt: { ...ex.prompt, text: "Te laat ____." } });
-    await new Promise((r) => setTimeout(r, 50));
+    // The late one arrives; a macrotask inside act lets every promise after it settle and
+    // React render, so the check below is not passed by being early.
+    await act(async () => {
+      found({ ...ex, id: `${ex.id}-more`, prompt: { ...ex.prompt, text: "Te laat ____." } });
+      await new Promise((r) => setTimeout(r, 0));
+    });
     expect(screen.queryByText(/Te laat/)).toBeNull();
     expect(screen.getByText("2 of 2")).toBeInTheDocument();
   });
@@ -869,19 +873,8 @@ describe("Practice session", () => {
       expect(await screen.findByText("2 of 2")).toBeInTheDocument();
     });
 
-    it("goes on after the speaker in the band was clicked, instead of playing again", async () => {
-      const speak = stubSpeech([{ lang: "nl-NL" }]);
-      const { user } = setup(choices);
-      await begin(user);
-      await user.keyboard("1");
-      expect(await fed(RIGHT)).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Play the Dutch word" }));
-      await waitFor(() => expect(speak).toHaveBeenCalled());
-      const played = speak.mock.calls.length;
-      await user.keyboard("{Enter}");
-      expect(await screen.findByText("2 of 2")).toBeInTheDocument();
-      expect(speak.mock.calls.length).toBeLessThanOrEqual(played + 1);
-    });
+    // "Goes on after the speaker in the band was clicked" is in ExerciseCard.test.tsx, where the
+    // Enter routing lives, with spies instead of counting the voice's calls.
 
     it("is left to a button reached with Tab", async () => {
       const speak = stubSpeech([{ lang: "nl-NL" }]);
@@ -948,16 +941,8 @@ describe("Practice session", () => {
       expect(await screen.findByText("3 of 3")).toBeInTheDocument();
     });
 
-    it("moves on once when pressed twice while the exercise slides out", async () => {
-      const { user } = setup([...choices, MOCK_EXERCISES.find((e) => e.kind === "gender")!]);
-      await begin(user);
-      await user.keyboard("1");
-      expect(await fed(RIGHT)).toBeInTheDocument();
-      await user.keyboard("{Enter}{Enter}");
-      expect(await screen.findByText("2 of 3")).toBeInTheDocument();
-      await new Promise((r) => setTimeout(r, 300));
-      expect(screen.getByText("2 of 3")).toBeInTheDocument();
-    });
+    // "Moves on once when pressed twice" is a practiceSession test; on screen, "Continue moves
+    // on after 120 ms, once" presses twice in the slide with fake timers.
 
     it("ends the lesson when it asks whether to end, and does nothing to the exercise", async () => {
       const { answers, user } = setup(choices);
