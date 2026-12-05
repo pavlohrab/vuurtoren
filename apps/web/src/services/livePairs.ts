@@ -11,7 +11,7 @@
 import type { AnalyzedToken, SentencePairs, WordPair } from "@app/core";
 import type { NlpClient, PairItem, PairedText } from "@app/nlp-client";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
-import { browserAppAlone, nlpOutage } from "./liveSettings.js";
+import { nlpOutage } from "./liveSettings.js";
 import type { StoryPair, StorySentencePairs } from "./stories.js";
 import type { ReadingView } from "./types.js";
 
@@ -31,6 +31,8 @@ export interface LivePairsDeps {
    * language server, maybe another one): used when there is no story English, before asking.
    */
   textPairs?: (view: ReadingView) => Promise<Map<number, StorySentencePairs>>;
+  /** The browser app with no server: its failures are not reported. */
+  alone?: () => Promise<boolean>;
 }
 
 /** Words and punctuation of an English sentence (the server's tokenisation). */
@@ -172,7 +174,7 @@ export function createLivePairs(deps: LivePairsDeps) {
     } catch (e) {
       // optional: model not fetched (503) or server down (or still starting): asked again later
       failed = true;
-      if (!nlpOutage(e) && !browserAppAlone())
+      if (!nlpOutage(e) && !(await deps.alone?.()))
         reportDegraded("translate", DEGRADED_MESSAGES.translate, e);
     }
     const answered = asked.map((s, k): SentencePairs => {

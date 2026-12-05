@@ -1,6 +1,7 @@
 import type { AnalyzedToken } from "@app/core";
 import type { NlpClient, PairItem, PairedText } from "@app/nlp-client";
 import { describe, expect, it, vi } from "vitest";
+import { degradedEntries, resetDegraded } from "./degraded.js";
 import { createLivePairs, englishTokens } from "./livePairs.js";
 import type { ReadingView } from "./types.js";
 
@@ -195,5 +196,28 @@ describe("sentencePairs", () => {
     const [t] = await offline.sentencePairs("t", [1]);
     expect(down.calls).toHaveLength(0);
     expect(t?.retry).toBeUndefined();
+  });
+});
+
+describe("a failed pairing", () => {
+  const run = async (alone: boolean) => {
+    resetDegraded();
+    const pairs = createLivePairs({
+      view: async () => view,
+      nlp: fakeNlp(true).nlp,
+      aiReady: () => false,
+      aiTranslate: vi.fn(),
+      alone: async () => alone,
+    });
+    await pairs.sentencePairs("t", [1]);
+    return degradedEntries().some((e) => e.source === "translate");
+  };
+
+  it("is reported", async () => {
+    expect(await run(false)).toBe(true);
+  });
+
+  it("is not reported in the browser app alone", async () => {
+    expect(await run(true)).toBe(false);
   });
 });

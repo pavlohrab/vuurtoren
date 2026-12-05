@@ -139,6 +139,37 @@ describe("Settings", () => {
     expect(screen.getByLabelText("AnkiConnect address")).toBeInTheDocument();
   });
 
+  it("saving a new address asks the language server status again (ARCH4)", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const asked: string[] = [];
+    let nlpUrl = "";
+    const services: AppServices = {
+      ...base,
+      getSettings: async () => ({ ...(await base.getSettings()), nlpUrl: nlpUrl || "/nlp" }),
+      saveSettings: async (patch) => {
+        if (patch.nlpUrl) nlpUrl = patch.nlpUrl;
+        return base.saveSettings(patch);
+      },
+      languageHealth: async () => {
+        const url = nlpUrl || "/nlp";
+        asked.push(url);
+        return { where: "own", url, health: { version: "1" } };
+      },
+    };
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/settings?section=advanced"] })}
+      />,
+    );
+    const user = userEvent.setup();
+    const field = await screen.findByLabelText("Language server address");
+    await waitFor(() => expect(asked).toEqual(["/nlp"]));
+    await user.clear(field);
+    await user.type(field, "http://nlp.local");
+    await waitFor(() => expect(asked.at(-1)).toBe("http://nlp.local"), { timeout: 3000 });
+  });
+
   describe("server status", () => {
     afterEach(() => vi.unstubAllGlobals());
 
@@ -164,7 +195,7 @@ describe("Settings", () => {
       expect(within(status).getByText(/^\d+\.\d+\.\d+/)).toBeInTheDocument();
       expect(
         await within(status).findByText(
-          /version 9\.9\.9, missing: example sentences$/,
+          /version 9\.9\.9, not included: example sentences$/,
           {},
           {
             timeout: 3000,

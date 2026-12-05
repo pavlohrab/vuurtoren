@@ -13,7 +13,15 @@ import { NlpClient, NlpError } from "@app/nlp-client";
 import { DEMO_SITE } from "../platform/demoSite.js";
 import { DEGRADED_MESSAGES, clearDegraded, watchClient } from "./degraded.js";
 import type { Platform } from "./platform.js";
-import type { AnkiStatus, AppServices, Settings } from "./types.js";
+import type {
+  AnkiStatus,
+  AppServices,
+  HealthAnswer,
+  LanguageConnection,
+  LanguageHealth,
+  NlpHealth,
+  Settings,
+} from "./types.js";
 
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 
@@ -38,11 +46,6 @@ export const DEFAULT_SETTINGS: Settings = {
   autoplaySentence: true,
   audioRate: 1,
 };
-
-/** Set at each language-server call: is this the browser app with no server of its own? */
-let aloneNow = false;
-/** Requests still go out there; only the reporting of a missing server is left out. */
-export const browserAppAlone = (): boolean => aloneNow;
 
 /** The language server is down or unreachable (not: it refused one request). */
 export const nlpOutage = (e: unknown): boolean =>
@@ -189,54 +192,85 @@ export function createLiveSettings({
 
   const lang = async () => (await settings()).lang;
 
-  // Every language-server call feeds the shared degraded signal.
-  const nlp = async () => {
+  /** The language server for this call: where it is, its address and the fetch that reaches it. */
+  const connection = async (): Promise<LanguageConnection> => {
     const s = await settings();
     const url = s.nlpUrl;
     // A computer with a server to sync with analyses there (B6), itself when it can't.
     const server =
       serverLanguageServer && s.analyseOnServer !== false ? await serverLanguageServer() : null;
-    if (server)
-      return watchClient(
-        new NlpClient({
-          url: server.url,
-          fetch: withFallback(
-            withBearer(server.fetch ?? platform.fetch, server.url, server.token),
-            server.url,
-            url,
-            platform.fetch,
-          ),
-        }),
-        "nlp",
-        nlpOutage,
-        DEGRADED_MESSAGES.nlp,
-      );
+    if (server) {
+      const direct = withBearer(server.fetch ?? platform.fetch, server.url, server.token);
+      return {
+        where: "server",
+        url: server.url,
+        fetch: withFallback(direct, server.url, url, platform.fetch),
+        direct,
+      };
+    }
     // A synced Settings event can carry the computer's custom URL (including localhost).
     // On a paired phone the server connection and its token belong to this device.
     const theirs =
       noOwnLanguageServer || url === DEFAULT_SETTINGS.nlpUrl ? await languageServer?.() : null;
+    if (theirs)
+      return {
+        where: "paired",
+        url: theirs.url,
+        fetch: withBearer(theirs.fetch ?? platform.fetch, theirs.url, theirs.token),
+      };
+    const fetch =
+      noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl
+        ? ((() => Promise.reject(new Error(NO_LANGUAGE_SERVER))) as typeof globalThis.fetch)
+        : platform.fetch;
     // The browser app has no language server of its own: that is not a fault to report.
-    const standsAlone = DEMO_SITE && url === DEFAULT_NLP_URL && !theirs;
-    aloneNow = standsAlone;
+    if (DEMO_SITE && url === DEFAULT_NLP_URL) return { where: "alone", url, fetch };
+    if (noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl)
+      return { where: "none", url, fetch };
+    const here = serverLanguageServer !== undefined || url === DEFAULT_SETTINGS.nlpUrl;
+    return { where: here ? "here" : "own", url, fetch };
+  };
+
+  /** The browser app with no server: requests still go out, a missing server is not reported. */
+  const alone = async () => (await connection()).where === "alone";
+
+  /** One server's `/health`, or why it could not be asked. */
+  const askHealth = async (url: string, fetch: typeof globalThis.fetch): Promise<HealthAnswer> => {
+    try {
+      const health = await new NlpClient({ url, fetch, timeoutMs: 8000 }).health();
+      return { health: health as NlpHealth };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
+  };
+
+  /**
+   * The health of the server the calls use. A synced server is asked without the fallback to
+   * this computer (which would answer for it), and this computer is asked apart.
+   */
+  const languageHealth = async (): Promise<LanguageHealth> => {
+    const c = await connection();
+    if (c.where !== "server")
+      return { where: c.where, url: c.url, ...(await askHealth(c.url, c.fetch)) };
+    const ownUrl = (await settings()).nlpUrl;
+    const [answer, own] = await Promise.all([
+      askHealth(c.url, c.direct ?? c.fetch),
+      askHealth(ownUrl, platform.fetch),
+    ]);
+    return { where: c.where, url: c.url, ...answer, own: { url: ownUrl, ...own } };
+  };
+
+  // Every language-server call feeds the shared degraded signal.
+  const nlp = async () => {
+    const c = await connection();
+    const standsAlone = c.where === "alone";
     // Clearing the address ends an outage reported for the address that was there.
     if (standsAlone) clearDegraded("nlp");
-    const client = theirs
-      ? new NlpClient({
-          url: theirs.url,
-          fetch: withBearer(theirs.fetch ?? platform.fetch, theirs.url, theirs.token),
-        })
-      : noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl
-        ? new NlpClient({
-            url,
-            fetch: (() => Promise.reject(new Error(NO_LANGUAGE_SERVER))) as typeof fetch,
-          })
-        : new NlpClient({ url, fetch: platform.fetch });
     // A phone reads without its computer; what it can't do then is take new texts.
     return watchClient(
-      client,
+      new NlpClient({ url: c.url, fetch: c.fetch }),
       "nlp",
       standsAlone ? () => false : nlpOutage,
-      noOwnLanguageServer ? PHONE_AWAY : DEGRADED_MESSAGES.nlp,
+      noOwnLanguageServer && c.where !== "server" ? PHONE_AWAY : DEGRADED_MESSAGES.nlp,
     );
   };
 
@@ -265,6 +299,8 @@ export function createLiveSettings({
     | "connectAnki"
     | "ocrAvailable"
     | "analysisPlace"
+    | "languageConnection"
+    | "languageHealth"
     | "audioClip"
     | "ownVoice"
     | "listening"
@@ -272,11 +308,18 @@ export function createLiveSettings({
     getSettings: settings,
 
     async analysisPlace() {
-      const s = await settings();
-      const server =
-        serverLanguageServer && s.analyseOnServer !== false ? await serverLanguageServer() : null;
-      return server ? { where: "server" as const, url: server.url } : { where: "here" as const };
+      const c = await connection();
+      return c.where === "server"
+        ? { where: "server" as const, url: c.url }
+        : { where: "here" as const };
     },
+
+    async languageConnection() {
+      const { where, url } = await connection();
+      return { where, url };
+    },
+
+    languageHealth,
 
     async saveSettings(patch: Partial<Settings>): Promise<void> {
       const next = { ...(await settings()), ...patch };
@@ -361,6 +404,8 @@ export function createLiveSettings({
     settings,
     lang,
     nlp,
+    connection,
+    alone,
     anki,
     /** Another device changed the settings: read them again. */
     invalidate: () => {

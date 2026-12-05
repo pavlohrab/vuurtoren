@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { VuurtorenRepository } from "@app/db";
-import { createLiveSettings, DEFAULT_SETTINGS, browserAppAlone } from "./liveSettings.js";
+import { createLiveSettings, DEFAULT_SETTINGS } from "./liveSettings.js";
 import { clearDegraded, degradedEntries, resetDegraded } from "./degraded.js";
 
 const site = vi.hoisted(() => ({ on: false }));
@@ -123,7 +123,7 @@ describe("a language server that does not answer", () => {
     });
     await (await config.nlp()).health().catch(() => undefined);
     expect(fetched).toHaveBeenCalled();
-    expect(browserAppAlone()).toBe(true);
+    expect(await config.alone()).toBe(true);
     expect(degradedEntries()).toEqual([]);
   });
 
@@ -147,5 +147,181 @@ describe("a language server that does not answer", () => {
     await config.services.saveSettings({ nlpUrl: DEFAULT_SETTINGS.nlpUrl });
     await config.nlp();
     expect(degradedEntries()).toEqual([]);
+  });
+});
+
+describe("one resolved language connection (ARCH4)", () => {
+  const storage = { getItem: () => null, setItem: () => undefined } as never;
+  const make = (
+    nlpUrl: string,
+    deps: Partial<Parameters<typeof createLiveSettings>[0]>,
+    fetch: typeof globalThis.fetch = vi.fn(async () => ok()) as unknown as typeof fetch,
+  ) =>
+    createLiveSettings({
+      repo: { setting: async () => ({ nlpUrl }) } as unknown as VuurtorenRepository,
+      platform: { fetch, storage },
+      changed: () => undefined,
+      ...deps,
+    });
+  const asked = (f: unknown) => {
+    const call = (f as { mock: { calls: unknown[][] } }).mock.calls[0]!;
+    return {
+      url: String(call[0]),
+      bearer: new Headers((call[1] as RequestInit | undefined)?.headers).get("authorization"),
+    };
+  };
+
+  it("a computer with a synced server analyses there, with the token, and falls back", async () => {
+    site.on = false;
+    const server = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    const local = vi.fn(async () => ok());
+    const config = make(
+      "http://127.0.0.1:9000",
+      {
+        serverLanguageServer: async () => ({
+          url: "https://srv.example/nlp",
+          token: "t",
+          fetch: server as unknown as typeof fetch,
+        }),
+      },
+      local as unknown as typeof fetch,
+    );
+    expect(await config.services.languageConnection!()).toEqual({
+      where: "server",
+      url: "https://srv.example/nlp",
+    });
+    const c = await config.connection();
+    await c.fetch("https://srv.example/nlp/health");
+    expect(asked(server)).toEqual({ url: "https://srv.example/nlp/health", bearer: "Bearer t" });
+    expect(asked(local).url).toBe("http://127.0.0.1:9000/health");
+  });
+
+  it("a computer without a server analyses here", async () => {
+    site.on = false;
+    const config = make("http://127.0.0.1:9000", { serverLanguageServer: async () => null });
+    expect(await config.services.languageConnection!()).toEqual({
+      where: "here",
+      url: "http://127.0.0.1:9000",
+    });
+  });
+
+  it("a paired phone asks the paired server with its token", async () => {
+    site.on = false;
+    const paired = vi.fn(async () => ok());
+    const config = make(DEFAULT_SETTINGS.nlpUrl, {
+      noOwnLanguageServer: true,
+      languageServer: () => ({
+        url: "https://home.example/nlp",
+        token: "p",
+        fetch: paired as unknown as typeof fetch,
+      }),
+    });
+    expect(await config.services.languageConnection!()).toEqual({
+      where: "paired",
+      url: "https://home.example/nlp",
+    });
+    await (await config.connection()).fetch("https://home.example/nlp/health");
+    expect(asked(paired)).toEqual({ url: "https://home.example/nlp/health", bearer: "Bearer p" });
+  });
+
+  it("a phone that is not paired has none, and its calls fail at once", async () => {
+    site.on = false;
+    const fetched = vi.fn(async () => ok());
+    const config = make(
+      DEFAULT_SETTINGS.nlpUrl,
+      { noOwnLanguageServer: true, languageServer: () => null },
+      fetched as unknown as typeof fetch,
+    );
+    expect((await config.services.languageConnection!()).where).toBe("none");
+    await expect((await config.connection()).fetch("/nlp/health")).rejects.toThrow(
+      "no language server on this phone",
+    );
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it("a custom address is the learner's own", async () => {
+    site.on = false;
+    const config = make("https://my.server/nlp", { noOwnLanguageServer: true });
+    expect(await config.services.languageConnection!()).toEqual({
+      where: "own",
+      url: "https://my.server/nlp",
+    });
+  });
+
+  it("the browser app with the default address and no server stands alone", async () => {
+    site.on = true;
+    const config = make(DEFAULT_SETTINGS.nlpUrl, { languageServer: () => null });
+    expect(await config.services.languageConnection!()).toEqual({
+      where: "alone",
+      url: DEFAULT_SETTINGS.nlpUrl,
+    });
+    expect(await config.alone()).toBe(true);
+    site.on = false;
+  });
+});
+
+describe("language health asks the server the calls use (ARCH4)", () => {
+  const storage = { getItem: () => null, setItem: () => undefined } as never;
+  const answer = (version: string) => () =>
+    new Response(JSON.stringify({ status: "ok", version }), {
+      headers: { "content-type": "application/json" },
+    });
+
+  it("a paired phone's health request goes to the paired url with the bearer", async () => {
+    site.on = false;
+    const paired = vi.fn<(u: RequestInfo | URL, i?: RequestInit) => Promise<Response>>(async () =>
+      answer("2")(),
+    );
+    const own = vi.fn(async () => answer("1")());
+    const config = createLiveSettings({
+      repo: { setting: async () => ({}) } as unknown as VuurtorenRepository,
+      platform: { fetch: own as unknown as typeof fetch, storage },
+      changed: () => undefined,
+      noOwnLanguageServer: true,
+      languageServer: async () => ({
+        url: "https://srv.example/nlp",
+        token: "tok",
+        fetch: paired as unknown as typeof fetch,
+      }),
+    });
+    const h = await config.services.languageHealth();
+    expect(h).toMatchObject({
+      where: "paired",
+      url: "https://srv.example/nlp",
+      health: { version: "2" },
+    });
+    expect(String(paired.mock.calls[0]![0])).toBe("https://srv.example/nlp/health");
+    expect(new Headers(paired.mock.calls[0]![1]?.headers).get("authorization")).toBe("Bearer tok");
+    expect(own).not.toHaveBeenCalled();
+  });
+
+  it("with the server down the server's own answer is the error, and this computer answers apart", async () => {
+    site.on = false;
+    const server = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    const local = vi.fn<(u: RequestInfo | URL) => Promise<Response>>(async () => answer("1")());
+    const config = createLiveSettings({
+      repo: {
+        setting: async () => ({ nlpUrl: "http://127.0.0.1:9000" }),
+      } as unknown as VuurtorenRepository,
+      platform: { fetch: local as unknown as typeof fetch, storage },
+      changed: () => undefined,
+      serverLanguageServer: async () => ({
+        url: "https://srv.example/nlp",
+        token: "t",
+        fetch: server as unknown as typeof fetch,
+      }),
+    });
+    const h = await config.services.languageHealth();
+    expect(h).toMatchObject({
+      where: "server",
+      url: "https://srv.example/nlp",
+      error: expect.stringContaining("Failed to fetch"),
+      own: { health: { version: "1" } },
+    });
+    expect(String(local.mock.calls[0]![0])).toBe("http://127.0.0.1:9000/health");
   });
 });

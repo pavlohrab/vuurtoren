@@ -1,0 +1,223 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { VuurtorenRepository } from "@app/db";
+import { createLiveSettings } from "../../services/liveSettings.js";
+import { ToastProvider } from "@app/ui";
+import { ServicesProvider } from "../../services/context.js";
+import { createMockServices } from "../../services/mock.js";
+import type { LanguageHealth } from "../../services/types.js";
+import { AppInfoProvider, type AppInfo } from "../../shell/AppInfo.js";
+import { ServerStatus } from "./ServerStatus.js";
+
+function show(
+  languageHealth: () => Promise<LanguageHealth>,
+  qc = new QueryClient(),
+  info: AppInfo = {},
+) {
+  const services = { ...createMockServices({ latencyMs: 0 }), languageHealth };
+  const ui = (
+    <QueryClientProvider client={qc}>
+      <ServicesProvider services={services}>
+        <AppInfoProvider value={info}>
+          <ToastProvider>
+            <ServerStatus />
+          </ToastProvider>
+        </AppInfoProvider>
+      </ServicesProvider>
+    </QueryClientProvider>
+  );
+  return { ...render(ui), qc };
+}
+
+describe("Server status asks the connection (ARCH4)", () => {
+  it("the server down: its row says so, and this computer's row has its own answer", async () => {
+    show(
+      async () => ({
+        where: "server",
+        url: "https://srv.example/nlp",
+        error: "Failed to fetch",
+        own: { url: "http://127.0.0.1:9000", health: { version: "3.1.4", data: {} } },
+      }),
+      new QueryClient(),
+      mode("desktop"),
+    );
+    const status = await screen.findByRole("region", { name: "Server status" });
+    expect(
+      await within(status).findByText(
+        /^On this computer · srv\.example can't be reached · version 3\.1\.4/,
+      ),
+    ).toBeVisible();
+    expect(within(status).queryByText(/Not answering yet/)).toBeNull();
+  });
+
+  it("a paired phone shows the paired server's answer, asked with the bearer", async () => {
+    const paired = vi.fn<(u: RequestInfo | URL, i?: RequestInit) => Promise<Response>>(
+      async () => new Response(JSON.stringify({ status: "ok", version: "7.7.7" })),
+    );
+    const live = createLiveSettings({
+      repo: { setting: async () => ({}) } as unknown as VuurtorenRepository,
+      platform: {
+        fetch: vi.fn() as unknown as typeof fetch,
+        storage: { getItem: () => null, setItem: () => undefined } as never,
+      },
+      changed: () => undefined,
+      noOwnLanguageServer: true,
+      languageServer: async () => ({
+        url: "https://srv.example/nlp",
+        token: "tok",
+        fetch: paired as unknown as typeof fetch,
+      }),
+    });
+    const services = { ...createMockServices({ latencyMs: 0 }), ...live.services };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ServicesProvider services={services}>
+          <ToastProvider>
+            <ServerStatus />
+          </ToastProvider>
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/At srv\.example · version 7\.7\.7/)).toBeVisible();
+    expect(String(paired.mock.calls[0]![0])).toBe("https://srv.example/nlp/health");
+    expect(new Headers(paired.mock.calls[0]![1]?.headers).get("authorization")).toBe("Bearer tok");
+  });
+});
+
+const mode = (m: "desktop" | "phone" | "browser"): AppInfo => ({
+  data: { mode: m, persisted: null, persistent: true, secure: true, admin: {} as never },
+});
+const here = (health: object): LanguageHealth => ({
+  where: "here",
+  url: "http://127.0.0.1:9000",
+  health: { version: "3.1.4", ...health } as never,
+});
+
+describe("Server status says where texts are analysed and what is missing (ARCH4)", () => {
+  it("the desktop app: on this computer, with the version", async () => {
+    show(async () => here({ data: {} }), new QueryClient(), mode("desktop"));
+    expect(await screen.findByText(/^On this computer · version 3\.1\.4/)).toBeVisible();
+  });
+
+  it("a reachable synced server: its host, and this computer as the fallback", async () => {
+    show(async () => ({
+      where: "server",
+      url: "https://srv.example/nlp",
+      health: { version: "1.0.0" },
+      own: { url: "http://127.0.0.1:9000", health: { version: "3.1.4", data: {} } },
+    }));
+    expect(
+      await screen.findByText("At srv.example · this computer when it can't be reached"),
+    ).toBeVisible();
+  });
+
+  it("a phone with no computer to ask, or a paired one that doesn't answer, reads offline", async () => {
+    const { unmount } = show(
+      async () => ({ where: "none", url: "", error: "no address" }),
+      new QueryClient(),
+      mode("phone"),
+    );
+    expect(await screen.findByText("Offline: this phone reads without its computer")).toBeVisible();
+    unmount();
+    show(
+      async () => ({ where: "paired", url: "https://srv.example/nlp", error: "Failed to fetch" }),
+      new QueryClient(),
+      mode("phone"),
+    );
+    expect(await screen.findByText("Offline: this phone reads without its computer")).toBeVisible();
+  });
+
+  it("another device that can't reach its server keeps the error row", async () => {
+    show(
+      async () => ({ where: "paired", url: "https://srv.example/nlp", error: "Failed to fetch" }),
+      new QueryClient(),
+      mode("browser"),
+    );
+    expect(await screen.findByText(/Not reachable at https:\/\/srv\.example\/nlp/)).toBeVisible();
+    expect(screen.queryByText(/Offline: this phone/)).toBeNull();
+  });
+
+  it("the desktop app that doesn't answer yet says so", async () => {
+    show(
+      async () => ({ where: "here", url: "http://127.0.0.1:9000", error: "refused" }),
+      new QueryClient(),
+      mode("desktop"),
+    );
+    expect(await screen.findByText(/Not answering yet \(refused\)/)).toBeVisible();
+  });
+
+  it("data: installing, available to download, not included; SyntaxDot and listen are not listed", async () => {
+    show(
+      async () =>
+        here({
+          data: {
+            dictionary: false,
+            sentences: false,
+            translation: false,
+            grammarExamples: true,
+            syntaxdot: false,
+            listen: false,
+          },
+          packs: {
+            busy: true,
+            items: {
+              "dictionary-nl": { state: "missing", activity: "downloading" },
+              "sentences-nl": { state: "outdated" },
+            },
+          },
+        }),
+      new QueryClient(),
+      mode("desktop"),
+    );
+    const row = await screen.findByText(/^On this computer · version 3\.1\.4/);
+    expect(row.textContent).toContain("installing: dictionary, example sentences");
+    expect(row.textContent).toContain("not included: translation model");
+    expect(row.textContent).not.toMatch(/syntaxdot|listen/i);
+  });
+
+  it("data a pack could supply, with nothing running, is available to download", async () => {
+    show(
+      async () =>
+        here({
+          data: { dictionary: false },
+          packs: { busy: false, items: { "dictionary-nl": { state: "missing" } } },
+        }),
+      new QueryClient(),
+      mode("desktop"),
+    );
+    const row = await screen.findByText(/^On this computer · version 3\.1\.4/);
+    expect(row.textContent).toContain("available to download: dictionary");
+  });
+
+  it("present data is never listed as missing; an outdated pack goes in the copy only", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    show(
+      async () =>
+        here({
+          data: { dictionary: true },
+          packs: { busy: false, items: { "dictionary-nl": { state: "outdated" } } },
+        }),
+      new QueryClient(),
+      mode("desktop"),
+    );
+    const row = await screen.findByText(/^On this computer · version 3\.1\.4/);
+    expect(row.textContent).toContain("all data present");
+    screen.getByRole("button", { name: "Copy" }).click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(String((writeText.mock.calls[0] as unknown[])[0])).toContain("Data updates: dictionary");
+  });
+
+  it("the copied status keeps the address and versions", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    show(async () => here({ data: {} }), new QueryClient(), mode("desktop"));
+    await screen.findByText(/^On this computer · version 3\.1\.4/);
+    screen.getByRole("button", { name: "Copy" }).click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    const text = String((writeText.mock.calls[0] as unknown[])[0]);
+    expect(text).toContain("version 3.1.4");
+    expect(text).toContain("http://127.0.0.1:9000");
+  });
+});
