@@ -45,6 +45,7 @@ function answer(
   return practiceSession(sent, {
     type: "answered",
     step: sent.step,
+    exercise: s.exercises[s.index]!,
     answer: text,
     result: result(correct),
     again,
@@ -93,15 +94,19 @@ describe("practiceSession", () => {
     expect(ids(s)).toEqual(["a", "b", "a-again"]);
     expect(s.comesBack).toBe(true);
     // A second go already in the lesson is not added twice.
-    s = run(s, { type: "try-again" });
-    const twice = practiceSession(practiceSession(s, { type: "answer-sent" }), {
-      type: "answered",
-      step: s.step,
-      answer: "x",
-      result: result(false),
-      again,
-    });
+    const twice = practiceSession(
+      { ...s, feedback: null },
+      {
+        type: "answered",
+        step: s.step,
+        exercise: ex("a"),
+        answer: "x",
+        result: result(false),
+        again,
+      },
+    );
     expect(ids(twice)).toEqual(["a", "b", "a-again"]);
+    expect(twice.comesBack).toBe(true);
     // No second go for a second go itself.
     s = run(s, { type: "continue", moving: false }, { type: "continue", moving: false });
     expect(s.exercises[s.index]?.id).toBe("a-again");
@@ -137,7 +142,12 @@ describe("practiceSession", () => {
     s = practiceSession(s, { type: "answer-sent", saidRight: true });
     expect(s.busy).toBe(true);
     expect(s.saidRight.has("a")).toBe(true);
-    s = practiceSession(s, { type: "said-right", step: s.step, result: result(true) });
+    s = practiceSession(s, {
+      type: "said-right",
+      step: s.step,
+      exercise: ex("a", "say"),
+      result: result(true),
+    });
     expect(ids(s)).toEqual(["a", "b"]);
     expect(s.feedback).toEqual({ correct: true });
     expect(s.answered.map((a) => [a.exercise.id, a.result.correct])).toEqual([["a", true]]);
@@ -186,7 +196,7 @@ describe("practiceSession", () => {
     expect(s.index).toBe(1);
   });
 
-  it("drops a late answer and a late leave", () => {
+  it("counts a late answer but shows nothing of it, and drops a late leave", () => {
     let s = initSession([ex("a", "say"), ex("b"), ex("c")]);
     s = run(s, { type: "answer-sent" });
     const sent = s.step;
@@ -195,17 +205,20 @@ describe("practiceSession", () => {
     s = practiceSession(s, {
       type: "answered",
       step: sent,
+      exercise: ex("a", "say"),
       answer: "x",
       result: result(false),
       again: ex("a-again", "say", "a"),
     });
-    // Nothing shows on the next exercise.
+    // Saved, so it counts in the lesson; nothing shows on the next exercise, no second go.
     expect(s.index).toBe(1);
     expect(s.feedback).toBeNull();
     expect(s.submitted).toBeNull();
+    expect(s.streak).toBe(0);
+    expect(s.comesBack).toBe(false);
     expect(ids(s)).toEqual(["a", "b", "c"]);
     expect(s.busy).toBe(false);
-    expect(s.answered).toEqual([]);
+    expect(s.answered.map((a) => [a.exercise.id, a.result.correct])).toEqual([["a", false]]);
 
     s = answer(s, true);
     s = run(s, { type: "continue", moving: true });
@@ -213,6 +226,41 @@ describe("practiceSession", () => {
     s = run(s, { type: "left", step: slide });
     expect(s.index).toBe(2);
     expect(practiceSession(s, { type: "left", step: slide })).toBe(s);
+  });
+
+  it("counts a late said-right as right after Continue, and changes nothing else", () => {
+    const again = ex("a-again", "say", "a");
+    let s = answer(initSession([ex("a", "say"), ex("b"), ex("c")]), false, again);
+    s = practiceSession(s, { type: "answer-sent", saidRight: true });
+    const sent = s.step;
+    s = run(s, { type: "continue", moving: false });
+    expect(s.index).toBe(1);
+    s = practiceSession(s, {
+      type: "said-right",
+      step: sent,
+      exercise: ex("a", "say"),
+      result: result(true),
+    });
+    expect(s.answered.map((a) => [a.exercise.id, a.result.correct])).toEqual([["a", true]]);
+    expect(s.feedback).toBeNull();
+    expect(ids(s)).toEqual(["a", "b", "c", "a-again"]);
+    expect(s.busy).toBe(false);
+  });
+
+  it("ends with a late said-right counted when Esc came while it saved", () => {
+    let s = answer(initSession([ex("a", "say"), ex("b")]), false, null);
+    s = practiceSession(s, { type: "answer-sent", saidRight: true });
+    const sent = s.step;
+    s = run(s, { type: "continue", moving: false }, { type: "end" });
+    expect(s.ended).toBeNull();
+    s = practiceSession(s, {
+      type: "said-right",
+      step: sent,
+      exercise: ex("a", "say"),
+      result: result(true),
+    });
+    expect(s.ended?.answered.map((a) => [a.exercise.id, a.result.correct])).toEqual([["a", true]]);
+    expect(s.ended?.left).toBe(1);
   });
 
   it("drops a late failure", () => {
@@ -266,11 +314,17 @@ describe("practiceSession", () => {
     // On c, not answered: c and d are left.
     s = run(s, { type: "continue", moving: false });
     expect(run(s, { type: "end" }).ended?.left).toBe(2);
-    // Ended in the slide: the answered one is done.
-    s = run(answer(s, true), { type: "continue", moving: true }, { type: "end" });
+    // In the slide, a leave from an older step does not move it.
+    s = run(answer(s, true), { type: "continue", moving: true });
+    const stale = practiceSession(s, { type: "left", step: s.step - 1 });
+    expect(stale).toBe(s);
+    expect(stale.index).toBe(2);
+    // Ended in the slide: the answered one is done, and the slide's own leave moves nothing.
+    const slide = s.step;
+    s = run(s, { type: "end" });
     expect(s.ended?.left).toBe(1);
     expect(s.ended?.answered).toHaveLength(3);
-    expect(practiceSession(s, { type: "left", step: s.step - 1 })).toBe(s);
+    expect(run(s, { type: "left", step: slide }).index).toBe(2);
   });
 
   it("ends once the answer being saved settles, and counts it as done", () => {
@@ -284,6 +338,7 @@ describe("practiceSession", () => {
     s = practiceSession(s, {
       type: "answered",
       step: sent,
+      exercise: ex("a"),
       answer: "x",
       result: result(false),
       again: ex("a-again", "cloze-typed", "a"),

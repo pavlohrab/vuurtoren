@@ -52,9 +52,17 @@ export interface SessionState {
 export type SessionEvent =
   /** An answer goes to be saved; `saidRight` for "I said it right" after a miss. */
   | { type: "answer-sent"; saidRight?: boolean }
-  | { type: "answered"; step: number; answer: string; result: AnswerResult; again: Exercise | null }
+  /** `exercise` is the one the answer was sent for: a late answer still counts. */
+  | {
+      type: "answered";
+      step: number;
+      exercise: Exercise;
+      answer: string;
+      result: AnswerResult;
+      again: Exercise | null;
+    }
   | { type: "answer-failed"; step: number; message: string }
-  | { type: "said-right"; step: number; result: AnswerResult }
+  | { type: "said-right"; step: number; exercise: Exercise; result: AnswerResult }
   /** Continue; `moving: false` (Movement off) moves at once, else after the slide. */
   | { type: "continue"; moving: boolean }
   /** The slide is done (LEAVE_MS). */
@@ -149,15 +157,15 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
     }
 
     case "answered": {
-      // Moved on meanwhile: nothing shows on the next exercise.
-      if (e.step !== s.step) return settled({ ...s, busy: false });
-      if (!current) return s;
       // A retry replaces the earlier miss in the summary.
-      const retried = s.retried.has(current.id);
+      const retried = s.retried.has(e.exercise.id);
       const answered = [
-        ...s.answered.filter((a) => !(retried && a.exercise.id === current.id)),
-        { exercise: current, result: e.result },
+        ...s.answered.filter((a) => !(retried && a.exercise.id === e.exercise.id)),
+        { exercise: e.exercise, result: e.result },
       ];
+      // Moved on meanwhile: saved, so it counts in the lesson, but nothing shows on the next
+      // exercise and a second go is not added.
+      if (e.step !== s.step || !current) return settled({ ...s, busy: false, answered });
       // Ended while saving: as before, the second go it brings is not counted as left.
       if (s.endWhenSaved) return finish({ ...s, answered }, true);
       let exercises = s.exercises;
@@ -198,12 +206,12 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
     }
 
     case "said-right": {
-      if (e.step !== s.step) return settled({ ...s, busy: false });
-      if (!current) return s;
       const answered = [
-        ...s.answered.filter((a) => a.exercise.id !== current.id),
-        { exercise: current, result: e.result },
+        ...s.answered.filter((a) => a.exercise.id !== e.exercise.id),
+        { exercise: e.exercise, result: e.result },
       ];
+      // Moved on meanwhile: it counts as right, and nothing else changes.
+      if (e.step !== s.step || !current) return settled({ ...s, busy: false, answered });
       return settled({
         ...s,
         answered,
