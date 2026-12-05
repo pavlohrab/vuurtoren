@@ -253,7 +253,7 @@ describe("practiceSession", () => {
     expect(practiceSession(s, { type: "left", step: slide })).toBe(s);
   });
 
-  it("counts a late said-right as right after Continue, and changes nothing else", () => {
+  it("counts a late said-right as right after Continue, and drops its second go", () => {
     const again = ex("a-again", "say", "a");
     let s = answer(initSession([ex("a", "say"), ex("b"), ex("c")]), false, again);
     s = practiceSession(s, { type: "answer-sent", saidRight: true });
@@ -268,8 +268,49 @@ describe("practiceSession", () => {
     });
     expect(s.answered.map((a) => [a.exercise.id, a.result.correct])).toEqual([["a", true]]);
     expect(s.feedback).toBeNull();
-    expect(ids(s)).toEqual(["a", "b", "c", "a-again"]);
+    // The second go still ahead is taken back, as before; nothing shows on b.
+    expect(ids(s)).toEqual(["a", "b", "c"]);
+    expect(s.index).toBe(1);
     expect(s.busy).toBe(false);
+  });
+
+  it("drops the second go after a right retry that settles after a skip", () => {
+    // Not a speaking card, so skip-speaking itself leaves it in the lesson.
+    const again = ex("a-again", "cloze-typed", "a");
+    let s = answer(initSession([ex("a", "say"), ex("b"), ex("c")]), false, again);
+    s = run(s, { type: "try-again" }, { type: "answer-sent" });
+    const sent = s.step;
+    s = run(s, { type: "skip-speaking" });
+    expect(s.exercises[s.index]?.id).toBe("b");
+    s = practiceSession(s, {
+      type: "answered",
+      step: sent,
+      exercise: ex("a", "say"),
+      answer: "x",
+      result: result(true),
+      again: null,
+    });
+    expect(ids(s)).toEqual(["a", "b", "c"]);
+    expect(s.answered.map((a) => [a.exercise.id, a.result.correct])).toEqual([["a", true]]);
+    expect(s.feedback).toBeNull();
+    expect(s.streak).toBe(0);
+  });
+
+  it("keeps a second go that is already showing when a late right answer settles", () => {
+    const again = ex("a-again", "say", "a");
+    let s = answer(initSession([ex("a", "say"), again]), false, null);
+    s = practiceSession(s, { type: "answer-sent", saidRight: true });
+    const sent = s.step;
+    s = run(s, { type: "continue", moving: false });
+    expect(s.exercises[s.index]?.id).toBe("a-again");
+    s = practiceSession(s, {
+      type: "said-right",
+      step: sent,
+      exercise: ex("a", "say"),
+      result: result(true),
+    });
+    expect(ids(s)).toEqual(["a", "a-again"]);
+    expect(s.index).toBe(1);
   });
 
   it("ends with a late said-right counted when Esc came while it saved", () => {

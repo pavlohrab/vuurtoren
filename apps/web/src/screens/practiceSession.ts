@@ -154,9 +154,9 @@ function moveTo(s: SessionState, exercises: Exercise[]): SessionState {
   };
 }
 
-/** The second go of this word is taken back (a right retry, or said right). */
-function withoutSecondGo(s: SessionState, current: Exercise): Exercise[] {
-  return s.exercises.filter((x, i) => i <= s.index || !(x.key === current.key && isAgain(x)));
+/** The second go of this word is taken back (a right retry, or said right), if still ahead. */
+function withoutSecondGo(s: SessionState, word: Exercise): Exercise[] {
+  return s.exercises.filter((x, i) => i <= s.index || !(x.key === word.key && isAgain(x)));
 }
 
 /** Its answers settled: end now if Esc asked for it while saving. */
@@ -183,8 +183,12 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
         { exercise: e.exercise, result: e.result },
       ];
       // Moved on meanwhile: saved, so it counts in the lesson, but nothing shows on the next
-      // exercise and a second go is not added.
-      if (e.step !== s.step || !current) return settled({ ...s, busy: false, answered });
+      // exercise and a second go is not added. A right retry still takes its second go back.
+      if (e.step !== s.step || !current) {
+        const exercises =
+          e.result.correct && retried ? withoutSecondGo(s, e.exercise) : s.exercises;
+        return settled({ ...s, busy: false, answered, exercises });
+      }
       // Ended while saving: as before, the second go it brings is not counted as left.
       if (s.endWhenSaved) return finish({ ...s, answered }, true);
       let exercises = s.exercises;
@@ -229,8 +233,14 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
         ...s.answered.filter((a) => a.exercise.id !== e.exercise.id),
         { exercise: e.exercise, result: e.result },
       ];
-      // Moved on meanwhile: it counts as right, and nothing else changes.
-      if (e.step !== s.step || !current) return settled({ ...s, busy: false, answered });
+      // Moved on meanwhile: it counts as right and takes its second go back, nothing else.
+      if (e.step !== s.step || !current)
+        return settled({
+          ...s,
+          busy: false,
+          answered,
+          exercises: withoutSecondGo(s, e.exercise),
+        });
       return settled({
         ...s,
         answered,
