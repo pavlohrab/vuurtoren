@@ -691,6 +691,37 @@ describe("Practice session", () => {
     expect(await screen.findByText("1 of 1 correct.")).toBeInTheDocument();
   });
 
+  it("keeps asking while the answer saves after End session is clicked", async () => {
+    const list = MOCK_EXERCISES.filter((e) => e.kind === "gender");
+    const base = createMockServices({ latencyMs: 0 });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const services: AppServices = {
+      ...base,
+      startPractice: async () => list,
+      answerExercise: async (e, a) => {
+        await gate;
+        return base.answerExercise(e, a);
+      },
+    };
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    const user = userEvent.setup();
+    await begin(user);
+    await user.keyboard("d");
+    await user.keyboard("{Escape}");
+    await user.click(
+      within(screen.getByRole("group", { name: "End the session?" })).getByRole("button", {
+        name: "End session",
+      }),
+    );
+    // A slow (AI-checked) answer: the question stays until the summary.
+    expect(screen.getByRole("group", { name: "End the session?" })).toBeInTheDocument();
+    release();
+    expect(await screen.findByText("1 of 1 correct.")).toBeInTheDocument();
+  });
+
   it("waits for an answer that is still being saved before ending", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "gender");
     const base = createMockServices({ latencyMs: 0 });
@@ -740,10 +771,23 @@ describe("Practice session", () => {
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
     await user.click(await screen.findByRole("button", { name: "Another example" }));
     expect(await screen.findByText("Finding another example…")).toBeInTheDocument();
-    await user.keyboard("{Enter}");
-    expect(await screen.findByText("2 of 2")).toBeInTheDocument();
-    found({ ...ex, id: `${ex.id}-more`, prompt: { ...ex.prompt, text: "Te laat ____." } });
-    await new Promise((r) => setTimeout(r, 50));
+    // The slide on fake timers: no real timer races a timeout.
+    vi.useFakeTimers();
+    try {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" });
+      act(() => void vi.advanceTimersByTime(119));
+      expect(screen.getByText("1 of 2")).toBeInTheDocument();
+      act(() => void vi.advanceTimersByTime(2));
+      expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+    // The late one arrives; a macrotask inside act lets every promise after it settle and
+    // React render, so the check below is not passed by being early.
+    await act(async () => {
+      found({ ...ex, id: `${ex.id}-more`, prompt: { ...ex.prompt, text: "Te laat ____." } });
+      await new Promise((r) => setTimeout(r, 0));
+    });
     expect(screen.queryByText(/Te laat/)).toBeNull();
     expect(screen.getByText("2 of 2")).toBeInTheDocument();
   });
@@ -768,6 +812,23 @@ describe("Practice session", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("moves once when Continue is pressed twice before the screen updates (Movement off)", async () => {
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: false }));
+    const one = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
+    const list = [one, { ...one, id: `${one.id}-b` }, { ...one, id: `${one.id}-c` }];
+    const { user } = setup(list);
+    await begin(user);
+    await screen.findByText("1 of 3");
+    await user.keyboard(String(one.choices!.indexOf(one.answer) + 1));
+    const next = await screen.findByRole("button", { name: "Continue" });
+    // Both clicks in one act: the second runs before React renders the first move.
+    act(() => {
+      next.click();
+      next.click();
+    });
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
   });
 
   it("ignores shortcuts while a dialog is open or another input has focus", async () => {
@@ -838,19 +899,8 @@ describe("Practice session", () => {
       expect(await screen.findByText("2 of 2")).toBeInTheDocument();
     });
 
-    it("goes on after the speaker in the band was clicked, instead of playing again", async () => {
-      const speak = stubSpeech([{ lang: "nl-NL" }]);
-      const { user } = setup(choices);
-      await begin(user);
-      await user.keyboard("1");
-      expect(await fed(RIGHT)).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Play the Dutch word" }));
-      await waitFor(() => expect(speak).toHaveBeenCalled());
-      const played = speak.mock.calls.length;
-      await user.keyboard("{Enter}");
-      expect(await screen.findByText("2 of 2")).toBeInTheDocument();
-      expect(speak.mock.calls.length).toBeLessThanOrEqual(played + 1);
-    });
+    // "Goes on after the speaker in the band was clicked" is in ExerciseCard.test.tsx, where the
+    // Enter routing lives, with spies instead of counting the voice's calls.
 
     it("is left to a button reached with Tab", async () => {
       const speak = stubSpeech([{ lang: "nl-NL" }]);
@@ -917,16 +967,8 @@ describe("Practice session", () => {
       expect(await screen.findByText("3 of 3")).toBeInTheDocument();
     });
 
-    it("moves on once when pressed twice while the exercise slides out", async () => {
-      const { user } = setup([...choices, MOCK_EXERCISES.find((e) => e.kind === "gender")!]);
-      await begin(user);
-      await user.keyboard("1");
-      expect(await fed(RIGHT)).toBeInTheDocument();
-      await user.keyboard("{Enter}{Enter}");
-      expect(await screen.findByText("2 of 3")).toBeInTheDocument();
-      await new Promise((r) => setTimeout(r, 300));
-      expect(screen.getByText("2 of 3")).toBeInTheDocument();
-    });
+    // "Moves on once when pressed twice" is a practiceSession test; on screen, "Continue moves
+    // on after 120 ms, once" presses twice in the slide with fake timers.
 
     it("ends the lesson when it asks whether to end, and does nothing to the exercise", async () => {
       const { answers, user } = setup(choices);

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
 import { ExerciseCard } from "./ExerciseCard.js";
@@ -159,5 +160,39 @@ describe("ExerciseCard feedback", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: "station" })).toBeNull();
+  });
+});
+
+describe("ExerciseCard Enter after the speaker", () => {
+  it("goes on after the speaker in the band was clicked, instead of playing again", async () => {
+    const exercise = {
+      id: "m1",
+      kind: "meaning-choice",
+      skill: "recognition",
+      key: "gracht",
+      instruction: "Choose the meaning",
+      prompt: { text: "de gracht" },
+      choices: ["canal", "garden", "bridge", "shed"],
+      answer: "canal",
+    } as Exercise;
+    const onSpeak = vi.fn();
+    const onContinue = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ExerciseCard
+        exercise={exercise}
+        onSubmit={vi.fn()}
+        onContinue={onContinue}
+        onSpeak={onSpeak}
+        feedback={{ correct: true }}
+        submitted="canal"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Play the Dutch word" }));
+    expect(onSpeak).toHaveBeenCalledTimes(1);
+    // Focus stays on the speaker; Enter is Continue, not a second click on it.
+    await user.keyboard("{Enter}");
+    expect(onContinue).toHaveBeenCalledTimes(1);
+    expect(onSpeak).toHaveBeenCalledTimes(1);
   });
 });

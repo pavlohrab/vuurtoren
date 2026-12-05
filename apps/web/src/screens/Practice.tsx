@@ -16,19 +16,12 @@ import {
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nextStudyDayStart, type Exercise, type ExerciseKind, type Skill } from "@app/core";
 import { grammarTopic } from "@app/content";
-import {
-  clearLesson,
-  liveLesson,
-  rememberLesson,
-  rememberPracticeReturn,
-} from "./practiceReturn.js";
+import { clearLesson, liveLesson, rememberPracticeReturn } from "./practiceReturn.js";
 import {
   Button,
   EmptyState,
   ExerciseCard,
   ExerciseProgress,
-  type ExerciseFeedback,
-  type ExerciseSubmit,
   Skeleton,
   shortcutBlocked,
   useNativeMode,
@@ -36,8 +29,8 @@ import {
 import { dutchVoiceAvailable, speakDutch, useDutchVoice } from "../practice/speech.js";
 import { toWav16k } from "../practice/wav.js";
 import { useSay } from "../audio/useSay.js";
-import { claimSay, stopSaying } from "../audio/play.js";
-import { buzz, moving, play as playSound, useFeel, useSoundUnlock } from "../practice/feel.js";
+import { claimSay } from "../audio/play.js";
+import { moving, play as playSound, useFeel, useSoundUnlock } from "../practice/feel.js";
 import { PracticeFeelSettings } from "./settings/PracticeFeelSettings.js";
 import { clipId } from "@app/anki";
 import {
@@ -46,18 +39,18 @@ import {
   androidStopListening,
 } from "../platform/androidListen.js";
 import { useServices } from "../services/context.js";
-import type { AnswerResult, PracticeOverview } from "../services/types.js";
+import type { PracticeOverview } from "../services/types.js";
 import { usePageHeader } from "../shell/ShellContext.js";
 import { useBackClose } from "../shell/backStack.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { useHoldFreshness } from "../services/freshness.js";
-import { errorText } from "../services/errors.js";
 import { useAIReady } from "./StoryForm.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { writePracticeAgain } from "../lastPractice.js";
 import { readLastText } from "../lastText.js";
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
 import { countLessonToday, readToday } from "./lessonToday.js";
+import { type Answered, LEAVE_MS, type Resume, usePracticeSession } from "./practiceSession.js";
 import { readStartLevel, storyToStart } from "../services/stories.js";
 import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
 
@@ -77,8 +70,6 @@ export const SKILLS: { skill: Skill; label: string; long: string }[] = [
 ];
 /** Words in a lesson: Short, Normal, Long (algorithms.md 4.7.6). */
 const SIZES = [5, 10, 15];
-/** How long the old exercise takes to leave; the card's CSS reads it too (review 3 Dec, M8). */
-export const LEAVE_MS = 120;
 
 function dueFor(overview: PracticeOverview | undefined, skills: Skill[]): number {
   const bySkill = overview?.dueBySkill;
@@ -111,12 +102,6 @@ function PracticeToday({ overview }: { overview: PracticeOverview }) {
       ) : null}
     </p>
   );
-}
-
-/** One answered exercise of the running session. */
-interface Answered {
-  exercise: Exercise;
-  result: AnswerResult;
 }
 
 function usePracticeOverview() {
@@ -876,7 +861,7 @@ function Session({
 }: {
   exercises: Exercise[];
   listening: boolean;
-  resume?: { index: number; answered: Answered[]; skipped: number } | undefined;
+  resume?: Resume | undefined;
   /** The daily lesson or Practise these words: kept for coming back (P4). Others: not kept. */
   focusKey?: string | undefined;
   onFinish: (answered: Answered[], skipped: number, left?: number) => void;
@@ -908,137 +893,41 @@ function Session({
     [play],
   );
   const feel = useFeel();
-  /** Exercises tried again after a miss (Say this sentence). */
-  const retried = useRef(new Set<string>());
-  /** Exercises the learner said were heard wrong: their second go is not added. */
-  const saidRightIds = useRef(new Set<string>());
-  // The lesson grows by a missed word's second go at the end (algorithms.md 4.7.6).
-  const [exercises, setExercises] = useState(planned);
-  const [index, setIndex] = useState(resume?.index ?? 0);
-  const [feedback, setFeedback] = useState<ExerciseFeedback | null>(null);
-  /** After a miss, the word comes back at the end of the lesson (comeBack). */
-  const [comesBack, setComesBack] = useState(false);
-  /** Right answers in a row, for "On a roll". */
-  const [streak, setStreak] = useState(0);
-  /** The exercise slides out before the next one comes in (Movement on). */
-  const [leaving, setLeaving] = useState(false);
-  // The same in a ref, read synchronously: two Enters in one slide must advance once.
-  const leavingRef = useRef(false);
-  const leaveTimer = useRef<number | undefined>(undefined);
-  // Leaving the lesson: no timer goes on, and nothing keeps talking.
-  useEffect(
-    () => () => {
-      window.clearTimeout(leaveTimer.current);
-      stopSaying();
+  const {
+    state: {
+      exercises,
+      index,
+      feedback,
+      submitted,
+      comesBack,
+      streak,
+      leaving,
+      busy,
+      error,
+      confirmEnd,
+      askedAnother,
     },
-    [],
-  );
-  const [submitted, setSubmitted] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const shownAt = useRef(0);
-  const skippedAt = useRef(-1);
-  const current = exercises[index];
-  const skipDictation =
-    (current?.kind === "dictation" || current?.kind === "listen-build") && !listening;
+    current,
+    skipDictation,
+    submit,
+    saidRight,
+    goNext,
+    another,
+    tryAgain,
+    skipSpeaking,
+    requestEnd,
+    endSession,
+    cancelEnd,
+  } = usePracticeSession(planned, resume, { focusKey, listening, feel, onFinish });
   // Another device's changes wait until the session ends.
   useHoldFreshness();
-
-  // Synchronously updated mirrors of the state, so Escape and the end button see an answer
-  // that is still being saved.
-  const answeredRef = useRef<Answered[]>(resume?.answered ?? []);
-  const skippedRef = useRef(resume?.skipped ?? 0);
-  const inflight = useRef<Promise<void> | null>(null);
-  /** The lesson ended normally (finished, or ended with Esc / End session). */
-  const ended = useRef(false);
-  // P4: the lesson as it is, for coming back from a grammar page. An exercise already answered
-  // (its feedback showing) counts as done: the lesson resumes at the next one.
-  useEffect(() => {
-    if (ended.current || focusKey === undefined) return;
-    rememberLesson({
-      focusKey,
-      exercises,
-      index: feedback !== null ? Math.min(index + 1, exercises.length - 1) : index,
-      answered: answeredRef.current,
-      skipped: skippedRef.current,
-      listening,
-    });
-  });
-  const [confirmEnd, setConfirmEnd] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   useSteadyExercise(cardRef, feedback !== null);
 
-  const advance = useCallback(
-    (nextAnswered: Answered[], nextSkipped: number) => {
-      if (index + 1 >= exercises.length) {
-        stopSaying();
-        ended.current = true;
-        onFinish(nextAnswered, nextSkipped);
-      } else {
-        // Whatever is still being said belongs to this exercise: it stops with it (a long
-        // answer sentence kept talking over the next exercise).
-        stopSaying();
-        setIndex(index + 1);
-        setFeedback(null);
-        setSubmitted(null);
-        setError(null);
-        setComesBack(false);
-      }
-    },
-    [index, exercises.length, onFinish],
-  );
-
-  // Dictation needs a Dutch voice: without one the exercise is skipped and counted.
-  useEffect(() => {
-    if (!skipDictation || skippedAt.current === index) return;
-    skippedAt.current = index;
-    skippedRef.current += 1;
-    advance(answeredRef.current, skippedRef.current);
-  }, [skipDictation, advance, index]);
-
-  useEffect(() => {
-    shownAt.current = Date.now();
-  }, [index]);
-
-  // Leaving by the sidebar (or closing the app) after three answers still counts the lesson
-  // for today; ending it normally counts it in `finish`.
-  useEffect(
-    () => () => {
-      if (!ended.current && answeredRef.current.length >= LEAVE_COUNTS) countLessonToday();
-    },
-    [],
-  );
-
-  /** End now: wait for an answer that is being saved, so it is part of the summary. */
-  // The lesson as it is now, for code that runs after an await (RC4).
-  const indexRef = useRef(index);
-  const exercisesRef = useRef(exercises);
-  useEffect(() => {
-    indexRef.current = index;
-    exercisesRef.current = exercises;
-  }, [index, exercises]);
-
-  const endSession = useCallback(async () => {
-    ended.current = true;
-    await inflight.current;
-    // What was still open, counted once the answer being saved has settled (RC4): the
-    // exercises after this one, and this one unless it was answered.
-    const xs = exercisesRef.current;
-    const at = indexRef.current;
-    const done = answeredRef.current.some((a) => a.exercise.id === xs[at]?.id);
-    const left = Math.max(0, xs.length - at - (done ? 1 : 0));
-    onFinish(answeredRef.current, skippedRef.current, left);
-  }, [onFinish]);
-
-  /** Esc / End button: ask first when something was answered, else end straight away. */
-  const requestEnd = useCallback(() => {
-    if (answeredRef.current.length > 0 || inflight.current) setConfirmEnd(true);
-    else void endSession();
-  }, [endSession]);
   // Android Back in a lesson is the × (JR1): the same check, then the result with its way back.
   // While it asks, Back goes back to the lesson.
   useBackClose(!confirmEnd, requestEnd);
-  useBackClose(confirmEnd, () => setConfirmEnd(false));
+  useBackClose(confirmEnd, cancelEnd);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1048,14 +937,14 @@ function Session({
       if (confirmEnd) {
         if (e.key === "Escape") {
           e.preventDefault();
-          setConfirmEnd(false);
+          cancelEnd();
         } else if (
           e.key === "Enter" &&
           !(e.target instanceof Element && e.target.closest(".practice-confirm button"))
         ) {
           e.preventDefault();
-          setConfirmEnd(false);
-          void endSession();
+          cancelEnd();
+          endSession();
         }
         return;
       }
@@ -1065,113 +954,12 @@ function Session({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [confirmEnd, requestEnd, endSession]);
-
-  const submit = async (s: ExerciseSubmit) => {
-    if (!current || busy || feedback) return;
-    setBusy(true);
-    setError(null);
-    const run = (async () => {
-      try {
-        const result = await services.answerExercise(current, {
-          exerciseId: current.id,
-          answer: s.answer,
-          hintsUsed: s.hintsUsed,
-          ms: Date.now() - shownAt.current,
-        });
-        // A retry replaces the earlier miss in the summary; right now means no second go.
-        answeredRef.current = [
-          ...answeredRef.current.filter(
-            (a) => !(retried.current.has(current.id) && a.exercise.id === current.id),
-          ),
-          { exercise: current, result },
-        ];
-        if (result.correct && retried.current.has(current.id))
-          setExercises((xs) =>
-            xs.filter((x, i) => i <= index || !(x.key === current.key && x.id.endsWith("-again"))),
-          );
-        // One second go per word: not again after a retry, and not for a second go itself.
-        let back = false;
-        if (!result.correct && !current.id.endsWith("-again") && !retried.current.has(current.id)) {
-          const again = await services.comeBack?.(current).catch(() => null);
-          if (again && !saidRightIds.current.has(current.id)) {
-            back = true;
-            setExercises((xs) => (xs.some((x) => x.id === again.id) ? xs : [...xs, again]));
-          }
-        }
-        setComesBack(back);
-        setStreak((n) => (result.correct ? n + 1 : 0));
-        setSubmitted(s.answer);
-        setFeedback({
-          correct: result.correct,
-          ...(result.note ? { note: result.note } : {}),
-          ...(result.better ? { better: result.better } : {}),
-        });
-        playSound(result.correct ? "right" : "wrong", feel);
-        if (!result.correct) buzz(feel);
-      } catch (e) {
-        setError(errorText(e, "The answer could not be saved."));
-      } finally {
-        setBusy(false);
-        inflight.current = null;
-      }
-    })();
-    inflight.current = run;
-    await run;
-  };
+  }, [confirmEnd, requestEnd, endSession, cancelEnd]);
 
   /**
-   * The recogniser misheard "Say this sentence": save it again as right, show it as right, and
-   * take back the second go that the miss added.
+   * "Another example" (VAR, Pavlo's variety wish): once per exercise, not for a second go or an
+   * extra one itself.
    */
-  const saidRight = async () => {
-    if (!current || busy) return;
-    saidRightIds.current.add(current.id);
-    setBusy(true);
-    try {
-      const result = await services.answerExercise(current, {
-        exerciseId: current.id,
-        answer: current.answer,
-        hintsUsed: 0,
-        ms: Date.now() - shownAt.current,
-      });
-      answeredRef.current = [
-        ...answeredRef.current.filter((a) => a.exercise.id !== current.id),
-        { exercise: current, result },
-      ];
-      setExercises((xs) =>
-        xs.filter((x, i) => i <= index || !(x.key === current.key && x.id.endsWith("-again"))),
-      );
-      setFeedback({ correct: true });
-    } catch (e) {
-      setError(errorText(e, "The answer could not be saved."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  /** Continue: the old exercise slides out, then the next slides in (mock-practice-miss.html). */
-  const goNext = () => {
-    if (leavingRef.current) return;
-    if (!moving(feel)) {
-      advance(answeredRef.current, skippedRef.current);
-      return;
-    }
-    leavingRef.current = true;
-    setLeaving(true);
-    leaveTimer.current = window.setTimeout(() => {
-      leavingRef.current = false;
-      setLeaving(false);
-      advance(answeredRef.current, skippedRef.current);
-    }, LEAVE_MS);
-  };
-
-  /**
-   * "Another example" (VAR, Pavlo's variety wish): after answering a sentence exercise, one
-   * more with the same word comes next, in another sentence (the variety nudge picks a fresh
-   * one). Once per exercise, not for a second go or an extra one itself.
-   */
-  const [askedAnother, setAskedAnother] = useState<ReadonlySet<string>>(new Set());
   const canAnother =
     // After a right answer: a miss already brings the word back at the end.
     !!feedback?.correct &&
@@ -1179,45 +967,6 @@ function Session({
     !!current?.prompt.sentence &&
     !/-(again|more)$/.test(current.id) &&
     !askedAnother.has(current.id);
-  const another = async () => {
-    if (!current || !services.anotherExample) return;
-    setAskedAnother((s) => new Set(s).add(current.id));
-    const at = index;
-    setFeedback((f) => (f ? { ...f, note: "Finding another example…" } : f));
-    const more = await services.anotherExample(current).catch(() => null);
-    // Moved on or ended meanwhile: the late result is dropped (RC4).
-    if (ended.current || indexRef.current !== at) return;
-    if (!more) {
-      // Nothing else fits: stay on the answer and say so.
-      setFeedback((f) => (f ? { ...f, note: "No other example for this word yet." } : f));
-      return;
-    }
-    // It comes next. Move on here, not with advance: that still has the old lesson length and
-    // would end the lesson on the last question.
-    setExercises((xs) => [...xs.slice(0, index + 1), more, ...xs.slice(index + 1)]);
-    stopSaying();
-    setIndex(index + 1);
-    setFeedback(null);
-    setSubmitted(null);
-    setError(null);
-    setComesBack(false);
-  };
-
-  /** "Try again" after a miss on "Say this sentence": the same sentence, the mic again. A
-   * right answer then takes back the second go the miss added. */
-  const tryAgain = () => {
-    if (!current) return;
-    retried.current.add(current.id);
-    setFeedback(null);
-    setSubmitted(null);
-    shownAt.current = Date.now();
-  };
-
-  /** "I can't talk now": no more speaking in this lesson; this one goes by unanswered. */
-  const skipSpeaking = () => {
-    setExercises((xs) => xs.filter((x, i) => i <= index || x.kind !== "say"));
-    advance(answeredRef.current, skippedRef.current);
-  };
 
   if (!current || skipDictation) return null;
   const last = index === exercises.length - 1;
@@ -1261,13 +1010,13 @@ function Session({
           data-shortcuts-blocked
         >
           End the session? Your answers so far are saved.{" "}
-          <Button size="sm" variant="primary" onClick={() => void endSession()}>
+          <Button size="sm" variant="primary" onClick={endSession}>
             End session{" "}
             <kbd className="ex-key" aria-hidden>
               Enter
             </kbd>
           </Button>{" "}
-          <Button size="sm" variant="ghost" onClick={() => setConfirmEnd(false)}>
+          <Button size="sm" variant="ghost" onClick={cancelEnd}>
             Keep going
           </Button>
         </p>
@@ -1402,8 +1151,6 @@ function DoneRing({ correct, total }: { correct: number; total: number }) {
   );
 }
 
-/** Answers after which leaving a lesson halfway still counts it for today. */
-const LEAVE_COUNTS = 3;
 /** The goal: one lesson a day. */
 const DAILY_GOAL = 1;
 
