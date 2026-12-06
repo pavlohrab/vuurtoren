@@ -201,6 +201,21 @@ def fake_course(monkeypatch: pytest.MonkeyPatch) -> None:
 # --------------------------------------------------------------------------- request bits
 
 
+def api_routes() -> list[APIRoute]:
+    """Every route of the app, whether declared on it or on an included router."""
+
+    def walk(routes: list[Any]) -> list[APIRoute]:
+        found: list[APIRoute] = []
+        for r in routes:
+            if isinstance(r, APIRoute):
+                found.append(r)
+            elif hasattr(r, "original_router"):  # an included router (FastAPI 0.16x)
+                found += walk(r.original_router.routes)
+        return found
+
+    return walk(app.routes)
+
+
 def png(size: tuple[int, int] = (60, 40)) -> bytes:
     buf = io.BytesIO()
     Image.new("RGB", size, "white").save(buf, format="PNG")
@@ -827,9 +842,7 @@ def no_rapidocr(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_table_covers_every_route() -> None:
-    in_app = {
-        (m, r.path) for r in app.routes if isinstance(r, APIRoute) for m in sorted(r.methods or ())
-    }
+    in_app = {(m, r.path) for r in api_routes() for m in sorted(r.methods or ())}
     assert len(in_app) == 32
 
     from starlette.routing import compile_path
@@ -935,7 +948,7 @@ def _schema_ref(schema: dict[str, Any] | None) -> Any:
 def _snapshot() -> dict[str, Any]:
     spec = app.openapi()
     routes: dict[tuple[str, str], APIRoute] = {
-        (m, r.path): r for r in app.routes if isinstance(r, APIRoute) for m in r.methods or ()
+        (m, r.path): r for r in api_routes() for m in r.methods or ()
     }
     out: dict[str, Any] = {}
     for path, item in sorted(spec["paths"].items()):
@@ -983,7 +996,7 @@ def test_openapi_snapshot() -> None:
 
 def test_the_options_that_do_not_show_in_openapi_are_pinned() -> None:
     """exclude_none / exclude_unset change the answer, not the schema: pin them on the routes."""
-    by_path = {r.path: r for r in app.routes if isinstance(r, APIRoute)}
+    by_path = {r.path: r for r in api_routes()}
     assert by_path["/ocr"].response_model_exclude_none is True
     assert by_path["/forms"].response_model_exclude_none is True
     assert by_path["/gloss"].response_model_exclude_unset is True
