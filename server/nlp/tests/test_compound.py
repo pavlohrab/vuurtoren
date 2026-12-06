@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from vuurtoren_nlp import app as app_module
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.compound import PartEntry, is_form_of_gloss, split_compound
 from vuurtoren_nlp.dictionary import Dictionary, build_dictionary, default_db_path
+from vuurtoren_nlp.routes import text as app_module
 
 FIXTURES = Path(__file__).parent / "fixtures"
 client = TestClient(app)

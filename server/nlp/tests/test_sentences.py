@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from vuurtoren_nlp import app as app_module
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.models import TextAnalysis
 from vuurtoren_nlp.pipeline import analyze_texts
+from vuurtoren_nlp.routes import text as app_module
 from vuurtoren_nlp.sentences import (
     SentencesMissingError,
     SentenceStore,

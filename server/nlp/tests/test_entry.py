@@ -90,10 +90,11 @@ def test_extras_keep_only_what_is_there() -> None:
 def test_entry_route(monkeypatch: pytest.MonkeyPatch, dictionary: Dictionary) -> None:
     from fastapi.testclient import TestClient
 
-    from vuurtoren_nlp import app as app_module
+    from vuurtoren_nlp.app import app
+    from vuurtoren_nlp.routes import text as app_module
 
     monkeypatch.setattr(app_module, "_dictionary", lambda: dictionary)
-    r = TestClient(app_module.app).post("/entry", json={"lang": "nl", "word": "doet"})
+    r = TestClient(app).post("/entry", json={"lang": "nl", "word": "doet"})
     assert r.status_code == 200
     assert r.json()["word"] == "doen"
     # doen takes hebben (the perfect tense's helper, as /forms resolves it).
