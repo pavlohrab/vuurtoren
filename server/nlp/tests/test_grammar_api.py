@@ -144,3 +144,7 @@ def test_examples_read_only_cache(
 def test_app_module_exposes_routes() -> None:
     paths = set(app_module.app.openapi()["paths"])
     assert {"/grammar", "/grammar/examples"} <= paths
+    # The router table too, so a route left out of the schema would still show.
+    from vuurtoren_nlp.routes import text
+
+    assert {"/grammar", "/grammar/examples"} <= {r.path for r in text.router.routes}

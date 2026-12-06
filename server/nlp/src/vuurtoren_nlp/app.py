@@ -73,12 +73,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="Vuurtoren NLP", version=__version__, lifespan=lifespan)
-
 TOKEN_HEADER = "x-vuurtoren-token"
 
 
-@app.middleware("http")
 async def require_token(request: Request, call_next):  # type: ignore[no-untyped-def]
     """Desktop sidecar: with ``$VUURTOREN_NLP_TOKEN`` set, every request must carry it.
 
@@ -91,20 +88,28 @@ async def require_token(request: Request, call_next):  # type: ignore[no-untyped
     return await call_next(request)
 
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=parse_origins(os.environ.get("VUURTOREN_CORS_ORIGINS", "http://localhost:5173")),
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
-)
-
-
-@app.exception_handler(ServiceError)
 def service_error_handler(_: Request, exc: ServiceError) -> JSONResponse:
     return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
 
-app.include_router(text.router)
-app.include_router(imports.router)
-app.include_router(speech.router)
-app.include_router(admin.router)
+def create_app() -> FastAPI:
+    """Build the app. The routers' module state (caches, the OCR job store, the pack hook) lives
+    in the router modules, so a second app shares it."""
+    application = FastAPI(title="Vuurtoren NLP", version=__version__, lifespan=lifespan)
+    application.middleware("http")(require_token)
+    # Added after the token check, so CORS is the outer layer: a 401 still carries its headers.
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=parse_origins(
+            os.environ.get("VUURTOREN_CORS_ORIGINS", "http://localhost:5173")
+        ),
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
+    application.add_exception_handler(ServiceError, service_error_handler)  # type: ignore[arg-type]
+    for module in (text, imports, speech, admin):
+        application.include_router(module.router)
+    return application
+
+
+app = create_app()

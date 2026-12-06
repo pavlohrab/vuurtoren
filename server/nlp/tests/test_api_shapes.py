@@ -209,7 +209,9 @@ def api_routes() -> list[APIRoute]:
         for r in routes:
             if isinstance(r, APIRoute):
                 found.append(r)
-            elif hasattr(r, "original_router"):  # an included router (FastAPI 0.16x)
+            # FastAPI 0.16x lists an included router as one object, not its routes; its own
+            # routes are on original_router (no prefix is used, so the paths are the final ones).
+            elif hasattr(r, "original_router"):
                 found += walk(r.original_router.routes)
         return found
 
