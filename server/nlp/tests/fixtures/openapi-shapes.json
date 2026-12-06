@@ -1,0 +1,867 @@
+{
+  "GET /admin/packs": {
+    "name": "packs_status",
+    "operationId": "packs_status_admin_packs_get",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": "object"
+      }
+    }
+  },
+  "GET /admin/syntaxdot": {
+    "name": "syntaxdot_status",
+    "operationId": "syntaxdot_status_admin_syntaxdot_get",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": "object"
+      }
+    }
+  },
+  "GET /audio/{voice}/{clip}.mp3": {
+    "name": "audio_clip",
+    "operationId": "audio_clip_audio__voice___clip__mp3_get",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [
+      {
+        "in": "path",
+        "name": "voice",
+        "required": true,
+        "schema": {
+          "title": "Voice",
+          "type": "string"
+        }
+      },
+      {
+        "in": "path",
+        "name": "clip",
+        "required": true,
+        "schema": {
+          "title": "Clip",
+          "type": "string"
+        }
+      }
+    ],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": null
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "GET /course/ocr/{job_id}": {
+    "name": "course_ocr_status",
+    "operationId": "course_ocr_status_course_ocr__job_id__get",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [
+      {
+        "in": "path",
+        "name": "job_id",
+        "required": true,
+        "schema": {
+          "title": "Job Id",
+          "type": "string"
+        }
+      },
+      {
+        "in": "query",
+        "name": "after",
+        "required": false,
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "title": "After",
+          "type": "integer"
+        }
+      }
+    ],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": "object"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "GET /course/ocr/{job_id}/page/{n}/image": {
+    "name": "course_ocr_page_image",
+    "operationId": "course_ocr_page_image_course_ocr__job_id__page__n__image_get",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [
+      {
+        "in": "path",
+        "name": "job_id",
+        "required": true,
+        "schema": {
+          "title": "Job Id",
+          "type": "string"
+        }
+      },
+      {
+        "in": "path",
+        "name": "n",
+        "required": true,
+        "schema": {
+          "title": "N",
+          "type": "integer"
+        }
+      }
+    ],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": null
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "GET /grammar/examples": {
+    "name": "grammar_examples_endpoint",
+    "operationId": "grammar_examples_endpoint_grammar_examples_get",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [
+      {
+        "in": "query",
+        "name": "topic",
+        "required": true,
+        "schema": {
+          "pattern": "^[a-z][a-z0-9-]{0,60}$",
+          "title": "Topic",
+          "type": "string"
+        }
+      },
+      {
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "default": 10,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        }
+      }
+    ],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": [
+          "array",
+          "GrammarExample"
+        ]
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "GET /health": {
+    "name": "health",
+    "operationId": "health_health_get",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": "object"
+      }
+    }
+  },
+  "GET /packs/{file}": {
+    "name": "phone_pack",
+    "operationId": "phone_pack_packs__file__get",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [
+      {
+        "in": "path",
+        "name": "file",
+        "required": true,
+        "schema": {
+          "title": "File",
+          "type": "string"
+        }
+      }
+    ],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": null
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "GET /speech": {
+    "name": "speech",
+    "operationId": "speech_speech_get",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [
+      {
+        "in": "query",
+        "name": "text",
+        "required": true,
+        "schema": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      {
+        "in": "query",
+        "name": "rate",
+        "required": false,
+        "schema": {
+          "default": 1.0,
+          "title": "Rate",
+          "type": "number"
+        }
+      }
+    ],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": null
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /admin/packs": {
+    "name": "packs_update",
+    "operationId": "packs_update_admin_packs_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [
+      {
+        "in": "query",
+        "name": "force",
+        "required": false,
+        "schema": {
+          "default": false,
+          "title": "Force",
+          "type": "boolean"
+        }
+      }
+    ],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": "object"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /admin/packs/{name}": {
+    "name": "pack_install",
+    "operationId": "pack_install_admin_packs__name__post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [
+      {
+        "in": "path",
+        "name": "name",
+        "required": true,
+        "schema": {
+          "title": "Name",
+          "type": "string"
+        }
+      }
+    ],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": "object"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /admin/syntaxdot": {
+    "name": "syntaxdot_install",
+    "operationId": "syntaxdot_install_admin_syntaxdot_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": "object"
+      }
+    }
+  },
+  "POST /analyze/terms": {
+    "name": "analyze_terms_endpoint",
+    "operationId": "analyze_terms_endpoint_analyze_terms_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "AnalyzeTermsRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": [
+          "array",
+          "TermAnalysis"
+        ]
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /analyze/text": {
+    "name": "analyze_text_endpoint",
+    "operationId": "analyze_text_endpoint_analyze_text_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "AnalyzeRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": [
+          "array",
+          "TextAnalysis"
+        ]
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /course/ocr": {
+    "name": "course_ocr_start",
+    "operationId": "course_ocr_start_course_ocr_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [
+      {
+        "in": "query",
+        "name": "lang",
+        "required": false,
+        "schema": {
+          "default": "nl",
+          "pattern": "^(nl)$",
+          "title": "Lang",
+          "type": "string"
+        }
+      }
+    ],
+    "requestBody": {
+      "multipart/form-data": "Body_course_ocr_start_course_ocr_post"
+    },
+    "responses": {
+      "200": {
+        "application/json": "object"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /course/ocr/{job_id}/cancel": {
+    "name": "course_ocr_cancel",
+    "operationId": "course_ocr_cancel_course_ocr__job_id__cancel_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [
+      {
+        "in": "path",
+        "name": "job_id",
+        "required": true,
+        "schema": {
+          "title": "Job Id",
+          "type": "string"
+        }
+      }
+    ],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": "object"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /detect": {
+    "name": "detect_endpoint",
+    "operationId": "detect_endpoint_detect_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "DetectRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": [
+          "array",
+          "Detection"
+        ]
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /entry": {
+    "name": "entry_endpoint",
+    "operationId": "entry_endpoint_entry_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "EntryRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": "object"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /extract/pdf": {
+    "name": "extract_pdf_endpoint",
+    "operationId": "extract_pdf_endpoint_extract_pdf_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "multipart/form-data": "Body_extract_pdf_endpoint_extract_pdf_post"
+    },
+    "responses": {
+      "200": {
+        "application/json": "PdfExtraction"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /extract/url": {
+    "name": "extract_url_endpoint",
+    "operationId": "extract_url_endpoint_extract_url_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "ExtractUrlRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": "UrlExtraction"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /forms": {
+    "name": "forms_endpoint",
+    "operationId": "forms_endpoint_forms_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": true,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "FormsRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": "object"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /gloss": {
+    "name": "gloss_endpoint",
+    "operationId": "gloss_endpoint_gloss_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": true,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "GlossRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": "object"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /grammar": {
+    "name": "grammar_endpoint",
+    "operationId": "grammar_endpoint_grammar_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "GrammarRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": [
+          "array",
+          [
+            "array",
+            "GrammarHit"
+          ]
+        ]
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /levels": {
+    "name": "levels_endpoint",
+    "operationId": "levels_endpoint_levels_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "LevelsRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": "object"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /listen": {
+    "name": "listen",
+    "operationId": "listen_listen_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": null,
+    "responses": {
+      "200": {
+        "application/json": "object"
+      }
+    }
+  },
+  "POST /ocr": {
+    "name": "ocr_endpoint",
+    "operationId": "ocr_endpoint_ocr_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": true,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [
+      {
+        "in": "query",
+        "name": "lang",
+        "required": false,
+        "schema": {
+          "default": "nl",
+          "pattern": "^(nl)$",
+          "title": "Lang",
+          "type": "string"
+        }
+      },
+      {
+        "in": "query",
+        "name": "review",
+        "required": false,
+        "schema": {
+          "default": false,
+          "title": "Review",
+          "type": "boolean"
+        }
+      }
+    ],
+    "requestBody": {
+      "multipart/form-data": "Body_ocr_endpoint_ocr_post"
+    },
+    "responses": {
+      "200": {
+        "application/json": "OcrResult"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /sentences": {
+    "name": "sentences_endpoint",
+    "operationId": "sentences_endpoint_sentences_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "SentencesRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": "object"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /similar": {
+    "name": "similar_endpoint",
+    "operationId": "similar_endpoint_similar_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "SimilarRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": "object"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /thumbnail": {
+    "name": "thumbnail_endpoint",
+    "operationId": "thumbnail_endpoint_thumbnail_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "multipart/form-data": "Body_thumbnail_endpoint_thumbnail_post"
+    },
+    "responses": {
+      "200": {
+        "application/json": null
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /translate": {
+    "name": "translate_endpoint",
+    "operationId": "translate_endpoint_translate_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "TranslateRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": [
+          "array",
+          "Translation"
+        ]
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /translate/align": {
+    "name": "align_endpoint",
+    "operationId": "align_endpoint_translate_align_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "AlignRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": [
+          "array",
+          "AlignedText"
+        ]
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /translate/pairs": {
+    "name": "pairs_endpoint",
+    "operationId": "pairs_endpoint_translate_pairs_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "PairRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": [
+          "array",
+          "PairedText"
+        ]
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  }
+}
