@@ -14,11 +14,10 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, File, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from vuurtoren_nlp import __version__, analyzer, lexicon, packs, translate
-from vuurtoren_nlp.audio import clip_path
 from vuurtoren_nlp.course import COURSE_MAX_UPLOAD_BYTES, CourseOcr
 from vuurtoren_nlp.detect import detect
 from vuurtoren_nlp.dictionary import Dictionary, DictionaryMissingError
@@ -64,7 +63,7 @@ from vuurtoren_nlp.models import (
 from vuurtoren_nlp.ocr import OCR_LANGS, run_ocr
 from vuurtoren_nlp.pdf import cover_thumbnail, extract_pdf
 from vuurtoren_nlp.pipeline import analyze_terms, analyze_texts
-from vuurtoren_nlp.routes import admin
+from vuurtoren_nlp.routes import admin, speech
 from vuurtoren_nlp.sentences import SentencesMissingError, SentenceStore
 from vuurtoren_nlp.sentences import default_db_path as default_sentences_path
 from vuurtoren_nlp.similar import SimilarMissingError, SimilarService
@@ -159,40 +158,6 @@ app.add_middleware(
 @app.exception_handler(ServiceError)
 def service_error_handler(_: Request, exc: ServiceError) -> JSONResponse:
     return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
-
-
-@app.get("/audio/{voice}/{clip}.mp3")
-def audio_clip(voice: str, clip: str) -> Response:
-    """A spoken starter word or sentence from the ``audio-nl`` pack; 404 when there is none."""
-    path = clip_path(voice, clip)
-    if path is None:
-        return JSONResponse({"detail": "No such clip."}, status_code=404)
-    # A clip's id comes from its text: the same id is always the same sound.
-    return FileResponse(
-        path, media_type="audio/mpeg", headers={"Cache-Control": "max-age=31536000, immutable"}
-    )
-
-
-@app.get("/speech")
-def speech(text: str, rate: float = 1.0) -> Response:
-    """``text`` said by the Dutch voice (Piper) as WAV: for words without a recording on a computer
-    without a Dutch system voice. 503 when the voice is not installed."""
-    from vuurtoren_nlp.speech import synthesize
-
-    audio = synthesize(text, rate)
-    return Response(audio, media_type="audio/wav", headers={"Cache-Control": "max-age=86400"})
-
-
-@app.post("/listen")
-async def listen(request: Request) -> dict[str, str]:
-    """What was said in a WAV recording (16-bit PCM) of one Dutch sentence: the speaking
-    exercise. 503 when speech recognition (asr-nl) is not installed."""
-    from vuurtoren_nlp.listen import transcribe
-
-    body = await request.body()
-    if len(body) > 4_000_000:
-        raise ServiceError(413, "Say one sentence.")
-    return {"text": transcribe(body)}
 
 
 @app.post("/analyze/text")
@@ -501,4 +466,5 @@ def grammar_examples_endpoint(
     return [GrammarExample(**e) for e in GrammarExamples(path).examples(topic, limit)]
 
 
+app.include_router(speech.router)
 app.include_router(admin.router)
