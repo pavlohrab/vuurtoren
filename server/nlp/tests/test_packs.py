@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import http.server
 import json
+import os
 import sqlite3
 import sys
 import threading
@@ -238,3 +239,99 @@ def test_only_on_request_packs_can_be_fetched_one_by_one() -> None:
     assert packs.SPECS["asr-nl"].on_demand
     with pytest.raises(KeyError):
         packs.install_on_demand("dictionary-nl")
+
+
+# ---- runtime gating (ARCH5): a pack whose library is not in this image is not fetched ----------
+
+
+@pytest.fixture
+def tts(env: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
+    """A tts-nl archive in the bundled dir, and a switch for whether piper is importable."""
+    import importlib.util
+
+    for var in ("VUURTOREN_TTS_DIR", "VUURTOREN_ASR_DIR"):
+        monkeypatch.delenv(var, raising=False)
+    voice = tmp_path / "voice" / "tts-nl"
+    voice.mkdir(parents=True)
+    (voice / "nl.onnx").write_text("v")
+    manifest = json.loads(env["manifest"].read_text())
+    for version in ("1.0.0", "2.0.0"):
+        archive = env["dist"] / f"tts-nl-{version}.tar.gz"
+        make_archive(voice, archive)
+        manifest["packs"]["tts-nl"] = {
+            "version": version,
+            "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+            "size": archive.stat().st_size,
+        }
+    manifest["packs"]["tts-nl"]["version"] = "1.0.0"
+    env["manifest"].write_text(json.dumps(manifest))
+    monkeypatch.setenv("VUURTOREN_PACKS_DIR", str(env["dist"]))
+    real = importlib.util.find_spec
+    missing: set[str] = set()
+
+    def find_spec(name: str, *a, **kw):  # type: ignore[no-untyped-def]
+        if name in missing:
+            return None
+        if name in ("piper", "sherpa_onnx"):
+            return object()
+        return real(name, *a, **kw)
+
+    monkeypatch.setattr(importlib.util, "find_spec", find_spec)
+    return {"missing": missing, "dir": env["data"] / "tts-nl", "manifest": env["manifest"]}
+
+
+def test_no_runtime_no_download_then_fetched_on_the_standard_image(tts: dict) -> None:
+    tts["missing"].add("piper")
+    assert packs.ensure(allow_build=False)["tts-nl"] == "skipped: no runtime"
+    assert not tts["dir"].exists()
+    st = packs.status()["tts-nl"]
+    assert st["state"] == "missing" and st["usable"] is False
+    assert "piper" in st["reason"]
+    assert packs.status()["dictionary-nl"]["usable"] is True
+    # The same volume on the standard image: piper is there, so the voice comes now.
+    tts["missing"].clear()
+    assert packs.ensure(allow_build=False)["tts-nl"] == "bundled"
+    assert (tts["dir"] / "nl.onnx").is_file()
+    assert packs.status()["tts-nl"]["usable"] is True
+
+
+def test_an_installed_pack_stays_when_its_runtime_is_gone(tts: dict) -> None:
+    assert packs.ensure(allow_build=False)["tts-nl"] == "bundled"
+    manifest = json.loads(tts["manifest"].read_text())
+    archive = Path(os.environ["VUURTOREN_PACKS_DIR"]) / "tts-nl-2.0.0.tar.gz"
+    manifest["packs"]["tts-nl"] = {
+        "version": "2.0.0",
+        "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+        "size": archive.stat().st_size,
+    }
+    tts["manifest"].write_text(json.dumps(manifest))
+    tts["missing"].add("piper")
+    for force in (False, True):
+        assert packs.ensure(force=force, allow_build=False)["tts-nl"] == "skipped: no runtime"
+    assert (tts["dir"] / "nl.onnx").is_file()
+    st = packs.status()["tts-nl"]
+    assert st["state"] == "outdated" and st["installed"] == "1.0.0" and st["usable"] is False
+    assert "activity" not in st
+
+
+def test_admin_packs_and_health_say_why_a_pack_is_unusable(tts: dict) -> None:
+    tts["missing"].add("piper")
+    client = TestClient(app)
+    for url, path in (("/admin/packs", ("items",)), ("/health", ("packs", "items"))):
+        body = client.get(url).json()
+        for key in path:
+            body = body[key]
+        assert body["tts-nl"]["usable"] is False
+        assert "piper" in body["tts-nl"]["reason"]
+
+
+def test_on_request_pack_without_runtime_is_a_503(
+    tts: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tts["missing"].add("sherpa_onnx")
+    started: list[str] = []
+    monkeypatch.setattr(packs, "install", lambda name, build: started.append(name))
+    r = TestClient(app).post("/admin/packs/asr-nl")
+    assert r.status_code == 503
+    assert "sherpa_onnx" in r.text
+    assert started == []

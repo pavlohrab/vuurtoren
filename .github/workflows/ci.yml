@@ -144,18 +144,16 @@ jobs:
         uses: actions/cache@v6
         with:
           path: server/nlp/dist/packs
-          key: nlp-packs-${{ hashFiles('server/nlp/src/vuurtoren_nlp/packs.json', 'server/nlp/scripts/**', 'server/nlp/uv.lock') }}
+          key: nlp-packs-${{ hashFiles('server/nlp/src/vuurtoren_nlp/packs.json', 'server/nlp/src/vuurtoren_nlp/pack_policy.json', 'server/nlp/scripts/**', 'server/nlp/uv.lock') }}
       # The published archives (packs.json pins their checksums), not a rebuild from upstream
-      # sources that change. Speech recognition (asr-nl) is fetched on request, so it's left out.
+      # sources that change. Which packs: the "full-image" bundle in pack_policy.json.
       - name: Get data packs
         if: steps.packs-cache.outputs.cache-hit != 'true'
         working-directory: server/nlp
         run: >-
           uv sync --locked --no-dev &&
           uv run --no-dev python scripts/build_packs.py --out dist/packs
-          --download 'https://data.vuurtoren.app/packs-{version}'
-          --only dictionary-nl sentences-nl mt-nl-en &&
-          uv run --no-dev python scripts/build_packs.py --grammar-from dist/packs
+          --bundle full-image --download 'https://data.vuurtoren.app/packs-{version}'
       # The "default" builder (docker driver) sees the image loaded above; the buildx container
       # builder would try to pull it.
       - name: Build vuurtoren-nlp (-full)
@@ -244,6 +242,16 @@ jobs:
           tags: ghcr.io/ci-local/vuurtoren-nlp:ci-slim
           cache-from: type=gha,scope=ci-nlp-slim
           cache-to: type=gha,mode=max,scope=ci-nlp-slim
+      # ARCH5: the trimmed language data in both images is what pack_policy.json lists.
+      - name: Language data follows pack_policy.json
+        run: |
+          set -eu
+          python3 server/nlp/scripts/trim_site_packages.py --expect | sort > /tmp/expect.txt
+          for img in ghcr.io/ci-local/vuurtoren-nlp:ci ghcr.io/ci-local/vuurtoren-nlp:ci-slim; do
+            docker run --rm -w /opt/venv/lib/python3.12/site-packages "$img" \
+              find wordfreq/data simplemma/strategies/dictionaries/data -type f | sort > /tmp/got.txt
+            diff /tmp/expect.txt /tmp/got.txt || { echo "::error::$img: language data differs from pack_policy.json"; exit 1; }
+          done
       - name: Standard and -slim do what the guide says
         run: |
           check() {
@@ -251,6 +259,9 @@ jobs:
             docker run -d --name "v$port" -p "$port:8000" -e VUURTOREN_PACKS=off "$img" >/dev/null
             for i in $(seq 60); do curl -fsS "http://127.0.0.1:$port/health" >/tmp/h.json 2>/dev/null && break; sleep 2; done
             jq -e ".ocr == $ocr" /tmp/h.json >/dev/null || { echo "::error::$img: ocr is not $ocr"; cat /tmp/h.json; exit 1; }
+            # ARCH5: -slim has no Piper, so it says the voice pack is of no use and never fetches it.
+            jq -e ".packs.items[\"tts-nl\"].usable == $ocr" /tmp/h.json >/dev/null || {
+              echo "::error::$img: tts-nl usable is not $ocr"; jq .packs /tmp/h.json; exit 1; }
             # The first analysis can land while the parser is still loading: a few tries.
             for i in $(seq 10); do
               curl -sS -X POST "http://127.0.0.1:$port/analyze/text" -H 'content-type: application/json' \

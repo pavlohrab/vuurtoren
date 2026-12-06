@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-# vuurtoren-nlp:<tag>-full — the standard image plus all data packs inside, for offline installs.
+# vuurtoren-nlp:<tag>-full: the standard image plus the "full-image" bundle of pack_policy.json
+# (dictionary, sentences, translation model, grammar-example cache), for offline installs.
 #
 #   docker build -t vuurtoren-nlp:local server/nlp
 #   docker build -f server/nlp/full.Dockerfile --build-arg BASE=vuurtoren-nlp:local \
@@ -9,9 +10,11 @@
 # unpacks them onto the /data volume (seconds, no network). Where the archives come from, first
 # match wins:
 #   1. server/nlp/dist/packs/*.tar.gz in the build context (made beforehand with
-#      `uv run python scripts/build_packs.py --out dist/packs`; CI does this natively once, so a
-#      multi-arch build does not run spaCy under emulation; the data are the same on every arch);
-#   2. --build-arg PACKS_URL=<release assets URL>: downloaded and checked against packs.json;
+#      `uv run python scripts/build_packs.py --out dist/packs --bundle full-image --download URL`;
+#      CI does this natively once, so a multi-arch build does not run spaCy under emulation; the
+#      data are the same on every arch);
+#   2. --build-arg PACKS_URL=<data host URL, may hold {version}>: downloaded and checked against
+#      packs.json;
 #   3. otherwise built here from the pinned upstream sources (Kaikki, Tatoeba, OPUS-MT; ~10 min,
 #      ~1 GB of downloads). KAIKKI_* and TATOEBA_* build args work as before.
 ARG BASE=vuurtoren-nlp:local
@@ -56,14 +59,14 @@ RUN set -eu; \
     fi; \
     rm -rf /ctx; \
     if [ -n "$PACKS_URL" ]; then \
-      python scripts/build_packs.py --out /opt/vuurtoren-packs --download "$PACKS_URL"; \
-      python scripts/build_packs.py --grammar-from /opt/vuurtoren-packs; exit 0; \
+      python scripts/build_packs.py --out /opt/vuurtoren-packs --bundle full-image \
+        --download "$PACKS_URL"; exit 0; \
     fi; \
     args=""; [ "$TATOEBA_ACCEPT_NEW" = "0" ] || args="--accept-new-upstream"; \
     python scripts/build_sentences.py --processes 4 --download-dir /tmp/tatoeba \
       --base-url "$TATOEBA_BASE_URL" $args --output /out/sentences-nl.sqlite; \
     python scripts/fetch_mt_model.py --output /out/mt-nl-en; \
-    python scripts/build_packs.py --out /opt/vuurtoren-packs --from-data /out; \
+    python scripts/build_packs.py --out /opt/vuurtoren-packs --bundle full-image --from-data /out; \
     rm -rf /tmp/tatoeba /out
 
 # ---- final -----------------------------------------------------------------------------------

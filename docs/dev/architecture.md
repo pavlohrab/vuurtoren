@@ -214,6 +214,7 @@ The NLP image holds code and libraries only. Its data come as versioned **data p
 | `grammar-examples-nl` | derived: example sentences per topic         | 0.1 MB  | 0.4 MB    |
 | `audio-nl`            | optional: spoken starter words, sentences    | —       | —         |
 | `tts-nl`              | Piper Dutch voice, for computers without one | 58 MB   | —         |
+| `asr-nl`              | on request: Dutch speech recognition         | 94 MB   | —         |
 | `levels-nl`           | phones only: NT2Lex levels ("about A2")      | 0.07 MB | 0.07 MB   |
 
 Two small lists ship inside the Python package, not as packs: OpenTaal's separable compound verbs
@@ -239,6 +240,13 @@ from there.
   holding the old data are dropped. Data without a marker (a development build) is never replaced
   unless forced. Once installed, everything works offline. `GET /health` shows
   `packs.items.<name>.state` (`ok`, `outdated`, `unversioned`, `missing`) and `activity`.
+- **Runtime**: `tts-nl` needs Piper and `asr-nl` needs sherpa-onnx (`PackSpec.needs`). Where the
+  library is missing (Piper on `-slim`), the pack is not fetched, and `GET /health` shows
+  `usable: false` with a `reason`. An installed pack is kept, so a volume can move between images.
+- **Bundles**: which packs the `-full` image and the offline installer carry is in
+  `pack_policy.json` (`bundles`), next to `packs.json`. `build_packs.py --bundle NAME` fetches or
+  packs them, with the grammar examples. The same file lists the wordfreq and simplemma data the
+  image and the desktop sidecar keep (`trim`, applied by `scripts/trim_site_packages.py`).
 - **Grammar examples** are derived from the sentence pack and the grammar detectors, so they are
   not in `packs.json`. `build_packs.py` writes
   `grammar-examples-nl-<sentences version>-<detector hash>.tar.gz` next to the archives
@@ -257,10 +265,10 @@ from there.
   missing it falls back to the system voice, and then to nothing. `.apkg` exports carry the clips
   as `[sound:<id>.mp3]`.
 - **Releasing new data**: bump the pack's version in `packs.json` and run
-  `uv run python scripts/build_packs.py --out dist/packs`. Then upload `dist/packs/*` as assets of
-  a `packs-<version>` release (the `packs` workflow does both of these), and commit the updated
-  `packs.json`.
-  By default the server downloads them from this repository's GitHub releases.
+  `uv run python scripts/build_packs.py --out dist/packs` (the `packs` workflow does this and
+  keeps the archives and `packs.json` as an artifact). Then upload each archive to
+  `packs-<version>/` on the data host, and commit the updated `packs.json`.
+  By default the server downloads them from the data host.
 - **Analyzer version**: `GET /health` and every `/analyze/text` result carry
   `analyzerVersion`. It is a hash of the spaCy, model and library versions, the token-shaping
   modules, the grammar detectors and the installed dictionary pack. The analysis cache stores it

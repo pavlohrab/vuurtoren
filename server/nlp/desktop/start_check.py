@@ -6,7 +6,8 @@ CI runs it on every OS after build_sidecar.py, so a server that can't start on W
 fails the build instead of the user's first start. Prints the exit code and whatever the server
 wrote if it doesn't answer within two minutes. With ``--packs DIR`` (pack archives, as the
 offline installer has them) it installs them first and also glosses and translates, as Add text
-does.
+does. Either way the Dutch voice must be usable: ``/health`` reports tts-nl ``usable`` (Piper is
+in the helper), else the check fails.
 """
 
 from __future__ import annotations
@@ -36,6 +37,21 @@ def call(port: int, path: str, payload: object | None = None, timeout: float = 1
     )
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
+
+
+def voice_problem(health: object) -> str:
+    """Why the helper could not use the Dutch voice pack, from its ``/health`` answer ("": it can).
+
+    The server finds Piper with ``importlib.util.find_spec``; if that missed it in the PyInstaller
+    bundle, every desktop would quietly stop fetching the voice.
+    """
+    try:
+        tts = health["packs"]["items"]["tts-nl"]  # type: ignore[index]
+    except (KeyError, TypeError):
+        return "tts-nl is not in /health packs.items"
+    if tts.get("usable") is True:
+        return ""
+    return f"tts-nl not usable in the frozen helper: {tts.get('reason')}"
 
 
 def steps(with_packs: bool) -> list[tuple[str, str, object]]:
@@ -74,6 +90,7 @@ def main() -> int:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     ok, code, failed = False, None, ""
+    health: object = None
     with tempfile.TemporaryDirectory() as tmp:
         log = Path(tmp) / "log.txt"
         env = {
@@ -103,13 +120,15 @@ def main() -> int:
             started = time.monotonic()
             while time.monotonic() - started < 120 and proc.poll() is None:
                 try:
-                    call(port, "/health", timeout=5)
+                    health = call(port, "/health", timeout=5)
                     ok = True
                     break
                 except OSError:
                     time.sleep(2)
             took = time.monotonic() - started
             print(f"/health: {'answered' if ok else 'no answer'} after {took:.0f} s")
+            if ok and (problem := voice_problem(health)):
+                ok, failed = False, problem
             if ok and packs:
                 # A text added while the packs still install (the app's first minutes).
                 t = time.monotonic()
