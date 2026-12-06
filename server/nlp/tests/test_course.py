@@ -6,7 +6,7 @@ import time
 from fastapi.testclient import TestClient
 from PIL import Image
 
-import vuurtoren_nlp.app as app_module
+import vuurtoren_nlp.routes.imports as app_module
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.course import CourseOcr, data_to_blocks
 

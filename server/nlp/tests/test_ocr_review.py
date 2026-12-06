@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw, ImageFont
 
-import vuurtoren_nlp.app as app_module
+import vuurtoren_nlp.routes.imports as app_module
 from vuurtoren_nlp import rapid
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.cleanup import clean_pages

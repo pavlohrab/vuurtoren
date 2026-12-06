@@ -8,9 +8,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from vuurtoren_nlp import app as app_module
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.dictionary import build_dictionary, default_db_path
+from vuurtoren_nlp.routes import text as app_module
 from vuurtoren_nlp.wordforms import (
     WordFormsMissingError,
     WordFormsStore,

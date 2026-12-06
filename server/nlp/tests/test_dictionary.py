@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from vuurtoren_nlp import app as app_module
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.dictionary import (
     Dictionary,
@@ -14,6 +13,7 @@ from vuurtoren_nlp.dictionary import (
     extract_glosses,
     with_added_senses,
 )
+from vuurtoren_nlp.routes import text as app_module
 
 FIXTURE = Path(__file__).parent / "fixtures" / "kaikki-mini.jsonl"
 client = TestClient(app)
