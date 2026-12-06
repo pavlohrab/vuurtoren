@@ -75,7 +75,7 @@ def test_empty_upload_400() -> None:
 
 
 def test_too_large_upload_413(monkeypatch) -> None:
-    from vuurtoren_nlp import app as app_module
+    from vuurtoren_nlp.routes import imports as app_module
 
     async def small_limit(file, limit=1024):
         from vuurtoren_nlp.errors import read_upload
