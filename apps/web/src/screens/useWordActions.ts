@@ -4,7 +4,7 @@
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import type { WordChange } from "@app/core";
+import { type SenseCard, type WordChange, senseEntry } from "@app/core";
 import { type WordInspectorProps, deckName, useNativeMode, useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { errorText } from "../services/errors.js";
@@ -177,6 +177,21 @@ export function useWordActions(
 
   return {
     deckChoice,
+    /**
+     * Study on a meaning's row of `entry`'s card (MEANING-1, your own cards): a meaning with no
+     * card gets one, a card not studied yet is studied first.
+     */
+    senseStudy(entry: InspectorEntry | null) {
+      if (!entry?.senseCards) return undefined;
+      return {
+        busy,
+        onStudy: (row: SenseCard) => {
+          const e = senseEntry(entry, row);
+          if (row.anki.status === "absent") addToAnki.mutate(e);
+          else learnNext.mutate(e);
+        },
+      };
+    },
     /** WordInspector props acting on `entry`. */
     props(entry: InspectorEntry | null): ActionProps {
       return {

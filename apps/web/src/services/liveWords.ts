@@ -299,6 +299,42 @@ export function createLiveWords(deps: LiveWordsDeps) {
       }));
   }
 
+  /**
+   * MEANING-1, your own cards: each meaning of a word with two or more, its key and its card, so
+   * any meaning can be studied from the card. The meaning the word's card is for (its English
+   * says it; a card with no English is the first meaning) keeps the word's key and card.
+   */
+  async function addSenseCards(
+    entry: InspectorEntry,
+    word: { key: string; info?: WordInfo | null; anki?: InspectorEntry["anki"] },
+    senses: string[],
+  ): Promise<void> {
+    if (senses.length < 2 || !(await native())) return;
+    const { key } = word;
+    const info = word.info === undefined ? await repo.word(await lang(), key) : word.info;
+    const wordAnki = word.anki ?? (await nativeCards([info]))[0]!;
+    // A card's English can hold two meanings ("to keep, to hold"): its first one that is a
+    // meaning of the dictionary's.
+    const own = info?.noteIds.length
+      ? info.gloss
+        ? (info.gloss
+            .split(/[,;]/)
+            .map((part) => senseInSentence(part, senses))
+            .find((s) => s !== null) ?? null)
+        : senses[0]
+      : null;
+    const keys = senses.map((s) => (s === own ? key : meaningKey(key, s)));
+    const others = [...new Set(keys.filter((k) => k !== key))];
+    const byKey = new Map((await repo.wordsByKeys(await lang(), others)).map((w) => [w.key, w]));
+    const infos = keys.map((k) => (k === key ? null : (byKey.get(k) ?? null)));
+    const cards = await nativeCards(infos);
+    entry.senseCards = senses.map((gloss, n) =>
+      keys[n] === key
+        ? { gloss, key, state: info?.state ?? "unknown", anki: wordAnki }
+        : { gloss, key: keys[n]!, state: infos[n]?.state ?? "unknown", anki: cards[n]! },
+    );
+  }
+
   async function inspectWord(key: string): Promise<InspectorEntry> {
     const info = await repo.word(await lang(), key);
     // A meaning key (`bank~bench`, MEANING-1): the word's dictionary, the meaning's own card.
@@ -327,6 +363,12 @@ export function createLiveWords(deps: LiveWordsDeps) {
     };
     if (word !== key && info?.gloss) entry.meaning = { gloss: info.gloss, wordKey: word };
     if (word === key && !info?.noteIds.length) await addStudiedMeanings(entry);
+    // The rows belong to the word: opened as a meaning, its card is looked up there.
+    await addSenseCards(
+      entry,
+      word === key ? { key, info, anki: ankiState } : { key: word },
+      composeGlosses(null, dict[word], pos).glosses,
+    );
     if (article) entry.article = article;
     if (info?.appLearning) entry.appLearning = true;
     if (info?.sentenceTranslation) entry.sentenceTranslation = info.sentenceTranslation;
@@ -502,6 +544,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
         entry.inAnki = mInfo?.addedNoteId !== undefined;
         entry.anki = await liveAnki(mInfo);
       } else if (!info?.noteIds.length) await addStudiedMeanings(entry);
+      await addSenseCards(entry, { key, info, anki: ankiState }, senses);
       return entry;
     },
 

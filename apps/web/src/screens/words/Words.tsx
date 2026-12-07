@@ -651,6 +651,7 @@ function WordsList() {
                     open,
                     null,
                     <PracticeStepLine wordKey={entry.key} />,
+                    actions.senseStudy(entry),
                   )
                 : undefined
             }

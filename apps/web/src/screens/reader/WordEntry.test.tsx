@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { EntryResult } from "@app/nlp-client";
 import { describe, expect, it } from "vitest";
@@ -184,6 +184,74 @@ describe("WordEntry", () => {
     expect(screen.getAllByRole("listitem").filter((li) => li.hasAttribute("data-peek"))).toEqual(
       marked,
     );
+  });
+
+  it("each other meaning has its own Study; studied ones show their state (MEANING-1)", async () => {
+    const entry = {
+      word: "houden",
+      pos: "verb",
+      glosses: [],
+      extras: {
+        senses: [
+          { gloss: "to keep, preserve" },
+          { gloss: "to hold" },
+          { gloss: "to love; to like" },
+          { gloss: "to last" },
+          { gloss: "to stop", mark: "dated" },
+        ],
+      },
+    } as unknown as Parameters<typeof CardSenses>[0]["entry"];
+    const anki = (status: string, noteIds: number[] = []) =>
+      ({ status, noteIds, cardIds: [], native: true }) as unknown as InspectorEntry["anki"];
+    const senseCards: NonNullable<InspectorEntry["senseCards"]> = [
+      { gloss: "to keep, preserve", key: "houden", state: "unknown", anki: anki("new", [1]) },
+      { gloss: "to hold", key: "houden~hold", state: "learning", anki: anki("learning", [3]) },
+      { gloss: "to love; to like", key: "houden~love", state: "unknown", anki: anki("absent") },
+      { gloss: "to last", key: "houden~last", state: "unknown", anki: anki("absent") },
+      { gloss: "to stop", key: "houden~stop", state: "unknown", anki: anki("absent") },
+    ];
+    const studied: string[] = [];
+    render(
+      <CardSenses
+        word={word({
+          key: "houden~love",
+          glosses: ["to love; to like"],
+          senseHere: "to love; to like",
+          meaning: { gloss: "to love; to like", wordKey: "houden" },
+          senseCards,
+        })}
+        entry={entry}
+        onStudy={(row) => studied.push(row.key)}
+      />,
+    );
+    const rows = screen.getAllByRole("listitem");
+    // The word's own card: Study first on it, not a new key.
+    await userEvent.click(
+      within(rows[0]!).getByRole("button", { name: "Study first “to keep, preserve”" }),
+    );
+    // Studied: its state, no button.
+    expect(within(rows[1]!).queryByRole("button")).toBeNull();
+    expect(rows[1]).toHaveTextContent("Learning");
+    // The sentence's meaning: the card's main button, none on the row.
+    expect(within(rows[2]!).queryByRole("button")).toBeNull();
+    await userEvent.click(within(rows[3]!).getByRole("button", { name: "Study “to last”" }));
+    expect(within(rows[3]!).getByRole("button")).toHaveTextContent(/^Study$/);
+    // An old or specialist meaning has no Study.
+    expect(within(rows[4]!).queryByRole("button")).toBeNull();
+    expect(studied).toEqual(["houden", "houden~last"]);
+  });
+
+  it("no Study per meaning without your own cards (MEANING-1)", () => {
+    const entry = {
+      word: "houden",
+      pos: "verb",
+      glosses: [],
+      extras: { senses: [{ gloss: "to keep, preserve" }, { gloss: "to love; to like" }] },
+    } as unknown as Parameters<typeof CardSenses>[0]["entry"];
+    render(
+      <CardSenses word={word({ key: "houden", glosses: [] })} entry={entry} onStudy={() => {}} />,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("a word with one meaning marks its row as before (MEANING-1)", () => {

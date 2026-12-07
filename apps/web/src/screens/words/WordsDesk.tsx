@@ -669,6 +669,7 @@ export function WordsDesk() {
                       (w) => setSearch({ word: w }),
                       null,
                       <PracticeStepLine wordKey={entry.key} />,
+                      actions.senseStudy(entry),
                     )
                   : undefined
               }
@@ -684,6 +685,7 @@ export function WordsDesk() {
                   word={entry}
                   entry={dictionary}
                   onOpen={(w) => setSearch({ word: w })}
+                  {...actions.senseStudy(entry)}
                 />
               ) : undefined
             }

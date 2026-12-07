@@ -4,6 +4,7 @@ import {
   DEFAULT_DECK_OPTIONS,
   defaultProfile,
   meaningKey,
+  senseEntry,
   textDifficulty,
 } from "@app/core";
 import { type VuurtorenRepository, contentHash, createRepository } from "@app/db";
@@ -711,6 +712,8 @@ describe("live word meanings", () => {
     expect(entry.meaning).toBeUndefined();
     expect(entry.senseHere).toBeUndefined();
     expect(entry.key).toBe("tuin");
+    // No Study per meaning either: meanings are for your own cards only.
+    expect(entry.senseCards).toBeUndefined();
   });
 
   it("gives inline glosses with a note for guesses", async () => {
@@ -864,6 +867,79 @@ describe("a starter card keeps its meaning (MEANING-1)", () => {
     expect(entry.senseHere).toBeUndefined();
     expect(entry.anki.status).toBe("absent");
     expect(entry.studiedMeanings?.map((m) => m.key)).toEqual([LOVE]);
+  });
+
+  /** Each meaning row of the card: its English, key, state and card status. */
+  const rowsOf = (e: {
+    senseCards?: { gloss: string; key: string; state: string; anki: { status: string } }[];
+  }) => e.senseCards?.map((r) => [r.gloss, r.key, r.state, r.anki.status]);
+
+  it("lists every meaning with its own key; the word's card stands for its own meaning", async () => {
+    const { services, at } = await withHouden([1]);
+    const entry = await services.inspect("h", at("hield"));
+    expect(rowsOf(entry)).toEqual([
+      ["to keep, preserve", "houden", "unknown", "new"],
+      ["to keep, to care for", meaningKey("houden", "to keep, to care for"), "unknown", "absent"],
+      [
+        "to hold, to be engaged in",
+        meaningKey("houden", "to hold, to be engaged in"),
+        "unknown",
+        "absent",
+      ],
+      [
+        "to hold, to have, to organise (an event)",
+        meaningKey("houden", "to hold, to have, to organise (an event)"),
+        "unknown",
+        "absent",
+      ],
+      ["to love; to like", LOVE, "unknown", "absent"],
+    ]);
+    // The same rows on the word's own card and in Words.
+    expect(rowsOf(await services.inspect("h", at("houd")))).toEqual(rowsOf(entry));
+    expect(rowsOf(await services.inspectWord("houden"))).toEqual(rowsOf(entry));
+  });
+
+  it("Study on a meaning row saves that meaning's key, and the word's card stays as it was", async () => {
+    const { services, houden, at, notes } = await withHouden([1]);
+    const entry = await services.inspect("h", at("hield"));
+    const row = entry.senseCards!.find((r) => r.gloss === "to hold, to be engaged in")!;
+    await services.addToAnki(senseEntry(entry, row));
+    const hold = meaningKey("houden", "to hold, to be engaged in");
+    const after = await notes();
+    expect(after.filter((n) => n.key === hold).map((n) => n.gloss)).toEqual([
+      "to hold, to be engaged in",
+    ]);
+    expect(after.filter((n) => n.key === "houden").map((n) => [n.id, n.gloss])).toEqual([
+      [HOUDEN_NOTE, houden.gloss],
+    ]);
+    // The row now shows its card; the sentence's meaning is still the one to study.
+    const again = await services.inspect("h", at("hield"));
+    expect(again.key).toBe(LOVE);
+    const held = again.senseCards!.find((r) => r.key === hold)!;
+    expect(held.anki.status).not.toBe("absent");
+    expect(held.state).toBe("learning");
+  });
+
+  it("Study on the starter's second meaning from another sentence adds the starter's own note", async () => {
+    const { services, at, notes } = await withHouden([1]);
+    const entry = await services.inspect("h", at("houd"));
+    expect(entry.key).toBe("houden");
+    const row = entry.senseCards!.find((r) => r.key === LOVE)!;
+    await services.addToAnki(senseEntry(entry, row));
+    expect((await notes()).map((n) => [n.id, n.key]).sort()).toEqual([
+      [HOUDEN_NOTE, "houden"],
+      [LOVE_NOTE, LOVE],
+    ]);
+  });
+
+  it("Study first on the word's own row moves the word's card, no new key", async () => {
+    const { services, at, notes } = await withHouden([1]);
+    const entry = await services.inspect("h", at("hield"));
+    const own = entry.senseCards!.find((r) => r.key === "houden")!;
+    const e = senseEntry(entry, own);
+    expect(e.anki.noteIds).toEqual([HOUDEN_NOTE]);
+    await services.learnNext(e);
+    expect((await notes()).map((n) => n.key)).toEqual(["houden"]);
   });
 
   it("gives a meaning of a word outside the starter list a new card, the word's card unchanged", async () => {
