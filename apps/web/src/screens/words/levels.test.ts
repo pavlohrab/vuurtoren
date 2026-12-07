@@ -77,6 +77,21 @@ describe("starter levels", () => {
 });
 
 describe("levelProgress with meanings", () => {
+  it("takes known over learning, whichever row it is on", () => {
+    const p = levelProgress(index, [
+      { key: "w1", state: "learning" },
+      { key: "w1~love", state: "known" },
+    ]);
+    expect(p[0]).toMatchObject({ known: 1, learning: 0 });
+  });
+  it("counts from Anki only when the word's own row came from Anki", () => {
+    const rows = [
+      { key: "w1", state: "known" as const },
+      { key: "w2~love", state: "known" as const },
+      { key: "w2", state: "learning" as const },
+    ];
+    expect(levelProgress(index, rows, new Set(["w1", "w2~love"]))[0]?.fromAnki).toBe(1);
+  });
   it("counts a word once, by its strongest meaning", () => {
     const p = levelProgress(index, [
       { key: "w1", state: "known" },

@@ -267,6 +267,15 @@ describe("projections", () => {
     expect((await repo.learnerModel("nl")).get("bank")?.state).toBe("known");
   });
 
+  it("meaningWords gives the meaning rows of the given words only", async () => {
+    const { repo } = await newRepo();
+    await repo.append({ type: "WordStateSet", lang: "nl", key: "houden~love", state: "known" });
+    await repo.append({ type: "WordStateSet", lang: "nl", key: "bank~bench", state: "known" });
+    await repo.append({ type: "WordStateSet", lang: "nl", key: "houden", state: "learning" });
+    const rows = await repo.meaningWords("nl", ["houden", "fiets"]);
+    expect(rows.map((w) => [w.key, w.state])).toEqual([["houden~love", "known"]]);
+  });
+
   it("TextGrammarDetected stores hits for the current content only", async () => {
     const { repo, driver } = await newRepo();
     const content = "Morgen ga ik naar school.";

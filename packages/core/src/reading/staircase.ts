@@ -1,8 +1,7 @@
 /**
  * Adaptive difficulty, vocabulary estimate and difficulty bands.
  */
-import type { LearnerModel } from "../learner.js";
-import { isMeaningKey } from "../meaning.js";
+import { type LearnerModel, wordKnowledge } from "../learner.js";
 import type { ReadingOutcome, SegmentPlan, StaircaseState } from "./types.js";
 
 const MIN_TARGET_COVERAGE = 0.92;
@@ -54,8 +53,7 @@ const MIN_VOCAB_ESTIMATE = 200;
  */
 export function estimateVocabulary(model: LearnerModel): number {
   let sum = 0;
-  for (const [key, k] of model) {
-    if (isMeaningKey(key)) continue;
+  for (const k of wordKnowledge(model).values()) {
     if (k.state === "known" || k.state === "learning") sum += k.pKnown;
   }
   return Math.max(MIN_VOCAB_ESTIMATE, Math.round(sum));

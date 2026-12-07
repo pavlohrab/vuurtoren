@@ -848,7 +848,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
       // asked for ~5,000 starter keys this way), then the same filters as `repo.words`.
       const { keys, limit, offset = 0, state, query } = opts;
       const prefix = query?.toLowerCase();
-      const rows = (await repo.wordsByKeys(l, keys)).filter(
+      const found = await repo.wordsByKeys(l, keys);
+      if (opts.withMeanings) found.push(...(await repo.meaningWords(l, keys)));
+      const rows = found.filter(
         (w) => (!state || w.state === state) && (!prefix || w.key.toLowerCase().startsWith(prefix)),
       );
       return rows.slice(offset, limit === undefined ? undefined : offset + limit);

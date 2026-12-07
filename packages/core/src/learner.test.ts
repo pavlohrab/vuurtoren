@@ -26,4 +26,22 @@ describe("buildLearnerModel", () => {
     ]);
     expect(summarizeModel(model)).toMatchObject({ known: 1, learning: 1 });
   });
+
+  it("takes the strongest meaning for a word: known beats learning", () => {
+    const k = { state: "known", pKnown: 0.9 } as const;
+    const l = { state: "learning", pKnown: 0.5 } as const;
+    const model = new Map([
+      ["houden", l],
+      ["houden~love", k],
+    ]);
+    expect(summarizeModel(model)).toMatchObject({ known: 1, learning: 0 });
+  });
+
+  it("keeps a word the learner ignored ignored", () => {
+    const model = new Map([
+      ["houden", { state: "ignored", pKnown: 1 } as const],
+      ["houden~love", { state: "known", pKnown: 0.9 } as const],
+    ]);
+    expect(summarizeModel(model)).toMatchObject({ known: 0, ignored: 1 });
+  });
 });

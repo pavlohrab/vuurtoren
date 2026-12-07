@@ -332,6 +332,17 @@ describe("live textWords", () => {
     );
   });
 
+  it("words by key can add the meaning rows of those words", async () => {
+    const backend = fakeBackend({ notes: NOTES });
+    const { repo, services } = await setup(backend, KNOWN, ANKI_WORDS);
+    repoToClose = repo;
+    const key = (await services.words())[0]!.key;
+    await services.setWordState(`${key}~love`, "known");
+    expect((await services.words({ keys: [key] })).map((w) => w.key)).toEqual([key]);
+    const rows = await services.words({ keys: [key], withMeanings: true });
+    expect(rows.map((w) => w.key).sort()).toEqual([key, `${key}~love`].sort());
+  });
+
   it("words by key: only those words, with the other filters, read by key (P5)", async () => {
     const backend = fakeBackend({ notes: NOTES });
     const { repo, services } = await setup(backend, KNOWN, ANKI_WORDS);

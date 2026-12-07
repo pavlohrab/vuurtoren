@@ -37,11 +37,11 @@ export function useLevelProgress(enabled = true) {
     queryKey: ["words", "level-progress"],
     queryFn: async () => {
       const idx = await loadStarterIndex();
-      const keys = [...idx.keys];
+      const keys = [...idx.rank.keys()];
       const sources = await services.wordSources().catch(() => null);
       return levelProgress(
         idx,
-        await services.words({ keys, limit: ALL_WORDS }),
+        await services.words({ keys, withMeanings: true, limit: ALL_WORDS }),
         new Set(sources?.fromAnki),
       );
     },
