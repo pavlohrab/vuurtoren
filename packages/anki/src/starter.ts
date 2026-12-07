@@ -146,6 +146,29 @@ const secondLevel = (w: Pick<StarterWord, "rank">) =>
 export const starterKeys = (w: StarterWord): string[] =>
   w.second ? [starterKey(w), meaningKey(starterKey(w), w.second.sense)] : [starterKey(w)];
 
+/** The tags of starter notes: Vuurtoren's, the profile's, and the starter's own. */
+export const starterTags = (tags: readonly string[] = []) => [
+  "vuurtoren",
+  ...tags,
+  "vuurtoren::starter",
+];
+
+/**
+ * The starter word whose second meaning is `sense` of the word `key` (the same meaning key), or
+ * undefined. Studied before its level is held, that meaning gets the starter's own note (its
+ * id, English and sentence), so adding the level later skips it.
+ */
+export function starterSecond(
+  words: readonly StarterWord[],
+  key: string,
+  sense: string,
+): StarterWord | undefined {
+  const want = meaningKey(key, sense);
+  return words.find(
+    (w) => w.second && starterKey(w) === key && meaningKey(key, w.second.sense) === want,
+  );
+}
+
 /** The note of a starter word's second meaning: its own key (`bank~bank`), English and sentence. */
 export async function starterSecondNote(w: StarterWord, tags: string[]): Promise<NativeNote> {
   const m = w.second!;
@@ -275,7 +298,7 @@ async function addStarter(
   const heldKeys = [...req.held].filter(([, c]) => c.length).map(([k]) => k);
   const holdsWord = (key: string, except: string) =>
     heldKeys.some((k) => k !== except && (k === key || k.startsWith(`${key}~`)));
-  const tags = ["vuurtoren", ...(req.tags ?? []), "vuurtoren::starter"];
+  const tags = starterTags(req.tags);
   const notes: NativeNote[] = [];
   const cards: NativeCard[] = [];
   let skipped = 0;

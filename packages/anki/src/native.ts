@@ -106,27 +106,12 @@ export async function addWordToMyWords(
   if (!word) throw new Error("The word is empty");
   const { profile } = req;
   const deck = resolveDeck(profile, req.context);
-  const key = wordKey(profile.lang, word, req.key);
-  const noteId = nextNativeId(now);
-  const cardId = nextNativeId(now);
-  const gloss = req.gloss?.trim() ?? "";
-  const note: NativeNote = {
-    id: noteId,
-    notetypeId: VUURTOREN_NOTETYPE.id,
-    fields: [
-      escapeHtml(word),
-      escapeHtml(gloss),
-      onlyBoldTags(req.sentence?.trim() ?? ""),
-      escapeHtml(req.sentenceTranslation ?? ""),
-      escapeHtml(req.source ?? ""),
-    ],
-    tags: ["vuurtoren", ...noteTags(profile, req.context.source, req.extraTags)],
-    key,
-    ...(gloss ? { gloss } : {}),
-  };
-  const sentence = req.sentence?.replace(/<[^>]*>/g, "").trim();
-  if (sentence) note.sentence = sentence;
-  if (sentence && req.sentenceTranslation) note.sentenceTranslation = req.sentenceTranslation;
+  // A note made already (a starter second meaning) keeps its id; its card id follows, as the
+  // starter level would make it, so the level adds neither again.
+  const note = req.note ?? newNote(req, word, nextNativeId(now));
+  const noteId = note.id;
+  const key = note.key ?? wordKey(profile.lang, word, req.key);
+  const cardId = req.note ? note.id + 1 : nextNativeId(now);
   const card: NativeCard = { id: cardId, noteId, ord: 0, deck, position: -now };
   if (req.asKnown) card.schedule = knownSchedule(undefined, now);
   await record({
@@ -139,6 +124,30 @@ export async function addWordToMyWords(
     cards: [card],
   });
   return { noteId, deck, key, cardIds: req.asKnown ? [cardId] : [] };
+}
+
+/** The note of a word added to my words. */
+function newNote(req: AddWordRequest, word: string, id: number): NativeNote {
+  const { profile } = req;
+  const gloss = req.gloss?.trim() ?? "";
+  const note: NativeNote = {
+    id,
+    notetypeId: VUURTOREN_NOTETYPE.id,
+    fields: [
+      escapeHtml(word),
+      escapeHtml(gloss),
+      onlyBoldTags(req.sentence?.trim() ?? ""),
+      escapeHtml(req.sentenceTranslation ?? ""),
+      escapeHtml(req.source ?? ""),
+    ],
+    tags: ["vuurtoren", ...noteTags(profile, req.context.source, req.extraTags)],
+    key: wordKey(profile.lang, word, req.key),
+    ...(gloss ? { gloss } : {}),
+  };
+  const sentence = req.sentence?.replace(/<[^>]*>/g, "").trim();
+  if (sentence) note.sentence = sentence;
+  if (sentence && req.sentenceTranslation) note.sentenceTranslation = req.sentenceTranslation;
+  return note;
 }
 
 /** Structurally the @app/db NativeNotesRemoved event. */
