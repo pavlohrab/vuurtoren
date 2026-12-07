@@ -682,6 +682,22 @@ describe("live word meanings", () => {
     expect(entry.inAnki).toBe(true);
   });
 
+  it("offers the meaning a sentence uses when the dictionary's gloss is longer than the English", async () => {
+    const backend = fakeBackend({
+      dict: { tuin: [{ pos: "noun", article: "de", glosses: ["fence, hedge", "a garden, yard"] }] },
+      aligned: { tuin: "gardens" },
+    });
+    const { repo, services, textId } = await setup(backend);
+    repoToClose = repo;
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl"), mode: "native" },
+    });
+    const entry = await services.inspect(textId, tokenOf("tuin"));
+    expect(entry.meaning?.gloss).toBe("a garden, yard");
+    expect(entry.key).toBe(meaningKey("tuin", "a garden, yard"));
+  });
+
   it("gives inline glosses with a note for guesses", async () => {
     const backend = fakeBackend({ dict, aligned });
     const { repo, services, textId } = await setup(backend);

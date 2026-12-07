@@ -19,6 +19,7 @@ import {
   type AnalyzedToken,
   type CardHistory,
   contextGloss,
+  senseInSentence,
   DEFAULT_FSRS_PARAMS,
   hasDetachedParticle,
   type InspectorReview,
@@ -468,7 +469,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const senses = composeGlosses(null, dict[t.lemma], t.pos).glosses;
       const senseHere =
         hereText && senses.length >= 2
-          ? (senses.find((g) => sameMeaning(g, hereText!)) ?? null)
+          ? senseInSentence(hereText, senses)
           : null;
       // A word with no card yet, or only a level-deck card never reviewed (it then becomes
       // this meaning's card when studied). A word you have reviewed keeps its one card.

@@ -115,6 +115,19 @@ function says(english: string, alternative: string): boolean {
   return a.length > 0 && b.length > 0 && a.every((w) => b.includes(w));
 }
 
+/**
+ * The first of a word's meanings that the aligned English says ("loved" → "to love; to like",
+ * "give up" → "to give up, relinquish"), or null. Two matching meanings give the first.
+ */
+export function senseInSentence(aligned: string, senses: readonly string[]): string | null {
+  const plain = (x: string) => x.trim().toLocaleLowerCase("en");
+  return (
+    senses.find((m) => alternatives(m).some((alt) => says(aligned, alt))) ??
+    senses.find((m) => plain(m) === plain(aligned)) ??
+    null
+  );
+}
+
 /** Is any alternative of `meaning` in the sentence's translation? */
 function inTranslation(meaning: string, translation: string): boolean {
   const words = new Set(

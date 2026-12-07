@@ -6,7 +6,7 @@
  * word opens its own card in the same panel, with "← back" (`onOpen`, notes/wc2-word-card.md).
  */
 import { useQuery } from "@tanstack/react-query";
-import { frequencyLabel, type InspectorEntry } from "@app/core";
+import { frequencyLabel, type InspectorEntry, senseInSentence } from "@app/core";
 import type { EntryResult, EntrySense, WordEntry as Entry } from "@app/nlp-client";
 import { type ReactNode, useState } from "react";
 import { useServices } from "../../services/context.js";
@@ -322,7 +322,13 @@ export function CardSenses({
   if (!senses.length) return <CardMeaning word={word} />;
   const here =
     word.sentenceGloss ?? (word.glossNote === "in this sentence" ? word.glosses[0] : null);
-  const hereAt = here ? senses.findIndex((s) => !s.mark && sameMeaning(s.gloss, here)) : -1;
+  const hereSense = here
+    ? senseInSentence(
+        here,
+        senses.filter((s) => !s.mark).map((s) => s.gloss),
+      )
+    : null;
+  const hereAt = hereSense ? senses.findIndex((s) => !s.mark && s.gloss === hereSense) : -1;
   const list = senses;
   return (
     <div className="card-senses">
