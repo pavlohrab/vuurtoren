@@ -130,4 +130,17 @@ describe("underlyingError", () => {
       underlyingError(new Error("NLP service unreachable at http://192.168.1.5:8000/nlp")),
     ).toBe("NLP service unreachable at <server>");
   });
+
+  it("never gives a server address written without http", () => {
+    expect(
+      underlyingError(
+        new Error(
+          "NLP service unreachable at 192.168.1.5:8000 (TypeError: Failed to parse URL from 192.168.1.5:8000/analyze/text)",
+        ),
+      ),
+    ).toBe("NLP service unreachable at <server> (TypeError: Failed to parse URL from <server>)");
+    expect(
+      underlyingError(new Error("NLP service unreachable at myserver.local:8000 (TypeError)")),
+    ).toBe("NLP service unreachable at <server> (TypeError)");
+  });
 });

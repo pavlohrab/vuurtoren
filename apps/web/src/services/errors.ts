@@ -85,10 +85,13 @@ const technical = (m: string) =>
 export function underlyingError(e: unknown): string | undefined {
   let at = e;
   while (at instanceof OurError && at.cause !== undefined) at = at.cause;
-  // The server's address is the learner's own: it never goes on screen or into a report.
+  // The server's address is the learner's own: it never goes on screen or into a report. It
+  // may be written without http ("192.168.1.5:8000"), so the word after "unreachable at" and
+  // "parse URL from" goes too.
   const raw = rawMessage(at)
     .trim()
-    .replace(/\bhttps?:\/\/[^\s)]+/g, "<server>");
+    .replace(/\bhttps?:\/\/[^\s)]+/g, "<server>")
+    .replace(/(unreachable at |parse URL from )[^\s)]+/g, "$1<server>");
   return raw && raw !== describeError(e).message ? raw : undefined;
 }
 

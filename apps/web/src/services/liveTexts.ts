@@ -322,10 +322,16 @@ export function createLiveTexts({
   }
 
   async function computeView(textId: string): Promise<ReadingView | null> {
+    // Only a text opened on its own is re-analysed: planning many (Library, Words) never sends
+    // a request per text.
     const hit = cachedView(textId);
-    if (hit) return hit;
+    if (hit) {
+      refreshIfStale(hit.text);
+      return hit;
+    }
     const text = await repo.getText(textId);
     if (!text) return null;
+    if (text.tokens) refreshIfStale(text);
     return (await computeViews([text]))[0] ?? null;
   }
 
@@ -342,7 +348,6 @@ export function createLiveTexts({
     const views: ReadingView[] = [];
     const englishHere = new Map<string, ReadonlyMap<number, string>>();
     for (const text of texts) {
-      if (text.tokens) refreshIfStale(text);
       let tokens: AnalyzedToken[];
       try {
         tokens = text.tokens ?? (await fromBundle(text)) ?? (await analyze(text));
