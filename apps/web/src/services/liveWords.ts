@@ -467,10 +467,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       // MEANING-1: the dictionary's own meanings (not the card's text, which may hold two), and
       // the one this sentence uses.
       const senses = composeGlosses(null, dict[t.lemma], t.pos).glosses;
-      const senseHere =
-        hereText && senses.length >= 2
-          ? senseInSentence(hereText, senses)
-          : null;
+      const senseHere = hereText && senses.length >= 2 ? senseInSentence(hereText, senses) : null;
       // A word with no card yet, or only a level-deck card never reviewed (it then becomes
       // this meaning's card when studied). A word you have reviewed keeps its one card.
       const noCard =

@@ -1,6 +1,12 @@
 import type { AnalyzedToken } from "../reading/types.js";
 import { describe, expect, it } from "vitest";
-import { contextGloss, meaningInSentence, oneMeaning, senseInSentence, withoutArticle } from "./contextGloss.js";
+import {
+  contextGloss,
+  meaningInSentence,
+  oneMeaning,
+  senseInSentence,
+  withoutArticle,
+} from "./contextGloss.js";
 
 /** Tokens of one sentence: [text, lemma, pos, morph?]. */
 function sentence(words: [string, string, string, string?][]): AnalyzedToken[] {
