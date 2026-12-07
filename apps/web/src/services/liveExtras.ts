@@ -8,7 +8,7 @@
  * Making them is background work: after a text is analysed, and for older texts now and then,
  * one text at a time, stopping when the language server is not there.
  */
-import type { AnalyzedToken } from "@app/core";
+import { type AnalyzedToken, splitVerbs } from "@app/core";
 import {
   type ExtrasGloss,
   type TextExtraSentence,
@@ -17,8 +17,12 @@ import {
   contentHash,
 } from "@app/db";
 import type { NlpClient } from "@app/nlp-client";
-import { ALIGN_MIN_CONFIDENCE, type LiveDictionary } from "./liveDictionary.js";
-import { pairItem } from "./livePairs.js";
+import {
+  ALIGN_MIN_CONFIDENCE,
+  type AlignedMeaning,
+  type LiveDictionary,
+} from "./liveDictionary.js";
+import { pairItem, pairedEnglish } from "./livePairs.js";
 import type { StorySentencePairs } from "./stories.js";
 
 /** The language server's offline translation model, the one that makes the extras' English. */
@@ -195,6 +199,17 @@ export function createLiveExtras({
     if (!x) return undefined;
     if (x.glosses) dictionary.seedGlosses?.(x.glosses);
     const sents = bySentence(tokens);
+    // A verb whose particle stands elsewhere: the English of the joined pair ("geeft … op" →
+    // "give up"), not of the verb alone ("gives"), or none (MEANING-1).
+    const split = splitVerbs(tokens);
+    const joined = new Map<number, AlignedMeaning | undefined>();
+    for (const s of x.sentences)
+      for (const t of sents.get(s.sent) ?? [])
+        if (split.has(t.i)) joined.set(t.i, pairedEnglish(s, tokens, t.i, true));
+    const english = (i: number, en: string | null, confidence: number) => {
+      const j = joined.get(i);
+      return j ? { text: j.text, confidence: j.confidence } : { text: en, confidence };
+    };
     dictionary.seedSentences(
       x.sentences.flatMap((s) => {
         const toks = sents.get(s.sent);
@@ -209,7 +224,7 @@ export function createLiveExtras({
             words: s.align.flatMap(([i, en, confidence]) => {
               const t = at.get(i);
               return t
-                ? [{ start: t.start - start, end: t.end - start, text: en, confidence }]
+                ? [{ start: t.start - start, end: t.end - start, ...english(i, en, confidence) }]
                 : [];
             }),
           },
@@ -220,9 +235,33 @@ export function createLiveExtras({
     // the reader marks (MEANING-1).
     const here = new Map<number, string>();
     for (const s of x.sentences)
-      for (const [i, en, confidence] of s.align)
-        if (en && confidence >= ALIGN_MIN_CONFIDENCE) here.set(i, en);
+      for (const [i, en, confidence] of s.align) {
+        // The verb alone does not tell the meaning of a separable verb.
+        if (joined.has(i) && !joined.get(i)) continue;
+        const e = english(i, en, confidence);
+        if (e.text && e.confidence >= ALIGN_MIN_CONFIDENCE) here.set(i, e.text);
+      }
     return here;
+  }
+
+  /**
+   * A separable verb's English from the joined pair in the text's extras ("geeft … op" →
+   * "give up"); undefined for any other word, or a text without extras (MEANING-1).
+   */
+  async function joinedAlign(
+    text: { id: string; content: string; analyzerVersion?: string | null | undefined },
+    tokens: readonly AnalyzedToken[],
+    i: number,
+  ): Promise<AlignedMeaning | undefined> {
+    const t = tokens[i];
+    if (!t || !splitVerbs(tokens).has(i)) return undefined;
+    const x = await extrasFor(repo, text);
+    return pairedEnglish(
+      x?.sentences.find((s) => s.sent === t.sent),
+      tokens,
+      i,
+      true,
+    );
   }
 
   /** Side by side's English and pairs per sentence, from the stored extras (empty if none). */
@@ -239,5 +278,5 @@ export function createLiveExtras({
     return out;
   }
 
-  return { make, fillLater, seed, pairs };
+  return { make, fillLater, seed, pairs, joinedAlign };
 }

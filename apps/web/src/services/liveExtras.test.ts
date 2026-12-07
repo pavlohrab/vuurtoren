@@ -208,6 +208,71 @@ describe("text extras", () => {
     ]);
   });
 
+  it("give a separable verb the English of its joined pair, for the reader and the card alike", async () => {
+    // "bel … op": op is the particle of bel.
+    const tokens = TOKENS.map((t) => (t.text === "op" ? { ...t, particle_of: 5 } : t));
+    const repo = await createRepository(await createNodeDriver(), { deviceId: "pc" });
+    open.push(repo);
+    await repo.append({
+      type: "TextImported",
+      textId: "t1",
+      title: "Kat",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: TEXT,
+    });
+    await repo.saveTextAnalysis({
+      textId: "t1",
+      contentHash: contentHash(TEXT),
+      tokens,
+      analyzerVersion: "v1",
+    });
+    const save = (pairs: { nl: number[]; en: number[]; confidence: number }[]) =>
+      repo.saveTextExtras({
+        textId: "t1",
+        contentHash: contentHash(TEXT),
+        analyzerVersion: "v1",
+        madeAt: 1,
+        mtModel: "opus-mt-nl-en",
+        sentences: [
+          {
+            sent: 1,
+            english: "Tomorrow I ring up.",
+            pairs,
+            align: [
+              [5, "call", 0.9],
+              [7, "up", 0.9],
+            ],
+          },
+        ],
+      });
+    const text = (await repo.getText("t1"))!;
+    const bel = { sentence: "Morgen bel ik op.", start: 7, end: 10 };
+    const seeded = async () => {
+      const dictionary = createLiveDictionary({ repo, lang: async () => "nl", nlp: down });
+      const extras = createLiveExtras({ repo, bundledFor: none, nlp: down, dictionary });
+      const here = await extras.seed(text, tokens);
+      const aligned = (await dictionary.alignWords([bel])).get(dictionary.alignKey(bel));
+      return { extras, here, aligned };
+    };
+
+    await save([{ nl: [1, 3], en: [2, 3], confidence: 0.9 }]);
+    const joined = await seeded();
+    expect(joined.here?.get(5)).toBe("ring up");
+    expect(joined.aligned?.text).toBe("ring up");
+    expect((await joined.extras.joinedAlign(text, tokens, 5))?.text).toBe("ring up");
+    // Only the verb: the particle and other words go as before.
+    expect(await joined.extras.joinedAlign(text, tokens, 7)).toBeUndefined();
+    expect(await joined.extras.joinedAlign(text, tokens, 1)).toBeUndefined();
+
+    // A pair of the verb alone: no meaning for the reader, the word sheet's English as before.
+    await save([{ nl: [1], en: [2], confidence: 0.9 }]);
+    const alone = await seeded();
+    expect(alone.here?.has(5)).toBe(false);
+    expect(alone.aligned?.text).toBe("call");
+    expect(await alone.extras.joinedAlign(text, tokens, 5)).toBeUndefined();
+  });
+
   it("format 2: a word the server had no English for is kept, so the phone doesn't ask again", async () => {
     const repo = await repoWithText();
     const server = fakeServer();

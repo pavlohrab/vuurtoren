@@ -134,9 +134,18 @@ export interface LiveWordsDeps {
   synced: () => void;
   /** The language server (lemmas of a sentence for `inspectForm`). */
   nlp: () => Promise<NlpClient>;
-  /** A story word's English from the bundle's word pairs (undefined otherwise): works offline. */
-  storyAlign?: (
-    text: { content: string; sourceRef?: string | undefined },
+  /**
+   * A word's English from its sentence's word pairs, offline: a bundled story's for any word,
+   * the text's extras' joined pair for a separable verb ("geeft … op" → "give up"). Undefined
+   * otherwise.
+   */
+  pairAlign?: (
+    text: {
+      id: string;
+      content: string;
+      sourceRef?: string | undefined;
+      analyzerVersion?: string | null | undefined;
+    },
     tokens: AnalyzedToken[],
     i: number,
   ) => Promise<AlignedMeaning | undefined>;
@@ -422,9 +431,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const storyEnglish = deps.storyLines
         ? (await deps.storyLines(v.text, v.tokens)).get(t.sent)
         : undefined;
-      const storyAligned = deps.storyAlign
-        ? await deps.storyAlign(v.text, v.tokens, t.i)
-        : undefined;
+      const storyAligned = deps.pairAlign ? await deps.pairAlign(v.text, v.tokens, t.i) : undefined;
+      // A separable verb: the verb alone ("gives") does not tell its meaning, only its pair.
+      const separable = hasDetachedParticle(v.tokens, t);
       const here = contextGloss(t);
       // The English this sentence gives the word, for its meaning (MEANING-1).
       let hereText: string | null = null;
@@ -450,9 +459,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
           meanings: entry.glosses,
           aligned,
           translation,
-          separable: hasDetachedParticle(v.tokens, t),
+          separable,
         });
-        hereText = chosen?.text ?? (aligned?.confident ? aligned.text : null);
+        const told = aligned?.confident && (!separable || storyAligned);
+        hereText = chosen?.text ?? (told ? aligned.text : null);
         if (chosen) {
           entry.glosses = [chosen.text, ...entry.glosses.filter((g) => g !== chosen.text)];
           if (chosen.inSentence) entry.glossNote = IN_SENTENCE;

@@ -8,7 +8,7 @@
 import type { AnalyzedToken, GrammarHit, LearnerModel } from "@app/core";
 import { type TextBundle, type VuurtorenRepository, contentHash } from "@app/db";
 import type { TextAnalysis } from "@app/nlp-client";
-import { ALIGN_MIN_CONFIDENCE, type AlignedMeaning } from "./liveDictionary.js";
+import type { AlignedMeaning } from "./liveDictionary.js";
 import {
   type DailyCard,
   type NewsDay,
@@ -20,7 +20,7 @@ import {
   readNewsCredit,
 } from "./news.js";
 import { coverArtworkFor } from "./coverArtwork.js";
-import { englishTokens } from "./livePairs.js";
+import { pairedEnglish } from "./livePairs.js";
 import { starterRanks } from "./textLevel.js";
 import {
   type BundledStory,
@@ -183,20 +183,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
   ): Promise<AlignedMeaning | undefined> {
     const t = tokens[i];
     if (!t) return undefined;
-    const sent = (await storySentencePairs(text, tokens)).get(t.sent);
-    if (!sent?.english) return undefined;
-    const words = tokens.filter((x) => x.sent === t.sent && x.is_word);
-    const k = words.findIndex((x) => x.i === i);
-    const pair = sent.pairs.find((p) => p.nl.includes(k));
-    if (k < 0 || !pair?.en.length) return undefined;
-    const en = englishTokens(sent.english);
-    const words_ = pair.en.map((n) => en[n]?.text).filter(Boolean);
-    if (!words_.length) return undefined;
-    return {
-      text: words_.join(" "),
-      confident: pair.confidence >= ALIGN_MIN_CONFIDENCE,
-      confidence: pair.confidence,
-    };
+    return pairedEnglish((await storySentencePairs(text, tokens)).get(t.sent), tokens, i);
   }
 
   /**

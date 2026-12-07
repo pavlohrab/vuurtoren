@@ -908,6 +908,98 @@ describe("a starter card keeps its meaning (MEANING-1)", () => {
   });
 });
 
+describe("a separable verb's meaning from its joined pair (MEANING-1)", () => {
+  const OPGEVEN = "Hans geeft niet op.";
+  const senses = ["to give up, relinquish", "to report, state, indicate (e.g. data in a form)"];
+
+  /** A native learner reading a pasted text with "geeft … op", with or without its extras. */
+  async function withOpgeven(extras: boolean) {
+    // The server aligns each word alone: "geeft" is "gives" there.
+    const backend = fakeBackend({
+      dict: { opgeven: [{ pos: "verb", glosses: senses }] },
+      aligned: { geeft: "gives", op: "up" },
+    });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl"), mode: "native" },
+    });
+    const tokens = tokenize(OPGEVEN).map((t) =>
+      t.text === "geeft"
+        ? { ...t, lemma: "opgeven", pos: "VERB" }
+        : t.text === "op"
+          ? { ...t, pos: "ADP", particle_of: 1 }
+          : t,
+    );
+    await repo.append({
+      type: "TextImported",
+      textId: "g",
+      title: "Opgeven",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: OPGEVEN,
+    });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "g",
+      contentHash: contentHash(OPGEVEN),
+      tokens,
+    });
+    if (extras)
+      await repo.saveTextExtras({
+        textId: "g",
+        contentHash: contentHash(OPGEVEN),
+        analyzerVersion: null,
+        madeAt: 1,
+        mtModel: "opus-mt-nl-en",
+        sentences: [
+          {
+            sent: 0,
+            english: "Hans does not give up.",
+            // The joined verb and particle, "geeft … op" → "give up".
+            pairs: [
+              { nl: [0], en: [0], confidence: 0.9 },
+              { nl: [1, 3], en: [3, 4], confidence: 0.9 },
+            ],
+            align: [
+              [0, "Hans", 0.9],
+              [1, "gives", 0.9],
+              [3, "up", 0.9],
+            ],
+          },
+        ],
+      });
+    const at = (surface: string) => tokens.find((t) => t.text === surface)!.i;
+    return { services, at };
+  }
+
+  it("offers opgeven's meaning from the pair stored with a pasted text", async () => {
+    const { services, at } = await withOpgeven(true);
+    const entry = await services.inspect("g", at("geeft"));
+    expect(entry.key).toBe(meaningKey("opgeven", "to give up, relinquish"));
+    expect(entry.meaning).toEqual({ gloss: "to give up, relinquish", wordKey: "opgeven" });
+    expect(entry.senseHere).toBe("to give up, relinquish");
+  });
+
+  it("offers the same meaning from the particle", async () => {
+    const { services, at } = await withOpgeven(true);
+    const entry = await services.inspect("g", at("op"));
+    expect(entry.key).toBe(meaningKey("opgeven", "to give up, relinquish"));
+    expect(entry.senseHere).toBe("to give up, relinquish");
+  });
+
+  it("offers no meaning without the text's extras, as before", async () => {
+    const { services, at } = await withOpgeven(false);
+    for (const w of ["geeft", "op"]) {
+      const entry = await services.inspect("g", at(w));
+      expect(entry.key).toBe("opgeven");
+      expect(entry.meaning).toBeUndefined();
+      expect(entry.senseHere).toBeUndefined();
+    }
+  });
+});
+
 describe("live audio", () => {
   it("keeps the voice settings and fetches clips in that voice, a missing one once", async () => {
     const asked: string[] = [];
