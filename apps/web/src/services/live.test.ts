@@ -10,6 +10,7 @@ import { type VuurtorenRepository, contentHash, createRepository } from "@app/db
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
+import { loadStories } from "./stories.js";
 import type { AppServices } from "./types.js";
 
 /** Common words the learner already knows; the rest of the text is new to them. */
@@ -464,6 +465,28 @@ describe("live text import", () => {
       /needs text recognition/,
     );
     expect(await services.ocrAvailable()).toBe(false);
+  });
+});
+
+describe("live bundled analysis", () => {
+  it("a story synced from another device opens from the Library with its bundled analysis, no server", async () => {
+    const backend = fakeBackend({});
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const [s] = await loadStories();
+    // The desktop's TextImported, synced: the phone has the text, not its analysis.
+    await repo.append({
+      type: "TextImported",
+      textId: `story:nl:${s!.slug}`,
+      title: s!.title,
+      lang: "nl",
+      source: { kind: "paste", ref: `story:${s!.slug}` },
+      content: s!.content,
+    });
+    const view = await services.getReading(`story:nl:${s!.slug}`);
+    expect(view?.tokens).toHaveLength(s!.tokens.length);
+    expect(backend.nlpCalls.filter((c) => c.startsWith("/analyze"))).toEqual([]);
+    expect((await repo.getText(`story:nl:${s!.slug}`))?.tokens).toHaveLength(s!.tokens.length);
   });
 });
 

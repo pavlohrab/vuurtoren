@@ -122,6 +122,11 @@ export interface LiveTextsDeps {
   evidence?: () => ReadingEvidence;
   /** Keys that may become clozes without evidence (assumedFamiliar.ts). */
   assumedFamiliar?: () => Promise<ReadonlySet<string>>;
+  /**
+   * The bundled analysis of a story or news text whose content is the bundle's, else null
+   * (liveStories). Used before asking the language server.
+   */
+  bundledAnalysis?: (text: StoredText) => Promise<TextAnalysis | null>;
   /** A text's stored extras: seeded into the word sheet on opening; made after an analysis. */
   extras?: {
     /** Returns each word's English in its sentence, by token index (none: no extras). */
@@ -152,6 +157,7 @@ export function createLiveTexts({
   evidence,
   assumedFamiliar,
   extras,
+  bundledAnalysis,
   deviceKind = () => currentDevice().kind,
 }: LiveTextsDeps) {
   // Text content never changes under an id within this client (imports get new ids); another
@@ -190,6 +196,22 @@ export function createLiveTexts({
     );
     const analyzerVersion = analyses[0]?.analyzerVersion;
     return { tokens, ...(analyzerVersion ? { analyzerVersion } : {}) };
+  }
+
+  /**
+   * A story or news text synced from another device without its analysis: the bundle is here,
+   * so no server is needed. Null for any other text.
+   */
+  async function fromBundle(text: StoredText): Promise<AnalyzedToken[] | null> {
+    const bundled = await bundledAnalysis?.(text).catch(() => null);
+    if (!bundled) return null;
+    await repo.saveTextAnalysis({
+      textId: text.id,
+      contentHash: contentHash(text.content),
+      tokens: bundled.tokens,
+      analyzerVersion: bundled.analyzerVersion ?? null,
+    });
+    return bundled.tokens;
   }
 
   async function analyze(text: StoredText): Promise<AnalyzedToken[]> {
@@ -327,7 +349,7 @@ export function createLiveTexts({
       if (text.tokens) refreshIfStale(text);
       let tokens: AnalyzedToken[];
       try {
-        tokens = text.tokens ?? (await analyze(text));
+        tokens = text.tokens ?? (await fromBundle(text)) ?? (await analyze(text));
       } catch (error) {
         if (text.sourceKind !== "ai") throw error;
         views.push({ text, tokens: [], plans: [], staircase, analysisPending: true });

@@ -454,6 +454,17 @@ describe("opening the news", () => {
     expect((await repo.getText(id))?.tokens ?? null).toBeNull();
   });
 
+  it("a news text's bundled analysis is the day's, only for the day's text", async () => {
+    const { live } = await setup();
+    const item = fixture.items[0]!;
+    const ref = `news:${DATE}:${SLUG}`;
+    expect(
+      (await live.bundledAnalysis({ content: item.content, sourceRef: ref }))?.tokens,
+    ).toHaveLength(item.tokens.length);
+    expect(await live.bundledAnalysis({ content: "Iets anders.", sourceRef: ref })).toBeNull();
+    expect(await live.bundledAnalysis({ content: item.content })).toBeNull();
+  });
+
   it("the same item opened on two devices has the same text id", async () => {
     const one = await setup();
     const two = await setup();
