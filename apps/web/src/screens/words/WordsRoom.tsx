@@ -41,7 +41,7 @@ export function useLevelProgress(enabled = true) {
       const sources = await services.wordSources().catch(() => null);
       return levelProgress(
         idx,
-        await services.words({ keys, limit: ALL_WORDS }),
+        await services.words({ keys, withMeanings: true, limit: ALL_WORDS }),
         new Set(sources?.fromAnki),
       );
     },

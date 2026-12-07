@@ -1,6 +1,12 @@
 import type { AnalyzedToken } from "../reading/types.js";
 import { describe, expect, it } from "vitest";
-import { contextGloss, meaningInSentence, oneMeaning, withoutArticle } from "./contextGloss.js";
+import {
+  contextGloss,
+  meaningInSentence,
+  oneMeaning,
+  senseInSentence,
+  withoutArticle,
+} from "./contextGloss.js";
 
 /** Tokens of one sentence: [text, lemma, pos, morph?]. */
 function sentence(words: [string, string, string, string?][]): AnalyzedToken[] {
@@ -160,5 +166,45 @@ describe("meaningInSentence", () => {
       text: "children",
       inSentence: true,
     });
+  });
+});
+
+describe("senseInSentence", () => {
+  const houden = [
+    "to keep, preserve",
+    "to keep, to care for",
+    "to hold, to be engaged in",
+    "to hold, to have, to organise (an event)",
+    "to love; to like",
+  ];
+  const opgeven = ["to give up, relinquish", "to report, state, indicate (e.g. data in a form)"];
+
+  it("finds the meaning an inflected English word belongs to", () => {
+    expect(senseInSentence("loved", houden)).toBe("to love; to like");
+    expect(senseInSentence("give up", opgeven)).toBe("to give up, relinquish");
+  });
+
+  it("takes the first when two meanings match", () => {
+    expect(senseInSentence("hold", houden)).toBe("to hold, to be engaged in");
+  });
+
+  it("still matches a one-word meaning, and none when the sentence says something else", () => {
+    expect(senseInSentence("garden", ["garden", "yard"])).toBe("garden");
+    expect(senseInSentence("barn", ["scourer", "garden"])).toBeNull();
+    expect(senseInSentence("to be", ["to be", "to exist"])).toBe("to be");
+  });
+
+  it("prefers a meaning that is exactly the English over one that only contains it", () => {
+    expect(senseInSentence("like", ["to be like, resemble", "to like"])).toBe("to like");
+    expect(senseInSentence("go", ["to ask for a go at it", "to go"])).toBe("to go");
+    expect(senseInSentence("get", ["to receive and keep", "to get"])).toBe("to get");
+  });
+
+  it("gives none for words that carry no meaning, short stems, and other words", () => {
+    const senses = ["to be", "to be like, resemble", "a thing to do in it", "to love"];
+    for (const w of ["to", "the", "a", "be", "it", "do", "in"])
+      expect(senseInSentence(w, senses)).toBeNull();
+    expect(senseInSentence("lovely", senses)).toBeNull();
+    expect(senseInSentence("go", ["to ask for something to go with"])).toBeNull();
   });
 });

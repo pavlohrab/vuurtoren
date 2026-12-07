@@ -15,6 +15,7 @@ import {
   type TopicSentence,
   type WordData,
   type WordForms,
+  wordKnowledge,
   splitVerbs,
   tokenKey,
   normalizeKey,
@@ -637,8 +638,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const speaking = (await deps.canListen?.().catch(() => false)) ?? false;
     const writing = deps.aiUse?.ready() ?? false;
     // P2: a beginner gets no perfect or past-tense exercises (fewer than 800 words known).
+    // A word counts once, by its strongest meaning.
     let knownCount = 0;
-    for (const k of model.values()) if (k.state === "known") knownCount++;
+    for (const k of wordKnowledge(model).values()) if (k.state === "known") knownCount++;
     const beginner = knownCount < BEGINNER_KNOWN;
     lastLesson = { words, signals, states, answers, now, speaking, writing, beginner };
     const exercises = buildLesson(

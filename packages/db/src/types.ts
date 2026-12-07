@@ -403,7 +403,8 @@ export type AppEvent =
   | { type: "NativeNotesRevised"; lang: string; notes: NativeNoteRevision[] }
   /**
    * MEANING-1: a word's card never reviewed yet becomes the card of one meaning (`bank~bench`):
-   * its key, English and sentence change; the card, its deck and place stay.
+   * its key, English and sentence change; the card, its deck and place stay. No longer written
+   * (a card keeps its meaning, 7 Dec); still applied for the logs that hold it.
    */
   | {
       type: "NativeNoteMeaningSet";

@@ -6,9 +6,10 @@
  * word opens its own card in the same panel, with "← back" (`onOpen`, notes/wc2-word-card.md).
  */
 import { useQuery } from "@tanstack/react-query";
-import { frequencyLabel, type InspectorEntry } from "@app/core";
+import { frequencyLabel, type InspectorEntry, type SenseCard } from "@app/core";
 import type { EntryResult, EntrySense, WordEntry as Entry } from "@app/nlp-client";
 import { type ReactNode, useState } from "react";
+import { WordStateChip } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { sameMeaning } from "../../services/liveDictionary.js";
 // The card's styles: Words shows this card too, and may open before the reader has loaded.
@@ -31,6 +32,7 @@ export function dictionaryCard(
   onOpen?: (word: string) => void,
   note?: ReactNode,
   extra?: ReactNode,
+  study?: SenseStudy,
 ) {
   return {
     forms: entry ? <CardForms entry={entry} surface={word.surface} onSay={audio} /> : null,
@@ -41,7 +43,7 @@ export function dictionaryCard(
       </>
     ),
     meaning: entry ? (
-      <CardSenses word={word} entry={entry} onOpen={onOpen} />
+      <CardSenses word={word} entry={entry} onOpen={onOpen} {...study} />
     ) : (
       <CardMeaning word={word} />
     ),
@@ -301,7 +303,49 @@ function CardPos({ entry }: { entry: Entry }) {
   );
 }
 
-/** How many meanings the card shows before "N more meanings". */
+/** Study on a meaning's row (MEANING-1): what it does, and whether an action is running. */
+export interface SenseStudy {
+  onStudy?: ((row: SenseCard) => void) | undefined;
+  busy?: boolean | undefined;
+}
+
+/**
+ * What a meaning's row offers (MEANING-1): Study (named "Study first" for a card not studied
+ * yet), else its state. The meaning the card's main button acts on has
+ * nothing of its own here.
+ */
+function SenseAction({
+  row,
+  word,
+  onStudy,
+  busy,
+}: { row: SenseCard; word: InspectorEntry } & SenseStudy) {
+  const own = row.key === word.key;
+  if (row.state === "learning" || row.state === "known")
+    return (
+      <span className="card-sense-act">
+        <WordStateChip state={row.state} />
+      </span>
+    );
+  if (own || !onStudy) return null;
+  // A card already in review is studied; the state chip above covers learning and known.
+  if (!["absent", "new", "suspended"].includes(row.anki.status)) return null;
+  const first = row.anki.status !== "absent";
+  return (
+    <span className="card-sense-act">
+      <button
+        type="button"
+        className="k-link"
+        aria-label={`${first ? "Study first" : "Study"} “${row.gloss}”`}
+        disabled={busy}
+        onClick={() => onStudy(row)}
+      >
+        Study
+      </button>
+    </span>
+  );
+}
+
 /**
  * The meanings as a dictionary has them (WC11): numbered in circles, the one in this sentence
  * marked, same-meaning words under their own meaning, an example in italics with its English.
@@ -311,18 +355,26 @@ export function CardSenses({
   word,
   entry,
   onOpen,
+  onStudy,
+  busy,
 }: {
   word: InspectorEntry;
   entry: Entry;
   onOpen?: ((word: string) => void) | undefined;
-}) {
+} & SenseStudy) {
   const senses: EntrySense[] = entry.extras?.senses?.length
     ? [...entry.extras.senses.filter((s) => !s.mark), ...entry.extras.senses.filter((s) => s.mark)]
     : entry.glosses.map((gloss) => ({ gloss }));
   if (!senses.length) return <CardMeaning word={word} />;
   const here =
     word.sentenceGloss ?? (word.glossNote === "in this sentence" ? word.glosses[0] : null);
-  const hereAt = here ? senses.findIndex((s) => !s.mark && sameMeaning(s.gloss, here)) : -1;
+  // The meaning the sentence uses was decided once, when the card was opened, and is the one
+  // Study saves. A word with one meaning has none decided: its row is marked as it always was.
+  const hereAt = word.senseHere
+    ? senses.findIndex((s) => !s.mark && s.gloss === word.senseHere)
+    : here
+      ? senses.findIndex((s) => !s.mark && sameMeaning(s.gloss, here))
+      : -1;
   const list = senses;
   return (
     <div className="card-senses">
@@ -334,14 +386,20 @@ export function CardSenses({
       <ol>
         {list.map((s) => {
           const n = senses.indexOf(s);
+          // Old and specialist meanings are not studied on their own.
+          const row = s.mark ? undefined : word.senseCards?.find((r) => r.gloss === s.gloss);
+          const act = row ? (
+            <SenseAction row={row} word={word} onStudy={onStudy} busy={busy} />
+          ) : null;
           return (
             <li
               key={n}
               data-n={n + 1}
               {...(s.mark ? { "data-mark": s.mark } : {})}
               // The phone's peek shows one meaning: this sentence's, else the first.
-              {...(n === hereAt || (!here && n === 0) ? { "data-peek": "" } : {})}
+              {...(n === hereAt || (!here && hereAt < 0 && n === 0) ? { "data-peek": "" } : {})}
             >
+              {act}
               <span className="card-sense-gloss">
                 {s.gloss}
                 {n === hereAt ? <span className="card-here">in this sentence</span> : null}

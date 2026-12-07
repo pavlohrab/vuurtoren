@@ -115,6 +115,37 @@ function says(english: string, alternative: string): boolean {
   return a.length > 0 && b.length > 0 && a.every((w) => b.includes(w));
 }
 
+/** All the words of a meaning, stemmed, without its leading "to" or article ("to be" → b). */
+function wholeWords(text: string): string[] {
+  return withoutArticle(text.trim().replace(/^to\s+(?=\p{L})/iu, ""))
+    .split(/[^\p{L}]+/u)
+    .filter(Boolean)
+    .map(stem);
+}
+
+/**
+ * The meaning of a word that the aligned English says ("loved" → "to love; to like", "give up"
+ * → "to give up, relinquish"), or null. A meaning that is exactly the English comes first, then
+ * one that contains all its words, the first of those. Words too short to tell meanings apart
+ * ("go", "it", "in") only match exactly. When in doubt, null: a wrong meaning is worse than none.
+ */
+export function senseInSentence(aligned: string, senses: readonly string[]): string | null {
+  const plain = (x: string) => x.trim().toLocaleLowerCase("en");
+  const want = meaningWords(aligned);
+  if (want.length) {
+    const key = wholeWords(aligned).join(" ");
+    const exact = senses.find((m) =>
+      alternatives(m).some((alt) => wholeWords(alt).join(" ") === key),
+    );
+    if (exact) return exact;
+    if (want.some((w) => w.length > 2)) {
+      const part = senses.find((m) => alternatives(m).some((alt) => says(aligned, alt)));
+      if (part) return part;
+    }
+  }
+  return senses.find((m) => plain(m) === plain(aligned)) ?? null;
+}
+
 /** Is any alternative of `meaning` in the sentence's translation? */
 function inTranslation(meaning: string, translation: string): boolean {
   const words = new Set(

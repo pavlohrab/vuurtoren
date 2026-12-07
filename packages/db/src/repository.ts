@@ -134,6 +134,11 @@ export interface VuurtorenRepository extends Repository {
   head(): Promise<{ deviceId: string; seq: number }>;
   /** `word` for many keys in one call; unknown keys are left out, key order. */
   wordsByKeys(lang: string, keys: string[]): Promise<WordInfo[]>;
+  /**
+   * The meaning rows (`houden~love`) of these words, with states only (no notes' text): one
+   * read of the states, as the learner model does, not one query per word.
+   */
+  meaningWords(lang: string, lemmas: readonly string[]): Promise<WordInfo[]>;
   /** `getText` for many ids in one call; missing ids are left out, request order. */
   getTexts(ids: string[]): Promise<StoredText[]>;
   /** ConversationStarted / MessageAdded events in id order (fold with `projectConversations`). */
@@ -667,6 +672,14 @@ export async function createRepository(
 
     wordsByKeys: (lang, keys) =>
       serial(async () => (keys.length ? [...(await loadWords(lang, keys)).values()] : [])),
+
+    meaningWords: (lang, lemmas) =>
+      serial(async () => {
+        const of = new Set(lemmas);
+        return [...(await loadWords(lang, undefined, true)).values()].filter(
+          (w) => w.key.includes("~") && of.has(w.key.slice(0, w.key.indexOf("~"))),
+        );
+      }),
 
     words: (lang, q = {}) =>
       serial(async () => {

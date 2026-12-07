@@ -7,6 +7,7 @@ import {
   groupActivity,
   groupWeeks,
   knownByWeek,
+  knownLemmaCards,
   localDate,
 } from "./activity.js";
 
@@ -71,6 +72,33 @@ describe("activity", () => {
     expect(points[2]!.date).toBe(localDate(now));
     expect(firstCard([1_700_000_000_002, 1_700_000_000_001])).toBe(1_700_000_000_001);
     expect(firstCard([])).toBeNull();
+  });
+});
+
+describe("knownLemmaCards", () => {
+  it("gives one first card per word, the earliest of its meanings", () => {
+    const rows = [
+      { key: "houden", noteIds: [500] },
+      { key: "houden~love", noteIds: [300] },
+      { key: "bank~bench", noteIds: [] },
+      { key: "bank", noteIds: [] },
+      { key: "huis", noteIds: [700] },
+    ];
+    expect(knownLemmaCards(rows.map((r) => ({ ...r, state: "known" as const }))).sort()).toEqual([
+      300,
+      700,
+      null,
+    ]);
+  });
+  it("leaves out a word the learner ignored, and rows that are not known", () => {
+    expect(
+      knownLemmaCards([
+        { key: "houden", noteIds: [500], state: "ignored" },
+        { key: "houden~love", noteIds: [300], state: "known" },
+        { key: "huis", noteIds: [700], state: "learning" },
+        { key: "bank~bench", noteIds: [200], state: "known" },
+      ]),
+    ).toEqual([200]);
   });
 });
 

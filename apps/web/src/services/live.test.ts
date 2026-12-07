@@ -1,9 +1,10 @@
-import { VUURTOREN_NOTETYPE } from "@app/anki";
+import { VUURTOREN_NOTETYPE, addStarterWords } from "@app/anki";
 import {
   type AnalyzedToken,
   DEFAULT_DECK_OPTIONS,
   defaultProfile,
   meaningKey,
+  senseEntry,
   textDifficulty,
 } from "@app/core";
 import { type VuurtorenRepository, contentHash, createRepository } from "@app/db";
@@ -12,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
+import { loadStarterWords } from "./starterWords.js";
 import type { AppServices } from "./types.js";
 
 /** Common words the learner already knows; the rest of the text is new to them. */
@@ -330,6 +332,17 @@ describe("live textWords", () => {
     );
   });
 
+  it("words by key can add the meaning rows of those words", async () => {
+    const backend = fakeBackend({ notes: NOTES });
+    const { repo, services } = await setup(backend, KNOWN, ANKI_WORDS);
+    repoToClose = repo;
+    const key = (await services.words())[0]!.key;
+    await services.setWordState(`${key}~love`, "known");
+    expect((await services.words({ keys: [key] })).map((w) => w.key)).toEqual([key]);
+    const rows = await services.words({ keys: [key], withMeanings: true });
+    expect(rows.map((w) => w.key).sort()).toEqual([key, `${key}~love`].sort());
+  });
+
   it("words by key: only those words, with the other filters, read by key (P5)", async () => {
     const backend = fakeBackend({ notes: NOTES });
     const { repo, services } = await setup(backend, KNOWN, ANKI_WORDS);
@@ -643,7 +656,7 @@ describe("live word meanings", () => {
     expect(entry.glossNote).toBe("in this sentence");
   });
 
-  it("opens a meaning's own card, not the word's untouched card, when the meaning has one", async () => {
+  it("opens a meaning's own card, not the word's card, when the meaning has one", async () => {
     const backend = fakeBackend({
       dict: { tuin: [{ pos: "noun", article: "de", glosses: ["garden", "yard"] }] },
       aligned: { tuin: "garden" },
@@ -678,8 +691,40 @@ describe("live word meanings", () => {
     });
     const entry = await services.inspect(textId, tokenOf("tuin"));
     expect(entry.key).toBe(garden);
-    expect(entry.meaning?.noteId).toBeUndefined();
+    expect(entry.anki.noteIds).toEqual([12]);
     expect(entry.inAnki).toBe(true);
+  });
+
+  it("offers the meaning a sentence uses when the dictionary's gloss is longer than the English", async () => {
+    const backend = fakeBackend({
+      dict: { tuin: [{ pos: "noun", article: "de", glosses: ["fence, hedge", "a garden, yard"] }] },
+      aligned: { tuin: "gardens" },
+    });
+    const { repo, services, textId } = await setup(backend);
+    repoToClose = repo;
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl"), mode: "native" },
+    });
+    const entry = await services.inspect(textId, tokenOf("tuin"));
+    expect(entry.meaning?.gloss).toBe("a garden, yard");
+    expect(entry.senseHere).toBe("a garden, yard");
+    expect(entry.key).toBe(meaningKey("tuin", "a garden, yard"));
+  });
+
+  it("leaves the card as it was in Anki mode: no meaning decided, none marked", async () => {
+    const backend = fakeBackend({
+      dict: { tuin: [{ pos: "noun", article: "de", glosses: ["fence, hedge", "a garden, yard"] }] },
+      aligned: { tuin: "gardens" },
+    });
+    const { repo, services, textId } = await setup(backend);
+    repoToClose = repo;
+    const entry = await services.inspect(textId, tokenOf("tuin"));
+    expect(entry.meaning).toBeUndefined();
+    expect(entry.senseHere).toBeUndefined();
+    expect(entry.key).toBe("tuin");
+    // No Study per meaning either: meanings are for your own cards only.
+    expect(entry.senseCards).toBeUndefined();
   });
 
   it("gives inline glosses with a note for guesses", async () => {
@@ -691,6 +736,357 @@ describe("live word meanings", () => {
     expect(glosses[idx[0]!]).toEqual({ text: "barn", note: "in this sentence" });
     expect(glosses[idx[1]!]).toEqual({ text: "bridge", note: "in this sentence" });
     expect(glosses[idx[2]!]).toEqual({ text: "garden", note: "in this sentence" });
+  });
+});
+
+describe("a starter card keeps its meaning (MEANING-1)", () => {
+  const HOUDEN = "Hij hield van mooie kleren. Ik houd het geld.";
+  const senses = [
+    "to keep, preserve",
+    "to keep, to care for",
+    "to hold, to be engaged in",
+    "to hold, to have, to organise (an event)",
+    "to love; to like",
+  ];
+  /** Starter note ids (starter.ts): rank × 2 above the base, second meanings a billion higher. */
+  const HOUDEN_NOTE = 1_000_000_000_000 + 93 * 2;
+  const LOVE_NOTE = 1_001_000_000_000 + 93 * 2;
+  const LOVE = meaningKey("houden", "to love; to like");
+
+  /** A native learner with houden's starter cards of these levels, reading a text with houden. */
+  async function withHouden(
+    levels: number[],
+    aligned: Record<string, string> = { hield: "loved", houd: "keep" },
+  ) {
+    const backend = fakeBackend({ dict: { houden: [{ pos: "verb", glosses: senses }] }, aligned });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const profile = { ...defaultProfile("nl"), mode: "native" as const };
+    await repo.append({ type: "LanguageProfileSet", profile });
+    const tokens = tokenize(HOUDEN).map((t) =>
+      t.text === "hield" || t.text === "houd" ? { ...t, lemma: "houden", pos: "VERB" } : t,
+    );
+    await repo.append({
+      type: "TextImported",
+      textId: "h",
+      title: "Houden",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: HOUDEN,
+    });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "h",
+      contentHash: contentHash(HOUDEN),
+      tokens,
+    });
+    const houden = (await loadStarterWords()).find((w) => w.word === "houden")!;
+    if (levels.length)
+      await addStarterWords((e) => repo.append(e), {
+        lang: "nl",
+        words: [houden],
+        levels,
+        held: new Map(),
+        tags: profile.tags,
+      });
+    const at = (surface: string) => tokens.find((t) => t.text === surface)!.i;
+    const notes = async () => (await repo.nativeWordNotes("nl")).map((n) => n.note);
+    return { repo, services, houden, at, notes };
+  }
+
+  it("adds the starter's own second card early, and the level later adds no second one", async () => {
+    const { services, houden, at, notes } = await withHouden([1]);
+    const entry = await services.inspect("h", at("hield"));
+    expect(entry.key).toBe(LOVE);
+    expect(entry.meaning).toEqual({ gloss: "to love; to like", wordKey: "houden" });
+    expect(entry.senseHere).toBe("to love; to like");
+    expect(entry.anki.status).toBe("absent");
+    await services.addToAnki(entry);
+    const after = await notes();
+    // houden's own card is as it was.
+    const own = after.filter((n) => n.key === "houden");
+    expect(own.map((n) => [n.id, n.gloss])).toEqual([[HOUDEN_NOTE, houden.gloss]]);
+    // The second meaning is the starter's own note: its id, English and sentence.
+    const love = after.filter((n) => n.key === LOVE);
+    expect(love.map((n) => [n.id, n.gloss, n.sentence])).toEqual([
+      [LOVE_NOTE, houden.second!.gloss, houden.second!.sentence],
+    ]);
+    expect((await services.inspect("h", at("hield"))).anki.noteIds).toEqual([LOVE_NOTE]);
+    // Level 2 holds that meaning: it is skipped, not added twice.
+    await services.addStarterLevels({ levels: [2] });
+    expect((await notes()).filter((n) => n.key === LOVE)).toHaveLength(1);
+    expect((await services.inspect("h", at("hield"))).anki.cardIds).toEqual([LOVE_NOTE + 1]);
+  });
+
+  it("studies the second card the learner holds, and leaves the word's card alone", async () => {
+    const { services, houden, at, notes } = await withHouden([1, 2]);
+    const entry = await services.inspect("h", at("hield"));
+    expect(entry.key).toBe(LOVE);
+    expect(entry.anki.status).toBe("new");
+    expect(entry.anki.noteIds).toEqual([LOVE_NOTE]);
+    await services.learnNext(entry);
+    const after = await notes();
+    expect(after).toHaveLength(2);
+    expect(after.find((n) => n.id === HOUDEN_NOTE)).toMatchObject({
+      key: "houden",
+      gloss: houden.gloss,
+    });
+  });
+
+  it("studies the word's own card when the sentence uses its meaning", async () => {
+    const { services, at } = await withHouden([1]);
+    const entry = await services.inspect("h", at("houd"));
+    expect(entry.key).toBe("houden");
+    expect(entry.meaning).toBeUndefined();
+    expect(entry.senseHere).toBeUndefined();
+    expect(entry.anki.status).toBe("new");
+    expect(entry.anki.noteIds).toEqual([HOUDEN_NOTE]);
+  });
+
+  it("offers another meaning of a word already studied as a card of its own", async () => {
+    const { services, at, notes } = await withHouden([1]);
+    await services.markKnown(await services.inspect("h", at("houd")));
+    const entry = await services.inspect("h", at("hield"));
+    expect(entry.key).toBe(LOVE);
+    expect(entry.senseHere).toBe("to love; to like");
+    expect(entry.anki.status).toBe("absent");
+    await services.addToAnki(entry);
+    expect((await notes()).map((n) => [n.id, n.key]).sort()).toEqual([
+      [HOUDEN_NOTE, "houden"],
+      [LOVE_NOTE, LOVE],
+    ]);
+  });
+
+  it("knows a second meaning with no starter level as the starter's note, and the word stays meanings only", async () => {
+    const { services, at, notes } = await withHouden([]);
+    const entry = await services.inspect("h", at("hield"));
+    expect(entry.key).toBe(LOVE);
+    await services.markKnown(entry);
+    expect((await notes()).map((n) => [n.id, n.key])).toEqual([[LOVE_NOTE, LOVE]]);
+    // The word as a whole offers no card of its own (it is studied as meanings).
+    const word = await services.inspectWord("houden");
+    expect(word.anki.status).toBe("absent");
+    expect(word.studiedMeanings?.map((m) => m.key)).toEqual([LOVE]);
+  });
+
+  it("offers no card for the word as a whole in the reader once it is studied as meanings", async () => {
+    // "houd" has no English here: no meaning of the sentence applies.
+    const { services, at } = await withHouden([], { hield: "loved" });
+    await services.addToAnki(await services.inspect("h", at("hield")));
+    const entry = await services.inspect("h", at("houd"));
+    expect(entry.key).toBe("houden");
+    expect(entry.senseHere).toBeUndefined();
+    expect(entry.anki.status).toBe("absent");
+    expect(entry.studiedMeanings?.map((m) => m.key)).toEqual([LOVE]);
+  });
+
+  /** Each meaning row of the card: its English, key, state and card status. */
+  const rowsOf = (e: {
+    senseCards?: { gloss: string; key: string; state: string; anki: { status: string } }[];
+  }) => e.senseCards?.map((r) => [r.gloss, r.key, r.state, r.anki.status]);
+
+  it("lists every meaning with its own key; the word's card stands for its own meaning", async () => {
+    const { services, at } = await withHouden([1]);
+    const entry = await services.inspect("h", at("hield"));
+    expect(rowsOf(entry)).toEqual([
+      ["to keep, preserve", "houden", "unknown", "new"],
+      ["to keep, to care for", meaningKey("houden", "to keep, to care for"), "unknown", "absent"],
+      [
+        "to hold, to be engaged in",
+        meaningKey("houden", "to hold, to be engaged in"),
+        "unknown",
+        "absent",
+      ],
+      [
+        "to hold, to have, to organise (an event)",
+        meaningKey("houden", "to hold, to have, to organise (an event)"),
+        "unknown",
+        "absent",
+      ],
+      ["to love; to like", LOVE, "unknown", "absent"],
+    ]);
+    // The same rows on the word's own card and in Words.
+    expect(rowsOf(await services.inspect("h", at("houd")))).toEqual(rowsOf(entry));
+    expect(rowsOf(await services.inspectWord("houden"))).toEqual(rowsOf(entry));
+  });
+
+  it("Study on a meaning row saves that meaning's key, and the word's card stays as it was", async () => {
+    const { services, houden, at, notes } = await withHouden([1]);
+    const entry = await services.inspect("h", at("hield"));
+    const row = entry.senseCards!.find((r) => r.gloss === "to hold, to be engaged in")!;
+    await services.addToAnki(senseEntry(entry, row));
+    const hold = meaningKey("houden", "to hold, to be engaged in");
+    const after = await notes();
+    expect(after.filter((n) => n.key === hold).map((n) => n.gloss)).toEqual([
+      "to hold, to be engaged in",
+    ]);
+    expect(after.filter((n) => n.key === "houden").map((n) => [n.id, n.gloss])).toEqual([
+      [HOUDEN_NOTE, houden.gloss],
+    ]);
+    // The sentence read uses another meaning: the card does not take it.
+    const held = after.find((n) => n.key === hold)!;
+    expect(held.sentence ?? "").not.toContain("hield");
+    // The row now shows its card; the sentence's meaning is still the one to study.
+    const again = await services.inspect("h", at("hield"));
+    expect(again.key).toBe(LOVE);
+    const heldRow = again.senseCards!.find((r) => r.key === hold)!;
+    expect(heldRow.anki.status).not.toBe("absent");
+    expect(heldRow.state).toBe("learning");
+  });
+
+  it("Study on the starter's second meaning from another sentence adds the starter's own note", async () => {
+    const { services, at, notes } = await withHouden([1]);
+    const entry = await services.inspect("h", at("houd"));
+    expect(entry.key).toBe("houden");
+    const row = entry.senseCards!.find((r) => r.key === LOVE)!;
+    await services.addToAnki(senseEntry(entry, row));
+    expect((await notes()).map((n) => [n.id, n.key]).sort()).toEqual([
+      [HOUDEN_NOTE, "houden"],
+      [LOVE_NOTE, LOVE],
+    ]);
+  });
+
+  it("Study first on the word's own row moves the word's card, no new key", async () => {
+    const { services, at, notes } = await withHouden([1]);
+    const entry = await services.inspect("h", at("hield"));
+    const own = entry.senseCards!.find((r) => r.key === "houden")!;
+    const e = senseEntry(entry, own);
+    expect(e.anki.noteIds).toEqual([HOUDEN_NOTE]);
+    await services.learnNext(e);
+    expect((await notes()).map((n) => n.key)).toEqual(["houden"]);
+  });
+
+  it("gives a meaning of a word outside the starter list a new card, the word's card unchanged", async () => {
+    const backend = fakeBackend({
+      dict: { tuin: [{ pos: "noun", article: "de", glosses: ["garden", "yard"] }] },
+      aligned: { tuin: "garden" },
+    });
+    const { repo, services, textId } = await setup(backend);
+    repoToClose = repo;
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl"), mode: "native" },
+    });
+    const deck = { name: "Mijn woorden", options: DEFAULT_DECK_OPTIONS };
+    await repo.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "vuurtoren",
+      notetypes: [VUURTOREN_NOTETYPE],
+      decks: [deck],
+      notes: [
+        {
+          id: 10,
+          notetypeId: VUURTOREN_NOTETYPE.id,
+          fields: ["de tuin", "yard", "", "", ""],
+          tags: [],
+          key: "tuin",
+          gloss: "yard",
+        },
+      ],
+      cards: [{ id: 11, noteId: 10, ord: 0, deck: deck.name, position: 1 }],
+    });
+    const at = tokenize(TEXT).find((t) => t.text === "tuin")!.i;
+    const entry = await services.inspect(textId, at);
+    const garden = meaningKey("tuin", "garden");
+    expect(entry.key).toBe(garden);
+    expect(entry.anki.status).toBe("absent");
+    const { noteId } = await services.addToAnki(entry);
+    const notes = (await repo.nativeWordNotes("nl")).map((n) => n.note);
+    expect(notes.find((n) => n.id === 10)).toMatchObject({ key: "tuin", gloss: "yard" });
+    expect(notes.find((n) => n.id === noteId)).toMatchObject({ key: garden, gloss: "garden" });
+  });
+});
+
+describe("a separable verb's meaning from its joined pair (MEANING-1)", () => {
+  const OPGEVEN = "Hans geeft niet op.";
+  const senses = ["to give up, relinquish", "to report, state, indicate (e.g. data in a form)"];
+
+  /** A native learner reading a pasted text with "geeft … op", with or without its extras. */
+  async function withOpgeven(extras: boolean) {
+    // The server aligns each word alone: "geeft" is "gives" there.
+    const backend = fakeBackend({
+      dict: { opgeven: [{ pos: "verb", glosses: senses }] },
+      aligned: { geeft: "gives", op: "up" },
+    });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl"), mode: "native" },
+    });
+    const tokens = tokenize(OPGEVEN).map((t) =>
+      t.text === "geeft"
+        ? { ...t, lemma: "opgeven", pos: "VERB" }
+        : t.text === "op"
+          ? { ...t, pos: "ADP", particle_of: 1 }
+          : t,
+    );
+    await repo.append({
+      type: "TextImported",
+      textId: "g",
+      title: "Opgeven",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: OPGEVEN,
+    });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "g",
+      contentHash: contentHash(OPGEVEN),
+      tokens,
+    });
+    if (extras)
+      await repo.saveTextExtras({
+        textId: "g",
+        contentHash: contentHash(OPGEVEN),
+        analyzerVersion: null,
+        madeAt: 1,
+        mtModel: "opus-mt-nl-en",
+        sentences: [
+          {
+            sent: 0,
+            english: "Hans does not give up.",
+            // The joined verb and particle, "geeft … op" → "give up".
+            pairs: [
+              { nl: [0], en: [0], confidence: 0.9 },
+              { nl: [1, 3], en: [3, 4], confidence: 0.9 },
+            ],
+            align: [
+              [0, "Hans", 0.9],
+              [1, "gives", 0.9],
+              [3, "up", 0.9],
+            ],
+          },
+        ],
+      });
+    const at = (surface: string) => tokens.find((t) => t.text === surface)!.i;
+    return { services, at };
+  }
+
+  it("offers opgeven's meaning from the pair stored with a pasted text", async () => {
+    const { services, at } = await withOpgeven(true);
+    const entry = await services.inspect("g", at("geeft"));
+    expect(entry.key).toBe(meaningKey("opgeven", "to give up, relinquish"));
+    expect(entry.meaning).toEqual({ gloss: "to give up, relinquish", wordKey: "opgeven" });
+    expect(entry.senseHere).toBe("to give up, relinquish");
+  });
+
+  it("offers the same meaning from the particle", async () => {
+    const { services, at } = await withOpgeven(true);
+    const entry = await services.inspect("g", at("op"));
+    expect(entry.key).toBe(meaningKey("opgeven", "to give up, relinquish"));
+    expect(entry.senseHere).toBe("to give up, relinquish");
+  });
+
+  it("offers no meaning without the text's extras, as before", async () => {
+    const { services, at } = await withOpgeven(false);
+    for (const w of ["geeft", "op"]) {
+      const entry = await services.inspect("g", at(w));
+      expect(entry.key).toBe("opgeven");
+      expect(entry.meaning).toBeUndefined();
+      expect(entry.senseHere).toBeUndefined();
+    }
   });
 });
 

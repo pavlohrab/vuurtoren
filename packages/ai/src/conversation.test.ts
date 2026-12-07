@@ -81,6 +81,25 @@ describe("prompt", () => {
     expect(sel).toContain("w0");
     expect(new Set(sel).size).toBe(sel.length);
   });
+  it("lists a word once: a meaning key lists its word", () => {
+    const words = [
+      { key: "houden", state: "known", pKnown: 0.9 },
+      { key: "houden~love", state: "known", pKnown: 0.9 },
+      { key: "bank~bench", state: "learning", pKnown: 0.5 },
+    ] as const;
+    expect(selectKnownLemmas([...words], "houden", 300)).toEqual(["houden", "bank"]);
+  });
+});
+
+describe("selectKnownLemmas ignored", () => {
+  it("leaves out a word the learner ignored, whatever its meanings", () => {
+    const words = [
+      { key: "houden", state: "ignored", pKnown: 1 },
+      { key: "houden~love", state: "known", pKnown: 0.9 },
+      { key: "huis", state: "known", pKnown: 0.9 },
+    ] as const;
+    expect(selectKnownLemmas([...words], "", 300)).toEqual(["huis"]);
+  });
 });
 
 describe("runTurn", () => {

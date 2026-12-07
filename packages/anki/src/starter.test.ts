@@ -1,6 +1,6 @@
-import { DEFAULT_DECK_OPTIONS, type NativeCard, meaningKey } from "@app/core";
+import { DEFAULT_DECK_OPTIONS, type NativeCard, defaultProfile, meaningKey } from "@app/core";
 import { describe, expect, it } from "vitest";
-import type { NativeWordAddedEvent } from "./native.js";
+import { type NativeWordAddedEvent, addWordToMyWords } from "./native.js";
 import {
   type StarterWord,
   addStarterMeanings,
@@ -15,6 +15,9 @@ import {
   type StarterRevision,
   starterNote,
   starterRevisions,
+  starterSecond,
+  starterSecondNote,
+  starterTags,
 } from "./starter.js";
 
 const WORDS: StarterWord[] = Array.from({ length: 1500 }, (_, i) => ({
@@ -230,6 +233,32 @@ describe("a word's second meaning (MEANING-1)", () => {
     const held = new Map<string, NativeCard[]>([[BANK_KEY, [cardsOf(a.events)[0]!]]]);
     await addStarterWords(c.record, { lang: "nl", words, levels: [2], held });
     expect(notesOf(c.events).some((n) => n.key === BANK_KEY)).toBe(false);
+  });
+
+  it("is found by the sense the reader picks, not by another sense of the word", () => {
+    expect(starterSecond(words, "bank", "a bank (financial institution)")).toBe(BANK);
+    expect(starterSecond(words, "bank", "bench")).toBeUndefined();
+    expect(starterSecond(words, "huis", "a bank (financial institution)")).toBeUndefined();
+  });
+
+  it("studied before its level, is the starter's own note, and the level then skips it", async () => {
+    const profile = { ...defaultProfile("nl"), mode: "native" as const };
+    const a = recorder();
+    const note = await starterSecondNote(BANK, starterTags(profile.tags));
+    const added = await addWordToMyWords(a.record, {
+      profile,
+      context: { source: "reading" },
+      word: "de bank",
+      key: BANK_KEY,
+      note,
+    });
+    expect(added).toMatchObject({ noteId: note.id, key: BANK_KEY });
+    expect(notesOf(a.events)).toEqual([note]);
+    expect(cardsOf(a.events).map((c) => [c.id, c.noteId])).toEqual([[note.id + 1, note.id]]);
+    const held = new Map<string, NativeCard[]>([[BANK_KEY, cardsOf(a.events)]]);
+    const b = recorder();
+    await addStarterWords(b.record, { lang: "nl", words, levels: [2], held });
+    expect(notesOf(b.events).some((n) => n.key === BANK_KEY || n.id === note.id)).toBe(false);
   });
 });
 

@@ -1899,6 +1899,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                             </p>
                           ) : null,
                           <PracticeStepLine wordKey={shown.key} />,
+                          actions.senseStudy(shown),
                         )
                       : undefined
                   }

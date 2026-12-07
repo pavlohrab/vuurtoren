@@ -1,5 +1,6 @@
 import type { TokenLabel } from "./reading/types.js";
 import type { WordState } from "./memory.js";
+import { splitMeaningKey } from "./meaning.js";
 
 /*
  * What the word inspector shows about one word: built by the app's services layer, rendered by
@@ -73,11 +74,20 @@ export interface InspectorEntry {
   meaning?: {
     gloss: string;
     wordKey: string;
-    /** The word's card, never reviewed, that becomes this meaning's card when studied. */
-    noteId?: number;
   };
+  /**
+   * MEANING-1: set with `meaning`, only for your own cards: the meaning this sentence uses, which
+   * the card marks and Study saves. Absent in Anki mode, for a word already studied, for a word
+   * with one meaning and when none fits.
+   */
+  senseHere?: string;
   /** MEANING-1: the word as a whole, with no card of its own: the meanings that have one. */
   studiedMeanings?: { key: string; gloss: string; state: WordState }[];
+  /**
+   * MEANING-1, your own cards only, a word with two or more meanings: each meaning's key and
+   * card, for a Study on its row. The meaning the word's card is for has the word's key.
+   */
+  senseCards?: SenseCard[];
   /** Anki decks this word comes from. */
   decks: string[];
   inAnki: boolean;
@@ -90,4 +100,41 @@ export interface InspectorEntry {
   sentenceTranslation?: string;
   /** How common the word is (Zipf, wordfreq), from the text's analysis; for `frequencyLabel`. */
   zipf?: number;
+}
+
+/** One meaning of a word on its card: its English, its key, and its card (MEANING-1). */
+export interface SenseCard {
+  gloss: string;
+  key: string;
+  state: WordState;
+  anki: InspectorAnki;
+}
+
+/**
+ * The entry Study acts on for one meaning row of the card: that meaning's key and card, its
+ * English first (a new card takes it). The word's own row is the word's card, not a meaning.
+ */
+export function senseEntry(entry: InspectorEntry, row: SenseCard): InspectorEntry {
+  const { lemma, sense } = splitMeaningKey(row.key);
+  const out: InspectorEntry = {
+    ...entry,
+    key: row.key,
+    state: row.state,
+    anki: row.anki,
+    glosses: [row.gloss, ...entry.glosses.filter((g) => g !== row.gloss)],
+    inAnki: row.anki.noteIds.length > 0,
+  };
+  // The sentence being read uses the sentence's meaning: any other meaning's card gets no
+  // sentence (the service has no per-meaning example).
+  if (entry.senseHere !== row.gloss) {
+    out.sentence = "";
+    out.sentenceHighlight = [0, 0];
+    delete out.sentenceTranslation;
+  }
+  delete out.senseHere;
+  delete out.studiedMeanings;
+  delete out.senseCards;
+  if (sense) out.meaning = { gloss: row.gloss, wordKey: lemma };
+  else delete out.meaning;
+  return out;
 }

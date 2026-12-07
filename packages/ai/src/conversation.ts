@@ -8,7 +8,7 @@
  * 4. Whatever words remain unknown are glossed instead of blocking the conversation.
  */
 import type { AnalyzedToken, LearnerModel } from "@app/core";
-import { normalizeKey } from "@app/core";
+import { normalizeKey, splitMeaningKey } from "@app/core";
 import { coverageReport } from "./coverage.js";
 import { extractJson } from "./json.js";
 import { PLAIN_VOICE, addUsage, asString } from "./util.js";
@@ -67,9 +67,18 @@ export function selectKnownLemmas(
   max: number = 300,
 ): string[] {
   const cap = Math.min(max, MAX_PROMPT_LEMMAS);
-  const usable = words.filter(
-    (w) => (w.state === "known" || w.state === "learning") && !/\s/.test(w.key),
-  );
+  // A meaning (`houden~love`) is not another word: it lists its word, once.
+  // A word the learner ignored stays out, whatever its meanings.
+  const ignored = new Set(words.filter((w) => w.state === "ignored").map((w) => w.key));
+  const byLemma = new Map<string, WordLite>();
+  for (const w of words) {
+    if ((w.state !== "known" && w.state !== "learning") || /\s/.test(w.key)) continue;
+    const key = splitMeaningKey(w.key).lemma;
+    if (ignored.has(key)) continue;
+    const had = byLemma.get(key);
+    if (!had || (had.state === "learning" && w.state === "known")) byLemma.set(key, { ...w, key });
+  }
+  const usable = [...byLemma.values()];
   const topicWords = new Set(topic.toLowerCase().match(/\p{L}+/gu) ?? []);
   const out: string[] = [];
   const seen = new Set<string>();

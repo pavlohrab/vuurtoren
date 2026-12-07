@@ -77,6 +77,12 @@ describe("updateStaircase", () => {
   });
 });
 
+function bulk(n: number): Record<string, ReturnType<typeof known>> {
+  const e: Record<string, ReturnType<typeof known>> = {};
+  for (let i = 0; i < n; i++) e[`k${i}`] = known(1);
+  return e;
+}
+
 describe("estimateVocabulary", () => {
   it("has a floor of 200 for tiny models", () => {
     expect(estimateVocabulary(new Map())).toBe(200);
@@ -89,6 +95,18 @@ describe("estimateVocabulary", () => {
     entries["u"] = { state: "unknown", pKnown: 0 };
     entries["i"] = { state: "ignored", pKnown: 1 };
     expect(estimateVocabulary(model(entries))).toBe(350);
+  });
+  it("takes the strongest row of a word with meanings", () => {
+    expect(
+      estimateVocabulary(model({ ...bulk(300), "k0~love": known(1), k0: learning(0.5) })),
+    ).toBe(300);
+  });
+  it("counts a word once when it has meanings of its own", () => {
+    const entries: Record<string, ReturnType<typeof known>> = {};
+    for (let i = 0; i < 300; i++) entries[`k${i}`] = known(1);
+    entries["k0~love"] = learning(0.5);
+    entries["k1~bench"] = known(1);
+    expect(estimateVocabulary(model(entries))).toBe(300);
   });
 });
 

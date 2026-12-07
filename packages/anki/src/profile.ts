@@ -7,6 +7,7 @@
 import {
   type AddContext,
   type LanguageProfile,
+  type NativeNote,
   type ProfileSource,
   destinationDecks,
   noteTags,
@@ -136,6 +137,11 @@ export interface AddWordRequest {
   extraTags?: string[];
   /** Mark known: also give the new card a mature interval. */
   asKnown?: boolean;
+  /**
+   * Your own cards only: this note instead of a new one. Only for a starter word's second
+   * meaning studied before its level is held (it keeps the starter's id, English and sentence).
+   */
+  note?: NativeNote;
 }
 
 export interface AddWordResult {

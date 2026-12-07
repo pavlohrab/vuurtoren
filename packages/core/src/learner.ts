@@ -1,3 +1,4 @@
+import { splitMeaningKey } from "./meaning.js";
 import {
   type CardMemory,
   type WordKnowledge,
@@ -27,6 +28,39 @@ export function buildLearnerModel(
   return model;
 }
 
+const STRENGTH: Record<WordState, number> = {
+  unknown: 0,
+  ignored: 0,
+  seen: 1,
+  learning: 2,
+  known: 3,
+};
+
+/**
+ * One entry per word. A meaning (`houden~love`) is not another word: it speaks for its word, and
+ * the strongest of the word's rows stands (known over learning). A word the learner ignored
+ * stays ignored.
+ */
+export function wordKnowledge(model: LearnerModel): Map<string, WordKnowledge> {
+  const out = new Map<string, WordKnowledge>();
+  for (const [key, k] of model) {
+    const lemma = splitMeaningKey(key).lemma;
+    if (model.get(lemma)?.state === "ignored") {
+      out.set(lemma, model.get(lemma)!);
+      continue;
+    }
+    const had = out.get(lemma);
+    const better =
+      STRENGTH[k.state] - STRENGTH[had?.state ?? "unknown"] || k.pKnown - (had?.pKnown ?? -1);
+    if (!had || better > 0) out.set(lemma, k);
+  }
+  return out;
+}
+
+/**
+ * Words per state. A meaning (`houden~love`) is not another word: its key is skipped, and a word
+ * known only through a meaning already has its own entry in the model (`fromMeaning`).
+ */
 export function summarizeModel(model: LearnerModel): Record<WordState, number> {
   const counts: Record<WordState, number> = {
     unknown: 0,
@@ -35,6 +69,6 @@ export function summarizeModel(model: LearnerModel): Record<WordState, number> {
     known: 0,
     ignored: 0,
   };
-  for (const k of model.values()) counts[k.state]++;
+  for (const k of wordKnowledge(model).values()) counts[k.state]++;
   return counts;
 }

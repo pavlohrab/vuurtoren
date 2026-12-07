@@ -13,6 +13,10 @@ import {
   markKnown,
   resetToAnkiState,
   setAppWordState,
+  type StarterWord,
+  starterSecond,
+  starterSecondNote,
+  starterTags,
   studyFirst,
 } from "@app/anki";
 import {
@@ -21,6 +25,7 @@ import {
   contextGloss,
   DEFAULT_FSRS_PARAMS,
   hasDetachedParticle,
+  senseInSentence,
   type InspectorReview,
   meaningInSentence,
   meaningKey,
@@ -34,7 +39,7 @@ import {
 } from "@app/core";
 import type { VuurtorenRepository, WordInfo } from "@app/db";
 import type { NlpClient, NlpLang } from "@app/nlp-client";
-import { activitySince, firstCard, groupActivity, knownByWeek } from "./activity.js";
+import { activitySince, groupActivity, knownByWeek, knownLemmaCards } from "./activity.js";
 import { absentAnki, ankiFromStatus, unavailableAnki } from "./ankiState.js";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
 import {
@@ -129,12 +134,23 @@ export interface LiveWordsDeps {
   synced: () => void;
   /** The language server (lemmas of a sentence for `inspectForm`). */
   nlp: () => Promise<NlpClient>;
-  /** A story word's English from the bundle's word pairs (undefined otherwise): works offline. */
-  storyAlign?: (
-    text: { content: string; sourceRef?: string | undefined },
+  /**
+   * A word's English from its sentence's word pairs, offline: a bundled story's for any word,
+   * the text's extras' joined pair for a separable verb ("geeft … op" → "give up"). Undefined
+   * otherwise.
+   */
+  pairAlign?: (
+    text: {
+      id: string;
+      content: string;
+      sourceRef?: string | undefined;
+      analyzerVersion?: string | null | undefined;
+    },
     tokens: AnalyzedToken[],
     i: number,
   ) => Promise<AlignedMeaning | undefined>;
+  /** The starter word list, for the second meanings it gives a card of their own (MEANING-1). */
+  starterWords?: () => Promise<StarterWord[]>;
   /** A bundled story's English per sentence (empty for other texts): works offline. */
   storyLines?: (
     text: { content: string; sourceRef?: string | undefined },
@@ -146,13 +162,26 @@ export function createLiveWords(deps: LiveWordsDeps) {
   const { repo, lang, anki, learner, dictionary, texts } = deps;
   const record = (e: Parameters<typeof repo.append>[0]) => repo.append(e);
 
+  /**
+   * A starter word's second meaning not held yet (MEANING-1): the starter's own note, so its
+   * level, added later, skips it.
+   */
+  async function starterSecondOf(entry: InspectorEntry, tags: readonly string[]) {
+    if (!entry.meaning || !deps.starterWords) return undefined;
+    const w = starterSecond(await deps.starterWords(), entry.meaning.wordKey, entry.meaning.gloss);
+    return w ? starterSecondNote(w, starterTags(tags)) : undefined;
+  }
+
   /** The add request for a reader word (used by Add to Anki and Mark known). */
   const addRequest = async (entry: InspectorEntry, opts?: AddOptions) => {
     const v = await texts.view(entry.textId);
     const word =
       entry.article && entry.pos === "NOUN" ? `${entry.article} ${entry.lemma}` : entry.lemma;
+    const profile = await deps.profile();
+    const note = await starterSecondOf(entry, profile.tags);
     return {
-      profile: await deps.profile(),
+      profile,
+      ...(note ? { note } : {}),
       // Words from an AI story go to the profile's AI deck, other texts to the reading deck.
       context: {
         source: v?.text.sourceKind === "ai" ? ("ai" as const) : ("reading" as const),
@@ -254,6 +283,63 @@ export function createLiveWords(deps: LiveWordsDeps) {
     );
   }
 
+  /**
+   * The word itself, with no card of its own, studied only as meanings: those, instead of a
+   * second card for the word (9571d373).
+   */
+  async function addStudiedMeanings(entry: InspectorEntry): Promise<void> {
+    const meanings = (await repo.words(await lang(), { query: `${entry.key}~` })).filter(
+      (m) => m.noteIds.length > 0,
+    );
+    if (meanings.length)
+      entry.studiedMeanings = meanings.map((m) => ({
+        key: m.key,
+        gloss: m.gloss ?? splitMeaningKey(m.key).sense ?? "",
+        state: m.state,
+      }));
+  }
+
+  /**
+   * MEANING-1, your own cards: each meaning of a word with two or more, its key and its card, so
+   * any meaning can be studied from the card. The meaning the word's card is for (its English
+   * says it; a card with no English is the first meaning) keeps the word's key and card.
+   */
+  async function addSenseCards(
+    entry: InspectorEntry,
+    word: { key: string; info?: WordInfo | null; anki?: InspectorEntry["anki"] },
+    senses: string[],
+  ): Promise<void> {
+    if (senses.length < 2 || !(await native())) return;
+    const { key } = word;
+    const info = word.info === undefined ? await repo.word(await lang(), key) : word.info;
+    const wordAnki = word.anki ?? (await nativeCards([info]))[0]!;
+    // A card's English can hold two meanings ("to keep, to hold"): its first one that is a
+    // meaning of the dictionary's.
+    const own = info?.noteIds.length
+      ? info.gloss
+        ? (info.gloss
+            .split(/[,;]/)
+            .map((part) => senseInSentence(part, senses))
+            .find((s) => s !== null) ?? null)
+        : senses[0]
+      : null;
+    const keys = senses.map((s) => (s === own ? key : meaningKey(key, s)));
+    const others = [...new Set(keys.filter((k) => k !== key))];
+    const byKey = new Map((await repo.wordsByKeys(await lang(), others)).map((w) => [w.key, w]));
+    const infos = keys.map((k) => (k === key ? null : (byKey.get(k) ?? null)));
+    const cards = await nativeCards(infos);
+    entry.senseCards = senses.map((gloss, n) =>
+      keys[n] === key
+        ? { gloss, key, state: info?.state ?? "unknown", anki: wordAnki }
+        : {
+            gloss,
+            key: keys[n]!,
+            state: infos[n]?.state ?? "unknown",
+            anki: cards[n]!,
+          },
+    );
+  }
+
   async function inspectWord(key: string): Promise<InspectorEntry> {
     const info = await repo.word(await lang(), key);
     // A meaning key (`bank~bench`, MEANING-1): the word's dictionary, the meaning's own card.
@@ -261,6 +347,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
     const [dict, ankiState] = await Promise.all([dictionary.dictionaryFor([word]), liveAnki(info)]);
     const pos = info?.article ? "NOUN" : (dict[word]?.[0]?.pos ?? "");
     const { glosses, article } = composeGlosses(info, dict[word], pos);
+    const senses = composeGlosses(null, dict[word], pos).glosses;
     const sentence = info?.sentence ?? "";
     const at = sentence.toLocaleLowerCase().indexOf(word.toLocaleLowerCase());
     const entry: InspectorEntry = {
@@ -281,18 +368,13 @@ export function createLiveWords(deps: LiveWordsDeps) {
       sentenceHighlight: at >= 0 ? [at, at + word.length] : [0, 0],
     };
     if (word !== key && info?.gloss) entry.meaning = { gloss: info.gloss, wordKey: word };
-    // The word itself, studied only as meanings: those, instead of a second card for the word.
-    if (word === key && !info?.noteIds.length) {
-      const meanings = (await repo.words(await lang(), { query: `${key}~` })).filter(
-        (m) => m.noteIds.length > 0,
-      );
-      if (meanings.length)
-        entry.studiedMeanings = meanings.map((m) => ({
-          key: m.key,
-          gloss: m.gloss ?? splitMeaningKey(m.key).sense ?? "",
-          state: m.state,
-        }));
-    }
+    if (word === key && !info?.noteIds.length) await addStudiedMeanings(entry);
+    // The rows belong to the word: opened as a meaning, its card is looked up there.
+    await addSenseCards(
+      entry,
+      word === key ? { key, info, anki: ankiState } : { key: word },
+      senses,
+    );
     if (article) entry.article = article;
     if (info?.appLearning) entry.appLearning = true;
     if (info?.sentenceTranslation) entry.sentenceTranslation = info.sentenceTranslation;
@@ -327,24 +409,6 @@ export function createLiveWords(deps: LiveWordsDeps) {
         entry.sentenceGloss = aligned.text;
       }
     }
-  }
-
-  /** MEANING-1: the word's unreviewed card becomes this meaning's card (key, English, sentence). */
-  async function takeForMeaning(entry: InspectorEntry): Promise<void> {
-    const noteId = entry.meaning?.noteId;
-    if (noteId === undefined) return;
-    await record({
-      type: "NativeNoteMeaningSet",
-      lang: await lang(),
-      noteId,
-      key: entry.key,
-      gloss: entry.meaning!.gloss,
-      ...(entry.sentence
-        ? { sentence: highlightSentence(entry.sentence, ...entry.sentenceHighlight) }
-        : {}),
-      ...(entry.sentenceTranslation ? { sentenceTranslation: entry.sentenceTranslation } : {}),
-    });
-    learner.changed();
   }
 
   async function addToAnki(entry: InspectorEntry, opts?: AddOptions) {
@@ -415,9 +479,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const storyEnglish = deps.storyLines
         ? (await deps.storyLines(v.text, v.tokens)).get(t.sent)
         : undefined;
-      const storyAligned = deps.storyAlign
-        ? await deps.storyAlign(v.text, v.tokens, t.i)
-        : undefined;
+      const storyAligned = deps.pairAlign ? await deps.pairAlign(v.text, v.tokens, t.i) : undefined;
+      // A separable verb: the verb alone ("gives") does not tell its meaning, only its pair.
+      const separable = hasDetachedParticle(v.tokens, t);
       const here = contextGloss(t);
       // The English this sentence gives the word, for its meaning (MEANING-1).
       let hereText: string | null = null;
@@ -443,9 +507,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
           meanings: entry.glosses,
           aligned,
           translation,
-          separable: hasDetachedParticle(v.tokens, t),
+          separable,
         });
-        hereText = chosen?.text ?? (aligned?.confident ? aligned.text : null);
+        const told = aligned?.confident && (!separable || storyAligned);
+        hereText = chosen?.text ?? (told ? aligned.text : null);
         if (chosen) {
           entry.glosses = [chosen.text, ...entry.glosses.filter((g) => g !== chosen.text)];
           if (chosen.inSentence) entry.glossNote = IN_SENTENCE;
@@ -460,46 +525,32 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const tr =
         storyEnglish ?? (await dictionary.translateSentences([entry.sentence])).get(entry.sentence);
       if (tr) entry.sentenceTranslation = tr;
-      // MEANING-1: your own cards, a word with several meanings and the one here known, and no
-      // card or state for the word as a whole yet: the card is for this meaning. (A word you
-      // already study keeps its one card and its history.)
       // MEANING-1: the dictionary's own meanings (not the card's text, which may hold two), and
-      // the one this sentence uses.
+      // the one this sentence uses. With your own cards, that meaning gets a card of its own
+      // when the word has none yet, or when the word's card is for another meaning. The word's
+      // card never changes its meaning (7 Dec): when its English says the sentence's, studying
+      // it here is studying that card. A card with no English counts as the sentence's meaning.
       const senses = composeGlosses(null, dict[t.lemma], t.pos).glosses;
-      const senseHere =
-        hereText && senses.length >= 2
-          ? (senses.find((g) => sameMeaning(g, hereText!)) ?? null)
-          : null;
-      // A word with no card yet, or only a level-deck card never reviewed (it then becomes
-      // this meaning's card when studied). A word you have reviewed keeps its one card.
+      const senseHere = hereText && senses.length >= 2 ? senseInSentence(hereText, senses) : null;
       const noCard =
         !info || (!info.noteIds.length && (info.state === "unknown" || info.state === "seen"));
-      const untouched =
-        !!info &&
-        info.noteIds.length === 1 &&
-        !info.overridden &&
-        entry.anki.status === "new" &&
-        !entry.anki.reviews?.length;
-      if (senseHere && (noCard || untouched) && (await native())) {
-        const mk = meaningKey(key, senseHere);
-        // A meaning with a card of its own (a starter word's second meaning) is that card; the
-        // word's untouched card then stays the word's.
-        const mInfo = mk !== key ? await repo.word(l, mk) : null;
-        if (mk !== key) {
-          entry.meaning = { gloss: senseHere, wordKey: key };
-          entry.key = mk;
-          if (untouched && !mInfo?.noteIds.length) {
-            // The card stays the word's until Study or I know it re-labels it.
-            entry.meaning.noteId = info.noteIds[0]!;
-          } else {
-            entry.state = mInfo?.state ?? "unknown";
-            entry.pKnown = mInfo?.pKnown ?? 0;
-            entry.decks = mInfo?.decks ?? [];
-            entry.inAnki = mInfo?.addedNoteId !== undefined;
-            entry.anki = await liveAnki(mInfo);
-          }
-        }
-      }
+      const otherCard =
+        !!info?.noteIds.length && !!info.gloss && !senseInSentence(hereText ?? "", [info.gloss]);
+      const mk = senseHere ? meaningKey(key, senseHere) : key;
+      if (senseHere && mk !== key && (noCard || otherCard) && (await native())) {
+        // The meaning's own card when it has one (a starter word's second meaning, or one
+        // studied before), else none yet: Study adds it.
+        const mInfo = await repo.word(l, mk);
+        entry.meaning = { gloss: senseHere, wordKey: key };
+        entry.senseHere = senseHere;
+        entry.key = mk;
+        entry.state = mInfo?.state ?? "unknown";
+        entry.pKnown = mInfo?.pKnown ?? 0;
+        entry.decks = mInfo?.decks ?? [];
+        entry.inAnki = mInfo?.addedNoteId !== undefined;
+        entry.anki = await liveAnki(mInfo);
+      } else if (!info?.noteIds.length) await addStudiedMeanings(entry);
+      await addSenseCards(entry, { key, info, anki: ankiState }, senses);
       return entry;
     },
 
@@ -667,7 +718,6 @@ export function createLiveWords(deps: LiveWordsDeps) {
     removeWord,
 
     async learnNext(entry: InspectorEntry): Promise<{ deck: string }> {
-      await takeForMeaning(entry);
       const noteId = entry.anki.noteIds[0];
       if (noteId === undefined) {
         throw new Error(
@@ -691,7 +741,6 @@ export function createLiveWords(deps: LiveWordsDeps) {
       if (entry.anki.status === "unavailable") {
         throw new Error(entry.anki.detail ?? "Anki is not reachable");
       }
-      await takeForMeaning(entry);
       const isNative = await native();
       const l = await lang();
       // Native mode keeps the cards' state as it was, so Undo can put it back.
@@ -799,7 +848,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
       // asked for ~5,000 starter keys this way), then the same filters as `repo.words`.
       const { keys, limit, offset = 0, state, query } = opts;
       const prefix = query?.toLowerCase();
-      const rows = (await repo.wordsByKeys(l, keys)).filter(
+      const found = await repo.wordsByKeys(l, keys);
+      if (opts.withMeanings) found.push(...(await repo.meaningWords(l, keys)));
+      const rows = found.filter(
         (w) => (!state || w.state === state) && (!prefix || w.key.toLowerCase().startsWith(prefix)),
       );
       return rows.slice(offset, limit === undefined ? undefined : offset + limit);
@@ -833,12 +884,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
     },
 
     async knownOverTime(weeks = 12) {
-      const known = await repo.words(await lang(), { state: "known" });
-      return knownByWeek(
-        known.map((w) => firstCard(w.noteIds)),
-        Date.now(),
-        weeks,
-      );
+      const rows = await repo.words(await lang());
+      return knownByWeek(knownLemmaCards(rows), Date.now(), weeks);
     },
 
     async suggestedWords() {

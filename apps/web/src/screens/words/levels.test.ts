@@ -76,6 +76,37 @@ describe("starter levels", () => {
   });
 });
 
+describe("levelProgress with meanings", () => {
+  it("takes known over learning, whichever row it is on", () => {
+    const p = levelProgress(index, [
+      { key: "w1", state: "learning" },
+      { key: "w1~love", state: "known" },
+    ]);
+    expect(p[0]).toMatchObject({ known: 1, learning: 0 });
+  });
+  it("counts from Anki only when the word's own row came from Anki", () => {
+    const rows = [
+      { key: "w1", state: "known" as const },
+      { key: "w2~love", state: "known" as const },
+      { key: "w2", state: "learning" as const },
+    ];
+    expect(levelProgress(index, rows, new Set(["w1", "w2~love"]))[0]?.fromAnki).toBe(1);
+  });
+  it("counts a word once, by its strongest meaning", () => {
+    const p = levelProgress(index, [
+      { key: "w1", state: "known" },
+      { key: "w1~love", state: "learning" },
+      { key: "w2", state: "learning" },
+      { key: "w2~bench", state: "known" },
+      // Known only through a meaning: the word is known in one meaning.
+      { key: "w3~love", state: "known" },
+      { key: "w4~love", state: "learning" },
+      { key: "huis~bank", state: "known" },
+    ]);
+    expect(p[0]).toEqual({ level: 1, size: 500, known: 3, learning: 1 });
+  });
+});
+
 describe("currentLevel", () => {
   it("is the first level under 80% known, else the last", () => {
     const p = (level: number, known: number) => ({ level, size: 500, known, learning: 0 });

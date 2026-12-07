@@ -1,0 +1,3149 @@
+{
+  "pack": "dictionary-nl 2026.12.1",
+  "entries": {
+    "zijn": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to be, to exist",
+          "Used to connect a noun to an adjective that describes it.",
+          "Used to form the perfect tense of the active voice of some verbs, together with a past participle.",
+          "Used to form the perfect tense of the active voice of some verbs, together with a past participle.\nNote: The perfect tense of most other verbs is formed using…",
+          "Used to form the perfect tense of the passive voice, together with a past participle."
+        ]
+      },
+      {
+        "pos": "det",
+        "glosses": [
+          "his; third-person singular masculine possessive determiner",
+          "its; third-person singular neuter possessive determiner"
+        ]
+      }
+    ],
+    "van": [
+      {
+        "pos": "prep",
+        "glosses": [
+          "of (possession, property)",
+          "of (general association)",
+          "by, of (creator)",
+          "from (origin)",
+          "from (starting point of a movement or change)"
+        ]
+      },
+      { "pos": "adv", "glosses": ["of, from", "from", "by, from", "of, about"] },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["a surname or nickname beginning with the preposition van", "any surname"]
+      }
+    ],
+    "het": [
+      { "pos": "article", "glosses": ["neuter singular of de (“the”), the definite article"] },
+      {
+        "pos": "pron",
+        "glosses": [
+          "it; third-person singular neuter subjective personal pronoun",
+          "it; third-person singular neuter objective personal pronoun",
+          "it; impersonal pronoun"
+        ]
+      }
+    ],
+    "voor": [
+      { "pos": "prep", "glosses": ["for", "before", "in front of", "for, in favor of"] },
+      { "pos": "conj", "glosses": ["before"] },
+      { "pos": "noun", "article": "het", "glosses": ["pro, advantage, upside, positive"] },
+      { "pos": "noun", "article": "de", "glosses": ["furrow"] }
+    ],
+    "te": [
+      { "pos": "adv", "glosses": ["too (indicating excess)"] },
+      { "pos": "prep", "glosses": ["to", "located at, in, on"] },
+      { "pos": "article", "glosses": ["in idiom; a form of the definite article de"] }
+    ],
+    "je": [
+      {
+        "pos": "pron",
+        "glosses": [
+          "subjective unstressed form of jij (“you (singular)”)",
+          "objective unstressed form of jij (“you (singular)”)",
+          "subjective unstressed form of jullie (“you (plural), y'all”)",
+          "objective unstressed form of jullie (“you (plural), y'all”)",
+          "one, people, you, someone, anyone; an unspecified individual or group of individuals (as subject or object)"
+        ]
+      },
+      {
+        "pos": "det",
+        "glosses": [
+          "possessive unstressed form of jij (“you (singular)”): your (singular)",
+          "possessive unstressed form of jullie (“you (plural), y'all”): your (plural), y'all's"
+        ]
+      },
+      {
+        "pos": "pron",
+        "glosses": [
+          "reflexive of jij (“you (singular)”): yourself",
+          "reflexive of jullie (“you (plural), y'all”): yourselves"
+        ]
+      }
+    ],
+    "die": [
+      {
+        "pos": "det",
+        "glosses": [
+          "that; referring to a thing or a person further away.",
+          "those; referring to things or people further away.",
+          "a certain, a particular; some; this; referring to a thing or a person invisible or unknown to the audience."
+        ]
+      },
+      {
+        "pos": "pron",
+        "glosses": ["that (one) (singular)", "those (ones) (plural)", "who, whom, which, that"]
+      }
+    ],
+    "worden": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to become, to get, to grow, to turn",
+          "Used to form the imperfect tense of the passive voice, together with a past participle."
+        ]
+      }
+    ],
+    "als": [
+      {
+        "pos": "conj",
+        "glosses": ["if, when", "when, as soon as", "as though, as if", "if, whether"]
+      },
+      { "pos": "prep", "glosses": ["like, as", "even ... als: as ... as", "than"] },
+      {
+        "pos": "name",
+        "glosses": ["acronym of amyotrofische laterale sclerose (“amyotrophic lateral sclerosis”)"]
+      }
+    ],
+    "ze": [
+      {
+        "pos": "pron",
+        "glosses": [
+          "unstressed form of zij (“she”) (feminine singular subject)",
+          "unstressed form of zij (“they”) (plural subject)",
+          "unstressed form of haar (“her”) (feminine singular object)",
+          "unstressed form of hen and hun (“them”) (plural object)"
+        ]
+      }
+    ],
+    "dan": [
+      {
+        "pos": "adv",
+        "glosses": ["then, at that time (in the future)", "then, after that", "then, in that case"]
+      },
+      { "pos": "conj", "glosses": ["than (in comparison)"] },
+      { "pos": "prep", "glosses": ["but, except"] },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "unit of grading proficiency of black belt or greater than black-belt in Japanese martial arts"
+        ]
+      }
+    ],
+    "of": [{ "pos": "conj", "glosses": ["or", "whether, if", "either ... or", "whether ... or"] }],
+    "over": [
+      {
+        "pos": "adv",
+        "glosses": [
+          "over, above",
+          "over (implying motion)",
+          "remaining, left over",
+          "passing by, going away",
+          "denotes an imitative action; again, once again"
+        ]
+      },
+      { "pos": "prep", "glosses": ["over", "about, concerning", "in"] },
+      {
+        "pos": "intj",
+        "glosses": [
+          "over (a radio procedure word meaning that the station is finished with its transmission and is expecting a response.)"
+        ]
+      }
+    ],
+    "nog": [
+      {
+        "pos": "adv",
+        "glosses": [
+          "still, as before",
+          "yet",
+          "more, in addition",
+          "to indicate the time is soon, soon after another event or within the same timespan → as early as, already",
+          "to indicate the time is recent or just before another event → as recently as, as late as, just"
+        ]
+      }
+    ],
+    "ons": [
+      {
+        "pos": "pron",
+        "glosses": [
+          "us; first-person plural objective personal pronoun",
+          "ourselves; first-person plural reflexive pronoun"
+        ]
+      },
+      { "pos": "det", "glosses": ["our; first-person plural possessive determiner"] },
+      { "pos": "noun", "article": "het", "glosses": ["metric ounce (100 grams)"] }
+    ],
+    "zo": [
+      {
+        "pos": "adv",
+        "glosses": [
+          "so, thus, like that/this",
+          "so, that, to such an extent",
+          "as .. as",
+          "right away, in a second/minute, very soon"
+        ]
+      },
+      { "pos": "conj", "glosses": ["if"] }
+    ],
+    "vinden": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to find (after searching)",
+          "to find, to come across",
+          "to find, to think, to feel, to be of opinion"
+        ]
+      }
+    ],
+    "heel": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "complete, full, whole",
+          "intact, unbroken, undamaged, untarnished",
+          "big, significant"
+        ]
+      },
+      { "pos": "adv", "glosses": ["very"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of helen: first-person singular present indicative",
+          "inflection of helen: second-person singular present indicative",
+          "inflection of helen: imperative"
+        ]
+      },
+      {
+        "pos": "name",
+        "glosses": ["a village and former municipality of Maasgouw, Limburg, Netherlands"]
+      }
+    ],
+    "echt": [
+      { "pos": "adj", "glosses": ["authentic, true, genuine, real"] },
+      { "pos": "adv", "glosses": ["really"] },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["the institution or bond of marriage; matrimony"]
+      },
+      {
+        "pos": "name",
+        "glosses": ["a town and former municipality of Echt-Susteren, Limburg, Netherlands"]
+      }
+    ],
+    "alleen": [
+      { "pos": "adj", "glosses": ["alone, by oneself", "lonely"] },
+      { "pos": "adv", "glosses": ["only, exclusively", "just, only, merely"] }
+    ],
+    "hun": [
+      {
+        "pos": "pron",
+        "glosses": [
+          "dative case of the third-person plural personal pronoun: them, to them",
+          "accusative case of the third-person plural personal pronoun: them"
+        ]
+      },
+      { "pos": "det", "glosses": ["their; third-person plural possessive determiner"] },
+      {
+        "pos": "pron",
+        "glosses": [
+          "The nominative case of the third-person plural personal pronoun: they (only referring to people)"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["a Hun, member of the nomadic tribe", "a barbarian, brute"]
+      }
+    ],
+    "weer": [
+      { "pos": "adv", "glosses": ["again, once more", "back"] },
+      { "pos": "noun", "article": "het", "glosses": ["weather"] },
+      { "pos": "noun", "article": "de", "glosses": ["defense", "resistance"] },
+      { "pos": "noun", "article": "de", "glosses": ["wether"] },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["callus", "knot in wood", "foxing (in textiles)"]
+      },
+      { "pos": "conj", "glosses": ["whether"] },
+      { "pos": "noun", "article": "de", "glosses": ["man"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of weren: first-person singular present indicative",
+          "inflection of weren: second-person singular present indicative",
+          "inflection of weren: imperative"
+        ]
+      }
+    ],
+    "houden": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to keep, preserve",
+          "to keep, to care for",
+          "to hold, to be engaged in",
+          "to hold, to have, to organise (an event)",
+          "to love; to like"
+        ]
+      }
+    ],
+    "man": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["man, human male, either adult or age-irrespective", "husband, male spouse"]
+      },
+      { "pos": "intj", "glosses": ["indicates that something is larger/stronger/etc. than usual"] },
+      {
+        "pos": "name",
+        "glosses": [
+          "Man, Isle of Man (an island and Crown dependency of the United Kingdom in the Irish Sea)"
+        ]
+      }
+    ],
+    "eens": [
+      {
+        "pos": "adv",
+        "glosses": [
+          "once, one time",
+          "sometime, at an unspecified time",
+          "modal particle which casualizes statements, gives a slightly softer tone to requests or imperatives",
+          "even"
+        ]
+      },
+      { "pos": "conj", "glosses": ["once, as soon as"] },
+      { "pos": "adj", "glosses": ["of one accord or opinion, in agreement"] },
+      { "pos": "article", "glosses": ["genitive masculine/neuter of een; of a"] },
+      {
+        "pos": "intj",
+        "glosses": [
+          "ellipsis of daar ben ik het mee eens (“I agree with this”) or ik ben het met je eens (“I agree with you”) agreed"
+        ]
+      }
+    ],
+    "toch": [
+      {
+        "pos": "adv",
+        "glosses": [
+          "still, nevertheless, anyway",
+          "after all, despite what was expected",
+          "yes, surely; implies a positive contradiction, used to contradict a negative.",
+          "In positive statements, a modal particle indicating certainty or emphasis, implying that the speaker considers his statement to be obvious.",
+          "In questions, a modal particle indicating uncertainty or sometimes worry, implying that the speaker hopes to be confirmed or reassured; may also be postpositio…"
+        ]
+      }
+    ],
+    "zij": [
+      {
+        "pos": "pron",
+        "glosses": [
+          "she; third-person singular feminine subjective personal pronoun",
+          "they; third-person plural subjective pronoun"
+        ]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["she (a female)"] },
+      { "pos": "noun", "article": "de", "glosses": ["side (the side of one's body); flank"] },
+      { "pos": "noun", "article": "de", "glosses": ["archaic form of zijde (“silk”)"] },
+      { "pos": "verb", "glosses": ["singular present imperative of zijn"] },
+      { "pos": "verb", "glosses": ["misspelling of zei"] }
+    ],
+    "mogen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to be allowed",
+          "may, can, be allowed to",
+          "may go, can go, to be allowed to go",
+          "may have, can have",
+          "to like (of food or of a person)"
+        ]
+      }
+    ],
+    "toen": [
+      {
+        "pos": "adv",
+        "glosses": [
+          "then, subsequently (at a time in the past)",
+          "back then, at the time, in those days"
+        ]
+      },
+      { "pos": "conj", "glosses": ["when, at the time that (in the past)"] }
+    ],
+    "gewoon": [
+      {
+        "pos": "adj",
+        "glosses": ["regular, ordinary, usual", "normal, common", "wont, having a certain habit"]
+      },
+      { "pos": "adv", "glosses": ["simply, just"] }
+    ],
+    "af": [
+      { "pos": "adv", "glosses": ["off", "off, from (implying motion)"] },
+      {
+        "pos": "adj",
+        "glosses": [
+          "finished, done (when working on something)",
+          "out, dismissed from play under the rules of the game, e.g. by having been tagged"
+        ]
+      }
+    ],
+    "weg": [
+      { "pos": "noun", "article": "de", "glosses": ["way, road", "manner, way (figuratively)"] },
+      { "pos": "adv", "glosses": ["away", "gone, disappeared"] }
+    ],
+    "steeds": [
+      {
+        "pos": "adv",
+        "glosses": [
+          "always, continually, all the time, every time, each time",
+          "increasingly, more and more, ever (+ comparative)"
+        ]
+      },
+      { "pos": "adj", "glosses": ["alternative form of stads"] }
+    ],
+    "erg": [
+      { "pos": "adj", "glosses": ["serious, considerable, severe", "awful, terrible"] },
+      { "pos": "adv", "glosses": ["very", "much; very much"] }
+    ],
+    "lijken": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to seem, appear",
+          "to look like, resemble (depict well what it is intended to)"
+        ]
+      },
+      { "pos": "verb", "glosses": ["to please"] },
+      { "pos": "noun", "glosses": ["plural of lijk"] }
+    ],
+    "zeker": [
+      { "pos": "adj", "glosses": ["certain, sure", "confident, secure", "confirmed"] },
+      {
+        "pos": "adv",
+        "glosses": [
+          "certainly, surely",
+          "presumably, I suppose (expressing an assumption)",
+          "particularly, especially",
+          "at least"
+        ]
+      }
+    ],
+    "enkel": [
+      {
+        "pos": "adj",
+        "glosses": ["single", "a few, some (as enkele, before a plural noun)", "only, sole"]
+      },
+      { "pos": "adv", "glosses": ["exclusively, only, solely"] },
+      { "pos": "noun", "article": "de", "glosses": ["ankle"] }
+    ],
+    "zorgen": [
+      { "pos": "verb", "glosses": ["to make sure, to ensure"] },
+      { "pos": "noun", "glosses": ["plural of zorg"] }
+    ],
+    "vriend": [
+      { "pos": "noun", "article": "de", "glosses": ["friend", "boyfriend (romantic partner)"] },
+      { "pos": "name", "glosses": ["a surname"] }
+    ],
+    "paar": [
+      { "pos": "noun", "article": "het", "glosses": ["pair, couple", "a few, a couple, some"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of paren: first-person singular present indicative",
+          "inflection of paren: second-person singular present indicative",
+          "inflection of paren: imperative"
+        ]
+      }
+    ],
+    "leren": [
+      { "pos": "verb", "glosses": ["to learn, to study", "to teach"] },
+      { "pos": "adj", "glosses": ["leathern (made of leather)"] },
+      { "pos": "noun", "glosses": ["plural of leer"] }
+    ],
+    "zaak": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "a thing, matter (general term with for a concept other than animate beings)",
+          "a matter, affair, business",
+          "a business, commercial enterprise, store, shop"
+        ]
+      }
+    ],
+    "stellen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to position; place",
+          "to state, to put forward (a question or problem)",
+          "to suppose (commonly as an imperative and followed by a clause beginning with dat)"
+        ]
+      },
+      { "pos": "noun", "glosses": ["plural of stel"] }
+    ],
+    "enig": [
+      { "pos": "det", "glosses": ["some", "any"] },
+      { "pos": "adj", "glosses": ["only, single"] },
+      { "pos": "adj", "glosses": ["cute, nice, adorable"] }
+    ],
+    "vast": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "firm, fast, tight",
+          "fixed, not moving or changing",
+          "stuck, unable to get out",
+          "using a landline"
+        ]
+      },
+      { "pos": "adv", "glosses": ["surely, certainly", "sure, yeah, right"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of vasten: first/second/third-person singular present indicative",
+          "inflection of vasten: imperative"
+        ]
+      }
+    ],
+    "halen": [
+      {
+        "pos": "verb",
+        "glosses": ["to fetch, to get", "to reach (a goal), to catch", "to make it"]
+      }
+    ],
+    "stuk": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "a piece, part, share (of a whole)",
+          "a theatrical piece, play, skit",
+          "a document (especially official)",
+          "a playing piece",
+          "a playing piece: a piece, one of the playing pieces in chess usually excluding pawns"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "a piece, one (countable), an item (of a thing, kind, ware; often untranslated in English)"
+        ]
+      },
+      { "pos": "adj", "glosses": ["broken, rendered useless; out of order"] }
+    ],
+    "lekker": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "having a nice taste, tasty, delectable",
+          "good, nice, pleasant, satisfying in a more generic sense",
+          "hot, sexy, physically attractive",
+          "Healthy, well, in good health (not afflicted by illness)",
+          "sound of mind, sane"
+        ]
+      },
+      { "pos": "adj", "glosses": ["comparative degree of lek"] },
+      { "pos": "noun", "article": "de", "glosses": ["leaker"] }
+    ],
+    "ooit": [
+      {
+        "pos": "adv",
+        "glosses": [
+          "sometime (in the future), someday, at some point",
+          "ever",
+          "once (in the past)",
+          "of all time, ever"
+        ]
+      }
+    ],
+    "prijs": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "price, fare, charge",
+          "price, price tag, price ticket",
+          "prize, award, trophy",
+          "reward, prize",
+          "praise, act of praising"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of prijzen: first-person singular present indicative",
+          "inflection of prijzen: second-person singular present indicative",
+          "inflection of prijzen: imperative"
+        ]
+      }
+    ],
+    "dragen": [{ "pos": "verb", "glosses": ["to carry", "to wear (clothes)", "to transfer"] }],
+    "hard": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "hard, strong",
+          "strong, not easily devalued",
+          "unquestionable, uncontestable",
+          "heartless, unsympathetic (of a person)",
+          "hard, difficult"
+        ]
+      },
+      { "pos": "adv", "glosses": ["fast, swiftly", "very", "loudly"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of harden: first-person singular present indicative",
+          "inflection of harden: second-person singular present indicative",
+          "inflection of harden: imperative"
+        ]
+      }
+    ],
+    "anders": [
+      { "pos": "adj", "glosses": ["predicative of ander", "partitive of ander"] },
+      { "pos": "adv", "glosses": ["otherwise", "differently"] }
+    ],
+    "delen": [
+      { "pos": "verb", "glosses": ["to divide, to split up", "to share", "to divide"] },
+      { "pos": "noun", "glosses": ["plural of deel"] }
+    ],
+    "direct": [
+      { "pos": "adj", "glosses": ["direct, immediate", "direct, blunt, frank"] },
+      { "pos": "adv", "glosses": ["immediately"] }
+    ],
+    "sociaal": [{ "pos": "adj", "glosses": ["social", "sociable, outgoing (of a person)"] }],
+    "gelukkig": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "happy; generally in life. For momentarily, see blij.",
+          "pleased, satisfied, fulfilled",
+          "lucky"
+        ]
+      },
+      { "pos": "adv", "glosses": ["luckily", "thankfully"] }
+    ],
+    "dienst": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["service", "duty, shift (time on duty at work)", "draft"]
+      }
+    ],
+    "zorg": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["care", "concern; worry", "healthcare, healthcare sector, healthcare services"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of zorgen: first-person singular present indicative",
+          "inflection of zorgen: second-person singular present indicative",
+          "inflection of zorgen: imperative"
+        ]
+      }
+    ],
+    "opnemen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to pick up, to raise",
+          "to pick up or answer (the phone or horn)",
+          "to take in, to admit, to reserve a spot for",
+          "to record",
+          "to snap (a photo), shoot (a film)"
+        ]
+      }
+    ],
+    "kaart": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "card (rectangular hard flat object): postcard",
+          "card (rectangular hard flat object): playing card",
+          "map (of an area)",
+          "menu (of a restaurant)"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of kaarten: first/second/third-person singular present indicative",
+          "inflection of kaarten: imperative"
+        ]
+      }
+    ],
+    "voorkomen": [
+      {
+        "pos": "verb",
+        "glosses": ["to exist, to occur", "to happen", "to appear", "to get ahead; to draw ahead"]
+      },
+      { "pos": "noun", "article": "het", "glosses": ["appearance, look"] },
+      { "pos": "verb", "glosses": ["to prevent; to avert"] },
+      { "pos": "verb", "glosses": ["past participle of voorkomen"] }
+    ],
+    "verdienen": [
+      { "pos": "verb", "glosses": ["to earn, get paid, have an income", "to deserve"] }
+    ],
+    "raken": [
+      { "pos": "verb", "glosses": ["to touch", "to hit (to not miss)", "to become"] },
+      { "pos": "verb", "glosses": ["to rake"] }
+    ],
+    "heerlijk": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "wonderful (when referring to a sensation), great",
+          "delicious",
+          "lordly, suzerain (pertaining to a feudal lord)",
+          "glorious, magnificent"
+        ]
+      }
+    ],
+    "best": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "superlative degree of goed; best",
+          "fine, okay",
+          "dear, venerable (in a polite address)"
+        ]
+      },
+      { "pos": "adv", "glosses": ["quite, rather", "best (superlative of goed and wel)"] },
+      { "pos": "noun", "article": "de", "glosses": ["alternative form of bes (“old woman”)"] },
+      { "pos": "name", "glosses": ["a town and municipality of North Brabant, Netherlands"] }
+    ],
+    "redden": [{ "pos": "verb", "glosses": ["to save, rescue", "to manage, cope, be fine"] }],
+    "fout": [
+      { "pos": "noun", "article": "de", "glosses": ["error, mistake", "fault, defect"] },
+      { "pos": "adj", "glosses": ["wrong", "unfashionable, cheesy, inappropriate"] }
+    ],
+    "zin": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "meaning, significance",
+          "desire, inclination (zin hebben in: to feel like)",
+          "point, the purpose or objective, which makes something meaningful",
+          "sense (means of perceiving reality)",
+          "sense, comprehension",
+          "desire, appetite; intention"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of zinnen: first-person singular present indicative",
+          "inflection of zinnen: second-person singular present indicative",
+          "inflection of zinnen: imperative"
+        ]
+      }
+    ],
+    "uitmaken": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to matter (only in third-person singular)",
+          "to decide, determine",
+          "to make up, to constitute",
+          "to insultingly qualify"
+        ]
+      },
+      { "pos": "verb", "glosses": ["to break up a relationship"] }
+    ],
+    "kosten": [
+      { "pos": "verb", "glosses": ["to cost", "take, require (time, effort, etc.)"] },
+      { "pos": "noun", "glosses": ["plural of kost"] }
+    ],
+    "bijzonder": [
+      { "pos": "adj", "glosses": ["special", "very, exceptionally (as an intensifier)", "unusual"] }
+    ],
+    "link": [
+      { "pos": "adj", "glosses": ["dangerous", "sly, cunning"] },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "physical connection, as in a hardware cable",
+          "logical connection, as in reasoning about causality",
+          "hyperlink"
+        ]
+      }
+    ],
+    "voorstellen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to present, to put forth, to introduce",
+          "to propose, to suggest",
+          "to imagine",
+          "to amount to, to matter, to be important",
+          "to represent, to depict"
+        ]
+      },
+      { "pos": "noun", "glosses": ["plural of voorstel"] }
+    ],
+    "kop": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "cup (for drinking)",
+          "head",
+          "a (male) human",
+          "head of a nail, pin etc.",
+          "front, lead, e.g. in a race; charge, control",
+          "heading (of a text), headline"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of koppen: first-person singular present indicative",
+          "inflection of koppen: second-person singular present indicative",
+          "inflection of koppen: imperative"
+        ]
+      }
+    ],
+    "aankomen": [{ "pos": "verb", "glosses": ["to arrive", "to depend", "to gain weight"] }],
+    "succes": [
+      { "pos": "noun", "article": "het", "glosses": ["success"] },
+      { "pos": "intj", "glosses": ["good luck"] }
+    ],
+    "belang": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["interest, concern", "importance, significance"]
+      }
+    ],
+    "bank": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "bench",
+          "couch, sofa",
+          "place where seashells are found",
+          "shallow part of the sea near the coast"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "a bank (financial institution)",
+          "the bank, a player who controls a deposit in some card games or board games and in gambling",
+          "a banknote, especially 100 Dutch guilders (also in the diminutives bankie or bankje.)",
+          "a bank, collection and/or repository"
+        ]
+      }
+    ],
+    "gebruik": [
+      { "pos": "noun", "article": "het", "glosses": ["use", "custom, practice"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of gebruiken: first-person singular present indicative",
+          "inflection of gebruiken: second-person singular present indicative",
+          "inflection of gebruiken: imperative"
+        ]
+      }
+    ],
+    "vriendin": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["female friend", "girlfriend (unmarried female romantic partner)"]
+      }
+    ],
+    "verschijnen": [{ "pos": "verb", "glosses": ["to appear, show up", "to be published"] }],
+    "publiek": [
+      { "pos": "noun", "article": "het", "glosses": ["audience"] },
+      { "pos": "adj", "glosses": ["public"] }
+    ],
+    "voorbij": [
+      {
+        "pos": "adv",
+        "glosses": ["past; just beyond", "past (implying motion)", "over (finished)"]
+      },
+      { "pos": "prep", "glosses": ["past, beyond"] },
+      { "pos": "adj", "glosses": ["past, previous"] }
+    ],
+    "kloppen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to knock or beat audibly",
+          "to defeat",
+          "to pulsate, like a heart",
+          "to be correct, to be true",
+          "to fit, work out, like a calculation; to make sense, to be true"
+        ]
+      },
+      { "pos": "noun", "glosses": ["plural of klop"] }
+    ],
+    "regel": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "line of writing, verse; (pre-printed) straight line to write it on",
+          "rule, regulation, custom, prescript; the statute of an order etc.",
+          "narrow slat; especially a ruler"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of regelen: first-person singular present indicative",
+          "inflection of regelen: second-person singular present indicative",
+          "inflection of regelen: imperative"
+        ]
+      }
+    ],
+    "ruim": [
+      { "pos": "adj", "glosses": ["spacious, roomy", "large, wide", "ample, generous"] },
+      { "pos": "adv", "glosses": ["more than, over, easily"] },
+      { "pos": "noun", "article": "het", "glosses": ["the wide, open space"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of ruimen: first-person singular present indicative",
+          "inflection of ruimen: second-person singular present indicative",
+          "inflection of ruimen: imperative"
+        ]
+      }
+    ],
+    "arm": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["arm", "branch (especially of streams and organisations)"]
+      },
+      { "pos": "adj", "glosses": ["poor (not rich)", "poor (unfortunate)"] }
+    ],
+    "eerlijk": [{ "pos": "adj", "glosses": ["honest", "fair, just"] }],
+    "middel": [
+      { "pos": "noun", "article": "het", "glosses": ["means", "medicine, cure"] },
+      { "pos": "noun", "article": "de/het", "glosses": ["waist"] },
+      {
+        "pos": "name",
+        "glosses": [
+          "a hamlet in Zaanstad, North Holland, Netherlands",
+          "a hamlet in Olst-Wijhe, Overijssel, Netherlands"
+        ]
+      }
+    ],
+    "lokaal": [
+      { "pos": "adj", "glosses": ["local"] },
+      { "pos": "noun", "article": "het", "glosses": ["room, hall, particularly a classroom"] }
+    ],
+    "daarnaast": [
+      {
+        "pos": "adv",
+        "glosses": ["pronominal adverb form of naast + dat", "besides, in addition (to that)"]
+      }
+    ],
+    "aannemen": [
+      {
+        "pos": "verb",
+        "glosses": ["to take", "to accept", "to adopt", "to assume", "to engage (for a job)"]
+      }
+    ],
+    "grens": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["physical, territorial border, frontier", "boundary, limit, threshold"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of grenzen: first-person singular present indicative",
+          "inflection of grenzen: second-person singular present indicative",
+          "inflection of grenzen: imperative"
+        ]
+      }
+    ],
+    "functie": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["job, position", "function, purpose", "use, purpose (of a machine or tool)"]
+      }
+    ],
+    "dik": [
+      { "pos": "adj", "glosses": ["thick", "fat"] },
+      { "pos": "adv", "glosses": ["fatly, thickly", "well, rather, considerably"] }
+    ],
+    "kennis": [
+      { "pos": "noun", "article": "de", "glosses": ["knowledge"] },
+      { "pos": "noun", "article": "de", "glosses": ["acquaintance, friend"] }
+    ],
+    "schuld": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "debt, account payable",
+          "blame, fault (responsibility for a mishap or mistake)",
+          "guilt; fault (condition of moral deficiency)"
+        ]
+      }
+    ],
+    "burger": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["citizen, civilian", "middle-class or bourgeois person, burgher"]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "a burger; a hamburger or similar type of fast food, typically but not necessarily containing meat"
+        ]
+      },
+      { "pos": "name", "glosses": ["a surname"] }
+    ],
+    "voeren": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to guide, lead",
+          "to wage (war)",
+          "to bear a coat of arms",
+          "to bear a name unofficially or semi-officially (e.g. in the Middle Ages when names were not entirely fixed yet)."
+        ]
+      },
+      { "pos": "verb", "glosses": ["to line (cover the inner surface)"] },
+      { "pos": "verb", "glosses": ["to feed"] },
+      { "pos": "verb", "glosses": ["inflection of varen: plural past indicative"] },
+      { "pos": "name", "glosses": ["a municipality of Limburg, Belgium"] }
+    ],
+    "economie": [{ "pos": "noun", "article": "de", "glosses": ["economics", "economy"] }],
+    "verklaren": [{ "pos": "verb", "glosses": ["to declare, state", "to explain", "to clarify"] }],
+    "lucht": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["air (mixture of gases)", "sky", "odour, smell"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of luchten: singular present indicative",
+          "inflection of luchten: imperative"
+        ]
+      }
+    ],
+    "controle": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "checkup, investigation",
+          "control (having someone or something in one's power)"
+        ]
+      }
+    ],
+    "geluk": [{ "pos": "noun", "article": "het", "glosses": ["luck, good luck", "happiness"] }],
+    "herinneren": [
+      { "pos": "verb", "glosses": ["to remind, prompt", "to remember, remind oneself, recall"] }
+    ],
+    "stand": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "posture, position, bearing",
+          "rank, standing, station; class",
+          "score (of a game, match)"
+        ]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["stand (small building or booth)"] }
+    ],
+    "proces": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["a process, sequential proceeding", "a trial, court case, lawsuit"]
+      }
+    ],
+    "vlak": [
+      { "pos": "adj", "glosses": ["flat, plane"] },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["a plain, a flat surface", "a domain, sphere, field of interest"]
+      },
+      { "pos": "adv", "glosses": ["straight, immediately, just, right"] },
+      { "pos": "noun", "article": "de", "glosses": ["a spot, soiled mark"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of vlakken: first-person singular present indicative",
+          "inflection of vlakken: second-person singular present indicative",
+          "inflection of vlakken: imperative"
+        ]
+      }
+    ],
+    "tekenen": [
+      { "pos": "verb", "glosses": ["to draw (by pencil)", "to sign (write a signature)"] },
+      { "pos": "noun", "glosses": ["plural of teken"] }
+    ],
+    "namelijk": [
+      {
+        "pos": "adv",
+        "glosses": ["namely", "Used to indicate that a statement explains an earlier one."]
+      }
+    ],
+    "uitkomen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to be able to figure out or find a solution for",
+          "to come out right, to fit together, to be solvable, to have a result or solution",
+          "to be fitting, to be convenient",
+          "to hatch",
+          "to come true"
+        ]
+      }
+    ],
+    "afspraak": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["arrangement, agreement, understanding", "appointment, date"]
+      }
+    ],
+    "cijfer": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "digit, numeral",
+          "statistic, figure",
+          "a grade given for an assignment or class, particularly in primary school"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of cijferen: first-person singular present indicative",
+          "inflection of cijferen: second-person singular present indicative",
+          "inflection of cijferen: imperative"
+        ]
+      }
+    ],
+    "daarvoor": [
+      {
+        "pos": "adv",
+        "glosses": [
+          "pronominal adverb form of voor + dat: before that, previously, formerly",
+          "pronominal adverb form of voor + dat: for that, therefore"
+        ]
+      }
+    ],
+    "boodschap": [{ "pos": "noun", "article": "de", "glosses": ["message", "errand"] }],
+    "verband": [
+      { "pos": "noun", "article": "het", "glosses": ["a bandage", "a link or relation"] }
+    ],
+    "schat": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "a treasure, amassed valuables",
+          "a rich (varied, rare, large …) collection or find (regardless of intrinsic value)",
+          "honey, darling, sweet person (term of endearment)"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of schatten: first/second/third-person singular present indicative",
+          "inflection of schatten: imperative"
+        ]
+      }
+    ],
+    "voorzien": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to provide, to supply (optionally [with van ‘with’])",
+          "to facilitate",
+          "to foresee, to predict, to expect",
+          "to envision"
+        ]
+      },
+      { "pos": "verb", "glosses": ["past participle of voorzien"] }
+    ],
+    "inzetten": [
+      {
+        "pos": "verb",
+        "glosses": ["to insert", "to start off", "to use, to employ", "place a bet"]
+      }
+    ],
+    "spoor": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["track", "railway track", "trace", "spoor", "lead, trail, clue"]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["spur (multiple senses)", "spore"] },
+      { "pos": "name", "glosses": ["a surname"] }
+    ],
+    "stof": [
+      { "pos": "noun", "article": "het", "glosses": ["dust"] },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "substance in general, matter, material",
+          "a specific substance or material",
+          "a textile fabric",
+          "a subject, topic(s), something to think about or discuss",
+          "a curriculum or syllabus"
+        ]
+      }
+    ],
+    "aantrekken": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to attract, exert a pulling force (on an object) such as gravity",
+          "to attract, draw, allure, appeal (to someone)",
+          "to tighten by pulling",
+          "to put on (e.g. clothing)",
+          "to take heed, to take an interest in something, to let oneself be bothered by"
+        ]
+      }
+    ],
+    "aardig": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "friendly, nice",
+          "fairly, quite (as an adverb)",
+          "nice",
+          "considerable, substantial"
+        ]
+      }
+    ],
+    "hoop": [
+      { "pos": "noun", "article": "de", "glosses": ["hope, aspiration, wish"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of hopen: first-person singular present indicative",
+          "inflection of hopen: second-person singular present indicative",
+          "inflection of hopen: imperative"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "a pile, heap, stack",
+          "a lot, heaps",
+          "a pile of manure, faeces",
+          "a mass",
+          "a multitude, a throng"
+        ]
+      }
+    ],
+    "oplossen": [{ "pos": "verb", "glosses": ["to dissolve", "to solve"] }],
+    "steken": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to prick, sting",
+          "to sting, hurt",
+          "to stab, thrust (with a sharp instrument such as a dagger)",
+          "to insert, put in"
+        ]
+      },
+      { "pos": "noun", "glosses": ["plural of steek"] }
+    ],
+    "leiding": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["lead (act of leading), control", "leadership, direction", "pipe, pipeline"]
+      }
+    ],
+    "aandoen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to turn on (e.g. a light)",
+          "to put on (clothes), don",
+          "to rouse an impression, strike oneself as",
+          "to engender, cause",
+          "to affect, harm (such as a disease to a body part)"
+        ]
+      }
+    ],
+    "aangeven": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to hand, to pass",
+          "to indicate, to point out",
+          "to report, to notify, to declare",
+          "to say, to indicate, to state, to express"
+        ]
+      }
+    ],
+    "motor": [
+      { "pos": "noun", "article": "de", "glosses": ["engine (mechanical device)", "motorbike"] }
+    ],
+    "zak": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["sack or sack-like container, such as a bag, sachet, pouch", "a pocket"]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["a sack or 'tent', oversized or otherwise mismade female gown, dress"]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["the action of descending; a descent", "a physical depression; flattened area"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of zakken: first-person singular present indicative",
+          "inflection of zakken: second-person singular present indicative",
+          "inflection of zakken: imperative"
+        ]
+      }
+    ],
+    "plaat": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["board, sheet, plate", "record (e.g. an LP)", "roti (unleavened flatbread)"]
+      },
+      { "pos": "name", "glosses": ["a hamlet in Gulpen-Wittem, Limburg, Netherlands"] }
+    ],
+    "landelijk": [{ "pos": "adj", "glosses": ["national", "rural"] }],
+    "doorgaan": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to go through (with), to proceed, continue",
+          "to take place, (hence negated) to fall through, be cancelled"
+        ]
+      }
+    ],
+    "duurzaam": [{ "pos": "adj", "glosses": ["durable, lasting", "sustainable"] }],
+    "verklaring": [
+      { "pos": "noun", "article": "de", "glosses": ["declaration, statement", "explanation"] }
+    ],
+    "rapport": [{ "pos": "noun", "article": "het", "glosses": ["a report", "a report card"] }],
+    "opzetten": [
+      { "pos": "verb", "glosses": ["to set up, to install", "to put on", "to stuff, taxidermy"] }
+    ],
+    "slagen": [
+      {
+        "pos": "verb",
+        "glosses": ["to succeed (obtaining what was desired)", "to pass a test or examination"]
+      },
+      { "pos": "noun", "glosses": ["plural of slag"] }
+    ],
+    "eenheid": [{ "pos": "noun", "article": "de", "glosses": ["unity", "unit (measure)"] }],
+    "slot": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["lock (something used for fastening)", "castle", "end, conclusion, final"]
+      }
+    ],
+    "geest": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "ghost, spirit, immaterial being",
+          "mind, mental consciousness",
+          "mindset, mentality",
+          "life force, vital energy",
+          "spirit, gas, distillate, essence"
+        ]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["heath, heathland"] }
+    ],
+    "herinnering": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "a memory, something that one remembers",
+          "the act of remembering",
+          "a reminder, something that reminds one about something",
+          "a souvenir, a keepsake"
+        ]
+      }
+    ],
+    "aanpassen": [
+      { "pos": "verb", "glosses": ["to change, adjust", "to adjust, adapt", "to fit, try on"] }
+    ],
+    "val": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["a fall (act or event of falling)", "a downfall, demise"]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["a physical trap, snare", "any trap, ploy"] },
+      { "pos": "noun", "article": "het", "glosses": ["halyard"] },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["any of its relatives in the family Siluridae"]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["an East Indian weight for silver and gold."] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of vallen: first-person singular present indicative",
+          "inflection of vallen: second-person singular present indicative",
+          "inflection of vallen: imperative"
+        ]
+      },
+      { "pos": "name", "glosses": ["a hamlet in Terneuzen, Zeeland, Netherlands"] }
+    ],
+    "realiseren": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to realize, to achieve, to bring about",
+          "to realise (UK), realize (US), to become aware of"
+        ]
+      }
+    ],
+    "opkomen": [
+      {
+        "pos": "verb",
+        "glosses": ["to come up, to rise", "to stand up for", "to come on (i.e. a stage)"]
+      }
+    ],
+    "overeenkomst": [{ "pos": "noun", "article": "de", "glosses": ["similarity", "agreement"] }],
+    "eenmaal": [
+      { "pos": "adv", "glosses": ["once", "just, simply (in nu eenmaal: that's how it is)"] }
+    ],
+    "opname": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "the act of absorbing or assimilating, uptake, absorption",
+          "a recording, a record, something that has been recorded",
+          "the act of recording",
+          "the act of including, adopting or assimilating",
+          "an intake, admission (for medical services)"
+        ]
+      },
+      { "pos": "verb", "glosses": ["singular dependent-clause past subjunctive of opnemen"] }
+    ],
+    "treffen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to hit, strike",
+          "to find (by chance), hit upon, to encounter",
+          "to be opportune",
+          "to meet with"
+        ]
+      },
+      { "pos": "noun", "article": "het", "glosses": ["encounter", "meeting"] }
+    ],
+    "instelling": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "institution",
+          "attitude",
+          "setting, configuration option",
+          "adjustment",
+          "setting, atmosphere"
+        ]
+      }
+    ],
+    "golf": [
+      { "pos": "noun", "article": "de", "glosses": ["wave", "gulf"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of golven: first-person singular present indicative",
+          "inflection of golven: second-person singular present indicative",
+          "inflection of golven: imperative"
+        ]
+      },
+      { "pos": "noun", "article": "het", "glosses": ["golf"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of golfen: first-person singular present indicative",
+          "inflection of golfen: second-person singular present indicative",
+          "inflection of golfen: imperative"
+        ]
+      }
+    ],
+    "bakken": [{ "pos": "verb", "glosses": ["to bake", "to pan-fry"] }],
+    "uitdoen": [{ "pos": "verb", "glosses": ["to take off (clothes)", "to turn off (a switch)"] }],
+    "kost": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["cost, expenses", "board, livelihood, meals and lodgings", "food, nourishment"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of kosten: first/second/third-person singular present indicative",
+          "inflection of kosten: imperative"
+        ]
+      }
+    ],
+    "daarop": [
+      {
+        "pos": "adv",
+        "glosses": ["pronominal adverb form of op + dat", "thereupon, following that"]
+      }
+    ],
+    "ton": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "barrel",
+          "ton (1000 kilograms)",
+          "100,000 of some monetary unit, particularly guilders",
+          "a large amount"
+        ]
+      },
+      { "pos": "name", "glosses": ["a male given name"] }
+    ],
+    "menen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to think; to have an opinion or assumption",
+          "to mean (to be serious and sincere; to have conviction in)"
+        ]
+      }
+    ],
+    "knap": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "attractive, handsome, pretty",
+          "impressive, decent, rather good or big",
+          "smart, intelligent, gifted, clever"
+        ]
+      },
+      { "pos": "adv", "glosses": ["quite, rather, pretty (reinforces what follows)"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of knappen: first-person singular present indicative",
+          "inflection of knappen: second-person singular present indicative",
+          "inflection of knappen: imperative"
+        ]
+      }
+    ],
+    "herstellen": [{ "pos": "verb", "glosses": ["to restore, repair", "to recover, recuperate"] }],
+    "blad": [
+      { "pos": "noun", "article": "het", "glosses": ["a leaf (of a plant)"] },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "a sheet of paper, leaf (in a book)",
+          "a page",
+          "a magazine or other periodical publication",
+          "the flat section on the upper side of a table or desk",
+          "the broad, flat blade of a weapon or tool; a blade"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["a usufruct (right to make use or derive profit from somebody else's property)"]
+      }
+    ],
+    "ingaan": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to enter, to go inside",
+          "to come into effect, to take effect",
+          "to go along with, to go into (a discussion, argument, request etc.)",
+          "to contradict, to go against"
+        ]
+      }
+    ],
+    "bord": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "plate, dish (cutlery)",
+          "plank, board (as in \"blackboard\" (see schoolbord) or as in \"chessboard\" (see schaakbord))",
+          "sign (traffic, etc.)"
+        ]
+      }
+    ],
+    "mate": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["archaic form of maat (“measure”)", "moderation (met mate: in moderation)"]
+      },
+      { "pos": "noun", "glosses": ["dative singular of maat degree, extent"] },
+      { "pos": "verb", "glosses": ["singular past subjunctive of meten"] },
+      { "pos": "noun", "article": "de", "glosses": ["alternative spelling of maté"] }
+    ],
+    "alsjeblieft": [{ "pos": "adv", "glosses": ["please", "here you are"] }],
+    "pak": [
+      { "pos": "noun", "article": "het", "glosses": ["package", "suit (set of clothes)"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of pakken: first-person singular present indicative",
+          "inflection of pakken: second-person singular present indicative",
+          "inflection of pakken: imperative"
+        ]
+      }
+    ],
+    "uitbrengen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to bring out – e.g. the vote",
+          "to release – e.g. a record",
+          "to utter – e.g. a word"
+        ]
+      }
+    ],
+    "schijnen": [{ "pos": "verb", "glosses": ["to shine", "to appear, to seem"] }],
+    "verlopen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to proceed, to go by",
+          "to expire, to become invalid",
+          "to fade",
+          "to go fast/slow, to go out of pace"
+        ]
+      },
+      { "pos": "verb", "glosses": ["past participle of verlopen"] }
+    ],
+    "blik": [
+      { "pos": "noun", "article": "de", "glosses": ["a glance", "a manner of looking"] },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "a can, a tin (container)",
+          "sheet metal, tin plate; the metallic material tins are made of, often coated with tin or pewter",
+          "a dustpan"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of blikken: first-person singular present indicative",
+          "inflection of blikken: second-person singular present indicative",
+          "inflection of blikken: imperative"
+        ]
+      }
+    ],
+    "opzoeken": [
+      {
+        "pos": "verb",
+        "glosses": ["to visit", "to seek, look for", "to look up (e.g. in a directory)"]
+      }
+    ],
+    "afnemen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to decrease",
+          "to take off, to remove",
+          "to take, to draw",
+          "to have (someone) undergo"
+        ]
+      }
+    ],
+    "inhouden": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to contain, to encompass, to include",
+          "to mean, to imply",
+          "to contain/restrain oneself"
+        ]
+      },
+      { "pos": "noun", "glosses": ["plural of inhoud"] }
+    ],
+    "treden": [
+      {
+        "pos": "verb",
+        "glosses": ["to tread, step", "to take effect, come into force (in werking treden)"]
+      },
+      { "pos": "noun", "glosses": ["plural of tred"] },
+      { "pos": "noun", "glosses": ["plural of trede", "plural of tree"] }
+    ],
+    "borst": [
+      { "pos": "noun", "article": "de", "glosses": ["chest, thorax", "breast"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of borsten: first/second/third-person singular present indicative",
+          "inflection of borsten: imperative"
+        ]
+      },
+      { "pos": "name", "glosses": ["a surname"] }
+    ],
+    "pop": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "cocoon, pupa",
+          "doll",
+          "As a term for a girl or woman",
+          "a pretty girl or young woman",
+          "guilder"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of poppen: first-person singular present indicative",
+          "inflection of poppen: second-person singular present indicative",
+          "inflection of poppen: imperative"
+        ]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["pop, pop music"] }
+    ],
+    "neef": [{ "pos": "noun", "article": "de", "glosses": ["male cousin", "nephew"] }],
+    "ontslag": [{ "pos": "noun", "article": "het", "glosses": ["discharge", "resignation"] }],
+    "uiterlijk": [
+      { "pos": "noun", "article": "het", "glosses": ["appearance"] },
+      { "pos": "adj", "glosses": ["external"] },
+      { "pos": "adv", "glosses": ["latest; at latest; no later than"] }
+    ],
+    "schaal": [
+      { "pos": "noun", "article": "de", "glosses": ["shell (of an egg or a nut)"] },
+      { "pos": "noun", "article": "de", "glosses": ["shallow bowl"] },
+      { "pos": "noun", "article": "de", "glosses": ["scale (e.g. for measuring)"] }
+    ],
+    "aanhouden": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to arrest",
+          "to hail (a cab); to stop (someone in order to ask a question)",
+          "to keep up, keep on, maintain",
+          "to be ongoing, to persist",
+          "to keep on, to continue wearing (clothing)"
+        ]
+      }
+    ],
+    "zuster": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "sister (fictive female kin member)",
+          "sister (nun)",
+          "nurse (woman who provides care for the ill)"
+        ]
+      }
+    ],
+    "langskomen": [
+      { "pos": "verb", "glosses": ["to pass by, to come past", "to drop in, come by, visit"] }
+    ],
+    "vervelend": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "boring, uninteresting",
+          "annoying, causing irritation or annoyance; vexatious",
+          "troublesome"
+        ]
+      },
+      { "pos": "verb", "glosses": ["present participle of vervelen"] }
+    ],
+    "verbetering": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "an improvement, amelioration",
+          "a correction, rectification,",
+          "a reparation, amendment",
+          "the act or process of improving, correcting etc.",
+          "a raise, promotion etc."
+        ]
+      }
+    ],
+    "schelen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to ail (cause to suffer)",
+          "to care (het kan me niet schelen: I don't care)",
+          "to make a difference"
+        ]
+      }
+    ],
+    "aangaan": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to be a concern to, to concern",
+          "to enter (into something), to begin (something)",
+          "to start, to turn on (of a machine or device, or lights)"
+        ]
+      }
+    ],
+    "invoeren": [{ "pos": "verb", "glosses": ["to introduce", "to input, enter", "to import"] }],
+    "aanwijzing": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "indication, sign (something that indicates)",
+          "instruction, direction (usually plural)",
+          "hint, clue"
+        ]
+      }
+    ],
+    "vermogen": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "ability, power, capacity",
+          "fortune (large sum of money)",
+          "wealth, fortune, property"
+        ]
+      },
+      { "pos": "verb", "glosses": ["to be able to do, to be able to achieve"] },
+      { "pos": "verb", "glosses": ["past participle of vermogen"] }
+    ],
+    "praktisch": [
+      { "pos": "adj", "glosses": ["practical"] },
+      { "pos": "adv", "glosses": ["practically, virtually (almost always)"] }
+    ],
+    "data": [
+      {
+        "pos": "noun",
+        "glosses": ["plural of datum", "dates (plural of datum)", "data, information"]
+      }
+    ],
+    "overkomen": [
+      { "pos": "verb", "glosses": ["to come across, seem", "to come by, visit"] },
+      { "pos": "verb", "glosses": ["to happen, befall"] },
+      { "pos": "verb", "glosses": ["past participle of overkomen"] }
+    ],
+    "handelen": [
+      { "pos": "verb", "glosses": ["to trade, do business", "to act"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "to handle, to deal with or endure something or someone (particularly emotionally)"
+        ]
+      }
+    ],
+    "verwerken": [
+      {
+        "pos": "verb",
+        "glosses": ["to process", "to assimilate, to cope with, to come to terms with"]
+      }
+    ],
+    "beurs": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "a purse, both as object or capital",
+          "various objects of similar shape",
+          "a stock exchange or exchange market for goods; also used absolutely for the financial sector",
+          "a fair, event or place where specific goods, services or know-how are physically presented and usually traded or bartered, often aimed at collectors; a trade f…",
+          "a stipend provided by a foundation or other benefactor for a particular purpose, e.g. a scholarship"
+        ]
+      },
+      { "pos": "adj", "glosses": ["bruised, hence sore"] },
+      { "pos": "name", "glosses": ["Boirs, a village in Belgium"] }
+    ],
+    "uitzien": [{ "pos": "verb", "glosses": ["to look forward to", "to seem, look like"] }],
+    "zijde": [
+      { "pos": "noun", "article": "de", "glosses": ["side, face (of an object)"] },
+      { "pos": "noun", "article": "de", "glosses": ["silk"] },
+      { "pos": "contraction", "glosses": ["contraction of zijt + gij"] }
+    ],
+    "afspreken": [
+      { "pos": "verb", "glosses": ["to agree, to make an agreement", "to make an appointment"] }
+    ],
+    "lenen": [
+      { "pos": "verb", "glosses": ["to borrow", "to lend", "to lend itself to, be fit"] },
+      { "pos": "noun", "glosses": ["plural of leen"] }
+    ],
+    "opschieten": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to hasten, hurry",
+          "to make progress, make headway",
+          "to get along",
+          "to coil a rope, usually around one's hand"
+        ]
+      }
+    ],
+    "afleggen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to cover (e.g. a distance)",
+          "to perish, to die",
+          "to be defeated",
+          "to prepare a deceased person for the funeral"
+        ]
+      }
+    ],
+    "besparen": [
+      { "pos": "verb", "glosses": ["to spare, save from", "to save (money), economize"] }
+    ],
+    "uitschakelen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to switch off, to turn off, to disable (to put a device out of action or deactivate a function of an electronic device)",
+          "to disable, to eliminate (in a contest or battle)"
+        ]
+      }
+    ],
+    "das": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "A badger, various species of genera Meles and Taxidea.",
+          "Eurasian badger (Meles meles)"
+        ]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["necktie", "scarf"] },
+      { "pos": "contraction", "glosses": ["nonstandard form of da's"] }
+    ],
+    "vannacht": [
+      {
+        "pos": "adv",
+        "glosses": [
+          "tonight, this night, the night at the end of the current day",
+          "last night, the night at the end of the previous day"
+        ]
+      }
+    ],
+    "gerust": [
+      { "pos": "adj", "glosses": ["at ease; free of anxiety, without fear or worry"] },
+      { "pos": "verb", "glosses": ["past participle of rusten"] }
+    ],
+    "port": [
+      { "pos": "noun", "article": "de/het", "glosses": ["postage"] },
+      { "pos": "noun", "article": "de", "glosses": ["port, port wine, Porto"] },
+      {
+        "pos": "verb",
+        "glosses": ["inflection of porren: second/third-person singular present indicative"]
+      }
+    ],
+    "drank": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["beverage, drink", "alcoholic drinks, taken collectively"]
+      }
+    ],
+    "ondergaan": [
+      { "pos": "verb", "glosses": ["to undergo, endure", "to put up with"] },
+      { "pos": "verb", "glosses": ["past participle of ondergaan"] },
+      { "pos": "verb", "glosses": ["to go down; to set"] }
+    ],
+    "verzekeren": [{ "pos": "verb", "glosses": ["to assure", "to insure"] }],
+    "monster": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "a monster, terrifying and dangerous creature",
+          "an extremely antisocial person, especially a criminal"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "sample; small, representative quantity of a substance or material, as used for analysis or selection"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of monsteren: first-person singular present indicative",
+          "inflection of monsteren: second-person singular present indicative",
+          "inflection of monsteren: imperative"
+        ]
+      },
+      {
+        "pos": "name",
+        "glosses": ["a village and former municipality of Westland, South Holland, Netherlands"]
+      }
+    ],
+    "haast": [
+      { "pos": "noun", "article": "de", "glosses": ["hurry, haste"] },
+      { "pos": "adv", "glosses": ["almost, nearly"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of haasten: first/second/third-person singular present indicative",
+          "inflection of haasten: imperative"
+        ]
+      }
+    ],
+    "verhouding": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "proportion",
+          "relation, connection",
+          "intimate relationship between two persons"
+        ]
+      }
+    ],
+    "fris": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "fresh, refreshing",
+          "cool, chilly",
+          "clean, pure, hygienic",
+          "well-rested, rejuvenated, refreshed",
+          "subtly sour, a bit tart"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["soft drink; a cold sweet drink, usually carbonated"]
+      }
+    ],
+    "opvolgen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to succeed (come after, be next in line to)",
+          "to succeed, take office after the previous incumbent",
+          "to follow up, keep track"
+        ]
+      }
+    ],
+    "bot": [
+      {
+        "pos": "adj",
+        "glosses": ["not sharp, blunt, dull", "impolite, badly behaving: curt, blunt, rude"]
+      },
+      { "pos": "noun", "article": "het", "glosses": ["bone"] },
+      { "pos": "noun", "article": "de", "glosses": ["flounder (a type of fish)"] },
+      { "pos": "noun", "article": "de", "glosses": ["boot"] },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "a bot (software for repetitive minor tasks; computer-controlled character in video games)"
+        ]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["bud"] },
+      { "pos": "name", "glosses": ["a surname"] }
+    ],
+    "lift": [
+      { "pos": "noun", "article": "de", "glosses": ["a lift, an elevator", "a free ride, a lift"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of liften: first/second/third-person singular present indicative",
+          "inflection of liften: imperative"
+        ]
+      }
+    ],
+    "opzet": [
+      { "pos": "noun", "article": "de", "glosses": ["design, plan (concept)"] },
+      { "pos": "noun", "article": "het", "glosses": ["intention, intent"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "first/second/third-person singular dependent-clause present indicative of opzetten"
+        ]
+      }
+    ],
+    "onderhouden": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to maintain, to keep in good condition",
+          "to support, to provide for (a family)",
+          "to converse"
+        ]
+      },
+      { "pos": "verb", "glosses": ["past participle of onderhouden (“to maintain”)"] },
+      { "pos": "verb", "glosses": ["to submerge, keep under"] }
+    ],
+    "biologisch": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "biological (of biology)",
+          "organic; produced without chemical pest control (of food)"
+        ]
+      }
+    ],
+    "bevallen": [
+      { "pos": "verb", "glosses": ["to please, satisfy", "to give birth"] },
+      { "pos": "verb", "glosses": ["past participle of bevallen"] }
+    ],
+    "uitzoeken": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to pick out, to choose, to select",
+          "to sort out, to organise",
+          "to get to the bottom of, to investigate"
+        ]
+      }
+    ],
+    "oefening": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "practice",
+          "exercise (activity or problem to train a skill, e.g. exercises in educational material)"
+        ]
+      }
+    ],
+    "aanhanger": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "partisan, adherent",
+          "trailer (open-roof vehicle towed behind another vehicle)"
+        ]
+      }
+    ],
+    "onvoldoende": [
+      { "pos": "adj", "glosses": ["insufficient, not enough", "failing (of marks, grading)"] },
+      { "pos": "noun", "article": "de", "glosses": ["failing grade"] },
+      {
+        "pos": "adj",
+        "glosses": [
+          "inflection of onvoldoend: masculine/feminine singular attributive",
+          "inflection of onvoldoend: definite neuter singular attributive",
+          "inflection of onvoldoend: plural attributive"
+        ]
+      }
+    ],
+    "scheiding": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["separation", "a divorce", "a parting, a part (hairstyle)"]
+      }
+    ],
+    "heersen": [{ "pos": "verb", "glosses": ["to rule", "to prevail"] }],
+    "schenken": [
+      { "pos": "verb", "glosses": ["to give as a present, to gift", "to pour from a vessel"] }
+    ],
+    "broeder": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "friar, member -especially non-priest- of certain ecclesiastical (notably Catholic clerical) groups",
+          "member of a brotherhood, fraternity, order etc.; brother (fictive male kin member)",
+          "male medical nurse",
+          "colleague, especially if member of a corporation or other profession-related organisation",
+          "fellow faithful, especially in certain sects, such as the Hussite Moravian Brothers"
+        ]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["brooder"] }
+    ],
+    "onzeker": [{ "pos": "adj", "glosses": ["uncertain", "insecure"] }],
+    "nicht": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "female cousin; daughter of someone's uncle or aunt",
+          "niece; daughter of someone's brother or sister",
+          "niece; daughter of someone's brother- or sister-in-law"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["male homosexual, a gay man; in particular one who is camp or effeminate"]
+      }
+    ],
+    "overeenkomen": [{ "pos": "verb", "glosses": ["to agree", "to correspond to"] }],
+    "slang": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["snake, squamate of the suborder Serpentes", "hose (flexible tube)"]
+      },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["slang, language outside the conventional register specific to a social group"]
+      },
+      { "pos": "name", "glosses": ["Serpens"] }
+    ],
+    "jacht": [
+      { "pos": "noun", "article": "de", "glosses": ["hunt, hunting", "chase, pursuit"] },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["yacht (fast, light and now often luxurious (sailing) boat)"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of jachten: first/second/third-person singular present indicative",
+          "inflection of jachten: imperative"
+        ]
+      }
+    ],
+    "huishouden": [
+      { "pos": "verb", "glosses": ["to do housekeeping; keep house"] },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["the housekeeping", "a household, domestic unit of cohabitating people"]
+      }
+    ],
+    "noot": [
+      { "pos": "noun", "article": "de", "glosses": ["nut"] },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "note (musical note)",
+          "note (brief remark)",
+          "note (a commentary or reference appended to a text)"
+        ]
+      },
+      { "pos": "noun", "article": "het", "glosses": ["cattle, livestock", "cow"] }
+    ],
+    "zakken": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to fall, to drop, to sink",
+          "to come down, to go down",
+          "to fail, to flunk",
+          "to calm down"
+        ]
+      },
+      { "pos": "noun", "glosses": ["plural of zak"] }
+    ],
+    "nauw": [
+      { "pos": "adj", "glosses": ["narrow", "close"] },
+      { "pos": "noun", "article": "het", "glosses": ["strait"] }
+    ],
+    "overgaan": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to turn into",
+          "to ring (of a telephone or doorbell)",
+          "to move up",
+          "switch, shift (from one thing or status to another)",
+          "pass on to, bequeath (transfer ownership to another)",
+          "to get over, cross, pass (a hurdle)"
+        ]
+      }
+    ],
+    "uitroepen": [
+      { "pos": "noun", "glosses": ["plural of uitroep"] },
+      { "pos": "verb", "glosses": ["to cry out", "to proclaim"] }
+    ],
+    "aanleg": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "bent, disposition, nature",
+          "facility, talent",
+          "construction",
+          "the act of mooring"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": ["first-person singular dependent-clause present indicative of aanleggen"]
+      }
+    ],
+    "luiden": [
+      { "pos": "verb", "glosses": ["to sound", "to have a content or wording, to read"] },
+      { "pos": "noun", "glosses": ["alternative form of lieden"] }
+    ],
+    "kussen": [
+      { "pos": "verb", "glosses": ["to kiss, to give a kiss to", "to practice kissing"] },
+      { "pos": "noun", "article": "het", "glosses": ["pillow, cushion"] },
+      { "pos": "noun", "glosses": ["plural of kus"] }
+    ],
+    "grof": [
+      { "pos": "adj", "glosses": ["rough, coarse", "rude, very blunt", "extreme, gross, grave"] }
+    ],
+    "koper": [
+      { "pos": "noun", "article": "het", "glosses": ["copper (metal, element)"] },
+      { "pos": "noun", "article": "de", "glosses": ["buyer"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of koperen: first-person singular present indicative",
+          "inflection of koperen: second-person singular present indicative",
+          "inflection of koperen: imperative"
+        ]
+      }
+    ],
+    "zout": [
+      { "pos": "noun", "article": "het", "glosses": ["salt"] },
+      { "pos": "adj", "glosses": ["salted", "salty (taste)"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of zouten: first/second/third-person singular present indicative",
+          "inflection of zouten: imperative"
+        ]
+      }
+    ],
+    "voegen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to place, to put",
+          "to join (zich voegen bij: to join someone or a group)",
+          "to add",
+          "to grout",
+          "to fit, to suit",
+          "to submit, to comply"
+        ]
+      },
+      { "pos": "noun", "glosses": ["plural of voeg"] }
+    ],
+    "wortel": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "root (especially of a plant)",
+          "carrot (Daucus carota, especially Daucus carota subsp. sativa)",
+          "square root, root"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of wortelen: first-person singular present indicative",
+          "inflection of wortelen: second-person singular present indicative",
+          "inflection of wortelen: imperative"
+        ]
+      }
+    ],
+    "uitrusten": [
+      { "pos": "verb", "glosses": ["to rest"] },
+      { "pos": "verb", "glosses": ["to equip"] }
+    ],
+    "motief": [{ "pos": "noun", "article": "het", "glosses": ["a motive", "a motif, a pattern"] }],
+    "stam": [
+      { "pos": "noun", "article": "de", "glosses": ["trunk of a tree", "tribe, clan"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of stammen: first-person singular present indicative",
+          "inflection of stammen: second-person singular present indicative",
+          "inflection of stammen: imperative"
+        ]
+      }
+    ],
+    "dekken": [
+      {
+        "pos": "verb",
+        "glosses": ["to cover", "to set (the table)", "to mount and impregnate (a female animal)"]
+      }
+    ],
+    "prof": [
+      { "pos": "noun", "article": "de", "glosses": ["professor", "doctor, physician"] },
+      { "pos": "noun", "article": "de", "glosses": ["professional"] }
+    ],
+    "sportief": [
+      {
+        "pos": "adj",
+        "glosses": ["sporty, pertaining or partial to sports", "sportsmanlike, fair"]
+      }
+    ],
+    "hechten": [{ "pos": "verb", "glosses": ["to attach, to bind", "to suture, to stitch"] }],
+    "bekendheid": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "familiarity, acquaintance, knowledge",
+          "fame, name",
+          "someone famous, a celebrity"
+        ]
+      }
+    ],
+    "slopen": [
+      { "pos": "verb", "glosses": ["to demolish", "to waste someone, beat up", "to exhaust"] },
+      { "pos": "verb", "glosses": ["inflection of sluipen: plural past indicative"] }
+    ],
+    "schema": [
+      { "pos": "noun", "article": "het", "glosses": ["visualisation, diagram", "conceptual model"] }
+    ],
+    "kappen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to chop, as with an axe",
+          "to cut down, fell (e.g. a tree)",
+          "(in kappen op ...) to criticize",
+          "to cease, give up, stop"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "to fit with a hairstyle or headdress: to cut (someone's) hair and model it",
+          "to fit with a hairstyle or headdress: to dress (someone) with a bonnet, hood, cap",
+          "to cover (something) with a (heavy) hood, casing etc.",
+          "to trick (someone), play a prank on"
+        ]
+      },
+      { "pos": "verb", "glosses": ["to have offspring, especially piglets"] },
+      { "pos": "noun", "glosses": ["plural of kap"] }
+    ],
+    "verzetten": [
+      {
+        "pos": "verb",
+        "glosses": ["to move, to shift to another position", "to perform, to do", "to resist"]
+      }
+    ],
+    "inhalen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to fetch, bring in(side); harvest",
+          "to catch up (with)",
+          "to overtake, to pass (traffic)",
+          "to welcome, to receive warmly"
+        ]
+      }
+    ],
+    "duiden": [
+      { "pos": "verb", "glosses": ["to point to, refer to, suggest", "to explain, clarify"] }
+    ],
+    "uitoefenen": [
+      { "pos": "verb", "glosses": ["to exert", "to practise, to carry out (a profession or job)"] }
+    ],
+    "gemeen": [
+      {
+        "pos": "adj",
+        "glosses": ["mean, hurtful", "intense, extreme", "common, shared, communal"]
+      },
+      { "pos": "adv", "glosses": ["in common"] },
+      { "pos": "noun", "article": "het", "glosses": ["common people, plebs"] }
+    ],
+    "ketting": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["chain (a series of interconnected rings or links)", "necklace"]
+      }
+    ],
+    "verwijzing": [
+      { "pos": "noun", "article": "de", "glosses": ["reference", "referral", "link (hypertext)"] }
+    ],
+    "besturen": [
+      {
+        "pos": "verb",
+        "glosses": ["to steer", "to operate", "to drive (e.g. a car or vehicle)", "to govern"]
+      }
+    ],
+    "lens": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["crystalline lens in the eye", "contact lens"]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["a type of barbless harpoon used for killing whales"]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["alternative form of luns"] },
+      { "pos": "adj", "glosses": ["empty", "weak, flaccid"] },
+      { "pos": "name", "glosses": ["a surname"] }
+    ],
+    "moreel": [
+      { "pos": "adj", "glosses": ["moral"] },
+      { "pos": "noun", "article": "de/het", "glosses": ["morale"] }
+    ],
+    "voeding": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["food (for people), diet", "power supply", "nutrition"]
+      }
+    ],
+    "glad": [
+      { "pos": "adj", "glosses": ["smooth, polished", "slippery"] },
+      {
+        "pos": "adv",
+        "glosses": [
+          "completely, entirely (mostly along with verbs and adjective with a negative meaning)"
+        ]
+      }
+    ],
+    "alstublieft": [
+      {
+        "pos": "intj",
+        "glosses": ["please", "here you are (when handing something to someone else)"]
+      }
+    ],
+    "bende": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "gang, squad",
+          "mess as in: a disagreeable mixture of a large quantity of objects in disorder resulting from people misbehaving or animals stampeding"
+        ]
+      },
+      { "pos": "contraction", "glosses": ["contraction of bent + gij"] }
+    ],
+    "cv": [
+      { "pos": "noun", "article": "het", "glosses": ["curriculum vitae"] },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["initialism of centrale verwarming, central heating"]
+      },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["initialism of curriculum vitae, curriculum vitae"]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["initialism of centrale verwarming, central heating"]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["initialism of commanditaire vennootschap, limited partnership"]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["initialism of coöperatieve vennootschap, cooperative (type of company)"]
+      }
+    ],
+    "dol": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "crazy, silly, mad",
+          "mindless, reckless; irate",
+          "stripped, turning without gripping (of screws and screwthreads, taps, keys &c.)"
+        ]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["thole(-pin)", "rowlock, oarlock"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of dollen: first-person singular present indicative",
+          "inflection of dollen: second-person singular present indicative",
+          "inflection of dollen: imperative"
+        ]
+      }
+    ],
+    "inrichten": [
+      { "pos": "verb", "glosses": ["to arrange, organize", "to equip, furnish", "to set up"] }
+    ],
+    "overgeven": [
+      {
+        "pos": "verb",
+        "glosses": ["to hand over, to give over", "to surrender, to give oneself up", "to vomit"]
+      }
+    ],
+    "aanstellen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to appoint, to commission, to name for a role",
+          "to behave in an exaggerating, immature manner (e.g. childishly, with excessive emotionality, a sense of victimhood, or entitlement, etc.); to attitudinize"
+        ]
+      }
+    ],
+    "aangifte": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "declaration (taxes, customs, etc.)",
+          "report, statement (official account of a crime)"
+        ]
+      }
+    ],
+    "verkiezen": [{ "pos": "verb", "glosses": ["to prefer", "to elect"] }],
+    "zitting": [
+      { "pos": "noun", "article": "de", "glosses": ["meeting, session", "seat (of a chair)"] }
+    ],
+    "bedienen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to be of assistance to, to serve",
+          "to serve (at a restaurant)",
+          "to operate (a device)",
+          "to administer the last sacraments to",
+          "to utilise, to make use"
+        ]
+      }
+    ],
+    "straal": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "ray (a beam of light or radiation)",
+          "radius",
+          "a thin stream of liquid, a jet",
+          "stinger",
+          "frog (organ in the hoof)"
+        ]
+      },
+      { "pos": "adv", "glosses": ["obliviously, to the point of oblivion, utterly"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of stralen: first-person singular present indicative",
+          "inflection of stralen: second-person singular present indicative",
+          "inflection of stralen: imperative"
+        ]
+      }
+    ],
+    "matig": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "moderate",
+          "so-so, middling",
+          "gentle, lenient, not extreme, forgiving (of an authority figure)"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of matigen: first-person singular present indicative",
+          "inflection of matigen: second-person singular present indicative",
+          "inflection of matigen: imperative"
+        ]
+      }
+    ],
+    "duurzaamheid": [
+      { "pos": "noun", "article": "de", "glosses": ["durability", "sustainability"] }
+    ],
+    "hanteren": [{ "pos": "verb", "glosses": ["to utilize, wield", "to handle"] }],
+    "uitvinden": [{ "pos": "verb", "glosses": ["to invent", "to find out"] }],
+    "herhaling": [{ "pos": "noun", "article": "de", "glosses": ["repetition", "repeat, rerun"] }],
+    "sterkte": [
+      { "pos": "noun", "article": "de", "glosses": ["strength"] },
+      {
+        "pos": "intj",
+        "glosses": [
+          "expression used to wish someone the strength to persevere whatever hardship they are experiencing (usually illness, or the death of a loved one)",
+          "good luck"
+        ]
+      },
+      { "pos": "verb", "glosses": ["inflection of sterken: singular past indicative"] }
+    ],
+    "pikken": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to peck (as with a bird's beak), hammer",
+          "to tolerate, condone (accept begrudgingly), accept or stand (for) something",
+          "(informal) to steal, thieve, nick, snatch"
+        ]
+      },
+      { "pos": "verb", "glosses": ["to pitch, tar"] },
+      { "pos": "noun", "glosses": ["plural of pik"] }
+    ],
+    "afspelen": [
+      {
+        "pos": "verb",
+        "glosses": ["to play (a recording)", "to happen, to play out, to take place"]
+      }
+    ],
+    "bon": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["receipt", "ticket, fine (e.g. for speeding)", "voucher"]
+      }
+    ],
+    "pech": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["bad luck; misfortune", "breakdown, e.g. of a car"]
+      }
+    ],
+    "stilstaan": [
+      {
+        "pos": "verb",
+        "glosses": ["to stand still, to not move", "to stagnate", "to realise, to pay attention"]
+      }
+    ],
+    "versieren": [{ "pos": "verb", "glosses": ["to decorate", "to seduce"] }],
+    "uithalen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to lash out, strike out",
+          "to pull out, draw out",
+          "to do (something remarkable)",
+          "to speak, to say"
+        ]
+      }
+    ],
+    "knoop": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "button (knob or small disc serving as a fastener)",
+          "knot (i.e. a loop of string or any other long flexible material which cannot be untied without pulling part of the string through the loops)"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of knopen: first-person singular present indicative",
+          "inflection of knopen: second-person singular present indicative",
+          "inflection of knopen: imperative"
+        ]
+      }
+    ],
+    "verhoging": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "increase, the act of raising",
+          "elevation, an eminence (raised portion of land)",
+          "elevated body temperature, mild fever, febrile hyperthermia"
+        ]
+      }
+    ],
+    "inslaan": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to shatter, to break with force",
+          "to turn into, to follow (e.g. a different path or a corner)",
+          "to make provision for (e.g. a feast)",
+          "to strike with force (e.g. lightning)"
+        ]
+      }
+    ],
+    "bezighouden": [
+      {
+        "pos": "verb",
+        "glosses": ["to keep busy, to occupy", "to occupy oneself, to be productive"]
+      }
+    ],
+    "inrichting": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["arrangement, makeup", "institution (e.g. psychiatric)"]
+      }
+    ],
+    "flauw": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "boring, tasteless, uninspired",
+          "languid, weak",
+          "vague, hazy",
+          "tasteless, bland"
+        ]
+      }
+    ],
+    "echo": [
+      { "pos": "noun", "article": "de", "glosses": ["echo"] },
+      { "pos": "noun", "article": "de", "glosses": ["ultrasound scan"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of echoën: first-person singular present indicative",
+          "inflection of echoën: second-person singular present indicative",
+          "inflection of echoën: imperative"
+        ]
+      }
+    ],
+    "afzien": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to give up, to relinquish",
+          "to suffer, to endure something to the end despite a lack of enthusiasm",
+          "to cheat, to crib"
+        ]
+      }
+    ],
+    "uitvallen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to fall out (such as hair)",
+          "to be cancelled (of a class, train or event)",
+          "to drop out (of a competition)",
+          "to stop functioning, to become out of order",
+          "to turn out, result in"
+        ]
+      }
+    ],
+    "kleuren": [
+      { "pos": "verb", "glosses": ["to color, paint", "to blush, turn red"] },
+      { "pos": "noun", "glosses": ["plural of kleur"] }
+    ],
+    "binnenland": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "everything within the boundaries of a nation (as opposed to buitenland)",
+          "inland, hinterland, upcountry"
+        ]
+      }
+    ],
+    "opslag": [{ "pos": "noun", "article": "de", "glosses": ["storage", "raise (in wages)"] }],
+    "uitlaten": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to release, notably: to liberate, set free",
+          "to comment, to speak (zich uitlaten over: to comment on)",
+          "to release, notably: to walk, air (a pet, prisoner...)",
+          "to release, notably: to unleash (an ogre etc.)",
+          "to lengthen, notably a garment",
+          "to abstain from some (usually undesirable) action"
+        ]
+      },
+      { "pos": "noun", "glosses": ["plural of uitlaat"] }
+    ],
+    "afmelden": [
+      { "pos": "verb", "glosses": ["to check out", "to cancel, to call off", "to log out"] }
+    ],
+    "knuffel": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["a hug, cuddle", "a cuddly animal or other stuffed toy, plushie, soft toy"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of knuffelen: first-person singular present indicative",
+          "inflection of knuffelen: second-person singular present indicative",
+          "inflection of knuffelen: imperative"
+        ]
+      }
+    ],
+    "conditie": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["condition, state", "condition, conditional clause", "endurance"]
+      }
+    ],
+    "heffen": [
+      { "pos": "verb", "glosses": ["to raise, lift, heave", "to levy (a tax or toll)"] },
+      {
+        "pos": "name",
+        "glosses": ["a town in the municipality of Mechelen in the province of Antwerp, Belgium"]
+      }
+    ],
+    "voorlopen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to walk ahead of someone else",
+          "to be fast (of a clock), to be ahead",
+          "to lead the way",
+          "to walk in the front"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": ["to walk ahead of someone else", "to lead the way", "to walk in the front"]
+      }
+    ],
+    "onderdrukken": [{ "pos": "verb", "glosses": ["to oppress", "to suppress"] }],
+    "borrel": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "a shot of an alcoholic drink such as rum or gin; a tot",
+          "an informal, often impromptu reception or meetup, typically involving alcoholic drinks"
+        ]
+      }
+    ],
+    "verlenging": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["extension (act or process of making/becoming longer)", "extra time"]
+      }
+    ],
+    "opblazen": [
+      { "pos": "verb", "glosses": ["to blow up, to inflate, to upblow", "to explode, to set off"] }
+    ],
+    "sloop": [
+      { "pos": "noun", "article": "de/het", "glosses": ["pillowcase, pillowslip"] },
+      { "pos": "noun", "article": "de", "glosses": ["demolition"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "singular past indicative of sluipen",
+          "inflection of slopen: first-person singular present indicative",
+          "inflection of slopen: second-person singular present indicative",
+          "inflection of slopen: imperative"
+        ]
+      }
+    ],
+    "pols": [{ "pos": "noun", "article": "de", "glosses": ["wrist", "short for polsslag: pulse"] }],
+    "rede": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["reason (as a concept)", "address, discourse, speech"]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["a place to anchor, anchorage"] },
+      {
+        "pos": "verb",
+        "glosses": ["singular past subjunctive of rijden", "singular present subjunctive of reden"]
+      }
+    ],
+    "oppassen": [
+      { "pos": "verb", "glosses": ["to watch out, beware", "to babysit, take care, nurse"] }
+    ],
+    "toedoen": [
+      { "pos": "verb", "glosses": ["to close, shut"] },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "help, cooperation",
+          "doing, agency (door toedoen van: because of, through the actions of)",
+          "activity"
+        ]
+      }
+    ],
+    "aanvoeren": [
+      { "pos": "verb", "glosses": ["to supply", "to command"] },
+      { "pos": "noun", "glosses": ["plural of aanvoer"] }
+    ],
+    "kraan": [
+      { "pos": "noun", "article": "de", "glosses": ["crane (machine for lifting)", "tap, faucet"] },
+      { "pos": "noun", "article": "de", "glosses": ["synonym of kraanvogel (“crane (bird)”)"] },
+      { "pos": "noun", "article": "de", "glosses": ["a strong, manly man"] }
+    ],
+    "vorst": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "the generic term for prince, monarch, ruler",
+          "a prince, rendering of tradition-specific title of certain ranks (all below King)"
+        ]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["frost"] },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["copse, grove, woodland (a coppiced land smaller than a forest)"]
+      },
+      { "pos": "noun", "article": "de", "glosses": ["a ridgepole"] },
+      {
+        "pos": "verb",
+        "glosses": ["inflection of vorsen: second/third-person singular present indicative"]
+      },
+      {
+        "pos": "name",
+        "glosses": ["Forest (a municipality of Brussels, Brussels Capital Region, Belgium)"]
+      }
+    ],
+    "kwalijk": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "bad, undesirable",
+          "amiss (iets kwalijk nemen: to hold something against someone; neem me niet kwalijk: excuse me)",
+          "difficult"
+        ]
+      }
+    ],
+    "plas": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["a body of still water, pool", "puddle", "an act of urinating, or its result"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of plassen: first-person singular present indicative",
+          "inflection of plassen: second-person singular present indicative",
+          "inflection of plassen: imperative"
+        ]
+      },
+      { "pos": "name", "glosses": ["a surname"] }
+    ],
+    "balk": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["a beam, solid support", "a section, icon et cetera in such rectangular shape"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of balken: first-person singular present indicative",
+          "inflection of balken: second-person singular present indicative",
+          "inflection of balken: imperative"
+        ]
+      },
+      {
+        "pos": "name",
+        "glosses": ["a village and former municipality of De Fryske Marren, Friesland, Netherlands"]
+      }
+    ],
+    "tuig": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["thing", "physical device, contraption", "riff-raff", "harness"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of tuigen: first-person singular present indicative",
+          "inflection of tuigen: second-person singular present indicative",
+          "inflection of tuigen: imperative"
+        ]
+      }
+    ],
+    "vervolging": [{ "pos": "noun", "article": "de", "glosses": ["persecution", "prosecution"] }],
+    "sporen": [
+      { "pos": "verb", "glosses": ["to spur"] },
+      { "pos": "verb", "glosses": ["to agree, to align", "to be sane", "to travel by rail"] },
+      { "pos": "noun", "glosses": ["plural of spoor"] }
+    ],
+    "schop": [
+      { "pos": "noun", "article": "de", "glosses": ["a shovel, a spade, a digging tool"] },
+      { "pos": "noun", "article": "de", "glosses": ["kick, hit or strike with the leg or foot"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of schoppen: first-person singular present indicative",
+          "inflection of schoppen: second-person singular present indicative",
+          "inflection of schoppen: imperative"
+        ]
+      }
+    ],
+    "demonstreren": [
+      {
+        "pos": "verb",
+        "glosses": ["to demonstrate, to show", "to demonstrate, to protest in a group"]
+      }
+    ],
+    "veer": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "a feather, plume",
+          "a mechanical spring (e.g. metallic helix which resists stress)",
+          "a twisted leaf, notably of a fern"
+        ]
+      },
+      { "pos": "noun", "article": "het", "glosses": ["ferry"] },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of veren: first-person singular present indicative",
+          "inflection of veren: second-person singular present indicative",
+          "inflection of veren: imperative"
+        ]
+      }
+    ],
+    "oneerlijk": [{ "pos": "adj", "glosses": ["dishonest", "unfair, unjust"] }],
+    "pony": [
+      { "pos": "noun", "article": "de", "glosses": ["a pony, small horse breed"] },
+      { "pos": "noun", "article": "de/het", "glosses": ["a hairstyle with a fringe/bangs"] }
+    ]
+  }
+}

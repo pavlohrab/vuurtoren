@@ -1318,6 +1318,21 @@ dl.card-meaning dd,
 .card-senses li > span {
   grid-column: 2;
 }
+/* MEANING-1: Study or the state of a meaning, at the right of its row. */
+.card-senses li:has(> .card-sense-act) {
+  grid-template-columns: 24px 1fr auto;
+}
+.card-senses li > .card-sense-act {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: start;
+}
+.card-sense-act .k-link {
+  /* A bigger tap target, the row's height unchanged. */
+  margin: -8px -4px;
+  padding: 8px 4px;
+  font-weight: 600;
+}
 .card-sense-gloss {
   font-size: 15.5px;
   line-height: 1.4;

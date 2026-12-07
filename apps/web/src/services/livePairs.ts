@@ -11,6 +11,7 @@
 import type { AnalyzedToken, SentencePairs, WordPair } from "@app/core";
 import type { NlpClient, PairItem, PairedText } from "@app/nlp-client";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
+import { ALIGN_MIN_CONFIDENCE, type AlignedMeaning } from "./liveDictionary.js";
 import { nlpOutage } from "./liveSettings.js";
 import type { StoryPair, StorySentencePairs } from "./stories.js";
 import type { ReadingView } from "./types.js";
@@ -44,6 +45,34 @@ export function englishTokens(english: string): SentencePairs["englishTokens"] {
     end: m.index + m[0].length,
     text: m[0],
   }));
+}
+
+/**
+ * A word's English from its sentence's pairs (a bundled story's, or a text's extras): the
+ * English words it pairs with, and how sure the pairing is. Undefined when it has no pair.
+ * `joined`: only a pair that holds the word's detached particle too ("geeft … op" → "give up").
+ */
+export function pairedEnglish(
+  sent: StorySentencePairs | undefined,
+  tokens: readonly AnalyzedToken[],
+  i: number,
+  joined = false,
+): AlignedMeaning | undefined {
+  const t = tokens[i];
+  if (!t || !sent?.english) return undefined;
+  const words = tokens.filter((x) => x.sent === t.sent && x.is_word);
+  const k = words.findIndex((x) => x.i === i);
+  const pair = sent.pairs.find((p) => p.nl.includes(k));
+  if (k < 0 || !pair?.en.length) return undefined;
+  if (joined && !words.some((x, j) => x.particle_of === i && pair.nl.includes(j))) return undefined;
+  const en = englishTokens(sent.english);
+  const text = pair.en.map((n) => en[n]?.text).filter(Boolean);
+  if (!text.length) return undefined;
+  return {
+    text: text.join(" "),
+    confident: pair.confidence >= ALIGN_MIN_CONFIDENCE,
+    confidence: pair.confidence,
+  };
 }
 
 interface Sentence {

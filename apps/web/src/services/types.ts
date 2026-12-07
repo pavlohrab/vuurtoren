@@ -572,6 +572,8 @@ export interface AppServices
     state?: WordState;
     /** Only these lemma keys (Words filtered by a text, a course unit or a practice session). */
     keys?: string[];
+    /** With `keys`: also the meaning rows (`houden~love`) of those words, states only. */
+    withMeanings?: boolean;
     query?: string;
     limit?: number;
     offset?: number;

@@ -4,7 +4,7 @@
  * whether or not the starter decks exist. Words outside the list are "Other words".
  */
 import { type StarterWord, starterKey, starterLevelName, starterLevelOfRank } from "@app/anki";
-import type { WordState } from "@app/core";
+import { type WordState, splitMeaningKey } from "@app/core";
 
 /** Ranks and levels of the starter list, by key. */
 export interface StarterIndex {
@@ -108,6 +108,8 @@ export interface LevelProgress {
   fromAnki?: number;
 }
 
+const RANK: Record<WordState, number> = { unknown: 0, seen: 0, ignored: 0, learning: 1, known: 2 };
+
 /**
  * Known and learning words per level, from the learner's words (other keys are ignored); with
  * `fromAnki`, the keys of the words that came from Anki, how many known ones did.
@@ -129,14 +131,24 @@ export function levelProgress(
       },
     ]),
   );
+  // A meaning (`houden~love`) is not another word: a word counts once, by its strongest meaning.
+  const best = new Map<string, WordState>();
+  const ignored = new Set(words.filter((w) => w.state === "ignored").map((w) => w.key));
+  const anki = new Set<string>();
   for (const w of words) {
-    const l = levelOf(index, w.key);
-    const p = l === null ? undefined : out.get(l);
+    const { lemma } = splitMeaningKey(w.key);
+    if (levelOf(index, lemma) === null || ignored.has(lemma)) continue;
+    if (RANK[w.state] > (RANK[best.get(lemma) ?? "unknown"] ?? 0)) best.set(lemma, w.state);
+    // From Anki: the word's own card did.
+    if (w.key === lemma && fromAnki?.has(w.key)) anki.add(lemma);
+  }
+  for (const [lemma, state] of best) {
+    const p = out.get(levelOf(index, lemma)!);
     if (!p) continue;
-    if (w.state === "known") {
+    if (state === "known") {
       p.known++;
-      if (p.fromAnki !== undefined && fromAnki?.has(w.key)) p.fromAnki++;
-    } else if (w.state === "learning") p.learning++;
+      if (p.fromAnki !== undefined && anki.has(lemma)) p.fromAnki++;
+    } else if (state === "learning") p.learning++;
   }
   return [...out.values()];
 }

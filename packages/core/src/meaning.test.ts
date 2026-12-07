@@ -6,6 +6,12 @@ import {
   senseSlug,
   splitMeaningKey,
 } from "./meaning.js";
+import {
+  type InspectorAnki,
+  type InspectorEntry,
+  type SenseCard,
+  senseEntry,
+} from "./inspector.js";
 
 describe("meaning keys (MEANING-1)", () => {
   it("names a meaning by its English", () => {
@@ -34,5 +40,54 @@ describe("englishFitsSense", () => {
     expect(englishFitsSense("bench", "bank")).toBe(false);
     expect(englishFitsSense("be", "are")).toBe(false);
     expect(englishFitsSense("be", "be")).toBe(true);
+  });
+});
+
+describe("studying one meaning of the word card (MEANING-1)", () => {
+  const anki = (status: InspectorAnki["status"], noteIds: number[] = []): InspectorAnki => ({
+    status,
+    noteIds,
+    cardIds: noteIds.map((n) => n + 1),
+    prioritized: false,
+    markedKnown: false,
+    overridden: false,
+    native: true,
+  });
+  const entry = {
+    key: "houden~love",
+    lemma: "houden",
+    state: "unknown",
+    glosses: ["to love; to like", "to keep, preserve"],
+    meaning: { gloss: "to love; to like", wordKey: "houden" },
+    senseHere: "to love; to like",
+    anki: anki("absent"),
+  } as InspectorEntry;
+
+  it("a meaning row: its key, its card and its English, as a meaning of the word", () => {
+    const row: SenseCard = {
+      gloss: "to hold, to be engaged in",
+      key: "houden~hold",
+      state: "unknown",
+      anki: anki("absent"),
+    };
+    const e = senseEntry(entry, row);
+    expect(e.key).toBe("houden~hold");
+    expect(e.meaning).toEqual({ gloss: "to hold, to be engaged in", wordKey: "houden" });
+    expect(e.glosses[0]).toBe("to hold, to be engaged in");
+    expect(e.senseHere).toBeUndefined();
+    expect(e.anki.status).toBe("absent");
+  });
+
+  it("the word's own row is the word's card, not a meaning", () => {
+    const row: SenseCard = {
+      gloss: "to keep, preserve",
+      key: "houden",
+      state: "unknown",
+      anki: anki("new", [7]),
+    };
+    const e = senseEntry(entry, row);
+    expect(e.key).toBe("houden");
+    expect(e.meaning).toBeUndefined();
+    expect(e.anki.noteIds).toEqual([7]);
   });
 });
