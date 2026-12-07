@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { contentHash } from "./hash.js";
 import { compareHlc } from "./ids.js";
 import { createNodeDriver } from "./node.js";
-import { createRepository, type VuurtorenRepository } from "./repository.js";
+import { createRepository, type RepositoryProbe, type VuurtorenRepository } from "./repository.js";
 import { SCHEMA_VERSION } from "./schema.js";
 import type { AnkiWordEntry, AppEvent, SqlDriver } from "./types.js";
 
@@ -1069,5 +1069,57 @@ describe("batched reads and head", () => {
     await repo.append({ type: "SettingChanged", key: "x", value: 1 });
     await repo.append({ type: "SettingChanged", key: "x", value: 2 });
     expect(await repo.head()).toEqual({ deviceId: "dev1", seq: 2 });
+  });
+});
+
+describe("the probe a host can hand to the repository", () => {
+  it("reports the wait on the queue by caller, and each replay with its db calls per event type", async () => {
+    const real = await createNodeDriver();
+    let slow = false;
+    const driver: SqlDriver = {
+      exec: async (sql, params) => {
+        if (slow) await new Promise((r) => setTimeout(r, 25));
+        return real.exec(sql, params);
+      },
+      transaction: (fn) => real.transaction(fn),
+      close: () => real.close(),
+    };
+    const waits: [string | undefined, number][] = [];
+    const replays: number[] = [];
+    const applied: [string, number][] = [];
+    const probe: RepositoryProbe = {
+      waited: (who, ms) => waits.push([who, ms]),
+      replayed: (ms) => replays.push(ms),
+      applied: (type, execs) => applied.push([type, execs]),
+    };
+    const repo = await createRepository(driver, { deviceId: "dev1", probe });
+    open.push(repo);
+    await repo.append({ type: "SettingChanged", key: "theme", value: "dark" });
+
+    slow = true;
+    probe.caller = "first";
+    const a = repo.events();
+    probe.caller = "second";
+    const b = repo.events();
+    probe.caller = undefined;
+    await Promise.all([a, b]);
+    slow = false;
+    const second = waits.find(([who]) => who === "second");
+    expect(second?.[1]).toBeGreaterThanOrEqual(15);
+    expect(waits.find(([who]) => who === "first")?.[1]).toBeLessThan(15);
+
+    waits.length = 0;
+    await repo.rebuild();
+    expect(replays).toHaveLength(1);
+    expect(replays[0]).toBeGreaterThanOrEqual(0);
+    expect(applied.map(([t]) => t)).toContain("SettingChanged");
+    expect(applied.every(([, n]) => n >= 0)).toBe(true);
+  });
+
+  it("changes nothing without a probe", async () => {
+    const { repo } = await newRepo();
+    await repo.append({ type: "SettingChanged", key: "theme", value: "dark" });
+    await repo.rebuild();
+    expect((await repo.events()).length).toBe(1);
   });
 });

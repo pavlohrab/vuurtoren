@@ -88,9 +88,26 @@ function isSyncEvent(x: unknown, self: string, now: number): x is SyncEvent {
   );
 }
 
+/**
+ * What a host can read off the repository (the speed report does). Every hook is optional and
+ * nothing is kept here: without a probe the repository does no extra work.
+ */
+export interface RepositoryProbe {
+  /** Set by the host just before a repository call; read when that call joins the queue. */
+  caller?: string | undefined;
+  /** A call waited `ms` for the calls before it to finish. */
+  waited?(caller: string | undefined, ms: number): void;
+  /** A full replay of the log took `ms`. */
+  replayed?(ms: number): void;
+  /** One event of a replay was applied with `execs` database calls. */
+  applied?(type: string, execs: number): void;
+}
+
 export interface RepositoryOptions {
   /** Override the persisted device id (mainly for tests). */
   deviceId?: string;
+  /** Hooks for a host that measures (the speed report). */
+  probe?: RepositoryProbe;
   /** Clock in ms since epoch; injectable for tests. */
   now?: () => number;
 }
@@ -291,15 +308,38 @@ function ankiEntry(r: Row): AnkiWordEntry {
  * await repo.append({ type: "SettingChanged", key: "theme", value: "dark" });
  */
 export async function createRepository(
-  driver: SqlDriver,
+  rawDriver: SqlDriver,
   opts: RepositoryOptions = {},
 ): Promise<VuurtorenRepository> {
   const now = opts.now ?? Date.now;
+  const probe = opts.probe;
+
+  // With a probe that wants per-event counts, the driver counts its calls.
+  let execs = 0;
+  const driver: SqlDriver = probe?.applied
+    ? {
+        exec: (sql, params) => {
+          execs += 1;
+          return rawDriver.exec(sql, params);
+        },
+        transaction: (fn) => rawDriver.transaction(fn),
+        close: () => rawDriver.close(),
+      }
+    : rawDriver;
 
   // Simple promise-chain mutex.
   let tail: Promise<unknown> = Promise.resolve();
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
-    const run = tail.then(fn, fn);
+    let go = fn;
+    if (probe?.waited) {
+      const queued = performance.now();
+      const who = probe.caller;
+      go = () => {
+        probe.waited?.(who, performance.now() - queued);
+        return fn();
+      };
+    }
+    const run = tail.then(go, go);
     tail = run.catch(() => undefined);
     return run;
   };
@@ -385,24 +425,31 @@ export async function createRepository(
       const rows = await driver.exec("SELECT * FROM events ORDER BY hlc, id");
       for (const r of rows) {
         const e = toSync(r);
+        const before = execs;
         if (!guarded) await applyEvent(driver, contextOf(e));
         else {
           const error = await applyGuarded(e);
           if (error !== null) failed.push({ id: e.id, error });
         }
+        probe?.applied?.(e.event.type, execs - before);
       }
       return failed;
     };
-    await driver.exec("SAVEPOINT replay");
+    const t0 = probe?.replayed ? performance.now() : 0;
     try {
-      await pass(false);
-      await driver.exec("RELEASE replay");
-      return [];
-    } catch {
-      await driver.exec("ROLLBACK TO replay");
-      const failed = await pass(true);
-      await driver.exec("RELEASE replay");
-      return failed;
+      await driver.exec("SAVEPOINT replay");
+      try {
+        await pass(false);
+        await driver.exec("RELEASE replay");
+        return [];
+      } catch {
+        await driver.exec("ROLLBACK TO replay");
+        const failed = await pass(true);
+        await driver.exec("RELEASE replay");
+        return failed;
+      }
+    } finally {
+      probe?.replayed?.(performance.now() - t0);
     }
   }
 

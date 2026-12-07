@@ -4,7 +4,7 @@
  * computer the language server is the bundled sidecar; a phone uses its sync server's.
  * Everything above the driver (repository, services, screens) is the browser build's.
  */
-import { compactNowAndThen, mark, timed } from "../perf/speed.js";
+import { compactNowAndThen, mark, named, probe, timed } from "../perf/speed.js";
 import type { DataControls, DesktopLocal } from "../shell/AppInfo.js";
 import type { AppServices } from "../services/types.js";
 import { type DbLock, type DesktopBridge, routeNlpTo } from "./bridge.js";
@@ -66,7 +66,7 @@ export async function bootDesktopLocal(
   const driver = createNativeDriver(timed(bridge.db, "db"));
   let repo;
   try {
-    repo = await createRepository(driver);
+    repo = named(await createRepository(driver, { probe }), "repo");
     mark("database open (and caught up)");
     compactNowAndThen(repo);
   } catch (e) {
