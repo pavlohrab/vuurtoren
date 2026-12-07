@@ -36,6 +36,7 @@ import type { NlpClient, TextAnalysis } from "@app/nlp-client";
 import { IN_SENTENCE, composeGlosses, type LiveDictionary } from "./liveDictionary.js";
 import { DEFAULT_STAIRCASE, type LearnerCache } from "./liveLearner.js";
 import { fetchTexts } from "./textBatch.js";
+import { asOldest } from "./liveStories.js";
 import { nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError } from "./ocrReview.js";
 import { OurError, waitingForAnalysis } from "./errors.js";
@@ -122,6 +123,11 @@ export interface LiveTextsDeps {
   evidence?: () => ReadingEvidence;
   /** Keys that may become clozes without evidence (assumedFamiliar.ts). */
   assumedFamiliar?: () => Promise<ReadonlySet<string>>;
+  /**
+   * The bundled analysis of a story or news text whose content is the bundle's, else null
+   * (liveStories). Used before asking the language server.
+   */
+  bundledAnalysis?: (text: StoredText) => Promise<TextAnalysis | null>;
   /** A text's stored extras: seeded into the word sheet on opening; made after an analysis. */
   extras?: {
     /** Returns each word's English in its sentence, by token index (none: no extras). */
@@ -152,6 +158,7 @@ export function createLiveTexts({
   evidence,
   assumedFamiliar,
   extras,
+  bundledAnalysis,
   deviceKind = () => currentDevice().kind,
 }: LiveTextsDeps) {
   // Text content never changes under an id within this client (imports get new ids); another
@@ -190,6 +197,17 @@ export function createLiveTexts({
     );
     const analyzerVersion = analyses[0]?.analyzerVersion;
     return { tokens, ...(analyzerVersion ? { analyzerVersion } : {}) };
+  }
+
+  /**
+   * A story or news text synced from another device without its analysis: the bundle is here,
+   * so no server is needed. Null for any other text.
+   */
+  async function fromBundle(text: StoredText): Promise<AnalyzedToken[] | null> {
+    const bundled = await bundledAnalysis?.(text).catch(() => null);
+    if (!bundled) return null;
+    await repo.saveTextBundle(asOldest(text, bundled));
+    return bundled.tokens;
   }
 
   async function analyze(text: StoredText): Promise<AnalyzedToken[]> {
@@ -304,10 +322,16 @@ export function createLiveTexts({
   }
 
   async function computeView(textId: string): Promise<ReadingView | null> {
+    // Only a text opened on its own is re-analysed: planning many (Library, Words) never sends
+    // a request per text.
     const hit = cachedView(textId);
-    if (hit) return hit;
+    if (hit) {
+      refreshIfStale(hit.text);
+      return hit;
+    }
     const text = await repo.getText(textId);
     if (!text) return null;
+    if (text.tokens) refreshIfStale(text);
     return (await computeViews([text]))[0] ?? null;
   }
 
@@ -324,10 +348,9 @@ export function createLiveTexts({
     const views: ReadingView[] = [];
     const englishHere = new Map<string, ReadonlyMap<number, string>>();
     for (const text of texts) {
-      if (text.tokens) refreshIfStale(text);
       let tokens: AnalyzedToken[];
       try {
-        tokens = text.tokens ?? (await analyze(text));
+        tokens = text.tokens ?? (await fromBundle(text)) ?? (await analyze(text));
       } catch (error) {
         if (text.sourceKind !== "ai") throw error;
         views.push({ text, tokens: [], plans: [], staircase, analysisPending: true });

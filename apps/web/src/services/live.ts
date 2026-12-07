@@ -121,6 +121,8 @@ export function createLiveServices(
     autoCover,
     evidence,
     extras,
+    // Resolved at call time: the stories are created below.
+    bundledAnalysis: (t) => stories.bundledAnalysis(t),
     // The stored profile, read as it is: planning never migrates or saves one.
     assumedFamiliar: () =>
       assumedFamiliarKeys({

@@ -10,6 +10,8 @@ import { type VuurtorenRepository, contentHash, createRepository } from "@app/db
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
+import { asOldest } from "./liveStories.js";
+import { loadStories } from "./stories.js";
 import type { AppServices } from "./types.js";
 
 /** Common words the learner already knows; the rest of the text is new to them. */
@@ -62,6 +64,8 @@ function fakeBackend(opts: {
   aligned?: Record<string, string>;
   /** The language server's `/health` OCR flag; a PDF upload then reads as a scan. */
   ocr?: boolean;
+  /** The language server's analyzer version, as `/health` gives it. */
+  analyzer?: string;
 }) {
   const calls: string[] = [];
   const glossRequests: string[][] = [];
@@ -74,7 +78,12 @@ function fakeBackend(opts: {
     >;
     // The reader asks the server's analyzer version once per session.
     if (u.includes("/nlp/health"))
-      return Response.json({ status: "ok", version: "test", ocr: opts.ocr ?? true });
+      return Response.json({
+        status: "ok",
+        version: "test",
+        ocr: opts.ocr ?? true,
+        ...(opts.analyzer ? { analyzerVersion: opts.analyzer } : {}),
+      });
     if (u.includes("/nlp/extract/pdf"))
       return Response.json({ text: "", title: "", pages: 1, needs_ocr: true });
     if (u.includes("/nlp/")) nlpCalls.push(u.slice(u.indexOf("/nlp/") + 4));
@@ -464,6 +473,100 @@ describe("live text import", () => {
       /needs text recognition/,
     );
     expect(await services.ocrAvailable()).toBe(false);
+  });
+});
+
+describe("live bundled analysis", () => {
+  it("a story synced from another device opens from the Library with its bundled analysis, no server", async () => {
+    const backend = fakeBackend({});
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const [s] = await loadStories();
+    // The desktop's TextImported, synced: the phone has the text, not its analysis.
+    await repo.append({
+      type: "TextImported",
+      textId: `story:nl:${s!.slug}`,
+      title: s!.title,
+      lang: "nl",
+      source: { kind: "paste", ref: `story:${s!.slug}` },
+      content: s!.content,
+    });
+    const view = await services.getReading(`story:nl:${s!.slug}`);
+    expect(view?.tokens).toHaveLength(s!.tokens.length);
+    expect(backend.nlpCalls.filter((c) => c.startsWith("/analyze"))).toEqual([]);
+    expect((await repo.getText(`story:nl:${s!.slug}`))?.tokens).toHaveLength(s!.tokens.length);
+  });
+
+  it("a synced story whose text differs from the bundle goes to the language server", async () => {
+    const backend = fakeBackend({});
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const [s] = await loadStories();
+    await repo.append({
+      type: "TextImported",
+      textId: `story:nl:${s!.slug}`,
+      title: s!.title,
+      lang: "nl",
+      source: { kind: "paste", ref: `story:${s!.slug}` },
+      content: `${s!.content} Een zin meer.`,
+    });
+    // The fake server cannot analyse: the request is what counts here.
+    await services.getReading(`story:nl:${s!.slug}`).catch(() => undefined);
+    expect(backend.nlpCalls.filter((c) => c.startsWith("/analyze"))).toEqual(["/analyze/text"]);
+  });
+
+  it("the bundled analysis stored on opening never replaces another device's analysis", async () => {
+    const backend = fakeBackend({});
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const [s] = await loadStories();
+    const id = `story:nl:${s!.slug}`;
+    const imported = {
+      type: "TextImported" as const,
+      textId: id,
+      title: s!.title,
+      lang: "nl",
+      source: { kind: "paste" as const, ref: `story:${s!.slug}` },
+      content: s!.content,
+    };
+    const desktop = await createRepository(await createNodeDriver());
+    await desktop.append(imported);
+    await desktop.saveTextAnalysis({
+      textId: id,
+      contentHash: contentHash(s!.content),
+      tokens: s!.tokens,
+      analyzerVersion: "a2-newer",
+    });
+    await repo.append(imported);
+    await services.getReading(id);
+    await desktop.saveTextBundle((await repo.textBundle(id))!);
+    expect((await desktop.getText(id))?.analyzerVersion).toBe("a2-newer");
+    await desktop.close();
+  });
+
+  it("bundled stories are re-analysed one at a time, as the reader opens them, never all at once", async () => {
+    const backend = fakeBackend({ analyzer: "a9-server" });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const some = (await loadStories()).slice(0, 4);
+    for (const s of some) {
+      const text = { id: `story:nl:${s.slug}`, content: s.content };
+      await repo.append({
+        type: "TextImported",
+        textId: text.id,
+        title: s.title,
+        lang: "nl",
+        source: { kind: "paste", ref: `story:${s.slug}` },
+        content: s.content,
+      });
+      await repo.saveTextBundle(asOldest(text, s));
+    }
+    const analyses = () => backend.nlpCalls.filter((c) => c.startsWith("/analyze"));
+    // Words plans every text: none of them goes to the server.
+    await services.wordsToDecide({});
+    // The reader opens one: that one is re-analysed in the background.
+    await services.getReading(`story:nl:${some[0]!.slug}`);
+    await vi.waitFor(() => expect(analyses()).toHaveLength(1));
   });
 });
 

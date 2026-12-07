@@ -76,7 +76,8 @@ import { useDebounced } from "../useDebounced.js";
 import { useStableHandler } from "../useStableHandler.js";
 import { useWordActions } from "./useWordActions.js";
 import { TextComplete } from "./TextComplete.js";
-import { errorText } from "../services/errors.js";
+import { errorText, underlyingError } from "../services/errors.js";
+import { recordError } from "../feedback/feedback.js";
 import { usePageHeader, useShell } from "../shell/ShellContext.js";
 import { liftAboveSheet, revealAboveSheet } from "../shell/revealAboveSheet.js";
 import { useReaderAudio } from "../audio/ReaderAudio.js";
@@ -221,6 +222,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     queryKey: ["reading", textId],
     queryFn: () => services.getReading(textId),
   });
+  // What the text failed on, as the program said it: shown small and kept for a report.
+  const readingError = reading.isError && !reading.data ? reading.error : null;
+  const readingErrorDetails = readingError ? underlyingError(readingError) : undefined;
+  useEffect(() => {
+    if (readingError) recordError(underlyingError(readingError) ?? errorText(readingError));
+  }, [readingError]);
   // A phone without a server can't prepare a text: it waits for the computer's analysis, and
   // opens here by itself when a sync brings it (the sync refreshes every query).
   const canAdd = useCanAddTexts();
@@ -1296,7 +1303,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       <div className="page">
         <EmptyState
           title="This text could not be opened"
-          description={errorText(reading.error)}
+          description={
+            <>
+              {errorText(reading.error)}
+              {readingErrorDetails ? (
+                <small className="reader-error-details">{readingErrorDetails}</small>
+              ) : null}
+            </>
+          }
           action={
             <div className="row">
               <Button variant="primary" onClick={() => void reading.refetch()}>

@@ -1,5 +1,5 @@
 import type { AnalyzedToken, LearnerModel } from "@app/core";
-import { createRepository } from "@app/db";
+import { contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import type { NlpClient } from "@app/nlp-client";
 import { describe, expect, it, vi } from "vitest";
@@ -242,6 +242,95 @@ describe("opening a story", () => {
     expect(cover).toMatchObject({ slug: "klaas", textId: "01JA0000000000000000000002" });
   });
 
+  it("a story another device added first opens here with the bundled analysis", async () => {
+    const repo = await createRepository(await createNodeDriver());
+    const s = story({ slug: "klaas", title: "Klaas", content: "Sam slaapt." });
+    // The desktop's TextImported, synced: the text is here, its analysis is not.
+    await repo.append({
+      type: "TextImported",
+      textId: "story:nl:klaas",
+      title: "Klaas",
+      lang: "nl",
+      source: { kind: "paste", ref: "story:klaas" },
+      content: "Sam slaapt.",
+    });
+    const live = createLiveStories({
+      repo,
+      model: async () => known(),
+      lang: async () => "nl",
+      stories: async () => [s],
+    });
+    expect(await live.services.openStory("klaas")).toBe("story:nl:klaas");
+    const stored = await repo.getText("story:nl:klaas");
+    expect(stored?.tokens).toHaveLength(s.tokens.length);
+    expect(stored?.analyzerVersion).toBe("a1-test");
+  });
+
+  it("the bundled analysis stored for a synced story never replaces another device's analysis", async () => {
+    const s = story({ slug: "klaas", title: "Klaas", content: "Sam slaapt." });
+    const imported = {
+      type: "TextImported" as const,
+      textId: "story:nl:klaas",
+      title: "Klaas",
+      lang: "nl",
+      source: { kind: "paste" as const, ref: "story:klaas" },
+      content: "Sam slaapt.",
+    };
+    // The desktop re-analysed the story with a newer analyzer.
+    const desktop = await createRepository(await createNodeDriver());
+    await desktop.append(imported);
+    await desktop.saveTextAnalysis({
+      textId: "story:nl:klaas",
+      contentHash: contentHash("Sam slaapt."),
+      tokens: s.tokens,
+      analyzerVersion: "a2-newer",
+    });
+    // Later the phone opens the synced story and stores the bundle's.
+    const phone = await createRepository(await createNodeDriver());
+    await phone.append(imported);
+    const live = createLiveStories({
+      repo: phone,
+      model: async () => known(),
+      lang: async () => "nl",
+      stories: async () => [s],
+    });
+    await live.services.openStory("klaas");
+    expect((await phone.getText("story:nl:klaas"))?.analyzerVersion).toBe("a1-test");
+    // The phone's analysis reaches the desktop: the desktop keeps its own.
+    await desktop.saveTextBundle((await phone.textBundle("story:nl:klaas"))!);
+    expect((await desktop.getText("story:nl:klaas"))?.analyzerVersion).toBe("a2-newer");
+    // The desktop's reaches the phone: the phone takes it.
+    await phone.saveTextBundle((await desktop.textBundle("story:nl:klaas"))!);
+    expect((await phone.getText("story:nl:klaas"))?.analyzerVersion).toBe("a2-newer");
+  });
+
+  it("a synced story whose text differs from the bundle gets no bundled analysis", async () => {
+    const repo = await createRepository(await createNodeDriver());
+    const s = story({ slug: "klaas", title: "Klaas", content: "Sam slaapt." });
+    await repo.append({
+      type: "TextImported",
+      textId: "story:nl:klaas",
+      title: "Klaas",
+      lang: "nl",
+      source: { kind: "paste", ref: "story:klaas" },
+      content: "Sam slaapt niet.",
+    });
+    const live = createLiveStories({
+      repo,
+      model: async () => known(),
+      lang: async () => "nl",
+      stories: async () => [s],
+    });
+    expect(await live.services.openStory("klaas")).toBe("story:nl:klaas");
+    expect((await repo.getText("story:nl:klaas"))?.tokens ?? null).toBeNull();
+    expect(
+      await live.bundledAnalysis({ content: "Sam slaapt niet.", sourceRef: "story:klaas" }),
+    ).toBeNull();
+    expect(
+      (await live.bundledAnalysis({ content: "Sam slaapt.", sourceRef: "story:klaas" }))?.tokens,
+    ).toHaveLength(s.tokens.length);
+  });
+
   it("a story word gets its English from the bundle's word pairs, without a server", async () => {
     const s = story({
       slug: "klaas",
@@ -368,6 +457,50 @@ describe("opening the news", () => {
     // The day's English and pairs read without a server.
     expect((await live.storyLines(stored!, stored!.tokens!)).size).toBeGreaterThan(0);
     expect((await live.storyPairs(stored!, stored!.tokens!)).size).toBeGreaterThan(0);
+  });
+
+  it("a news item another device added first opens here with the bundled analysis", async () => {
+    const { repo, live } = await setup();
+    const item = fixture.items[0]!;
+    const id = `news:nl:${DATE}:${SLUG}`;
+    await repo.append({
+      type: "TextImported",
+      textId: id,
+      title: item.title,
+      lang: "nl",
+      source: { kind: "paste", ref: `news:${DATE}:${SLUG}` },
+      content: item.content,
+    });
+    expect(await live.services.openNews(DATE, SLUG)).toBe(id);
+    const stored = await repo.getText(id);
+    expect(stored?.tokens).toHaveLength(item.tokens.length);
+    expect(stored?.analyzerVersion).toBe(item.analyzerVersion);
+  });
+
+  it("a synced news text whose text differs from the day's gets no bundled analysis", async () => {
+    const { repo, live } = await setup();
+    const id = `news:nl:${DATE}:${SLUG}`;
+    await repo.append({
+      type: "TextImported",
+      textId: id,
+      title: "x",
+      lang: "nl",
+      source: { kind: "paste", ref: `news:${DATE}:${SLUG}` },
+      content: "Iets anders.",
+    });
+    expect(await live.services.openNews(DATE, SLUG)).toBe(id);
+    expect((await repo.getText(id))?.tokens ?? null).toBeNull();
+  });
+
+  it("a news text's bundled analysis is the day's, only for the day's text", async () => {
+    const { live } = await setup();
+    const item = fixture.items[0]!;
+    const ref = `news:${DATE}:${SLUG}`;
+    expect(
+      (await live.bundledAnalysis({ content: item.content, sourceRef: ref }))?.tokens,
+    ).toHaveLength(item.tokens.length);
+    expect(await live.bundledAnalysis({ content: "Iets anders.", sourceRef: ref })).toBeNull();
+    expect(await live.bundledAnalysis({ content: item.content })).toBeNull();
   });
 
   it("the same item opened on two devices has the same text id", async () => {
