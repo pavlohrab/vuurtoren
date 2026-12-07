@@ -1268,6 +1268,15 @@ describe("live words to decide: other meanings met while reading (MEANING-1)", (
     expect(keysOf(await services.wordsToDecide({}))).toEqual(["kruk"]);
   });
 
+  it("lists no meanings of a word that is ignored", async () => {
+    const { services } = await reading([
+      { id: "a", content: A, english: { kruk: ["bench", 0.9] } },
+    ]);
+    await services.setWordState("kruk", "ignored");
+    expect(keysOf(await services.wordsToDecide({}))).toEqual([]);
+    expect(keysOf(await services.wordsToDecide({ countOnly: true }))).toEqual([]);
+  });
+
   it("does not list a meaning that has a state", async () => {
     const { services } = await reading([
       { id: "a", content: A, english: { kruk: ["bench", 0.9] } },

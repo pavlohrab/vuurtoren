@@ -421,6 +421,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
         : undefined;
     for (const [word, tokens] of met) {
       const info = infos.get(word) ?? null;
+      // A word the learner ignores has no meanings to decide either.
+      if (info?.state === "ignored") continue;
       for (const { lemma, v, i } of tokens) {
         const t = v.tokens[i]!;
         // A possessive, a name or a diminutive is not one of the dictionary's meanings.
