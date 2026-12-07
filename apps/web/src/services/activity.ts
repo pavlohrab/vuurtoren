@@ -3,6 +3,7 @@
  * week (Progress) and known words by week. Pure, so live and mock services share it and it is
  * easy to test.
  */
+import { splitMeaningKey } from "@app/core";
 import type { ActivityEntry } from "@app/db";
 
 /** What happened on one local day. */
@@ -130,6 +131,23 @@ export function knownByWeek(
     out.push({ date: localDate(t), known: undated + j });
   }
   return out;
+}
+
+/**
+ * The first card of each known word, for `knownByWeek`. A meaning (`houden~love`) is not another
+ * word: its rows join the word's, which is dated by its earliest card.
+ */
+export function knownLemmaCards(
+  rows: readonly { key: string; noteIds: readonly number[] }[],
+): (number | null)[] {
+  const byLemma = new Map<string, number | null>();
+  for (const r of rows) {
+    const lemma = splitMeaningKey(r.key).lemma;
+    const t = firstCard(r.noteIds);
+    const had = byLemma.get(lemma);
+    byLemma.set(lemma, had == null ? t : t == null ? had : Math.min(had, t));
+  }
+  return [...byLemma.values()];
 }
 
 /** The first card of a word, from its note ids (null without one). */

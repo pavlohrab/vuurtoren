@@ -76,6 +76,22 @@ describe("starter levels", () => {
   });
 });
 
+describe("levelProgress with meanings", () => {
+  it("counts a word once, by its strongest meaning", () => {
+    const p = levelProgress(index, [
+      { key: "w1", state: "known" },
+      { key: "w1~love", state: "learning" },
+      { key: "w2", state: "learning" },
+      { key: "w2~bench", state: "known" },
+      // Known only through a meaning: the word is known in one meaning.
+      { key: "w3~love", state: "known" },
+      { key: "w4~love", state: "learning" },
+      { key: "huis~bank", state: "known" },
+    ]);
+    expect(p[0]).toEqual({ level: 1, size: 500, known: 3, learning: 1 });
+  });
+});
+
 describe("currentLevel", () => {
   it("is the first level under 80% known, else the last", () => {
     const p = (level: number, known: number) => ({ level, size: 500, known, learning: 0 });

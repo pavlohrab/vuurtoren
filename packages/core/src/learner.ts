@@ -1,3 +1,4 @@
+import { isMeaningKey } from "./meaning.js";
 import {
   type CardMemory,
   type WordKnowledge,
@@ -27,6 +28,10 @@ export function buildLearnerModel(
   return model;
 }
 
+/**
+ * Words per state. A meaning (`houden~love`) is not another word: its key is skipped, and a word
+ * known only through a meaning already has its own entry in the model (`fromMeaning`).
+ */
 export function summarizeModel(model: LearnerModel): Record<WordState, number> {
   const counts: Record<WordState, number> = {
     unknown: 0,
@@ -35,6 +40,6 @@ export function summarizeModel(model: LearnerModel): Record<WordState, number> {
     known: 0,
     ignored: 0,
   };
-  for (const k of model.values()) counts[k.state]++;
+  for (const [key, k] of model) if (!isMeaningKey(key)) counts[k.state]++;
   return counts;
 }

@@ -37,7 +37,7 @@ export function useLevelProgress(enabled = true) {
     queryKey: ["words", "level-progress"],
     queryFn: async () => {
       const idx = await loadStarterIndex();
-      const keys = [...idx.rank.keys()];
+      const keys = [...idx.keys];
       const sources = await services.wordSources().catch(() => null);
       return levelProgress(
         idx,

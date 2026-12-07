@@ -3,12 +3,20 @@
  * (`content/starter/nl-5000.json`; ranks 1–500 are level 1), looked up by lemma key, so it works
  * whether or not the starter decks exist. Words outside the list are "Other words".
  */
-import { type StarterWord, starterKey, starterLevelName, starterLevelOfRank } from "@app/anki";
-import type { WordState } from "@app/core";
+import {
+  type StarterWord,
+  starterKey,
+  starterKeys,
+  starterLevelName,
+  starterLevelOfRank,
+} from "@app/anki";
+import { type WordState, splitMeaningKey } from "@app/core";
 
 /** Ranks and levels of the starter list, by key. */
 export interface StarterIndex {
   rank: ReadonlyMap<string, number>;
+  /** Every key the list's cards can have: its words and their second meanings. */
+  keys: readonly string[];
   /** Every level, in order, with its first and last rank and its number of words. */
   levels: readonly { level: number; from: number; to: number; size: number }[];
 }
@@ -18,9 +26,11 @@ export type LevelFilter = number | "other";
 
 export function starterIndex(words: readonly StarterWord[]): StarterIndex {
   const rank = new Map<string, number>();
+  const keys = new Set<string>();
   const levels = new Map<number, { level: number; from: number; to: number; size: number }>();
   for (const w of words) {
     const key = starterKey(w);
+    for (const k of starterKeys(w)) keys.add(k);
     // A key listed twice keeps its best rank.
     if (!rank.has(key)) rank.set(key, w.rank);
     const level = starterLevelOfRank(w.rank);
@@ -31,7 +41,7 @@ export function starterIndex(words: readonly StarterWord[]): StarterIndex {
       l.size++;
     } else levels.set(level, { level, from: w.rank, to: w.rank, size: 1 });
   }
-  return { rank, levels: [...levels.values()].sort((a, b) => a.level - b.level) };
+  return { rank, keys: [...keys], levels: [...levels.values()].sort((a, b) => a.level - b.level) };
 }
 
 /** The level of a word, or null when it is not a starter word. */
@@ -108,6 +118,8 @@ export interface LevelProgress {
   fromAnki?: number;
 }
 
+const RANK: Record<WordState, number> = { unknown: 0, seen: 0, ignored: 0, learning: 1, known: 2 };
+
 /**
  * Known and learning words per level, from the learner's words (other keys are ignored); with
  * `fromAnki`, the keys of the words that came from Anki, how many known ones did.
@@ -129,14 +141,22 @@ export function levelProgress(
       },
     ]),
   );
+  // A meaning (`houden~love`) is not another word: a word counts once, by its strongest meaning.
+  const best = new Map<string, WordState>();
+  const anki = new Set<string>();
   for (const w of words) {
-    const l = levelOf(index, w.key);
-    const p = l === null ? undefined : out.get(l);
+    const { lemma } = splitMeaningKey(w.key);
+    if (levelOf(index, lemma) === null) continue;
+    if (RANK[w.state] > (RANK[best.get(lemma) ?? "unknown"] ?? 0)) best.set(lemma, w.state);
+    if (fromAnki?.has(w.key)) anki.add(lemma);
+  }
+  for (const [lemma, state] of best) {
+    const p = out.get(levelOf(index, lemma)!);
     if (!p) continue;
-    if (w.state === "known") {
+    if (state === "known") {
       p.known++;
-      if (p.fromAnki !== undefined && fromAnki?.has(w.key)) p.fromAnki++;
-    } else if (w.state === "learning") p.learning++;
+      if (p.fromAnki !== undefined && anki.has(lemma)) p.fromAnki++;
+    } else if (state === "learning") p.learning++;
   }
   return [...out.values()];
 }

@@ -90,6 +90,13 @@ describe("estimateVocabulary", () => {
     entries["i"] = { state: "ignored", pKnown: 1 };
     expect(estimateVocabulary(model(entries))).toBe(350);
   });
+  it("counts a word once when it has meanings of its own", () => {
+    const entries: Record<string, ReturnType<typeof known>> = {};
+    for (let i = 0; i < 300; i++) entries[`k${i}`] = known(1);
+    entries["k0~love"] = learning(0.5);
+    entries["k1~bench"] = known(1);
+    expect(estimateVocabulary(model(entries))).toBe(300);
+  });
 });
 
 function plan(coverage: number, words: number, newTypes: string[] = []): SegmentPlan {

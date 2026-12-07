@@ -2,6 +2,7 @@
  * Adaptive difficulty, vocabulary estimate and difficulty bands.
  */
 import type { LearnerModel } from "../learner.js";
+import { isMeaningKey } from "../meaning.js";
 import type { ReadingOutcome, SegmentPlan, StaircaseState } from "./types.js";
 
 const MIN_TARGET_COVERAGE = 0.92;
@@ -47,10 +48,14 @@ export function updateStaircase(state: StaircaseState, outcome: ReadingOutcome):
 /** Minimum vocabulary estimate, so brand-new learners still get sensible planning. */
 const MIN_VOCAB_ESTIMATE = 200;
 
-/** Vocabulary estimate: Σ pKnown over known and learning entries, at least 200. */
+/**
+ * Vocabulary estimate: Σ pKnown over known and learning words, at least 200. A meaning key
+ * (`houden~love`) is not another word.
+ */
 export function estimateVocabulary(model: LearnerModel): number {
   let sum = 0;
-  for (const k of model.values()) {
+  for (const [key, k] of model) {
+    if (isMeaningKey(key)) continue;
     if (k.state === "known" || k.state === "learning") sum += k.pKnown;
   }
   return Math.max(MIN_VOCAB_ESTIMATE, Math.round(sum));

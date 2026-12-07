@@ -14,4 +14,16 @@ describe("buildLearnerModel", () => {
     expect(model.size).toBe(2);
     expect(summarizeModel(model)).toMatchObject({ known: 1, unknown: 1 });
   });
+
+  it("counts a word once, whatever number of meanings it has", () => {
+    const k = { state: "known", pKnown: 0.9 } as const;
+    const l = { state: "learning", pKnown: 0.5 } as const;
+    const model = new Map([
+      ["houden", k],
+      ["houden~love", l],
+      ["bank", { ...l, fromMeaning: true }],
+      ["bank~bench", l],
+    ]);
+    expect(summarizeModel(model)).toMatchObject({ known: 1, learning: 1 });
+  });
 });

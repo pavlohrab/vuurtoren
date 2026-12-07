@@ -39,7 +39,7 @@ import {
 } from "@app/core";
 import type { VuurtorenRepository, WordInfo } from "@app/db";
 import type { NlpClient, NlpLang } from "@app/nlp-client";
-import { activitySince, firstCard, groupActivity, knownByWeek } from "./activity.js";
+import { activitySince, groupActivity, knownByWeek, knownLemmaCards } from "./activity.js";
 import { absentAnki, ankiFromStatus, unavailableAnki } from "./ankiState.js";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
 import {
@@ -883,11 +883,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
 
     async knownOverTime(weeks = 12) {
       const known = await repo.words(await lang(), { state: "known" });
-      return knownByWeek(
-        known.map((w) => firstCard(w.noteIds)),
-        Date.now(),
-        weeks,
-      );
+      return knownByWeek(knownLemmaCards(known), Date.now(), weeks);
     },
 
     async suggestedWords() {
