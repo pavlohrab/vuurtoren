@@ -124,6 +124,13 @@ export function senseEntry(entry: InspectorEntry, row: SenseCard): InspectorEntr
     glosses: [row.gloss, ...entry.glosses.filter((g) => g !== row.gloss)],
     inAnki: row.anki.noteIds.length > 0,
   };
+  // The sentence being read uses the sentence's meaning: any other meaning's card gets no
+  // sentence (the service has no per-meaning example).
+  if (entry.senseHere !== row.gloss) {
+    out.sentence = "";
+    out.sentenceHighlight = [0, 0];
+    delete out.sentenceTranslation;
+  }
   delete out.senseHere;
   delete out.studiedMeanings;
   delete out.senseCards;

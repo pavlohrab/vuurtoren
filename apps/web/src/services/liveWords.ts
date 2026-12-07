@@ -331,7 +331,12 @@ export function createLiveWords(deps: LiveWordsDeps) {
     entry.senseCards = senses.map((gloss, n) =>
       keys[n] === key
         ? { gloss, key, state: info?.state ?? "unknown", anki: wordAnki }
-        : { gloss, key: keys[n]!, state: infos[n]?.state ?? "unknown", anki: cards[n]! },
+        : {
+            gloss,
+            key: keys[n]!,
+            state: infos[n]?.state ?? "unknown",
+            anki: cards[n]!,
+          },
     );
   }
 
@@ -342,6 +347,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
     const [dict, ankiState] = await Promise.all([dictionary.dictionaryFor([word]), liveAnki(info)]);
     const pos = info?.article ? "NOUN" : (dict[word]?.[0]?.pos ?? "");
     const { glosses, article } = composeGlosses(info, dict[word], pos);
+    const senses = composeGlosses(null, dict[word], pos).glosses;
     const sentence = info?.sentence ?? "";
     const at = sentence.toLocaleLowerCase().indexOf(word.toLocaleLowerCase());
     const entry: InspectorEntry = {
@@ -367,7 +373,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
     await addSenseCards(
       entry,
       word === key ? { key, info, anki: ankiState } : { key: word },
-      composeGlosses(null, dict[word], pos).glosses,
+      senses,
     );
     if (article) entry.article = article;
     if (info?.appLearning) entry.appLearning = true;

@@ -310,8 +310,8 @@ export interface SenseStudy {
 }
 
 /**
- * What a meaning's row offers (MEANING-1): Study for a meaning with no card, Study first for one
- * whose card is not studied yet, else its state. The meaning the card's main button acts on has
+ * What a meaning's row offers (MEANING-1): Study (named "Study first" for a card not studied
+ * yet), else its state. The meaning the card's main button acts on has
  * nothing of its own here.
  */
 function SenseAction({
@@ -328,18 +328,19 @@ function SenseAction({
       </span>
     );
   if (own || !onStudy) return null;
-  const first = row.anki.status === "new" || row.anki.status === "suspended";
-  const label = first ? "Study first" : "Study";
+  // A card already in review is studied; the state chip above covers learning and known.
+  if (!["absent", "new", "suspended"].includes(row.anki.status)) return null;
+  const first = row.anki.status !== "absent";
   return (
     <span className="card-sense-act">
       <button
         type="button"
         className="k-link"
-        aria-label={`${label} “${row.gloss}”`}
+        aria-label={`${first ? "Study first" : "Study"} “${row.gloss}”`}
         disabled={busy}
         onClick={() => onStudy(row)}
       >
-        {label}
+        Study
       </button>
     </span>
   );

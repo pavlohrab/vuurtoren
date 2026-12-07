@@ -229,6 +229,7 @@ describe("WordEntry", () => {
     await userEvent.click(
       within(rows[0]!).getByRole("button", { name: "Study first “to keep, preserve”" }),
     );
+    expect(within(rows[0]!).getByRole("button")).toHaveTextContent(/^Study$/);
     // Studied: its state, no button.
     expect(within(rows[1]!).queryByRole("button")).toBeNull();
     expect(rows[1]).toHaveTextContent("Learning");

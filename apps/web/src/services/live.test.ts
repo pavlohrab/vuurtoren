@@ -912,12 +912,15 @@ describe("a starter card keeps its meaning (MEANING-1)", () => {
     expect(after.filter((n) => n.key === "houden").map((n) => [n.id, n.gloss])).toEqual([
       [HOUDEN_NOTE, houden.gloss],
     ]);
+    // The sentence read uses another meaning: the card does not take it.
+    const held = after.find((n) => n.key === hold)!;
+    expect(held.sentence ?? "").not.toContain("hield");
     // The row now shows its card; the sentence's meaning is still the one to study.
     const again = await services.inspect("h", at("hield"));
     expect(again.key).toBe(LOVE);
-    const held = again.senseCards!.find((r) => r.key === hold)!;
-    expect(held.anki.status).not.toBe("absent");
-    expect(held.state).toBe("learning");
+    const heldRow = again.senseCards!.find((r) => r.key === hold)!;
+    expect(heldRow.anki.status).not.toBe("absent");
+    expect(heldRow.state).toBe("learning");
   });
 
   it("Study on the starter's second meaning from another sentence adds the starter's own note", async () => {
