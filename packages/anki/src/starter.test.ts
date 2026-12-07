@@ -292,7 +292,10 @@ describe("starter revisions", () => {
     // The 130-note shape: only the fields changed, so `from` is the current gloss and sentence.
     const old = await starterNote(OLD, []);
     const changed: StarterWord = { ...OLD, translation: "She is probably home already." };
-    const rev: StarterRevision = { ...REVISION, from: [{ gloss: "probably", sentence: "Ze is zeker al thuis." }] };
+    const rev: StarterRevision = {
+      ...REVISION,
+      from: [{ gloss: "probably", sentence: "Ze is zeker al thuis." }],
+    };
     const first = await starterRevisions([changed], [rev], [old]);
     expect(first).toHaveLength(1);
     const now: typeof old = {
