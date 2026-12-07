@@ -85,7 +85,10 @@ const technical = (m: string) =>
 export function underlyingError(e: unknown): string | undefined {
   let at = e;
   while (at instanceof OurError && at.cause !== undefined) at = at.cause;
-  const raw = rawMessage(at).trim();
+  // The server's address is the learner's own: it never goes on screen or into a report.
+  const raw = rawMessage(at)
+    .trim()
+    .replace(/\bhttps?:\/\/[^\s)]+/g, "<server>");
   return raw && raw !== describeError(e).message ? raw : undefined;
 }
 

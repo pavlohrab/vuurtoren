@@ -116,4 +116,18 @@ describe("underlyingError", () => {
     );
     expect(underlyingError(new Error("The database is locked"))).toBeUndefined();
   });
+
+  it("never gives the server's address", () => {
+    const outage = new OurError("No language server. New texts can't be added.", {
+      cause: new Error(
+        "NLP service unreachable at https://x.example/nlp (TypeError: Failed to fetch)",
+      ),
+    });
+    expect(underlyingError(outage)).toBe(
+      "NLP service unreachable at <server> (TypeError: Failed to fetch)",
+    );
+    expect(
+      underlyingError(new Error("NLP service unreachable at http://192.168.1.5:8000/nlp")),
+    ).toBe("NLP service unreachable at <server>");
+  });
 });
