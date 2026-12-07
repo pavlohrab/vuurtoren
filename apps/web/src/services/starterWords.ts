@@ -23,3 +23,17 @@ export function loadStarterWords(): Promise<StarterWord[]> {
   );
   return words;
 }
+
+let stamp: Promise<string> | null = null;
+
+/** A short fingerprint of the starter list and its revisions: a new list gives a new one. */
+export function starterStamp(): Promise<string> {
+  stamp ??= Promise.all([loadStarterWords(), loadStarterRevisions()]).then(([w, r]) => {
+    // FNV-1a over the JSON: a few ms for the 1.5 MB, once a session.
+    const s = JSON.stringify([w, r]);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+    return `${(h >>> 0).toString(16)}-${s.length}`;
+  });
+  return stamp;
+}

@@ -655,6 +655,49 @@ describe("starter words", () => {
     expect(append.mock.calls.filter(([e]) => e.type === "NativeNotesRevised")).toEqual([]);
   });
 
+  it("checks the starter revisions once per revisions file, not every session", async () => {
+    const { live } = await setup(native());
+    await live.addStarterLevels({ levels: [1] });
+    const kept = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+      removeItem: (k: string) => void kept.delete(k),
+    };
+    const session = () =>
+      createLiveNative({
+        repo: repo!,
+        storage,
+        lang: async () => "nl",
+        profile: async () => native(),
+        saveProfile: async () => undefined,
+        anki: async () => Promise.reject(new Error("no anki")),
+        nlp: async () => nlp,
+        changed: () => undefined,
+        optimizer: async () => Promise.reject(new Error("no optimizer")),
+        sqlite,
+        now: () => NOW,
+      }).services;
+    const read = vi.spyOn(repo!, "nativeWordNotes");
+    await session().reviewOverview();
+    expect(read).toHaveBeenCalledTimes(1);
+    // The next session, same file and levels: the 4 MB read is skipped.
+    await session().reviewOverview();
+    expect(read).toHaveBeenCalledTimes(1);
+    // Another level held: checked again, once.
+    await live.addStarterLevels({ levels: [2] });
+    await session().reviewOverview();
+    await session().reviewOverview();
+    expect(read).toHaveBeenCalledTimes(2);
+    // Another database on this device (a new device id) is checked for itself.
+    kept.set(
+      [...kept.keys()][0]!,
+      JSON.stringify({ ...JSON.parse([...kept.values()][0]!), db: "other" }),
+    );
+    await session().reviewOverview();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
   it("gives a learner who has the levels the cards of second meanings", async () => {
     const { live } = await setup(native());
     const words = await loadStarterWords();
