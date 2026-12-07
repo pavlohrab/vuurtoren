@@ -1122,4 +1122,55 @@ describe("the probe a host can hand to the repository", () => {
     await repo.rebuild();
     expect((await repo.events()).length).toBe(1);
   });
+
+  it("names what a call waited behind", async () => {
+    const real = await createNodeDriver();
+    let slow = false;
+    const driver: SqlDriver = {
+      exec: async (sql, params) => {
+        if (slow) await new Promise((r) => setTimeout(r, 20));
+        return real.exec(sql, params);
+      },
+      transaction: (fn) => real.transaction(fn),
+      close: () => real.close(),
+    };
+    const seen: [string | undefined, string | undefined][] = [];
+    const probe: RepositoryProbe = { waited: (who, _ms, behind) => seen.push([who, behind]) };
+    const repo = await createRepository(driver, { deviceId: "dev1", probe });
+    open.push(repo);
+    slow = true;
+    probe.caller = "rebuild";
+    const a = repo.rebuild();
+    probe.caller = "word";
+    const b = repo.events();
+    probe.caller = undefined;
+    await Promise.all([a, b]);
+    expect(seen).toContainEqual(["word", "rebuild"]);
+  });
+
+  it("is not broken by a probe that throws", async () => {
+    const boom = () => {
+      throw new Error("probe");
+    };
+    const execs: string[] = [];
+    const real = await createNodeDriver();
+    const driver: SqlDriver = {
+      exec: (sql, params) => {
+        execs.push(sql);
+        return real.exec(sql, params);
+      },
+      transaction: (fn) => real.transaction(fn),
+      close: () => real.close(),
+    };
+    const repo = await createRepository(driver, {
+      deviceId: "dev1",
+      probe: { waited: boom, replayed: boom, applied: boom },
+    });
+    open.push(repo);
+    await repo.append({ type: "SettingChanged", key: "theme", value: "dark" });
+    execs.length = 0;
+    await repo.rebuild();
+    expect((await repo.events()).length).toBe(1);
+    expect(execs.filter((q) => q.includes("SAVEPOINT apply_event"))).toHaveLength(0);
+  });
 });

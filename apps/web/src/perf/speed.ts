@@ -18,6 +18,10 @@ interface Stat {
 
 const stats = new Map<string, Stat>();
 const marks: [string, number][] = [];
+// The service call being made, for the moment its synchronous part runs. Overlapping service
+// calls make this approximate: a repository call is tagged with the service call that was
+// being started when it joined the queue.
+let service: string | undefined;
 const waits = new Map<string, Stat>();
 const perEvent = new Map<string, { events: number; execs: number }>();
 let replays = { n: 0, total: 0 };
@@ -33,8 +37,8 @@ function bump(map: Map<string, Stat>, name: string, ms: number): void {
 
 /** Handed to `createRepository`: the repository reports its waits and replays here. */
 export const probe: RepositoryProbe = {
-  waited(caller, ms) {
-    bump(waits, caller ?? "(not named)", ms);
+  waited(caller, ms, behind) {
+    bump(waits, `${caller ?? "(other)"}${behind ? ` <- ${behind}` : ""}`, ms);
   },
   replayed(ms) {
     replays = { n: replays.n + 1, total: replays.total + ms };
@@ -62,7 +66,7 @@ export function named<T extends object>(obj: T, prefix: string): T {
       if (known) return known;
       const name = `${prefix}.${key}`;
       const wrapped = function (this: unknown, ...args: unknown[]) {
-        probe.caller = name;
+        probe.caller = service ? `${service} · ${name}` : name;
         try {
           return (value as (...a: unknown[]) => unknown).apply(
             this === receiver ? target : this,
@@ -110,10 +114,17 @@ export function timed<T extends object>(obj: T, prefix: string): T {
       const name = `${prefix}.${key}`;
       const wrapped = function (this: unknown, ...args: unknown[]) {
         const t0 = performance.now();
-        const out: unknown = (value as (...a: unknown[]) => unknown).apply(
-          this === receiver ? target : this,
-          args,
-        );
+        const outer = service;
+        if (prefix === "services") service = name;
+        let out: unknown;
+        try {
+          out = (value as (...a: unknown[]) => unknown).apply(
+            this === receiver ? target : this,
+            args,
+          );
+        } finally {
+          service = outer;
+        }
         if (out instanceof Promise) return out.finally(() => add(name, performance.now() - t0));
         add(name, performance.now() - t0);
         return out;
@@ -140,7 +151,11 @@ export function speedReport(top = 25): string {
       `  ${String(Math.round(s.total)).padStart(7)} · ${String(s.n).padStart(5)} · ${String(Math.round(s.max)).padStart(5)} · ${name}`,
     );
   lines.push("", `Replays: ${replays.n}, ${Math.round(replays.total)} ms in all`);
-  lines.push("", "Waiting on the db queue (total ms · count · longest ms · call):");
+  lines.push(
+    "",
+    "Waiting on the db queue (total ms · count · longest ms · service · repo call <- what it queued behind):",
+    "  (other) = a call that did not come through a service",
+  );
   for (const [name, s] of [...waits.entries()]
     .sort((a, b) => b[1].total - a[1].total)
     .slice(0, top))

@@ -96,7 +96,7 @@ export interface RepositoryProbe {
   /** Set by the host just before a repository call; read when that call joins the queue. */
   caller?: string | undefined;
   /** A call waited `ms` for the calls before it to finish. */
-  waited?(caller: string | undefined, ms: number): void;
+  waited?(caller: string | undefined, ms: number, behind?: string): void;
   /** A full replay of the log took `ms`. */
   replayed?(ms: number): void;
   /** One event of a replay was applied with `execs` database calls. */
@@ -327,16 +327,35 @@ export async function createRepository(
       }
     : rawDriver;
 
-  // Simple promise-chain mutex.
+  // A probe is only an observer: whatever a hook throws is dropped.
+  const safely = (f: () => void): void => {
+    try {
+      f();
+    } catch {
+      // Ignored on purpose.
+    }
+  };
+
+  // Simple promise-chain mutex. With a probe it also knows which call was queued last, so a call
+  // that waits can say what it waited behind.
   let tail: Promise<unknown> = Promise.resolve();
+  let lastQueued: string | undefined;
+  let pending = 0;
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
     let go = fn;
     if (probe?.waited) {
       const queued = performance.now();
       const who = probe.caller;
-      go = () => {
-        probe.waited?.(who, performance.now() - queued);
-        return fn();
+      const behind = pending > 0 ? (lastQueued ?? "(other)") : undefined;
+      pending += 1;
+      lastQueued = who;
+      go = async () => {
+        safely(() => probe.waited?.(who, performance.now() - queued, behind));
+        try {
+          return await fn();
+        } finally {
+          pending -= 1;
+        }
       };
     }
     const run = tail.then(go, go);
@@ -419,6 +438,8 @@ export async function createRepository(
   async function replayAll(): Promise<ImportResult["failed"]> {
     const pass = async (guarded: boolean) => {
       const failed: ImportResult["failed"] = [];
+      // Counts are told once the pass has finished, so a pass that failed is not counted twice.
+      const counts: [string, number][] = [];
       for (const t of PROJECTION_TABLES) await driver.exec(`DELETE FROM ${t}`);
       await driver.exec("DELETE FROM meta WHERE key LIKE 'snapshot:%'");
       await driver.exec("DELETE FROM meta WHERE key = 'replay_pending'");
@@ -431,7 +452,11 @@ export async function createRepository(
           const error = await applyGuarded(e);
           if (error !== null) failed.push({ id: e.id, error });
         }
-        probe?.applied?.(e.event.type, execs - before);
+        if (probe?.applied) counts.push([e.event.type, execs - before]);
+      }
+      if (probe?.applied) {
+        const tell = probe.applied;
+        for (const [type, n] of counts) safely(() => tell(type, n));
       }
       return failed;
     };
@@ -449,7 +474,11 @@ export async function createRepository(
         return failed;
       }
     } finally {
-      probe?.replayed?.(performance.now() - t0);
+      if (probe?.replayed) {
+        const tell = probe.replayed;
+        const ms = performance.now() - t0;
+        safely(() => tell(ms));
+      }
     }
   }
 

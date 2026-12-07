@@ -39,11 +39,13 @@ describe("the speed report", () => {
     probe.applied?.("WordLookedUp", 3);
     probe.applied?.("WordLookedUp", 5);
     probe.applied?.("SettingChanged", 1);
-    probe.waited?.("repo.events", 40);
-    probe.waited?.("repo.events", 10);
+    probe.waited?.("services.x · repo.events", 40, "repo.rebuild");
+    probe.waited?.("services.x · repo.events", 10, "repo.rebuild");
     const r = speedReport();
     expect(r).toMatch(/Replays: 2, 200 ms in all/);
-    expect(r).toMatch(/Waiting on the db queue[^\n]*\n\s+50 · +2 · +40 · repo\.events/);
+    expect(r).toMatch(
+      /Waiting on the db queue[^\n]*\n[^\n]*\(other\)[^\n]*\n\s+50 · +2 · +40 · services\.x · repo\.events <- repo\.rebuild/,
+    );
     expect(r).toMatch(/Db calls per event type[^\n]*\n\s+8 · +2 · WordLookedUp/);
     expect(r.indexOf("Calls (total")).toBeLessThan(r.indexOf("Replays:"));
   });
@@ -63,6 +65,22 @@ describe("the speed report", () => {
     expect(repo.plain).toBe(2);
     expect(await repo.events()).toBe(1);
     expect(during).toBe("repo.events");
+    expect(probe.caller).toBeUndefined();
+  });
+
+  it("tags a repository call with the service call being made", async () => {
+    let during: string | undefined;
+    const repo = named({ events: () => (during = probe.caller) }, "repo");
+    const services = timed(
+      {
+        async load() {
+          return repo.events();
+        },
+      },
+      "services",
+    );
+    await services.load();
+    expect(during).toBe("services.load · repo.events");
     expect(probe.caller).toBeUndefined();
   });
 });
