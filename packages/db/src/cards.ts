@@ -1533,3 +1533,61 @@ export async function nativeWordEntries(
   }
   return { entries, pending };
 }
+
+/**
+ * The learner model's part of `nativeWordEntries`, for every word: state and pKnown per key and
+ * alias, and the words added in Vuurtoren not yet answered. The notes' text and the new cards
+ * are not read (they make a new card's word "unknown", as no card at all does): on a
+ * 5,000-word collection this is about 0.4 MB instead of 3.7 MB. The entries carry no gloss,
+ * sentence or decks.
+ */
+export async function nativeWordStates(
+  driver: SqlDriver,
+  lang: string,
+  nowMs: number,
+): Promise<NativeWordFacts> {
+  const params = await paramsOf(driver, lang);
+  const decay = paramsDecay(params?.params ?? DEFAULT_FSRS_PARAMS);
+  // `fresh_deck`: a word the learner added (not a starter word) whose cards are all new, with
+  // its first card's deck, as in nativeWordEntries.
+  const noteRows = await driver.exec(
+    `SELECT n.id, n.key, json_extract(n.data, '$.aliases') AS aliases,
+       CASE WHEN n.origin = 'vuurtoren'
+         AND NOT EXISTS (SELECT 1 FROM json_each(n.data, '$.tags') t
+                          WHERE t.value = 'vuurtoren::starter')
+         AND NOT EXISTS (SELECT 1 FROM native_cards c WHERE c.note_id = n.id
+                          AND (c.schedule IS NOT NULL OR c.suspended = 1))
+       THEN (SELECT c.deck FROM native_cards c WHERE c.note_id = n.id ORDER BY c.ord, c.id LIMIT 1)
+       END AS fresh_deck
+     FROM native_notes n WHERE n.lang = ? AND n.key IS NOT NULL ORDER BY n.id`,
+    [lang],
+  );
+  const best = new Map<number, WordKnowledge>();
+  for (const r of await driver.exec(
+    "SELECT note_id, schedule, suspended FROM native_cards WHERE lang = ? AND schedule IS NOT NULL",
+    [lang],
+  )) {
+    const id = Number(r["note_id"]);
+    const memory = scheduleMemory(json<CardSchedule>(r["schedule"]), decay, r["suspended"] === 1);
+    best.set(id, mergeKnowledge(best.get(id) ?? UNKNOWN, classifyCard(memory, nowMs)));
+  }
+  const entries = new Map<string, AnkiWordEntry>();
+  const pending = new Map<string, { noteId: number; deck: string }>();
+  for (const r of noteRows) {
+    const id = Number(r["id"]);
+    const known = best.get(id) ?? UNKNOWN;
+    const aliases = r["aliases"] === null ? [] : json<string[]>(r["aliases"]);
+    const deck = r["fresh_deck"];
+    for (const key of [String(r["key"]), ...aliases]) {
+      if (!key) continue;
+      const prev = entries.get(key);
+      const k = mergeKnowledge(prev, known);
+      const noteIds = prev ? [...new Set([...prev.noteIds, id])] : [id];
+      entries.set(key, { key, state: k.state, pKnown: k.pKnown, noteIds, decks: [] });
+      if (typeof deck === "string" && !pending.has(key)) pending.set(key, { noteId: id, deck });
+    }
+  }
+  return { entries, pending };
+}
+
+const UNKNOWN: WordKnowledge = { state: "unknown", pKnown: 0 };

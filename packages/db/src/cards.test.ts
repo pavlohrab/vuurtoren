@@ -367,6 +367,98 @@ describe("native card store", () => {
     expect(await repo.word("nl", "huis")).toMatchObject({ gloss: "house", noteIds: [11] });
   });
 
+  it("the learner model reads no note text and agrees with the full word list", async () => {
+    const read: Row[][] = [];
+    const base = await createNodeDriver();
+    const driver = {
+      ...base,
+      exec: async (sql: string, params?: SqlValue[]) => {
+        const rows = await base.exec(sql, params);
+        read.push(rows);
+        return rows;
+      },
+    };
+    let t = T0;
+    let frozen = false;
+    const repo = await createRepository(driver, {
+      deviceId: "dev1",
+      now: () => (frozen ? t : t++),
+    });
+    const vuurtoren = (id: number, key: string, tags: string[], card: Record<string, unknown>) => ({
+      type: "NativeNotesAdded" as const,
+      lang: "nl",
+      origin: "vuurtoren" as const,
+      notetypes: [WORD],
+      decks: [{ name: "Vuurtoren::Nederlands", options: DEFAULT_DECK_OPTIONS }],
+      notes: [{ id, notetypeId: WORD.id, fields: [key, "", ""], tags, key }],
+      cards: [
+        { id: id * 10, noteId: id, ord: 0, deck: "Vuurtoren::Nederlands", position: id, ...card },
+        { id: id * 10 + 1, noteId: id, ord: 1, deck: "Vuurtoren::Extra", position: id },
+      ],
+    });
+    await repo.append({ type: "LanguageProfileSet", profile: defaultProfile("nl") });
+    await repo.append({
+      ...imported,
+      notes:
+        imported.type === "NativeNotesAdded"
+          ? [
+              ...imported.notes.map((n) => (n.id === 11 ? { ...n, aliases: ["huizen"] } : n)),
+              // A second note of a word: the stronger one speaks for it.
+              { id: 14, notetypeId: WORD.id, fields: ["fiets", "", ""], tags: [], key: "fiets" },
+              {
+                id: 15,
+                notetypeId: WORD.id,
+                fields: ["bank", "", ""],
+                tags: [],
+                key: "bank~bench",
+              },
+            ]
+          : [],
+      cards:
+        imported.type === "NativeNotesAdded"
+          ? [
+              ...imported.cards,
+              { id: 104, noteId: 14, ord: 0, deck: "Dutch", schedule: mature, position: 3 },
+              { id: 105, noteId: 15, ord: 0, deck: "Dutch", schedule: mature, position: 4 },
+            ]
+          : [],
+    } as AppEvent);
+    // Added by the learner, not studied yet: learning.
+    await repo.append(vuurtoren(20, "kat", [], {}));
+    // A starter word not met yet: not counted.
+    await repo.append(vuurtoren(30, "hond", ["vuurtoren::starter"], {}));
+    // Suspended before any answer: not fresh any more.
+    await repo.append(vuurtoren(40, "muis", [], { suspended: true }));
+    // Suspended mature card: known.
+    await repo.append(vuurtoren(50, "vis", [], { schedule: mature, suspended: true }));
+    // One moment for both reads: pKnown decays with time.
+    t = T0 + DAY;
+    frozen = true;
+    read.length = 0;
+    const model = await repo.learnerModel("nl");
+    expect(read.flat().some((r) => "data" in r)).toBe(false);
+    for (const w of await repo.words("nl"))
+      expect([w.key, model.get(w.key)]).toEqual([w.key, { state: w.state, pKnown: w.pKnown }]);
+    expect(model.get("bank")).toMatchObject({ state: "known", fromMeaning: true });
+    expect(model.get("kat")?.state).toBe("learning");
+    expect(model.get("hond")?.state).toBe("unknown");
+    expect(model.get("huizen")?.state).toBe("known");
+    expect(model.get("fiets")?.state).toBe("known");
+    expect(model.get("vis")?.state).toBe("known");
+    expect([...model.keys()].sort()).toEqual([
+      "bank",
+      "bank~bench",
+      "boom",
+      "fiets",
+      "hond",
+      "huis",
+      "huizen",
+      "kat",
+      "muis",
+      "vis",
+    ]);
+  });
+
   it("a word added in Vuurtoren is learning until its first answer", async () => {
     const { repo } = await newRepo();
     await repo.append({ type: "LanguageProfileSet", profile: defaultProfile("nl") });
