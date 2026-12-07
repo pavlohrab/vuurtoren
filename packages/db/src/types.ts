@@ -1014,8 +1014,8 @@ export interface Repository {
   activity(sinceMs: number): Promise<ActivityEntry[]>;
   /** Stored grammar hits of a text (null when none are stored for its current content). */
   textGrammar(textId: string): Promise<TextGrammar | null>;
-  /** Stored grammar hits of every text that has them (for the grammar index). */
-  allTextGrammar(): Promise<TextGrammar[]>;
+  /** The topic of each stored grammar hit, for every text that has them, newest text first. */
+  allTextGrammarTopics(): Promise<{ textId: string; topics: string[] }[]>;
   /**
    * Store a language-server analysis of a text in this device's analysis cache. Analyses are
    * derived data: not events, never synced; each device (or the server, for its clients) keeps

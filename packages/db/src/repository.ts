@@ -793,15 +793,18 @@ export async function createRepository(
         return rows[0] ? textGrammar(rows[0]) : null;
       }),
 
-    allTextGrammar: () =>
+    allTextGrammarTopics: () =>
       serial(async () =>
         (
           await driver.exec(
-            `SELECT g.text_id, g.version, g.hits FROM text_grammar g
+            `SELECT g.text_id,
+                    (SELECT json_group_array(json_extract(h.value, '$.topic'))
+                       FROM (SELECT value FROM json_each(g.hits) ORDER BY key) h) AS topics
+               FROM text_grammar g
                JOIN texts t ON t.id = g.text_id
               ORDER BY t.created_at DESC, t.id DESC`,
           )
-        ).map(textGrammar),
+        ).map((r) => ({ textId: String(r["text_id"]), topics: json<string[]>(r["topics"]) })),
       ),
 
     // The analysis cache: this device's language-server results, outside the event log.

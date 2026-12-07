@@ -296,7 +296,8 @@ describe("projections", () => {
     await repo.append(detected("t1"));
     expect(await repo.textGrammar("t1")).toEqual({ textId: "t1", version: 1, hits });
     await repo.append(importText("t2", "Ik werk niet."));
-    expect((await repo.allTextGrammar()).map((g) => g.textId)).toEqual(["t1"]);
+    // The text list needs only the topics, not the notes and places (0.7 MB on 66 texts).
+    expect(await repo.allTextGrammarTopics()).toEqual([{ textId: "t1", topics: ["inversion"] }]);
 
     // Replays give the same projection.
     await repo.rebuild();
@@ -315,7 +316,7 @@ describe("projections", () => {
     await repo.append(detected("t1"));
     expect(await repo.textGrammar("t1")).not.toBeNull();
     await repo.append({ type: "TextDeleted", textId: "t1" });
-    expect(await repo.allTextGrammar()).toEqual([]);
+    expect(await repo.allTextGrammarTopics()).toEqual([]);
     expect(await driver.exec("SELECT count(*) AS c FROM text_grammar")).toEqual([{ c: 0 }]);
   });
 
