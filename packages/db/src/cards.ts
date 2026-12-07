@@ -113,6 +113,131 @@ async function setSchedule(
 
 const REVIEW_KIND = { 1: "learn", 2: "review", 3: "relearn" } as const;
 
+/*
+ * Events that touch many notes or cards read them in one statement and write them in one, each
+ * row's values passed as a JSON array read with json_each (UPDATE ... FROM needs SQLite 3.33; the
+ * desktop and phone bundle 3.50, the browser 3.54). On the desktop each statement is one IPC call.
+ */
+
+/** The stored notes of `ids` (those that exist), read in one statement. */
+async function readNotes(
+  driver: SqlDriver,
+  ids: readonly number[],
+): Promise<Map<number, NativeNote>> {
+  const rows = await driver.exec(
+    "SELECT id, data FROM native_notes WHERE id IN (SELECT value FROM json_each(?))",
+    [JSON.stringify([...new Set(ids)])],
+  );
+  return new Map(rows.map((r) => [Number(r["id"]), json<NativeNote>(r["data"])]));
+}
+
+/** Store each note's data (id to JSON text) in one statement. */
+async function writeNoteData(driver: SqlDriver, data: ReadonlyMap<number, string>): Promise<void> {
+  if (!data.size) return;
+  await driver.exec(
+    `UPDATE native_notes SET data = n.data
+      FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS data
+              FROM json_each(?)) AS n
+      WHERE native_notes.id = n.id`,
+    [JSON.stringify([...data])],
+  );
+}
+
+/** A card as a NativeCardsChanged event leaves it, and which of its columns it changed. */
+interface CardState {
+  schedule: string | null;
+  due: number | null;
+  suspended: number;
+  position: number;
+  set: { schedule?: true; suspended?: true; position?: true };
+}
+
+/** Apply a NativeCardsChanged event's changes in order: one read, one write. */
+async function changeCards(
+  driver: SqlDriver,
+  changes: readonly NativeCardChange[],
+  paramsInUse: boolean,
+): Promise<void> {
+  const rows = await driver.exec(
+    "SELECT id, schedule, suspended FROM native_cards WHERE id IN (SELECT value FROM json_each(?))",
+    [JSON.stringify([...new Set(changes.map((c) => c.cardId))])],
+  );
+  const cards = new Map<number, CardState>(
+    rows.map((r) => [
+      Number(r["id"]),
+      {
+        schedule: r["schedule"] === null ? null : String(r["schedule"]),
+        due: null,
+        suspended: Number(r["suspended"]),
+        position: 0,
+        set: {},
+      },
+    ]),
+  );
+  const schedule = (card: CardState, s: CardSchedule | null) => {
+    card.schedule = s ? JSON.stringify(s) : null;
+    card.due = s ? s.due : null;
+    card.set.schedule = true;
+  };
+  // A change to a card that is not stored changes nothing, as an UPDATE of no row would.
+  for (const c of changes) {
+    const card = cards.get(c.cardId);
+    if (!card) continue;
+    if (c.schedule !== undefined) schedule(card, c.schedule);
+    if ((c.due || c.memory) && card.schedule !== null) {
+      const next = intended(
+        json<CardSchedule>(card.schedule),
+        card.suspended === 1,
+        c,
+        paramsInUse,
+      );
+      if (next) schedule(card, next);
+    }
+    if (c.suspended !== undefined) {
+      card.suspended = c.suspended ? 1 : 0;
+      card.set.suspended = true;
+    }
+    if (c.position !== undefined) {
+      card.position = c.position;
+      card.set.position = true;
+    }
+  }
+  const changed = [...cards].filter(([, c]) => Object.keys(c.set).length > 0);
+  if (!changed.length) return;
+  // Columns a change left alone keep their stored value.
+  await driver.exec(
+    `UPDATE native_cards SET
+        schedule = CASE WHEN c.set_schedule THEN c.new_schedule ELSE native_cards.schedule END,
+        due = CASE WHEN c.set_schedule THEN c.new_due ELSE native_cards.due END,
+        suspended = CASE WHEN c.set_suspended THEN c.new_suspended ELSE native_cards.suspended END,
+        position = CASE WHEN c.set_position THEN c.new_position ELSE native_cards.position END
+      FROM (SELECT json_extract(value, '$[0]') AS id,
+                   json_extract(value, '$[1]') AS set_schedule,
+                   json_extract(value, '$[2]') AS new_schedule,
+                   json_extract(value, '$[3]') AS new_due,
+                   json_extract(value, '$[4]') AS set_suspended,
+                   json_extract(value, '$[5]') AS new_suspended,
+                   json_extract(value, '$[6]') AS set_position,
+                   json_extract(value, '$[7]') AS new_position
+              FROM json_each(?)) AS c
+      WHERE native_cards.id = c.id`,
+    [
+      JSON.stringify(
+        changed.map(([id, c]) => [
+          id,
+          c.set.schedule ? 1 : 0,
+          c.schedule,
+          c.due,
+          c.set.suspended ? 1 : 0,
+          c.suspended,
+          c.set.position ? 1 : 0,
+          c.position,
+        ]),
+      ),
+    ],
+  );
+}
+
 /** The same memory and due date (both new counts as the same). */
 function sameSchedule(a: CardSchedule | undefined, b: CardSchedule | undefined): boolean {
   if (!a || !b) return !a && !b;
@@ -180,15 +305,36 @@ export async function applyNativeEvent(
         4,
         e.decks.map((d) => [e.lang, d.name, JSON.stringify(d.options), null]),
       );
-      for (const n of e.notes)
+      // A note or card listed twice takes its last entry.
+      const notes = new Map(e.notes.map((n) => [n.id, n]));
+      if (notes.size)
         await driver.exec(
-          "UPDATE native_notes SET notetype_id = ?, data = ?, key = ? WHERE id = ? AND lang = ?",
-          [n.notetypeId, JSON.stringify(n), n.key ?? null, n.id, e.lang],
+          `UPDATE native_notes SET notetype_id = n.notetype_id, data = n.data, key = n.key
+            FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS notetype_id,
+                         json_extract(value, '$[2]') AS data, json_extract(value, '$[3]') AS key
+                    FROM json_each(?)) AS n
+            WHERE native_notes.id = n.id AND native_notes.lang = ?`,
+          [
+            JSON.stringify(
+              [...notes.values()].map((n) => [
+                n.id,
+                n.notetypeId,
+                JSON.stringify(n),
+                n.key ?? null,
+              ]),
+            ),
+            e.lang,
+          ],
         );
-      for (const c of e.cards)
+      const cards = new Map(e.cards.map((c) => [c.id, c]));
+      if (cards.size)
         await driver.exec(
-          "UPDATE native_cards SET deck = ?, position = ? WHERE id = ? AND lang = ?",
-          [c.deck, c.position, c.id, e.lang],
+          `UPDATE native_cards SET deck = c.deck, position = c.position
+            FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS deck,
+                         json_extract(value, '$[2]') AS position
+                    FROM json_each(?)) AS c
+            WHERE native_cards.id = c.id AND native_cards.lang = ?`,
+          [JSON.stringify([...cards.values()].map((c) => [c.id, c.deck, c.position])), e.lang],
         );
       return;
     }
@@ -220,29 +366,42 @@ export async function applyNativeEvent(
       return;
     }
     case "NativeNotesRevised": {
-      for (const { id, expect, set, reset } of e.notes) {
-        const row = (await driver.exec("SELECT data FROM native_notes WHERE id = ?", [id]))[0];
-        if (!row) continue;
-        const note = json<NativeNote>(row["data"]);
+      // A note listed twice sees the text its first entry gave it, as stored.
+      const notes = await readNotes(
+        driver,
+        e.notes.map((n) => n.id),
+      );
+      const data = new Map<number, string>();
+      const reset = new Set<number>();
+      for (const { id, expect, set, reset: makeNew } of e.notes) {
+        const note = notes.get(id);
+        if (!note) continue;
         // Only a note with the old text: a meaning set or a newer revision since stays.
         if (note.gloss !== expect.gloss || (note.sentence ?? "") !== (expect.sentence ?? ""))
           continue;
-        await driver.exec("UPDATE native_notes SET data = ? WHERE id = ?", [
-          JSON.stringify({ ...note, ...set }),
-          id,
-        ]);
-        if (reset) {
-          for (const c of await driver.exec("SELECT id FROM native_cards WHERE note_id = ?", [id]))
-            await setSchedule(driver, Number(c["id"]), null);
-        }
+        const text = JSON.stringify({ ...note, ...set });
+        data.set(id, text);
+        notes.set(id, json<NativeNote>(text));
+        if (makeNew) reset.add(id);
       }
+      await writeNoteData(driver, data);
+      if (reset.size)
+        await driver.exec(
+          `UPDATE native_cards SET schedule = NULL, due = NULL
+            WHERE note_id IN (SELECT value FROM json_each(?))`,
+          [JSON.stringify([...reset])],
+        );
       return;
     }
     case "NativeNotesFilled": {
+      const notes = await readNotes(
+        driver,
+        e.notes.map((n) => n.id),
+      );
+      const data = new Map<number, string>();
       for (const { id, fill } of e.notes) {
-        const row = (await driver.exec("SELECT data FROM native_notes WHERE id = ?", [id]))[0];
-        if (!row) continue;
-        const note = json<NativeNote>(row["data"]);
+        const note = notes.get(id);
+        if (!note) continue;
         const next: NativeNote = { ...note };
         for (const k of FILLABLE) {
           const v = fill[k];
@@ -252,11 +411,11 @@ export async function applyNativeEvent(
           (a) => a !== note.key,
         );
         if (aliases.length) next.aliases = aliases;
-        await driver.exec("UPDATE native_notes SET data = ? WHERE id = ?", [
-          JSON.stringify(next),
-          id,
-        ]);
+        const text = JSON.stringify(next);
+        data.set(id, text);
+        notes.set(id, json<NativeNote>(text));
       }
+      await writeNoteData(driver, data);
       return;
     }
     case "NativeNotesAdded": {
@@ -430,32 +589,7 @@ export async function applyNativeEvent(
         ? ((await paramsOf(driver, e.lang))?.params ?? DEFAULT_FSRS_PARAMS)
         : null;
       const paramsInUse = !!e.params && JSON.stringify(e.params) === JSON.stringify(params);
-      for (const c of e.changes) {
-        if (c.schedule !== undefined) await setSchedule(driver, c.cardId, c.schedule);
-        if (c.due || c.memory) {
-          const row = (
-            await driver.exec("SELECT schedule, suspended FROM native_cards WHERE id = ?", [
-              c.cardId,
-            ])
-          )[0];
-          const s =
-            row && row["schedule"] !== null ? json<CardSchedule>(row["schedule"]) : undefined;
-          const next = s && intended(s, row?.["suspended"] === 1, c, paramsInUse);
-          if (next) await setSchedule(driver, c.cardId, next);
-        }
-        if (c.suspended !== undefined) {
-          await driver.exec("UPDATE native_cards SET suspended = ? WHERE id = ?", [
-            c.suspended ? 1 : 0,
-            c.cardId,
-          ]);
-        }
-        if (c.position !== undefined) {
-          await driver.exec("UPDATE native_cards SET position = ? WHERE id = ?", [
-            c.position,
-            c.cardId,
-          ]);
-        }
-      }
+      await changeCards(driver, e.changes, paramsInUse);
       return;
     }
     case "FsrsParamsSet": {
