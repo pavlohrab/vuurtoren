@@ -4,6 +4,7 @@ import {
   DEFAULT_DECK_OPTIONS,
   defaultProfile,
   meaningKey,
+  metMeaningEntry,
   senseEntry,
   textDifficulty,
 } from "@app/core";
@@ -1209,6 +1210,46 @@ describe("live words to decide: other meanings met while reading (MEANING-1)", (
     expect(keysOf(await services.wordsToDecide({}))).not.toContain(BENCH);
     await services.setWordState(BENCH, "known");
     expect(keysOf(await services.wordsToDecide({ countOnly: true }))).not.toContain(BENCH);
+  });
+
+  /** The bench meaning met in text a, the main meaning in text b: the bench row as a card. */
+  async function benchRow() {
+    const r = await reading([
+      { id: "a", content: A, english: { bank: ["bench", 0.9] } },
+      { id: "b", content: B, english: { bank: ["bank", 0.9] } },
+    ]);
+    const row = (await r.services.wordsToDecide({})).find((x) => x.key === BENCH)!;
+    const entry = metMeaningEntry(await r.services.inspectWord(BENCH), row.gloss!, row.sentence!);
+    // Deciding the meaning leaves the word row listed and undecided.
+    const wordStays = async () => {
+      const rows = await r.services.wordsToDecide({});
+      expect(keysOf(rows)).toEqual(["bank"]);
+      expect(rows.find((x) => x.key === "bank")).toMatchObject({ state: "unknown", noteIds: [] });
+    };
+    return { ...r, entry, wordStays };
+  }
+
+  it("Study on a meaning row adds that meaning's card with its sentence", async () => {
+    const { services, repo, entry, wordStays } = await benchRow();
+    const { noteId } = await services.addToAnki(entry);
+    const [bench] = await repo.wordsByKeys("nl", [BENCH]);
+    expect(bench!.noteIds).toEqual([noteId]);
+    expect(bench!.sentence).toContain("op de bank");
+    await wordStays();
+  });
+
+  it("I know it on a meaning row marks that meaning known", async () => {
+    const { services, repo, entry, wordStays } = await benchRow();
+    await services.markKnown(entry);
+    expect((await repo.wordsByKeys("nl", [BENCH]))[0]!.state).toBe("known");
+    await wordStays();
+  });
+
+  it("ignoring a meaning row ignores that meaning only", async () => {
+    const { services, repo, wordStays } = await benchRow();
+    await services.setWordState(BENCH, "ignored");
+    expect((await repo.wordsByKeys("nl", [BENCH]))[0]!.state).toBe("ignored");
+    await wordStays();
   });
 
   it("lists no meanings in Anki mode, and asks the dictionary no more than before", async () => {

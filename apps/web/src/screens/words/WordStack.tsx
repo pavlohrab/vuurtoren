@@ -24,6 +24,7 @@ import {
   useState,
 } from "react";
 import { clipId, starterLevelName, wordClipText } from "@app/anki";
+import { isMeaningKey, metMeaningEntry } from "@app/core";
 import { Button, EmptyState, Skeleton, useNativeMode, useToast } from "@app/ui";
 import { PlayButton, useSay } from "../../audio/useSay.js";
 import { useServices } from "../../services/context.js";
@@ -42,6 +43,8 @@ export interface StackCard {
   key: string;
   article?: string | undefined;
   gloss?: string | undefined;
+  /** A meaning met while reading: the sentence it was met in. */
+  sentence?: string | undefined;
 }
 
 export type StackAnswer = "known" | "learn";
@@ -64,10 +67,16 @@ async function loadStack(
   choice: StackChoice,
   index: StarterIndex | undefined,
 ): Promise<StackCard[]> {
-  const card = (w: { key: string; article?: string | undefined; gloss?: string | undefined }) => ({
+  const card = (w: {
+    key: string;
+    article?: string | undefined;
+    gloss?: string | undefined;
+    sentence?: string | undefined;
+  }) => ({
     key: w.key,
     article: w.article,
     gloss: w.gloss,
+    ...(choice === "reading" && w.sentence && isMeaningKey(w.key) ? { sentence: w.sentence } : {}),
   });
   if (choice === "reading") return (await services.wordsToDecide({ limit: STACK_SIZE })).map(card);
   if (choice === "learning")
@@ -196,7 +205,13 @@ export function WordStack({
     queryFn: () => services.inspectWord(top!.key),
     enabled: top !== null,
   });
-  const loaded = top && entry.data ? entry.data : null;
+  // A meaning met while reading is its own card, with the sentence it was met in.
+  const loaded =
+    top && entry.data
+      ? top.sentence && top.gloss
+        ? metMeaningEntry(entry.data, top.gloss, top.sentence)
+        : entry.data
+      : null;
   useEffect(() => {
     if (top && loaded) entries.current.set(top.key, loaded);
   }, [top, loaded]);
