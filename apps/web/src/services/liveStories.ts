@@ -7,6 +7,7 @@
  */
 import type { AnalyzedToken, GrammarHit, LearnerModel } from "@app/core";
 import { type VuurtorenRepository, contentHash } from "@app/db";
+import type { TextAnalysis } from "@app/nlp-client";
 import { ALIGN_MIN_CONFIDENCE, type AlignedMeaning } from "./liveDictionary.js";
 import {
   type DailyCard,
@@ -109,7 +110,11 @@ export function createLiveStories(deps: LiveStoriesDeps) {
 
   async function addStory(slug: string): Promise<string> {
     const had = (await textsOnePerStory()).find((t) => storySlugOf(t.sourceRef) === slug);
-    if (had) return had.id;
+    if (had) {
+      // Another device may have added it: the text synced here, its analysis did not.
+      await keepBundledAnalysis(had.id);
+      return had.id;
+    }
     const story = (await stories()).find((s) => s.slug === slug);
     if (!story) throw new Error(`There is no story "${slug}".`);
     // The same id on every device, so sync sees one text, not one per device.
@@ -189,6 +194,36 @@ export function createLiveStories(deps: LiveStoriesDeps) {
   }
 
   /**
+   * The bundled analysis of a story or news text, if its content is the bundle's (a changed
+   * text never gets the bundle's tokens); null otherwise.
+   */
+  async function bundledAnalysis(text: StoryTextRef): Promise<TextAnalysis | null> {
+    const bundle = await bundledFor(text.sourceRef);
+    if (!bundle || contentHash(bundle.content) !== contentHash(text.content)) return null;
+    return { tokens: bundle.tokens, analyzerVersion: bundle.analyzerVersion };
+  }
+
+  /**
+   * For a text that is already here: store its bundled analysis if it has none. False when
+   * there is no such text.
+   */
+  async function keepBundledAnalysis(textId: string): Promise<boolean> {
+    const text = await deps.repo.getText(textId);
+    if (!text) return false;
+    if (text.tokens) return true;
+    const analysis = await bundledAnalysis(text);
+    if (analysis) {
+      await deps.repo.saveTextAnalysis({
+        textId,
+        contentHash: contentHash(text.content),
+        tokens: analysis.tokens,
+        analyzerVersion: analysis.analyzerVersion ?? null,
+      });
+    }
+    return true;
+  }
+
+  /**
    * The cached days, newest first, each split into its news and its stories, with what the
    * learner opened (Dutch only). Nothing, and no request, with the Daily switch off.
    */
@@ -236,7 +271,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     const lang = await deps.lang();
     // The same id on every device, so sync sees one text, not one per device.
     const textId = newsTextId(lang, date, slug);
-    if (await deps.repo.getText(textId)) return textId;
+    if (await keepBundledAnalysis(textId)) return textId;
     const item = await deps.news?.item(date, slug);
     if (!item) throw new Error(`There is no news item "${slug}" on ${date}.`);
     await deps.repo.append({
@@ -314,6 +349,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
   return {
     services: { storyShelf, openStory, newsShelf, openNews, newsItem },
     bundledFor,
+    bundledAnalysis,
     storyLines,
     storyPairs: storySentencePairs,
     storyAlign,
