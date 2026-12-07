@@ -138,8 +138,8 @@ export interface AddWordRequest {
   /** Mark known: also give the new card a mature interval. */
   asKnown?: boolean;
   /**
-   * Your own cards only: this note instead of a new one (a starter word's second meaning studied
-   * before its level is held keeps the starter's id, English and sentence).
+   * Your own cards only: this note instead of a new one. Only for a starter word's second
+   * meaning studied before its level is held (it keeps the starter's id, English and sentence).
    */
   note?: NativeNote;
 }

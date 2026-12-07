@@ -274,6 +274,22 @@ export function createLiveWords(deps: LiveWordsDeps) {
     );
   }
 
+  /**
+   * The word itself, with no card of its own, studied only as meanings: those, instead of a
+   * second card for the word (9571d373).
+   */
+  async function addStudiedMeanings(entry: InspectorEntry): Promise<void> {
+    const meanings = (await repo.words(await lang(), { query: `${entry.key}~` })).filter(
+      (m) => m.noteIds.length > 0,
+    );
+    if (meanings.length)
+      entry.studiedMeanings = meanings.map((m) => ({
+        key: m.key,
+        gloss: m.gloss ?? splitMeaningKey(m.key).sense ?? "",
+        state: m.state,
+      }));
+  }
+
   async function inspectWord(key: string): Promise<InspectorEntry> {
     const info = await repo.word(await lang(), key);
     // A meaning key (`bank~bench`, MEANING-1): the word's dictionary, the meaning's own card.
@@ -301,18 +317,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       sentenceHighlight: at >= 0 ? [at, at + word.length] : [0, 0],
     };
     if (word !== key && info?.gloss) entry.meaning = { gloss: info.gloss, wordKey: word };
-    // The word itself, studied only as meanings: those, instead of a second card for the word.
-    if (word === key && !info?.noteIds.length) {
-      const meanings = (await repo.words(await lang(), { query: `${key}~` })).filter(
-        (m) => m.noteIds.length > 0,
-      );
-      if (meanings.length)
-        entry.studiedMeanings = meanings.map((m) => ({
-          key: m.key,
-          gloss: m.gloss ?? splitMeaningKey(m.key).sense ?? "",
-          state: m.state,
-        }));
-    }
+    if (word === key && !info?.noteIds.length) await addStudiedMeanings(entry);
     if (article) entry.article = article;
     if (info?.appLearning) entry.appLearning = true;
     if (info?.sentenceTranslation) entry.sentenceTranslation = info.sentenceTranslation;
@@ -466,7 +471,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       // the one this sentence uses. With your own cards, that meaning gets a card of its own
       // when the word has none yet, or when the word's card is for another meaning. The word's
       // card never changes its meaning (7 Dec): when its English says the sentence's, studying
-      // it here is studying that card.
+      // it here is studying that card. A card with no English counts as the sentence's meaning.
       const senses = composeGlosses(null, dict[t.lemma], t.pos).glosses;
       const senseHere = hereText && senses.length >= 2 ? senseInSentence(hereText, senses) : null;
       const noCard =
@@ -486,7 +491,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
         entry.decks = mInfo?.decks ?? [];
         entry.inAnki = mInfo?.addedNoteId !== undefined;
         entry.anki = await liveAnki(mInfo);
-      }
+      } else if (!info?.noteIds.length) await addStudiedMeanings(entry);
       return entry;
     },
 

@@ -740,11 +740,11 @@ describe("a starter card keeps its meaning (MEANING-1)", () => {
   const LOVE = meaningKey("houden", "to love; to like");
 
   /** A native learner with houden's starter cards of these levels, reading a text with houden. */
-  async function withHouden(levels: number[]) {
-    const backend = fakeBackend({
-      dict: { houden: [{ pos: "verb", glosses: senses }] },
-      aligned: { hield: "loved", houd: "keep" },
-    });
+  async function withHouden(
+    levels: number[],
+    aligned: Record<string, string> = { hield: "loved", houd: "keep" },
+  ) {
+    const backend = fakeBackend({ dict: { houden: [{ pos: "verb", glosses: senses }] }, aligned });
     const { repo, services } = await setup(backend);
     repoToClose = repo;
     const profile = { ...defaultProfile("nl"), mode: "native" as const };
@@ -853,6 +853,17 @@ describe("a starter card keeps its meaning (MEANING-1)", () => {
     const word = await services.inspectWord("houden");
     expect(word.anki.status).toBe("absent");
     expect(word.studiedMeanings?.map((m) => m.key)).toEqual([LOVE]);
+  });
+
+  it("offers no card for the word as a whole in the reader once it is studied as meanings", async () => {
+    // "houd" has no English here: no meaning of the sentence applies.
+    const { services, at } = await withHouden([], { hield: "loved" });
+    await services.addToAnki(await services.inspect("h", at("hield")));
+    const entry = await services.inspect("h", at("houd"));
+    expect(entry.key).toBe("houden");
+    expect(entry.senseHere).toBeUndefined();
+    expect(entry.anki.status).toBe("absent");
+    expect(entry.studiedMeanings?.map((m) => m.key)).toEqual([LOVE]);
   });
 
   it("gives a meaning of a word outside the starter list a new card, the word's card unchanged", async () => {
