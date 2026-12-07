@@ -133,6 +133,23 @@ describe("ReaderPage", () => {
     expect(recentErrors()).toContain("NLP /analyze/text: HTTP 404 Not Found");
   });
 
+  it("opens the text by itself when a sync brings what it needed", async () => {
+    let ready = false;
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        if (!ready) throw new Error("NLP /analyze/text: HTTP 404 Not Found");
+        return s.getReading(id);
+      },
+      // The first sync brings nothing; the next one brings the analysis.
+      autoSync: async () => ready,
+    }));
+    expect(await screen.findByText("This text could not be opened")).toBeVisible();
+    ready = true;
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
+  });
+
   it("shows the saved story while word help is unavailable and restores the reader on retry", async () => {
     let valid = false;
     setup("/read/t-utrecht", (s) => ({
