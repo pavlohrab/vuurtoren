@@ -134,15 +134,18 @@ export function knownByWeek(
 }
 
 /**
- * The first card of each known word, for `knownByWeek`. A meaning (`houden~love`) is not another
+ * The first card of each known word, for `knownByWeek` (rows of every state). A meaning (`houden~love`) is not another
  * word: its rows join the word's, which is dated by its earliest card.
  */
 export function knownLemmaCards(
-  rows: readonly { key: string; noteIds: readonly number[] }[],
+  rows: readonly { key: string; noteIds: readonly number[]; state: string }[],
 ): (number | null)[] {
+  // A word the learner ignored is not counted, whatever its meanings.
+  const ignored = new Set(rows.filter((r) => r.state === "ignored").map((r) => r.key));
   const byLemma = new Map<string, number | null>();
   for (const r of rows) {
     const lemma = splitMeaningKey(r.key).lemma;
+    if (r.state !== "known" || ignored.has(lemma)) continue;
     const t = firstCard(r.noteIds);
     const had = byLemma.get(lemma);
     byLemma.set(lemma, had == null ? t : t == null ? had : Math.min(had, t));

@@ -68,10 +68,13 @@ export function selectKnownLemmas(
 ): string[] {
   const cap = Math.min(max, MAX_PROMPT_LEMMAS);
   // A meaning (`houden~love`) is not another word: it lists its word, once.
+  // A word the learner ignored stays out, whatever its meanings.
+  const ignored = new Set(words.filter((w) => w.state === "ignored").map((w) => w.key));
   const byLemma = new Map<string, WordLite>();
   for (const w of words) {
     if ((w.state !== "known" && w.state !== "learning") || /\s/.test(w.key)) continue;
     const key = splitMeaningKey(w.key).lemma;
+    if (ignored.has(key)) continue;
     const had = byLemma.get(key);
     if (!had || (had.state === "learning" && w.state === "known")) byLemma.set(key, { ...w, key });
   }

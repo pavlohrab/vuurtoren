@@ -884,8 +884,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
     },
 
     async knownOverTime(weeks = 12) {
-      const known = await repo.words(await lang(), { state: "known" });
-      return knownByWeek(knownLemmaCards(known), Date.now(), weeks);
+      const rows = await repo.words(await lang());
+      return knownByWeek(knownLemmaCards(rows), Date.now(), weeks);
     },
 
     async suggestedWords() {

@@ -84,7 +84,21 @@ describe("knownLemmaCards", () => {
       { key: "bank", noteIds: [] },
       { key: "huis", noteIds: [700] },
     ];
-    expect(knownLemmaCards(rows).sort()).toEqual([300, 700, null]);
+    expect(knownLemmaCards(rows.map((r) => ({ ...r, state: "known" as const }))).sort()).toEqual([
+      300,
+      700,
+      null,
+    ]);
+  });
+  it("leaves out a word the learner ignored, and rows that are not known", () => {
+    expect(
+      knownLemmaCards([
+        { key: "houden", noteIds: [500], state: "ignored" },
+        { key: "houden~love", noteIds: [300], state: "known" },
+        { key: "huis", noteIds: [700], state: "learning" },
+        { key: "bank~bench", noteIds: [200], state: "known" },
+      ]),
+    ).toEqual([200]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLearnerModel, summarizeModel } from "./learner.js";
+import { buildLearnerModel, summarizeModel, wordKnowledge } from "./learner.js";
 
 describe("buildLearnerModel", () => {
   it("merges cards per lemma and skips empty keys", () => {
@@ -43,5 +43,14 @@ describe("buildLearnerModel", () => {
       ["houden~love", { state: "known", pKnown: 0.9 } as const],
     ]);
     expect(summarizeModel(model)).toMatchObject({ known: 0, ignored: 1 });
+  });
+
+  it("wordKnowledge reads a word as its strongest meaning", () => {
+    const model = new Map([
+      ["houden", { state: "learning", pKnown: 0.5 } as const],
+      ["houden~love", { state: "known", pKnown: 0.9 } as const],
+    ]);
+    expect(wordKnowledge(model).get("houden")?.state).toBe("known");
+    expect(wordKnowledge(model).size).toBe(1);
   });
 });

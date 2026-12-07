@@ -91,6 +91,17 @@ describe("prompt", () => {
   });
 });
 
+describe("selectKnownLemmas ignored", () => {
+  it("leaves out a word the learner ignored, whatever its meanings", () => {
+    const words = [
+      { key: "houden", state: "ignored", pKnown: 1 },
+      { key: "houden~love", state: "known", pKnown: 0.9 },
+      { key: "huis", state: "known", pKnown: 0.9 },
+    ] as const;
+    expect(selectKnownLemmas([...words], "", 300)).toEqual(["huis"]);
+  });
+});
+
 describe("runTurn", () => {
   it("accepts a reply with enough coverage: one call, no rewrite", async () => {
     const p = fakeProvider([out("Ik drink koffie")]);
