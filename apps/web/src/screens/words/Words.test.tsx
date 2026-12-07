@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
-import { groupMeanings, nextIn, parseSource, type WordRow } from "./Words.js";
+import { groupMeanings, loadRows, nextIn, parseSource, type WordRow } from "./Words.js";
 
 function setup(url: string, patch: Partial<AppServices> = {}) {
   const services: AppServices = { ...createMockServices({ latencyMs: 0 }), ...patch };
@@ -319,5 +319,32 @@ describe("Words", () => {
       "href",
       "/talk?words=gracht",
     );
+  });
+});
+
+describe("the sentence of a met meaning", () => {
+  const row = {
+    key: "bank~bench",
+    state: "unknown" as const,
+    pKnown: 0,
+    source: "app" as const,
+    decks: [],
+    lookups: 0,
+    noteIds: [],
+    gloss: "bench, sofa",
+    sentence: "Hij zit op de bank.",
+    sentenceHighlight: [13, 17] as [number, number],
+  };
+  const services = {
+    ...createMockServices(),
+    wordsToDecide: async () => [row],
+    words: async () => [row],
+  } as AppServices;
+
+  it("is on the row in Met while reading only, with where the word stands", async () => {
+    const met = await loadRows(services, null, { view: "decide", limit: 10 });
+    expect(met[0]).toMatchObject({ sentence: row.sentence, sentenceHighlight: [13, 17] });
+    const all = await loadRows(services, null, { view: "all", limit: 10 });
+    expect(all[0]!.sentence).toBeUndefined();
   });
 });

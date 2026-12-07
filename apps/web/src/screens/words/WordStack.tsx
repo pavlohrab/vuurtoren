@@ -45,6 +45,7 @@ export interface StackCard {
   gloss?: string | undefined;
   /** A meaning met while reading: the sentence it was met in. */
   sentence?: string | undefined;
+  sentenceHighlight?: [number, number] | undefined;
 }
 
 export type StackAnswer = "known" | "learn";
@@ -72,11 +73,17 @@ async function loadStack(
     article?: string | undefined;
     gloss?: string | undefined;
     sentence?: string | undefined;
+    sentenceHighlight?: [number, number] | undefined;
   }) => ({
     key: w.key,
     article: w.article,
     gloss: w.gloss,
-    ...(choice === "reading" && w.sentence && isMeaningKey(w.key) ? { sentence: w.sentence } : {}),
+    ...(choice === "reading" && w.sentence && isMeaningKey(w.key)
+      ? {
+          sentence: w.sentence,
+          ...(w.sentenceHighlight ? { sentenceHighlight: w.sentenceHighlight } : {}),
+        }
+      : {}),
   });
   if (choice === "reading") return (await services.wordsToDecide({ limit: STACK_SIZE })).map(card);
   if (choice === "learning")
@@ -209,7 +216,7 @@ export function WordStack({
   const loaded =
     top && entry.data
       ? top.sentence && top.gloss
-        ? metMeaningEntry(entry.data, top.gloss, top.sentence)
+        ? metMeaningEntry(entry.data, top.gloss, top.sentence, top.sentenceHighlight)
         : entry.data
       : null;
   useEffect(() => {

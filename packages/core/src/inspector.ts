@@ -142,12 +142,13 @@ export function senseEntry(entry: InspectorEntry, row: SenseCard): InspectorEntr
 /**
  * A meaning row of "Met while reading" (`bank~bench`) opened as a card: its English first, as a
  * meaning of its word, with the sentence it was met in (the row has its own, unlike a meaning
- * listed on the word's card). The highlight is the word as written, or none.
+ * listed on the word's card). The highlight is where the row says the word stands, else the lemma in the sentence, or none.
  */
 export function metMeaningEntry(
   entry: InspectorEntry,
   gloss: string,
   sentence: string,
+  highlight?: readonly [number, number],
 ): InspectorEntry {
   const { lemma } = splitMeaningKey(entry.key);
   const at = sentence.toLocaleLowerCase().indexOf(lemma.toLocaleLowerCase());
@@ -157,7 +158,11 @@ export function metMeaningEntry(
     meaning: { gloss, wordKey: lemma },
     senseHere: gloss,
     sentence,
-    sentenceHighlight: at >= 0 ? [at, at + lemma.length] : [0, 0],
+    sentenceHighlight: highlight
+      ? [highlight[0], highlight[1]]
+      : at >= 0
+        ? [at, at + lemma.length]
+        : [0, 0],
   };
   delete out.sentenceTranslation;
   return out;

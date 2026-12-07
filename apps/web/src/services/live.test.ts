@@ -1093,17 +1093,22 @@ describe("a separable verb's meaning from its joined pair (MEANING-1)", () => {
 
 describe("live words to decide: other meanings met while reading (MEANING-1)", () => {
   const BANK_SENSES = ["bank, financial institution", "bench, sofa"];
-  const BENCH = meaningKey("bank", "bench, sofa");
-  const A = "Hij zit op de bank.";
-  const B = "Ik ga naar de bank.";
+  const BENCH = meaningKey("kruk", "bench, sofa");
+  const A = "Hij zit op de kruk.";
+  const B = "Ik ga naar de kruk.";
 
   /** A native learner (or not) with pasted texts, each with its stored English per word. */
   async function reading(
-    texts: { id: string; content: string; english: Record<string, [string, number]> }[],
+    texts: {
+      id: string;
+      content: string;
+      english: Record<string, [string, number]>;
+      lemmas?: Record<string, string>;
+    }[],
     opts: { native?: boolean; dict?: Record<string, unknown[]> } = {},
   ) {
     const backend = fakeBackend({
-      dict: opts.dict ?? { bank: [{ pos: "noun", article: "de", glosses: BANK_SENSES }] },
+      dict: opts.dict ?? { kruk: [{ pos: "noun", article: "de", glosses: BANK_SENSES }] },
     });
     const { repo, services } = await setup(backend);
     repoToClose = repo;
@@ -1113,7 +1118,10 @@ describe("live words to decide: other meanings met while reading (MEANING-1)", (
         profile: { ...defaultProfile("nl"), mode: "native" },
       });
     for (const t of texts) {
-      const tokens = tokenize(t.content);
+      const tokens = tokenize(t.content).map((k) => {
+        const lemma = t.lemmas?.[k.text.toLowerCase()];
+        return lemma ? { ...k, lemma, pos: "VERB" } : k;
+      });
       await repo.append({
         type: "TextImported",
         textId: t.id,
@@ -1150,15 +1158,15 @@ describe("live words to decide: other meanings met while reading (MEANING-1)", (
     return { backend, repo, services };
   }
   const keysOf = (rows: { key: string }[]) =>
-    rows.map((r) => r.key).filter((k) => k.includes("bank"));
+    rows.map((r) => r.key).filter((k) => k.includes("kruk"));
 
   it("lists bank and bank~bench when it was met as a bench and as money", async () => {
     const { services } = await reading([
-      { id: "a", content: A, english: { bank: ["bench", 0.9] } },
-      { id: "b", content: B, english: { bank: ["bank", 0.9] } },
+      { id: "a", content: A, english: { kruk: ["bench", 0.9] } },
+      { id: "b", content: B, english: { kruk: ["bank", 0.9] } },
     ]);
     const rows = await services.wordsToDecide({});
-    expect(keysOf(rows).sort()).toEqual(["bank", BENCH].sort());
+    expect(keysOf(rows).sort()).toEqual(["kruk", BENCH].sort());
     const bench = rows.find((r) => r.key === BENCH)!;
     expect(bench.gloss).toBe("bench, sofa");
     expect(bench.sentence).toBe(A);
@@ -1169,40 +1177,100 @@ describe("live words to decide: other meanings met while reading (MEANING-1)", (
 
   it("asks the dictionary for the meanings once per session, not on every count", async () => {
     const { services, backend } = await reading([
-      { id: "a", content: A, english: { bank: ["bench", 0.9] } },
+      { id: "a", content: A, english: { kruk: ["bench", 0.9] } },
     ]);
     await services.wordsToDecide({ countOnly: true });
     backend.glossRequests.length = 0;
     await services.wordsToDecide({ countOnly: true });
     await services.wordsToDecide({});
-    expect(backend.glossRequests.flat().filter((w) => w === "bank")).toHaveLength(1);
+    expect(backend.glossRequests.flat().filter((w) => w === "kruk")).toHaveLength(1);
+  });
+
+  describe("a word the learner already holds", () => {
+    const HOUDEN = [
+      "to keep, preserve",
+      "to keep, to care for",
+      "to hold, to be engaged in",
+      "to love; to like",
+    ];
+    const LOVE = meaningKey("houden", "to love; to like");
+    const dict = { houden: [{ pos: "verb", glosses: HOUDEN }] };
+    const read = (english: string, surface = "hield") => ({
+      id: `h-${english}`,
+      content: `Hij ${surface} van kleren.`,
+      english: { [surface]: [english, 0.9] as [string, number] },
+      lemmas: { [surface]: "houden" },
+    });
+    const houdenKeys = (rows: { key: string }[]) =>
+      rows.map((r) => r.key).filter((k) => k.startsWith("houden"));
+    async function holding(levels: number[], english: string[]) {
+      const r = await reading(
+        english.map((e, n) => read(e, ["hield", "houd", "hou"][n]!)),
+        { dict },
+      );
+      const houden = (await loadStarterWords()).find((w) => w.word === "houden")!;
+      if (levels.length)
+        await addStarterWords((e) => r.repo.append(e), {
+          lang: "nl",
+          words: [houden],
+          levels,
+          held: new Map(),
+          tags: defaultProfile("nl").tags,
+        });
+      return { ...r, houden };
+    }
+
+    it("lists the meaning read when the learner holds the word's starter card", async () => {
+      const { services } = await holding([1], ["loved"]);
+      const rows = await services.wordsToDecide({ limit: 5 });
+      expect(houdenKeys(rows)).toEqual([LOVE]);
+      expect(rows.find((r) => r.key === LOVE)?.sentence).toBe("Hij hield van kleren.");
+      expect(houdenKeys(await services.wordsToDecide({ countOnly: true }))).toEqual([LOVE]);
+    });
+
+    it("takes the starter's English as the main meaning, with or without its card", async () => {
+      const { houden } = await holding([], []);
+      expect(houden.gloss).toBe("to keep, to hold");
+      for (const levels of [[], [1]]) {
+        const { services } = await holding(levels, ["hold", "care for", "loved"]);
+        expect(houdenKeys(await services.wordsToDecide({ limit: 9 }))).toEqual(
+          levels.length ? [LOVE] : ["houden", LOVE],
+        );
+      }
+    });
+
+    it("marks the word as it was read on the row", async () => {
+      const { services } = await holding([1], ["loved"]);
+      const row = (await services.wordsToDecide({ limit: 5 })).find((r) => r.key === LOVE)!;
+      expect(row.sentenceHighlight).toEqual([4, 9]);
+    });
   });
 
   it("lists the word alone when it was met only in its main meaning", async () => {
     const { services } = await reading([
-      { id: "b", content: B, english: { bank: ["money bank", 0.9] } },
+      { id: "b", content: B, english: { kruk: ["money bank", 0.9] } },
     ]);
-    expect(keysOf(await services.wordsToDecide({}))).toEqual(["bank"]);
+    expect(keysOf(await services.wordsToDecide({}))).toEqual(["kruk"]);
   });
 
   it("lists a one-sense word once, however its English reads", async () => {
     const { services } = await reading(
-      [{ id: "a", content: A, english: { bank: ["bench", 0.9] } }],
-      { dict: { bank: [{ pos: "noun", article: "de", glosses: ["bench, sofa"] }] } },
+      [{ id: "a", content: A, english: { kruk: ["bench", 0.9] } }],
+      { dict: { kruk: [{ pos: "noun", article: "de", glosses: ["bench, sofa"] }] } },
     );
-    expect(keysOf(await services.wordsToDecide({}))).toEqual(["bank"]);
+    expect(keysOf(await services.wordsToDecide({}))).toEqual(["kruk"]);
   });
 
   it("gives a low-confidence match the word row only", async () => {
     const { services } = await reading([
-      { id: "a", content: A, english: { bank: ["bench", 0.1] } },
+      { id: "a", content: A, english: { kruk: ["bench", 0.1] } },
     ]);
-    expect(keysOf(await services.wordsToDecide({}))).toEqual(["bank"]);
+    expect(keysOf(await services.wordsToDecide({}))).toEqual(["kruk"]);
   });
 
   it("does not list a meaning that has a state", async () => {
     const { services } = await reading([
-      { id: "a", content: A, english: { bank: ["bench", 0.9] } },
+      { id: "a", content: A, english: { kruk: ["bench", 0.9] } },
     ]);
     expect(keysOf(await services.wordsToDecide({}))).toContain(BENCH);
     // A word with no state of its own reads as its meaning's state, so only the meaning is checked.
@@ -1215,16 +1283,16 @@ describe("live words to decide: other meanings met while reading (MEANING-1)", (
   /** The bench meaning met in text a, the main meaning in text b: the bench row as a card. */
   async function benchRow() {
     const r = await reading([
-      { id: "a", content: A, english: { bank: ["bench", 0.9] } },
-      { id: "b", content: B, english: { bank: ["bank", 0.9] } },
+      { id: "a", content: A, english: { kruk: ["bench", 0.9] } },
+      { id: "b", content: B, english: { kruk: ["bank", 0.9] } },
     ]);
     const row = (await r.services.wordsToDecide({})).find((x) => x.key === BENCH)!;
     const entry = metMeaningEntry(await r.services.inspectWord(BENCH), row.gloss!, row.sentence!);
     // Deciding the meaning leaves the word row listed and undecided.
     const wordStays = async () => {
       const rows = await r.services.wordsToDecide({});
-      expect(keysOf(rows)).toEqual(["bank"]);
-      expect(rows.find((x) => x.key === "bank")).toMatchObject({ state: "unknown", noteIds: [] });
+      expect(keysOf(rows)).toEqual(["kruk"]);
+      expect(rows.find((x) => x.key === "kruk")).toMatchObject({ state: "unknown", noteIds: [] });
     };
     return { ...r, entry, wordStays };
   }
@@ -1234,7 +1302,7 @@ describe("live words to decide: other meanings met while reading (MEANING-1)", (
     const { noteId } = await services.addToAnki(entry);
     const [bench] = await repo.wordsByKeys("nl", [BENCH]);
     expect(bench!.noteIds).toEqual([noteId]);
-    expect(bench!.sentence).toContain("op de bank");
+    expect(bench!.sentence).toContain("op de kruk");
     await wordStays();
   });
 
@@ -1254,13 +1322,13 @@ describe("live words to decide: other meanings met while reading (MEANING-1)", (
 
   it("lists no meanings in Anki mode, and asks the dictionary no more than before", async () => {
     const { services, backend } = await reading(
-      [{ id: "a", content: A, english: { bank: ["bench", 0.9] } }],
+      [{ id: "a", content: A, english: { kruk: ["bench", 0.9] } }],
       { native: false },
     );
-    expect(keysOf(await services.wordsToDecide({}))).toEqual(["bank"]);
+    expect(keysOf(await services.wordsToDecide({}))).toEqual(["kruk"]);
     backend.glossRequests.length = 0;
     await services.wordsToDecide({ countOnly: true });
-    expect(backend.glossRequests.flat()).not.toContain("bank");
+    expect(backend.glossRequests.flat()).not.toContain("kruk");
   });
 
   it("gives a separable verb's detached particle a meaning only from the joined pair", async () => {

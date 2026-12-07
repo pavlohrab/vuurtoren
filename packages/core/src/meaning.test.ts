@@ -115,6 +115,11 @@ describe("a meaning met while reading (MEANING-1)", () => {
     expect(e.sentenceTranslation).toBeUndefined();
   });
 
+  it("marks the word as it was read when the row says where", () => {
+    const e = metMeaningEntry(word, "bench, sofa", "Hij hield van bank.", [5, 10]);
+    expect(e.sentenceHighlight).toEqual([5, 10]);
+  });
+
   it("highlights nothing when the sentence does not hold the word as written", () => {
     expect(metMeaningEntry(word, "bench, sofa", "Hij hield van haar.").sentenceHighlight).toEqual([
       0, 0,
