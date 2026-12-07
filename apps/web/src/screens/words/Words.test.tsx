@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
-import { groupMeanings, nextIn, parseSource, type WordRow } from "./Words.js";
+import { groupMeanings, loadRows, nextIn, parseSource, type WordRow } from "./Words.js";
 
 function setup(url: string, patch: Partial<AppServices> = {}) {
   const services: AppServices = { ...createMockServices({ latencyMs: 0 }), ...patch };
@@ -242,6 +242,60 @@ describe("Words", () => {
     expect(within(table).queryByRole("button", { name: "Open boek" })).toBeNull();
   });
 
+  it("deciding a met meaning acts on its own key and sentence, not on the word", async () => {
+    const services: AppServices = createMockServices({ latencyMs: 0, native: true });
+    const info = (key: string, gloss: string, sentence?: string) => ({
+      key,
+      state: "unknown" as const,
+      pKnown: 0,
+      source: "app" as const,
+      decks: [],
+      lookups: 0,
+      noteIds: [],
+      gloss,
+      ...(sentence ? { sentence } : {}),
+    });
+    const sentence = "Ze zit op de bank in het park.";
+    services.wordsToDecide = async () => [
+      info("bank", "money bank"),
+      info("bank~bench", "bench, sofa", sentence),
+    ];
+    const base = await services.inspectWord("boek");
+    services.inspectWord = async (key) => ({
+      ...base,
+      key,
+      lemma: "bank",
+      state: "unknown",
+      anki: { ...base.anki, status: "absent", noteIds: [], cardIds: [] },
+      glosses: ["money bank", "bench, sofa"],
+      sentence: "",
+      sentenceHighlight: [0, 0],
+    });
+    const add = vi.spyOn(services, "addToAnki");
+    const known = vi.spyOn(services, "markKnown");
+    const history = createMemoryHistory({
+      initialEntries: ["/words/all?layout=list&state=decide"],
+    });
+    render(<App services={services} history={history} />);
+    const user = userEvent.setup();
+    await screen.findByRole("table");
+    // The word's row, then its meaning right under it.
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Open bank" })).toHaveLength(2),
+    );
+    await user.click(screen.getAllByRole("button", { name: "Open bank" })[1]!);
+    await waitFor(() => expect(history.location.search).toMatch(/word=bank/));
+    const panel = await screen.findByRole("complementary", { name: "Inspector" });
+    await user.click(await within(panel).findByRole("button", { name: "Study “bench, sofa”" }));
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    expect(add.mock.calls[0]![0]).toMatchObject({ key: "bank~bench", sentence });
+    await user.click(await within(panel).findByRole("button", { name: /I know it/ }));
+    await waitFor(() => expect(known).toHaveBeenCalledTimes(1));
+    expect(known.mock.calls[0]![0]).toMatchObject({ key: "bank~bench", sentence });
+    // The word's own row is still listed, undecided.
+    expect(screen.getAllByRole("button", { name: "Open bank" })).toHaveLength(2);
+  });
+
   it("opens a word outside any text by key", async () => {
     setup("/words/all?word=boek");
     const panel = await screen.findByRole("complementary", { name: "Inspector" });
@@ -265,5 +319,32 @@ describe("Words", () => {
       "href",
       "/talk?words=gracht",
     );
+  });
+});
+
+describe("the sentence of a met meaning", () => {
+  const row = {
+    key: "bank~bench",
+    state: "unknown" as const,
+    pKnown: 0,
+    source: "app" as const,
+    decks: [],
+    lookups: 0,
+    noteIds: [],
+    gloss: "bench, sofa",
+    sentence: "Hij zit op de bank.",
+    sentenceHighlight: [13, 17] as [number, number],
+  };
+  const services = {
+    ...createMockServices(),
+    wordsToDecide: async () => [row],
+    words: async () => [row],
+  } as AppServices;
+
+  it("is on the row in Met while reading only, with where the word stands", async () => {
+    const met = await loadRows(services, null, { view: "decide", limit: 10 });
+    expect(met[0]).toMatchObject({ sentence: row.sentence, sentenceHighlight: [13, 17] });
+    const all = await loadRows(services, null, { view: "all", limit: 10 });
+    expect(all[0]!.sentence).toBeUndefined();
   });
 });

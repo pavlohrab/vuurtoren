@@ -6,7 +6,7 @@
  * &word=<key>`). Grouped by level, each level shows how many of its words are known. A row
  * opens the shared word inspector; in Select mode a selection goes to Anki, Practice or Talk.
  */
-import { splitMeaningKey } from "@app/core";
+import { isMeaningKey, metMeaningEntry, splitMeaningKey } from "@app/core";
 import { starterBand, starterLevelName } from "@app/anki";
 import { pct, plural } from "../../format.js";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -174,6 +174,9 @@ export interface WordRow {
   meaning?: boolean;
   /** MEANING-1: the word as a whole, with its meanings listed under it. */
   hasMeanings?: boolean;
+  /** A meaning met while reading: the sentence it was met in, and where the word stands. */
+  sentence?: string;
+  sentenceHighlight?: [number, number];
 }
 
 /**
@@ -239,6 +242,17 @@ const rowOf = (w: WordInfo): WordRow => ({
   gloss: w.gloss,
   decks: w.decks,
   hasCard: w.noteIds.length > 0,
+});
+
+/** A row of "Met while reading": a meaning there carries the sentence it was met in. */
+const metRowOf = (w: WordInfo): WordRow => ({
+  ...rowOf(w),
+  ...(w.sentence && isMeaningKey(w.key)
+    ? {
+        sentence: w.sentence,
+        ...(w.sentenceHighlight ? { sentenceHighlight: w.sentenceHighlight } : {}),
+      }
+    : {}),
 });
 
 /** Rows for a source and filters. Text and unit lists are filtered here; the rest by the service. */
@@ -316,7 +330,7 @@ async function loadRowsAsListed(
       .sort((a, b) => (a.due ?? 0) - (b.due ?? 0));
   }
   if (view === "decide" && !keys) {
-    return (await services.wordsToDecide({ limit })).map(rowOf).filter(matches);
+    return (await services.wordsToDecide({ limit })).map(metRowOf).filter(matches);
   }
   const base = { limit, ...(keys ? { keys } : {}), ...(query ? { query } : {}) };
   if (view === "new") {
@@ -522,7 +536,13 @@ function WordsList() {
     queryFn: () => services.inspectWord(word!),
     enabled: Boolean(word) && !rowEntry,
   });
-  const entry = rowEntry ?? (word ? (inspect.data ?? null) : null);
+  const loaded = rowEntry ?? (word ? (inspect.data ?? null) : null);
+  // A meaning met while reading opens as itself, with the sentence it was met in.
+  const metRow = word ? list.find((r) => r.key === word && r.sentence) : undefined;
+  const entry =
+    loaded && metRow?.sentence && metRow.gloss
+      ? metMeaningEntry(loaded, metRow.gloss, metRow.sentence, metRow.sentenceHighlight)
+      : loaded;
   const dictionary = useWordEntry(entry?.lemma, entry?.pos ?? "");
   const audio = useReaderAudio();
   const actions = useWordActions("reading");

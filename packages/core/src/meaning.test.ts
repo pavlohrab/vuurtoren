@@ -10,6 +10,7 @@ import {
   type InspectorAnki,
   type InspectorEntry,
   type SenseCard,
+  metMeaningEntry,
   senseEntry,
 } from "./inspector.js";
 
@@ -89,5 +90,39 @@ describe("studying one meaning of the word card (MEANING-1)", () => {
     expect(e.key).toBe("houden");
     expect(e.meaning).toBeUndefined();
     expect(e.anki.noteIds).toEqual([7]);
+  });
+});
+
+describe("a meaning met while reading (MEANING-1)", () => {
+  const word = {
+    key: "bank~bench",
+    lemma: "bank",
+    glosses: ["money bank", "bench, sofa"],
+    sentence: "",
+    sentenceHighlight: [0, 0],
+    sentenceTranslation: "old",
+    senseHere: "money bank",
+  } as unknown as InspectorEntry;
+
+  it("takes the row's meaning and the sentence it was met in", () => {
+    const e = metMeaningEntry(word, "bench, sofa", "Ze zit op de bank in het park.");
+    expect(e.key).toBe("bank~bench");
+    expect(e.glosses).toEqual(["bench, sofa", "money bank"]);
+    expect(e.meaning).toEqual({ gloss: "bench, sofa", wordKey: "bank" });
+    expect(e.sentence).toBe("Ze zit op de bank in het park.");
+    expect(e.sentenceHighlight).toEqual([13, 17]);
+    expect(e.senseHere).toBe("bench, sofa");
+    expect(e.sentenceTranslation).toBeUndefined();
+  });
+
+  it("marks the word as it was read when the row says where", () => {
+    const e = metMeaningEntry(word, "bench, sofa", "Hij hield van bank.", [5, 10]);
+    expect(e.sentenceHighlight).toEqual([5, 10]);
+  });
+
+  it("highlights nothing when the sentence does not hold the word as written", () => {
+    expect(metMeaningEntry(word, "bench, sofa", "Hij hield van haar.").sentenceHighlight).toEqual([
+      0, 0,
+    ]);
   });
 });

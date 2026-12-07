@@ -102,6 +102,62 @@ describe("the word stack", () => {
   });
 });
 
+describe("a meaning met while reading, in the stack", () => {
+  const sentence = "Ze zit op de bank in het park.";
+  async function meaningSetup() {
+    const services: AppServices = createMockServices({ latencyMs: 0, native: true });
+    services.wordsToDecide = async () => [
+      {
+        key: "bank~bench",
+        state: "unknown",
+        pKnown: 0,
+        source: "app",
+        decks: [],
+        lookups: 0,
+        noteIds: [],
+        gloss: "bench, sofa",
+        sentence,
+      },
+    ];
+    const base = await services.inspectWord("boek");
+    services.inspectWord = async (key) => ({
+      ...base,
+      key,
+      lemma: "bank",
+      state: "unknown",
+      anki: { ...base.anki, status: "absent", noteIds: [], cardIds: [] },
+      glosses: ["money bank", "bench, sofa"],
+      sentence: "",
+      sentenceHighlight: [0, 0],
+    });
+    const markKnown = vi.spyOn(services, "markKnown");
+    const addToAnki = vi.spyOn(services, "addToAnki");
+    const history = createMemoryHistory({ initialEntries: ["/words/all"] });
+    const view = render(<App services={services} history={history} />);
+    await ready();
+    return { markKnown, addToAnki, view, user: userEvent.setup() };
+  }
+
+  it("I know it acts on the meaning's key with the sentence it was met in", async () => {
+    const { markKnown, view, user } = await meaningSetup();
+    await user.keyboard("{ArrowRight}");
+    await screen.findByRole("status");
+    view.unmount();
+    await waitFor(() => expect(markKnown).toHaveBeenCalledTimes(1));
+    expect(markKnown.mock.calls[0]![0]).toMatchObject({ key: "bank~bench", sentence });
+  });
+
+  it("Keep learning adds the meaning's own card with that sentence", async () => {
+    const { addToAnki, view, user } = await meaningSetup();
+    await user.click(screen.getByRole("button", { name: /Keep learning/ }));
+    await screen.findByRole("status");
+    view.unmount();
+    await waitFor(() => expect(addToAnki).toHaveBeenCalledTimes(1));
+    expect(addToAnki.mock.calls[0]![0]).toMatchObject({ key: "bank~bench", sentence });
+    expect(addToAnki.mock.calls[0]![0].glosses[0]).toBe("bench, sofa");
+  });
+});
+
 describe("saveAnswer", () => {
   const entry = (status: InspectorEntry["anki"]["status"]) =>
     ({ key: "fiets", anki: { status, noteIds: [1], cardIds: [2] } }) as InspectorEntry;

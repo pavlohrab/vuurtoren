@@ -739,6 +739,8 @@ export interface WordInfo {
   /** Example sentence from Anki (and its English translation). */
   sentence?: string;
   sentenceTranslation?: string;
+  /** A meaning met while reading: where the word stands in `sentence`, [start, end). */
+  sentenceHighlight?: [number, number];
   decks: string[];
   lookups: number;
   /** When the word was last tapped (ms); absent if never, or before this was recorded. */
