@@ -1090,6 +1090,241 @@ describe("a separable verb's meaning from its joined pair (MEANING-1)", () => {
   });
 });
 
+describe("live words to decide: other meanings met while reading (MEANING-1)", () => {
+  const BANK_SENSES = ["bank, financial institution", "bench, sofa"];
+  const BENCH = meaningKey("bank", "bench, sofa");
+  const A = "Hij zit op de bank.";
+  const B = "Ik ga naar de bank.";
+
+  /** A native learner (or not) with pasted texts, each with its stored English per word. */
+  async function reading(
+    texts: { id: string; content: string; english: Record<string, [string, number]> }[],
+    opts: { native?: boolean; dict?: Record<string, unknown[]> } = {},
+  ) {
+    const backend = fakeBackend({
+      dict: opts.dict ?? { bank: [{ pos: "noun", article: "de", glosses: BANK_SENSES }] },
+    });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    if (opts.native !== false)
+      await repo.append({
+        type: "LanguageProfileSet",
+        profile: { ...defaultProfile("nl"), mode: "native" },
+      });
+    for (const t of texts) {
+      const tokens = tokenize(t.content);
+      await repo.append({
+        type: "TextImported",
+        textId: t.id,
+        title: t.id,
+        lang: "nl",
+        source: { kind: "paste" },
+        content: t.content,
+      });
+      await repo.append({
+        type: "TextAnalyzed",
+        textId: t.id,
+        contentHash: contentHash(t.content),
+        tokens,
+      });
+      await repo.saveTextExtras({
+        textId: t.id,
+        contentHash: contentHash(t.content),
+        analyzerVersion: null,
+        madeAt: 1,
+        mtModel: "opus-mt-nl-en",
+        sentences: [
+          {
+            sent: 0,
+            english: "",
+            pairs: [],
+            align: tokens.flatMap((k): [number, string, number][] => {
+              const en = t.english[k.text.toLowerCase()];
+              return en ? [[k.i, en[0], en[1]]] : [];
+            }),
+          },
+        ],
+      });
+    }
+    return { backend, repo, services };
+  }
+  const keysOf = (rows: { key: string }[]) =>
+    rows.map((r) => r.key).filter((k) => k.includes("bank"));
+
+  it("lists bank and bank~bench when it was met as a bench and as money", async () => {
+    const { services } = await reading([
+      { id: "a", content: A, english: { bank: ["bench", 0.9] } },
+      { id: "b", content: B, english: { bank: ["bank", 0.9] } },
+    ]);
+    const rows = await services.wordsToDecide({});
+    expect(keysOf(rows).sort()).toEqual(["bank", BENCH].sort());
+    const bench = rows.find((r) => r.key === BENCH)!;
+    expect(bench.gloss).toBe("bench, sofa");
+    expect(bench.sentence).toBe(A);
+    expect(bench.state).toBe("unknown");
+    expect(bench.noteIds).toEqual([]);
+    expect((await services.wordsToDecide({ countOnly: true })).length).toBe(rows.length);
+  });
+
+  it("lists the word alone when it was met only in its main meaning", async () => {
+    const { services } = await reading([
+      { id: "b", content: B, english: { bank: ["money bank", 0.9] } },
+    ]);
+    expect(keysOf(await services.wordsToDecide({}))).toEqual(["bank"]);
+  });
+
+  it("lists a one-sense word once, however its English reads", async () => {
+    const { services } = await reading(
+      [{ id: "a", content: A, english: { bank: ["bench", 0.9] } }],
+      { dict: { bank: [{ pos: "noun", article: "de", glosses: ["bench, sofa"] }] } },
+    );
+    expect(keysOf(await services.wordsToDecide({}))).toEqual(["bank"]);
+  });
+
+  it("gives a low-confidence match the word row only", async () => {
+    const { services } = await reading([
+      { id: "a", content: A, english: { bank: ["bench", 0.1] } },
+    ]);
+    expect(keysOf(await services.wordsToDecide({}))).toEqual(["bank"]);
+  });
+
+  it("does not list a meaning that has a state", async () => {
+    const { services } = await reading([
+      { id: "a", content: A, english: { bank: ["bench", 0.9] } },
+    ]);
+    expect(keysOf(await services.wordsToDecide({}))).toContain(BENCH);
+    // A word with no state of its own reads as its meaning's state, so only the meaning is checked.
+    await services.setWordState(BENCH, "ignored");
+    expect(keysOf(await services.wordsToDecide({}))).not.toContain(BENCH);
+    await services.setWordState(BENCH, "known");
+    expect(keysOf(await services.wordsToDecide({ countOnly: true }))).not.toContain(BENCH);
+  });
+
+  it("lists no meanings in Anki mode, and asks the dictionary no more than before", async () => {
+    const { services, backend } = await reading(
+      [{ id: "a", content: A, english: { bank: ["bench", 0.9] } }],
+      { native: false },
+    );
+    expect(keysOf(await services.wordsToDecide({}))).toEqual(["bank"]);
+    backend.glossRequests.length = 0;
+    await services.wordsToDecide({ countOnly: true });
+    expect(backend.glossRequests.flat()).not.toContain("bank");
+  });
+
+  it("gives a separable verb's detached particle a meaning only from the joined pair", async () => {
+    // "geeft … op" with the English of each word alone ("report" is not the pair's English).
+    const backend = fakeBackend({
+      dict: {
+        opgeven: [
+          { pos: "verb", glosses: ["to give up, relinquish", "to report, state, indicate"] },
+        ],
+      },
+    });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl"), mode: "native" },
+    });
+    const text = "Hans geeft niet op.";
+    const tokens = tokenize(text).map((t) =>
+      t.text === "geeft"
+        ? { ...t, lemma: "opgeven", pos: "VERB" }
+        : t.text === "op"
+          ? { ...t, pos: "ADP", particle_of: 1 }
+          : t,
+    );
+    await repo.append({
+      type: "TextImported",
+      textId: "g",
+      title: "g",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: text,
+    });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "g",
+      contentHash: contentHash(text),
+      tokens,
+    });
+    const extras = (pairs: { nl: number[]; en: number[]; confidence: number }[]) =>
+      repo.saveTextExtras({
+        textId: "g",
+        contentHash: contentHash(text),
+        analyzerVersion: null,
+        madeAt: 1,
+        mtModel: "opus-mt-nl-en",
+        sentences: [
+          {
+            sent: 0,
+            english: "Hans does not report.",
+            pairs,
+            align: [
+              [1, "report", 0.9],
+              [3, "report", 0.9],
+            ],
+          },
+        ],
+      });
+    await extras([{ nl: [1], en: [3], confidence: 0.9 }]);
+    expect(
+      (await services.wordsToDecide({})).map((r) => r.key).filter((k) => k.startsWith("opgeven")),
+    ).toEqual(["opgeven"]);
+    await extras([{ nl: [1, 3], en: [3], confidence: 0.9 }]);
+    // A fresh session: the first one planned the text with the old extras.
+    expect(
+      (await createLiveServices(repo).wordsToDecide({}))
+        .map((r) => r.key)
+        .filter((k) => k.startsWith("opgeven")),
+    ).toEqual(["opgeven", meaningKey("opgeven", "to report, state, indicate")]);
+  });
+
+  it("lists a starter second met in a story under the starter's own key", async () => {
+    const backend = fakeBackend({
+      dict: {
+        houden: [
+          {
+            pos: "verb",
+            glosses: [
+              "to keep, preserve",
+              "to keep, to care for",
+              "to hold, to be engaged in",
+              "to love; to like",
+            ],
+          },
+        ],
+      },
+    });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl"), mode: "native" },
+    });
+    const story = (await loadStories()).find((s) => s.slug === "de-nieuwe-kleren-van-de-koning")!;
+    const id = `story:nl:${story.slug}`;
+    await repo.append({
+      type: "TextImported",
+      textId: id,
+      title: story.title,
+      lang: "nl",
+      source: { kind: "paste", ref: `story:${story.slug}` },
+      content: story.content,
+    });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: id,
+      contentHash: contentHash(story.content),
+      tokens: story.tokens,
+    });
+    const houden = (await services.wordsToDecide({})).filter((r) => r.key.startsWith("houden"));
+    const love = meaningKey("houden", "to love; to like");
+    expect(houden.map((r) => r.key)).toEqual(["houden", love]);
+    expect(houden[1]!.sentence).toBe("Hij hield van mooie kleren.");
+  });
+});
+
 describe("live audio", () => {
   it("keeps the voice settings and fetches clips in that voice, a missing one once", async () => {
     const asked: string[] = [];

@@ -359,7 +359,13 @@ export function createLiveTexts({
       const here = await extras?.seed(text, tokens).catch(() => undefined);
       if (here) englishHere.set(text.id, here);
       const plans: SegmentPlan[] = planText(tokens, m, opts, text.content, here);
-      views.push({ text: { ...text, tokens }, tokens, plans, staircase });
+      views.push({
+        text: { ...text, tokens },
+        tokens,
+        plans,
+        staircase,
+        ...(here ? { english: here } : {}),
+      });
     }
     const cacheable = await dropUnhintableClozes(views, m, englishHere).catch(() => false);
     if (cacheable && version === learner.version()) {

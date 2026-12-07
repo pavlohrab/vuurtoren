@@ -55,6 +55,8 @@ import type { LiveProfile } from "./liveProfile.js";
 import type { LiveTexts } from "./liveTexts.js";
 import type { AddOptions } from "./profileTypes.js";
 import { suggestionEntry } from "./suggestions.js";
+import { newsRefOf } from "./news.js";
+import { storySlugOf } from "./stories.js";
 import { pickTextWords } from "./textWordSet.js";
 import type {
   AppServices,
@@ -79,6 +81,55 @@ function sentenceSpans(tokens: AnalyzedToken[]): Map<number, [number, number]> {
     else spans.set(t.sent, [t.start, t.end]);
   }
   return spans;
+}
+
+/** A new word's occurrence worth a look for its meaning: its lemma, its text and token. */
+interface MetToken {
+  lemma: string;
+  v: ReadingView;
+  i: number;
+}
+
+/** Where a meaning was met. */
+interface Spot {
+  sentence: string;
+}
+
+/**
+ * Add the occurrences of a text's new words that have an English to tell their meaning: from the
+ * text's stored extras, or from a bundled story's pairs. Nothing is asked for here.
+ */
+function addMetTokens(
+  into: Map<string, MetToken[]>,
+  v: ReadingView,
+  words: ReadonlySet<string>,
+): void {
+  const bundled = !!storySlugOf(v.text.sourceRef) || !!newsRefOf(v.text.sourceRef);
+  for (const p of v.plans.flatMap((plan) => plan.tokens)) {
+    const t = v.tokens[p.i];
+    // A detached particle stands for its verb, which has its own token.
+    if (!p.key || !words.has(p.key) || !t || t.particle_of !== null) continue;
+    if (!bundled && !v.english?.has(t.i)) continue;
+    const list = into.get(p.key);
+    const one = { lemma: t.lemma, v, i: t.i };
+    if (list) list.push(one);
+    else into.set(p.key, [one]);
+  }
+}
+
+/**
+ * The meaning a word's own card is for (MEANING-1): its English can hold two meanings ("to keep,
+ * to hold"), the first of which that is a meaning of the dictionary's; a card with no English is
+ * the first meaning. Null: the card's English is none of the dictionary's.
+ */
+function cardSense(info: WordInfo, senses: readonly string[]): string | null {
+  if (!info.gloss) return senses[0] ?? null;
+  return (
+    info.gloss
+      .split(/[,;]/)
+      .map((part) => senseInSentence(part, senses))
+      .find((s) => s !== null) ?? null
+  );
 }
 
 /** The inspector entry of one word occurrence; shared by `inspect` and `textWords`. */
@@ -313,16 +364,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
     const { key } = word;
     const info = word.info === undefined ? await repo.word(await lang(), key) : word.info;
     const wordAnki = word.anki ?? (await nativeCards([info]))[0]!;
-    // A card's English can hold two meanings ("to keep, to hold"): its first one that is a
-    // meaning of the dictionary's.
-    const own = info?.noteIds.length
-      ? info.gloss
-        ? (info.gloss
-            .split(/[,;]/)
-            .map((part) => senseInSentence(part, senses))
-            .find((s) => s !== null) ?? null)
-        : senses[0]
-      : null;
+    const own = info?.noteIds.length ? cardSense(info, senses) : null;
     const keys = senses.map((s) => (s === own ? key : meaningKey(key, s)));
     const others = [...new Set(keys.filter((k) => k !== key))];
     const byKey = new Map((await repo.wordsByKeys(await lang(), others)).map((w) => [w.key, w]));
@@ -338,6 +380,83 @@ export function createLiveWords(deps: LiveWordsDeps) {
             anki: cards[n]!,
           },
     );
+  }
+
+  /**
+   * MEANING-1, met while reading: each other meaning of a word with two or more that a sentence
+   * read says reliably (its English, matched with `senseInSentence`), listed under its word,
+   * with the sentence it was met in. A meaning that is the word's main one (its card's, else the
+   * dictionary's first), or that already has a state or card, is not listed. The English comes
+   * only for a word with two or more meanings.
+   */
+  async function metMeanings(
+    met: ReadonlyMap<string, MetToken[]>,
+    infos: ReadonlyMap<string, WordInfo>,
+    dict: Dictionary,
+  ): Promise<Map<string, WordInfo[]>> {
+    const found = new Map<string, { word: string; sense: string; article?: string; at: Spot }>();
+    const spans = new Map<ReadingView, Map<number, [number, number]>>();
+    for (const [word, tokens] of met) {
+      const info = infos.get(word) ?? null;
+      for (const { lemma, v, i } of tokens) {
+        const t = v.tokens[i]!;
+        // A possessive, a name or a diminutive is not one of the dictionary's meanings.
+        const grammar = contextGloss(t);
+        if (grammar.fixed || grammar.notTheCard) continue;
+        const { glosses: senses, article } = composeGlosses(null, dict[lemma], t.pos);
+        if (senses.length < 2) continue;
+        const english = await englishAt(v, i);
+        const sense = english ? senseInSentence(english, senses) : null;
+        const main = info?.noteIds.length ? cardSense(info, senses) : (senses[0] ?? null);
+        if (!sense || sense === main) continue;
+        const key = meaningKey(word, sense);
+        if (found.has(key)) continue;
+        const sp = spans.get(v) ?? sentenceSpans(v.tokens);
+        spans.set(v, sp);
+        const [s0, s1] = sp.get(t.sent) ?? [t.start, t.end];
+        found.set(key, {
+          word,
+          sense,
+          ...(article ? { article } : {}),
+          at: { sentence: v.text.content.slice(s0, s1) },
+        });
+      }
+    }
+    const byKey = new Map(
+      (await repo.wordsByKeys(await lang(), [...found.keys()])).map((w) => [w.key, w]),
+    );
+    const out = new Map<string, WordInfo[]>();
+    for (const [key, m] of found) {
+      const info = byKey.get(key);
+      // The same rule as for words: not studied, known or ignored.
+      if (info && (info.noteIds.length > 0 || info.state === "ignored" || info.state === "known"))
+        continue;
+      const row: WordInfo = {
+        ...(info ?? {
+          key,
+          state: "unknown",
+          pKnown: 0,
+          source: "app",
+          decks: [],
+          lookups: 0,
+          noteIds: [],
+        }),
+        gloss: m.sense,
+        sentence: m.at.sentence,
+        ...(m.article ? { article: m.article } : {}),
+      };
+      out.set(m.word, [...(out.get(m.word) ?? []), row]);
+    }
+    return out;
+  }
+
+  /** A word's English in its sentence for its meaning: the text's extras, or a story's pairs. */
+  async function englishAt(v: ReadingView, i: number): Promise<string | undefined> {
+    const stored = v.english?.get(i);
+    if (stored) return stored;
+    if (!deps.pairAlign) return undefined;
+    const aligned = await deps.pairAlign(v.text, v.tokens, i).catch(() => undefined);
+    return aligned?.confident ? aligned.text : undefined;
   }
 
   async function inspectWord(key: string): Promise<InspectorEntry> {
@@ -648,12 +767,17 @@ export function createLiveWords(deps: LiveWordsDeps) {
       // Where each word was first met: its meaning there, when the dictionary has none.
       const metAt = new Map<string, { textId: string; tokenIndex: number }>();
       const views = await texts.views(list);
+      // Native cards: where each new word was read with an English that may name a meaning.
+      const withMeanings = await native();
+      const met = new Map<string, MetToken[]>();
       for (const v of views) {
         if (!v) continue;
-        for (const w of pickTextWords(v, new Set())) {
+        const picked = pickTextWords(v, new Set());
+        for (const w of picked) {
           keys.add(w.key);
           if (!metAt.has(w.key)) metAt.set(w.key, { textId: v.text.id, tokenIndex: w.tokenIndex });
         }
+        if (withMeanings) addMetTokens(met, v, new Set(picked.map((w) => w.key)));
       }
       const infos = new Map((await repo.wordsByKeys(l, [...keys])).map((w) => [w.key, w]));
       const open = [...keys]
@@ -662,8 +786,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
           return !i || (i.noteIds.length === 0 && i.state !== "ignored" && i.state !== "known");
         })
         .slice(0, limit);
-      // A count needs the rows, not the meanings.
-      const dict = countOnly ? {} : await dictionary.dictionaryFor(open);
+      // A count needs the rows, not the meanings of the words (but the meaning rows, below).
+      const lemmas = new Set(countOnly ? [] : open);
+      for (const o of met.values()) for (const m of o) lemmas.add(m.lemma);
+      const dict = await dictionary.dictionaryFor([...lemmas]);
       const composed = new Map(
         open.map((key) => [key, composeGlosses(infos.get(key) ?? null, dict[key], "")]),
       );
@@ -693,7 +819,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
           }
         }
       }
-      return open.map((key): WordInfo => {
+      const meaningRows = withMeanings ? await metMeanings(met, infos, dict) : new Map();
+      const rows = open.map((key): WordInfo => {
         const info = infos.get(key) ?? null;
         const { glosses: dictGlosses, article } = composed.get(key)!;
         const here = inSentence.get(key);
@@ -712,6 +839,11 @@ export function createLiveWords(deps: LiveWordsDeps) {
           ...(article ? { article } : {}),
         };
       });
+      // A word's other meanings follow it; one whose word is not listed (it has a card) comes last.
+      const out = rows.flatMap((r) => [r, ...(meaningRows.get(r.key) ?? [])]);
+      const listed = new Set(rows.map((r) => r.key));
+      for (const [key, list] of meaningRows) if (!listed.has(key)) out.push(...list);
+      return limit === undefined ? out : out.slice(0, limit);
     },
 
     addToAnki,

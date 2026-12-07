@@ -36,6 +36,11 @@ export interface ReadingView {
   plans: SegmentPlan[];
   staircase: StaircaseState;
   analysisPending?: boolean;
+  /**
+   * Each word's English in its sentence, by token index (the text's stored extras, sure enough
+   * to trust; a separable verb's from its joined pair). Absent: the text has no extras.
+   */
+  english?: ReadonlyMap<number, string>;
 }
 /** One word of the end-of-text review ("Words from this text"). */
 export interface TextWordItem {
