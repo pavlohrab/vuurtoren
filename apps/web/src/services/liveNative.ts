@@ -126,6 +126,8 @@ const RETUNE_MS = 30 * DAY_MS;
 const RETUNE_REVIEWS = 500;
 /** First tuning by itself once the history has this many answers. */
 const FIRST_TUNE_REVIEWS = 400;
+/** Raise to run the starter revision check again on every device (its logic changed). */
+const STARTER_CHECK_VERSION = 1;
 /** Near matches the learner kept as two words ("Keep both"), per device. */
 const KEPT_APART = "vuurtoren.merge.keptApart";
 const CHANGES_PER_EVENT = 500;
@@ -984,19 +986,27 @@ export function createLiveNative(deps: LiveNativeDeps) {
   /**
    * Starter words corrected since the learner's cards were made: notes that still have the
    * old text take the new one (another device doing the same is harmless, the event changes
-   * only notes that still have the old text). Checked once per starter file and set of levels
-   * held on this database: reading every note and card (about 4 MB) each session made the
+   * only notes that still have the old text). Checked again only when the starter file, the
+   * levels held or the notes (count, highest id) change on this database, or the check itself
+   * (STARTER_CHECK_VERSION): reading every note and card (about 4 MB) each session made the
    * first review screen slow.
    */
   const revised = new Set<string>();
   async function reviseStarter(lang: string): Promise<void> {
     if (revised.has(lang)) return;
     revised.add(lang);
-    const levels = starterLevelsHeld(await repo.nativeDecks(lang, now()));
     const key = `vuurtoren.starterChecked.${lang}`;
-    const checked = { db: repo.deviceId, stamp: `${await starterStamp()}:${levels.join(",")}` };
-    const saved = deps.storage?.getItem(key);
-    if (saved === JSON.stringify(checked)) return;
+    const file = await starterStamp();
+    const stamp = async (levels: number[]) => {
+      const mark = await repo.nativeNotesMark(lang);
+      return JSON.stringify({
+        db: repo.deviceId,
+        v: STARTER_CHECK_VERSION,
+        stamp: `${file}:${levels.join(",")}:${mark.count}:${mark.maxId}`,
+      });
+    };
+    const levels = starterLevelsHeld(await repo.nativeDecks(lang, now()));
+    if (deps.storage?.getItem(key) === (await stamp(levels))) return;
     const [words, revisions, notes] = await Promise.all([
       loadStarterWords(),
       loadStarterRevisions(),
@@ -1025,7 +1035,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
         tags: profile.tags,
       });
     }
-    deps.storage?.setItem(key, JSON.stringify(checked));
+    // Stamped after the check: the second meanings it added are notes too.
+    deps.storage?.setItem(key, await stamp(levels));
   }
 
   async function openStarter(lang: string): Promise<void> {

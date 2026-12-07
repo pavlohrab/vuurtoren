@@ -1262,6 +1262,16 @@ export function nativeQueries(driver: SqlDriver) {
       };
     },
 
+    async nativeNotesMark(lang: string) {
+      const r = (
+        await driver.exec(
+          "SELECT count(*) AS n, coalesce(max(id), 0) AS m FROM native_notes WHERE lang = ?",
+          [lang],
+        )
+      )[0];
+      return { count: Number(r?.["n"] ?? 0), maxId: Number(r?.["m"] ?? 0) };
+    },
+
     async nativeReverse(lang: string): Promise<NativeReverse> {
       // Words of Vuurtoren's own type learned one way (their first card answered) and without
       // an English → Dutch card yet; and the English → Dutch cards there are.

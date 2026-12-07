@@ -1143,6 +1143,8 @@ export interface Repository {
   nativeCollection(lang: string, decks: string[]): Promise<NativeCollection>;
   /** Native mode: notes, cards and answers held, for Settings. */
   nativeStats(lang: string): Promise<{ notes: number; cards: number; reviews: number }>;
+  /** How many notes the language has and the highest note id: changes when notes come or go. */
+  nativeNotesMark(lang: string): Promise<{ count: number; maxId: number }>;
   /** Native mode: English → Dutch cards there are, and learned words that could get one. */
   nativeReverse(lang: string): Promise<NativeReverse>;
   /** Native mode: every note of a word (it has a key), with its origin and answers. */
