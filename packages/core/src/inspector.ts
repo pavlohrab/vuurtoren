@@ -73,8 +73,6 @@ export interface InspectorEntry {
   meaning?: {
     gloss: string;
     wordKey: string;
-    /** The word's card, never reviewed, that becomes this meaning's card when studied. */
-    noteId?: number;
   };
   /**
    * MEANING-1: set with `meaning`, only for your own cards: the meaning this sentence uses, which

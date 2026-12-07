@@ -177,6 +177,7 @@ export function createLiveServices(
     profile: profile.current,
     ankiSnapshot: profile.snapshot,
     nlp,
+    starterWords: loadStarterWords,
     storyLines: (text, tokens) => stories.storyLines(text, tokens),
     storyAlign: (text, tokens, i) => stories.storyAlign(text, tokens, i),
     synced: () => {
