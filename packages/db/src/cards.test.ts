@@ -10,7 +10,9 @@ import { describe, expect, it } from "vitest";
 import { mixIn } from "./cards.js";
 import { createNodeDriver } from "./node.js";
 import { createRepository } from "./repository.js";
-import type { AppEvent } from "./types.js";
+import type { AppEvent, SqlValue } from "./types.js";
+
+type Row = Record<string, SqlValue>;
 
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 2, 1, 12);
@@ -1084,5 +1086,158 @@ describe("native cards on two devices", () => {
     expect(left).toEqual([{ c: 3 }]);
     // Replaying what is left gives the same notes.
     expect(await driver.exec("SELECT count(*) AS c FROM native_notes")).toEqual(before);
+  });
+
+  it("compaction drops starter revisions written again, keeps one that applies over a change", async () => {
+    const driver = await createNodeDriver();
+    let t = T0;
+    const repo = await createRepository(driver, { deviceId: "dev1", now: () => t++ });
+    const note = (id: number, word: string, gloss: string) => ({
+      id,
+      notetypeId: WORD.id,
+      fields: [word, gloss, `Een <b>${word}</b>.`, ""],
+      tags: [],
+      key: word,
+      gloss,
+      sentence: `Een ${word}.`,
+    });
+    const words = [note(1, "huis", "house"), note(2, "fiets", "bike"), note(3, "boom", "tree")];
+    words.push(note(4, "kat", "cat"));
+    await repo.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "vuurtoren",
+      notetypes: [WORD],
+      notes: words,
+      cards: words.map((n) => ({
+        id: n.id + 100,
+        noteId: n.id,
+        ord: 0,
+        deck: "D",
+        position: n.id,
+      })),
+    });
+    const review = (cardId: number) =>
+      repo.append({
+        type: "CardReviewed",
+        lang: "nl",
+        cardId,
+        rating: 3,
+        at: (t += DAY),
+        durationMs: 1,
+        schedule: answerCard(undefined, 3, t, ctx),
+      });
+    // Only the translation changes: the old text stays, so the note keeps matching it.
+    const translated = (n: ReturnType<typeof note>, english: string) => ({
+      id: n.id,
+      expect: { gloss: n.gloss, sentence: n.sentence },
+      set: {
+        fields: [n.fields[0]!, n.gloss, n.fields[2]!, english],
+        gloss: n.gloss,
+        sentenceTranslation: english,
+      },
+    });
+    const same: AppEvent = {
+      type: "NativeNotesRevised",
+      lang: "nl",
+      notes: [translated(words[0]!, "A house."), translated(words[1]!, "A bike.")],
+    };
+    // The English changes and the card starts again: a copy no longer matches.
+    const fixed: AppEvent = {
+      type: "NativeNotesRevised",
+      lang: "nl",
+      notes: [
+        {
+          id: 3,
+          expect: { gloss: "tree", sentence: "Een boom." },
+          set: { fields: ["boom", "tree (plant)", "", ""], gloss: "tree (plant)" },
+          reset: true,
+        },
+      ],
+    };
+    // A reset that keeps the English matches again: a copy after an answer resets the card again.
+    const restart: AppEvent = {
+      type: "NativeNotesRevised",
+      lang: "nl",
+      notes: [{ ...translated(words[3]!, "A cat."), reset: true }],
+    };
+    for (const id of [101, 102, 103, 104]) await review(id);
+    await repo.append(same);
+    for (let i = 0; i < 16; i++) {
+      await repo.append(same); // written again every session: goes
+      if (i % 5 === 0) await review(101);
+    }
+    await repo.append(fixed);
+    await review(103);
+    await repo.append(fixed); // goes
+    await repo.append(restart);
+    await review(104);
+    await repo.append(restart); // stays: it resets the answered card
+    // Another revision of note 2 in between: the copy after it applies again and stays.
+    await repo.append({
+      type: "NativeNotesRevised",
+      lang: "nl",
+      notes: [translated(words[1]!, "One bike.")],
+    });
+    await repo.append(same);
+    await repo.append(same); // goes
+    // Note 1 taken out (Undo) and added again with its old text: the copy after it applies.
+    await repo.append({ type: "NativeNotesRemoved", lang: "nl", noteIds: [1] });
+    await repo.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "vuurtoren",
+      notes: [words[0]!],
+      cards: [{ id: 101, noteId: 1, ord: 0, deck: "D", position: 1 }],
+    });
+    await repo.append(same);
+    // The learner's own meaning for note 1: the copy after it stays (it may not match).
+    await repo.append({
+      type: "NativeNoteMeaningSet",
+      lang: "nl",
+      noteId: 1,
+      key: "huis~home",
+      gloss: "home",
+    });
+    await repo.append(same);
+    // A later, different revision of note 2 still wins.
+    await repo.append({
+      type: "NativeNotesRevised",
+      lang: "nl",
+      notes: [
+        {
+          id: 2,
+          expect: { gloss: "bike", sentence: "Een fiets." },
+          set: { fields: ["fiets", "bicycle", "", ""], gloss: "bicycle" },
+        },
+      ],
+    });
+    const tables = async () => {
+      const out: Record<string, Row[]> = {};
+      for (const name of ["native_notes", "native_cards", "native_reviews"])
+        out[name] = await driver.exec(`SELECT * FROM ${name} ORDER BY rowid`);
+      return out;
+    };
+    const live = await tables();
+    const two = live["native_notes"]!.find((r) => r["id"] === 2)!;
+    expect(JSON.parse(String(two["data"]))).toMatchObject({
+      gloss: "bicycle",
+      sentenceTranslation: "A bike.",
+    });
+    const one = live["native_notes"]!.find((r) => r["id"] === 1)!;
+    expect(JSON.parse(String(one["data"]))).toMatchObject({
+      gloss: "home",
+      sentenceTranslation: "A house.",
+    });
+    const count = async () =>
+      (await driver.exec("SELECT count(*) AS c FROM events WHERE type = 'NativeNotesRevised'"))[0]![
+        "c"
+      ];
+    expect(await count()).toBe(27);
+    expect((await repo.compact()).removed).toBe(18);
+    expect(await count()).toBe(9);
+    expect((await repo.compact()).removed).toBe(0);
+    await repo.rebuild();
+    expect(await tables()).toEqual(live);
   });
 });

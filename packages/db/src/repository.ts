@@ -7,6 +7,7 @@ import {
   type ItemState,
   type LanguageProfile,
   type LearnerModel,
+  type NativeNoteRevision,
   type StaircaseState,
   type WordState,
   profileMode,
@@ -1064,6 +1065,49 @@ export async function createRepository(
             }
             for (const n of notes) notesSeen.add(n);
             for (const c of cards) cardsSeen.add(c);
+          }
+          // Starter revisions written again: an older app wrote the same revision every session.
+          // A note's entry changes nothing when the same entry came before it and no other event
+          // touched the note since: the note then has the text that entry left (the same text
+          // again, or an old text that does not match). A reset that keeps the old English
+          // matches again and makes the cards new again, so it stays. A revision goes when all
+          // its entries change nothing; the first copy stays.
+          const revisions = await driver.exec(
+            `SELECT id, type,
+                    CASE type WHEN 'NativeNotesRevised' THEN json_extract(payload, '$.notes') END AS revised,
+                    CASE type
+                      WHEN 'NativeNotesRemoved' THEN json_extract(payload, '$.noteIds')
+                      WHEN 'NativeNoteMeaningSet' THEN json_array(json_extract(payload, '$.noteId'))
+                      ELSE (SELECT json_group_array(json_extract(n.value, '$.id'))
+                              FROM json_each(payload, '$.notes') n)
+                    END AS ids
+               FROM events
+              WHERE type IN ('NativeNotesAdded', 'NativeNotesRemoved', 'NativeNotesFilled',
+                             'NativeNotesRevised', 'NativeNoteMeaningSet', 'NativeNotesConverted')
+              ORDER BY hlc, id`,
+          );
+          const lastEntry = new Map<number, string>();
+          for (const r of revisions) {
+            if (r["type"] !== "NativeNotesRevised") {
+              for (const n of JSON.parse(String(r["ids"] ?? "[]")) as number[]) lastEntry.delete(n);
+              continue;
+            }
+            const entries = JSON.parse(String(r["revised"] ?? "[]")) as NativeNoteRevision[];
+            const keys = entries.map((n) => JSON.stringify([n.expect, n.set, n.reset === true]));
+            const matchesAgain = (n: NativeNoteRevision) =>
+              n.set.gloss === n.expect.gloss &&
+              (n.set.sentence === undefined || n.set.sentence === (n.expect.sentence ?? ""));
+            const repeat =
+              entries.length > 0 &&
+              entries.every(
+                (n, i) => lastEntry.get(n.id) === keys[i] && !(n.reset && matchesAgain(n)),
+              );
+            if (repeat) {
+              await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
+              removed++;
+              continue;
+            }
+            entries.forEach((n, i) => lastEntry.set(n.id, keys[i]!));
           }
           // The reader's place: only the newest per text matters.
           const places = await driver.exec(
