@@ -287,4 +287,22 @@ describe("starter revisions", () => {
     expect(r!.set.fields[2]).toBe("Weet je het <b>zeker</b>?");
     expect(r!.set.sentenceAudio).not.toBe(note.sentenceAudio);
   });
+
+  it("writes nothing once the note has the new text, even when from equals the current text", async () => {
+    // The 130-note shape: only the fields changed, so `from` is the current gloss and sentence.
+    const old = await starterNote(OLD, []);
+    const changed: StarterWord = { ...OLD, translation: "She is probably home already." };
+    const rev: StarterRevision = { ...REVISION, from: [{ gloss: "probably", sentence: "Ze is zeker al thuis." }] };
+    const first = await starterRevisions([changed], [rev], [old]);
+    expect(first).toHaveLength(1);
+    const now: typeof old = {
+      ...old,
+      fields: first[0]!.set.fields,
+      gloss: first[0]!.set.gloss!,
+      ...(first[0]!.set.sentenceTranslation !== undefined
+        ? { sentenceTranslation: first[0]!.set.sentenceTranslation }
+        : {}),
+    };
+    expect(await starterRevisions([changed], [rev], [now])).toEqual([]);
+  });
 });
