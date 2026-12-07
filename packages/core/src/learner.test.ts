@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildLearnerModel, summarizeModel, wordKnowledge } from "./learner.js";
+import { buildLearnerModel, summarizeModel, wordKnowledge, type LearnerModel } from "./learner.js";
+import type { WordKnowledge } from "./memory.js";
 
 describe("buildLearnerModel", () => {
   it("merges cards per lemma and skips empty keys", () => {
@@ -18,7 +19,7 @@ describe("buildLearnerModel", () => {
   it("counts a word once, whatever number of meanings it has", () => {
     const k = { state: "known", pKnown: 0.9 } as const;
     const l = { state: "learning", pKnown: 0.5 } as const;
-    const model = new Map([
+    const model: LearnerModel = new Map<string, WordKnowledge>([
       ["houden", k],
       ["houden~love", l],
       ["bank", { ...l, fromMeaning: true }],
@@ -30,7 +31,7 @@ describe("buildLearnerModel", () => {
   it("takes the strongest meaning for a word: known beats learning", () => {
     const k = { state: "known", pKnown: 0.9 } as const;
     const l = { state: "learning", pKnown: 0.5 } as const;
-    const model = new Map([
+    const model: LearnerModel = new Map<string, WordKnowledge>([
       ["houden", l],
       ["houden~love", k],
     ]);
@@ -38,7 +39,7 @@ describe("buildLearnerModel", () => {
   });
 
   it("keeps a word the learner ignored ignored", () => {
-    const model = new Map([
+    const model: LearnerModel = new Map<string, WordKnowledge>([
       ["houden", { state: "ignored", pKnown: 1 } as const],
       ["houden~love", { state: "known", pKnown: 0.9 } as const],
     ]);
@@ -46,7 +47,7 @@ describe("buildLearnerModel", () => {
   });
 
   it("wordKnowledge reads a word as its strongest meaning", () => {
-    const model = new Map([
+    const model: LearnerModel = new Map<string, WordKnowledge>([
       ["houden", { state: "learning", pKnown: 0.5 } as const],
       ["houden~love", { state: "known", pKnown: 0.9 } as const],
     ]);
