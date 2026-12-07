@@ -77,6 +77,18 @@ const technical = (m: string) =>
   /HTTP \d{3}|not JSON|ECONN|fetch|TypeError|Error:|\/[a-z]+\/|\bat \w+ \(|[{}[\]]/i.test(m) ||
   m.length > 160;
 
+/**
+ * The error under a plain message as the program gave it (an HTTP status, the server's words),
+ * for a small line under the message and for a feedback report. For one of our own messages,
+ * the error it came from. Undefined when it says no more than the message.
+ */
+export function underlyingError(e: unknown): string | undefined {
+  let at = e;
+  while (at instanceof OurError && at.cause !== undefined) at = at.cause;
+  const raw = rawMessage(at).trim();
+  return raw && raw !== describeError(e).message ? raw : undefined;
+}
+
 /** Map any thrown value to a plain message, a next step and the technical details. */
 export function describeError(e: unknown, fallback = "Something went wrong."): FriendlyError {
   const raw = rawMessage(e).trim();

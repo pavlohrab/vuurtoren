@@ -17,7 +17,7 @@ export function Skeleton({ className, style }: { className?: string; style?: CSS
 export interface EmptyStateProps {
   icon?: ReactNode;
   title: string;
-  description?: string;
+  description?: ReactNode;
   action?: ReactNode;
 }
 

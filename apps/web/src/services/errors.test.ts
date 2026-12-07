@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { describeError, errorText, OurError, waitingForAnalysis } from "./errors.js";
+import {
+  describeError,
+  errorText,
+  OurError,
+  underlyingError,
+  waitingForAnalysis,
+} from "./errors.js";
 
 describe("describeError", () => {
   it("turns an NLP 502 into a plain cause with the raw text as details", () => {
@@ -96,5 +102,18 @@ describe("our own messages", () => {
     expect(demo).toBe("To add your own texts, use the desktop app or your own server.");
     expect(demo).not.toMatch(/no language server/i);
     expect(waitingForAnalysis("desktop", false)).not.toMatch(/on your computer/);
+  });
+});
+
+describe("underlyingError", () => {
+  it("gives the error under one of our messages, and nothing that only repeats the message", () => {
+    const outage = new OurError("No language server. New texts can't be added.", {
+      cause: new Error("NLP /analyze/text: HTTP 401 Sign-in required."),
+    });
+    expect(underlyingError(outage)).toBe("NLP /analyze/text: HTTP 401 Sign-in required.");
+    expect(underlyingError(new Error("NLP /analyze/text: HTTP 404 Not Found"))).toBe(
+      "NLP /analyze/text: HTTP 404 Not Found",
+    );
+    expect(underlyingError(new Error("The database is locked"))).toBeUndefined();
   });
 });

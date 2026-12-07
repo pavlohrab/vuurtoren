@@ -3,6 +3,7 @@ import { act, configure, fireEvent, render, screen, waitFor, within } from "@tes
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, type AppProps } from "./App.js";
+import { recentErrors } from "./feedback/feedback.js";
 import { createMockServices } from "./services/mock.js";
 import type { AppServices } from "./services/types.js";
 
@@ -118,6 +119,18 @@ describe("ReaderPage", () => {
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
+  });
+
+  it("shows the language server's own error under the message, and a report carries it", async () => {
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async () => {
+        throw new Error("NLP /analyze/text: HTTP 404 Not Found");
+      },
+    }));
+    expect(await screen.findByText(/The language server could not process this\./)).toBeVisible();
+    expect(screen.getByText("NLP /analyze/text: HTTP 404 Not Found")).toBeVisible();
+    expect(recentErrors()).toContain("NLP /analyze/text: HTTP 404 Not Found");
   });
 
   it("shows the saved story while word help is unavailable and restores the reader on retry", async () => {

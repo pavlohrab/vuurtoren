@@ -1047,6 +1047,14 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+/* The reader's error page: the error under the message, as the program gave it. */
+.reader-error-details {
+  display: block;
+  margin-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
 /* Reader footer: "‹ 1 / 2 ›" and the primary Next → (Finish on the last page). */
 .reader-footer {
   max-width: var(--measure);
