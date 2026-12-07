@@ -36,6 +36,7 @@ import type { NlpClient, TextAnalysis } from "@app/nlp-client";
 import { IN_SENTENCE, composeGlosses, type LiveDictionary } from "./liveDictionary.js";
 import { DEFAULT_STAIRCASE, type LearnerCache } from "./liveLearner.js";
 import { fetchTexts } from "./textBatch.js";
+import { asOldest } from "./liveStories.js";
 import { nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError } from "./ocrReview.js";
 import { OurError, waitingForAnalysis } from "./errors.js";
@@ -205,12 +206,7 @@ export function createLiveTexts({
   async function fromBundle(text: StoredText): Promise<AnalyzedToken[] | null> {
     const bundled = await bundledAnalysis?.(text).catch(() => null);
     if (!bundled) return null;
-    await repo.saveTextAnalysis({
-      textId: text.id,
-      contentHash: contentHash(text.content),
-      tokens: bundled.tokens,
-      analyzerVersion: bundled.analyzerVersion ?? null,
-    });
+    await repo.saveTextBundle(asOldest(text, bundled));
     return bundled.tokens;
   }
 

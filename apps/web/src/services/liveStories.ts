@@ -6,7 +6,7 @@
  * the same way, from the cached day files, and go on the Daily shelf.
  */
 import type { AnalyzedToken, GrammarHit, LearnerModel } from "@app/core";
-import { type VuurtorenRepository, contentHash } from "@app/db";
+import { type TextBundle, type VuurtorenRepository, contentHash } from "@app/db";
 import type { TextAnalysis } from "@app/nlp-client";
 import { ALIGN_MIN_CONFIDENCE, type AlignedMeaning } from "./liveDictionary.js";
 import {
@@ -64,6 +64,23 @@ export interface LiveStoriesDeps {
  * later ShelfCreated for a deleted id is ignored, see `projectShelves`).
  */
 const newsShelfId = (lang: string): string => `news:${lang}`;
+
+/**
+ * A text's bundled analysis, to store for a text another device added. Stamped as old as an
+ * analysis can be, so it never replaces that device's own (which may be of a newer analyzer)
+ * when the two meet in sync, and that device's analysis replaces it here.
+ */
+export function asOldest(text: { id: string; content: string }, a: TextAnalysis): TextBundle {
+  return {
+    textId: text.id,
+    contentHash: contentHash(text.content),
+    analyzerVersion: a.analyzerVersion ?? null,
+    analyzedAt: 0,
+    tokens: a.tokens,
+    grammar: null,
+    extras: null,
+  };
+}
 
 export function createLiveStories(deps: LiveStoriesDeps) {
   const stories = deps.stories ?? loadStories;
@@ -212,14 +229,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     if (!text) return false;
     if (text.tokens) return true;
     const analysis = await bundledAnalysis(text);
-    if (analysis) {
-      await deps.repo.saveTextAnalysis({
-        textId,
-        contentHash: contentHash(text.content),
-        tokens: analysis.tokens,
-        analyzerVersion: analysis.analyzerVersion ?? null,
-      });
-    }
+    if (analysis) await deps.repo.saveTextBundle(asOldest(text, analysis));
     return true;
   }
 

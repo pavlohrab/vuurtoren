@@ -1,5 +1,5 @@
 import type { AnalyzedToken, LearnerModel } from "@app/core";
-import { createRepository } from "@app/db";
+import { contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import type { NlpClient } from "@app/nlp-client";
 import { describe, expect, it, vi } from "vitest";
@@ -264,6 +264,44 @@ describe("opening a story", () => {
     const stored = await repo.getText("story:nl:klaas");
     expect(stored?.tokens).toHaveLength(s.tokens.length);
     expect(stored?.analyzerVersion).toBe("a1-test");
+  });
+
+  it("the bundled analysis stored for a synced story never replaces another device's analysis", async () => {
+    const s = story({ slug: "klaas", title: "Klaas", content: "Sam slaapt." });
+    const imported = {
+      type: "TextImported" as const,
+      textId: "story:nl:klaas",
+      title: "Klaas",
+      lang: "nl",
+      source: { kind: "paste" as const, ref: "story:klaas" },
+      content: "Sam slaapt.",
+    };
+    // The desktop re-analysed the story with a newer analyzer.
+    const desktop = await createRepository(await createNodeDriver());
+    await desktop.append(imported);
+    await desktop.saveTextAnalysis({
+      textId: "story:nl:klaas",
+      contentHash: contentHash("Sam slaapt."),
+      tokens: s.tokens,
+      analyzerVersion: "a2-newer",
+    });
+    // Later the phone opens the synced story and stores the bundle's.
+    const phone = await createRepository(await createNodeDriver());
+    await phone.append(imported);
+    const live = createLiveStories({
+      repo: phone,
+      model: async () => known(),
+      lang: async () => "nl",
+      stories: async () => [s],
+    });
+    await live.services.openStory("klaas");
+    expect((await phone.getText("story:nl:klaas"))?.analyzerVersion).toBe("a1-test");
+    // The phone's analysis reaches the desktop: the desktop keeps its own.
+    await desktop.saveTextBundle((await phone.textBundle("story:nl:klaas"))!);
+    expect((await desktop.getText("story:nl:klaas"))?.analyzerVersion).toBe("a2-newer");
+    // The desktop's reaches the phone: the phone takes it.
+    await phone.saveTextBundle((await desktop.textBundle("story:nl:klaas"))!);
+    expect((await phone.getText("story:nl:klaas"))?.analyzerVersion).toBe("a2-newer");
   });
 
   it("a synced story whose text differs from the bundle gets no bundled analysis", async () => {

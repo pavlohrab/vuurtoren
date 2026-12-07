@@ -488,6 +488,53 @@ describe("live bundled analysis", () => {
     expect(backend.nlpCalls.filter((c) => c.startsWith("/analyze"))).toEqual([]);
     expect((await repo.getText(`story:nl:${s!.slug}`))?.tokens).toHaveLength(s!.tokens.length);
   });
+
+  it("a synced story whose text differs from the bundle goes to the language server", async () => {
+    const backend = fakeBackend({});
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const [s] = await loadStories();
+    await repo.append({
+      type: "TextImported",
+      textId: `story:nl:${s!.slug}`,
+      title: s!.title,
+      lang: "nl",
+      source: { kind: "paste", ref: `story:${s!.slug}` },
+      content: `${s!.content} Een zin meer.`,
+    });
+    // The fake server cannot analyse: the request is what counts here.
+    await services.getReading(`story:nl:${s!.slug}`).catch(() => undefined);
+    expect(backend.nlpCalls.filter((c) => c.startsWith("/analyze"))).toEqual(["/analyze/text"]);
+  });
+
+  it("the bundled analysis stored on opening never replaces another device's analysis", async () => {
+    const backend = fakeBackend({});
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const [s] = await loadStories();
+    const id = `story:nl:${s!.slug}`;
+    const imported = {
+      type: "TextImported" as const,
+      textId: id,
+      title: s!.title,
+      lang: "nl",
+      source: { kind: "paste" as const, ref: `story:${s!.slug}` },
+      content: s!.content,
+    };
+    const desktop = await createRepository(await createNodeDriver());
+    await desktop.append(imported);
+    await desktop.saveTextAnalysis({
+      textId: id,
+      contentHash: contentHash(s!.content),
+      tokens: s!.tokens,
+      analyzerVersion: "a2-newer",
+    });
+    await repo.append(imported);
+    await services.getReading(id);
+    await desktop.saveTextBundle((await repo.textBundle(id))!);
+    expect((await desktop.getText(id))?.analyzerVersion).toBe("a2-newer");
+    await desktop.close();
+  });
 });
 
 describe("live word meanings", () => {
