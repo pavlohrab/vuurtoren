@@ -1,0 +1,248 @@
+{
+  "fsrs_params": [
+    {
+      "lang": "nl",
+      "data": "{\"params\":[0.212,1.2931,2.3065,8.2956,6.4133,0.8334,3.0194,0.001,1.8722,0.1666,0.796,1.4835,0.0614,0.2629,1.6483,0.6014,1.8729,0.5425,0.0912,0.0658,0.1542],\"reviews\":3,\"at\":1772366400032}"
+    }
+  ],
+  "native_cards": [
+    {
+      "id": 101,
+      "lang": "nl",
+      "note_id": 1,
+      "ord": 0,
+      "deck": "Dutch",
+      "schedule": "{\"due\":1772367000011,\"stability\":4.47549292,\"difficulty\":7.02698957,\"scheduledDays\":0,\"learningSteps\":0,\"reps\":3,\"lapses\":1,\"state\":3,\"lastReview\":1772366400011}",
+      "due": 1772367000011,
+      "suspended": 0,
+      "position": 0
+    },
+    {
+      "id": 102,
+      "lang": "nl",
+      "note_id": 2,
+      "ord": 0,
+      "deck": "Dutch",
+      "schedule": "{\"due\":1783598400000,\"stability\":33,\"difficulty\":6,\"scheduledDays\":170,\"learningSteps\":0,\"reps\":2,\"lapses\":0,\"state\":2,\"lastReview\":1768910400000}",
+      "due": 1783598400000,
+      "suspended": 0,
+      "position": 0
+    },
+    {
+      "id": 103,
+      "lang": "nl",
+      "note_id": 3,
+      "ord": 0,
+      "deck": "Dutch",
+      "schedule": null,
+      "due": null,
+      "suspended": 0,
+      "position": 7.5
+    },
+    {
+      "id": 104,
+      "lang": "nl",
+      "note_id": 4,
+      "ord": 0,
+      "deck": "Dutch",
+      "schedule": "{\"due\":1772625600000,\"stability\":170.01059752,\"difficulty\":1,\"scheduledDays\":170,\"learningSteps\":0,\"reps\":2,\"lapses\":0,\"state\":2,\"lastReview\":1768910400000}",
+      "due": 1772625600000,
+      "suspended": 0,
+      "position": 3
+    },
+    {
+      "id": 105,
+      "lang": "nl",
+      "note_id": 5,
+      "ord": 0,
+      "deck": "Dutch",
+      "schedule": null,
+      "due": null,
+      "suspended": 1,
+      "position": 4
+    },
+    {
+      "id": 106,
+      "lang": "nl",
+      "note_id": 6,
+      "ord": 0,
+      "deck": "Other",
+      "schedule": "{\"due\":1772194200000,\"stability\":2.3065,\"difficulty\":2.11810397,\"scheduledDays\":0,\"learningSteps\":1,\"reps\":1,\"lapses\":0,\"state\":1,\"lastReview\":1772193600000}",
+      "due": 1772194200000,
+      "suspended": 0,
+      "position": 9
+    },
+    {
+      "id": 107,
+      "lang": "nl",
+      "note_id": 7,
+      "ord": 0,
+      "deck": "Other",
+      "schedule": "{\"due\":1783598400000,\"stability\":50.5,\"difficulty\":4.25,\"scheduledDays\":170,\"learningSteps\":0,\"reps\":2,\"lapses\":0,\"state\":2,\"lastReview\":1768910400000}",
+      "due": 1783598400000,
+      "suspended": 0,
+      "position": 11
+    },
+    {
+      "id": 109,
+      "lang": "nl",
+      "note_id": 9,
+      "ord": 0,
+      "deck": "Dutch",
+      "schedule": null,
+      "due": null,
+      "suspended": 0,
+      "position": 8
+    },
+    {
+      "id": 113,
+      "lang": "nl",
+      "note_id": 3,
+      "ord": 1,
+      "deck": "Dutch",
+      "schedule": null,
+      "due": null,
+      "suspended": 0,
+      "position": 2.5
+    }
+  ],
+  "native_decks": [
+    {
+      "lang": "nl",
+      "name": "Dutch",
+      "options": "{\"desiredRetention\":0.9,\"learningSteps\":[1,10],\"relearningSteps\":[10],\"maxInterval\":36500,\"newPerDay\":20}",
+      "updated_hlc": null
+    },
+    {
+      "lang": "nl",
+      "name": "Other",
+      "options": "{\"desiredRetention\":0.9,\"learningSteps\":[1,10],\"relearningSteps\":[10],\"maxInterval\":36500,\"newPerDay\":3}",
+      "updated_hlc": null
+    },
+    {
+      "lang": "de",
+      "name": "Other",
+      "options": "{\"desiredRetention\":0.9,\"learningSteps\":[1,10],\"relearningSteps\":[10],\"maxInterval\":36500,\"newPerDay\":3}",
+      "updated_hlc": null
+    }
+  ],
+  "native_notes": [
+    {
+      "id": 1,
+      "lang": "nl",
+      "notetype_id": "vuurtoren-word",
+      "data": "{\"id\":1,\"notetypeId\":\"vuurtoren-word\",\"fields\":[\"huis\",\"home\",\"Het <b>huis</b> is oud.\",\"The house is old.\"],\"tags\":[],\"key\":\"huis\",\"gloss\":\"home\",\"sentence\":\"Het <b>huis</b> is oud.\",\"sentenceTranslation\":\"The house is old.\"}",
+      "key": "huis",
+      "origin": "vuurtoren",
+      "created_at": 1772366400002
+    },
+    {
+      "id": 2,
+      "lang": "nl",
+      "notetype_id": "vuurtoren-word",
+      "data": "{\"id\":2,\"notetypeId\":\"vuurtoren-word\",\"fields\":[\"fiets\",\"bicycle\",\"\",\"\"],\"tags\":[],\"key\":\"fiets\",\"gloss\":\"bicycle\",\"audio\":\"word-fiets\",\"article\":\"de\",\"sentence\":\"Mijn <b>fiets</b>.\",\"aliases\":[\"rijwiel\"]}",
+      "key": "fiets",
+      "origin": "vuurtoren",
+      "created_at": 1772366400002
+    },
+    {
+      "id": 3,
+      "lang": "nl",
+      "notetype_id": "vuurtoren-word",
+      "data": "{\"id\":3,\"notetypeId\":\"vuurtoren-word\",\"fields\":[\"boom\",\"tree (plant)\",\"\",\"\"],\"tags\":[],\"key\":\"boom\",\"gloss\":\"tree (plant)\",\"sentence\":\"\"}",
+      "key": "boom",
+      "origin": "vuurtoren",
+      "created_at": 1772366400002
+    },
+    {
+      "id": 4,
+      "lang": "nl",
+      "notetype_id": "vuurtoren-word",
+      "data": "{\"id\":4,\"notetypeId\":\"vuurtoren-word\",\"fields\":[\"kat\",\"cat\",\"\",\"\"],\"tags\":[],\"key\":\"kat\",\"gloss\":\"cat\",\"sentence\":\"\",\"aliases\":[\"poes\",\"mies\"],\"article\":\"de\",\"sentenceAudio\":\"sentence-kat\"}",
+      "key": "kat",
+      "origin": "vuurtoren",
+      "created_at": 1772366400002
+    },
+    {
+      "id": 5,
+      "lang": "nl",
+      "notetype_id": "vuurtoren-word",
+      "data": "{\"id\":5,\"notetypeId\":\"vuurtoren-word\",\"fields\":[\"hond\",\"dog!\",\"\",\"\"],\"tags\":[],\"key\":\"hond\",\"gloss\":\"dog!\",\"sentence\":\"De <b>hond</b> blaft.\",\"article\":\"de\"}",
+      "key": "hond",
+      "origin": "vuurtoren",
+      "created_at": 1772366400002
+    },
+    {
+      "id": 6,
+      "lang": "nl",
+      "notetype_id": "basic",
+      "data": "{\"id\":6,\"notetypeId\":\"basic\",\"fields\":[\"bank\",\"bench\",\"\",\"\"],\"tags\":[],\"key\":\"bank~bench\",\"gloss\":\"bench\"}",
+      "key": "bank~bench",
+      "origin": "vuurtoren",
+      "created_at": 1772366400002
+    },
+    {
+      "id": 7,
+      "lang": "nl",
+      "notetype_id": "basic",
+      "data": "{\"id\":7,\"notetypeId\":\"basic\",\"fields\":[\"zee\",\"sea\",\"\",\"\"],\"tags\":[\"last\"],\"key\":\"zee\",\"gloss\":\"sea\",\"audio\":\"word-zee\"}",
+      "key": "zee",
+      "origin": "vuurtoren",
+      "created_at": 1772366400002
+    },
+    {
+      "id": 9,
+      "lang": "nl",
+      "notetype_id": "vuurtoren-word",
+      "data": "{\"id\":9,\"notetypeId\":\"vuurtoren-word\",\"fields\":[\"stoel\",\"chair (seat)\",\"\",\"\"],\"tags\":[],\"key\":\"stoel\",\"gloss\":\"chair (seat)\",\"sentence\":\"De <b>stoel</b>.\",\"article\":\"de\",\"audio\":\"word-stoel\",\"aliases\":[\"zetel\"]}",
+      "key": "stoel",
+      "origin": "vuurtoren",
+      "created_at": 1772366400002
+    }
+  ],
+  "native_notetypes": [
+    {
+      "id": "vuurtoren-word",
+      "data": "{\"id\":\"vuurtoren-word\",\"name\":\"Vuurtoren Word\",\"kind\":\"standard\",\"fields\":[\"Word\",\"Gloss\",\"Sentence\",\"Translation\"],\"templates\":[{\"name\":\"Recognition\",\"front\":\"{{Word}}\",\"back\":\"{{FrontSide}}<hr>{{Gloss}}\"}],\"css\":\"\",\"vocab\":{\"word\":\"Word\",\"gloss\":\"Gloss\",\"sentence\":\"Sentence\"}}"
+    },
+    {
+      "id": "basic",
+      "data": "{\"id\":\"basic\",\"name\":\"Basic\",\"kind\":\"standard\",\"fields\":[\"Word\",\"Gloss\",\"Sentence\",\"Translation\"],\"templates\":[{\"name\":\"Recognition\",\"front\":\"{{Word}}\",\"back\":\"{{FrontSide}}<hr>{{Gloss}}\"}],\"css\":\"\"}"
+    }
+  ],
+  "native_reviews": [
+    {
+      "id": "event0:0",
+      "lang": "nl",
+      "card_id": 101,
+      "at": 1764590400000,
+      "rating": 4,
+      "kind": "learn",
+      "duration_ms": 3000,
+      "source": "vuurtoren",
+      "previous": null
+    },
+    {
+      "id": "event0:1",
+      "lang": "nl",
+      "card_id": 101,
+      "at": 1768910400000,
+      "rating": 4,
+      "kind": "review",
+      "duration_ms": 2000,
+      "source": "vuurtoren",
+      "previous": null
+    },
+    {
+      "id": "event16",
+      "lang": "nl",
+      "card_id": 101,
+      "at": 1772366400011,
+      "rating": 1,
+      "kind": "review",
+      "duration_ms": 900,
+      "source": "vuurtoren",
+      "previous": "{\"due\":1772366400005,\"stability\":170.01059752,\"difficulty\":1,\"scheduledDays\":170,\"learningSteps\":0,\"reps\":2,\"lapses\":0,\"state\":2,\"lastReview\":1768910400000}"
+    }
+  ]
+}
