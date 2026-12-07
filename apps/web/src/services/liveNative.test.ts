@@ -655,6 +655,94 @@ describe("starter words", () => {
     expect(append.mock.calls.filter(([e]) => e.type === "NativeNotesRevised")).toEqual([]);
   });
 
+  /** A new session over the same database and device storage. */
+  const sessionOn = (kept: Map<string, string>) =>
+    createLiveNative({
+      repo: repo!,
+      storage: {
+        getItem: (k: string) => kept.get(k) ?? null,
+        setItem: (k: string, v: string) => void kept.set(k, v),
+        removeItem: (k: string) => void kept.delete(k),
+      },
+      lang: async () => "nl",
+      profile: async () => native(),
+      saveProfile: async () => undefined,
+      anki: async () => Promise.reject(new Error("no anki")),
+      nlp: async () => nlp,
+      changed: () => undefined,
+      optimizer: async () => Promise.reject(new Error("no optimizer")),
+      sqlite,
+      now: () => NOW,
+    }).services;
+  /** The stored check, changed by `edit`. */
+  const editCheck = (kept: Map<string, string>, edit: (v: Record<string, unknown>) => void) => {
+    const [key, value] = [...kept].find(([k]) => k.startsWith("vuurtoren.starterChecked."))!;
+    const stored = JSON.parse(value) as Record<string, unknown>;
+    edit(stored);
+    kept.set(key, JSON.stringify(stored));
+  };
+
+  it("checks the starter revisions once per revisions file, not every session", async () => {
+    const { live } = await setup(native());
+    await live.addStarterLevels({ levels: [1] });
+    const kept = new Map<string, string>();
+    const session = () => sessionOn(kept);
+    const read = vi.spyOn(repo!, "nativeWordNotes");
+    await session().reviewOverview();
+    expect(read).toHaveBeenCalledTimes(1);
+    // The next session, same file, levels and notes: the 4 MB read is skipped.
+    await session().reviewOverview();
+    expect(read).toHaveBeenCalledTimes(1);
+    // Another level held: checked again, once.
+    await live.addStarterLevels({ levels: [2] });
+    await session().reviewOverview();
+    await session().reviewOverview();
+    expect(read).toHaveBeenCalledTimes(2);
+    // Another database on this device (a new device id) is checked for itself.
+    editCheck(kept, (v) => (v["db"] = "other"));
+    await session().reviewOverview();
+    expect(read).toHaveBeenCalledTimes(3);
+    // A check from an older build (a lower version) runs again.
+    editCheck(kept, (v) => (v["v"] = Number(v["v"]) - 1));
+    await session().reviewOverview();
+    await session().reviewOverview();
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  it("revises old-text starter notes that come in by sync after the check", async () => {
+    await setup(native());
+    const words = await loadStarterWords();
+    // Level 1 held with the current text: checked, nothing to revise.
+    await addStarterWords((e) => repo!.append(e), {
+      lang: "nl",
+      words: [words.find((w) => w.word === "de")!],
+      levels: [1],
+      held: new Map(),
+    });
+    const kept = new Map<string, string>();
+    await sessionOn(kept).reviewOverview();
+    // Another device, on the list as it shipped, adds a word of the same level.
+    await addStarterWords((e) => repo!.append(e), {
+      lang: "nl",
+      words: [
+        {
+          rank: 178,
+          word: "zeker",
+          pos: "adverb",
+          gloss: "probably",
+          sentence: "Ze is zeker al thuis.",
+          translation: "She's probably home already.",
+          mark: [6, 11],
+        },
+      ],
+      levels: [1],
+      held: new Map(),
+    });
+    await sessionOn(kept).reviewOverview();
+    const zeker = (await repo!.nativeWordNotes("nl")).find((n) => n.note.key === "zeker")!;
+    expect(zeker.note.gloss).toBe("certainly, sure");
+  });
+
   it("gives a learner who has the levels the cards of second meanings", async () => {
     const { live } = await setup(native());
     const words = await loadStarterWords();

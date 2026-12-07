@@ -204,6 +204,16 @@ export async function starterRevisions(
         "sentenceAudio",
       ] as const)
         if (made[k] !== undefined) set[k] = made[k];
+      // The note already has this text (`from` equals the current text when only the fields,
+      // translation or audio changed): nothing to write, so the log does not grow every session.
+      const same =
+        note.gloss === set.gloss &&
+        note.fields.length === set.fields.length &&
+        note.fields.every((f, i) => f === set.fields[i]) &&
+        (["article", "sentence", "sentenceTranslation", "audio", "sentenceAudio"] as const).every(
+          (k) => set[k] === undefined || note[k] === set[k],
+        );
+      if (same) continue;
       out.push({ id: note.id, expect: was, set, ...(r.reset ? { reset: true } : {}) });
     }
   }

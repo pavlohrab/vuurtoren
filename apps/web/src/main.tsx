@@ -1,5 +1,5 @@
 import { finishBoot } from "./bootSplash.js";
-import { compactNowAndThen, mark, timed } from "./perf/speed.js";
+import { compactNowAndThen, mark, named, probe, timed } from "./perf/speed.js";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { CrashBoundary } from "./shell/CrashScreens.js";
@@ -137,7 +137,7 @@ async function openBrowser(lock: HeldLock, server: PageServer | null): Promise<B
   });
   let repo;
   try {
-    repo = await createRepository(driver);
+    repo = named(await createRepository(driver, { probe }), "repo");
     mark("database open (and caught up)");
     compactNowAndThen(repo);
   } catch (e) {

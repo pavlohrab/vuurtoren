@@ -80,7 +80,7 @@ import {
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
 import type { RunOptimizer } from "../native/optimizer.js";
 import { MIN_TRAINING_REVIEWS } from "../native/optimize.js";
-import { loadStarterRevisions, loadStarterWords } from "./starterWords.js";
+import { loadStarterRevisions, loadStarterWords, starterStamp } from "./starterWords.js";
 import type {
   AnkiConversion,
   ImportSummary,
@@ -126,6 +126,8 @@ const RETUNE_MS = 30 * DAY_MS;
 const RETUNE_REVIEWS = 500;
 /** First tuning by itself once the history has this many answers. */
 const FIRST_TUNE_REVIEWS = 400;
+/** Raise to run the starter revision check again on every device (its logic changed). */
+const STARTER_CHECK_VERSION = 1;
 /** Near matches the learner kept as two words ("Keep both"), per device. */
 const KEPT_APART = "vuurtoren.merge.keptApart";
 const CHANGES_PER_EVENT = 500;
@@ -983,13 +985,28 @@ export function createLiveNative(deps: LiveNativeDeps) {
 
   /**
    * Starter words corrected since the learner's cards were made: notes that still have the
-   * old text take the new one (checked once a session; another device doing the same is
-   * harmless, the event changes only notes that still have the old text).
+   * old text take the new one (another device doing the same is harmless, the event changes
+   * only notes that still have the old text). Checked again only when the starter file, the
+   * levels held or the notes (count, highest id) change on this database, or the check itself
+   * (STARTER_CHECK_VERSION): reading every note and card (about 4 MB) each session made the
+   * first review screen slow.
    */
   const revised = new Set<string>();
   async function reviseStarter(lang: string): Promise<void> {
     if (revised.has(lang)) return;
     revised.add(lang);
+    const key = `vuurtoren.starterChecked.${lang}`;
+    const file = await starterStamp();
+    const stamp = async (levels: number[]) => {
+      const mark = await repo.nativeNotesMark(lang);
+      return JSON.stringify({
+        db: repo.deviceId,
+        v: STARTER_CHECK_VERSION,
+        stamp: `${file}:${levels.join(",")}:${mark.count}:${mark.maxId}`,
+      });
+    };
+    const levels = starterLevelsHeld(await repo.nativeDecks(lang, now()));
+    if (deps.storage?.getItem(key) === (await stamp(levels))) return;
     const [words, revisions, notes] = await Promise.all([
       loadStarterWords(),
       loadStarterRevisions(),
@@ -1004,20 +1021,22 @@ export function createLiveNative(deps: LiveNativeDeps) {
     );
     if (changes.length) await repo.append({ type: "NativeNotesRevised", lang, notes: changes });
     // Second meanings came after the levels were added: their cards, for the levels held.
-    const levels = starterLevelsHeld(await repo.nativeDecks(lang, now()));
-    if (!levels.length) return;
-    const keys = [...new Set(notes.flatMap((n) => (n.note.key ? [n.note.key] : [])))];
-    const held = new Map<string, NativeCard[]>();
-    for (const k of await repo.nativeKeyCards(lang, keys, studyDayStart(now())))
-      held.set(k.key, [...(held.get(k.key) ?? []), k.card]);
-    const profile = await deps.profile();
-    await addStarterMeanings((e) => repo.append(e), {
-      lang,
-      words,
-      levels,
-      held,
-      tags: profile.tags,
-    });
+    if (levels.length) {
+      const keys = [...new Set(notes.flatMap((n) => (n.note.key ? [n.note.key] : [])))];
+      const held = new Map<string, NativeCard[]>();
+      for (const k of await repo.nativeKeyCards(lang, keys, studyDayStart(now())))
+        held.set(k.key, [...(held.get(k.key) ?? []), k.card]);
+      const profile = await deps.profile();
+      await addStarterMeanings((e) => repo.append(e), {
+        lang,
+        words,
+        levels,
+        held,
+        tags: profile.tags,
+      });
+    }
+    // Stamped after the check: the second meanings it added are notes too.
+    deps.storage?.setItem(key, await stamp(levels));
   }
 
   async function openStarter(lang: string): Promise<void> {

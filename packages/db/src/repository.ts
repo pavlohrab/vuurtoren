@@ -7,6 +7,7 @@ import {
   type ItemState,
   type LanguageProfile,
   type LearnerModel,
+  type NativeNoteRevision,
   type StaircaseState,
   type WordState,
   profileMode,
@@ -32,7 +33,7 @@ import {
   writeTextGrammar,
 } from "./projections.js";
 import { courseQueries } from "./course.js";
-import { nativeQueries, nativeWordEntries } from "./cards.js";
+import { nativeQueries, nativeWordEntries, nativeWordStates } from "./cards.js";
 import { projectGeneratedSentences } from "./generated.js";
 import { projectSuggestedWords } from "./suggested.js";
 import { projectExamAttempts } from "./exam.js";
@@ -87,9 +88,26 @@ function isSyncEvent(x: unknown, self: string, now: number): x is SyncEvent {
   );
 }
 
+/**
+ * What a host can read off the repository (the speed report does). Every hook is optional and
+ * nothing is kept here: without a probe the repository does no extra work.
+ */
+export interface RepositoryProbe {
+  /** Set by the host just before a repository call; read when that call joins the queue. */
+  caller?: string | undefined;
+  /** A call waited `ms` for the calls before it to finish. */
+  waited?(caller: string | undefined, ms: number, behind?: string): void;
+  /** A full replay of the log took `ms`. */
+  replayed?(ms: number): void;
+  /** One event of a replay was applied with `execs` database calls. */
+  applied?(type: string, execs: number): void;
+}
+
 export interface RepositoryOptions {
   /** Override the persisted device id (mainly for tests). */
   deviceId?: string;
+  /** Hooks for a host that measures (the speed report). */
+  probe?: RepositoryProbe;
   /** Clock in ms since epoch; injectable for tests. */
   now?: () => number;
 }
@@ -290,15 +308,57 @@ function ankiEntry(r: Row): AnkiWordEntry {
  * await repo.append({ type: "SettingChanged", key: "theme", value: "dark" });
  */
 export async function createRepository(
-  driver: SqlDriver,
+  rawDriver: SqlDriver,
   opts: RepositoryOptions = {},
 ): Promise<VuurtorenRepository> {
   const now = opts.now ?? Date.now;
+  const probe = opts.probe;
 
-  // Simple promise-chain mutex.
+  // With a probe that wants per-event counts, the driver counts its calls.
+  let execs = 0;
+  const driver: SqlDriver = probe?.applied
+    ? {
+        exec: (sql, params) => {
+          execs += 1;
+          return rawDriver.exec(sql, params);
+        },
+        transaction: (fn) => rawDriver.transaction(fn),
+        close: () => rawDriver.close(),
+      }
+    : rawDriver;
+
+  // A probe is only an observer: whatever a hook throws is dropped.
+  const safely = (f: () => void): void => {
+    try {
+      f();
+    } catch {
+      // Ignored on purpose.
+    }
+  };
+
+  // Simple promise-chain mutex. With a probe it also knows which call was queued last, so a call
+  // that waits can say what it waited behind.
   let tail: Promise<unknown> = Promise.resolve();
+  let lastQueued: string | undefined;
+  let pending = 0;
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
-    const run = tail.then(fn, fn);
+    let go = fn;
+    if (probe?.waited) {
+      const queued = performance.now();
+      const who = probe.caller;
+      const behind = pending > 0 ? (lastQueued ?? "(other)") : undefined;
+      pending += 1;
+      lastQueued = who;
+      go = async () => {
+        safely(() => probe.waited?.(who, performance.now() - queued, behind));
+        try {
+          return await fn();
+        } finally {
+          pending -= 1;
+        }
+      };
+    }
+    const run = tail.then(go, go);
     tail = run.catch(() => undefined);
     return run;
   };
@@ -378,30 +438,47 @@ export async function createRepository(
   async function replayAll(): Promise<ImportResult["failed"]> {
     const pass = async (guarded: boolean) => {
       const failed: ImportResult["failed"] = [];
+      // Counts are told once the pass has finished, so a pass that failed is not counted twice.
+      const counts: [string, number][] = [];
       for (const t of PROJECTION_TABLES) await driver.exec(`DELETE FROM ${t}`);
       await driver.exec("DELETE FROM meta WHERE key LIKE 'snapshot:%'");
       await driver.exec("DELETE FROM meta WHERE key = 'replay_pending'");
       const rows = await driver.exec("SELECT * FROM events ORDER BY hlc, id");
       for (const r of rows) {
         const e = toSync(r);
+        const before = execs;
         if (!guarded) await applyEvent(driver, contextOf(e));
         else {
           const error = await applyGuarded(e);
           if (error !== null) failed.push({ id: e.id, error });
         }
+        if (probe?.applied) counts.push([e.event.type, execs - before]);
+      }
+      if (probe?.applied) {
+        const tell = probe.applied;
+        for (const [type, n] of counts) safely(() => tell(type, n));
       }
       return failed;
     };
-    await driver.exec("SAVEPOINT replay");
+    const t0 = probe?.replayed ? performance.now() : 0;
     try {
-      await pass(false);
-      await driver.exec("RELEASE replay");
-      return [];
-    } catch {
-      await driver.exec("ROLLBACK TO replay");
-      const failed = await pass(true);
-      await driver.exec("RELEASE replay");
-      return failed;
+      await driver.exec("SAVEPOINT replay");
+      try {
+        await pass(false);
+        await driver.exec("RELEASE replay");
+        return [];
+      } catch {
+        await driver.exec("ROLLBACK TO replay");
+        const failed = await pass(true);
+        await driver.exec("RELEASE replay");
+        return failed;
+      }
+    } finally {
+      if (probe?.replayed) {
+        const tell = probe.replayed;
+        const ms = performance.now() - t0;
+        safely(() => tell(ms));
+      }
     }
   }
 
@@ -422,7 +499,15 @@ export async function createRepository(
     return rows.length > 0;
   }
 
-  async function loadWords(lang: string, keys?: string[]): Promise<Map<string, WordInfo>> {
+  /**
+   * Every fact of `keys` (all words when absent). `statesOnly`: only what state and pKnown come
+   * from (the learner model), without the notes' text; the words carry no gloss or decks.
+   */
+  async function loadWords(
+    lang: string,
+    keys?: string[],
+    statesOnly = false,
+  ): Promise<Map<string, WordInfo>> {
     // One JSON parameter instead of one per key: no SQLite variable limit for large batches.
     const k = keys === undefined ? "" : " AND key IN (SELECT value FROM json_each(?))";
     const p = keys === undefined ? [lang] : [lang, JSON.stringify(keys)];
@@ -443,7 +528,10 @@ export async function createRepository(
     if (native) {
       // Native mode: Vuurtoren's own cards are the record; Anki snapshots and notes added to Anki
       // from connected days are left aside.
-      const n = await nativeWordEntries(driver, lang, now(), keys ? new Set(keys) : undefined);
+      const n =
+        statesOnly && !keys
+          ? await nativeWordStates(driver, lang, now())
+          : await nativeWordEntries(driver, lang, now(), keys ? new Set(keys) : undefined);
       for (const [key, entry] of n.entries) get(key).anki = entry;
       for (const [key, note] of n.pending) get(key).note = note;
     } else {
@@ -552,7 +640,7 @@ export async function createRepository(
       serial(async () => {
         const model: LearnerModel = new Map();
         const meanings: [string, { state: WordState; pKnown: number }][] = [];
-        for (const [key, w] of await loadWords(lang)) {
+        for (const [key, w] of await loadWords(lang, undefined, true)) {
           model.set(key, { state: w.state, pKnown: w.pKnown });
           // MEANING-1: a meaning key (`bank~bench`) also speaks for its word below.
           if (key.includes("~")) meanings.push([key.slice(0, key.indexOf("~")), w]);
@@ -583,7 +671,7 @@ export async function createRepository(
     words: (lang, q = {}) =>
       serial(async () => {
         const prefix = q.query?.toLowerCase();
-        let list = [...(await loadWords(lang)).values()];
+        let list = [...(await loadWords(lang, undefined, q.statesOnly)).values()];
         if (q.state) list = list.filter((w) => w.state === q.state);
         if (prefix) list = list.filter((w) => w.key.toLowerCase().startsWith(prefix));
         const offset = q.offset ?? 0;
@@ -705,15 +793,18 @@ export async function createRepository(
         return rows[0] ? textGrammar(rows[0]) : null;
       }),
 
-    allTextGrammar: () =>
+    allTextGrammarTopics: () =>
       serial(async () =>
         (
           await driver.exec(
-            `SELECT g.text_id, g.version, g.hits FROM text_grammar g
+            `SELECT g.text_id,
+                    (SELECT json_group_array(json_extract(h.value, '$.topic'))
+                       FROM (SELECT value FROM json_each(g.hits) ORDER BY key) h) AS topics
+               FROM text_grammar g
                JOIN texts t ON t.id = g.text_id
               ORDER BY t.created_at DESC, t.id DESC`,
           )
-        ).map(textGrammar),
+        ).map((r) => ({ textId: String(r["text_id"]), topics: json<string[]>(r["topics"]) })),
       ),
 
     // The analysis cache: this device's language-server results, outside the event log.
@@ -1064,6 +1155,49 @@ export async function createRepository(
             }
             for (const n of notes) notesSeen.add(n);
             for (const c of cards) cardsSeen.add(c);
+          }
+          // Starter revisions written again: an older app wrote the same revision every session.
+          // A note's entry changes nothing when the same entry came before it and no other event
+          // touched the note since: the note then has the text that entry left (the same text
+          // again, or an old text that does not match). A reset that keeps the old English
+          // matches again and makes the cards new again, so it stays. A revision goes when all
+          // its entries change nothing; the first copy stays.
+          const revisions = await driver.exec(
+            `SELECT id, type,
+                    CASE type WHEN 'NativeNotesRevised' THEN json_extract(payload, '$.notes') END AS revised,
+                    CASE type
+                      WHEN 'NativeNotesRemoved' THEN json_extract(payload, '$.noteIds')
+                      WHEN 'NativeNoteMeaningSet' THEN json_array(json_extract(payload, '$.noteId'))
+                      ELSE (SELECT json_group_array(json_extract(n.value, '$.id'))
+                              FROM json_each(payload, '$.notes') n)
+                    END AS ids
+               FROM events
+              WHERE type IN ('NativeNotesAdded', 'NativeNotesRemoved', 'NativeNotesFilled',
+                             'NativeNotesRevised', 'NativeNoteMeaningSet', 'NativeNotesConverted')
+              ORDER BY hlc, id`,
+          );
+          const lastEntry = new Map<number, string>();
+          for (const r of revisions) {
+            if (r["type"] !== "NativeNotesRevised") {
+              for (const n of JSON.parse(String(r["ids"] ?? "[]")) as number[]) lastEntry.delete(n);
+              continue;
+            }
+            const entries = JSON.parse(String(r["revised"] ?? "[]")) as NativeNoteRevision[];
+            const keys = entries.map((n) => JSON.stringify([n.expect, n.set, n.reset === true]));
+            const matchesAgain = (n: NativeNoteRevision) =>
+              n.set.gloss === n.expect.gloss &&
+              (n.set.sentence === undefined || n.set.sentence === (n.expect.sentence ?? ""));
+            const repeat =
+              entries.length > 0 &&
+              entries.every(
+                (n, i) => lastEntry.get(n.id) === keys[i] && !(n.reset && matchesAgain(n)),
+              );
+            if (repeat) {
+              await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
+              removed++;
+              continue;
+            }
+            entries.forEach((n, i) => lastEntry.set(n.id, keys[i]!));
           }
           // The reader's place: only the newest per text matters.
           const places = await driver.exec(

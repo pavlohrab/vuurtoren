@@ -993,6 +993,8 @@ export interface Repository {
       limit?: number;
       offset?: number;
       /** case-insensitive key prefix */ query?: string;
+      /** Keys, states and pKnown only, without reading the notes' text (no gloss or decks). */
+      statesOnly?: boolean;
     },
   ): Promise<WordInfo[]>;
   staircase(lang: string): Promise<StaircaseState | null>;
@@ -1014,8 +1016,8 @@ export interface Repository {
   activity(sinceMs: number): Promise<ActivityEntry[]>;
   /** Stored grammar hits of a text (null when none are stored for its current content). */
   textGrammar(textId: string): Promise<TextGrammar | null>;
-  /** Stored grammar hits of every text that has them (for the grammar index). */
-  allTextGrammar(): Promise<TextGrammar[]>;
+  /** The topic of each stored grammar hit, for every text that has them, newest text first. */
+  allTextGrammarTopics(): Promise<{ textId: string; topics: string[] }[]>;
   /**
    * Store a language-server analysis of a text in this device's analysis cache. Analyses are
    * derived data: not events, never synced; each device (or the server, for its clients) keeps
@@ -1141,6 +1143,8 @@ export interface Repository {
   nativeCollection(lang: string, decks: string[]): Promise<NativeCollection>;
   /** Native mode: notes, cards and answers held, for Settings. */
   nativeStats(lang: string): Promise<{ notes: number; cards: number; reviews: number }>;
+  /** How many notes the language has and the highest note id: changes when notes come or go. */
+  nativeNotesMark(lang: string): Promise<{ count: number; maxId: number }>;
   /** Native mode: English → Dutch cards there are, and learned words that could get one. */
   nativeReverse(lang: string): Promise<NativeReverse>;
   /** Native mode: every note of a word (it has a key), with its origin and answers. */

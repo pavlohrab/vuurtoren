@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { contentHash } from "./hash.js";
 import { compareHlc } from "./ids.js";
 import { createNodeDriver } from "./node.js";
-import { createRepository, type VuurtorenRepository } from "./repository.js";
+import { createRepository, type RepositoryProbe, type VuurtorenRepository } from "./repository.js";
 import { SCHEMA_VERSION } from "./schema.js";
 import type { AnkiWordEntry, AppEvent, SqlDriver } from "./types.js";
 
@@ -296,7 +296,8 @@ describe("projections", () => {
     await repo.append(detected("t1"));
     expect(await repo.textGrammar("t1")).toEqual({ textId: "t1", version: 1, hits });
     await repo.append(importText("t2", "Ik werk niet."));
-    expect((await repo.allTextGrammar()).map((g) => g.textId)).toEqual(["t1"]);
+    // The text list needs only the topics, not the notes and places (0.7 MB on 66 texts).
+    expect(await repo.allTextGrammarTopics()).toEqual([{ textId: "t1", topics: ["inversion"] }]);
 
     // Replays give the same projection.
     await repo.rebuild();
@@ -315,7 +316,7 @@ describe("projections", () => {
     await repo.append(detected("t1"));
     expect(await repo.textGrammar("t1")).not.toBeNull();
     await repo.append({ type: "TextDeleted", textId: "t1" });
-    expect(await repo.allTextGrammar()).toEqual([]);
+    expect(await repo.allTextGrammarTopics()).toEqual([]);
     expect(await driver.exec("SELECT count(*) AS c FROM text_grammar")).toEqual([{ c: 0 }]);
   });
 
@@ -1069,5 +1070,108 @@ describe("batched reads and head", () => {
     await repo.append({ type: "SettingChanged", key: "x", value: 1 });
     await repo.append({ type: "SettingChanged", key: "x", value: 2 });
     expect(await repo.head()).toEqual({ deviceId: "dev1", seq: 2 });
+  });
+});
+
+describe("the probe a host can hand to the repository", () => {
+  it("reports the wait on the queue by caller, and each replay with its db calls per event type", async () => {
+    const real = await createNodeDriver();
+    let slow = false;
+    const driver: SqlDriver = {
+      exec: async (sql, params) => {
+        if (slow) await new Promise((r) => setTimeout(r, 25));
+        return real.exec(sql, params);
+      },
+      transaction: (fn) => real.transaction(fn),
+      close: () => real.close(),
+    };
+    const waits: [string | undefined, number][] = [];
+    const replays: number[] = [];
+    const applied: [string, number][] = [];
+    const probe: RepositoryProbe = {
+      waited: (who, ms) => waits.push([who, ms]),
+      replayed: (ms) => replays.push(ms),
+      applied: (type, execs) => applied.push([type, execs]),
+    };
+    const repo = await createRepository(driver, { deviceId: "dev1", probe });
+    open.push(repo);
+    await repo.append({ type: "SettingChanged", key: "theme", value: "dark" });
+
+    slow = true;
+    probe.caller = "first";
+    const a = repo.events();
+    probe.caller = "second";
+    const b = repo.events();
+    probe.caller = undefined;
+    await Promise.all([a, b]);
+    slow = false;
+    const second = waits.find(([who]) => who === "second");
+    expect(second?.[1]).toBeGreaterThanOrEqual(15);
+    expect(waits.find(([who]) => who === "first")?.[1]).toBeLessThan(15);
+
+    waits.length = 0;
+    await repo.rebuild();
+    expect(replays).toHaveLength(1);
+    expect(replays[0]).toBeGreaterThanOrEqual(0);
+    expect(applied.map(([t]) => t)).toContain("SettingChanged");
+    expect(applied.every(([, n]) => n >= 0)).toBe(true);
+  });
+
+  it("changes nothing without a probe", async () => {
+    const { repo } = await newRepo();
+    await repo.append({ type: "SettingChanged", key: "theme", value: "dark" });
+    await repo.rebuild();
+    expect((await repo.events()).length).toBe(1);
+  });
+
+  it("names what a call waited behind", async () => {
+    const real = await createNodeDriver();
+    let slow = false;
+    const driver: SqlDriver = {
+      exec: async (sql, params) => {
+        if (slow) await new Promise((r) => setTimeout(r, 20));
+        return real.exec(sql, params);
+      },
+      transaction: (fn) => real.transaction(fn),
+      close: () => real.close(),
+    };
+    const seen: [string | undefined, string | undefined][] = [];
+    const probe: RepositoryProbe = { waited: (who, _ms, behind) => seen.push([who, behind]) };
+    const repo = await createRepository(driver, { deviceId: "dev1", probe });
+    open.push(repo);
+    slow = true;
+    probe.caller = "rebuild";
+    const a = repo.rebuild();
+    probe.caller = "word";
+    const b = repo.events();
+    probe.caller = undefined;
+    await Promise.all([a, b]);
+    expect(seen).toContainEqual(["word", "rebuild"]);
+  });
+
+  it("is not broken by a probe that throws", async () => {
+    const boom = () => {
+      throw new Error("probe");
+    };
+    const execs: string[] = [];
+    const real = await createNodeDriver();
+    const driver: SqlDriver = {
+      exec: (sql, params) => {
+        execs.push(sql);
+        return real.exec(sql, params);
+      },
+      transaction: (fn) => real.transaction(fn),
+      close: () => real.close(),
+    };
+    const repo = await createRepository(driver, {
+      deviceId: "dev1",
+      probe: { waited: boom, replayed: boom, applied: boom },
+    });
+    open.push(repo);
+    await repo.append({ type: "SettingChanged", key: "theme", value: "dark" });
+    execs.length = 0;
+    await repo.rebuild();
+    expect((await repo.events()).length).toBe(1);
+    expect(execs.filter((q) => q.includes("SAVEPOINT apply_event"))).toHaveLength(0);
   });
 });

@@ -339,7 +339,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const now = clock();
     const [items, infos, log] = await Promise.all([
       loadItems(lang),
-      repo.words(lang),
+      // Keys and states are all the overview needs: no notes' text (3.7 MB on 5,000 words).
+      repo.words(lang, { statesOnly: true }),
       repo.practiceLog(lang, 1),
     ]);
     // Only words that can be practised today count (ignored / reset / seen words do not).
