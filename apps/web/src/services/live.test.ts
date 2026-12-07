@@ -699,6 +699,19 @@ describe("live word meanings", () => {
     expect(entry.key).toBe(meaningKey("tuin", "a garden, yard"));
   });
 
+  it("leaves the card as it was in Anki mode: no meaning decided, none marked", async () => {
+    const backend = fakeBackend({
+      dict: { tuin: [{ pos: "noun", article: "de", glosses: ["fence, hedge", "a garden, yard"] }] },
+      aligned: { tuin: "gardens" },
+    });
+    const { repo, services, textId } = await setup(backend);
+    repoToClose = repo;
+    const entry = await services.inspect(textId, tokenOf("tuin"));
+    expect(entry.meaning).toBeUndefined();
+    expect(entry.senseHere).toBeUndefined();
+    expect(entry.key).toBe("tuin");
+  });
+
   it("gives inline glosses with a note for guesses", async () => {
     const backend = fakeBackend({ dict, aligned });
     const { repo, services, textId } = await setup(backend);

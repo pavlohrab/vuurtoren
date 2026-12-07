@@ -467,7 +467,6 @@ export function createLiveWords(deps: LiveWordsDeps) {
       // its one card and its history.)
       const senses = composeGlosses(null, dict[t.lemma], t.pos).glosses;
       const senseHere = hereText && senses.length >= 2 ? senseInSentence(hereText, senses) : null;
-      if (senseHere) entry.senseHere = senseHere;
       // A word with no card yet, or only a level-deck card never reviewed (it then becomes
       // this meaning's card when studied). A word you have reviewed keeps its one card.
       const noCard =
@@ -485,6 +484,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
         const mInfo = mk !== key ? await repo.word(l, mk) : null;
         if (mk !== key) {
           entry.meaning = { gloss: senseHere, wordKey: key };
+          entry.senseHere = senseHere;
           entry.key = mk;
           if (untouched && !mInfo?.noteIds.length) {
             // The card stays the word's until Study or I know it re-labels it.

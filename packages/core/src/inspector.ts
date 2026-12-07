@@ -77,8 +77,9 @@ export interface InspectorEntry {
     noteId?: number;
   };
   /**
-   * MEANING-1: of the word's several meanings, the one this sentence uses. The card marks it,
-   * and it is the meaning `meaning` saves. Absent for a word with one meaning or none that fits.
+   * MEANING-1: set with `meaning`, only for your own cards: the meaning this sentence uses, which
+   * the card marks and Study saves. Absent in Anki mode, for a word already studied, for a word
+   * with one meaning and when none fits.
    */
   senseHere?: string;
   /** MEANING-1: the word as a whole, with no card of its own: the meanings that have one. */
