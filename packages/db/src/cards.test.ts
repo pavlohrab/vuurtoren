@@ -457,6 +457,14 @@ describe("native card store", () => {
       "muis",
       "vis",
     ]);
+    // The word list with states only (Practice's overview): the same keys and states.
+    const full = await repo.words("nl");
+    read.length = 0;
+    const states = await repo.words("nl", { statesOnly: true });
+    expect(read.flat().some((r) => "data" in r)).toBe(false);
+    expect(states.map((w) => [w.key, w.state, w.pKnown])).toEqual(
+      full.map((w) => [w.key, w.state, w.pKnown]),
+    );
   });
 
   it("a word added in Vuurtoren is learning until its first answer", async () => {

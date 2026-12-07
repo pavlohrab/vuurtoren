@@ -993,6 +993,8 @@ export interface Repository {
       limit?: number;
       offset?: number;
       /** case-insensitive key prefix */ query?: string;
+      /** Keys, states and pKnown only, without reading the notes' text (no gloss or decks). */
+      statesOnly?: boolean;
     },
   ): Promise<WordInfo[]>;
   staircase(lang: string): Promise<StaircaseState | null>;

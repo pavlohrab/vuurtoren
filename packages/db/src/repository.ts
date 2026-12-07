@@ -671,7 +671,7 @@ export async function createRepository(
     words: (lang, q = {}) =>
       serial(async () => {
         const prefix = q.query?.toLowerCase();
-        let list = [...(await loadWords(lang)).values()];
+        let list = [...(await loadWords(lang, undefined, q.statesOnly)).values()];
         if (q.state) list = list.filter((w) => w.state === q.state);
         if (prefix) list = list.filter((w) => w.key.toLowerCase().startsWith(prefix));
         const offset = q.offset ?? 0;
