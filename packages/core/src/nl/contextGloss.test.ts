@@ -193,4 +193,18 @@ describe("senseInSentence", () => {
     expect(senseInSentence("barn", ["scourer", "garden"])).toBeNull();
     expect(senseInSentence("to be", ["to be", "to exist"])).toBe("to be");
   });
+
+  it("prefers a meaning that is exactly the English over one that only contains it", () => {
+    expect(senseInSentence("like", ["to be like, resemble", "to like"])).toBe("to like");
+    expect(senseInSentence("go", ["to ask for a go at it", "to go"])).toBe("to go");
+    expect(senseInSentence("get", ["to receive and keep", "to get"])).toBe("to get");
+  });
+
+  it("gives none for words that carry no meaning, short stems, and other words", () => {
+    const senses = ["to be", "to be like, resemble", "a thing to do in it", "to love"];
+    for (const w of ["to", "the", "a", "be", "it", "do", "in"])
+      expect(senseInSentence(w, senses)).toBeNull();
+    expect(senseInSentence("lovely", senses)).toBeNull();
+    expect(senseInSentence("go", ["to ask for something to go with"])).toBeNull();
+  });
 });

@@ -6,7 +6,7 @@
  * word opens its own card in the same panel, with "← back" (`onOpen`, notes/wc2-word-card.md).
  */
 import { useQuery } from "@tanstack/react-query";
-import { frequencyLabel, type InspectorEntry, senseInSentence } from "@app/core";
+import { frequencyLabel, type InspectorEntry } from "@app/core";
 import type { EntryResult, EntrySense, WordEntry as Entry } from "@app/nlp-client";
 import { type ReactNode, useState } from "react";
 import { useServices } from "../../services/context.js";
@@ -322,13 +322,13 @@ export function CardSenses({
   if (!senses.length) return <CardMeaning word={word} />;
   const here =
     word.sentenceGloss ?? (word.glossNote === "in this sentence" ? word.glosses[0] : null);
-  const hereSense = here
-    ? senseInSentence(
-        here,
-        senses.filter((s) => !s.mark).map((s) => s.gloss),
-      )
-    : null;
-  const hereAt = hereSense ? senses.findIndex((s) => !s.mark && s.gloss === hereSense) : -1;
+  // The meaning the sentence uses was decided once, when the card was opened, and is the one
+  // Study saves. A word with one meaning has none decided: its row is marked as it always was.
+  const hereAt = word.senseHere
+    ? senses.findIndex((s) => !s.mark && s.gloss === word.senseHere)
+    : here
+      ? senses.findIndex((s) => !s.mark && sameMeaning(s.gloss, here))
+      : -1;
   const list = senses;
   return (
     <div className="card-senses">
@@ -346,7 +346,7 @@ export function CardSenses({
               data-n={n + 1}
               {...(s.mark ? { "data-mark": s.mark } : {})}
               // The phone's peek shows one meaning: this sentence's, else the first.
-              {...(n === hereAt || (!here && n === 0) ? { "data-peek": "" } : {})}
+              {...(n === hereAt || (!here && hereAt < 0 && n === 0) ? { "data-peek": "" } : {})}
             >
               <span className="card-sense-gloss">
                 {s.gloss}

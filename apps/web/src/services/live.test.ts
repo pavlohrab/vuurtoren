@@ -695,6 +695,7 @@ describe("live word meanings", () => {
     });
     const entry = await services.inspect(textId, tokenOf("tuin"));
     expect(entry.meaning?.gloss).toBe("a garden, yard");
+    expect(entry.senseHere).toBe("a garden, yard");
     expect(entry.key).toBe(meaningKey("tuin", "a garden, yard"));
   });
 

@@ -19,9 +19,9 @@ import {
   type AnalyzedToken,
   type CardHistory,
   contextGloss,
-  senseInSentence,
   DEFAULT_FSRS_PARAMS,
   hasDetachedParticle,
+  senseInSentence,
   type InspectorReview,
   meaningInSentence,
   meaningKey,
@@ -461,13 +461,13 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const tr =
         storyEnglish ?? (await dictionary.translateSentences([entry.sentence])).get(entry.sentence);
       if (tr) entry.sentenceTranslation = tr;
-      // MEANING-1: your own cards, a word with several meanings and the one here known, and no
-      // card or state for the word as a whole yet: the card is for this meaning. (A word you
-      // already study keeps its one card and its history.)
       // MEANING-1: the dictionary's own meanings (not the card's text, which may hold two), and
-      // the one this sentence uses.
+      // the one this sentence uses. With your own cards, no card or state for the word as a
+      // whole yet and that meaning known, the card is for it. (A word you already study keeps
+      // its one card and its history.)
       const senses = composeGlosses(null, dict[t.lemma], t.pos).glosses;
       const senseHere = hereText && senses.length >= 2 ? senseInSentence(hereText, senses) : null;
+      if (senseHere) entry.senseHere = senseHere;
       // A word with no card yet, or only a level-deck card never reviewed (it then becomes
       // this meaning's card when studied). A word you have reviewed keeps its one card.
       const noCard =

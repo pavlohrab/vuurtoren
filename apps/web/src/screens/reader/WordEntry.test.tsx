@@ -152,6 +152,60 @@ describe("WordEntry", () => {
     expect(items[2]).toHaveTextContent("old");
   });
 
+  it("marks the meaning the card saves, with or without an 'in this sentence' note (MEANING-1)", () => {
+    const entry = {
+      word: "houden",
+      pos: "verb",
+      glosses: [],
+      extras: {
+        senses: [
+          { gloss: "to keep, preserve" },
+          { gloss: "to hold" },
+          { gloss: "to love; to like" },
+        ],
+      },
+    } as unknown as Parameters<typeof CardSenses>[0]["entry"];
+    // A glossed word: "loved" is no row's text and the card has no note.
+    render(
+      <CardSenses
+        word={word({
+          glosses: ["to keep, preserve"],
+          senseHere: "to love; to like",
+          meaning: { gloss: "to love; to like", wordKey: "houden" },
+        })}
+        entry={entry}
+      />,
+    );
+    const marked = screen
+      .getAllByRole("listitem")
+      .filter((li) => li.textContent?.includes("in this sentence"));
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toHaveTextContent("to love; to like");
+    expect(screen.getAllByRole("listitem").filter((li) => li.hasAttribute("data-peek"))).toEqual(
+      marked,
+    );
+  });
+
+  it("a word with one meaning marks its row as before (MEANING-1)", () => {
+    const entry = {
+      word: "tuin",
+      pos: "noun",
+      glosses: [],
+      extras: { senses: [{ gloss: "garden" }] },
+    } as unknown as Parameters<typeof CardSenses>[0]["entry"];
+    const { rerender } = render(<CardSenses word={word({ glosses: ["garden"] })} entry={entry} />);
+    const rows = () => screen.getAllByRole("listitem");
+    expect(rows()[0]).not.toHaveTextContent("in this sentence");
+    expect(rows()[0]).toHaveAttribute("data-peek");
+    rerender(
+      <CardSenses
+        word={word({ glosses: ["garden"], glossNote: "in this sentence" })}
+        entry={entry}
+      />,
+    );
+    expect(rows()[0]).toHaveTextContent("in this sentence");
+  });
+
   it("the meaning: one line, or Here and Dictionary when they differ", () => {
     const { rerender } = render(<CardMeaning word={word({ glosses: ["to open"] })} />);
     expect(screen.queryByText("Here")).toBeNull();
