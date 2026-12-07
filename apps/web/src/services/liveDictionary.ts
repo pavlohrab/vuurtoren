@@ -450,6 +450,28 @@ export function createLiveDictionary({
   }
 
   /**
+   * Entries for the Words lists (MEANING-1): once per lemma for the session, from the pack on the
+   * device only (a word it lacks, a compound, is never sent to the server). With no pack, the
+   * server answers once per lemma, and a failure is not kept.
+   */
+  const listed = new Map<string, Dictionary[string]>();
+  async function dictionaryOnDevice(lemmas: string[]): Promise<Dictionary> {
+    const todo = [...new Set(lemmas)].filter((w) => !listed.has(w));
+    if (todo.length) {
+      const got = localGloss
+        ? await localGloss(todo).catch(() => null)
+        : await dictionaryFor(todo).then((d) => (Object.keys(d).length ? d : null));
+      if (got) for (const w of todo) listed.set(w, got[w] ?? []);
+    }
+    const out: Dictionary = {};
+    for (const w of lemmas) {
+      const e = listed.get(w);
+      if (e?.length) out[w] = e;
+    }
+    return out;
+  }
+
+  /**
    * Sentence translations and in-context meanings already known (a text's stored extras): the
    * word sheet then needs no language server for them.
    */
@@ -492,8 +514,12 @@ export function createLiveDictionary({
     alignWords,
     alignKey,
     dictionaryFor,
+    dictionaryOnDevice,
     /** Card glosses changed (Anki sync, another device): look them up again. */
-    clearGlosses: () => glossCache.clear(),
+    clearGlosses: () => {
+      glossCache.clear();
+      listed.clear();
+    },
   };
 }
 

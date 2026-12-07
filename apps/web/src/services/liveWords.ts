@@ -407,10 +407,11 @@ export function createLiveWords(deps: LiveWordsDeps) {
         if (senses.length < 2) continue;
         const english = await englishAt(v, i);
         const sense = english ? senseInSentence(english, senses) : null;
-        const main = info?.noteIds.length ? cardSense(info, senses) : (senses[0] ?? null);
+        const main = (info?.noteIds.length ? cardSense(info, senses) : null) ?? senses[0];
         if (!sense || sense === main) continue;
         const key = meaningKey(word, sense);
-        if (found.has(key)) continue;
+        // A meaning with no letters in its slug has no key of its own.
+        if (key === word || found.has(key)) continue;
         const sp = spans.get(v) ?? sentenceSpans(v.tokens);
         spans.set(v, sp);
         const [s0, s1] = sp.get(t.sent) ?? [t.start, t.end];
@@ -450,13 +451,21 @@ export function createLiveWords(deps: LiveWordsDeps) {
     return out;
   }
 
+  const pairedEnglishOf = new WeakMap<ReadingView, Map<number, string | undefined>>();
+
   /** A word's English in its sentence for its meaning: the text's extras, or a story's pairs. */
   async function englishAt(v: ReadingView, i: number): Promise<string | undefined> {
     const stored = v.english?.get(i);
     if (stored) return stored;
     if (!deps.pairAlign) return undefined;
+    // Once per token of a view: Words opens often, and a story's pairs do not change.
+    const memo = pairedEnglishOf.get(v) ?? new Map<number, string | undefined>();
+    pairedEnglishOf.set(v, memo);
+    if (memo.has(i)) return memo.get(i);
     const aligned = await deps.pairAlign(v.text, v.tokens, i).catch(() => undefined);
-    return aligned?.confident ? aligned.text : undefined;
+    const text = aligned?.confident ? aligned.text : undefined;
+    memo.set(i, text);
+    return text;
   }
 
   async function inspectWord(key: string): Promise<InspectorEntry> {
@@ -787,9 +796,13 @@ export function createLiveWords(deps: LiveWordsDeps) {
         })
         .slice(0, limit);
       // A count needs the rows, not the meanings of the words (but the meaning rows, below).
-      const lemmas = new Set(countOnly ? [] : open);
-      for (const o of met.values()) for (const m of o) lemmas.add(m.lemma);
-      const dict = await dictionary.dictionaryFor([...lemmas]);
+      const dict = countOnly ? {} : await dictionary.dictionaryFor(open);
+      // The meaning rows: the device's own dictionary, once per lemma (never the server).
+      const senseDict = withMeanings
+        ? await dictionary.dictionaryOnDevice([
+            ...new Set([...met.values()].flatMap((o) => o.map((m) => m.lemma))),
+          ])
+        : {};
       const composed = new Map(
         open.map((key) => [key, composeGlosses(infos.get(key) ?? null, dict[key], "")]),
       );
@@ -819,7 +832,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
           }
         }
       }
-      const meaningRows = withMeanings ? await metMeanings(met, infos, dict) : new Map();
+      const meaningRows = withMeanings ? await metMeanings(met, infos, senseDict) : new Map();
       const rows = open.map((key): WordInfo => {
         const info = infos.get(key) ?? null;
         const { glosses: dictGlosses, article } = composed.get(key)!;
@@ -842,7 +855,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
       // A word's other meanings follow it; one whose word is not listed (it has a card) comes last.
       const out = rows.flatMap((r) => [r, ...(meaningRows.get(r.key) ?? [])]);
       const listed = new Set(rows.map((r) => r.key));
-      for (const [key, list] of meaningRows) if (!listed.has(key)) out.push(...list);
+      // With a limit, a meaning of a word that has a card is not in the page of words to decide.
+      if (limit === undefined)
+        for (const [key, list] of meaningRows) if (!listed.has(key)) out.push(...list);
       return limit === undefined ? out : out.slice(0, limit);
     },
 

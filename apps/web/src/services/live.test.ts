@@ -1166,6 +1166,17 @@ describe("live words to decide: other meanings met while reading (MEANING-1)", (
     expect((await services.wordsToDecide({ countOnly: true })).length).toBe(rows.length);
   });
 
+  it("asks the dictionary for the meanings once per session, not on every count", async () => {
+    const { services, backend } = await reading([
+      { id: "a", content: A, english: { bank: ["bench", 0.9] } },
+    ]);
+    await services.wordsToDecide({ countOnly: true });
+    backend.glossRequests.length = 0;
+    await services.wordsToDecide({ countOnly: true });
+    await services.wordsToDecide({});
+    expect(backend.glossRequests.flat().filter((w) => w === "bank")).toHaveLength(1);
+  });
+
   it("lists the word alone when it was met only in its main meaning", async () => {
     const { services } = await reading([
       { id: "b", content: B, english: { bank: ["money bank", 0.9] } },

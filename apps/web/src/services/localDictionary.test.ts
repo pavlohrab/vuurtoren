@@ -28,6 +28,26 @@ describe("the dictionary pack on the device", () => {
     expect(gloss).toHaveBeenCalledWith("nl", ["koffiekopje"]);
   });
 
+  it("for the Words lists: the pack only, once per lemma", async () => {
+    const local = vi.fn(async (w: string[]) =>
+      Object.fromEntries(w.map((x) => [x, x === "huis" ? huis : []])),
+    );
+    const { gloss } = setup(null);
+    const d = createLiveDictionary({
+      repo,
+      lang: async () => "nl",
+      nlp: async () => ({ gloss }) as unknown as NlpClient,
+      localGloss: local,
+    });
+    expect(Object.keys(await d.dictionaryOnDevice(["huis", "koffiekopje"]))).toEqual(["huis"]);
+    await d.dictionaryOnDevice(["huis", "koffiekopje"]);
+    expect(local).toHaveBeenCalledTimes(1);
+    expect(gloss).not.toHaveBeenCalled();
+    d.clearGlosses();
+    await d.dictionaryOnDevice(["huis"]);
+    expect(local).toHaveBeenCalledTimes(2);
+  });
+
   it("works without a server", async () => {
     const { dict } = setup({ huis }, async () => {
       throw new Error("offline");
