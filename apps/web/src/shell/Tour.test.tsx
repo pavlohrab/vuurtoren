@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
-import { startTour } from "./Tour.js";
+import { NEW_CONTENT_WORD, startTour, visible } from "./Tour.js";
 
 // jsdom has no layout: every element gets a small box, so the tour finds its targets.
 beforeEach(() => {
@@ -155,11 +155,7 @@ describe("the walkthrough", () => {
     const user = userEvent.setup();
     const first = await screen.findByRole("dialog", { name: /^Tap / }, { timeout: 20000 });
     // The word of the step's own target: the first new word on the page (R8-6), else the first token.
-    const content = ':is([data-pos="NOUN"], [data-pos="VERB"], [data-pos="ADJ"])';
-    const target =
-      document.querySelector(
-        `.k-reader .k-tok[data-label="introduce"]${content}, .k-reader .k-tok[data-label="new"]${content}, .k-reader .k-tok[data-label="gloss"]${content}`,
-      ) ?? document.querySelector(".k-reader .k-tok");
+    const target = visible(NEW_CONTENT_WORD) ?? document.querySelector(".k-reader .k-tok");
     const word = target?.firstChild?.textContent?.trim().toLowerCase();
     expect(word).toBeTruthy();
     expect(["de", "het", "een", "ze"]).not.toContain(word);
@@ -271,4 +267,26 @@ describe("the walkthrough", () => {
     await user.click(document.querySelector<HTMLElement>('.k-reader .k-tok[data-i="1"]')!);
     await waitFor(() => expect(recorded).toHaveBeenCalledTimes(1));
   }, 30_000);
+});
+
+describe("the word the tour taps first", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  const word = (label: string, extra = "") =>
+    `<span class="k-tok" data-label="${label}" data-pos="NOUN" ${extra}>${label}${extra}</span>`;
+  const first = (html: string) => {
+    document.body.innerHTML = `<div class="k-reader">${html}</div>`;
+    return visible(NEW_CONTENT_WORD)?.textContent;
+  };
+
+  it("prefers an introduce word over an earlier new or gloss word", () => {
+    expect(first(word("gloss") + word("new") + word("introduce"))).toBe("introduce");
+  });
+  it("prefers a new word that is not probable over an earlier probable one and a gloss word", () => {
+    expect(first(word("gloss") + word("new", "data-probable") + word("new"))).toBe("new");
+  });
+  it("takes a gloss word only when nothing is underlined", () => {
+    expect(first(word("new", "data-probable") + word("gloss"))).toBe("gloss");
+  });
 });

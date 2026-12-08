@@ -76,9 +76,15 @@ interface Step {
 /** A word that carries meaning: not a starter function word (de, het, een, ze...). */
 const CONTENT = ':is([data-pos="NOUN"], [data-pos="VERB"], [data-pos="ADJ"])';
 const NEW_WORD = '.k-reader .k-tok[data-label="introduce"], .k-reader .k-tok[data-label="new"]';
-const NEW_CONTENT_WORD = ["introduce", "new", "gloss"]
-  .map((label) => `.k-reader .k-tok[data-label="${label}"]${CONTENT}`)
-  .join(", ");
+// In tiers, the first tier with a word on screen wins: a gloss word has no underline in Read mode, and a
+// probable new word is the least likely to be learned, so both come after the underlined ones.
+export const NEW_CONTENT_WORD = [
+  `[data-label="introduce"]`,
+  `[data-label="new"]:not([data-probable])`,
+  `[data-label="gloss"]`,
+]
+  .map((tier) => `.k-reader .k-tok${tier}${CONTENT}`)
+  .join(" || ");
 
 const STEPS: Step[] = [
   // The story you opened comes first; Read, then Words, after it (D4).
@@ -189,7 +195,7 @@ export function startTour(): void {
 const wordText = (word: string) =>
   `The words with a line are new to you. Tap “${word}” to see what it means.`;
 
-function visible(selector: string): Element | null {
+export function visible(selector: string): Element | null {
   const choices = selector.split("||").map((c) => c.trim());
   if (choices.length > 1) {
     for (const c of choices) {

@@ -384,7 +384,8 @@ export function AppShell() {
 
   return (
     <NativeModeContext.Provider value={native}>
-      <NativeModeKnownContext.Provider value={review.isSuccess}>
+      {/* Known once the overview loaded, or failed first (no retry): screens then show their own fallback. */}
+      <NativeModeKnownContext.Provider value={review.data !== undefined || review.isError}>
         <ShellContext.Provider value={shell}>
           <FeedbackProvider>
             <div

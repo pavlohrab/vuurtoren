@@ -490,6 +490,22 @@ describe("onboarding", () => {
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
   });
 
+  it("no Continue on the decks step while the deck list failed to load", async () => {
+    const { user, saveLanguageProfile } = setup({
+      suggestDecks: async () => {
+        throw new Error("Anki closed");
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Yes" }));
+    expect(await screen.findByRole("radio", { name: /Bring them into Vuurtoren/ })).toBeChecked();
+    await user.click(cont());
+    expect(await screen.findByText(/Anki is connected/)).toBeVisible();
+    await user.click(cont());
+    expect(await screen.findByText(/Could not look at your decks/)).toBeVisible();
+    expect(cont()).toBeDisabled();
+    expect(saveLanguageProfile).not.toHaveBeenCalled();
+  });
+
   it("keep using Anki with no Dutch decks stays in Anki mode", async () => {
     const { user, saveLanguageProfile } = setup({ suggestDecks: async () => [] });
     await user.click(await screen.findByRole("button", { name: "Yes" }));

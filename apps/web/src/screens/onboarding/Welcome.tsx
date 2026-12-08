@@ -1076,7 +1076,10 @@ export function Welcome() {
                     starter.isPending ||
                     startReading.isPending ||
                     move.isPending ||
-                    (draft.step === "decks" && connected && !draft.noAnki && decks.isPending) ||
+                    (draft.step === "decks" &&
+                      connected &&
+                      !draft.noAnki &&
+                      (decks.isPending || decks.isError)) ||
                     (draft.step === "destinations" && !draft.profile.destinations.default.trim())
                   }
                   onClick={() => {
