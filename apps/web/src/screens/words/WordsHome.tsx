@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { type CSSProperties, useSyncExternalStore } from "react";
-import { Skeleton, useNativeMode } from "@app/ui";
+import { Skeleton, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { PageHeader } from "../../shell/PageHeader.js";
@@ -65,6 +65,7 @@ export function WordsHome() {
 export function WordsAside() {
   const services = useServices();
   const native = useNativeMode();
+  const known = useNativeModeKnown();
   const today = useQuery({
     queryKey: ["review", "overview"],
     queryFn: () => services.reviewOverview(),
@@ -81,9 +82,9 @@ export function WordsAside() {
           deferred={today.data?.deferred}
           tomorrow={today.data?.tomorrow}
         />
-      ) : (
+      ) : known ? (
         <AnkiNote />
-      )}
+      ) : null}
       <LevelRing metWhileReading />
     </>
   );
@@ -169,6 +170,7 @@ export function WordsDeskAside({
 }) {
   const services = useServices();
   const native = useNativeMode();
+  const known = useNativeModeKnown();
   const today = useQuery({
     queryKey: ["review", "overview"],
     queryFn: () => services.reviewOverview(),
@@ -201,9 +203,9 @@ export function WordsDeskAside({
           tomorrow={today.data?.tomorrow}
           practise
         />
-      ) : (
+      ) : known ? (
         <AnkiNote />
-      )}
+      ) : null}
       <LevelRing />
       {index.data && progress.data?.length ? (
         <section className="words-levels" aria-labelledby="words-levels-h">

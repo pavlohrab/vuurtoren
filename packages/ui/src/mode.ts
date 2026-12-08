@@ -7,3 +7,11 @@ import { createContext, useContext } from "react";
 export const NativeModeContext = createContext(false);
 
 export const useNativeMode = (): boolean => useContext(NativeModeContext);
+
+/**
+ * False until the app knows which mode it is in (the profile has loaded). Native mode reads
+ * as false before then, so a screen that words itself by mode waits for this.
+ */
+export const NativeModeKnownContext = createContext(true);
+
+export const useNativeModeKnown = (): boolean => useContext(NativeModeKnownContext);

@@ -123,3 +123,19 @@ describe("Words on a computer: what the phone drops stays (Q7)", () => {
     expect(ring).not.toHaveTextContent(/met while reading/);
   });
 });
+
+describe("Words on a computer while the mode is still loading", () => {
+  it("says nothing about Anki or cards until the profile has loaded", async () => {
+    const services = {
+      ...createMockServices({ latencyMs: 0, native: true }),
+      reviewOverview: () => new Promise<never>(() => {}),
+    };
+    const history = createMemoryHistory({
+      initialEntries: ["/words/all?layout=list&state=decide"],
+    });
+    render(<App services={services} history={history} />);
+    await screen.findByRole("navigation", { name: "Your words" });
+    expect(screen.queryByText(/You study your cards in Anki/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Start" })).toBeNull();
+  });
+});

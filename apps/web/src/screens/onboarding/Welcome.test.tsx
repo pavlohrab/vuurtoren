@@ -466,6 +466,60 @@ describe("onboarding", () => {
     expect(screen.getByRole("button", { name: "Start reading" })).toBeVisible();
   });
 
+  it("bring them into Vuurtoren with no Dutch decks ends in Vuurtoren's own cards", async () => {
+    const moveFromAnki = vi.fn(async () => {
+      throw new Error("nothing to move");
+    });
+    const { user, saveLanguageProfile } = setup({ suggestDecks: async () => [], moveFromAnki });
+    await user.click(await screen.findByRole("button", { name: "Yes" }));
+    expect(await screen.findByRole("radio", { name: /Bring them into Vuurtoren/ })).toBeChecked();
+    await user.click(cont());
+    expect(await screen.findByText(/Anki is connected/)).toBeVisible();
+    await user.click(cont());
+    expect(await screen.findByText(/No Dutch vocabulary decks found/)).toBeVisible();
+    await user.click(cont());
+    // The native path: the 500 words, no Anki deck or destination screens.
+    expect(
+      await screen.findByRole("heading", { name: "You start with the 500 most common words" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Where new words go" })).toBeNull();
+    expect(saveLanguageProfile).toHaveBeenCalledTimes(1);
+    expect(saveLanguageProfile.mock.calls[0]![0]).toMatchObject({ mode: "native", sources: [] });
+    expect(moveFromAnki).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+  });
+
+  it("no Continue on the decks step while the deck list failed to load", async () => {
+    const { user, saveLanguageProfile } = setup({
+      suggestDecks: async () => {
+        throw new Error("Anki closed");
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Yes" }));
+    expect(await screen.findByRole("radio", { name: /Bring them into Vuurtoren/ })).toBeChecked();
+    await user.click(cont());
+    expect(await screen.findByText(/Anki is connected/)).toBeVisible();
+    await user.click(cont());
+    expect(await screen.findByText(/Could not look at your decks/)).toBeVisible();
+    expect(cont()).toBeDisabled();
+    expect(saveLanguageProfile).not.toHaveBeenCalled();
+  });
+
+  it("keep using Anki with no Dutch decks stays in Anki mode", async () => {
+    const { user, saveLanguageProfile } = setup({ suggestDecks: async () => [] });
+    await user.click(await screen.findByRole("button", { name: "Yes" }));
+    await user.click(await screen.findByRole("radio", { name: /Keep using Anki/ }));
+    await user.click(cont());
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(await screen.findByText(/No Dutch vocabulary decks found/)).toBeVisible();
+    await user.click(cont());
+    expect(await screen.findByRole("heading", { name: "Where new words go" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save and continue" }));
+    await waitFor(() => expect(saveLanguageProfile).toHaveBeenCalled());
+    expect(saveLanguageProfile.mock.calls[0]![0].mode).toBe("connected");
+  });
+
   it("resumes at the saved step and can't be skipped", async () => {
     localStorage.setItem("vuurtoren.onboarding", JSON.stringify({ step: "anki" }));
     setup();

@@ -104,3 +104,12 @@ describe("Words on a phone", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 });
+
+describe("Words while the mode is still loading", () => {
+  it("says nothing about Anki or cards until the profile has loaded", async () => {
+    setup("/words", { reviewOverview: () => new Promise(() => {}) });
+    expect(await ring()).toBeVisible();
+    expect(screen.queryByText(/You study your cards in Anki/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Start" })).toBeNull();
+  });
+});

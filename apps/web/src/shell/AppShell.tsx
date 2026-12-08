@@ -31,6 +31,7 @@ import {
   Chip,
   INSPECTOR_EXPAND,
   NativeModeContext,
+  NativeModeKnownContext,
   CommandPalette,
   Tooltip,
   type CommandGroup,
@@ -383,265 +384,268 @@ export function AppShell() {
 
   return (
     <NativeModeContext.Provider value={native}>
-      <ShellContext.Provider value={shell}>
-        <FeedbackProvider>
-          <div
-            className="shell"
-            data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}
-            data-inspector={showInspector ? "open" : "closed"}
-            {...(resizing ? { "data-resizing": "" } : {})}
-            style={
-              {
-                "--sidebar-w": `${sidebarSize.width}px`,
-                "--inspector-w": wideNow
-                  ? `min(${Math.max(inspectorWideSize.width, inspectorSize.width)}px, calc(100vw - 360px))`
-                  : `${inspectorSize.width}px`,
-              } as CSSProperties
-            }
-          >
-            {/* The first Tab stop: past the sidebar to the page (review 3 Dec, U7). */}
-            <a className="skip-link" href="#content">
-              Skip to the page
-            </a>
-            <SidebarNav
-              collapsed={sidebarCollapsed}
-              size={sidebarPanel}
-              onResizing={setResizing}
-              room={room}
-              onPractice={onPractice}
-              native={native}
-              reviewDue={review.data?.due}
-              practiceDue={practice.data?.due}
-              talk={talk}
-              moreButton={moreButton}
-              moreOpen={moreOpen}
-              setMoreOpen={setMoreOpen}
-            />
-            {moreOpen ? (
-              <>
-                <div className="nav-more-scrim" onClick={dismissMore} aria-hidden />
-                <div className="nav-more-sheet" id="nav-more-sheet" role="menu" aria-label="More">
-                  {(
-                    [
-                      ["/grammar", "Grammar", <BookText key="g" size={18} />],
-                      ["/exam", "Exam", <ClipboardCheck key="e" size={18} />],
-                      ["/courses", "Courses", <GraduationCap key="c" size={18} />],
-                      ...(talk
-                        ? [["/talk", "Talk", <MessagesSquare key="t" size={18} />] as const]
-                        : []),
-                      ["/progress", "Progress", <TrendingUp key="p" size={18} />],
-                      ["/settings", "Settings", <SettingsIcon key="s" size={18} />],
-                    ] as const
-                  ).map(([to, label, icon]) => (
-                    <MoreLink
-                      key={to}
-                      to={to}
-                      label={label}
-                      icon={icon}
-                      onSelect={() => setMoreOpen(false)}
-                    />
-                  ))}
-                  <a
-                    href={SUPPORT_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="nav-more-item"
-                    role="menuitem"
-                    onClick={() => setMoreOpen(false)}
-                  >
-                    <Heart size={18} />
-                    <span>Support</span>
-                  </a>
-                  <FeedbackMoreItem onSelect={() => setMoreOpen(false)} />
-                  <button
-                    type="button"
-                    className="nav-more-item"
-                    role="menuitem"
-                    onClick={() => {
-                      setMoreOpen(false);
-                      startTour();
-                    }}
-                  >
-                    <Compass size={18} />
-                    <span>Show the tour</span>
-                  </button>
-                  {/* On phones the theme lives here: the top bar keeps its room for the page. */}
-                  <button
-                    type="button"
-                    className="nav-more-item"
-                    role="menuitem"
-                    onClick={() => setTheme(THEME_NEXT[theme])}
-                  >
-                    {THEME_ICON[theme]}
-                    <span>{THEME_LABEL[theme]}</span>
-                  </button>
-                </div>
-              </>
-            ) : null}
-
-            <div className="main">
-              {desktop ? <DesktopSetup /> : null}
-              <AnkiSyncLine />
-              {notice || demo ? (
-                <div className="shell-notices">
-                  {demo ? (
-                    <div className="shell-notice shell-notice--demo" role="note">
-                      <Chip tone="accent">Demo data</Chip>
-                      <span className="shell-notice-text">
-                        Nothing here is saved to your account.
-                      </span>
-                      {onLeaveDemo ? (
-                        <button type="button" className="link-button" onClick={onLeaveDemo}>
-                          Use my data
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {notice ? (
-                    <div className="shell-notice" role="status">
-                      <span>{notice}</span>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-              <header
-                className="topbar"
-                {...(header?.reader ? { "data-reader": "" } : {})}
-                {...(headingHidden ? { "data-bare": "" } : {})}
-              >
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon
-                  className="topbar-sidebar-toggle"
-                  aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-                  onClick={() => setSidebarCollapsed((c) => !c)}
-                >
-                  <PanelLeft size={16} />
-                </Button>
-                <div className="topbar-heading" data-hidden={headingHidden || undefined}>
-                  {header?.parent ? (
-                    <>
-                      <a
-                        className="topbar-crumb"
-                        href={header.parent.to}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          goto(header.parent!.to);
-                        }}
-                      >
-                        {header.parent.label}
-                      </a>
-                      <span className="topbar-crumb-sep" aria-hidden>
-                        /
-                      </span>
-                    </>
-                  ) : null}
-                  {/* One h1 per page: the page's own heading, unless it asks the top bar for it. */}
-                  {header?.heading ? (
-                    <h1 className={titleClass}>{title}</h1>
-                  ) : (
-                    <span className={titleClass}>{title}</span>
-                  )}
-                </div>
-                {/* A reader page fills this with its own controls (the top bar is its reader bar). */}
-                <div className="topbar-page" ref={setToolbarEl} hidden={!header?.reader} />
-                {header?.reader ? null : <div className="topbar-spacer" />}
-                <div className="topbar-group">
-                  <SyncIndicator />
-                  <DegradedIndicator />
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="topbar-palette"
-                    aria-label="Open command palette"
-                    onClick={() => setPaletteOpen(true)}
-                  >
-                    <CommandIcon size={14} />
-                    <kbd className="topbar-kbd">{isMac ? "⌘K" : "Ctrl K"}</kbd>
-                  </Button>
-                  <Tooltip content={`Theme: ${theme}`}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon
-                      className="topbar-theme"
-                      aria-label={`Theme: ${theme}. Switch theme`}
+      {/* Known once the overview loaded, or failed first (no retry): screens then show their own fallback. */}
+      <NativeModeKnownContext.Provider value={review.data !== undefined || review.isError}>
+        <ShellContext.Provider value={shell}>
+          <FeedbackProvider>
+            <div
+              className="shell"
+              data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}
+              data-inspector={showInspector ? "open" : "closed"}
+              {...(resizing ? { "data-resizing": "" } : {})}
+              style={
+                {
+                  "--sidebar-w": `${sidebarSize.width}px`,
+                  "--inspector-w": wideNow
+                    ? `min(${Math.max(inspectorWideSize.width, inspectorSize.width)}px, calc(100vw - 360px))`
+                    : `${inspectorSize.width}px`,
+                } as CSSProperties
+              }
+            >
+              {/* The first Tab stop: past the sidebar to the page (review 3 Dec, U7). */}
+              <a className="skip-link" href="#content">
+                Skip to the page
+              </a>
+              <SidebarNav
+                collapsed={sidebarCollapsed}
+                size={sidebarPanel}
+                onResizing={setResizing}
+                room={room}
+                onPractice={onPractice}
+                native={native}
+                reviewDue={review.data?.due}
+                practiceDue={practice.data?.due}
+                talk={talk}
+                moreButton={moreButton}
+                moreOpen={moreOpen}
+                setMoreOpen={setMoreOpen}
+              />
+              {moreOpen ? (
+                <>
+                  <div className="nav-more-scrim" onClick={dismissMore} aria-hidden />
+                  <div className="nav-more-sheet" id="nav-more-sheet" role="menu" aria-label="More">
+                    {(
+                      [
+                        ["/grammar", "Grammar", <BookText key="g" size={18} />],
+                        ["/exam", "Exam", <ClipboardCheck key="e" size={18} />],
+                        ["/courses", "Courses", <GraduationCap key="c" size={18} />],
+                        ...(talk
+                          ? [["/talk", "Talk", <MessagesSquare key="t" size={18} />] as const]
+                          : []),
+                        ["/progress", "Progress", <TrendingUp key="p" size={18} />],
+                        ["/settings", "Settings", <SettingsIcon key="s" size={18} />],
+                      ] as const
+                    ).map(([to, label, icon]) => (
+                      <MoreLink
+                        key={to}
+                        to={to}
+                        label={label}
+                        icon={icon}
+                        onSelect={() => setMoreOpen(false)}
+                      />
+                    ))}
+                    <a
+                      href={SUPPORT_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="nav-more-item"
+                      role="menuitem"
+                      onClick={() => setMoreOpen(false)}
+                    >
+                      <Heart size={18} />
+                      <span>Support</span>
+                    </a>
+                    <FeedbackMoreItem onSelect={() => setMoreOpen(false)} />
+                    <button
+                      type="button"
+                      className="nav-more-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        startTour();
+                      }}
+                    >
+                      <Compass size={18} />
+                      <span>Show the tour</span>
+                    </button>
+                    {/* On phones the theme lives here: the top bar keeps its room for the page. */}
+                    <button
+                      type="button"
+                      className="nav-more-item"
+                      role="menuitem"
                       onClick={() => setTheme(THEME_NEXT[theme])}
                     >
                       {THEME_ICON[theme]}
-                    </Button>
-                  </Tooltip>
-                </div>
-              </header>
-              <div className="main-body">
-                <main className="content" id="content" ref={setContentEl} tabIndex={-1}>
-                  <Outlet />
-                </main>
-                {/* Over the content, not beside it: closed it takes no space, open it slides in and
-                the reader column moves aside (transform only, no reflow). */}
-                <aside
-                  ref={sheetRef}
-                  className="inspector-panel"
-                  aria-label="Inspector"
-                  hidden={!inspectorAvailable}
-                  inert={!showInspector}
-                  data-sheet={sheet.size}
+                      <span>{THEME_LABEL[theme]}</span>
+                    </button>
+                  </div>
+                </>
+              ) : null}
+
+              <div className="main">
+                {desktop ? <DesktopSetup /> : null}
+                <AnkiSyncLine />
+                {notice || demo ? (
+                  <div className="shell-notices">
+                    {demo ? (
+                      <div className="shell-notice shell-notice--demo" role="note">
+                        <Chip tone="accent">Demo data</Chip>
+                        <span className="shell-notice-text">
+                          Nothing here is saved to your account.
+                        </span>
+                        {onLeaveDemo ? (
+                          <button type="button" className="link-button" onClick={onLeaveDemo}>
+                            Use my data
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {notice ? (
+                      <div className="shell-notice" role="status">
+                        <span>{notice}</span>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+                <header
+                  className="topbar"
+                  {...(header?.reader ? { "data-reader": "" } : {})}
+                  {...(headingHidden ? { "data-bare": "" } : {})}
                 >
-                  {showInspector ? (
-                    <ResizeHandle
-                      size={wideNow ? inspectorWideSize : inspectorSize}
-                      grows="left"
-                      label={wideNow ? "Full entry width" : "Word panel width"}
-                      onResizing={setResizing}
-                    />
-                  ) : null}
-                  {/* Phones and tablets: the grab handle of the bottom sheet (also a button). */}
-                  <button
-                    type="button"
-                    className="sheet-grip"
-                    aria-label={
-                      sheet.size === "peek"
-                        ? "Show all of the word panel"
-                        : "Show less of the word panel"
-                    }
-                    aria-expanded={sheet.size === "full"}
-                    onClick={sheet.toggle}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon
+                    className="topbar-sidebar-toggle"
+                    aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                    onClick={() => setSidebarCollapsed((c) => !c)}
                   >
-                    <span className="sheet-grip-bar" aria-hidden />
-                  </button>
-                  <div className="inspector-head">
-                    <span className="k-overline">Word</span>
+                    <PanelLeft size={16} />
+                  </Button>
+                  <div className="topbar-heading" data-hidden={headingHidden || undefined}>
+                    {header?.parent ? (
+                      <>
+                        <a
+                          className="topbar-crumb"
+                          href={header.parent.to}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            goto(header.parent!.to);
+                          }}
+                        >
+                          {header.parent.label}
+                        </a>
+                        <span className="topbar-crumb-sep" aria-hidden>
+                          /
+                        </span>
+                      </>
+                    ) : null}
+                    {/* One h1 per page: the page's own heading, unless it asks the top bar for it. */}
+                    {header?.heading ? (
+                      <h1 className={titleClass}>{title}</h1>
+                    ) : (
+                      <span className={titleClass}>{title}</span>
+                    )}
+                  </div>
+                  {/* A reader page fills this with its own controls (the top bar is its reader bar). */}
+                  <div className="topbar-page" ref={setToolbarEl} hidden={!header?.reader} />
+                  {header?.reader ? null : <div className="topbar-spacer" />}
+                  <div className="topbar-group">
+                    <SyncIndicator />
+                    <DegradedIndicator />
                     <Button
-                      variant="ghost"
+                      variant="secondary"
                       size="sm"
-                      icon
-                      aria-label="Close the word panel (Esc)"
-                      onClick={() => setInspectorOpen(false)}
+                      className="topbar-palette"
+                      aria-label="Open command palette"
+                      onClick={() => setPaletteOpen(true)}
                     >
-                      <X size={16} />
+                      <CommandIcon size={14} />
+                      <kbd className="topbar-kbd">{isMac ? "⌘K" : "Ctrl K"}</kbd>
                     </Button>
+                    <Tooltip content={`Theme: ${theme}`}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon
+                        className="topbar-theme"
+                        aria-label={`Theme: ${theme}. Switch theme`}
+                        onClick={() => setTheme(THEME_NEXT[theme])}
+                      >
+                        {THEME_ICON[theme]}
+                      </Button>
+                    </Tooltip>
                   </div>
-                  <div className="inspector-scroll">
-                    <div className="inspector-body" ref={setInspectorEl} />
-                  </div>
-                </aside>
+                </header>
+                <div className="main-body">
+                  <main className="content" id="content" ref={setContentEl} tabIndex={-1}>
+                    <Outlet />
+                  </main>
+                  {/* Over the content, not beside it: closed it takes no space, open it slides in and
+                the reader column moves aside (transform only, no reflow). */}
+                  <aside
+                    ref={sheetRef}
+                    className="inspector-panel"
+                    aria-label="Inspector"
+                    hidden={!inspectorAvailable}
+                    inert={!showInspector}
+                    data-sheet={sheet.size}
+                  >
+                    {showInspector ? (
+                      <ResizeHandle
+                        size={wideNow ? inspectorWideSize : inspectorSize}
+                        grows="left"
+                        label={wideNow ? "Full entry width" : "Word panel width"}
+                        onResizing={setResizing}
+                      />
+                    ) : null}
+                    {/* Phones and tablets: the grab handle of the bottom sheet (also a button). */}
+                    <button
+                      type="button"
+                      className="sheet-grip"
+                      aria-label={
+                        sheet.size === "peek"
+                          ? "Show all of the word panel"
+                          : "Show less of the word panel"
+                      }
+                      aria-expanded={sheet.size === "full"}
+                      onClick={sheet.toggle}
+                    >
+                      <span className="sheet-grip-bar" aria-hidden />
+                    </button>
+                    <div className="inspector-head">
+                      <span className="k-overline">Word</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon
+                        aria-label="Close the word panel (Esc)"
+                        onClick={() => setInspectorOpen(false)}
+                      >
+                        <X size={16} />
+                      </Button>
+                    </div>
+                    <div className="inspector-scroll">
+                      <div className="inspector-body" ref={setInspectorEl} />
+                    </div>
+                  </aside>
+                </div>
               </div>
             </div>
-          </div>
-          <Tour />
-          <PhoneAsking />
-          <DictionaryPackKeeper />
-          {desktop ? <GrammarFiller /> : null}
-          <CommandPalette
-            open={paletteOpen}
-            onOpenChange={onPaletteOpenChange}
-            groups={groups}
-            placeholder="Search pages, texts and words"
-            onSearchChange={setPaletteSearch}
-          />
-        </FeedbackProvider>
-      </ShellContext.Provider>
+            <Tour />
+            <PhoneAsking />
+            <DictionaryPackKeeper />
+            {desktop ? <GrammarFiller /> : null}
+            <CommandPalette
+              open={paletteOpen}
+              onOpenChange={onPaletteOpenChange}
+              groups={groups}
+              placeholder="Search pages, texts and words"
+              onSearchChange={setPaletteSearch}
+            />
+          </FeedbackProvider>
+        </ShellContext.Provider>
+      </NativeModeKnownContext.Provider>
     </NativeModeContext.Provider>
   );
 }

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
-import { startTour } from "./Tour.js";
+import { NEW_CONTENT_WORD, startTour, visible } from "./Tour.js";
 
 // jsdom has no layout: every element gets a small box, so the tour finds its targets.
 beforeEach(() => {
@@ -41,13 +41,13 @@ describe("the walkthrough", () => {
     expect(
       await screen.findByRole("dialog", { name: /^Tap (a word|“kerk”)$/ }, { timeout: 20000 }),
     ).toBeVisible();
-    expect(screen.getByText("1 of 11")).toBeInTheDocument();
+    expect(screen.getByText("1 of 10")).toBeInTheDocument();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Next" }));
     // The next step whose target is on screen (one that is not is passed over).
     expect(
       await screen.findByRole(
         "dialog",
-        { name: /Its card|The sentence|Aa|Four ways|Cloze|Read|Words/ },
+        { name: /Its card|The sentence|Aa|Four ways|Read|Words/ },
         { timeout: 9000 },
       ),
     ).toBeVisible();
@@ -69,7 +69,7 @@ describe("the walkthrough", () => {
     await userEvent.setup().click(within(first).getByRole("button", { name: "Next" }));
     const plain = await screen.findByRole(
       "dialog",
-      { name: /Its card|The sentence|Aa|Four ways|Cloze|Read/ },
+      { name: /Its card|The sentence|Aa|Four ways|Read/ },
       { timeout: 9000 },
     );
     const name = document.getElementById("tour-title")?.textContent ?? "";
@@ -107,7 +107,7 @@ describe("the walkthrough", () => {
       { timeout: 20000 },
     );
     await waitFor(() => expect(tap).toHaveFocus());
-    expect(screen.getByText("1 of 11")).toBeInTheDocument();
+    expect(screen.getByText("1 of 10")).toBeInTheDocument();
   }, 20_000);
 
   it("goes through the reader to Read and Words and ends on Practice; Read is the mode again (OB9)", async () => {
@@ -119,19 +119,28 @@ describe("the walkthrough", () => {
     await screen.findByRole("dialog", {}, { timeout: 9000 });
     // Next until the last step (the reader steps open the current story on the way).
     let story = "";
-    for (let i = 0; i < 11 && !screen.queryByRole("dialog", { name: "Words" }); i++) {
+    const titles: string[] = [];
+    for (let i = 0; i < 10 && !screen.queryByRole("dialog", { name: "Words" }); i++) {
       const step = await screen.findByRole("dialog", {}, { timeout: 9000 });
       if (!story && history.location.pathname.startsWith("/read/"))
         story = history.location.pathname;
+      titles.push(document.getElementById("tour-title")?.textContent ?? "");
+      if (document.getElementById("tour-title")?.textContent === "Side by side")
+        expect(step).toHaveTextContent("The English sits under each sentence.");
       await user.click(within(step).getByRole("button", { name: "Next" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
     }
+    expect(titles).toContain("Side by side");
+    expect(titles).not.toContain("Cloze");
     expect(story).toMatch(/^\/read\//);
     const words = await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/words");
     expect(words).toHaveTextContent(/Below, your level\./);
     await user.click(within(words).getByRole("button", { name: "Next" }));
-    await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
+    const practice = await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
+    expect(practice).toHaveTextContent(
+      "A short lesson with the words you read, every day. The first one comes after you study a few words.",
+    );
     expect(history.location.pathname).toBe("/practice");
     // R8-3: the last step takes the learner back to the story the tour started in.
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
@@ -146,12 +155,11 @@ describe("the walkthrough", () => {
     const user = userEvent.setup();
     const first = await screen.findByRole("dialog", { name: /^Tap / }, { timeout: 20000 });
     // The word of the step's own target: the first new word on the page (R8-6), else the first token.
-    const target =
-      document.querySelector(
-        '.k-reader .k-tok[data-label="introduce"], .k-reader .k-tok[data-label="new"]',
-      ) ?? document.querySelector(".k-reader .k-tok");
+    const target = visible(NEW_CONTENT_WORD) ?? document.querySelector(".k-reader .k-tok");
     const word = target?.firstChild?.textContent?.trim().toLowerCase();
     expect(word).toBeTruthy();
+    expect(["de", "het", "een", "ze"]).not.toContain(word);
+    expect(["NOUN", "VERB", "ADJ"]).toContain(target?.getAttribute("data-pos"));
     expect(first).toHaveTextContent(
       `The words with a line are new to you. Tap “${word}” to see what it means.`,
     );
@@ -161,7 +169,7 @@ describe("the walkthrough", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
     }
     expect(await screen.findByRole("dialog", { name: "Four ways to read" })).toHaveTextContent(
-      "Choose how much help you get. You are in Read now; the next steps show the other three.",
+      "Choose how much help you get. You are in Read now; the next steps show Gloss and Side by side.",
     );
   }, 60_000);
 
@@ -180,7 +188,7 @@ describe("the walkthrough", () => {
     const user = userEvent.setup();
     await screen.findByRole("dialog", {}, { timeout: 9000 });
     // Next to the last reader step, then the Read step's Next opens Words.
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 10; i++) {
       const step = await screen.findByRole("dialog", {}, { timeout: 9000 });
       const last = document.getElementById("tour-title")?.textContent === "Read";
       await user.click(within(step).getByRole("button", { name: "Next" }));
@@ -259,4 +267,26 @@ describe("the walkthrough", () => {
     await user.click(document.querySelector<HTMLElement>('.k-reader .k-tok[data-i="1"]')!);
     await waitFor(() => expect(recorded).toHaveBeenCalledTimes(1));
   }, 30_000);
+});
+
+describe("the word the tour taps first", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  const word = (label: string, extra = "") =>
+    `<span class="k-tok" data-label="${label}" data-pos="NOUN" ${extra}>${label}${extra}</span>`;
+  const first = (html: string) => {
+    document.body.innerHTML = `<div class="k-reader">${html}</div>`;
+    return visible(NEW_CONTENT_WORD)?.textContent;
+  };
+
+  it("prefers an introduce word over an earlier new or gloss word", () => {
+    expect(first(word("gloss") + word("new") + word("introduce"))).toBe("introduce");
+  });
+  it("prefers a new word that is not probable over an earlier probable one and a gloss word", () => {
+    expect(first(word("gloss") + word("new", "data-probable") + word("new"))).toBe("new");
+  });
+  it("takes a gloss word only when nothing is underlined", () => {
+    expect(first(word("new", "data-probable") + word("gloss"))).toBe("gloss");
+  });
 });

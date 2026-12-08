@@ -247,7 +247,7 @@ function TodayRow() {
               : "exercises today"
             : readToday() > 0
               ? "practice done"
-              : "No exercises today"}
+              : "Exercises done for today"}
         </span>
       </Link>
       {today.limit ? <span className="today-line-limit">{today.limit}</span> : null}

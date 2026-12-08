@@ -370,7 +370,8 @@ function NewWordsPerDay() {
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
         How many new words join your reviews each day, from all your decks together: words you added
-        while reading first, then your level. After your reviews you can always go on with more.
+        while reading first, starting the next day, then your level. After your reviews you can
+        always go on with more.
       </p>
       <Input
         type="number"

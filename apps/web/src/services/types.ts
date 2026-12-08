@@ -583,7 +583,10 @@ export interface AppServices
     limit?: number;
     offset?: number;
   }): Promise<WordInfo[]>;
-  /** Native mode: words with a card due now, earliest due first (Words → Due). */
+  /**
+   * Native mode: the words of the cards Due today counts, new ones too, earliest due first
+   * (Words → Due).
+   */
   dueWords(opts?: { limit?: number }): Promise<DueWord[]>;
   /** Native mode: each word's next review (ms), for the cards already started; {} otherwise. */
   nextReviews(): Promise<Record<string, number>>;

@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
+import { SIGNED_IN_EVENT } from "../../auth/watch.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, TextListItem } from "../../services/types.js";
 import { libraryCoverage } from "../Progress.js";
@@ -196,7 +197,7 @@ describe("Read: the Today strip", () => {
     setup(none, { native: true });
     const today = await screen.findByRole("region", { name: "Today" });
     expect(await within(today).findByRole("link", { name: "No cards today" })).toBeVisible();
-    expect(within(today).getByRole("link", { name: "No exercises today" })).toBeVisible();
+    expect(within(today).getByRole("link", { name: "Exercises done for today" })).toBeVisible();
     expect(within(today).queryByText(/practice done|review/i)).toBeNull();
   });
 
@@ -234,5 +235,52 @@ describe("Read: the Today strip", () => {
       "href",
       "/welcome",
     );
+  });
+});
+
+describe("Today row while counts load", () => {
+  it("shows no 'No cards today' or 'No exercises today' before the counts are in", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    let asked = false;
+    setup(
+      {
+        reviewOverview: () => new Promise(() => {}),
+        practiceOverview: async () => {
+          asked = true;
+          return { ...(await base.practiceOverview()), due: 0, dueBySkill: {} };
+        },
+      },
+      { native: true },
+    );
+    await waitFor(() => expect(asked).toBe(true));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.queryByText("No cards today")).toBeNull();
+    expect(screen.queryByText("Exercises done for today")).toBeNull();
+  });
+  it("a failed first overview does not leave Today a skeleton (the app does not retry)", async () => {
+    setup({ reviewOverview: async () => Promise.reject(new Error("offline")) }, { native: true });
+    const today = await screen.findByRole("region", { name: "Today" });
+    expect(await within(today).findByRole("link", { name: /exercises?/i })).toBeVisible();
+  });
+
+  it("a failed refetch after a loaded overview keeps the Today row", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    let calls = 0;
+    const reviewOverview = vi.fn(async () => {
+      if (++calls > 1) throw new Error("offline");
+      return base.reviewOverview();
+    });
+    setup({ reviewOverview }, { native: true });
+    const cards = /^\d+ cards? today$/;
+    await within(await screen.findByRole("region", { name: "Today" })).findByRole("link", {
+      name: cards,
+    });
+    // Signing in again refetches every query.
+    dispatchEvent(new Event(SIGNED_IN_EVENT));
+    await waitFor(() => expect(reviewOverview.mock.calls.length).toBeGreaterThan(1));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(
+      within(screen.getByRole("region", { name: "Today" })).getByRole("link", { name: cards }),
+    ).toBeVisible();
   });
 });

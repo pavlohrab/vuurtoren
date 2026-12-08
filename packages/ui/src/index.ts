@@ -22,4 +22,9 @@ export * from "./AddToAnki.js";
 export * from "./Logo.js";
 export * from "./TextCover.js";
 export * from "./readingThemes.js";
-export { NativeModeContext, useNativeMode } from "./mode.js";
+export {
+  NativeModeContext,
+  NativeModeKnownContext,
+  useNativeMode,
+  useNativeModeKnown,
+} from "./mode.js";

@@ -334,7 +334,7 @@ describe("Practice session", () => {
       await screen.findByRole("heading", { name: "Nothing to practise yet" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Exercises start with the words you choose Study first on while you read."),
+      screen.getByText("Exercises start with the words you study while you read."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: START })).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: `Read ${story.title}` })).toBeInTheDocument();

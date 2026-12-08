@@ -797,6 +797,29 @@ describe("starter words", () => {
     }
   });
 
+  it("Words' Due folder holds the cards Due today counts, today's new ones too", async () => {
+    const { live } = await setup(native());
+    await live.addStarterLevels({ levels: [1] });
+    const storage = localStorage;
+    storage.removeItem("vuurtoren.today.words.nl");
+    try {
+      vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+      const app = createLiveServices(repo!, { platform: { storage, fetch } });
+      const today = await app.reviewOverview();
+      expect(today.fresh).toBeGreaterThan(0);
+      expect((await app.dueWords()).length).toBe(today.due + today.fresh);
+      // A card answered leaves both.
+      const [card] = (await app.reviewQueue()).cards;
+      await app.answerReview(card!.cardId, 3, 1000);
+      const after = await app.reviewOverview();
+      expect(after.due + after.fresh).toBe(today.due + today.fresh - 1);
+      expect((await app.dueWords()).length).toBe(after.due + after.fresh);
+    } finally {
+      vi.unstubAllGlobals();
+      storage.removeItem("vuurtoren.today.words.nl");
+    }
+  });
+
   it("exports the audio pack's clips as Anki sounds when they exist", async () => {
     // A fake pack with the clip of "de" (rank 1) only.
     const pack = vi.fn(async (id: string) =>

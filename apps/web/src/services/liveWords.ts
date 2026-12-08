@@ -218,6 +218,11 @@ export interface LiveWordsDeps {
     tokens: AnalyzedToken[],
     i: number,
   ) => Promise<AlignedMeaning | undefined>;
+  /**
+   * Native mode: the words of today's cards, the ones Due today counts (new ones too), with the
+   * time each came due, earliest first (Words → Due).
+   */
+  todayWords: () => Promise<{ key: string; due: number }[]>;
   /** The starter word list, for the second meanings it gives a card of their own (MEANING-1). */
   starterWords?: () => Promise<StarterWord[]>;
   /** A bundled story's English per sentence (empty for other texts): works offline. */
@@ -1057,7 +1062,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
     async dueWords(opts = {}) {
       if (!(await native())) return [];
       const l = await lang();
-      const due = await repo.nativeDueKeys(l, Date.now(), opts.limit ?? 200);
+      // The cards Due today counts, so the folder and the box agree.
+      const due = (await deps.todayWords()).slice(0, opts.limit ?? 200);
       if (due.length === 0) return [];
       const when = new Map(due.map((d) => [d.key, d.due]));
       // Only the due words, not every word filtered after (SP2: 9,860 rows → 400, the same
