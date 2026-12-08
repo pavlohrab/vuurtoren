@@ -103,7 +103,7 @@ const STEPS: Step[] = [
     target: ".inspector-panel .k-inspector-head, .inspector-panel",
     reader: true,
     title: "Its card",
-    text: "The word, and what it means in this sentence. Study first to learn it.",
+    text: "The word, and what it means in this sentence. Study to learn it.",
     // Next on step 1 instead of a tap: the tour opens a word's card itself.
     enter: {
       click: [[NEW_CONTENT_WORD, NEW_WORD, ".k-reader .k-tok[data-i]"]],

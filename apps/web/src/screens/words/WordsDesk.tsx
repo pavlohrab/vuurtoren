@@ -316,7 +316,7 @@ export function WordsDesk() {
     view === "decide"
       ? `${plural(counts.data?.decide ?? list.length, "new word")} you met while reading`
       : view === "due"
-        ? `${plural(counts.data?.due ?? list.length, "card")} due now`
+        ? `${plural(counts.data?.due ?? list.length, "word")} for today`
         : `${plural(total ?? list.length, "word")}${list.length >= limit && total === undefined ? "+" : ""}`;
   const fromTexts = (texts.data ?? [])
     .filter((t) => (t.newTypes ?? 0) > 0)

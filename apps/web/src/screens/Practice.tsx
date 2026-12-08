@@ -520,7 +520,7 @@ function StartView({
           title={fresh ? "Nothing to practise yet" : "All caught up"}
           description={
             fresh
-              ? "Exercises start with the words you choose Study first on while you read."
+              ? "Exercises start with the words you study while you read."
               : "You’re done with today’s exercises."
           }
           action={
