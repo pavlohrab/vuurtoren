@@ -33,7 +33,9 @@ async function inspectWord(page: Page): Promise<void> {
   const panel = page.getByRole("region", { name: "Grammar of this word" });
   await expect(panel).toContainText("de-word");
   // Without Anki the 5000 common words have cards already (m5): Study first instead of Add.
-  await expect(page.getByRole("button", { name: /^(Add to |Study first|Study “)/ }).first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^(Add to |Study first|Study “)/ }).first(),
+  ).toBeVisible();
 }
 
 async function changeTextSize(page: Page): Promise<void> {
