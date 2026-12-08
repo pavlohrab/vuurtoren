@@ -617,7 +617,7 @@ function ankiActions({
         status === "suspended"
           ? "Unsuspend & study first"
           : named
-            ? `Study “${named}” first`
+            ? `Study “${named}”`
             : entry.meaning
               ? `Study “${entry.meaning.gloss}”`
               : native

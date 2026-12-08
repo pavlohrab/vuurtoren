@@ -112,7 +112,9 @@ describe("WordInspector", () => {
         />,
       );
     const first = native("new");
-    expect(screen.getByRole("button", { name: "Study “to give up” first" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Study “to give up”", exact: true }),
+    ).toBeInTheDocument();
     first.unmount();
     const add = native("absent");
     expect(screen.getByRole("button", { name: "Study “to give up”" })).toBeInTheDocument();
@@ -122,7 +124,7 @@ describe("WordInspector", () => {
       meaning: { gloss: "to love; to like", wordKey: "houden" },
       studyGloss: "to love; to like",
     });
-    expect(screen.getByRole("button", { name: "Study “to love” first" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Study “to love”" })).toBeInTheDocument();
   });
 
   it("your own cards with no English to name: Study first, as before", () => {
