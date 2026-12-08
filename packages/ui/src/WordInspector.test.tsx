@@ -112,9 +112,7 @@ describe("WordInspector", () => {
         />,
       );
     const first = native("new");
-    expect(
-      screen.getByRole("button", { name: "Study “to give up”", exact: true }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Study “to give up”" })).toBeInTheDocument();
     first.unmount();
     const add = native("absent");
     expect(screen.getByRole("button", { name: "Study “to give up”" })).toBeInTheDocument();
