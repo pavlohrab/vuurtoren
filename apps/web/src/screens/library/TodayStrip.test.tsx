@@ -191,34 +191,13 @@ describe("Read: the Today strip", () => {
         ...(await base.practiceOverview()),
         due: 0,
         dueBySkill: {},
-        newAvailable: 0,
       }),
     };
     setup(none, { native: true });
     const today = await screen.findByRole("region", { name: "Today" });
     expect(await within(today).findByRole("link", { name: "No cards today" })).toBeVisible();
-    expect(within(today).getByRole("link", { name: "No exercises today" })).toBeVisible();
+    expect(within(today).getByRole("link", { name: "Exercises done for today" })).toBeVisible();
     expect(within(today).queryByText(/practice done|review/i)).toBeNull();
-  });
-
-  it("does not say No exercises today while Practice has new words to start with", async () => {
-    // Study on three words: nothing due yet, but Practice offers them as a lesson.
-    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
-    setup(
-      {
-        practiceOverview: async () => ({
-          ...(await base.practiceOverview()),
-          due: 0,
-          dueBySkill: {},
-          newAvailable: 3,
-        }),
-      },
-      { native: true },
-    );
-    const today = await screen.findByRole("region", { name: "Today" });
-    const tile = await within(today).findByRole("link", { name: "3 new words to practise" });
-    expect(tile).toHaveAttribute("href", "/practice?from=read");
-    expect(within(today).queryByText("No exercises today")).toBeNull();
   });
 
   it("says practice done once a lesson was finished today", async () => {
@@ -275,6 +254,6 @@ describe("Today row while counts load", () => {
     await waitFor(() => expect(asked).toBe(true));
     await new Promise((r) => setTimeout(r, 200));
     expect(screen.queryByText("No cards today")).toBeNull();
-    expect(screen.queryByText("No exercises today")).toBeNull();
+    expect(screen.queryByText("Exercises done for today")).toBeNull();
   });
 });

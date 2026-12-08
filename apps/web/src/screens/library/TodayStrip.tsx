@@ -213,10 +213,7 @@ function ContinueWaiting() {
 function TodayRow() {
   const today = useToday();
   if (!today.ready) return <Skeleton className="today-line" style={{ height: 20 }} />;
-  const { cards, exercises, newWords } = today;
-  const done = exercises === 0 && readToday() > 0;
-  // Nothing due, but new words Practice starts a lesson with (as Practice decides).
-  const fresh = exercises === 0 && !done && newWords > 0;
+  const { cards, exercises } = today;
   return (
     <div className="today-line" role="group" aria-label="Today">
       {/* Two tiles (mock 14, A): a number each; the one with work is outlined. */}
@@ -238,23 +235,19 @@ function TodayRow() {
         to="/practice"
         search={{ from: "read" }}
         className="today-tile"
-        {...(exercises > 0 || fresh ? { "data-due": "" } : {})}
+        {...(exercises > 0 ? { "data-due": "" } : {})}
       >
         <span className="today-tile-n">
-          {exercises > 0 ? fmt(exercises) : fresh ? fmt(newWords) : <Check size={20} aria-hidden />}
+          {exercises > 0 ? fmt(exercises) : <Check size={20} aria-hidden />}
         </span>{" "}
         <span className="today-tile-l">
           {exercises > 0
             ? exercises === 1
               ? "exercise today"
               : "exercises today"
-            : done
+            : readToday() > 0
               ? "practice done"
-              : fresh
-                ? newWords === 1
-                  ? "new word to practise"
-                  : "new words to practise"
-                : "No exercises today"}
+              : "Exercises done for today"}
         </span>
       </Link>
       {today.limit ? <span className="today-line-limit">{today.limit}</span> : null}
