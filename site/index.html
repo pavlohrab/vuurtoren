@@ -5,6 +5,7 @@
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport" />
     <title>Vuurtoren · Read Dutch at your level</title>
+    <link href="https://vuurtoren.app/" rel="canonical" />
     <meta
       content="Read Dutch in Vuurtoren. Tap words for their meanings and save them to practise later. Free and open source."
       name="description"
@@ -45,6 +46,42 @@
         const t = localStorage.getItem("vuurtoren-theme");
         if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
       } catch {}
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://vuurtoren.app/#website",
+            "name": "Vuurtoren",
+            "url": "https://vuurtoren.app/",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Vuurtoren",
+            "url": "https://vuurtoren.app/",
+            "description": "Read Dutch in Vuurtoren. Tap words for their meanings and save them to practise later. Free and open source.",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "Windows, macOS, Linux, Android, iOS",
+            "image": "https://vuurtoren.app/og.png",
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "EUR"
+            },
+            "license": "https://github.com/pavlohrab/vuurtoren/blob/main/LICENSE",
+            "codeRepository": "https://github.com/pavlohrab/vuurtoren",
+            "author": {
+              "@type": "Person",
+              "name": "Pavlo Hrab",
+              "url": "https://vuurtoren.app/about"
+            }
+          }
+        ]
+      }
     </script>
   </head>
   <body>

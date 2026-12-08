@@ -15,6 +15,8 @@ import { marked } from "marked";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "site", "docs");
 const REPO = "https://github.com/pavlohrab/Vuurtoren";
+/** The live site: canonical links, the sitemap and llms.txt. */
+const SITE = "https://vuurtoren.app";
 
 /** The chapters, in reading order: each page's Markdown file and its name in the menu. */
 const CHAPTERS = [
@@ -157,10 +159,16 @@ const index = JSON.stringify(
   }),
 ).replace(/</g, "\\u003c");
 
-function page({ title, summary, nav: navHtml, content, pager, edit, onpage }) {
+/** A docs page's address on the site, without .html (Cloudflare Pages serves it so). */
+const urlOf = (href) => `${SITE}/docs/${href === "index.html" ? "" : href.replace(/\.html$/, "")}`;
+
+function page({ title, summary, nav: navHtml, content, pager, edit, onpage, href }) {
+  const full = title === "Vuurtoren docs" ? title : `${title} · Vuurtoren docs`;
   return template
+    .replaceAll("{{FULLTITLE}}", esc(full))
+    .replaceAll("{{URL}}", urlOf(href))
     .replace("{{TITLE}}", esc(title))
-    .replace("{{SUMMARY}}", esc(summary))
+    .replaceAll("{{SUMMARY}}", esc(summary))
     .replace("{{NAV}}", navHtml)
     .replace("{{CONTENT}}", content)
     .replace("{{PAGER}}", pager)
@@ -201,6 +209,7 @@ pages.forEach((p, i) => {
       pager,
       edit: `${REPO}/edit/main/docs/${p.file}`,
       onpage,
+      href: hrefOf.get(p.file),
     }),
   );
 });
@@ -220,7 +229,64 @@ writeFileSync(
     pager: "",
     edit: `${REPO}/tree/main/docs`,
     onpage: "",
+    href: "index.html",
   }),
+);
+
+// The sitemap and llms.txt (a short guide to the site for AI assistants), from the same pages.
+const SITE_PAGES = [
+  ["/", "index.html"],
+  ["/desktop", "desktop.html"],
+  ["/phone", "phone.html"],
+  ["/how", "how.html"],
+  ["/about", "about.html"],
+].map(([path, file]) => {
+  const html = readFileSync(join(root, "site", file), "utf8");
+  const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? file;
+  const desc =
+    html.match(/<meta\s+content="([^"]*)"\s+name="description"/)?.[1] ??
+    html.match(/<meta\s+name="description"\s+content="([^"]*)"/)?.[1] ??
+    "";
+  return { url: `${SITE}${path}`, title, desc };
+});
+const DOC_PAGES = [
+  {
+    url: urlOf("index.html"),
+    title: "Vuurtoren docs",
+    desc: "How to install Vuurtoren and start reading Dutch.",
+  },
+  ...pages.map((p) => {
+    const r = rendered.get(p.file);
+    return { url: urlOf(hrefOf.get(p.file)), title: r.title || p.label, desc: r.summary };
+  }),
+];
+writeFileSync(
+  join(root, "site", "sitemap.xml"),
+  `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${[...SITE_PAGES, ...DOC_PAGES].map((p) => `  <url><loc>${p.url}</loc></url>`).join("\n")}
+</urlset>
+`,
+);
+const line = (p) => `- [${p.title}](${p.url})${p.desc ? `: ${p.desc}` : ""}`;
+writeFileSync(
+  join(root, "site", "llms.txt"),
+  `# Vuurtoren
+
+> ${SITE_PAGES[0].desc}
+
+## Site
+
+${SITE_PAGES.map(line).join("\n")}
+
+## Docs
+
+${DOC_PAGES.map(line).join("\n")}
+
+## Code
+
+- [Source on GitHub](${REPO})
+`,
 );
 
 console.log(
