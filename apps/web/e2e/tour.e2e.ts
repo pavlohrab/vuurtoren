@@ -22,21 +22,33 @@ test("a computer finishes the tour once and a reload lands on Read", async ({ pa
   const card = page.locator(".tour-card");
   const seen: string[] = [];
   let readerUrl = "";
-  for (let step = 1; step <= 11; step++) {
-    await expect(card).toContainText(/\d+ of 11/, { timeout: 15_000 });
+  for (let step = 1; step <= 10; step++) {
+    await expect(card).toContainText(/\d+ of 10/, { timeout: 15_000 });
     const n = Number((await page.locator(".tour-count").textContent())!.split(" ")[0]);
     seen.push(String(n));
+    if (n === 1) {
+      // A new word of the story that carries meaning, not a starter function word.
+      const word = (await card.locator("#tour-text").textContent())!.match(/Tap “([^”]+)”/)?.[1];
+      expect(word).toBeTruthy();
+      expect(["de", "het", "een", "ze"]).not.toContain(word);
+    }
+    if (n === 7) await expect(card).toContainText("The English sits under each sentence.");
+    if (n === 10)
+      await expect(card).toContainText(
+        "A short lesson with the words you read, every day. The first one comes after you study a few words.",
+      );
     if (!readerUrl && /\/read\//.test(page.url())) readerUrl = page.url();
-    if (n === 10) {
+    if (n === 9) {
       // Words: the card stays on it (it is not passed over and restarted).
       await expect(card.getByRole("heading", { name: "Words" })).toBeVisible();
       await page.waitForTimeout(4000);
       await expect(card.getByRole("heading", { name: "Words" })).toBeVisible();
     }
-    if (n === 11) break;
+    if (n === 10) break;
     await card.getByRole("button", { name: /^(Next|Go to Words)$/ }).click();
   }
-  expect(seen).toContain("10");
+  expect(seen).toContain("9");
+  expect(seen).not.toContain("11");
   // The tour ends back in the story it started in (R8-3); a reload there shows no tour.
   const story = new URL(readerUrl).pathname;
   await card.getByRole("button", { name: "Back to the story" }).click();
@@ -65,9 +77,9 @@ test("a learner who skips the tour mid-way is not pulled back by a reload or a n
   await checkLevel(page);
 
   const card = page.locator(".tour-card");
-  await expect(card).toContainText("1 of 11", { timeout: 15_000 });
+  await expect(card).toContainText("1 of 10", { timeout: 15_000 });
   await card.getByRole("button", { name: "Next" }).click();
-  await expect(card).toContainText("2 of 11");
+  await expect(card).toContainText("2 of 10");
   await page.getByRole("button", { name: "Skip the tour" }).click();
   await expect(card).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => localStorage.getItem("vuurtoren.tour"))).toBe("done");

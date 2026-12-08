@@ -378,6 +378,7 @@ function ReaderView({
         data-tok=""
         data-i={t.i}
         data-label={shownLabel}
+        data-pos={t.pos}
         {...(repeat ? { "data-repeat": "" } : {})}
         {...(probable ? { "data-probable": "" } : {})}
         data-selected={isSelected}

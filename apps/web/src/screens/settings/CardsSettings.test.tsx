@@ -30,6 +30,15 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
     );
   });
 
+  it("says in which order the new words of a day are taken", async () => {
+    setup(true);
+    expect(
+      await screen.findByText(
+        "How many new words join your reviews each day, from all your decks together: words you added while reading first, starting the next day, then your level. After your reviews you can always go on with more.",
+      ),
+    ).toBeVisible();
+  });
+
   it("merges words held twice: a near match shows what the merged card keeps", async () => {
     const { user } = setup(true);
     await user.click(await screen.findByRole("button", { name: "Find words you have twice" }));

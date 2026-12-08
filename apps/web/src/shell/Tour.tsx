@@ -1,7 +1,7 @@
 /**
  * The first-run walkthrough (OB9, mock C of `mock-card-onboarding-tour.html`): ten short steps,
  * each lighting up one thing with one line. In the story you opened: tap a word, its card, the
- * sentence and its grammar, Aa, the reading modes, then Cloze, Gloss and Side by side, which the
+ * sentence and its grammar, Aa, the reading modes, then Gloss and Side by side, which the
  * tour switches on for you (Read comes back at the end). Then Read and Words. Steps you can do
  * yourself say "Try it" and go on when you tap. Shown once (`vuurtoren.tour`), skippable at every
  * step, and started again from Settings → Reading or the More sheet (`startTour`). It has a known
@@ -73,12 +73,19 @@ interface Step {
   };
 }
 
+/** A word that carries meaning: not a starter function word (de, het, een, ze...). */
+const CONTENT = ':is([data-pos="NOUN"], [data-pos="VERB"], [data-pos="ADJ"])';
+const NEW_WORD = '.k-reader .k-tok[data-label="introduce"], .k-reader .k-tok[data-label="new"]';
+const NEW_CONTENT_WORD = ["introduce", "new", "gloss"]
+  .map((label) => `.k-reader .k-tok[data-label="${label}"]${CONTENT}`)
+  .join(", ");
+
 const STEPS: Step[] = [
   // The story you opened comes first; Read, then Words, after it (D4).
   {
-    // The first new word on the page (a token with the new-word line), whatever the story is.
-    target:
-      '.k-reader .k-tok[data-label="introduce"], .k-reader .k-tok[data-label="new"] || .k-reader .k-tok',
+    // The first new noun, verb or adjective on the page (a token with the new-word line, glossed or not), whatever
+    // the story is; else any new word, else the first word.
+    target: `${NEW_CONTENT_WORD} || ${NEW_WORD} || .k-reader .k-tok`,
     word: true,
     title: "Tap a word",
     // "{word}" is the step's target token (the story varies); see `wordText`.
@@ -93,12 +100,7 @@ const STEPS: Step[] = [
     text: "The word, and what it means in this sentence. Study first to learn it.",
     // Next on step 1 instead of a tap: the tour opens a word's card itself.
     enter: {
-      click: [
-        [
-          '.k-reader .k-tok[data-label="introduce"], .k-reader .k-tok[data-label="new"]',
-          ".k-reader .k-tok[data-i]",
-        ],
-      ],
+      click: [[NEW_CONTENT_WORD, NEW_WORD, ".k-reader .k-tok[data-i]"]],
       unless: '.shell[data-inspector="open"]',
     },
   },
@@ -126,14 +128,7 @@ const STEPS: Step[] = [
     target: ".rbar-mode, .rbar-modes",
     reader: true,
     title: "Four ways to read",
-    text: "Choose how much help you get. You are in Read now; the next steps show the other three.",
-  },
-  {
-    target: ".k-reader",
-    reader: true,
-    title: "Cloze",
-    text: "Words you know well become blanks. Fill them in.",
-    enter: { mode: "cloze" },
+    text: "Choose how much help you get. You are in Read now; the next steps show Gloss and Side by side.",
   },
   {
     target: ".k-reader",
@@ -146,7 +141,7 @@ const STEPS: Step[] = [
     target: ".k-sbs, .k-reader",
     reader: true,
     title: "Side by side",
-    text: "Tap a sentence to see it in English.",
+    text: "The English sits under each sentence.",
     tap: true,
     enter: { mode: "side" },
   },
@@ -168,13 +163,15 @@ const STEPS: Step[] = [
     ankiText: "Your cards are in Anki.",
   },
   {
-    target: ".lesson-hero, .practice-start",
-    // With no words to practice yet there is no hero: the page heading keeps the step, so the
-    // last button is there to go back to the story.
+    // With no lesson yet the page shows its empty state: the step points at that, so the bubble
+    // does not cover it.
+    target: ".lesson-hero, .practice-start || .k-empty",
+    // The page heading keeps the step when nothing else is there; the last button goes back to
+    // the story.
     onPage: "main h1",
     route: "/practice",
     title: "Practice",
-    text: "A short lesson with the words you read, every day.",
+    text: "A short lesson with the words you read, every day. The first one comes after you study a few words.",
   },
 ];
 
