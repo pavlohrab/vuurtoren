@@ -5,9 +5,9 @@
 ## Site
 
 - [Vuurtoren · Read Dutch at your level](https://vuurtoren.app/): Read Dutch in Vuurtoren. Tap words for their meanings and save them to practise later. Free and open source.
-- [Vuurtoren for Desktop](https://vuurtoren.app/desktop): Vuurtoren for Windows, macOS and Linux. Read Dutch offline, import a web page, a PDF or your course book, and keep your Anki decks.
-- [Vuurtoren for Phone](https://vuurtoren.app/phone): Vuurtoren for Android and iPhone. Read Dutch and review your words on the go.
-- [How Vuurtoren works](https://vuurtoren.app/how): How Vuurtoren picks the Dutch words you learn, and the reading studies behind it.
+- [Vuurtoren for Desktop](https://vuurtoren.app/desktop): Vuurtoren for Windows, macOS and Linux.
+- [Vuurtoren for Phone](https://vuurtoren.app/phone): Vuurtoren for Android and iPhone
+- [How Vuurtoren works](https://vuurtoren.app/how): How Vuurtoren works
 - [About Vuurtoren](https://vuurtoren.app/about): Vuurtoren is made by Pavlo, one person learning Dutch. Write to him here.
 
 ## Docs
