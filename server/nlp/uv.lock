@@ -2563,7 +2563,7 @@ wheels = [
 
 [[package]]
 name = "vuurtoren-nlp"
-version = "0.3.5"
+version = "0.3.6"
 source = { editable = "." }
 dependencies = [
     { name = "ctranslate2" },
