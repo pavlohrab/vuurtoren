@@ -844,6 +844,13 @@ describe("a starter card keeps its meaning (MEANING-1)", () => {
     expect(entry.anki.noteIds).toEqual([HOUDEN_NOTE]);
   });
 
+  it("names the card the main button studies: the word card's own English, or the meaning's (8 Dec)", async () => {
+    const { services, houden, at } = await withHouden([1]);
+    expect((await services.inspect("h", at("houd"))).studyGloss).toBe(houden.gloss);
+    expect((await services.inspect("h", at("hield"))).studyGloss).toBe("to love; to like");
+    expect((await services.inspectWord("houden")).studyGloss).toBe(houden.gloss);
+  });
+
   it("offers another meaning of a word already studied as a card of its own", async () => {
     const { services, at, notes } = await withHouden([1]);
     await services.markKnown(await services.inspect("h", at("houd")));

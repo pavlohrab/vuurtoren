@@ -388,8 +388,10 @@ export function CardSenses({
           const n = senses.indexOf(s);
           // Old and specialist meanings are not studied on their own.
           const row = s.mark ? undefined : word.senseCards?.find((r) => r.gloss === s.gloss);
+          // Two meanings with the same key ("to hold, …" twice) are one card: Study on the first.
+          const first = word.senseCards?.find((r) => r.key === row?.key) === row;
           const act = row ? (
-            <SenseAction row={row} word={word} onStudy={onStudy} busy={busy} />
+            <SenseAction row={row} word={word} onStudy={first ? onStudy : undefined} busy={busy} />
           ) : null;
           return (
             <li

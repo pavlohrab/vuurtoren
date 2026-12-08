@@ -369,6 +369,19 @@ export function createLiveWords(deps: LiveWordsDeps) {
   }
 
   /**
+   * The English of the card the main button studies, for its label (8 Dec): the meaning's when
+   * the entry is one, else the word card's own, else the first meaning shown (a new card).
+   */
+  function studyGloss(
+    entry: InspectorEntry,
+    info: WordInfo | null | undefined,
+  ): string | undefined {
+    return (
+      entry.meaning?.gloss ?? (info?.noteIds.length ? info.gloss : undefined) ?? entry.glosses[0]
+    );
+  }
+
+  /**
    * MEANING-1, your own cards: each meaning of a word with two or more, its key and its card, so
    * any meaning can be studied from the card. The meaning the word's card is for (its English
    * says it; a card with no English is the first meaning) keeps the word's key and card.
@@ -535,6 +548,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
     if (article) entry.article = article;
     if (info?.appLearning) entry.appLearning = true;
     if (info?.sentenceTranslation) entry.sentenceTranslation = info.sentenceTranslation;
+    const study = studyGloss(entry, info);
+    if (study) entry.studyGloss = study;
     return entry;
   }
 
@@ -708,6 +723,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
         entry.anki = await liveAnki(mInfo);
       } else if (!info?.noteIds.length) await addStudiedMeanings(entry);
       await addSenseCards(entry, { key, info, anki: ankiState }, senses);
+      const study = studyGloss(entry, info);
+      if (study) entry.studyGloss = study;
       return entry;
     },
 

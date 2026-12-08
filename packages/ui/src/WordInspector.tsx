@@ -2,7 +2,7 @@ import { type KeyboardEvent, type ReactNode, type TouchEvent, useRef, useState }
 import { AddToAnki, type DeckOption, deckName } from "./AddToAnki.js";
 import { Button } from "./Button.js";
 import { Chip } from "./Chip.js";
-import type { InspectorAnki, InspectorEntry } from "@app/core";
+import { type InspectorAnki, type InspectorEntry, oneMeaning } from "@app/core";
 import { WordStateChip } from "./WordState.js";
 import { ChevronDown } from "lucide-react";
 
@@ -584,12 +584,15 @@ function ankiActions({
   const { status } = anki;
   // Native mode: Vuurtoren's own cards, worded without Anki.
   const native = anki.native === true;
-  // MEANING-1: a word with several meanings studies the one in this sentence, named.
-  const ADD = entry.meaning
-    ? `Study “${entry.meaning.gloss}”`
-    : native
-      ? "Add to my words"
-      : "Add to Anki";
+  // Your own cards: the button names the meaning its card teaches (8 Dec), else as before.
+  const named = native && entry.studyGloss ? oneMeaning(entry.studyGloss) : null;
+  const ADD = named
+    ? `Study “${named}”`
+    : entry.meaning
+      ? `Study “${entry.meaning.gloss}”`
+      : native
+        ? "Add to my words"
+        : "Add to Anki";
   const unavailable = status === "unavailable";
   const reason = anki.detail ?? "";
   const inProgress = status === "learning" || status === "review";
@@ -613,11 +616,13 @@ function ankiActions({
       label:
         status === "suspended"
           ? "Unsuspend & study first"
-          : entry.meaning
-            ? `Study “${entry.meaning.gloss}”`
-            : native
-              ? "Study first"
-              : "Study first in Anki",
+          : named
+            ? `Study “${named}” first`
+            : entry.meaning
+              ? `Study “${entry.meaning.gloss}”`
+              : native
+                ? "Study first"
+                : "Study first in Anki",
       onClick: onLearnNext,
     };
   } else if (unavailable) {

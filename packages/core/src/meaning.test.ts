@@ -77,6 +77,7 @@ describe("studying one meaning of the word card (MEANING-1)", () => {
     expect(e.glosses[0]).toBe("to hold, to be engaged in");
     expect(e.senseHere).toBeUndefined();
     expect(e.anki.status).toBe("absent");
+    expect(e.studyGloss).toBe("to hold, to be engaged in");
   });
 
   it("the word's own row is the word's card, not a meaning", () => {
@@ -113,6 +114,7 @@ describe("a meaning met while reading (MEANING-1)", () => {
     expect(e.sentenceHighlight).toEqual([13, 17]);
     expect(e.senseHere).toBe("bench, sofa");
     expect(e.sentenceTranslation).toBeUndefined();
+    expect(e.studyGloss).toBe("bench, sofa");
   });
 
   it("marks the word as it was read when the row says where", () => {

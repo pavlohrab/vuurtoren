@@ -39,6 +39,7 @@ const LEXICON: Record<string, Lex> = {
     gloss: "mayor|burgomaster",
     article: "de",
   },
+  staat: { lemma: "staan", pos: "VERB", gloss: "to stand|to be (written somewhere)" },
   kaas: {
     lemma: "kaas",
     pos: "NOUN",
@@ -188,13 +189,18 @@ async function handle(route: Route): Promise<void> {
                 {
                   pos: "verb",
                   article: null,
-                  glosses: ["to stand"],
+                  glosses: ["to stand", "to be (written somewhere)"],
                   forms: {
                     present: { ik: "sta", hij: "staat" },
                     past: ["stond"],
                     participle: "gestaan",
                   },
-                  extras: { senses: [{ gloss: "to stand", synonyms: ["rechtop staan"] }] },
+                  extras: {
+                    senses: [
+                      { gloss: "to stand", synonyms: ["rechtop staan"] },
+                      { gloss: "to be (written somewhere)" },
+                    ],
+                  },
                   family: ["opstaan", "toestaan"],
                 },
               ],
