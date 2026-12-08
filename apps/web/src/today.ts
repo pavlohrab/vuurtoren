@@ -4,7 +4,7 @@
  * before starting, not only at the end.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useNativeMode } from "@app/ui";
+import { useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useServices } from "./services/context.js";
 import { plural } from "./format.js";
 
@@ -27,6 +27,7 @@ export function limitNote(deferred: number | undefined): string | null {
 export function useToday() {
   const services = useServices();
   const native = useNativeMode();
+  const known = useNativeModeKnown();
   const review = useQuery({
     queryKey: ["review", "overview"],
     queryFn: () => services.reviewOverview(),
@@ -41,7 +42,7 @@ export function useToday() {
   const r = review.data;
   const cards = native && r ? r.due + r.fresh + (r.waiting ?? 0) : null;
   const exercises = practice.data?.due ?? 0;
-  const ready = !!practice.data && (!native || !!r);
+  const ready = known && !!practice.data && (!native || !!r);
   return {
     ready,
     native,

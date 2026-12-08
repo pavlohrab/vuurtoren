@@ -14,7 +14,15 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { starterBand } from "@app/anki";
 import type { InspectorEntry } from "@app/core";
 import { frequencyLabel } from "@app/core";
-import { Lemma, Popover, Skeleton, WordInspector, useNativeMode, useToast } from "@app/ui";
+import {
+  Lemma,
+  Popover,
+  Skeleton,
+  WordInspector,
+  useNativeMode,
+  useNativeModeKnown,
+  useToast,
+} from "@app/ui";
 import { ChevronDown, ChevronLeft, ChevronUp, Search } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -76,6 +84,7 @@ export function WordsDesk() {
   const services = useServices();
   const toast = useToast();
   const native = useNativeMode();
+  const known = useNativeModeKnown();
   const qc = useQueryClient();
   const params: WordsSearch = useSearch({ from: "/words/all" });
   const navigate = useNavigate();
@@ -341,7 +350,7 @@ export function WordsDesk() {
               Practise these words
             </Link>
           </section>
-        ) : (
+        ) : known ? (
           <section className="wd-today">
             <h2 className="wd-over">Cards</h2>
             <p className="wd-muted" style={{ margin: 0 }}>
@@ -351,7 +360,7 @@ export function WordsDesk() {
               Practise these words
             </Link>
           </section>
-        )}
+        ) : null}
         <LevelRing />
 
         <div className="wd-grp">

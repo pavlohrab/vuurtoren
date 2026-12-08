@@ -236,3 +236,24 @@ describe("Read: the Today strip", () => {
     );
   });
 });
+
+describe("Today row while counts load", () => {
+  it("shows no 'No cards today' or 'No exercises today' before the counts are in", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    let asked = false;
+    setup(
+      {
+        reviewOverview: () => new Promise(() => {}),
+        practiceOverview: async () => {
+          asked = true;
+          return { ...(await base.practiceOverview()), due: 0, dueBySkill: {} };
+        },
+      },
+      { native: true },
+    );
+    await waitFor(() => expect(asked).toBe(true));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.queryByText("No cards today")).toBeNull();
+    expect(screen.queryByText("No exercises today")).toBeNull();
+  });
+});
