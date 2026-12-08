@@ -459,6 +459,38 @@ for (const size of SIZES) {
       await shot(page, `practice-home-${size.width}`);
     });
 
+    test("a lesson's End session and count are not under the top bar", async ({ page }) => {
+      test.setTimeout(120_000);
+      await fakeNlp(page);
+      await fakeAnki(page);
+      await page.goto("/");
+      await finishOnboarding(page);
+      // A word studied while reading gives the first lesson something to ask.
+      await page
+        .locator(".k-reader .k-tok", { hasText: /^kerk$/ })
+        .first()
+        .click();
+      await page
+        .locator(".inspector-panel")
+        .getByRole("button", { name: /^Study “/ })
+        .last()
+        .click();
+      await page.getByRole("button", { name: /Close the word panel/ }).click();
+      await page.goto("/practice");
+      await page.getByRole("button", { name: "Start" }).first().click();
+      const end = page.getByRole("button", { name: "End session" });
+      await expect(end).toBeVisible();
+      await expect(page.locator(".practice-count")).toBeVisible();
+      for (const loc of [end, page.locator(".practice-count")]) {
+        const hit = await loc.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return top !== null && el.contains(top);
+        });
+        expect(hit).toBe(true);
+      }
+    });
+
     test("safe areas from the app keep the bars clear of the system bars", async ({ page }) => {
       await page.addInitScript(() => {
         (window as { VuurtorenInsets?: { get(): string } }).VuurtorenInsets = {
