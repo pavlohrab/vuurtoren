@@ -178,6 +178,8 @@ export function createLiveServices(
     ankiSnapshot: profile.snapshot,
     nlp,
     starterWords: loadStarterWords,
+    // Native mode is created later: bound late, as `evidence` is.
+    todayWords: () => native.todayWords(),
     storyLines: (text, tokens) => stories.storyLines(text, tokens),
     pairAlign: async (text, tokens, i) =>
       (await stories.storyAlign(text, tokens, i)) ?? extras.joinedAlign(text, tokens, i),

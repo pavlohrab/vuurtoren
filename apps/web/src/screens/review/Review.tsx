@@ -308,7 +308,10 @@ export function Review() {
   }, [card, shown, setShown, answer, takeBack, wordSaying, play]);
 
   const waiting = queue.data?.waiting ?? 0;
-  const left = (queue.data?.remaining ?? queue.data?.cards.length ?? 0) + waiting;
+  // To go: the cards ready now. A new card answered once comes back later and counts under
+  // "to retry" until then, so the number moves with every first answer.
+  const toGo = queue.data?.remaining ?? queue.data?.cards.length ?? 0;
+  const left = toGo + waiting;
   const deferred = queue.data?.deferred ?? 0;
   // A swipe answers on the front too: no need to show the answer first.
   const swipe = useSwipe({
@@ -341,7 +344,7 @@ export function Review() {
         </Link>
         <span className="review-progress" role="status">
           {left || answerCount ? `${answerCount} answered` : null}
-          {left ? ` · ${plural(left, "card")} to go` : null}
+          {toGo ? ` · ${plural(toGo, "card")} to go` : null}
           {waiting > 0 ? ` · ${waiting} to retry` : null}
         </span>
         {canUndo ? (

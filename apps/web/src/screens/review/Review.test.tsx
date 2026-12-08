@@ -53,13 +53,34 @@ describe("Review", () => {
       reviewQueue,
       answerReview: async () => ({ reviewId: "review" }),
     });
-    expect(await screen.findByText(/9 cards to go · 8 to retry/)).toBeVisible();
+    expect(await screen.findByText(/1 card to go · 8 to retry/)).toBeVisible();
     await user.keyboard(" ");
     await user.keyboard("1");
     expect(await screen.findByText("Checking for more cards…")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Done for today" })).toBeNull();
     finish({ ...full, cards: [retry!], remaining: 8, waiting: 0 });
     expect(await screen.findByText(/1 answered · 8 cards to go/)).toBeVisible();
+  });
+  it("counts down as new cards are answered once, the ones coming back said apart", async () => {
+    const full = await createMockServices({
+      latencyMs: 0,
+      native: true,
+      synced: true,
+    }).reviewQueue();
+    const [first, ...rest] = full.cards;
+    // A new card answered Good comes back in a few minutes: it leaves "to go" for "to retry".
+    const reviewQueue = vi
+      .fn()
+      .mockResolvedValueOnce({ ...full, cards: [first!, ...rest], remaining: 10, waiting: 0 })
+      .mockResolvedValue({ ...full, cards: rest, remaining: 9, waiting: 1 });
+    const { user } = setup("/review", {
+      reviewQueue,
+      answerReview: async () => ({ reviewId: "review" }),
+    });
+    expect(await screen.findByText(/^\s*0 answered · 10 cards to go\s*$/)).toBeVisible();
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    expect(await screen.findByText(/1 answered · 9 cards to go · 1 to retry/)).toBeVisible();
   });
   it("says the word as the front shows, the sentence on request, and R replays", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });

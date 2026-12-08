@@ -42,12 +42,15 @@ export function useToday() {
   const r = review.data;
   const cards = native && r ? r.due + r.fresh + (r.waiting ?? 0) : null;
   const exercises = practice.data?.due ?? 0;
+  // Words studied but not practised yet: Practice offers them as a lesson ("Your new words").
+  const newWords = practice.data?.newAvailable ?? 0;
   const ready = known && !!practice.data && (!native || !!r);
   return {
     ready,
     native,
     cards,
     exercises,
+    newWords,
     line: todayLine(cards, exercises),
     limit: limitNote(native ? r?.deferred : undefined),
   };

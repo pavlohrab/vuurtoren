@@ -496,16 +496,22 @@ export function createLiveNative(deps: LiveNativeDeps) {
     );
   }
 
+  /** Today's plan, the cards not answered yet: Due today counts them, Words' Due lists them. */
+  async function todayQueue(limit: number) {
+    const lang = await deps.lang();
+    await openStarter(lang);
+    await syncReverse(lang);
+    const at = now();
+    const day = studyDayStart(at);
+    const q = await repo.nativePlannedQueue(lang, at, day, await planned(lang, at, day), limit);
+    return { lang, day, q };
+  }
+
   const services: NativeServices = {
     async reviewOverview() {
       if (profileMode(await deps.profile()) !== "native")
         return { native: false, due: 0, fresh: 0 };
-      const lang = await deps.lang();
-      await openStarter(lang);
-      await syncReverse(lang);
-      const at = now();
-      const day = studyDayStart(at);
-      const q = await repo.nativePlannedQueue(lang, at, day, await planned(lang, at, day), 0);
+      const { lang, day, q } = await todayQueue(0);
       const [, tomorrow] = await repo.nativeDueCounts(lang, day, 2);
       return {
         native: true,
@@ -1103,5 +1109,23 @@ export function createLiveNative(deps: LiveNativeDeps) {
     // Reading past a word or looking it up is not recall: it moves no review date (AL1).
   };
 
-  return { services, evidence, invalidate: () => (ownIndex = null) };
+  /**
+   * The words of today's cards (the ones Due today counts, new ones too), each with the time its
+   * card came due (a new card: the start of the day), earliest first.
+   */
+  async function todayWords(): Promise<{ key: string; due: number }[]> {
+    if (profileMode(await deps.profile()) !== "native") return [];
+    const { day, q } = await todayQueue(Number.MAX_SAFE_INTEGER);
+    const due = new Map<string, number>();
+    for (const { card, note } of q.cards) {
+      if (!note.key) continue;
+      const at = card.schedule?.due ?? day;
+      due.set(note.key, Math.min(at, due.get(note.key) ?? Infinity));
+    }
+    return [...due]
+      .map(([key, at]) => ({ key, due: at }))
+      .sort((a, b) => a.due - b.due || a.key.localeCompare(b.key));
+  }
+
+  return { services, evidence, todayWords, invalidate: () => (ownIndex = null) };
 }
