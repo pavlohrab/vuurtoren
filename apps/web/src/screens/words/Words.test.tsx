@@ -286,7 +286,7 @@ describe("Words", () => {
     await user.click(screen.getAllByRole("button", { name: "Open bank" })[1]!);
     await waitFor(() => expect(history.location.search).toMatch(/word=bank/));
     const panel = await screen.findByRole("complementary", { name: "Inspector" });
-    await user.click(await within(panel).findByRole("button", { name: "Study “bench, sofa”" }));
+    await user.click(await within(panel).findByRole("button", { name: "Study “bench”" }));
     await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
     expect(add.mock.calls[0]![0]).toMatchObject({ key: "bank~bench", sentence });
     await user.click(await within(panel).findByRole("button", { name: /I know it/ }));

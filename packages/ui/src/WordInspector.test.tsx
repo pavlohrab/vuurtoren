@@ -98,6 +98,42 @@ describe("WordInspector", () => {
     expect(onAddToAnki).toHaveBeenCalled();
   });
 
+  it("your own cards: the main button names the meaning it studies (8 Dec)", () => {
+    const native = (status: "new" | "absent", more: object = {}) =>
+      render(
+        <WordInspector
+          entry={{
+            ...entry,
+            key: "opgeven",
+            studyGloss: "to give up, relinquish",
+            anki: { ...entry.anki, status, native: true, noteIds: status === "new" ? [1] : [] },
+            ...more,
+          }}
+        />,
+      );
+    const first = native("new");
+    expect(screen.getByRole("button", { name: "Study “to give up” first" })).toBeInTheDocument();
+    first.unmount();
+    const add = native("absent");
+    expect(screen.getByRole("button", { name: "Study “to give up”" })).toBeInTheDocument();
+    add.unmount();
+    native("new", {
+      key: "houden~love",
+      meaning: { gloss: "to love; to like", wordKey: "houden" },
+      studyGloss: "to love; to like",
+    });
+    expect(screen.getByRole("button", { name: "Study “to love” first" })).toBeInTheDocument();
+  });
+
+  it("your own cards with no English to name: Study first, as before", () => {
+    render(
+      <WordInspector
+        entry={{ ...entry, anki: { ...entry.anki, status: "new", native: true, noteIds: [1] } }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Study first" })).toBeInTheDocument();
+  });
+
   it("lists the word's latest reviews in native mode", () => {
     const at = new Date(2026, 10, 3).getTime();
     render(

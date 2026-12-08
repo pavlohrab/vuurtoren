@@ -242,6 +242,43 @@ describe("WordEntry", () => {
     expect(studied).toEqual(["houden", "houden~last"]);
   });
 
+  it("two meanings with the same key are one card: Study on the first only (8 Dec)", () => {
+    const entry = {
+      word: "houden",
+      pos: "verb",
+      glosses: [],
+      extras: {
+        senses: [
+          { gloss: "to keep, preserve" },
+          { gloss: "to hold, to be engaged in" },
+          { gloss: "to hold, to have, to organise (an event)" },
+        ],
+      },
+    } as unknown as Parameters<typeof CardSenses>[0]["entry"];
+    const absent = {
+      status: "absent",
+      noteIds: [],
+      cardIds: [],
+      native: true,
+    } as unknown as InspectorEntry["anki"];
+    const senseCards: NonNullable<InspectorEntry["senseCards"]> = [
+      { gloss: "to keep, preserve", key: "houden", state: "unknown", anki: absent },
+      { gloss: "to hold, to be engaged in", key: "houden~hold", state: "unknown", anki: absent },
+      {
+        gloss: "to hold, to have, to organise (an event)",
+        key: "houden~hold",
+        state: "unknown",
+        anki: absent,
+      },
+    ];
+    render(
+      <CardSenses word={word({ key: "houden", senseCards })} entry={entry} onStudy={() => {}} />,
+    );
+    const rows = screen.getAllByRole("listitem");
+    expect(within(rows[1]!).getByRole("button")).toHaveTextContent(/^Study$/);
+    expect(within(rows[2]!).queryByRole("button")).toBeNull();
+  });
+
   it("no Study per meaning without your own cards (MEANING-1)", () => {
     const entry = {
       word: "houden",

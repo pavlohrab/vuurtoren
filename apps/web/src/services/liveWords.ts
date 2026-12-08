@@ -259,7 +259,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
       word,
       key: entry.key,
       sentence: highlightSentence(entry.sentence, ...entry.sentenceHighlight),
-      ...(entry.glosses[0] ? { gloss: entry.glosses[0] } : {}),
+      // A meaning's card teaches that meaning (its key's English), not the sentence's wording.
+      ...((entry.meaning?.gloss ?? entry.glosses[0])
+        ? { gloss: entry.meaning?.gloss ?? entry.glosses[0] }
+        : {}),
       ...(entry.sentenceTranslation ? { sentenceTranslation: entry.sentenceTranslation } : {}),
       ...(v ? { source: v.text.title } : {}),
     };
@@ -366,6 +369,19 @@ export function createLiveWords(deps: LiveWordsDeps) {
         gloss: m.gloss ?? splitMeaningKey(m.key).sense ?? "",
         state: m.state,
       }));
+  }
+
+  /**
+   * The English of the card the main button studies, for its label (8 Dec): the meaning's when
+   * the entry is one, else the word card's own, else the first meaning shown (a new card).
+   */
+  function studyGloss(
+    entry: InspectorEntry,
+    info: WordInfo | null | undefined,
+  ): string | undefined {
+    return (
+      entry.meaning?.gloss ?? (info?.noteIds.length ? info.gloss : undefined) ?? entry.glosses[0]
+    );
   }
 
   /**
@@ -535,6 +551,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
     if (article) entry.article = article;
     if (info?.appLearning) entry.appLearning = true;
     if (info?.sentenceTranslation) entry.sentenceTranslation = info.sentenceTranslation;
+    const study = studyGloss(entry, info);
+    if (study) entry.studyGloss = study;
     return entry;
   }
 
@@ -708,6 +726,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
         entry.anki = await liveAnki(mInfo);
       } else if (!info?.noteIds.length) await addStudiedMeanings(entry);
       await addSenseCards(entry, { key, info, anki: ankiState }, senses);
+      const study = studyGloss(entry, info);
+      if (study) entry.studyGloss = study;
       return entry;
     },
 

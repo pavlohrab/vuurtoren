@@ -81,6 +81,11 @@ export interface InspectorEntry {
    * with one meaning and when none fits.
    */
   senseHere?: string;
+  /**
+   * Your own cards: the English of the card the main button studies (the sentence's meaning
+   * when the entry is a meaning, else the word card's own), so the button can name it.
+   */
+  studyGloss?: string;
   /** MEANING-1: the word as a whole, with no card of its own: the meanings that have one. */
   studiedMeanings?: { key: string; gloss: string; state: WordState }[];
   /**
@@ -123,6 +128,7 @@ export function senseEntry(entry: InspectorEntry, row: SenseCard): InspectorEntr
     anki: row.anki,
     glosses: [row.gloss, ...entry.glosses.filter((g) => g !== row.gloss)],
     inAnki: row.anki.noteIds.length > 0,
+    studyGloss: row.gloss,
   };
   // The sentence being read uses the sentence's meaning: any other meaning's card gets no
   // sentence (the service has no per-meaning example).
@@ -157,6 +163,7 @@ export function metMeaningEntry(
     glosses: [gloss, ...entry.glosses.filter((g) => g !== gloss)],
     meaning: { gloss, wordKey: lemma },
     senseHere: gloss,
+    studyGloss: gloss,
     sentence,
     sentenceHighlight: highlight
       ? [highlight[0], highlight[1]]

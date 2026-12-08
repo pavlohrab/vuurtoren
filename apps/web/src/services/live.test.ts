@@ -711,6 +711,11 @@ describe("live word meanings", () => {
     expect(entry.meaning?.gloss).toBe("a garden, yard");
     expect(entry.senseHere).toBe("a garden, yard");
     expect(entry.key).toBe(meaningKey("tuin", "a garden, yard"));
+    // The new card teaches the meaning the button names, not the sentence's wording (8 Dec).
+    expect(entry.studyGloss).toBe("a garden, yard");
+    await services.addToAnki(entry);
+    const card = (await repo.nativeWordNotes("nl")).find((n) => n.note.key === entry.key);
+    expect(card?.note.gloss).toBe("a garden, yard");
   });
 
   it("leaves the card as it was in Anki mode: no meaning decided, none marked", async () => {
@@ -842,6 +847,13 @@ describe("a starter card keeps its meaning (MEANING-1)", () => {
     expect(entry.senseHere).toBeUndefined();
     expect(entry.anki.status).toBe("new");
     expect(entry.anki.noteIds).toEqual([HOUDEN_NOTE]);
+  });
+
+  it("names the card the main button studies: the word card's own English, or the meaning's (8 Dec)", async () => {
+    const { services, houden, at } = await withHouden([1]);
+    expect((await services.inspect("h", at("houd"))).studyGloss).toBe(houden.gloss);
+    expect((await services.inspect("h", at("hield"))).studyGloss).toBe("to love; to like");
+    expect((await services.inspectWord("houden")).studyGloss).toBe(houden.gloss);
   });
 
   it("offers another meaning of a word already studied as a card of its own", async () => {

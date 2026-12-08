@@ -33,7 +33,9 @@ async function inspectWord(page: Page): Promise<void> {
   const panel = page.getByRole("region", { name: "Grammar of this word" });
   await expect(panel).toContainText("de-word");
   // Without Anki the 5000 common words have cards already (m5): Study first instead of Add.
-  await expect(page.getByRole("button", { name: /^(Add to |Study first)/ }).first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^(Add to |Study first|Study “)/ }).first(),
+  ).toBeVisible();
 }
 
 async function changeTextSize(page: Page): Promise<void> {
@@ -118,7 +120,7 @@ test("browser storage mode", async ({ page }) => {
   await importAndRead(page);
   await inspectWord(page);
   await page
-    .getByRole("button", { name: /^(Add to |Study first)/ })
+    .getByRole("button", { name: /^(Add to |Study first|Study “)/ })
     .first()
     .click();
   await expect(page.getByText(/Added to your words|Marked to study first/).first()).toBeVisible();
@@ -166,7 +168,7 @@ test("native mode: a word added while reading waits for the next daily plan", as
   await importAndRead(page);
   await inspectWord(page);
   await page
-    .getByRole("button", { name: /^(Add to |Study first)/ })
+    .getByRole("button", { name: /^(Add to |Study first|Study “)/ })
     .first()
     .click();
   await expect(page.locator(".inspector-panel")).toContainText("Your card");
