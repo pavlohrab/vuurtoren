@@ -711,6 +711,11 @@ describe("live word meanings", () => {
     expect(entry.meaning?.gloss).toBe("a garden, yard");
     expect(entry.senseHere).toBe("a garden, yard");
     expect(entry.key).toBe(meaningKey("tuin", "a garden, yard"));
+    // The new card teaches the meaning the button names, not the sentence's wording (8 Dec).
+    expect(entry.studyGloss).toBe("a garden, yard");
+    await services.addToAnki(entry);
+    const card = (await repo.nativeWordNotes("nl")).find((n) => n.note.key === entry.key);
+    expect(card?.note.gloss).toBe("a garden, yard");
   });
 
   it("leaves the card as it was in Anki mode: no meaning decided, none marked", async () => {

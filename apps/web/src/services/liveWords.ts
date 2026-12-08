@@ -259,7 +259,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
       word,
       key: entry.key,
       sentence: highlightSentence(entry.sentence, ...entry.sentenceHighlight),
-      ...(entry.glosses[0] ? { gloss: entry.glosses[0] } : {}),
+      // A meaning's card teaches that meaning (its key's English), not the sentence's wording.
+      ...((entry.meaning?.gloss ?? entry.glosses[0])
+        ? { gloss: entry.meaning?.gloss ?? entry.glosses[0] }
+        : {}),
       ...(entry.sentenceTranslation ? { sentenceTranslation: entry.sentenceTranslation } : {}),
       ...(v ? { source: v.text.title } : {}),
     };
