@@ -1,5 +1,7 @@
 # Roadmap
 
+What we plan to add to Vuurtoren next.
+
 ## Next
 
 - **Review reminders.** If you turn them on, the app reminds you when you have cards to review, at
