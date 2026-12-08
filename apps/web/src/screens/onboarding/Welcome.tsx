@@ -199,6 +199,9 @@ export function Welcome() {
   const native = draft.usesAnki === false || phoneAnki;
   const moving =
     !phoneAnki && draft.usesAnki === true && draft.move && !draft.noAnki && !startFresh;
+  // Bring them in, but no Dutch deck is ticked (or none exists): nothing to move.
+  const bringNoDecks =
+    !phoneAnki && draft.usesAnki === true && draft.move && !draft.noAnki && startFresh;
   const askServer = phone && (draft.step === "server" || (!!sync.data && !sync.data.place));
   const start: Step[] = [
     ...(PICK_LANGUAGE ? (["language", "uses"] as const) : (["uses"] as const)),
@@ -443,6 +446,10 @@ export function Welcome() {
       // No Anki (or a phone, where Anki decks come as a file): save the profile now
       // (Vuurtoren's cards, default decks) and go on.
       else if (draft.usesAnki !== null) save.mutate({});
+    } else if (draft.step === "decks" && bringNoDecks) {
+      // Nothing to bring in: Vuurtoren's own cards, with the same steps as no Anki.
+      setDraft({ usesAnki: false, sources: [], noAnki: false });
+      save.mutate({ native: true });
     } else if (draft.step === "destinations") save.mutate({});
     else if (draft.step === "moving") {
       if (move.isSuccess) void afterAnkiImport();
