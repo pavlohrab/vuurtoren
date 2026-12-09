@@ -65,8 +65,7 @@ export function LanguageDecksSettings() {
         <>
           <h3 className="settings-h3">Decks Vuurtoren reads</h3>
           <p className="k-hint" style={{ margin: 0 }}>
-            Words in these decks count as known or learning. Vuurtoren&rsquo;s own decks are always
-            read.
+            Words in these decks count as known or learning.
           </p>
           {rows.length ? (
             <DeckChecklist
@@ -95,9 +94,6 @@ export function LanguageDecksSettings() {
       )}
 
       <h3 className="settings-h3">Where new words go</h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        The deck a word joins when you add it, by where you found it.
-      </p>
       <DestinationFields profile={profile} onChange={setDraft} />
       {draft && !profile.destinations.default.trim() ? (
         <p className="error-text" role="alert" style={{ margin: 0 }}>

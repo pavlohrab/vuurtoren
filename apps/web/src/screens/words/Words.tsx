@@ -694,7 +694,7 @@ function WordsList() {
         <WordsRoom />
         <PageHeader
           title="Check your level"
-          lede="Go through words to set where you stand: swipe right if you already know one, left to leave it for learning. Tap a word for more."
+          lede="Swipe right if you already know a word, left to leave it for learning. Tap a word for more."
           actions={layoutToggle}
         />
         <WordStack
@@ -1003,7 +1003,7 @@ function WordsList() {
           <EmptyState
             icon={<Languages size={20} />}
             title="Nothing to decide"
-            description="Every new word from your texts has a card or a decision. New words appear here as you read."
+            description="New words appear here as you read."
             action={
               <Link to="/" className="k-btn k-btn--secondary">
                 Find something to read
@@ -1014,7 +1014,7 @@ function WordsList() {
           <EmptyState
             icon={<Languages size={20} />}
             title="Nothing due"
-            description="Every card is up to date. Words come back here when they are due again."
+            description="Words come back here when they are due."
             action={
               <Link to="/" className="k-btn k-btn--secondary">
                 Find something to read

@@ -114,10 +114,7 @@ export function SettingsScreen() {
   const native = useNativeMode();
   return (
     <div className="page page--list settings-page" data-picked={chosen ? "" : undefined}>
-      <PageHeader
-        title="Settings"
-        lede="Everything stays on your device unless you choose otherwise."
-      />
+      <PageHeader title="Settings" />
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
           {SECTIONS.map((s) => (
@@ -262,7 +259,6 @@ function ReadingSettings() {
             Show the tour again
           </Button>
         </div>
-        <p className="k-hint">A short tour of the app.</p>
       </div>
       <div className="settings-field">
         <span className="k-label" id="help-dial">
@@ -284,7 +280,6 @@ function ReadingSettings() {
           options={NEW_WORD_OPTIONS}
           onValueChange={(v) => set({ newWords: v === "auto" ? "auto" : Number(v) })}
         />
-        <p className="k-hint">The words marked to learn on each page of a text.</p>
       </div>
       <div style={{ maxWidth: 320 }}>
         <Select
@@ -295,9 +290,7 @@ function ReadingSettings() {
             setPrefs({ english: ENGLISH_VISIBILITY.find((x) => x === v) ?? "always" })
           }
         />
-        <p className="k-hint">
-          In Side by side: English only for sentences where you know less than 85% of the words.
-        </p>
+        <p className="k-hint">Hard sentences are ones where you know less than 85% of the words.</p>
       </div>
       <label className="settings-check">
         <input
@@ -348,7 +341,7 @@ function ReadingSettings() {
       ) : null}
       <h3 className="settings-h3">Voice</h3>
       <p className="k-hint" style={{ margin: 0 }}>
-        Choose the voice of the recordings. Words without a recording use your device&rsquo;s voice.
+        Choose the voice of the recordings.
       </p>
       <div className="row" style={{ alignItems: "flex-start" }}>
         <div style={{ minWidth: 160 }}>
@@ -413,7 +406,7 @@ function SpeedReport() {
     <section className="stack" style={{ gap: 6 }}>
       <span className="k-label">Speed report</span>
       <p className="k-hint" style={{ margin: 0 }}>
-        How long the app takes to start and which steps are slow. Nothing leaves this device.
+        How long the app takes to start and which steps are slow.
       </p>
       <div className="row" style={{ gap: 8 }}>
         <Button size="sm" onClick={() => setText(speedReport())}>

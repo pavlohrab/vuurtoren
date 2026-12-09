@@ -410,8 +410,8 @@ export function SyntaxDotDownload({ nlp, onDone }: { nlp: string; onDone: () => 
       ) : (
         <>
           <p className="k-hint" style={{ margin: 0 }}>
-            SyntaxDot gets the sentence structure right more often than spaCy. It runs on this
-            computer. The download is about 250 MB, 620 MB unpacked.
+            SyntaxDot gets the sentence structure right more often than spaCy. The download is about
+            250 MB.
           </p>
           <div className="row">
             <Button size="sm" onClick={() => void start()}>

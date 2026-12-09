@@ -78,7 +78,7 @@ export function AddWordsDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`${scope === "all" ? "Add the course's words" : "Add this unit's words"}${native ? "" : " to Anki"}`}
-      description={`Words you know or already have ${inCards} are skipped. Each new note gets the sentence from your book.`}
+      description={`Words you know or already have ${inCards} are skipped.`}
     >
       {preview.isPending ? (
         <Skeleton style={{ height: 160, borderRadius: 8 }} />
@@ -122,8 +122,7 @@ export function AddWordsDialog({
           )}
           {perUnit ? (
             <p className="cs-hint">
-              Each unit&rsquo;s words go to its own deck ({unitDecks[0]}, …). Pick a deck to put
-              them all in one.
+              Each unit&rsquo;s words go to its own deck. Pick a deck to put them all in one.
             </p>
           ) : null}
           <div className="cs-actions" style={{ marginTop: 12, justifyContent: "flex-end" }}>

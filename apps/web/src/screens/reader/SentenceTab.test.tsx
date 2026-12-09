@@ -78,7 +78,7 @@ const colours = (name: string) =>
   screen.getAllByRole("button", { name }).map((b) => b.getAttribute("data-pc"));
 
 describe("SentenceTab", () => {
-  it("says how to mark more words: Ctrl + click with a mouse", () => {
+  it("has no hint about marking more words", () => {
     render(
       <SentenceTab
         tokens={TOKENS}
@@ -89,29 +89,7 @@ describe("SentenceTab", () => {
         grammar={[]}
       />,
     );
-    expect(
-      screen.getByText("Ctrl + click another word to add it to this phrase."),
-    ).toBeInTheDocument();
-  });
-
-  it("on a touch screen the hint says Long press another word to add it to this phrase.", () => {
-    const mm = vi.fn().mockReturnValue({ matches: true });
-    vi.stubGlobal("matchMedia", mm);
-    window.matchMedia = mm as unknown as typeof window.matchMedia;
-    render(
-      <SentenceTab
-        tokens={TOKENS}
-        sent={0}
-        text={TEXT}
-        sentence={TEXT}
-        pairs={PAIRS}
-        grammar={[]}
-      />,
-    );
-    expect(
-      screen.getByText("Long press another word to add it to this phrase."),
-    ).toBeInTheDocument();
-    vi.unstubAllGlobals();
+    expect(screen.queryByText(/add it to this phrase/)).toBeNull();
   });
 
   it("a tap lights a word and its partners; Ctrl-click adds the next colour", async () => {

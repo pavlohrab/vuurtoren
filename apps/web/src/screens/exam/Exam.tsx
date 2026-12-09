@@ -69,7 +69,7 @@ export function Exam() {
     <div className="page page--narrow exam">
       <PageHeader
         title="Exam"
-        lede="Prepare for the Dutch civic integration exam (inburgeringsexamen) at A2. Practise each part with instant feedback, then take a timed mock exam."
+        lede="Practice each part of the A2 civic integration exam (inburgeringsexamen), then take a timed mock exam."
         actions={
           <a
             href={A2_EXAM.practiceUrl}

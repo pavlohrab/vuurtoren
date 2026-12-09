@@ -128,7 +128,7 @@ describe("AI settings and reader helpers", () => {
     await user.click(await screen.findByRole("button", { name: "More reading options" }));
     await user.click(await screen.findByRole("menuitem", { name: "Simplify this page" }));
     const region = await screen.findByRole("region", { name: "Simplified page" });
-    expect(region).toHaveTextContent("The original text is unchanged");
+    expect(region).toHaveTextContent("in the simplified version.");
     expect(region).toHaveTextContent("88.0%");
     expect(region).toHaveTextContent("97.0%");
   });

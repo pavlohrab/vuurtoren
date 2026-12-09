@@ -12,8 +12,7 @@ export function AccountSettings() {
   if (!account) {
     return (
       <p className="k-hint" style={{ margin: 0 }}>
-        Vuurtoren runs on this device here, so there is no account to sign in to. On a server of
-        your own, sign-in and sign-out live here.
+        There is no account on this device. On a server of your own, you sign in here.
       </p>
     );
   }

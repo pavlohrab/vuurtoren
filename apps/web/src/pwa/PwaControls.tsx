@@ -23,10 +23,7 @@ export function InstallApp() {
   return (
     <div className="settings-field">
       <span className="k-label">Install Vuurtoren</span>
-      <p className="k-hint">
-        Opens Vuurtoren in its own window, with an icon in your app menu, and starts without a
-        connection.
-      </p>
+      <p className="k-hint">Opens Vuurtoren in a new window. It also works without a connection.</p>
       <div>
         <Button onClick={() => void promptInstall()}>Install app</Button>
       </div>
@@ -40,9 +37,7 @@ export function IosInstall({ onDismiss }: { onDismiss?: () => void }) {
     <div className="settings-field ios-install">
       <span className="k-label">Add Vuurtoren to your Home Screen</span>
       <p className="k-hint">
-        Tap Share, then Add to Home Screen. It then opens full screen, and Safari keeps your words
-        and texts: in the browser it may clear them after seven days without a visit. Sync keeps a
-        copy too.
+        Tap Share, then Add to Home Screen, so Safari keeps your words and texts.
       </p>
       {onDismiss ? (
         <div>

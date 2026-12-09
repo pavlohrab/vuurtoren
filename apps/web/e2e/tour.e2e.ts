@@ -32,10 +32,11 @@ test("a computer finishes the tour once and a reload lands on Read", async ({ pa
       expect(word).toBeTruthy();
       expect(["de", "het", "een", "ze"]).not.toContain(word);
     }
-    if (n === 7) await expect(card).toContainText("The English sits under each sentence.");
+    if (n === 7)
+      await expect(card).toContainText("The English sentence is under the Dutch sentence.");
     if (n === 10)
       await expect(card).toContainText(
-        "A short lesson with the words you read, every day. The first one comes after you study a few words.",
+        "A short lesson every day with the words you read or study. It starts after you study a few words.",
       );
     if (!readerUrl && /\/read\//.test(page.url())) readerUrl = page.url();
     if (n === 9) {

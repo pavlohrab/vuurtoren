@@ -37,7 +37,7 @@ export function Courses() {
     <div className="page">
       <PageHeader
         title="Courses"
-        lede="Study along a textbook you own. The book stays on your device or your own server."
+        lede="Study along a textbook you own."
         actions={
           <>
             {/* The book is the main way in, a pack the second (S6c). With no courses yet the

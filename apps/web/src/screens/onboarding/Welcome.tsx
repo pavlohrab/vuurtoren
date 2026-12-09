@@ -657,8 +657,7 @@ export function Welcome() {
                 <p className="ob-lede">Tick the decks with your Dutch words.</p>
                 {draft.noAnki || !connected ? (
                   <p className="ob-note">
-                    Without Anki, Vuurtoren starts fresh: it creates {root} the first time you add a
-                    word, and you can connect Anki later in Settings.
+                    Without Anki, Vuurtoren starts fresh. You can connect Anki later in Settings.
                   </p>
                 ) : decks.isPending ? (
                   <p role="status">
@@ -721,9 +720,7 @@ export function Welcome() {
                   information, and choose that file here.
                 </p>
                 <ImportPackage />
-                <p className="ob-note">
-                  No file at hand? Continue, and import it later in Settings → Your words.
-                </p>
+                <p className="ob-note">You can also import it later in Settings → Your words.</p>
               </>
             ) : null}
 
@@ -994,10 +991,7 @@ export function Welcome() {
                     </div>
                   </div>
                 ) : (
-                  <p className="ob-lede">
-                    A short story at your level is waiting on Read. Tap a word you don&rsquo;t know
-                    to see what it means.
-                  </p>
+                  <p className="ob-lede">A short story at your level is waiting on Read.</p>
                 )}
                 {/* Then one yes or no for the recordings (230 MB): never a big download unasked. */}
                 <RecordingsPack ask />

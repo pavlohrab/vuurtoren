@@ -29,14 +29,13 @@ export function LockedScreen({
             Vuurtoren is open on another computer
           </h1>
           <p className="signin-lede" role="alert">
-            Your data file is in use by Vuurtoren on <strong>{lock.host}</strong> (last active{" "}
-            {relativeTime(lock.seen * 1000)}). The folder is probably synced between computers. If
-            both change the file at the same time, one side’s changes are lost.
+            Vuurtoren is open on <strong>{lock.host}</strong> (last active{" "}
+            {relativeTime(lock.seen * 1000)}) with the same data file. If both change it, one side’s
+            changes are lost.
           </p>
           <p className="signin-lede">
-            Close Vuurtoren on {lock.host} and wait until the sync tool has finished, then try
-            again. If Vuurtoren is not running there any more (it crashed, or the computer is off),
-            open it here.
+            Close Vuurtoren on {lock.host}, wait until the sync tool has finished, and try again. If
+            Vuurtoren is not running there any more, open it here.
           </p>
           <p className="signin-lede" style={{ overflowWrap: "anywhere" }}>
             <code>{path}</code>

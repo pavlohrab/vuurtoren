@@ -403,7 +403,7 @@ function FeedbackForm({
               {" · "}
             </>
           ) : (
-            "Click the thing that's wrong. It gets a red outline and goes with your words. "
+            "Click the thing that's wrong. "
           )}
           <button type="button" className="fb-link" onClick={() => setMode("window")}>
             The whole screen instead
@@ -608,9 +608,7 @@ function Thread({ messages }: { messages: Message[] }) {
   if (!messages.length)
     return (
       <div className="fb-thread fb-thread--empty">
-        <p className="fb-hint">
-          Tell Pavlo what went wrong or what you'd like. He reads every message and answers here.
-        </p>
+        <p className="fb-hint">Tell Pavlo what went wrong or what you'd like. He answers here.</p>
       </div>
     );
   return (

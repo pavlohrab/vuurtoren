@@ -50,7 +50,7 @@ export function ExportPackDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Export course pack"
-      description="One file with the course's units, Anki decks, word lists, exercises and your corrections."
+      description="One file with the whole course and your corrections."
     >
       <fieldset className="stack cs-pack-modes" style={{ gap: 10 }}>
         <legend className="cs-meta">What to include</legend>

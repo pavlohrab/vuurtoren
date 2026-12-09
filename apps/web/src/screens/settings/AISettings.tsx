@@ -98,7 +98,7 @@ export function AISettings() {
           autoComplete="off"
           value={key}
           placeholder={st?.keySaved ? "A key is saved on this device" : ""}
-          hint="Stays on this device. Never in your data, backups or sync."
+          hint="Stays on this device."
           onChange={(e) => setKey(e.target.value)}
         />
       ) : null}
@@ -180,7 +180,7 @@ export function AISettings() {
               type="password"
               autoComplete="off"
               value={passphrase}
-              hint="Encrypts the API key on this device, set with Save key. You type it once per session. Without it the key is stored as plain text in this browser."
+              hint="Encrypts the API key on this device. You type it once per session."
               onChange={(e) => setPassphrase(e.target.value)}
             />
           ) : null}

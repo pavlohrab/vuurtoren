@@ -401,9 +401,7 @@ export function Review() {
               </div>
             ) : (
               <>
-                <p className="review-swipe-hint">
-                  Sure already? Swipe: ←&nbsp;Again · Good&nbsp;→ · ↑&nbsp;Easy
-                </p>
+                <p className="review-swipe-hint">Swipe: ←&nbsp;Again · Good&nbsp;→ · ↑&nbsp;Easy</p>
                 <Button variant="primary" onClick={() => setShown(true)}>
                   Show answer <kbd className="ex-key">Space</kbd>
                 </Button>

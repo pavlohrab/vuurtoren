@@ -319,9 +319,7 @@ export function ReadingSettings({
             onChange={(theme) => onChange({ theme })}
             swatch
           />
-          <p className="aa-hint">
-            {mod} + / − changes the size while reading. Saved on this device.
-          </p>
+          <p className="aa-hint">{mod} + / − changes the size while reading.</p>
         </>,
       )}
       {section(

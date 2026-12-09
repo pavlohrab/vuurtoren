@@ -59,9 +59,8 @@ export function ClaudeCodeSettings() {
         </>
       ) : (
         <p className="k-hint" style={{ margin: 0 }}>
-          This needs the Vuurtoren desktop app: Claude reaches your data through its data file on
-          your computer. A browser keeps your data where no other program can read it. Install the
-          desktop app, sync it with this browser, and set this up there.
+          This needs the Vuurtoren desktop app. Install it, sync it with this browser, and set this
+          up there.
         </p>
       )}
       <div className="stack" style={{ gap: 4 }}>

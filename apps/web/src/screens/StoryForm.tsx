@@ -414,15 +414,13 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
               </label>
               {fresh > FRESH_SUGGESTED ? (
                 <p className="k-hint story-warn" role="status" style={{ margin: 0 }}>
-                  We suggest at most {FRESH_SUGGESTED}% new words. More than that starts to get in
-                  the way of reading.
+                  We suggest at most {FRESH_SUGGESTED}% new words.
                 </p>
               ) : null}
               <p className="k-hint" style={{ margin: 0 }}>
                 About {Math.round((storyWords * known) / 100)} known,{" "}
                 {Math.round((storyWords * learning) / 100)} learning and{" "}
-                {Math.round((storyWords * fresh) / 100)} new words. Learning and new words together
-                stay under {MIX_MAX}%.
+                {Math.round((storyWords * fresh) / 100)} new words.
               </p>
             </fieldset>
 
@@ -465,8 +463,8 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
             Usage details
           </summary>
           <p className="k-hint k-disclosure-body">
-            About {tokensText(est.input)} tokens in and {tokensText(est.output)} out, with one
-            rewrite{checkDutch ? " and Check the Dutch" : ""}. Your AI provider sets the price.
+            About {tokensText(est.input)} tokens in and {tokensText(est.output)} out. Your AI
+            provider sets the price.
           </p>
         </details>
         {/* What happened, and the way on beside it; the form keeps what was chosen (S1). */}
