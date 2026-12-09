@@ -160,9 +160,7 @@ describe("the walkthrough", () => {
     expect(word).toBeTruthy();
     expect(["de", "het", "een", "ze"]).not.toContain(word);
     expect(["NOUN", "VERB", "ADJ"]).toContain(target?.getAttribute("data-pos"));
-    expect(first).toHaveTextContent(
-      `The words with a line are new to you. Tap “${word}” to see what it means.`,
-    );
+    expect(first).toHaveTextContent(`Tap “${word}” to see the meaning.`);
     for (let i = 0; i < 6 && !screen.queryByRole("dialog", { name: "Four ways to read" }); i++) {
       const step = await screen.findByRole("dialog", {}, { timeout: 9000 });
       await user.click(within(step).getByRole("button", { name: "Next" }));

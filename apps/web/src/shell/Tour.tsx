@@ -192,8 +192,7 @@ export function startTour(): void {
 }
 
 /** Step 1's text, with the word of its target token. */
-const wordText = (word: string) =>
-  `The words with a line are new to you. Tap “${word}” to see what it means.`;
+const wordText = (word: string) => `Tap “${word}” to see the meaning.`;
 
 export function visible(selector: string): Element | null {
   const choices = selector.split("||").map((c) => c.trim());
