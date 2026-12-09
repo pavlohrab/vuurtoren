@@ -177,7 +177,7 @@ export function SentenceFrameView({
     typeof p.items[0] === "number" &&
     !["en", "maar", "want", "dus", "of"].includes(tokens[p.items[0]]!.text.toLowerCase());
   const why = (f: Focus): string => {
-    if (!f) return clauses.length ? "Tap a part or a word to see why it's there." : "";
+    if (!f) return clauses.length ? "Tap a word to see more." : "";
     if (f.kind === "word") {
       const t = tokens[f.i]!;
       return [word(f.i), WORD_KIND[t.pos], wordRole(t)].filter(Boolean).join(" · ");
@@ -207,7 +207,7 @@ export function SentenceFrameView({
           </span>
         </div>
         <p className="sframe-why" aria-live="polite">
-          {focus?.kind === "word" ? why(focus) : "Tap a word to see what kind of word it is."}
+          {focus?.kind === "word" ? why(focus) : "Tap a word to see more."}
         </p>
         <TypesToggle types={types} setTypes={setTypes} />
       </section>

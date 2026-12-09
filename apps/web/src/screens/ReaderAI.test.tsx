@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   RouterProvider,
@@ -25,6 +25,7 @@ function renderExplain(configured: boolean) {
       </ServicesProvider>
     </QueryClientProvider>,
   );
+  return services;
 }
 
 describe("the Sentence tab", () => {
@@ -40,9 +41,11 @@ describe("the Sentence tab", () => {
     expect(screen.getByText("keek").tagName).toBe("STRONG");
     expect(screen.getByRole("textbox", { name: "Ask about this sentence" })).toHaveValue("");
   });
-  it("says where to add a key when no provider is configured", async () => {
-    renderExplain(false);
-    expect(await screen.findByText(/Add your AI key/)).toBeInTheDocument();
+  it("offers no explanation when no provider is configured", async () => {
+    const services = renderExplain(false);
+    await services.aiStatus();
+    await act(() => Promise.resolve());
+    expect(screen.queryByText(/Add your AI key/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Explain this sentence" })).toBeNull();
   });
 });

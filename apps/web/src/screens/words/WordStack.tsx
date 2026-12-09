@@ -509,11 +509,9 @@ export function WordStack({
                   {e.sentence.slice(to)}
                 </p>
               ) : null}
-              <p className="word-stack-hint">
-                {hasCard
-                  ? "Tap for details"
-                  : `Not in ${native ? "your words" : "Anki"} yet · tap for details`}
-              </p>
+              {hasCard ? null : (
+                <p className="word-stack-hint">{`Not in ${native ? "your words" : "Anki"} yet`}</p>
+              )}
             </div>
           </div>
           <div className="word-stack-actions">

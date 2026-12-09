@@ -75,9 +75,8 @@ function MoveFromAnki() {
         Reviews
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
-        Anki keeps your cards and runs your reviews. You can bring your decks into Vuurtoren
-        instead: they come over once, with every card and its past reviews, and from then on
-        Vuurtoren plans your reviews. Anki itself is not changed.
+        Bring your decks into Vuurtoren once, with every card and its past reviews. Anki itself is
+        not changed.
       </p>
       {move.isSuccess ? (
         <p role="status" style={{ margin: 0 }}>
@@ -130,10 +129,6 @@ function NativeCards() {
         <h3 className="settings-h3" id="cards-h">
           Your cards
         </h3>
-        <p className="k-hint" style={{ margin: 0 }}>
-          Vuurtoren keeps your cards and plans your reviews with spaced review (FSRS): each word
-          comes back just before you would forget it.
-        </p>
         {decks.data ? (
           decks.data.length ? (
             <DeckTable decks={decks.data} />
@@ -206,8 +201,8 @@ function StarterWords() {
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
         {held.length
-          ? `The most common Dutch words, 500 to a level. You have ${held.length} of the ${all} levels; a level starts when the one before it has no new words left.`
-          : "The most common Dutch words, 500 to a level, each with an example sentence. A level starts when the one before it has no new words left."}
+          ? `The most common Dutch words, 500 to a level. You have ${held.length} of the ${all} levels.`
+          : "The most common Dutch words, 500 to a level, each with an example sentence."}
       </p>
       {held.length ? (
         <div style={{ maxWidth: 320 }}>
@@ -335,8 +330,7 @@ function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
         </button>
       ) : null}
       <p className="k-hint" style={{ margin: 0 }}>
-        Target recall: how likely you are to still know a card when it comes back. Higher means more
-        reviews a day; each choice shows about how many.
+        How likely you are to still know a card when it comes back. Higher means more reviews a day.
       </p>
     </div>
   );
@@ -417,10 +411,7 @@ function ReverseCards() {
         <span>
           Also review English → Dutch
           <br />
-          <small className="k-hint">
-            A second card for each word once you know it, so more reviews a day. Practice already
-            asks you to write the Dutch.
-          </small>
+          <small className="k-hint">A second card for each word once you know it.</small>
         </span>
       </label>
     </section>
@@ -446,8 +437,7 @@ function ReviewsPerDay() {
         Reviews a day
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
-        The most reviews you get in one day. If you were away for a while, the rest waits for the
-        next days, so you don&rsquo;t come back to a mountain of cards.
+        The most reviews you get in one day. The rest waits for the next days.
       </p>
       <Input
         type="number"
@@ -544,9 +534,8 @@ function MoveToAnki() {
         Move to Anki
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
-        Review in Anki from now on. Your words become notes in Anki, in the same decks, and each
-        card comes due on the same day as here. Vuurtoren then reads your words from Anki. Cards of
-        other kinds stay here: export them to a deck file above.
+        Review in Anki from now on. Your words become notes in the same decks, due on the same day
+        as here.
       </p>
       {confirm ? (
         <div className="stack" style={{ gap: 8 }}>
@@ -610,8 +599,7 @@ function ExportPackage({ decks }: { decks: string[] }) {
         Export to a deck file
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
-        A deck file (.apkg) Anki can open, with your cards, their past reviews, images and sounds.
-        In Anki: File › Import.
+        A deck file (.apkg) with your cards and their past reviews. In Anki: File › Import.
       </p>
       <div className="row" style={{ alignItems: "flex-end" }}>
         {tops.length > 1 ? (
@@ -672,8 +660,8 @@ export function ImportPackage() {
         Import a deck file
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
-        Bring in an Anki deck (.apkg) or collection (.colpkg), with past reviews, images and sounds.
-        Cards you already have stay as they are.
+        An Anki deck (.apkg) or collection (.colpkg), with past reviews. Cards you already have stay
+        as they are.
       </p>
       <label className="k-btn k-btn--secondary cards-file">
         Choose a file
@@ -771,8 +759,8 @@ function Tuning() {
         Tuned to you
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
-        Vuurtoren learns how quickly you forget from your past reviews and times your cards to
-        match. It does this by itself every 30 days or after 500 new reviews, on this device.
+        Vuurtoren learns how quickly you forget from your past reviews. It does this by itself every
+        30 days.
       </p>
       {t ? (
         <p style={{ margin: 0 }} role="status">

@@ -355,7 +355,7 @@ export function ImportScreen() {
             </button>
           }
           title="Check the text"
-          lede="Words that may be misread are underlined. Compare them with the scan, fix what is wrong, then import."
+          lede="Underlined words may be misread. Fix them, then import."
         />
         <OcrReview
           value={state}

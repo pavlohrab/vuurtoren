@@ -330,8 +330,7 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
             {ocr
               ? "Upload your own copy of a textbook: a PDF (scanned or not), an EPUB, or photos of the pages."
               : "Upload your own copy of a textbook: a PDF with a text layer or an EPUB."}{" "}
-            Any textbook works; Vuurtoren finds its units and you can correct them.{" "}
-            {privacyCopy(storageMode)}
+            You can use any textbook. {privacyCopy(storageMode)}
           </p>
           {ocr ? null : (
             <p className="cs-note" role="note">
@@ -416,9 +415,7 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
             {...(source === "file" ? { hint: "Taken from the file name when left empty." } : {})}
           />
           {source === "file" && ocr ? (
-            <p className="cs-note">
-              A book of about 300 pages takes a few minutes. You can leave this page and come back.
-            </p>
+            <p className="cs-note">A book of about 300 pages takes a few minutes.</p>
           ) : null}
           <div className="row">
             {source === "file" ? (
@@ -486,8 +483,8 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
       {step === "decks" && mapping ? (
         <>
           <p className="page-lede">
-            Match each unit to the {native ? "decks" : "Anki decks"} that hold its words.
-            Suggestions are filled in; change them if they are wrong, or skip this step.
+            Match each unit to the {native ? "decks" : "Anki decks"} that hold its words, or skip
+            this step.
           </p>
           {mapping.decks.length === 0 ? (
             <p className="cs-note" role="note">

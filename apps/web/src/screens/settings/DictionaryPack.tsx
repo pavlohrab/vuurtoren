@@ -119,7 +119,7 @@ export function DictionaryPack({
       </h3>
       {s.installed ? (
         <p className="k-hint" style={{ margin: 0 }}>
-          Installed ({formatBytes(s.bytes)}). Words get their meaning without a server.
+          Installed ({formatBytes(s.bytes)}).
         </p>
       ) : (install.isPending || s.downloading) && !stalled ? (
         <div role="status" className="stack" style={{ gap: 4 }}>
@@ -163,8 +163,7 @@ export function DictionaryPack({
       ) : (
         <>
           <p className="k-hint" style={{ margin: 0 }}>
-            Meanings of the words you tap, also offline. Until it is here, meanings come from your
-            cards and your server.
+            Meanings of the words you tap, also offline.
           </p>
           {waitingForWifi ? (
             <p className="k-hint" style={{ margin: 0 }}>

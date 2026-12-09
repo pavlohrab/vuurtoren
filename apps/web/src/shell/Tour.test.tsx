@@ -126,7 +126,7 @@ describe("the walkthrough", () => {
         story = history.location.pathname;
       titles.push(document.getElementById("tour-title")?.textContent ?? "");
       if (document.getElementById("tour-title")?.textContent === "Side by side")
-        expect(step).toHaveTextContent("The English sits under each sentence.");
+        expect(step).toHaveTextContent("The English sentence is under the Dutch sentence.");
       await user.click(within(step).getByRole("button", { name: "Next" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
     }
@@ -135,11 +135,11 @@ describe("the walkthrough", () => {
     expect(story).toMatch(/^\/read\//);
     const words = await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/words");
-    expect(words).toHaveTextContent(/Below, your level\./);
+    expect(words).toHaveTextContent(/also the approximate language levels below/);
     await user.click(within(words).getByRole("button", { name: "Next" }));
     const practice = await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
     expect(practice).toHaveTextContent(
-      "A short lesson with the words you read, every day. The first one comes after you study a few words.",
+      "A short lesson every day with the words you read or study. It starts after you study a few words.",
     );
     expect(history.location.pathname).toBe("/practice");
     // R8-3: the last step takes the learner back to the story the tour started in.
@@ -169,7 +169,7 @@ describe("the walkthrough", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
     }
     expect(await screen.findByRole("dialog", { name: "Four ways to read" })).toHaveTextContent(
-      "Choose how much help you get. You are in Read now; the next steps show Gloss and Side by side.",
+      "Choose how much help you want during reading.",
     );
   }, 60_000);
 
@@ -206,7 +206,9 @@ describe("the walkthrough", () => {
     expect(history.location.pathname).toBe("/words/all");
     // "Review" leaves the screens (R8-4): the cards are Today's, and Anki's when it holds them.
     const step = screen.getByRole("dialog", { name: "Words" });
-    expect(step).toHaveTextContent("Today's cards are here. Below, your level.");
+    expect(step).toHaveTextContent(
+      "Here you can find word flashcards to study (also the approximate language levels below).",
+    );
     expect(step).not.toHaveTextContent(/Review/);
     // The spot is on the computer's due box, not passed over: still Words after 4 s.
     await act(() => vi.advanceTimersByTimeAsync(4000));

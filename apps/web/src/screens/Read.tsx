@@ -812,9 +812,7 @@ function ShelfRowView({
             )}
           </ul>
         ) : (
-          <p className="lib-shelf-empty">
-            Nothing here yet. Drag covers here, or choose “Move to…” in a cover’s menu.
-          </p>
+          <p className="lib-shelf-empty">Nothing here yet. Drag covers here.</p>
         )}
       </section>
     </>

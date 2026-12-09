@@ -151,7 +151,7 @@ export function SyncSettings() {
       ) : (
         <NotSyncing status={status.data} onRecovery={setRecovery} />
       )}
-      {account ? <AddPhone authOn={account.authEnabled} /> : null}
+      {account ? <AddPhone /> : null}
       {account ? <ServerTokens authOn={account.authEnabled} /> : null}
     </div>
   );
@@ -607,9 +607,8 @@ function SetUp({
           {place().kind === "folder"
             ? "The data in this folder"
             : `The data at ${placeHost(place())}`}{" "}
-          moves aside as a backup named &ldquo;vuurtoren-replaced-&rdquo; and today&rsquo;s date,
-          never deleted. If starting again fails halfway, it is put back. Your other devices join
-          again with the new passphrase; changes they haven&rsquo;t synced yet come when they join.
+          moves aside as a backup and is not deleted. Your other devices join again with the new
+          passphrase.
         </p>
         {replace.isPending ? <p className="k-hint">{progress ?? "Starting again…"}</p> : null}
         {replace.isError ? (
@@ -1078,7 +1077,7 @@ function ScanComputerAgain() {
   return (
     <div className="stack" style={{ gap: 6 }}>
       <p className="k-hint" style={{ margin: 0 }}>
-        At home and it doesn't sync? Your computer may have a new address. Scan its QR code again.
+        If it doesn't sync at home, scan your computer’s QR code again.
       </p>
       <div className="row">
         <Button onClick={() => again.mutate()} disabled={again.isPending}>
@@ -1383,7 +1382,7 @@ function ConnectServer({
  * address and a one-time pairing code (10 minutes, used once; a new one appears when it
  * expires), never the passphrase.
  */
-function AddPhone({ authOn }: { authOn: boolean }) {
+function AddPhone() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const code = useQuery({
@@ -1414,9 +1413,7 @@ function AddPhone({ authOn }: { authOn: boolean }) {
         Add a phone
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
-        In the Vuurtoren app on your phone, choose Connect to your server and scan this code. The
-        phone gets its own sync token{authOn ? " (listed below, where you can revoke it)" : ""};
-        then it asks for your passphrase.
+        In the Vuurtoren app on your phone, choose Connect to your server and scan this code.
       </p>
       {!open ? (
         <div className="row">
@@ -1478,8 +1475,7 @@ function ServerTokens({ authOn }: { authOn: boolean }) {
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
         Your other devices sync through this server too: in their Settings → Your devices, choose
-        Your Vuurtoren server and give this address and a sync token. A token also opens this
-        server&apos;s language server, and nothing else.
+        Your Vuurtoren server and give this address and a sync token.
       </p>
       <CopyBlock label="Server address" text={location.origin} />
       {authOn ? (

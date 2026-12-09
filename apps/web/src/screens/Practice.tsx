@@ -365,7 +365,6 @@ function PracticeNote({ native, keys = true }: { native: boolean; keys?: boolean
           Keys: 1–4 to choose, Enter to check and go on, Esc to end.
         </span>
       ) : null}
-      <span className="k-touchhint">Tap an answer, then Check.</span>
     </p>
   );
 }
@@ -602,10 +601,6 @@ function StartView({
               />
               Use AI for extra practice sentences
             </label>
-            <p className="k-hint practice-note">
-              When there aren&rsquo;t enough examples, AI makes new sentences for the words
-              you&rsquo;re practising.
-            </p>
           </fieldset>
         ) : null}
         {/* How Practice reacts: the same switches as Settings → Your words → Practice (M6). */}

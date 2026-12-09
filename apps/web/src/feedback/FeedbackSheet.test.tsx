@@ -101,7 +101,7 @@ describe("the feedback button (FB1)", () => {
     const section = await screen.findByRole("region", { name: "Feedback" });
     await user.click(within(section).getByRole("button", { name: /Send feedback/ }));
     let panel = await screen.findByRole("dialog", { name: /Feedback/ });
-    expect(within(panel).getByText(/He reads every message/)).toBeVisible();
+    expect(within(panel).getByText(/He answers here\./)).toBeVisible();
     await user.type(
       within(panel).getByRole("textbox", { name: "Write to Pavlo" }),
       "Tour skips a step",

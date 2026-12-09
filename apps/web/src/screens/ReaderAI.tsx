@@ -123,9 +123,7 @@ function SentenceChat({
           </ul>
         </section>
       ) : null}
-      {!ready ? (
-        <p className="k-hint">Add your AI key to have sentences explained.</p>
-      ) : !explain.data ? (
+      {!ready ? null : !explain.data ? (
         <Button onClick={() => explain.mutate()} disabled={explain.isPending}>
           {explain.isPending ? <Spinner label="Explaining" /> : <Sparkles size={16} aria-hidden />}
           Explain this sentence
@@ -220,7 +218,7 @@ export function SimplifyPage({ text, onClose }: { text: string; onClose: () => v
         <div role="region" aria-label="Simplified page">
           <p className="k-hint" style={{ margin: "0 0 8px" }}>
             Words you know: {pct(simplify.data.before)} in the original, {pct(simplify.data.after)}{" "}
-            in the simplified version. The original text is unchanged.
+            in the simplified version.
           </p>
           <div
             style={{

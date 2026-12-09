@@ -456,7 +456,7 @@ export function SideBySide({
                 <strong>{note.label}.</strong> {note.note}
               </>
             ) : (
-              "Each colour is one pair: the Dutch words and the English they became."
+              "Each color is one pair of Dutch and English words."
             )}
           </p>
         ) : null}

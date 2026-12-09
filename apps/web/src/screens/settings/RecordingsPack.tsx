@@ -139,8 +139,7 @@ export function RecordingsPack({
       {s.installed ? (
         <>
           <p className="k-hint" style={{ margin: 0 }}>
-            The recordings are on this phone ({formatBytes(s.bytes)}), so words and sentences play
-            even without a server.
+            The recordings are on this phone ({formatBytes(s.bytes)}).
           </p>
           <div className="row">
             <Button variant="ghost" onClick={() => remove.mutate()} disabled={remove.isPending}>
@@ -167,7 +166,7 @@ export function RecordingsPack({
           <p className="k-hint" style={{ margin: 0 }}>
             {ask
               ? `${size}, best on Wi-Fi.`
-              : "These are the recorded words, sentences and stories, in both voices. Without them your phone reads with its own Dutch voice."}
+              : "The recorded words, sentences and stories, in both voices."}
           </p>
           {install.isError ? (
             <p className="error-text" role="alert" style={{ margin: 0 }}>

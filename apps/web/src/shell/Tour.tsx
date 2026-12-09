@@ -95,7 +95,7 @@ const STEPS: Step[] = [
     word: true,
     title: "Tap a word",
     // "{word}" is the step's target token (the story varies); see `wordText`.
-    text: "See what it means here.",
+    text: "Tap a word to see the meaning.",
     tap: true,
     reader: true,
   },
@@ -103,7 +103,7 @@ const STEPS: Step[] = [
     target: ".inspector-panel .k-inspector-head, .inspector-panel",
     reader: true,
     title: "Its card",
-    text: "The word, and what it means in this sentence. Study to learn it.",
+    text: "It will open in a dictionary card with a sentence translation.",
     // Next on step 1 instead of a tap: the tour opens a word's card itself.
     enter: {
       click: [[NEW_CONTENT_WORD, NEW_WORD, ".k-reader .k-tok[data-i]"]],
@@ -114,7 +114,7 @@ const STEPS: Step[] = [
     target: "#k-panel-sentence .sframe || #k-panel-sentence",
     reader: true,
     title: "The sentence and its grammar",
-    text: "The sentence part by part. In the text, a line beside a sentence marks grammar: tap it to focus on it, or open the topic.",
+    text: "In the next tab there is the sentence grammar (you can also chat with AI to explain it).",
     // Pull the card up (the phone's peek hides the tab), then the Sentence tab.
     enter: { click: [["[aria-label='Show all of the word panel']"], ["#k-tab-sentence"]] },
   },
@@ -122,7 +122,7 @@ const STEPS: Step[] = [
     target: "[aria-label='Reading settings']",
     reader: true,
     title: "Aa: how the page looks",
-    text: "Text size, how many new words, and the grammar lines.",
+    text: "Here you can find the reader's menu, like font, its size and background.",
     // A book on a phone hides its bars: Reading controls (⋯) brings them back for these steps.
     enter: {
       closeCard: true,
@@ -134,20 +134,20 @@ const STEPS: Step[] = [
     target: ".rbar-mode, .rbar-modes",
     reader: true,
     title: "Four ways to read",
-    text: "Choose how much help you get. You are in Read now; the next steps show Gloss and Side by side.",
+    text: "Choose how much help you want during reading.",
   },
   {
     target: ".k-reader",
     reader: true,
     title: "Gloss",
-    text: "The English sits above the words you may not know.",
+    text: "The English is below the Dutch words you may not know.",
     enter: { mode: "gloss" },
   },
   {
     target: ".k-sbs, .k-reader",
     reader: true,
     title: "Side by side",
-    text: "The English sits under each sentence.",
+    text: "The English sentence is under the Dutch sentence.",
     tap: true,
     enter: { mode: "side" },
   },
@@ -156,7 +156,7 @@ const STEPS: Step[] = [
     target: ".today-continue",
     route: "/",
     title: "Read",
-    text: "Your story waits on top. Below, stories at your level, and your own texts.",
+    text: "The story you're currently reading is on the top. Below, more stories and your own texts.",
     enter: { mode: "read", closeCard: true },
   },
   {
@@ -164,7 +164,7 @@ const STEPS: Step[] = [
     target: ".due-today, .wd-today",
     route: "/words",
     title: "Words",
-    text: "Today's cards are here. Below, your level.",
+    text: "Here you can find word flashcards to study (also the approximate language levels below).",
     ankiTitle: "Words",
     ankiText: "Your cards are in Anki.",
   },
@@ -177,7 +177,7 @@ const STEPS: Step[] = [
     onPage: "main h1",
     route: "/practice",
     title: "Practice",
-    text: "A short lesson with the words you read, every day. The first one comes after you study a few words.",
+    text: "A short lesson every day with the words you read or study. It starts after you study a few words.",
   },
 ];
 

@@ -24,7 +24,6 @@ export function CoverDialog({ text, onClose }: { text: TextListItem | null; onCl
         if (!o) onClose();
       }}
       title="Cover"
-      description="Use a photo of the book or page, or keep the default cover."
     >
       {text ? <CoverForm key={text.id} text={text} onClose={onClose} /> : null}
     </Dialog>
