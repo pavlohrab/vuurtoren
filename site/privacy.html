@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Privacy · Vuurtoren</title>
+    <link href="https://vuurtoren.app/privacy" rel="canonical" />
+    <meta content="Privacy · Vuurtoren" property="og:title" />
+    <meta
+      content="Vuurtoren is made by Pavlo, one person learning Dutch. Write to him here."
+      property="og:description"
+    />
+    <meta content="website" property="og:type" />
+    <meta content="https://vuurtoren.app/privacy" property="og:url" />
+    <meta content="https://vuurtoren.app/og.png" property="og:image" />
+    <meta content="1280" property="og:image:width" />
+    <meta content="640" property="og:image:height" />
+    <meta content="summary_large_image" name="twitter:card" />
+    <meta
+      content="What leaves your device when you use Vuurtoren, and what doesn't."
+      name="description"
+    />
+    <meta name="theme-color" content="#ece5d9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#151210" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="fonts/bricolage-grotesque-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="preload" href="fonts/literata-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="chart.css" />
+    <link rel="stylesheet" href="demos.css" />
+    <script>
+      document.documentElement.classList.add("js");
+      try {
+        const t = localStorage.getItem("vuurtoren-theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch {}
+    </script>
+    <style>
+      .privacy h2 {
+        font-size: 1.15rem;
+        margin: 1.6em 0 0.35em;
+      }
+      .privacy h2:first-child {
+        margin-top: 0;
+      }
+      .privacy p {
+        max-width: 62ch;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body data-page="about">
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="mark" viewBox="0 0 64 64">
+        <rect style="fill: var(--tower)" x="10" y="8" width="12" height="13" rx="2.5" />
+        <rect style="fill: var(--accent)" x="13" y="11" width="6" height="7" rx="1.2" />
+        <rect style="fill: var(--accent)" x="25" y="11.5" width="35" height="6" rx="3" />
+        <path style="fill: var(--tower)" d="M9 24h14l3.5 33h-21z" />
+        <rect style="fill: var(--tower)" x="3" y="57" width="26" height="3.5" rx="1.2" />
+        <rect
+          style="fill: var(--tower); opacity: 0.32"
+          x="32"
+          y="28"
+          width="28"
+          height="3.5"
+          rx="1.75"
+        />
+        <rect
+          style="fill: var(--tower); opacity: 0.32"
+          x="32"
+          y="37"
+          width="10"
+          height="3.5"
+          rx="1.75"
+        />
+        <rect style="fill: var(--accent)" x="44.5" y="36" width="15.5" height="5.5" rx="2.75" />
+        <rect
+          style="fill: var(--tower); opacity: 0.32"
+          x="32"
+          y="46"
+          width="23"
+          height="3.5"
+          rx="1.75"
+        />
+      </symbol>
+      <defs>
+        <pattern
+          id="hatch"
+          width="6"
+          height="6"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
+          <path class="hatch-line" d="M0 0V6" />
+        </pattern>
+      </defs>
+    </svg>
+    <nav class="nav" aria-label="Main">
+      <div class="in">
+        <a class="brand" href="index.html"
+          ><svg class="logo" aria-hidden="true"><use href="#mark" /></svg>vuurtoren<span
+            class="beta"
+            >Beta</span
+          ></a
+        >
+        <div class="nav-links">
+          <details class="prod">
+            <summary>Products</summary>
+            <div class="menu">
+              <a href="desktop.html"
+                ><b>Desktop</b><span>Windows, macOS, Linux. All the functionality.</span></a
+              >
+              <a href="phone.html"
+                ><b>Phone</b><span>Android and iPhone. Read and review on the go.</span></a
+              >
+              <a class="soon" href="index.html#roadmap"
+                ><b>Vuurtoren Sync<span class="tag">Planned</span></b
+                ><span>Sign in and your devices sync.</span></a
+              >
+            </div>
+          </details>
+          <a href="how.html">How it works</a><a href="docs/index.html">Docs</a
+          ><a href="about.html" aria-current="page">About</a>
+        </div>
+        <button
+          class="theme-btn"
+          type="button"
+          id="theme-btn"
+          aria-label="Theme: as your device"
+          title="Theme: as your device"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <g class="ti ti-system">
+              <rect x="3" y="4" width="18" height="12" rx="2" />
+              <path d="M8 20h8M12 16v4" />
+            </g>
+            <g class="ti ti-light">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+              />
+            </g>
+            <g class="ti ti-dark"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" /></g>
+          </svg>
+        </button>
+        <a class="btn primary small" href="index.html#get">Download</a>
+      </div>
+    </nav>
+    <main>
+      <header class="hero" id="top">
+        <div class="in">
+          <div class="chart">
+            <div class="frame">
+              <div class="title-strip about-strip">
+                <div class="hero-head"><h1>Privacy</h1></div>
+                <div>
+                  <p class="lede">
+                    Your words, texts and progress stay on your device. Vuurtoren tracks nothing,
+                    however some data leaves your device, and what happens to it is described below.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+      <section class="sec">
+        <div class="in">
+          <div class="chart">
+            <div class="frame privacy">
+              <h2>Feedback</h2>
+              <p>
+                When you send feedback, your message goes to us with the app version and the kind of
+                device. If you add a screenshot, a voice note, a log or your name, those go too. The
+                message passes through Cloudflare and reaches us in Telegram, and we answer you in
+                the app.
+              </p>
+              <h2>Writing to us on this site</h2>
+              <p>
+                The form on the About page sends your name, email and message to us the same way. We
+                answer by email.
+              </p>
+              <h2>Sync</h2>
+              <p>
+                If you turn sync on, your data goes to the server or folder you chose, encrypted
+                with your passphrase. We can't read it.
+              </p>
+              <h2>AI</h2>
+              <p>
+                If you add your own AI key, the text you ask about goes straight to your AI
+                provider, under their terms.
+              </p>
+              <h2>Downloads</h2>
+              <p>
+                The app downloads stories, news and language data from data.vuurtoren.app. Like any
+                website, that server sees your IP address.
+              </p>
+              <h2>Questions</h2>
+              <p>Write to <a href="mailto:pavlo@vuurtoren.app">pavlo@vuurtoren.app</a>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="foot">
+      <div class="in">
+        <span class="foot-links"
+          ><a href="index.html">vuurtoren.app</a><a href="desktop.html">Desktop</a
+          ><a href="phone.html">Phone</a><a href="how.html">How it works</a
+          ><a href="docs/index.html">Docs</a><a href="about.html">About</a
+          ><a href="privacy.html">Privacy</a
+          ><a href="https://github.com/pavlohrab/Vuurtoren">GitHub</a></span
+        ><span>MIT · content CC BY-SA</span>
+      </div>
+    </footer>
+  </body>
+</html>
