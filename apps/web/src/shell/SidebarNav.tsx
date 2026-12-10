@@ -86,7 +86,7 @@ export const SidebarNav = memo(function SidebarNav({
       <div className="nav-divider" role="separator" />
       <NavLink to="/grammar" label="Grammar" icon={<BookText size={18} />} secondary />
       <NavLink to="/exam" label="Exam" icon={<ClipboardCheck size={18} />} secondary />
-      <NavLink to="/courses" label="Courses" icon={<GraduationCap size={18} />} secondary />
+      <NavLink to="/courses" label="Courses" icon={<GraduationCap size={18} />} secondary beta />
       {talk ? (
         <NavLink to="/talk" label="Talk" icon={<MessagesSquare size={18} />} secondary />
       ) : null}
@@ -141,6 +141,7 @@ function NavLink({
   badgeWhere = "Practice",
   active,
   secondary,
+  beta,
 }: {
   to: FixedRoute;
   label: string;
@@ -153,6 +154,8 @@ function NavLink({
   active?: boolean;
   /** Folded into the phone tab bar's More sheet. */
   secondary?: boolean;
+  /** A place still in the works: "Beta" beside its name (not part of the link's name). */
+  beta?: boolean;
 }) {
   const className = secondary ? "nav-link nav-link--secondary" : "nav-link";
   return (
@@ -166,6 +169,11 @@ function NavLink({
     >
       {icon}
       <span className="nav-label">{label}</span>
+      {beta ? (
+        <span className="beta-tag" aria-hidden>
+          Beta
+        </span>
+      ) : null}
       {badge ? (
         <span
           className="nav-badge"

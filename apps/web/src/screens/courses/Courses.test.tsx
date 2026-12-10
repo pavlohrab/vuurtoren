@@ -28,6 +28,13 @@ describe("Courses", () => {
     );
   });
 
+  it("says Beta beside Courses in the sidebar and on the page (still in the works)", async () => {
+    setup("/courses");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Courses" })).toHaveTextContent("Beta");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(/Courses\s*Beta/);
+  });
+
   it("deletes a course from its … menu after a confirmation", async () => {
     const { user } = setup("/courses");
     await screen.findByRole("link", { name: "Nederlands voor beginners" });
