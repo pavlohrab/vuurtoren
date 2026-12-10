@@ -9,6 +9,7 @@
 - [Vuurtoren for Phone](https://vuurtoren.app/phone): Vuurtoren for Android and iPhone
 - [How Vuurtoren works](https://vuurtoren.app/how): How Vuurtoren works
 - [About Vuurtoren](https://vuurtoren.app/about): Vuurtoren is made by Pavlo, one person learning Dutch. Write to him here.
+- [Privacy · Vuurtoren](https://vuurtoren.app/privacy): What leaves your device when you use Vuurtoren, and what doesn't.
 
 ## Docs
 
