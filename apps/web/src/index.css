@@ -144,6 +144,7 @@
   flex: none;
 }
 .shell[data-sidebar="collapsed"] .nav-label,
+.shell[data-sidebar="collapsed"] .nav-link .beta-tag,
 .shell[data-sidebar="collapsed"] .k-logo-word {
   display: none;
 }

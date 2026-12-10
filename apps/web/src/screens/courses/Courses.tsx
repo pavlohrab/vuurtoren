@@ -36,7 +36,11 @@ export function Courses() {
   return (
     <div className="page">
       <PageHeader
-        title="Courses"
+        title={
+          <>
+            Courses <span className="beta-tag">Beta</span>
+          </>
+        }
         lede="Study along a textbook you own."
         actions={
           <>

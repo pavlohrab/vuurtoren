@@ -708,6 +708,11 @@ function MoreLink({
     >
       {icon}
       <span>{label}</span>
+      {to === "/courses" ? (
+        <span className="beta-tag" aria-hidden>
+          Beta
+        </span>
+      ) : null}
     </Link>
   );
 }
