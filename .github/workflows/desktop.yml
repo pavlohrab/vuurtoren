@@ -268,7 +268,7 @@ jobs:
       - if: steps.key.outputs.ok == 'true'
         run: pnpm install --frozen-lockfile
       - if: steps.key.outputs.ok == 'true'
-        name: Build the signed APK
+        name: Build the signed APK and the Play bundle
         working-directory: apps/desktop
         env:
           KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -278,7 +278,7 @@ jobs:
         run: |
           echo "$KEY" | base64 -d > "$RUNNER_TEMP/vuurtoren.jks"
           export VUURTOREN_KEYSTORE="$RUNNER_TEMP/vuurtoren.jks"
-          pnpm tauri android build --apk --target aarch64
+          pnpm tauri android build --apk --aab --target aarch64
           rm -f "$RUNNER_TEMP/vuurtoren.jks"
       - if: steps.key.outputs.ok == 'true'
         name: Attach to the release
@@ -294,6 +294,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/apk"
           cp "$apk" "$RUNNER_TEMP/apk/Vuurtoren_${version}_arm64.apk"
           cp "$apk" "$RUNNER_TEMP/apk/Vuurtoren-android.apk"
+          # The same build for Google Play (an Android App Bundle, signed with the same key).
+          aab=$(find apps/desktop/src-tauri/gen/android/app/build/outputs/bundle -name '*-release.aab' | head -n1)
+          [ -n "$aab" ] || { echo "No signed release bundle found."; exit 1; }
+          cp "$aab" "$RUNNER_TEMP/apk/Vuurtoren_${version}_play.aab"
           # The release may not exist yet: the desktop jobs make it, and this job does not wait.
           for i in $(seq 1 60); do
             gh release view "$tag" --repo "$REPO" >/dev/null 2>&1 && break
