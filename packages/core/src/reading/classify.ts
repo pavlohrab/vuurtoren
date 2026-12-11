@@ -4,6 +4,7 @@
 import type { LearnerModel } from "../learner.js";
 import { splitVerbs, tokenKey } from "../match.js";
 import { englishFitsSense, splitMeaningKey } from "../meaning.js";
+import { frequencyPrior, priorAbility } from "./prior.js";
 import type { AnalyzedToken, PlannedToken } from "./types.js";
 
 /**
@@ -51,6 +52,7 @@ function classifyOne(
   t: AnalyzedToken,
   model: LearnerModel,
   split: boolean,
+  ability: number,
   here?: { english: string | undefined; meanings: string[] | undefined },
 ): PlannedToken {
   if (!t.is_word) return { i: t.i, label: "nonword", key: null, pKnown: 0 };
@@ -67,7 +69,11 @@ function classifyOne(
     if (fit) k = model.get(fit);
     else if (k?.fromMeaning) k = undefined;
   }
-  if (!k) return { i: t.i, label: "new", key, pKnown: CLOSED_CLASS_POS.has(t.pos) ? 1 : 0 };
+  if (!k) {
+    if (CLOSED_CLASS_POS.has(t.pos)) return { i: t.i, label: "new", key, pKnown: 1 };
+    // A1: no evidence, so a guess from the word's frequency (prior.ts); it stays new.
+    return { i: t.i, label: "new", key, pKnown: frequencyPrior(t.zipf, ability), guess: true };
+  }
   switch (k.state) {
     case "ignored":
       return { i: t.i, label: "ignored", key, pKnown: 1 };
@@ -78,6 +84,14 @@ function classifyOne(
     default: // "unknown" | "seen": not yet reliably known
       return { i: t.i, label: "new", key, pKnown: k.pKnown };
   }
+}
+
+/**
+ * One token's label on its own, as `classifyTokens` gives it (`split`: the token is a split
+ * verb). For word lists without the text around them, like the story shelf's summary.
+ */
+export function classifyToken(t: AnalyzedToken, model: LearnerModel, split: boolean): PlannedToken {
+  return classifyOne(t, model, split, priorAbility(model));
 }
 
 /**
@@ -92,11 +106,12 @@ export function classifyTokens(
 ): PlannedToken[] {
   const split = splitVerbs(tokens);
   const index = englishHere?.size ? meaningIndex(model) : null;
+  const ability = priorAbility(model);
   const planned = tokens.map((t) => {
     const split1 = split.has(t.i);
-    if (!index) return classifyOne(t, model, split1);
+    if (!index) return classifyOne(t, model, split1, ability);
     const meanings = index.get(tokenKey(t, model, split1));
-    return classifyOne(t, model, split1, { english: englishHere!.get(t.i), meanings });
+    return classifyOne(t, model, split1, ability, { english: englishHere!.get(t.i), meanings });
   });
   tokens.forEach((t, k) => {
     if (t.particle_of === null) return;

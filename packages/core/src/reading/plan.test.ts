@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { WordKnowledge } from "../memory.js";
 import { learningWindow, planSegment, planText, relabelKey, zipfFloor } from "./plan.js";
 import { lemmaZipf } from "./lemmaZipf.js";
+import { frequencyPrior, priorAbility } from "./prior.js";
 import { segmentTokens } from "./segment.js";
 import { filler, known, learning, model, tokenize, type Overrides } from "./testutil.js";
 import { DEFAULT_PLANNER, type AnalyzedToken, type PlannerOptions } from "./types.js";
 
 const noClozes: PlannerOptions = { ...DEFAULT_PLANNER, clozes: false };
+/** A1: the guess for a word of Zipf 5 with no evidence (these models are below 100 words). */
+const G = frequencyPrior(5, priorAbility(model({})));
 
 /** Model marking every word of `toks` known, except those in `except` (and given overrides). */
 function knownExcept(
@@ -219,15 +222,15 @@ describe("planSegment: unknown words", () => {
     expect(p.newTypes).toEqual(["bel"]);
     expect(p.tokens[op]!.label).toBe("introduce");
     expect(p.tokens[op]!.key).toBe("bel");
-    // counted: ik, bel, je + 6 fillers = 9 (op excluded)
+    // counted: ik, bel, je + 6 fillers = 9 (op excluded); bel is a guess
     expect(p.countedWords).toBe(9);
-    expect(p.coverage).toBeCloseTo((8 * 0.99) / 9, 10);
+    expect(p.coverage).toBeCloseTo((8 * 0.99 + G) / 9, 10);
   });
 
   it("reports coverage of the base model, independent of labels", () => {
     const { plan: p } = plan(text, ["alpha"], { alpha: { zipf: 5 } }, noClozes);
-    // 13 counted words, 2 unknown
-    expect(p.coverage).toBeCloseTo((11 * 0.99) / 13, 10);
+    // 13 counted words, 2 unknown (a guess each)
+    expect(p.coverage).toBeCloseTo((11 * 0.99 + 2 * G) / 13, 10);
   });
 });
 

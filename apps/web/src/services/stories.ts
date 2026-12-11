@@ -15,10 +15,11 @@ import {
   type AnalyzedToken,
   type GrammarHit,
   type LearnerModel,
+  classifyToken,
   classifyTokens,
   coverageOf,
   isCounted,
-  tokenKey,
+  isNewWord,
   wordKey,
 } from "@app/core";
 
@@ -288,13 +289,16 @@ function storyCoverage(story: Pick<BundledStory, "tokens">, model: LearnerModel)
   return coverageOf(classifyTokens(story.tokens, model), story.tokens);
 }
 
-/** How many different words of the story are new to the learner (as a text's "N new"). */
+/**
+ * How many different words of the story are new to the learner: the planner's new words
+ * (`isNewWord`), as a text's "N new".
+ */
 export function storyNewWords(story: Pick<BundledStory, "tokens">, model: LearnerModel): number {
   const planned = classifyTokens(story.tokens, model);
   const keys = new Set<string>();
   planned.forEach((p, k) => {
     const t = story.tokens[k];
-    if (p.label === "new" && p.key && t && isCounted(t, p)) keys.add(p.key);
+    if (t && isNewWord(t, p)) keys.add(p.key);
   });
   return keys.size;
 }
@@ -362,9 +366,40 @@ export function loadShelf(): Promise<ShelfStory[]> {
   return shelf;
 }
 
+/** A word shape of the shelf as a token, for classifyToken (no text around it). */
+function shapeToken(
+  text: string,
+  lemma: string,
+  alt: string[],
+  pos: string,
+  zipf: number,
+  unlisted: boolean,
+  name: boolean,
+): AnalyzedToken {
+  return {
+    i: 0,
+    text,
+    lemma,
+    alt_lemmas: alt,
+    pos,
+    morph: "",
+    dep: "",
+    head: 0,
+    sent: 0,
+    start: 0,
+    end: 0,
+    is_word: true,
+    is_propn: name,
+    is_num: false,
+    particle_of: null,
+    zipf,
+    unlisted,
+  };
+}
+
 /**
  * The covers from the shelf's summary: the same numbers as `storyCovers` from the full stories
- * (the same keys and labels as classifyTokens, once per word shape, times how often it occurs).
+ * (classifyToken once per word shape, times how often it occurs).
  */
 export function shelfCovers(
   list: readonly ShelfStory[],
@@ -382,18 +417,17 @@ export function shelfCovers(
     let n = 0;
     const fresh = new Set<string>();
     const ranks: number[] = [];
-    for (const [text, lemma, alt, split, unlisted, count] of s.shapes) {
-      if (rank) {
+    for (const [text, lemma, alt, split, unlisted, count, pos, zipf, name] of s.shapes) {
+      if (rank && !name) {
         const r = rank.get(wordKey("nl", lemma)) ?? Infinity;
         for (let c = 0; c < count; c++) ranks.push(r);
       }
-      if (unlisted) continue; // not counted, like a name
-      const key = tokenKey({ text, lemma, alt_lemmas: alt }, model, split === 1);
-      const k = model.get(key);
-      if (k?.state === "ignored") continue;
-      sum += (k?.pKnown ?? 0) * count;
+      const t = shapeToken(text, lemma, alt, pos, zipf, unlisted === 1, name === 1);
+      const p = classifyToken(t, model, split === 1);
+      if (!isCounted(t, p)) continue;
+      sum += p.pKnown * count;
       n += count;
-      if (!k || (k.state !== "known" && k.state !== "learning")) fresh.add(key);
+      if (isNewWord(t, p)) fresh.add(p.key);
     }
     const coverage = n ? sum / n : 1;
     return {

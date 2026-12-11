@@ -67,9 +67,11 @@ export interface PlannedToken {
   key: string | null;
   /**
    * Probability the learner knows the word (0 for unknown, 1 for ignored and for a closed-class
-   * word with no evidence).
+   * word with no evidence; for another word with no evidence, the guess from its frequency).
    */
   pKnown: number;
+  /** pKnown is the guess from frequency (A1, prior.ts), not evidence. */
+  guess?: true;
 }
 
 /** A reading unit of ~150 word tokens, aligned to sentence boundaries. */
@@ -88,7 +90,7 @@ export interface SegmentPlan {
   tokens: PlannedToken[];
   /** Σ p_known / counted word tokens (ignored and nonwords excluded), in [0, 1]. */
   coverage: number;
-  /** Distinct keys with p_known < 0.5. */
+  /** Distinct keys of the page's new words (`isNewWord`). */
   newTypes: string[];
   /** Keys chosen to introduce (≤ budget), most useful first. */
   introduce: string[];

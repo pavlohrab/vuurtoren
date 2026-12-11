@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { classifyTokens, coverageOf } from "./classify.js";
+import { frequencyPrior, priorAbility } from "./prior.js";
 import { known, learning, model, tokenize } from "./testutil.js";
+
+/** A1: the guess for a word of Zipf 5 (the fixtures' default) with no evidence, small models. */
+const G = frequencyPrior(5, priorAbility(model({})));
 
 describe("classifyTokens", () => {
   it("labels nonwords, ignored, known, learning and new", () => {
@@ -16,7 +20,7 @@ describe("classifyTokens", () => {
     expect(byText["3"]).toMatchObject({ label: "ignored" });
     expect(byText["huizen"]).toMatchObject({ label: "learning", key: "huis", pKnown: 0.6 });
     expect(byText[","]).toMatchObject({ label: "nonword", key: null });
-    expect(byText["boom"]).toMatchObject({ label: "new", key: "boom", pKnown: 0 });
+    expect(byText["boom"]).toMatchObject({ label: "new", key: "boom", pKnown: G, guess: true });
   });
 
   it("matches via alt lemma or surface form and reports the matched key", () => {
@@ -63,8 +67,8 @@ describe("coverageOf", () => {
   it("averages pKnown over counted words only", () => {
     const toks = tokenize("Anna zag een boom.", { anna: { is_propn: true } });
     const p = classifyTokens(toks, model({ zag: known(1), een: known(0.8) }));
-    // counted: Anna(1, a name counts as known), zag(1), een(0.8), boom(0) -> 2.8/4
-    expect(coverageOf(p, toks)).toBeCloseTo(0.7, 10);
+    // counted: Anna(1, a name counts as known), zag(1), een(0.8), boom(guess) -> (2.8 + G)/4
+    expect(coverageOf(p, toks)).toBeCloseTo((2.8 + G) / 4, 10);
   });
 
   it("does not count detached particles", () => {
@@ -73,7 +77,7 @@ describe("coverageOf", () => {
     expect(coverageOf(p, toks)).toBe(1); // only "bel" counts, p=1
     const toks2 = tokenize("bel op boom", { op: { particle_of: 0 } });
     const p2 = classifyTokens(toks2, model({ bel: known(1) }));
-    expect(coverageOf(p2, toks2)).toBeCloseTo(0.5, 10);
+    expect(coverageOf(p2, toks2)).toBeCloseTo((1 + G) / 2, 10);
   });
 
   // A2: the coverage studies count names and assume function words known (Hu & Nation 2000;
@@ -88,14 +92,14 @@ describe("coverageOf", () => {
       ziet: { pos: "VERB" },
     });
     const p = classifyTokens(toks, model({ ziet: known(1) }));
-    // counted: Toon(1), ziet(1), de(1), boom(0), en(1), ik(1) -> 5/6
-    expect(coverageOf(p, toks)).toBeCloseTo(5 / 6, 10);
+    // counted: Toon(1), ziet(1), de(1), boom(guess), en(1), ik(1) -> (5 + G)/6
+    expect(coverageOf(p, toks)).toBeCloseTo((5 + G) / 6, 10);
     const at = (w: string) => p[toks.findIndex((t) => t.text === w)]!;
     // their state stays as it is: a name is ignored, a small word with no card is new
     expect(at("Toon").label).toBe("ignored");
     expect(at("de").label).toBe("new");
     expect(at("ik").label).toBe("new");
-    expect(at("boom")).toMatchObject({ label: "new", pKnown: 0 });
+    expect(at("boom")).toMatchObject({ label: "new", pKnown: G });
   });
 
   it("keeps a small word's own evidence (A2)", () => {
@@ -112,7 +116,7 @@ describe("coverageOf", () => {
   it("still leaves out numbers and words the learner ignored", () => {
     const toks = tokenize("42 ding boom", { boom: { pos: "NOUN" } });
     const p = classifyTokens(toks, model({ ding: { state: "ignored", pKnown: 0 } }));
-    expect(coverageOf(p, toks)).toBe(0);
+    expect(coverageOf(p, toks)).toBeCloseTo(G, 10); // only boom counts
   });
 
   it("is 1 when nothing is counted", () => {
@@ -137,7 +141,7 @@ describe("classifyTokens per sentence meaning (MEANING-1)", () => {
     const m = model({ "zijn~his": learning(0.7), zijn: { ...learning(0.7), fromMeaning: true } });
     const p = classifyTokens(toks, m, here);
     expect(p[his]).toMatchObject({ label: "learning", key: "zijn", pKnown: 0.7 });
-    expect(p[are]).toMatchObject({ label: "new", key: "zijn", pKnown: 0 });
+    expect(p[are]).toMatchObject({ label: "new", key: "zijn", pKnown: G });
   });
 
   it("the word's own card answers where the sentence uses another meaning", () => {

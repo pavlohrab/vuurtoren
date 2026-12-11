@@ -18,6 +18,22 @@ import type {
 
 /** Words with pKnown below this are "unknown" for planning. */
 export const UNKNOWN_THRESHOLD = 0.5;
+/**
+ * A word with no evidence whose guess from frequency (A1) is this or more is not a new word on
+ * the page: it is not introduced or glossed. A lower guess leaves it a new word, since the guess
+ * is weaker than evidence. Chosen, not fitted.
+ */
+export const GUESS_KNOWN = 0.9;
+
+/**
+ * Is this token a new word of the page (one to introduce or gloss)? A counted word not yet
+ * studied, with pKnown below UNKNOWN_THRESHOLD, or below GUESS_KNOWN when pKnown is a guess.
+ * The one rule behind a plan's `newTypes` and a text's "N new".
+ */
+export function isNewWord(t: AnalyzedToken, p: PlannedToken): p is PlannedToken & { key: string } {
+  if (!isCounted(t, p) || p.key === null || p.label !== "new") return false;
+  return p.pKnown < (p.guess ? GUESS_KNOWN : UNKNOWN_THRESHOLD);
+}
 /** Recall range of words chosen as clozes (shakier words preferred within it). */
 const CLOZE_P_RANGE = [0.6, 0.99] as const;
 /** Function words make poor clozes ("met", "de", "hij"): only content words are blanked. */
@@ -184,8 +200,7 @@ function planFromClassified(
   toks.forEach((t, k) => {
     const p = base[k]!;
     // Only words not yet studied: an overdue Anki "learning" word stays "learning".
-    if (!isCounted(t, p) || p.key === null || p.label !== "new" || p.pKnown >= UNKNOWN_THRESHOLD)
-      return;
+    if (!isNewWord(t, p)) return;
     const u = unknown.get(p.key);
     if (u) {
       u.repeats++;
@@ -296,8 +311,9 @@ export function relabelKey<P extends SegmentPlan>(plan: P, key: string, change: 
   const cloze = new Set(plan.clozes);
   const label: TokenLabel = change;
   const pKnown = change === "learning" ? 0.2 : 1;
+  // The word's new state is the learner's word, no longer a guess.
   const tokens = plan.tokens.map((t) =>
-    t.key === key && !cloze.has(t.i) ? { ...t, label, pKnown } : t,
+    t.key === key && !cloze.has(t.i) ? { i: t.i, key: t.key, label, pKnown } : t,
   );
   const drop = (keys: string[]) => keys.filter((k) => k !== key);
   return {

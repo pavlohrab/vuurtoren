@@ -112,7 +112,9 @@ describe("stories", () => {
     // Names are not counted: "Sam slaapt" is all known.
     expect(by.easy).toMatchObject({ coverage: 1, stretch: false, textId: null });
     expect(by.mid).toMatchObject({ coverage: 1, textId: "t1" });
-    expect(by.hard).toMatchObject({ coverage: 0, stretch: true });
+    // No card for any word of "Het onweer raast": only the guess from frequency (A1).
+    expect(by.hard).toMatchObject({ stretch: true });
+    expect(by.hard!.coverage).toBeLessThan(0.5);
     expect(storyRows(covers).map((r) => [r.name, r.covers.map((c) => c.slug)])).toEqual([
       // One story is no choice: "Your level" only from two.
       ["A2", ["mid"]],
