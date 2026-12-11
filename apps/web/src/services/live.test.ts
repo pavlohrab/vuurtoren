@@ -809,6 +809,8 @@ describe("a gloss is the word's meaning in its sentence (Gloss mode)", () => {
     const glosses = await services.glosses("koe", [at("alle"), at("Ze")]);
     expect(glosses[at("alle")]).toEqual({ text: "all" });
     expect(glosses[at("Ze")]).toEqual({ text: "they" });
+    // The word sheet lists the determiner's meaning first, not the adverb card's.
+    expect((await services.inspect("koe", at("alle"))).glosses[0]).toBe("all, all of");
   });
 });
 

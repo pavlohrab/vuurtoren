@@ -59,3 +59,21 @@ describe("composeGlosses meanings", () => {
     ]);
   });
 });
+
+describe("composeGlosses with a card", () => {
+  const info = (gloss: string) => ({ gloss }) as never;
+  const al = [
+    entry("det", ["all, all of"]),
+    entry("adv", ["already", "yet"]),
+    entry("conj", ["even if"]),
+  ];
+
+  it("lists the meaning of the word's part of speech first when the card is another's ('alle')", () => {
+    // The starter card "al" is the adverb; "alle mannen" is the determiner.
+    expect(composeGlosses(info("already"), al as never, "DET").glosses[0]).toBe("all, all of");
+  });
+
+  it("keeps the card first when it is this part of speech's", () => {
+    expect(composeGlosses(info("already"), al as never, "ADV").glosses[0]).toBe("already");
+  });
+});
