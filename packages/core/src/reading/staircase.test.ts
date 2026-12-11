@@ -20,6 +20,24 @@ describe("updateStaircase", () => {
       { clozeAccuracy: null, lookupsPer100: 1 },
       S(0.975, 4),
     ],
+    [
+      "English shown, no blanks, a lookup is not easy",
+      S(0.98, 3),
+      { clozeAccuracy: null, lookupsPer100: 1, englishShown: true },
+      S(0.98, 3),
+    ],
+    [
+      "English shown, blanks answered well is still easy",
+      S(0.98, 3),
+      { clozeAccuracy: 0.9, lookupsPer100: 1, englishShown: true },
+      S(0.975, 4),
+    ],
+    [
+      "English shown, many lookups is still hard",
+      S(0.98, 3),
+      { clozeAccuracy: null, lookupsPer100: 7, englishShown: true },
+      S(0.985, 2),
+    ],
     // AL1: no blanks answered and no lookup is no evidence (skimmed, jumped past): hold.
     ["no evidence holds", S(0.98, 3), { clozeAccuracy: null, lookupsPer100: 0 }, S(0.98, 3)],
     [

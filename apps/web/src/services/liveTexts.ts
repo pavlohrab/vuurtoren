@@ -725,7 +725,13 @@ export function createLiveTexts({
       const { lang } = await settings();
       const current = (await repo.staircase(lang)) ?? DEFAULT_STAIRCASE;
       const next = updateStaircase(current, outcome);
-      await repo.append({ type: "ReadingProgress", textId, segment, ...outcome });
+      await repo.append({
+        type: "ReadingProgress",
+        textId,
+        segment,
+        clozeAccuracy: outcome.clozeAccuracy,
+        lookupsPer100: outcome.lookupsPer100,
+      });
       await repo.append({ type: "StaircaseUpdated", lang, state: next });
       learner.changed();
       return next;

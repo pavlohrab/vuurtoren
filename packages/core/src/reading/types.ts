@@ -133,6 +133,8 @@ export interface ReadingOutcome {
   clozeAccuracy: number | null;
   /** Word lookups per 100 word tokens read. */
   lookupsPer100: number;
+  /** The English was on screen (Gloss, Side by side). Not stored with the page. */
+  englishShown?: boolean;
 }
 
 /** A Dutch word group and the English words it became (side-by-side reader). */

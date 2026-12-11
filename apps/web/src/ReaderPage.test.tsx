@@ -209,6 +209,35 @@ describe("ReaderPage", () => {
     expect(finish.mock.calls[0]?.[2]).toMatchObject({ clozeAccuracy: 0 });
   });
 
+  it("tells the staircase when the English was on screen", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Gloss" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    expect(finish.mock.calls[0]?.[2]).toMatchObject({ englishShown: true });
+  });
+
+  it("does not mark a Read page as English shown", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    expect(finish.mock.calls[0]?.[2]).toMatchObject({ englishShown: false });
+  });
+
   it("toasts the reason when saving progress fails", async () => {
     setup("/read/t-utrecht", (s) => ({
       ...s,

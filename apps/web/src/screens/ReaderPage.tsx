@@ -1111,6 +1111,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     await services.finishSegment(textId, seg, {
       clozeAccuracy: tested > 0 ? credit / tested : null,
       lookupsPer100: words > 0 ? (lookups.current / words) * 100 : 0,
+      englishShown: mode === "gloss" || mode === "side",
     });
     finished.current.add(seg);
     lookups.current = 0;

@@ -21,14 +21,17 @@ const COVERAGE_STEP = 0.005;
  * Otherwise unchanged. Bounds: T in [0.92, 0.99], B in [1, 5] (per page); T is rounded to 3 decimals.
  */
 export function updateStaircase(state: StaircaseState, outcome: ReadingOutcome): StaircaseState {
-  const { clozeAccuracy: acc, lookupsPer100: lookups } = outcome;
+  const { clozeAccuracy: acc, lookupsPer100: lookups, englishShown } = outcome;
   const round3 = (x: number) => Math.round(x * 1000) / 1000;
   const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
   let dir = 0;
   if ((acc !== null && acc < 0.7) || lookups > 6) dir = 1;
   // Easy needs evidence (AL1): blanks answered well, or a page actually read with a lookup or
-  // two. A page with neither (skimmed, jumped past) holds.
-  else if (acc !== null ? acc >= 0.85 && lookups < 2 : lookups > 0 && lookups < 2) dir = -1;
+  // two. A page with neither (skimmed, jumped past) holds. With the English on screen and no
+  // blanks, few lookups say nothing: lookups vary 9 to 177 per person and do not track learning
+  // (Peters et al. 2009, p. 140), so that page holds too.
+  else if (acc !== null ? acc >= 0.85 && lookups < 2 : !englishShown && lookups > 0 && lookups < 2)
+    dir = -1;
   // One page is not enough (AL1): step only when this page agrees with the one before;
   // otherwise remember this one's verdict and hold.
   const lean = state.lean ?? 0;

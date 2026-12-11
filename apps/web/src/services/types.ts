@@ -477,7 +477,7 @@ export interface AppServices
   finishSegment(
     textId: string,
     segment: number,
-    outcome: { clozeAccuracy: number | null; lookupsPer100: number },
+    outcome: { clozeAccuracy: number | null; lookupsPer100: number; englishShown?: boolean },
   ): Promise<StaircaseState>;
   getSettings(): Promise<Settings>;
   saveSettings(patch: Partial<Settings>): Promise<void>;
