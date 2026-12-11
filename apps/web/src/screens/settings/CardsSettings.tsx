@@ -1,5 +1,5 @@
 /**
- * Settings → Language & decks, the cards part. Connected mode: one action, "Move from Anki to
+ * Settings → Your words, the cards part. Connected mode: one action, "Move from Anki to
  * Vuurtoren". Native mode: what Vuurtoren holds, importing a deck file, each deck's target retention
  * and limits, and FSRS tuning ("Optimise now").
  */

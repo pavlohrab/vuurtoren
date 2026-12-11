@@ -44,7 +44,7 @@ const TONE = {
   comfortable: "success",
   stretch: "accent",
   challenging: "warm",
-  weave: "warm",
+  veryChallenging: "warm",
 } as const;
 
 /** A message's text with every word opening the inspector. */

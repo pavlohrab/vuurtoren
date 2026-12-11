@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 /**
  * Shown instead of "No nl vocabulary decks found": Vuurtoren has no decks to read yet, which is
- * fine. Points to onboarding and to Settings → Language & decks.
+ * fine. Points to onboarding and to Settings → Your words.
  */
 export function NoDecksHelp() {
   return (

@@ -1,5 +1,5 @@
 /**
- * Settings → Sync: your data on every device, through a place you choose, encrypted with a
+ * Settings → Your devices: your data on every device, through a place you choose, encrypted with a
  * passphrase before it leaves the device. On a page served by a Vuurtoren server, that server
  * is offered as the place, and this section also makes sync tokens for your other devices and
  * shows the QR code that connects a phone (Add a phone). Elsewhere, Connect to your server

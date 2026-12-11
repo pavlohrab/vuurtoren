@@ -10,7 +10,7 @@ export const BAND_LABEL: Record<DifficultyBand, string> = {
   comfortable: "Comfortable",
   stretch: "Stretch",
   challenging: "Challenging",
-  weave: "Very challenging",
+  veryChallenging: "Very challenging",
 };
 
 export interface CoverageMeterProps {

@@ -6,7 +6,7 @@ import type { AppServices } from "../services/types.js";
 
 /**
  * A `vuurtoren://connect` link (a phone opened it from the server's Add a phone, or the app
- * started with it) opens Settings → Sync, where Connect to your server uses it.
+ * started with it) opens Settings → Your devices, where Connect to your server uses it.
  */
 export function useConnectLinks(services: AppServices, queryClient: QueryClient): void {
   const navigate = useNavigate();

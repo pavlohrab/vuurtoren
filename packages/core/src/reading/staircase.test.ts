@@ -370,8 +370,8 @@ describe("textDifficulty", () => {
     [0.95, "stretch"],
     [0.949, "challenging"],
     [0.9, "challenging"],
-    [0.899, "weave"],
-    [0, "weave"],
+    [0.899, "veryChallenging"],
+    [0, "veryChallenging"],
   ] as const)("band for coverage %f is %s", (c, band) => {
     expect(bandOf(c)).toBe(band);
     expect(textDifficulty([plan(c, 10)]).band).toBe(band);

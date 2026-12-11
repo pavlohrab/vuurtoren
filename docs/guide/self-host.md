@@ -29,8 +29,8 @@ Set `VUURTOREN_NLP_VARIANT` in `.env` to pick one. Leave it empty for the standa
 | `-full` | The standard one with the dictionary, sentences and translation inside | The server has no internet access         |
 
 All three download what they lack on the first start (`-full` only the voices and speech
-recognition, `-slim` not the Dutch voice, which it can't use). Settings → Advanced → Server status
-on a device shows what is still missing.
+recognition, `-slim` not the Dutch voice, which it can't use). Settings → Data → Advanced → Server
+status on a device shows what is still missing.
 
 ## Start it
 
@@ -61,8 +61,8 @@ which takes a few minutes. You can watch it with `docker compose logs -f nlp`.
 1. Open your server's address in a browser and sign in. You see **Your devices**.
 2. **First device** (your computer or your phone): in the app, Settings → Your devices → Connect
    to your server. Type the address, your user name and password. Then choose **Start new sync
-   data here** and a passphrase. Keep the recovery key it shows.
-3. **Every other device:** connect the same way, or scan the QR code from **Add a device** on the
+   data** and a passphrase. Keep the recovery key it shows.
+3. **Every other device:** connect the same way, or scan the QR code from **Add a phone** on the
    server's page with the phone. Then **Join existing sync data** with the same passphrase. Your words
    and texts download.
 

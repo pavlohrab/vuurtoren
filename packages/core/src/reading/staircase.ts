@@ -195,7 +195,7 @@ export function estimateVocabulary(model: LearnerModel): number {
   return Math.max(MIN_VOCAB_ESTIMATE, Math.round(sum));
 }
 
-export type DifficultyBand = "comfortable" | "stretch" | "challenging" | "weave";
+export type DifficultyBand = "comfortable" | "stretch" | "challenging" | "veryChallenging";
 
 /** A SegmentPlan that also records how many words counted towards its coverage. */
 export interface WeightedSegmentPlan extends SegmentPlan {
@@ -207,12 +207,12 @@ function weightOf(plan: SegmentPlan): number {
   return plan.tokens.filter((t) => t.label !== "nonword" && t.label !== "ignored").length;
 }
 
-/** Band for a coverage value: >= 0.98 comfortable, >= 0.95 stretch, >= 0.90 challenging, else weave. */
+/** Band for a coverage value: >= 0.98 comfortable, >= 0.95 stretch, >= 0.90 challenging, else veryChallenging. */
 export function bandOf(coverage: number): DifficultyBand {
   if (coverage >= 0.98) return "comfortable";
   if (coverage >= 0.95) return "stretch";
   if (coverage >= 0.9) return "challenging";
-  return "weave";
+  return "veryChallenging";
 }
 
 /**

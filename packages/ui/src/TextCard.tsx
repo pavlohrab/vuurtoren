@@ -51,7 +51,7 @@ export function TextCard({
         <span>{wordCount.toLocaleString("en")} words</span>
         {newTypes !== null ? <WordStateChip state="unknown" count={newTypes} /> : null}
         {/* No band chip below "challenging": there is no weave mode to suggest yet. */}
-        {band && band !== "weave" && band !== "comfortable" ? (
+        {band && band !== "veryChallenging" && band !== "comfortable" ? (
           <Chip tone="warm">{BAND_LABEL[band]}</Chip>
         ) : null}
       </div>

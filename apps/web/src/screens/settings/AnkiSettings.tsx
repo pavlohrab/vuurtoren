@@ -59,7 +59,7 @@ export function AnkiConnectionHelp({ status, denied }: { status: AnkiStatus; den
 }
 
 /**
- * Settings > Language & decks, top: is Anki reachable? Connect (Anki asks to allow this site),
+ * Settings > Your words, top: is Anki reachable? Connect (Anki asks to allow this site),
  * check again, and sync the decks. The address and key are under Advanced.
  */
 export function AnkiConnection() {

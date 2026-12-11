@@ -300,7 +300,7 @@ export type LanguageConnection = {
   direct?: typeof fetch;
 };
 
-/** What a language server's `/health` says (Settings > Server status). */
+/** What a language server's `/health` says (Settings > Data > Advanced > Server status). */
 export interface NlpHealth {
   version: string;
   analyzerVersion?: string;
