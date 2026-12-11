@@ -204,7 +204,7 @@ describe("Settings", () => {
       ).toBeInTheDocument();
       // Speech recognition is optional, and the analysis version only goes into Copy.
       expect(within(status).queryByText(/listen|a1-abc/)).toBeNull();
-      expect(within(status).getByText("Texts are analysed")).toBeInTheDocument();
+      expect(within(status).getByText("Texts are analyzed")).toBeInTheDocument();
       expect(within(status).getByText("Anki")).toBeInTheDocument();
       expect(within(status).getByRole("button", { name: "Copy" })).toBeInTheDocument();
     });

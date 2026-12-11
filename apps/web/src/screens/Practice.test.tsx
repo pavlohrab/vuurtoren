@@ -79,7 +79,7 @@ describe("Practice start view", () => {
     expect(document.body).not.toHaveTextContent(/review/i);
     await user.click(screen.getByText("Practice options"));
     const chips = [
-      "Recognise a word",
+      "Recognize a word",
       "Recall a word",
       "Verb and word forms",
       "de or het",
@@ -89,8 +89,8 @@ describe("Practice start view", () => {
       expect(screen.getByRole("button", { name: c })).toHaveAttribute("aria-pressed", "true");
     for (const c of chips.slice(1)) await user.click(screen.getByRole("button", { name: c }));
     // the last selected skill cannot be switched off
-    await user.click(screen.getByRole("button", { name: "Recognise a word" }));
-    expect(screen.getByRole("button", { name: "Recognise a word" })).toHaveAttribute(
+    await user.click(screen.getByRole("button", { name: "Recognize a word" }));
+    expect(screen.getByRole("button", { name: "Recognize a word" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -226,7 +226,7 @@ describe("Practice session", () => {
     );
     expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
     expect(screen.getByText("21 exercises tomorrow")).toBeVisible();
-    expect(screen.getByText(/19 words you haven’t practised yet · optional/)).toBeVisible();
+    expect(screen.getByText(/19 words you haven’t practiced yet · optional/)).toBeVisible();
   });
 
   it("refreshes Today after a review and continues with the remaining review", async () => {
@@ -300,7 +300,7 @@ describe("Practice session", () => {
       await screen.findByText(`${MOCK_EXERCISES.length} of ${MOCK_EXERCISES.length} correct.`),
     ).toBeInTheDocument();
     expect(answers).toHaveLength(MOCK_EXERCISES.length);
-    expect(screen.queryByText(/Practise again/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Practice again/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back to Practice" }));
     // Everything was just practised: nothing is due or new, so there is no Start button.
     expect(await screen.findByRole("heading", { name: "All caught up" })).toBeInTheDocument();
@@ -331,7 +331,7 @@ describe("Practice session", () => {
       <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
     );
     expect(
-      await screen.findByRole("heading", { name: "Nothing to practise yet" }),
+      await screen.findByRole("heading", { name: "Nothing to practice yet" }),
     ).toBeInTheDocument();
     expect(
       screen.getByText("Exercises start with the words you study while you read."),
@@ -364,7 +364,7 @@ describe("Practice session", () => {
     render(
       <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
     );
-    await screen.findByRole("heading", { name: "Nothing to practise yet" });
+    await screen.findByRole("heading", { name: "Nothing to practice yet" });
     expect(screen.queryByRole("link", { name: "Find something to read" })).toBeNull();
     release();
     expect(await screen.findByRole("button", { name: /^Read / })).toBeInTheDocument();
@@ -376,7 +376,7 @@ describe("Practice session", () => {
       <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
     );
     expect(
-      await screen.findByRole("heading", { name: "Nothing to practise yet" }),
+      await screen.findByRole("heading", { name: "Nothing to practice yet" }),
     ).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Find something to read" })).toBeInTheDocument();
   });
@@ -413,7 +413,7 @@ describe("Practice session", () => {
     await user.keyboard(String(wrong));
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("heading", { name: "Lesson done" })).toHaveFocus();
-    expect(screen.getByText("1 word to practise again")).toBeInTheDocument();
+    expect(screen.getByText("1 word to practice again")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to the text" })).toHaveAttribute(
       "href",
       "/read/t-utrecht",
@@ -510,7 +510,7 @@ describe("Practice session", () => {
     expect(answers).toHaveLength(1);
     await user.keyboard("{Enter}");
     expect(await screen.findByText("0 of 1 correct.")).toBeInTheDocument();
-    expect(screen.getByText("Practise again")).toBeInTheDocument();
+    expect(screen.getByText("Practice again")).toBeInTheDocument();
     // A word to look at again opens the inspector here, not another page.
     await user.click(screen.getByRole("button", { name: "gracht" }));
     const panel = await screen.findByRole("complementary", { name: "Inspector" });
@@ -553,7 +553,7 @@ describe("Practice session", () => {
         history={createMemoryHistory({ initialEntries: ["/practice?words=gracht,brug"] })}
       />,
     );
-    expect(await screen.findByRole("heading", { name: "Practise these words" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Practice these words" })).toBeVisible();
     expect(screen.getByText("gracht, brug")).toBeInTheDocument();
     await begin(user);
     await waitFor(() => expect(calls).toHaveLength(1));

@@ -352,7 +352,7 @@ function DueToday({
           </Link>
           {practise ? (
             <Link to="/practice" className="k-btn k-btn--secondary due-today-start">
-              Practise these words
+              Practice these words
             </Link>
           ) : null}
         </>

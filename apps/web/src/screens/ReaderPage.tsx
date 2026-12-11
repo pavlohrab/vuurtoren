@@ -1542,7 +1542,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             search={{ words: endTaps!.join(","), start: "1", from: `text:${textId}` }}
             className="k-btn k-btn--secondary"
           >
-            Practise these {endTaps!.length} words
+            Practice these {endTaps!.length} words
           </Link>
         </section>
       ) : null}

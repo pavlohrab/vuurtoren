@@ -123,7 +123,7 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
     if (/unreachable|HTTP 50[234]/.test(raw)) {
       return withDetails({
         source: "nlp",
-        message: "The language server is not reachable, so the text could not be analysed.",
+        message: "The language server is not reachable, so the text could not be analyzed.",
         next: "Check that it is running and its address is right (Data → Advanced), then try again.",
         go: SETTINGS_PLACES.data,
       });

@@ -22,7 +22,7 @@ const MESSAGES: Record<string, string> = {
   permission: "The microphone isn't allowed.",
   network: "Speech recognition needs the internet, and it isn't there.",
   busy: "Speech recognition is busy. Try again.",
-  language: "This phone can't recognise Dutch yet.",
+  language: "This phone can't recognize Dutch yet.",
   audio: "The microphone didn't work.",
 };
 const OTHER = "Speech recognition didn't work. Try again.";

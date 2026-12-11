@@ -104,7 +104,7 @@ function WordsTab({
           search={{ words: (toLearn.length ? toLearn : keys).slice(0, 60).join(",") }}
           className="k-btn k-btn--secondary k-btn--sm"
         >
-          Practise these words
+          Practice these words
         </Link>
         {anki}
         <Link
@@ -168,7 +168,7 @@ function GrammarTab({ unit, topics }: { unit: UnitView; topics: UnitGrammarTopic
                   params={{ topic: t.topicId }}
                   className="k-btn k-btn--secondary k-btn--sm"
                 >
-                  Practise
+                  Practice
                 </Link>
               </li>
             ))}

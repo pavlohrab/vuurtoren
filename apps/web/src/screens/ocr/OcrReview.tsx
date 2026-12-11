@@ -255,7 +255,7 @@ export function OcrReview({
             <div className="stack">
               <textarea
                 className="k-textarea ocr-review__textarea"
-                aria-label="Recognised text"
+                aria-label="Recognized text"
                 value={editingAll}
                 rows={16}
                 onChange={(e) => setEditingAll(e.target.value)}
@@ -290,7 +290,7 @@ export function OcrReview({
                         {flag.status === "fixed"
                           ? `Changed from “${value.text.slice(flag.start, flag.end)}”`
                           : flag.status === "kept"
-                            ? "Kept as recognised"
+                            ? "Kept as recognized"
                             : REASON[flag.reason]}
                       </span>
                     </span>

@@ -79,7 +79,7 @@ describe("Courses", () => {
     expect(learnNextForUnit).toHaveBeenCalledWith("demo-course", 1);
     expect(await screen.findByText("2 words moved to the front in Anki")).toBeInTheDocument();
     expect(screen.getByText("Not in Anki")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Practise these words" }).getAttribute("href")).toMatch(
+    expect(screen.getByRole("link", { name: "Practice these words" }).getAttribute("href")).toMatch(
       /^\/practice\?words=/,
     );
     // A word opens the inspector here.

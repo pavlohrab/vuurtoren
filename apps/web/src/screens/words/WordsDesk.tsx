@@ -347,7 +347,7 @@ export function WordsDesk() {
               Start
             </Link>
             <Link to="/practice" className="wd-ghost">
-              Practise these words
+              Practice these words
             </Link>
           </section>
         ) : known ? (
@@ -357,7 +357,7 @@ export function WordsDesk() {
               You study your cards in Anki. Words you add go to your Anki deck.
             </p>
             <Link to="/practice" className="wd-ghost">
-              Practise these words
+              Practice these words
             </Link>
           </section>
         ) : null}

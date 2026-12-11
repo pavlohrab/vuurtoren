@@ -164,7 +164,7 @@ export function TextComplete({
               className="practice-next-link"
             >
               <Dumbbell size={18} aria-hidden />
-              <span>Practise these {plural(keys.length, "word")}</span>
+              <span>Practice these {plural(keys.length, "word")}</span>
               <ArrowRight size={16} aria-hidden />
             </Link>
           ) : null}

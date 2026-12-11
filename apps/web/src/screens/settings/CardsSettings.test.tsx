@@ -78,7 +78,7 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
     expect(await screen.findByText(/Imported 50 cards from 50 notes/)).toBeVisible();
 
     expect(screen.getByText(/Using the FSRS defaults/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Optimise now" }));
+    await user.click(screen.getByRole("button", { name: "Optimize now" }));
     expect(await screen.findByText(/Tuned on 31,?877 reviews/)).toBeVisible();
     const table = screen.getByRole("table", { name: "Fit before and after tuning" });
     expect(within(table).getByText("0.3378")).toBeVisible();

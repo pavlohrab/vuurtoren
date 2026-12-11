@@ -933,7 +933,7 @@ export function createMockServices(
         kind = input.kind;
       }
       if (!content) throw new Error("There is no text to import.");
-      onProgress?.("Analysing words");
+      onProgress?.("Analyzing words");
       await delay(latency * 3);
       const id = addText(
         title,

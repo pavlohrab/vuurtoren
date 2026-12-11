@@ -125,7 +125,7 @@ export function Grammar() {
               className="k-btn k-btn--secondary"
               title={practise.title}
             >
-              Practise grammar
+              Practice grammar
             </Link>
           ) : null
         }

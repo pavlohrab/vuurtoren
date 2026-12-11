@@ -36,7 +36,7 @@ export function CoverageMeter({ value, block, hideValue, label, className }: Cov
       <span className={cn("k-meter", block && "k-meter--block", className)}>
         {labelEl}
         <span className="k-meter-value" style={{ color: "var(--ink-muted)" }}>
-          Not analysed
+          Not analyzed
         </span>
       </span>
     );

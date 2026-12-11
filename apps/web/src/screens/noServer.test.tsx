@@ -158,7 +158,7 @@ describe("the browser app without a server", () => {
       return screen.findByText(/There are no sentences with this topic/);
     };
     expect((await run("/nlp")).textContent).toBe(
-      "There are no sentences with this topic to practise yet. Read a text that uses it.",
+      "There are no sentences with this topic to practice yet. Read a text that uses it.",
     );
     expect((await run("https://my.server/nlp")).textContent).toMatch(
       /language server is reachable/,

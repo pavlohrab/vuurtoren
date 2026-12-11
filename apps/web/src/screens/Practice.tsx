@@ -62,7 +62,7 @@ import { useWideDesk } from "./words/WordsHome.js";
 export { countLessonToday };
 
 export const SKILLS: { skill: Skill; label: string; long: string }[] = [
-  { skill: "recognition", label: "Recognition", long: "Recognise a word" },
+  { skill: "recognition", label: "Recognition", long: "Recognize a word" },
   { skill: "recall", label: "Recall", long: "Recall a word" },
   { skill: "form", label: "Forms", long: "Verb and word forms" },
   { skill: "gender", label: "Gender", long: "de or het" },
@@ -305,9 +305,9 @@ function PracticeSession({
             }}
             {...(focus
               ? {
-                  emptyTitle: "Nothing to practise for these words",
+                  emptyTitle: "Nothing to practice for these words",
                   emptyText:
-                    "Vuurtoren has no example sentences for them yet. Read a text that uses them, or practise the words that are due.",
+                    "Vuurtoren has no example sentences for them yet. Read a text that uses them, or practice the words that are due.",
                 }
               : reviewOnly
                 ? {
@@ -516,7 +516,7 @@ function StartView({
         {!fresh ? <PracticeToday overview={o} /> : null}
         <EmptyState
           icon={<Dumbbell size={20} />}
-          title={fresh ? "Nothing to practise yet" : "All caught up"}
+          title={fresh ? "Nothing to practice yet" : "All caught up"}
           description={
             fresh
               ? "Exercises start with the words you study while you read."
@@ -667,7 +667,7 @@ function StartView({
                     ? "Preparing…"
                     : startReviews
                       ? plural(due, "exercise")
-                      : `${plural(o.newAvailable, "word")} you haven’t practised yet`
+                      : `${plural(o.newAvailable, "word")} you haven’t practiced yet`
                 }
                 label={startLabel}
                 disabled={loading || !canStart || effective.length === 0}
@@ -693,7 +693,7 @@ function StartView({
                   <LessonCard
                     icon={<Dumbbell size={18} aria-hidden />}
                     title="New words"
-                    sub={`${plural(o.newAvailable, "word")} you haven’t practised yet · optional`}
+                    sub={`${plural(o.newAvailable, "word")} you haven’t practiced yet · optional`}
                     label={startLabel}
                     disabled={loading || !canStart || effective.length === 0}
                     onClick={go}
@@ -794,7 +794,7 @@ function StartView({
   return (
     <>
       <PageHeader
-        title={focus ? "Practise these words" : "Practice"}
+        title={focus ? "Practice these words" : "Practice"}
         lede={
           focus ? (
             <>
@@ -835,7 +835,7 @@ function StartView({
         ) : null}
         {noVoice ? (
           <p className="k-hint practice-note" role="note">
-            Add a Dutch voice in your system&rsquo;s settings to practise listening and dictation.
+            Add a Dutch voice in your system&rsquo;s settings to practice listening and dictation.
           </p>
         ) : null}
 
@@ -1330,8 +1330,8 @@ function Summary({
     const lede =
       emptyText ??
       (native
-        ? "Nothing to practise yet. Read a text and start learning a few words."
-        : "Nothing to practise yet. Sync Anki (Your words), or read a text and start learning a few words.");
+        ? "Nothing to practice yet. Read a text and start learning a few words."
+        : "Nothing to practice yet. Sync Anki (Your words), or read a text and start learning a few words.");
     return (
       <>
         <PageHeader title={emptyTitle} lede={lede} />
@@ -1384,7 +1384,7 @@ function Summary({
             {answered.length === 0
               ? "No exercises were answered."
               : again.length
-                ? `${plural(again.length, "word")} to practise again`
+                ? `${plural(again.length, "word")} to practice again`
                 : left > 0
                   ? "No mistakes"
                   : "Every word right"}
@@ -1398,7 +1398,7 @@ function Summary({
       {again.length > 0 ? (
         <section className="done-list" aria-labelledby="done-again">
           <h2 id="done-again" className="done-list-title">
-            Practise again
+            Practice again
           </h2>
           <ul>{again.map(wordRow)}</ul>
         </section>
@@ -1578,7 +1578,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   const topic = grammarTopic(topicId);
   const appState = useBrowserAppState();
   const quiet = appState === "alone" || appState === "unknown";
-  usePageHeader(topic ? `Practise: ${topic.title}` : "Practice");
+  usePageHeader(topic ? `Practice: ${topic.title}` : "Practice");
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState(0);
@@ -1637,7 +1637,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   const back = (
     <div className="practice-actions">
       <Button variant="primary" onClick={again}>
-        Practise again
+        Practice again
       </Button>
       <Link to="/grammar/$topic" params={{ topic: topic.id }} className="k-btn k-btn--secondary">
         Back to {topic.title}
@@ -1649,7 +1649,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
       {phase.name === "loading" || phase.name === "start" ? (
         <>
           <PageHeader
-            title={`Practise: ${topic.title}`}
+            title={`Practice: ${topic.title}`}
             lede={error ? "The session could not be prepared." : "Preparing…"}
           />
           {error ? (
@@ -1687,8 +1687,8 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           left={phase.left ?? 0}
           empty={phase.empty}
           onAgain={again}
-          emptyTitle={`Practise: ${topic.title}`}
-          emptyText={`There are no sentences with this topic to practise yet. Read a text that uses it${quiet ? "." : ", or try again when the language server is reachable."}`}
+          emptyTitle={`Practice: ${topic.title}`}
+          emptyText={`There are no sentences with this topic to practice yet. Read a text that uses it${quiet ? "." : ", or try again when the language server is reachable."}`}
           actions={back}
         />
       )}

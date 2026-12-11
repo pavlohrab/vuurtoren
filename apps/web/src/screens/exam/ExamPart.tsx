@@ -224,7 +224,7 @@ function ExamPartScreen({
                   search={{ mode: "practice", set: String(n) }}
                   className="k-btn k-btn--secondary k-btn--sm"
                 >
-                  Practise
+                  Practice
                 </Link>
                 <Link
                   to="/exam/$part"
@@ -247,7 +247,7 @@ function ExamPartScreen({
       {part === "knm" ? (
         <section aria-labelledby="exam-themes-h">
           <h2 id="exam-themes-h" className="exam-h2">
-            Practise by theme
+            Practice by theme
           </h2>
           <ul className="exam-chips">
             {bank.knm.map((t) => (
@@ -270,7 +270,7 @@ function ExamPartScreen({
       {part === "schrijven" ? (
         <section aria-labelledby="exam-tasks-h">
           <h2 id="exam-tasks-h" className="exam-h2">
-            Practise one task
+            Practice one task
           </h2>
           <ul className="exam-chips">
             {bank.schrijven.tasks.map((t) => (

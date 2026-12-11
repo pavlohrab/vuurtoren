@@ -418,7 +418,7 @@ function ThisWeek() {
 }
 
 const SKILL_LABEL = {
-  recognition: "Recognising the meaning",
+  recognition: "Recognizing the meaning",
   recall: "Recalling the word",
   form: "Word forms",
   gender: "de or het",
@@ -447,7 +447,7 @@ function PracticeSection() {
           </div>
         </Link>
         <Stat value={fmt(p.learned)} label="Learned in practice" />
-        {p.lastSession ? <Stat value={relativeTime(p.lastSession)} label="Last practised" /> : null}
+        {p.lastSession ? <Stat value={relativeTime(p.lastSession)} label="Last practiced" /> : null}
       </div>
       <details className="k-disclosure progress-skills">
         <summary>

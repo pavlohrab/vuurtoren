@@ -133,7 +133,7 @@ describe("Grammar index", () => {
 
   it("Practise grammar opens the practisable topic seen most in your texts", async () => {
     setup("/grammar");
-    const link = await screen.findByRole("link", { name: "Practise grammar" });
+    const link = await screen.findByRole("link", { name: "Practice grammar" });
     expect(link.getAttribute("href")).toMatch(/^\/grammar\/[^/]+\/practice$/);
 
     const path = grammarTopics();
@@ -174,7 +174,7 @@ describe("Grammar topic page", () => {
       (_, el) => el?.textContent === "Hij belt zijn moeder elke dag op." && el.tagName === "P",
     );
     expect(own.compareDocumentPosition(tatoeba) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Practise" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Practice" })).toHaveAttribute(
       "href",
       "/grammar/separable-verbs/practice",
     );
@@ -214,7 +214,10 @@ describe("Grammar topic page", () => {
       "href",
       "/grammar/spelling-rules",
     );
-    expect(screen.queryByRole("link", { name: /^Practise/ })).toBeNull();
+    const topicPractice = screen
+      .queryAllByRole("link", { name: /^Practice/ })
+      .filter((a) => a.getAttribute("href")?.startsWith("/grammar/"));
+    expect(topicPractice).toEqual([]);
   });
 
   it("ends with the topic's sources, each opening in a new tab", async () => {

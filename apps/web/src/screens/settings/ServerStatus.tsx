@@ -188,7 +188,7 @@ export function ServerStatus() {
           });
         } else
           rows.push({
-            label: "Texts are analysed",
+            label: "Texts are analyzed",
             tone: "ok",
             value: `At ${hostOf(h.url)} · this computer when it can't be reached`,
           });
@@ -197,7 +197,7 @@ export function ServerStatus() {
         data?.mode === "phone" && (h.where === "none" || (h.where === "paired" && "error" in h));
       if (offline) {
         rows.push({
-          label: "Texts are analysed",
+          label: "Texts are analyzed",
           tone: "warn",
           value: "Offline: this phone reads without its computer",
         });
@@ -206,7 +206,7 @@ export function ServerStatus() {
         if (!hush)
           rows.push(
             unreachable(
-              h.where === "server" ? "Texts are analysed" : "Language server",
+              h.where === "server" ? "Texts are analyzed" : "Language server",
               detail.url,
               detail.answer.error,
             ),
@@ -251,7 +251,7 @@ export function ServerStatus() {
           label:
             h.where === "server" && !down
               ? "This computer's language server"
-              : "Texts are analysed",
+              : "Texts are analyzed",
           tone: installing.length ? "pending" : said.length || failed.length ? "warn" : "ok",
           value: `${where} · version ${detailHealth.version}, ${
             said.length ? said.join("; ") : "all data present"

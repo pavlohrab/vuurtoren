@@ -56,7 +56,7 @@ export type CourseReviewHandler = (
 /** Thrown by an import when the learner left the review without importing. */
 export class ImportCancelledError extends Error {
   constructor() {
-    super("The import was cancelled.");
+    super("The import was canceled.");
     this.name = "ImportCancelledError";
   }
 }

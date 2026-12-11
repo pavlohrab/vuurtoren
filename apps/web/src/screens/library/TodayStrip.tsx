@@ -246,7 +246,7 @@ function TodayRow() {
               ? "exercise today"
               : "exercises today"
             : readToday() > 0
-              ? "practice done"
+              ? "Practice done"
               : "Exercises done for today"}
         </span>
       </Link>

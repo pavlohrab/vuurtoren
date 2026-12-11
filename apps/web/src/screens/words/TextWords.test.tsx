@@ -293,7 +293,7 @@ describe("routing to the review", () => {
     );
     const practice = within(done).getByRole("navigation", { name: "Practice" });
     expect(
-      within(practice).getByRole("link", { name: /Practise these \d+ words?/ }),
+      within(practice).getByRole("link", { name: /Practice these \d+ words?/ }),
     ).toHaveAttribute("href", expect.stringMatching(/^\/practice\?words=/));
     expect(within(practice).getByRole("link", { name: /Talk about this text/ })).toHaveAttribute(
       "href",

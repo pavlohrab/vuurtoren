@@ -800,8 +800,8 @@ function Tuning() {
       ) : null}
       <div className="row">
         <Button disabled={run.isPending} onClick={() => run.mutate()}>
-          {run.isPending ? <Spinner label="Optimising" /> : null}
-          Optimise now
+          {run.isPending ? <Spinner label="Optimizing" /> : null}
+          Optimize now
         </Button>
         {run.isPending && progress ? <span className="k-hint">{progress}</span> : null}
       </div>

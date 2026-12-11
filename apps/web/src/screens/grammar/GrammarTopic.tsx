@@ -160,7 +160,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
                 params={{ topic: topic.id }}
                 className="k-btn k-btn--primary"
               >
-                {offer === "ai" ? "Practise with AI sentences" : "Practise"}
+                {offer === "ai" ? "Practice with AI sentences" : "Practice"}
               </Link>
             ) : null}
           </>
