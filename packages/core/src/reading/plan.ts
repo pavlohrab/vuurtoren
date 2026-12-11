@@ -108,7 +108,8 @@ interface ClozePick {
 
 /**
  * Label and recall a token has as a cloze candidate: its own, or, for a new word the learner is
- * assumed to know (and not being introduced on this page), "learning" at ASSUMED_P_KNOWN.
+ * assumed to know (and not being introduced on this page), "learning" at ASSUMED_P_KNOWN. A frequency guess never chooses blanks, so
+ * it is not used here.
  */
 function clozeView(
   p: PlannedToken,
@@ -116,7 +117,10 @@ function clozeView(
   introduced: ReadonlySet<string>,
 ): { label: PlannedToken["label"]; pKnown: number } {
   if (p.label === "new" && p.key !== null && assumed?.has(p.key) && !introduced.has(p.key))
-    return { label: "learning", pKnown: Math.max(p.pKnown, ASSUMED_P_KNOWN) };
+    return {
+      label: "learning",
+      pKnown: p.guess ? ASSUMED_P_KNOWN : Math.max(p.pKnown, ASSUMED_P_KNOWN),
+    };
   return p;
 }
 

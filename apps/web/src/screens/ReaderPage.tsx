@@ -15,7 +15,7 @@ import { ModeMenu } from "./reader/ModeMenu.js";
 import { useSwipePages } from "./reader/useSwipePages.js";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
 import { BookScrub } from "./reader/BookScrub.js";
-import { DEFAULT_WPM, minutesFor, nextWpm } from "./reader/bookMath.js";
+import { DEFAULT_WPM, minutesFor, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import {
@@ -1049,8 +1049,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const t = tok && tok.particle_of !== null ? (data?.tokens[tok.particle_of] ?? tok) : tok;
     // A word that is another word here ("zijn hond" is not the verb "zijn"; a name; a
     // diminutive) counts as help on this page, but must not bring the lemma's card back.
-    const shown = englishOnScreen(current);
-    const blank = plan?.clozes.includes(i) || (t && plan?.clozes.includes(t.i));
+    // In book mode the tap may be on the next segment of a spread: check it against its own.
+    const seg = book && plans ? segmentOfToken(plans, i, current) : current;
+    const segPlan = seg === current ? plan : plans?.[seg];
+    const shown = englishOnScreen(seg);
+    const blank = segPlan?.clozes.includes(i) || (t && segPlan?.clozes.includes(t.i));
     if (key && t && shown && !shown.has(t.i) && !blank) plainLookups.current.add(t.i);
     if (key && t && contextGloss(t).notTheCard) lookups.current += 1;
     else if (key) {

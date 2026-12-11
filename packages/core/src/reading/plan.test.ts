@@ -427,6 +427,26 @@ describe("planSegment: clozes", () => {
     });
   });
 
+  describe("a guess never chooses blanks", () => {
+    it("ranks an assumed word guessed at 0.85+ as 0.6 (fallback only) at cut 0.8", () => {
+      const toks = tokenize(text, { sbwc: { zipf: 9 } });
+      const at = toks.findIndex((t) => t.text === "sbwc");
+      const other = toks.findIndex((t) => t.text === "sbwd");
+      const m = model({
+        ...Object.fromEntries(
+          toks.filter((t) => t.is_word && t.text !== "sbwc").map((t) => [t.lemma, known(0.995)]),
+        ),
+        sbwd: known(0.9),
+      });
+      const opts = { ...DEFAULT_PLANNER, newWordBudget: 0, assumedFamiliar: new Set(["sbwc"]) };
+      const guessed = run(toks, m, { ...opts, clozeMinRecall: 0.8 }).tokens[at]!;
+      expect(guessed.guess).toBe(true);
+      expect(guessed.pKnown).toBeGreaterThanOrEqual(0.85);
+      // the guess does not lift "sbwc" over the cut: the word with evidence is blanked instead
+      expect(run(toks, m, { ...opts, clozeMinRecall: 0.8 }).clozes).toEqual([other]);
+    });
+  });
+
   it("keeps a particle visible when its verb becomes a cloze", () => {
     const toks = tokenize("aa bb cc dd ee ff. gg hh ii jj bel op. kk ll mm nn oo pp.", {
       op: { particle_of: 11 },

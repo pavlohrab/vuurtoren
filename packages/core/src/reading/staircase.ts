@@ -3,7 +3,7 @@
  */
 import { type LearnerModel, wordKnowledge } from "../learner.js";
 import { isCounted } from "./classify.js";
-import { DEFAULT_BLANK_CUT } from "./plan.js";
+import { DEFAULT_BLANK_CUT, UNKNOWN_THRESHOLD } from "./plan.js";
 import type { AnalyzedToken, ReadingOutcome, SegmentPlan, StaircaseState } from "./types.js";
 
 const MIN_TARGET_COVERAGE = 0.92;
@@ -71,7 +71,7 @@ const BLANK_REVERSALS_TO_HALVE = 3;
  * too few words are left to blank. When no word is at or above the cut, the planner blanks the
  * best-known word below it, so blanks go on and right answers bring the cut back down.
  */
-const MIN_BLANK_CUT = 0.5;
+const MIN_BLANK_CUT = UNKNOWN_THRESHOLD;
 const MAX_BLANK_CUT = 0.9;
 
 const round3 = (x: number) => Math.round(x * 1000) / 1000;

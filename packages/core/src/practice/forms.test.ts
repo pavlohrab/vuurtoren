@@ -172,10 +172,13 @@ describe("observedForms", () => {
 });
 
 describe("observedForms speed", () => {
-  it("reads a 20,000-token text in well under a second (indexed, not a search per token)", () => {
+  it("reads a 40,000-token text in seconds at most (indexed, not a search per token)", () => {
     // 4,000 sentences of five tokens: "Hij x0loopt naar x0huizen ." with a new verb and noun each time.
+    // 8,000 sentences: a search per token over the whole text (quadratic) would take several
+    // seconds here, so a generous bound still separates it from the indexed pass, and stays
+    // clear of the load of parallel test workers.
     const tokens: AnalyzedToken[] = [];
-    for (let s = 0; s < 4000; s++) {
+    for (let s = 0; s < 8000; s++) {
       const at = tokens.length;
       const rows: [string, string, string, string, string, number][] = [
         ["Hij", "hij", "PRON", "", "nsubj", at + 1],
@@ -208,8 +211,8 @@ describe("observedForms speed", () => {
     const t0 = Date.now();
     const forms = observedForms([tokens]);
     const ms = Date.now() - t0;
-    expect(forms.get("x3999lopen")).toEqual({ present: { hij: "x3999loopt" } });
+    expect(forms.get("x7999lopen")).toEqual({ present: { hij: "x7999loopt" } });
     expect(forms.get("x0huis")).toEqual({ plural: "x0huizen" });
-    expect(ms).toBeLessThan(200);
+    expect(ms).toBeLessThan(1500);
   });
 });

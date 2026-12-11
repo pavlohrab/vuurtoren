@@ -155,3 +155,13 @@ export function spreadFits(i: {
   const page = Math.max(i.minPage, SPREAD_LINE_EM * i.fontPx);
   return fitsSpread(i.stage, page, i.fold, i.margin);
 }
+
+/** The segment whose plan holds token `i`, or `fallback` when none does. */
+export function segmentOfToken(
+  plans: readonly { tokens: readonly { i: number }[] }[],
+  i: number,
+  fallback: number,
+): number {
+  const k = plans.findIndex((p) => p.tokens.some((t) => t.i === i));
+  return k < 0 ? fallback : k;
+}
