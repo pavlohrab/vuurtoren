@@ -24,7 +24,8 @@ const KNOWN_P = UNKNOWN_THRESHOLD;
 
 /**
  * Coverage of analysed text against the learner model, using the reader's own matcher and
- * counting rules (proper nouns, numbers, ignored words and separable particles do not count).
+ * counting rules (proper nouns count as known; numbers, ignored words and separable particles do
+ * not count).
  * `allowed` lemmas (words the reply intentionally introduces) are treated as known.
  */
 export function coverageReport(

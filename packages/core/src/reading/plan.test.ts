@@ -175,12 +175,36 @@ describe("planSegment: unknown words", () => {
     });
   });
 
+  it("never introduces, glosses or blanks names and small words with no card (A2)", () => {
+    const text = `Toon ziet de boom. Ik zie de boom en Toon. ${filler(4, 7)}`;
+    const toks = tokenize(text, {
+      toon: { is_propn: true, pos: "PROPN", zipf: 5 },
+      de: { pos: "DET", zipf: 7 },
+      ik: { pos: "PRON", zipf: 6.5 },
+      en: { pos: "CCONJ", zipf: 7 },
+      boom: { pos: "NOUN", zipf: 4.5 },
+    });
+    const seg = segmentTokens(toks, 100_000)[0]!;
+    const m = knownExcept(toks, ["toon", "de", "ik", "en", "boom"]);
+    const opts = { ...DEFAULT_PLANNER, newWordBudget: 5, assumedFamiliar: new Set(["de", "ik"]) };
+    const p = planSegment(toks, seg, m, opts);
+    expect(p.introduce).toEqual(["boom"]);
+    expect(p.newTypes).toEqual(["boom"]);
+    expect(p.gloss).toEqual([]);
+    const small = toks.flatMap((t, k) => (["Toon", "de", "Ik", "en"].includes(t.text) ? [k] : []));
+    for (const k of small) {
+      expect(p.clozes).not.toContain(toks[k]!.i);
+      expect(["new", "ignored"]).toContain(p.tokens[k]!.label);
+    }
+  });
+
   it("does not plan proper nouns or numbers", () => {
     const t = `Anna 42 ${filler(1, 6)}`;
     const { plan: p } = plan(t, ["anna", "42"], { anna: { is_propn: true } }, noClozes);
     expect(p.newTypes).toEqual([]);
     expect(p.tokens.filter((x) => x.label === "ignored")).toHaveLength(2);
-    expect(p.coverage).toBeCloseTo(0.99, 10);
+    // the name counts as known (A2), the number is left out: (1 + 6 * 0.99) / 7
+    expect(p.coverage).toBeCloseTo((1 + 6 * 0.99) / 7, 10);
   });
 
   it("does not count a detached particle separately and mirrors its verb", () => {

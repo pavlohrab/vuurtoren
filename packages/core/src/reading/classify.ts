@@ -6,10 +6,31 @@ import { splitVerbs, tokenKey } from "../match.js";
 import { englishFitsSense, splitMeaningKey } from "../meaning.js";
 import type { AnalyzedToken, PlannedToken } from "./types.js";
 
-/** Does this token take part in coverage / planning (a real word, not ignored, not a particle)? */
+/**
+ * Does this token take part in coverage / planning (a real word, not ignored, not a particle)?
+ * A proper noun counts, as known (pKnown 1): the coverage studies count names and treat them as
+ * known (Hu & Nation 2000; Laufer & Ravenhorst-Kalovski 2010, p. 25, about 2.1% of tokens).
+ * Numbers, unlisted words and words the learner ignored stay out.
+ */
 export function isCounted(t: AnalyzedToken, p: PlannedToken): boolean {
-  return p.label !== "nonword" && p.label !== "ignored" && t.particle_of === null;
+  if (t.particle_of !== null || p.label === "nonword") return false;
+  return p.label !== "ignored" || t.is_propn;
 }
+
+/**
+ * Closed-class parts of speech (articles, pronouns, prepositions, auxiliaries, conjunctions).
+ * With no evidence the learner is taken to know them (pKnown 1), as the coverage studies do
+ * (Hu & Nation 2000; Laufer & Ravenhorst-Kalovski 2010, p. 25). So they are never unknown words
+ * to introduce or gloss; their state stays new, and they are never blanked (CLOZE_EXCLUDED_POS).
+ */
+const CLOSED_CLASS_POS: ReadonlySet<string> = new Set([
+  "DET",
+  "PRON",
+  "ADP",
+  "AUX",
+  "CCONJ",
+  "SCONJ",
+]);
 
 const indexes = new WeakMap<LearnerModel, Map<string, string[]>>();
 
@@ -46,7 +67,7 @@ function classifyOne(
     if (fit) k = model.get(fit);
     else if (k?.fromMeaning) k = undefined;
   }
-  if (!k) return { i: t.i, label: "new", key, pKnown: 0 };
+  if (!k) return { i: t.i, label: "new", key, pKnown: CLOSED_CLASS_POS.has(t.pos) ? 1 : 0 };
   switch (k.state) {
     case "ignored":
       return { i: t.i, label: "ignored", key, pKnown: 1 };
@@ -86,8 +107,9 @@ export function classifyTokens(
 }
 
 /**
- * Σ pKnown / counted word tokens. Nonwords, ignored tokens and detached particles are not
- * counted. Returns 1 when nothing is counted. `planned` must align with `tokens`.
+ * Σ pKnown / counted word tokens. Proper nouns count as known; nonwords, numbers, unlisted and
+ * user-ignored words and detached particles are not counted (`isCounted`). Returns 1 when
+ * nothing is counted. `planned` must align with `tokens`.
  */
 export function coverageOf(
   planned: readonly PlannedToken[],

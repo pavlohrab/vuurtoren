@@ -63,8 +63,8 @@ describe("coverageOf", () => {
   it("averages pKnown over counted words only", () => {
     const toks = tokenize("Anna zag een boom.", { anna: { is_propn: true } });
     const p = classifyTokens(toks, model({ zag: known(1), een: known(0.8) }));
-    // counted: zag(1), een(0.8), boom(0) -> 1.8/3
-    expect(coverageOf(p, toks)).toBeCloseTo(0.6, 10);
+    // counted: Anna(1, a name counts as known), zag(1), een(0.8), boom(0) -> 2.8/4
+    expect(coverageOf(p, toks)).toBeCloseTo(0.7, 10);
   });
 
   it("does not count detached particles", () => {
@@ -74,6 +74,45 @@ describe("coverageOf", () => {
     const toks2 = tokenize("bel op boom", { op: { particle_of: 0 } });
     const p2 = classifyTokens(toks2, model({ bel: known(1) }));
     expect(coverageOf(p2, toks2)).toBeCloseTo(0.5, 10);
+  });
+
+  // A2: the coverage studies count names and assume function words known (Hu & Nation 2000;
+  // Laufer & Ravenhorst-Kalovski 2010, p. 25).
+  it("counts names and small words with no card as known (A2)", () => {
+    const toks = tokenize("Toon ziet de boom en ik.", {
+      toon: { is_propn: true, pos: "PROPN" },
+      de: { pos: "DET" },
+      en: { pos: "CCONJ" },
+      ik: { pos: "PRON" },
+      boom: { pos: "NOUN" },
+      ziet: { pos: "VERB" },
+    });
+    const p = classifyTokens(toks, model({ ziet: known(1) }));
+    // counted: Toon(1), ziet(1), de(1), boom(0), en(1), ik(1) -> 5/6
+    expect(coverageOf(p, toks)).toBeCloseTo(5 / 6, 10);
+    const at = (w: string) => p[toks.findIndex((t) => t.text === w)]!;
+    // their state stays as it is: a name is ignored, a small word with no card is new
+    expect(at("Toon").label).toBe("ignored");
+    expect(at("de").label).toBe("new");
+    expect(at("ik").label).toBe("new");
+    expect(at("boom")).toMatchObject({ label: "new", pKnown: 0 });
+  });
+
+  it("keeps a small word's own evidence (A2)", () => {
+    const toks = tokenize("de ik", { de: { pos: "DET" }, ik: { pos: "PRON" } });
+    const p = classifyTokens(
+      toks,
+      model({ de: { state: "seen", pKnown: 0.2 }, ik: learning(0.4) }),
+    );
+    expect(p[0]).toMatchObject({ label: "new", pKnown: 0.2 });
+    expect(p[1]).toMatchObject({ label: "learning", pKnown: 0.4 });
+    expect(coverageOf(p, toks)).toBeCloseTo(0.3, 10);
+  });
+
+  it("still leaves out numbers and words the learner ignored", () => {
+    const toks = tokenize("42 ding boom", { boom: { pos: "NOUN" } });
+    const p = classifyTokens(toks, model({ ding: { state: "ignored", pKnown: 0 } }));
+    expect(coverageOf(p, toks)).toBe(0);
   });
 
   it("is 1 when nothing is counted", () => {

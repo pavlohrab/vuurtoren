@@ -54,7 +54,7 @@ export interface SyntaxParse {
  * - introduce: unknown word chosen for this text (pre-taught, glossed on first use, offered to Anki)
  * - gloss: unknown rare word, glossed inline, never pushed to Anki
  * - cloze: known/learning word hidden for active recall
- * - ignored: proper noun, number, or user-ignored word (never counted)
+ * - ignored: proper noun (counted as known), number, or user-ignored word (not counted)
  * - nonword: punctuation, whitespace, symbols
  */
 export type TokenLabel =
@@ -65,7 +65,10 @@ export interface PlannedToken {
   label: TokenLabel;
   /** Learner-model key this token matched, else its normalised lemma; null for nonwords. */
   key: string | null;
-  /** Probability the learner knows the word (0 for unknown, 1 for ignored). */
+  /**
+   * Probability the learner knows the word (0 for unknown, 1 for ignored and for a closed-class
+   * word with no evidence).
+   */
   pKnown: number;
 }
 
