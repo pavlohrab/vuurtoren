@@ -197,3 +197,36 @@ def test_alternatives_are_lowercase_clean_and_unique() -> None:
                 t.text,
                 alts,
             )
+
+
+@pytest.mark.parametrize(
+    ("sentence", "surface", "prep", "expected"),
+    [
+        ("De mensen komen het halen op weg naar hun werk.", "komen", "op", "komen"),
+        ("Zij stapt uit de bus.", "stapt", "uit", "stappen"),
+    ],
+)
+def test_preposition_heading_a_phrase_is_not_a_particle(
+    sentence: str, surface: str, prep: str, expected: str
+) -> None:
+    # "op weg", "uit de bus": the preposition opens a phrase, so no opkomen/uitstappen
+    toks = analyse(sentence)
+    verb = next(t for t in toks if t.text == surface)
+    assert verb.lemma == expected
+    assert not any(c.startswith(prep) for c in verb.alt_lemmas)
+    assert next(t for t in toks if t.text == prep).particle_of is None
+
+
+@pytest.mark.parametrize(
+    ("sentence", "surface", "expected"),
+    [
+        ("Hij komt morgen op.", "komt", "opkomen"),
+        ("Hij geeft niet op.", "geeft", "opgeven"),
+        ("Hij komt op voor zijn rechten.", "komt", "opkomen"),
+        ("Hij gaat mee met zijn vader.", "gaat", "meegaan"),
+    ],
+)
+def test_particle_at_the_end_or_before_a_phrase_still_joins(
+    sentence: str, surface: str, expected: str
+) -> None:
+    assert token(sentence, surface).lemma == expected
