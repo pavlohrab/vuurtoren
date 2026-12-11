@@ -12,6 +12,7 @@ import {
   meaningSenses,
   PARTICLE_GLOSSES,
   shortGloss,
+  usualMeaning,
   withoutArticle,
 } from "@app/core";
 import type { VuurtorenRepository, WordInfo } from "@app/db";
@@ -51,6 +52,20 @@ function orderByPos<T extends { pos: string }>(entries: T[], pos?: string): T[] 
     ...entries.filter((e) => wanted.includes(e.pos)),
     ...entries.filter((e) => !wanted.includes(e.pos)),
   ];
+}
+
+/**
+ * A word's dictionary meanings for its part of speech in the sentence (`here`) and for its
+ * other parts of speech (`elsewhere`), for `usualMeaning`.
+ */
+export function meaningsByPos(
+  entries: Dictionary[string] | undefined,
+  pos: string,
+): { here: string[]; elsewhere: string[] } {
+  const wanted = KAIKKI_POS[pos] ?? [];
+  const of = (fits: boolean) =>
+    (entries ?? []).filter((e) => wanted.includes(e.pos) === fits).flatMap((e) => e.glosses);
+  return { here: of(true), elsewhere: of(false) };
 }
 
 // Wiktionary form-of senses ("inflection of fietsen: …", "plural of …") are noise as glosses.
@@ -113,10 +128,16 @@ export function composeGlosses(
   guess?: "derivation" | "compound";
 } {
   const glosses: string[] = [];
-  if (info?.gloss) glosses.push(withoutArticle(info.gloss));
+  const card = info?.gloss ? withoutArticle(info.gloss) : undefined;
+  // A card of another part of speech ("al": already, for the determiner in "alle mannen")
+  // comes after this one's meanings, not first.
+  const byPos = meaningsByPos(entries, pos);
+  const cardFirst = !!card && usualMeaning(card, byPos.here, byPos.elsewhere) === card;
+  if (card && cardFirst) glosses.push(card);
   const ordered = orderByPos(entries ?? [], pos);
   for (const e of ordered)
     for (const g of e.glosses) if (!FORM_OF.test(g) && !PLACE_SENSE.test(g)) addMeaning(glosses, g);
+  if (card && !cardFirst) addMeaning(glosses, card);
   // An article only for a word used as a noun, and only from a noun sense: "haar" (her) must not
   // borrow "het haar" (hair), nor "ons" (us) "het ons" (an ounce).
   const asNoun = pos ? /^(NOUN|PROPN)$/i.test(pos) : ordered[0]?.pos === "noun";

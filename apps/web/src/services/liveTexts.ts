@@ -23,6 +23,7 @@ import {
   textDifficulty,
   tokenKey,
   updateStaircase,
+  usualMeaning,
 } from "@app/core";
 import {
   type VuurtorenRepository,
@@ -33,7 +34,12 @@ import {
   createUlidGenerator,
 } from "@app/db";
 import type { NlpClient, TextAnalysis } from "@app/nlp-client";
-import { IN_SENTENCE, composeGlosses, type LiveDictionary } from "./liveDictionary.js";
+import {
+  IN_SENTENCE,
+  composeGlosses,
+  meaningsByPos,
+  type LiveDictionary,
+} from "./liveDictionary.js";
 import { DEFAULT_STAIRCASE, type LearnerCache } from "./liveLearner.js";
 import { fetchTexts } from "./textBatch.js";
 import { asOldest } from "./liveStories.js";
@@ -608,7 +614,7 @@ export function createLiveTexts({
         const t =
           clicked.particle_of !== null ? (v.tokens[clicked.particle_of] ?? clicked) : clicked;
         // Grammar and structure first (contextGloss.ts): possessives, names, diminutives.
-        const here = contextGloss(t);
+        const here = contextGloss(t, v.tokens);
         if (here.fixed) {
           out[i] = { text: here.fixed };
           return [];
@@ -650,7 +656,9 @@ export function createLiveTexts({
         .catch(() => ({}) as Awaited<ReturnType<LiveDictionary["dictionaryFor"]>>);
 
       for (const { it, w } of words) {
-        const usual = found.get(it.key) ?? undefined;
+        // The card's meaning, unless it is another part of speech's ("al": already, not all).
+        const byPos = meaningsByPos(dict[it.lemma], it.pos);
+        const usual = usualMeaning(found.get(it.key), byPos.here, byPos.elsewhere);
         const a = aligned.get(dictionary.alignKey(w));
         const guess = guesses.get(it.key);
         if (usual && guess !== "compound") {

@@ -447,7 +447,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       for (const { lemma, v, i } of tokens) {
         const t = v.tokens[i]!;
         // A possessive, a name or a diminutive is not one of the dictionary's meanings.
-        const grammar = contextGloss(t);
+        const grammar = contextGloss(t, v.tokens);
         if (grammar.fixed || grammar.notTheCard) continue;
         const { glosses: senses, article } = composeGlosses(null, dict[lemma], t.pos);
         if (senses.length < 2) continue;
@@ -662,7 +662,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const storyAligned = deps.pairAlign ? await deps.pairAlign(v.text, v.tokens, t.i) : undefined;
       // A separable verb: the verb alone ("gives") does not tell its meaning, only its pair.
       const separable = hasDetachedParticle(v.tokens, t);
-      const here = contextGloss(t);
+      const here = contextGloss(t, v.tokens);
       // The English this sentence gives the word, for its meaning (MEANING-1).
       let hereText: string | null = null;
       if (here.fixed) {
