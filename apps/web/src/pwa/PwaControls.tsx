@@ -15,7 +15,7 @@ export function UpdateBanner() {
   );
 }
 
-/** Settings → Advanced: install Vuurtoren as an app, when the browser offers it. */
+/** Settings → Data → Advanced: install Vuurtoren as an app, when the browser offers it. */
 export function InstallApp() {
   const { canInstall } = usePwa();
   if (iosBrowser()) return <IosInstall />;

@@ -1099,7 +1099,8 @@ function useSteadyExercise(ref: React.RefObject<HTMLElement | null>, answered: b
 
 /**
  * The end of a lesson: a ring fills to the share you got right while the number counts up, a few
- * sparks, and the three-note chime (Settings → Practice; still and silent when those are off).
+ * sparks, and the three-note chime (Settings → Your words → Practice; still and silent when those
+ * are off).
  */
 function DoneRing({ correct, total }: { correct: number; total: number }) {
   const feel = useFeel();

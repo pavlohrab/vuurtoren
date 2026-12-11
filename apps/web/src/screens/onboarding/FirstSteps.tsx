@@ -75,7 +75,8 @@ export function TryPractice({
     const t = window.setTimeout(() => done.current(), RESULT_MS);
     return () => window.clearTimeout(t);
   }, [finished]);
-  // Practice's own sounds and movement (Settings → Practice), so this is a real taste of it.
+  // Practice's own sounds and movement (Settings → Your words → Practice), so this is a real
+  // taste of it.
   const feel = useFeel();
   useSoundUnlock();
   const current = questions[at];

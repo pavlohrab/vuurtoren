@@ -55,6 +55,8 @@ const MIN_PAGES = 2;
  * al. 2017, vocabulary 65–94%).
  */
 const BLANK_TARGET = 0.8;
+/** Steps up after a miss per step down after a right blank: p / (1 - p) = 4. */
+const BLANK_RATIO = BLANK_TARGET / (1 - BLANK_TARGET);
 /**
  * Kaernbach's weighted up-down (1991, p. 227 rule text and Table 1, not the misprinted Eq. 1):
  * after a right blank the cut goes down (harder) by one step, after a miss up (easier) by
@@ -165,10 +167,9 @@ function blankSteps(state: StaircaseState, credits: readonly number[]): Partial<
   let cut = state.blankCut ?? DEFAULT_BLANK_CUT;
   let dir = state.blankDir;
   let reversals = state.blankReversals ?? 0;
-  const ratio = BLANK_TARGET / (1 - BLANK_TARGET);
   for (const c of credits) {
     // Credit c moves the cut up (easier) by 4 steps x (1 - c) and down by 1 step x c.
-    const move = ratio * (1 - c) - c;
+    const move = BLANK_RATIO * (1 - c) - c;
     if (Math.abs(move) < 1e-9) continue;
     const d = move > 0 ? 1 : -1;
     if (dir !== undefined && d !== dir)

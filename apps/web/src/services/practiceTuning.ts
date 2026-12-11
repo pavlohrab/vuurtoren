@@ -5,6 +5,7 @@
  * The parameters are kept as the cards' are (FsrsParamsSet), under `practiceParamsKey`.
  */
 import {
+  ALL_SKILLS,
   DEFAULT_FSRS_PARAMS,
   type Skill,
   practiceParamsKey,
@@ -15,15 +16,6 @@ import {
 import type { VuurtorenRepository } from "@app/db";
 import { MIN_TRAINING_REVIEWS } from "../native/optimize.js";
 import type { RunOptimizer } from "../native/optimizer.js";
-
-/** Every skill (a Record, so a new skill cannot be missed here). */
-const SKILLS = Object.keys({
-  recognition: 1,
-  recall: 1,
-  form: 1,
-  gender: 1,
-  listening: 1,
-} satisfies Record<Skill, 1>) as Skill[];
 
 export interface PracticeTuningDeps {
   repo: VuurtorenRepository;
@@ -39,11 +31,14 @@ export function createPracticeTuning(deps: PracticeTuningDeps) {
   const cache = new Map<string, Promise<Map<Skill, number[]>>>();
 
   async function load(lang: string): Promise<Map<Skill, number[]>> {
+    const recs = await Promise.all(
+      ALL_SKILLS.map((skill) => repo.fsrsParams(practiceParamsKey(lang, skill))),
+    );
     const out = new Map<Skill, number[]>();
-    for (const skill of SKILLS) {
-      const rec = await repo.fsrsParams(practiceParamsKey(lang, skill));
+    ALL_SKILLS.forEach((skill, k) => {
+      const rec = recs[k];
       if (rec) out.set(skill, rec.params);
-    }
+    });
     return out;
   }
 

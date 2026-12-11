@@ -129,7 +129,7 @@ const REPLIES = "vuurtoren.feedback.replies";
 const MINE = "vuurtoren.feedback.mine";
 const NAME = "vuurtoren.feedback.name";
 
-/** The name the tester gave (Settings → Feedback), or "". */
+/** The name the tester gave (Settings → Data → Feedback), or "". */
 export function feedbackName(): string {
   try {
     return localStorage.getItem(NAME) ?? "";

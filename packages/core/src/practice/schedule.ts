@@ -1,10 +1,9 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating } from "ts-fsrs";
 import { toFsrsCard } from "../fsrsCard.js";
 import { retrievability } from "../memory.js";
-import type { Grade, ItemState, Skill } from "./types.js";
+import { ALL_SKILLS, type Grade, type ItemState, type Skill } from "./types.js";
 
 const DAY_MS = 86_400_000;
-const ALL_SKILLS: readonly Skill[] = ["recognition", "recall", "form", "gender", "listening"];
 
 /** Default parameters, fuzz off so schedules are deterministic. */
 const scheduler = fsrs(generatorParameters({ enable_fuzz: false }));

@@ -108,8 +108,8 @@ interface ClozePick {
 
 /**
  * Label and recall a token has as a cloze candidate: its own, or, for a new word the learner is
- * assumed to know (and not being introduced on this page), "learning" at ASSUMED_P_KNOWN. A frequency guess never chooses blanks, so
- * it is not used here.
+ * assumed to know (and not being introduced on this page), "learning" at ASSUMED_P_KNOWN. A
+ * frequency guess never chooses blanks, so it is not used here.
  */
 function clozeView(
   p: PlannedToken,

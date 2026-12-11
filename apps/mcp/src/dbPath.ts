@@ -1,6 +1,6 @@
 /**
  * Where the desktop app keeps its database on this computer, the same way the app finds it:
- * the file chosen under Settings → Your data (`database` in the app's `desktop.json`), else
+ * the file chosen under Settings → Data (`database` in the app's `desktop.json`), else
  * `<Documents>/Vuurtoren/vuurtoren.sqlite`. `VUURTOREN_DB` overrides both.
  *
  * The app's settings folder (Tauri's config dir for `app.vuurtoren.desktop`):

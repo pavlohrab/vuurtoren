@@ -10,6 +10,15 @@ import type { WordState } from "../memory.js";
 /** What an exercise trains; each (key, skill) pair is scheduled separately. */
 export type Skill = "recognition" | "recall" | "form" | "gender" | "listening";
 
+/** Every skill (from a Record, so a new skill cannot be missed here). */
+export const ALL_SKILLS = Object.keys({
+  recognition: 1,
+  recall: 1,
+  form: 1,
+  gender: 1,
+  listening: 1,
+} satisfies Record<Skill, 1>) as readonly Skill[];
+
 export type ExerciseKind =
   /** Dutch word → choose its meaning (recognition). */
   | "meaning-choice"

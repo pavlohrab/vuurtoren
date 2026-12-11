@@ -111,8 +111,9 @@ function shaped(w: WordData, form: string, shape: Shape): string | undefined {
 /** The slots that hold the answer form, in the first shape that has it; null when none does. */
 function formOf(word: WordData, surface: string): { slots: FormSlot[]; shape: Shape } | null {
   const s = surface.toLowerCase();
+  const all = slotsOf(word);
   for (const shape of ["whole", "split", "joined"] as const) {
-    const slots = slotsOf(word)
+    const slots = all
       .filter(([, form]) => form && shaped(word, form.toLowerCase(), shape) === s)
       .map(([slot]) => slot);
     if (slots.length > 0) return { slots, shape };

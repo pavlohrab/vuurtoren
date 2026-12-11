@@ -3,6 +3,7 @@
  * `/forms` or, without it, from forms seen in analysed text on the device. A seen form is a real
  * word on a page; no form is ever made by rule. Pure.
  */
+import { morphFeatures } from "../reading/explain.js";
 import type { AnalyzedToken } from "../reading/types.js";
 import type { FormSlot, WordData, WordForms } from "./types.js";
 
@@ -26,12 +27,6 @@ export function slotsOf(w: Pick<WordData, "lemma" | "forms">): [FormSlot, string
     ["superlative", f?.superlative],
   ];
 }
-
-const feat = (morph: string, name: string): string | undefined =>
-  morph
-    .split("|")
-    .find((f) => f.startsWith(`${name}=`))
-    ?.slice(name.length + 1);
 
 /** Subject pronouns and the present-tense person they take. */
 const PERSON_OF: Record<string, Person> = {
@@ -108,12 +103,10 @@ function slotIn(ix: TokenIndex, i: number): FormSlot | null {
   const text = t.text.toLowerCase();
   const lemma = t.lemma.toLowerCase();
   if (text === lemma) return null;
-  const number = feat(t.morph, "Number");
+  const { Number: number, VerbForm: form, Tense: tense, Degree: degree } = morphFeatures(t.morph);
   if (t.pos === "VERB" || t.pos === "AUX") {
-    const form = feat(t.morph, "VerbForm");
     if (form === "Part") return "participle";
     if (form !== "Fin") return null;
-    const tense = feat(t.morph, "Tense");
     if (tense === "Past")
       return number === "Sing" ? "past-sg" : number === "Plur" ? "past-pl" : null;
     if (tense !== "Pres" || number !== "Sing") return null;
@@ -130,7 +123,6 @@ function slotIn(ix: TokenIndex, i: number): FormSlot | null {
     return number === "Plur" ? "plural" : null;
   }
   if (t.pos === "ADJ") {
-    const degree = feat(t.morph, "Degree");
     // The dictionary's comparative and superlative are the bare ones (groter, grootst).
     if (degree === "Cmp") return text.endsWith("er") ? "comparative" : null;
     if (degree === "Sup") return text.endsWith("st") ? "superlative" : null;
@@ -172,8 +164,7 @@ export function observedForms(
   for (const [lemma, slots] of seen) {
     const f: WordForms = {};
     for (const [slot, form] of slots) {
-      if (form === null) continue;
-      if (slot === "lemma") continue;
+      if (form === null || slot === "lemma") continue;
       if (slot === "past-sg" || slot === "past-pl") {
         const past: [string, string] = f.past ?? ["", ""];
         past[slot === "past-sg" ? 0 : 1] = form;
