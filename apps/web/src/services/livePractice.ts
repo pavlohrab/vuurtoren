@@ -18,6 +18,9 @@ import {
   wordKnowledge,
   splitVerbs,
   tokenKey,
+  tokenSlot,
+  observedForms,
+  withObserved,
   normalizeKey,
   sharesMeaning,
   nextStudyDayStart,
@@ -107,6 +110,11 @@ export interface LivePracticeDeps {
     fill: (lang: string, needs: SentenceNeed[], avoid: string[]) => Promise<SentenceFill>;
   };
   now?: () => number;
+  /**
+   * The bundled stories' analysis: forms seen there fill in where the language server gives none
+   * (offline), next to the forms in the learner's own texts.
+   */
+  storyTokens?: () => Promise<readonly (readonly AnalyzedToken[])[]>;
   /** The FSRS optimizer, for tuning each skill's schedule; absent: the default schedule. */
   optimizer?: RunOptimizer;
   /** Native mode: an answer also answers the word's due card (liveNative `evidence`). */
@@ -288,7 +296,15 @@ function sentencesFromTexts(
     }
     const text = content.slice(s.start, s.end);
     if (text.includes("\n") || occ.sentences.some((x) => x.text === text)) continue;
-    occ.sentences.push({ text, target: [t.start - s.start, t.end - s.start], source: "text" });
+    const sentence: ExampleSentence = {
+      text,
+      target: [t.start - s.start, t.end - s.start],
+      source: "text",
+    };
+    // Which form the word has here ("jij bakt"), so a blank's options take the same one.
+    const slot = tokenSlot(tokens, t.i);
+    if (slot) sentence.slot = slot;
+    occ.sentences.push(sentence);
   }
 }
 
@@ -461,16 +477,33 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return [...new Map(ordered.map((w) => [w.key, w])).values()].slice(0, cap);
   }
 
+  /** The analysed texts on the device, most recent first (MAX_TEXTS). */
+  async function analysedTexts(): Promise<{ tokens: AnalyzedToken[]; content: string }[]> {
+    const texts = (await repo.listTexts()).filter((t) => t.analyzed).slice(0, MAX_TEXTS);
+    // Batched reads: one call per ~150k words instead of one per text.
+    return (await fetchTexts(repo, texts)).flatMap((t) =>
+      t.tokens ? [{ tokens: t.tokens, content: t.content }] : [],
+    );
+  }
+
+  /**
+   * Forms seen on the device, by lemma: in the learner's texts and the bundled stories. Real
+   * words from real pages, used where the language server has no forms (see withObserved).
+   */
+  async function seenForms(
+    texts: readonly { tokens: AnalyzedToken[] }[],
+  ): Promise<Map<string, WordForms>> {
+    const stories = (await deps.storyTokens?.().catch(() => [])) ?? [];
+    return observedForms([...texts.map((t) => t.tokens), ...stories]);
+  }
+
   async function occurrences(
     keys: Set<string>,
     model: LearnerModel,
+    texts: readonly { tokens: AnalyzedToken[]; content: string }[],
   ): Promise<Map<string, Occurrence>> {
     const out = new Map<string, Occurrence>();
-    const texts = (await repo.listTexts()).filter((t) => t.analyzed).slice(0, MAX_TEXTS);
-    // Batched reads: one call per ~150k words instead of one per text.
-    for (const text of await fetchTexts(repo, texts)) {
-      if (text.tokens) sentencesFromTexts(text.tokens, text.content, model, keys, out);
-    }
+    for (const text of texts) sentencesFromTexts(text.tokens, text.content, model, keys, out);
     return out;
   }
 
@@ -487,7 +520,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     model?: LearnerModel,
   ): Promise<{ words: WordData[]; aiByKey: Map<string, GeneratedSentenceSet> }> {
     const learner = model ?? (await deps.model());
-    const occ = await occurrences(new Set(entries.map((e) => e.key)), learner);
+    const texts = await analysedTexts();
+    const occ = await occurrences(new Set(entries.map((e) => e.key)), learner, texts);
     // A meaning key (`bank~bench`, MEANING-1) practises its word: the word's forms, dictionary
     // and sentences, with the meaning's own English first (the card's gloss).
     const wordOf = (key: string) => occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
@@ -510,11 +544,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
       return { key, info, lemma, pos, glosses, article, o };
     });
 
-    const [forms, serverSentences, aiSets] = await Promise.all([
+    const [serverForms, seen, serverSentences, aiSets] = await Promise.all([
       deps.data.forms(
         lang,
         base.filter((b) => FORM_POS.has(b.pos)).map((b) => ({ lemma: b.lemma, pos: b.pos })),
       ),
+      seenForms(texts),
       deps.data.sentences(
         lang,
         base.filter((b) => (b.o?.sentences.length ?? 0) < 2).map((b) => b.lemma),
@@ -525,14 +560,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const aiByKey = new Map<string, GeneratedSentenceSet>(
       aiSets.filter((x) => !x.topic && x.key).map((x) => [x.key, x]),
     );
+    const formsOf = (lemma: string) =>
+      withObserved(serverForms[lemma], seen.get(lemma.toLowerCase()));
 
     const words: WordData[] = base.map(({ key, info, lemma, pos, glosses, article, o }) => {
       const sentences: ExampleSentence[] = [];
       if (info?.sentence) {
-        const target = locateWord(info.sentence, lemma, {
-          pos,
-          ...(forms[lemma] ? { forms: forms[lemma] } : {}),
-        });
+        const forms = formsOf(lemma);
+        const target = locateWord(info.sentence, lemma, { pos, ...(forms ? { forms } : {}) });
         if (target) {
           sentences.push({
             text: info.sentence,
@@ -560,7 +595,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       };
       if (article && pos === "NOUN" && (article === "de" || article === "het"))
         word.article = article;
-      const f = forms[lemma];
+      const f = formsOf(lemma);
       if (f) word.forms = f;
       return word;
     });
@@ -928,7 +963,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     const entries = [...byKey.entries()];
     const none = <T>(): Record<string, T> => ({});
-    const [dict, forms, infos] = await Promise.all([
+    const [dict, forms, seen, infos] = await Promise.all([
       entries.length
         ? deps.dictionary([...new Set(entries.map(([, w]) => w.lemma))])
         : none<DictEntries>(),
@@ -940,6 +975,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
               .map(([, w]) => ({ lemma: w.lemma, pos: w.pos })),
           )
         : none<WordForms>(),
+      entries.length ? analysedTexts().then(seenForms) : new Map<string, WordForms>(),
       repo.wordsByKeys(
         lang,
         entries.map(([key]) => key),
@@ -960,7 +996,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         sentences: w.sentences,
       };
       if (w.pos === "NOUN" && (article === "de" || article === "het")) word.article = article;
-      const f = forms[w.lemma];
+      const f = withObserved(forms[w.lemma], seen.get(w.lemma.toLowerCase()));
       if (f) word.forms = f;
       return word;
     });

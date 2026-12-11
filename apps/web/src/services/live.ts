@@ -23,6 +23,7 @@ import { browserSqlite } from "../native/openSqlite.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { createLivePractice } from "./livePractice.js";
 import { createLiveStories } from "./liveStories.js";
+import { loadStories } from "./stories.js";
 import { createNewsSource, newsBaseUrl } from "./news.js";
 import { createLiveProfile } from "./liveProfile.js";
 import { createLiveSettings } from "./liveSettings.js";
@@ -236,6 +237,8 @@ export function createLiveServices(
     aiUse: { ready: ai.aiReady, check: ai.checkUse },
     optimizer: workerOptimizer,
     evidence,
+    // Forms seen in the bundled stories, for blanks without the language server.
+    storyTokens: async () => (await loadStories()).map((s) => s.tokens),
   });
 
   const courses = createLiveCourses({

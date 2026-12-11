@@ -82,7 +82,25 @@ export interface ExampleSentence {
    * without help, familiar after a miss (set by lessons from what this device remembers).
    */
   variety?: number;
+  /**
+   * Which form of the word the sentence has, read from its analysis ("present-jij" for "jij
+   * bakt"); missing when the analysis does not say (see forms.ts tokenSlot).
+   */
+  slot?: FormSlot;
 }
+
+/** A form of a word, as in WordForms; "lemma" is the dictionary form. */
+export type FormSlot =
+  | "lemma"
+  | "participle"
+  | "past-sg"
+  | "past-pl"
+  | "plural"
+  | "diminutive"
+  | "inflected"
+  | "comparative"
+  | "superlative"
+  | `present-${"hij" | "jij" | "ik" | "wij" | "jullie" | "zij"}`;
 
 /** Morphology for form exercises (from server /forms, Wiktionary-derived). All optional. */
 export interface WordForms {
@@ -90,7 +108,7 @@ export interface WordForms {
   participle?: string;
   /** Auxiliary of the perfect tense. */
   aux?: "hebben" | "zijn" | "both";
-  /** Past tense singular / plural, e.g. ["liep", "liepen"]. */
+  /** Past tense singular / plural, e.g. ["liep", "liepen"]; "" for one not known. */
   past?: [string, string];
   /** Present tense by person: ik, jij, hij, wij, jullie, zij. */
   present?: Partial<Record<"ik" | "jij" | "hij" | "wij" | "jullie" | "zij", string>>;

@@ -429,6 +429,34 @@ describe("cloze-choice options have the answer's ending", () => {
     expect([...e.choices!].sort()).toEqual(["belt", "gaat", "kookt", "loopt"]);
   });
 
+  it('"Ik kan": with ik and hij alike, options are alike there too (no lone answer without -t)', () => {
+    const modal = (lemma: string, ik: string, jij: string) =>
+      verb(lemma, { present: { ik, jij, hij: ik, wij: lemma, jullie: lemma, zij: lemma } });
+    const kunnen = {
+      ...modal("kunnen", "kan", "kunt"),
+      sentences: [sentence("Ik kan morgen niet komen.", "kan")],
+    };
+    const pool = [
+      lopen,
+      gaan,
+      koken,
+      modal("willen", "wil", "wilt"),
+      modal("zullen", "zal", "zult"),
+      modal("mogen", "mag", "mag"),
+    ];
+    const e = generate("cloze-choice", kunnen, pool, rng())!;
+    expect([...e.choices!].sort()).toEqual(["kan", "mag", "wil", "zal"]);
+  });
+
+  it("the sentence's own person picks the slot: jij bakt gives bent, not is", () => {
+    const zijn = verb("zijn", { present: present("ben", "is", "zijn"), past: ["was", "waren"] });
+    zijn.forms!.present!.jij = "bent";
+    const w = bakken("Jij bakt elke zondag lekker brood.", "bakt");
+    w.sentences[0]!.slot = "present-jij";
+    const e = generate("cloze-choice", w, [zijn, lopen, gaan], rng())!;
+    expect([...e.choices!].sort()).toEqual(["bakt", "bent", "gaat", "loopt"]);
+  });
+
   it("is null when the answer is inflected but its form is unknown", () => {
     const w = word("hond", { sentences: [sentence("Ik zie de honden in de tuin.", "honden")] });
     expect(generate("cloze-choice", w, pool, rng())).toBeNull();

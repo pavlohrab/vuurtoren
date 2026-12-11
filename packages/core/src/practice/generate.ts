@@ -3,6 +3,7 @@
  * kind needs. Pure: all randomness comes from the injected rng.
  */
 import { distractors } from "./distractors.js";
+import { slotsOf } from "./forms.js";
 import { pick, shuffle, type Rng } from "./rng.js";
 import { rankSentences, targetSurface, wordCount } from "./sentences.js";
 import {
@@ -10,6 +11,7 @@ import {
   type Exercise,
   type ExampleSentence,
   type ExerciseKind,
+  type FormSlot,
   type WordData,
 } from "./types.js";
 
@@ -89,39 +91,6 @@ const wordChoice: Generator = (word, pool, rng) => {
   });
 };
 
-/** A form of a word, as in WordForms; "lemma" is the dictionary form. */
-type Slot =
-  | "lemma"
-  | "participle"
-  | "past-sg"
-  | "past-pl"
-  | "plural"
-  | "diminutive"
-  | "inflected"
-  | "comparative"
-  | "superlative"
-  | `present-${"hij" | "jij" | "ik" | "wij" | "jullie" | "zij"}`;
-
-/** Present-tense persons, hij first: "bakt" is read as the hij form when jij has it too. */
-const PERSONS = ["hij", "jij", "ik", "wij", "jullie", "zij"] as const;
-
-/** Every slot of a word with its form, lemma first. */
-function slotsOf(w: WordData): [Slot, string | undefined][] {
-  const f = w.forms;
-  return [
-    ["lemma", w.lemma],
-    ...PERSONS.map((p): [Slot, string | undefined] => [`present-${p}`, f?.present?.[p]]),
-    ["past-sg", f?.past?.[0]],
-    ["past-pl", f?.past?.[1]],
-    ["participle", f?.participle],
-    ["plural", f?.plural],
-    ["diminutive", f?.diminutive],
-    ["inflected", f?.inflected],
-    ["comparative", f?.comparative],
-    ["superlative", f?.superlative],
-  ];
-}
-
 /**
  * How a separable verb's form ("belt op") stands in a sentence: whole, split ("belt ... op",
  * the finite verb alone in the blank) or joined ("dat hij opbelt").
@@ -139,13 +108,14 @@ function shaped(w: WordData, form: string, shape: Shape): string | undefined {
   return undefined;
 }
 
-/** The slot and shape of the answer form in the word's data, or null when it is not there. */
-function formOf(word: WordData, surface: string): { slot: Slot; shape: Shape } | null {
+/** The slots that hold the answer form, in the first shape that has it; null when none does. */
+function formOf(word: WordData, surface: string): { slots: FormSlot[]; shape: Shape } | null {
   const s = surface.toLowerCase();
   for (const shape of ["whole", "split", "joined"] as const) {
-    for (const [slot, form] of slotsOf(word)) {
-      if (form && shaped(word, form.toLowerCase(), shape) === s) return { slot, shape };
-    }
+    const slots = slotsOf(word)
+      .filter(([, form]) => form && shaped(word, form.toLowerCase(), shape) === s)
+      .map(([slot]) => slot);
+    if (slots.length > 0) return { slots, shape };
   }
   return null;
 }
@@ -155,8 +125,10 @@ function formOf(word: WordData, surface: string): { slot: Slot; shape: Shape } |
  * speech in the same form ("bakt" with "loopt", "gaat"; "mooie" with "grote"), so the ending
  * gives nothing away (Gierl et al. 2017, Table 1 rule 13, avoid clues). Forms come from the
  * words' data only: a candidate without that form is skipped, never guessed, and with no known
- * form for the answer there is no exercise. The distractor is capitalised when the blank starts
- * a sentence.
+ * form for the answer there is no exercise. When the answer fills several slots ("kan" is ik
+ * and hij), the sentence's own slot decides if its analysis gave one; otherwise a candidate must
+ * have one form for all of them ("wil", not "gaat" beside "ga"). The distractor is capitalised
+ * when the blank starts a sentence.
  */
 const clozeChoice: Generator = (word, pool, rng) => {
   const s = clozeSentence(word);
@@ -164,9 +136,19 @@ const clozeChoice: Generator = (word, pool, rng) => {
   const surface = targetSurface(s);
   const found = formOf(word, surface);
   if (!found) return null;
+  // The infinitive is also the plural present: lemmas are the same form there.
+  const slots: FormSlot[] = found.slots.includes("lemma")
+    ? ["lemma"]
+    : s.slot && found.slots.includes(s.slot)
+      ? [s.slot]
+      : found.slots;
   const formIn = (w: WordData): string | undefined => {
-    const form = slotsOf(w).find(([slot]) => slot === found.slot)?.[1];
-    return form ? shaped(w, form, found.shape) : undefined;
+    const all = slotsOf(w);
+    const forms = slots.map((slot) => {
+      const form = all.find(([x]) => x === slot)?.[1];
+      return form ? shaped(w, form, found.shape) : undefined;
+    });
+    return forms.every((f) => f !== undefined && f === forms[0]) ? forms[0] : undefined;
   };
   // distractors() never returns the word's own form, so the answer is not shown twice.
   const wrong = distractors(word, pool, 3, rng, formIn);
@@ -393,10 +375,9 @@ type VerbSlot = { label: string; tense: "past" | "present"; person: string; form
 function verbSlots(word: WordData): VerbSlot[] {
   const f = word.forms;
   const out: VerbSlot[] = [];
-  if (f?.past) {
-    out.push({ label: "past", tense: "past", person: "ik", form: f.past[0] });
-    out.push({ label: "past", tense: "past", person: "wij", form: f.past[1] });
-  }
+  // A past form can be "" (not known, e.g. only one of them seen in a text): no slot then.
+  if (f?.past?.[0]) out.push({ label: "past", tense: "past", person: "ik", form: f.past[0] });
+  if (f?.past?.[1]) out.push({ label: "past", tense: "past", person: "wij", form: f.past[1] });
   for (const [person, form] of Object.entries(f?.present ?? {})) {
     if (form) out.push({ label: "present", tense: "present", person, form });
   }
