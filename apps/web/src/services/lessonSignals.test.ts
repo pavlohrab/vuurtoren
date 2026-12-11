@@ -27,7 +27,7 @@ const info = (key: string, over: Partial<WordInfo> = {}): WordInfo =>
     ...over,
   }) as WordInfo;
 
-describe("lesson signals (algorithms.md 4.7.1)", () => {
+describe("lesson signals (algorithms.md 5.7.1)", () => {
   it("takes words you learn or know, and words you tapped", () => {
     expect(lessonCandidate(info("a"))).toBe(true);
     expect(lessonCandidate(info("b", { state: "seen" }))).toBe(false);

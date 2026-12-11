@@ -262,7 +262,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
    * the look-ups of the signal for new words (A5), each word once, as `expectedUnknown` counts it.
    */
   const plainLookups = useRef(new Set<number>());
-  /** The words tapped on each page, for "Practise these words" at its end (algorithms.md 4.7). */
+  /** The words tapped on each page, for "Practise these words" at its end (algorithms.md 5.7.7). */
   const [pageTaps, setPageTaps] = useState<Map<number, string[]>>(new Map());
   /** Segments finished in this visit; going back and forward again must not re-submit them. */
   const finished = useRef(new Set<number>());

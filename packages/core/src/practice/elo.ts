@@ -1,5 +1,5 @@
 /**
- * A small Elo model for choosing exercises (docs/dev/algorithms.md 4.7.3, Pelánek 2016).
+ * A small Elo model for choosing exercises (docs/dev/algorithms.md 5.7.3, Pelánek 2016).
  *
  * Every answer is a match between the learner's grip on a word (θ) and how hard an exercise kind
  * is for this learner (d). The chance of a right answer is p = g + (1 − g) σ(θ − d), where g is the

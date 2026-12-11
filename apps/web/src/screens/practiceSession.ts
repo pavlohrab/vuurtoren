@@ -40,7 +40,7 @@ export interface Resume {
 }
 
 export interface SessionState {
-  /** The lesson grows by a missed word's second go at the end (algorithms.md 4.7.6). */
+  /** The lesson grows by a missed word's second go at the end (algorithms.md 5.7.8). */
   exercises: Exercise[];
   index: number;
   /** Bumped on every move or end; async results carry the step they started on. */

@@ -63,7 +63,7 @@ const BUDGET_WORDS = 150;
 export function pageBudget(newWordBudget: number, wordCount: number): number {
   return Math.max(1, Math.round((newWordBudget * wordCount) / BUDGET_WORDS));
 }
-/** Words rarer than this (Zipf < 3, lemma rank 12,500 and up) are only glossed, never taught. */
+/** Words rarer than this (Zipf < 3, about lemma rank 13,500 and up) are only glossed, never taught. */
 const ABSOLUTE_MIN_ZIPF = 3.0;
 
 /**
@@ -176,8 +176,9 @@ const ELSEWHERE_WEIGHT = 0.5;
 
 /**
  * How often each unknown key occurs in the whole text (counted tokens). A word that comes back
- * on later pages is a better word to learn: one meeting rarely teaches a word, about ten do
- * (Webb 2007; Uchihara, Webb & Yanagisawa 2019).
+ * on later pages is a better word to learn: readers of a novel recalled the meaning of 55% of the
+ * words they met ten times or more, and 7% of those they met fewer times (Pellicer-Sánchez &
+ * Schmitt 2010).
  */
 function textRepeats(
   tokens: readonly AnalyzedToken[],

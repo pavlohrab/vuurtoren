@@ -1,5 +1,5 @@
 /**
- * Training data for tuning one practice skill's FSRS schedule (algorithms.md 9.3). Each word's
+ * Training data for tuning one practice skill's FSRS schedule (algorithms.md 7.4). Each word's
  * answers in that skill become one sequence, as a card's answers do; the practice log holds a
  * word's whole history from its first answer, so every word counts.
  */

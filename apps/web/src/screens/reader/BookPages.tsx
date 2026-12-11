@@ -3,7 +3,7 @@
  * time, the way web e-book readers paginate (Readium, epub.js). A screen is one column on a
  * phone, or two side by side (a spread) on a wide screen. Turning moves the text sideways by
  * one screen; past the last screen the text is done (`onLeave`). The arithmetic is in
- * bookMath.ts, the paper turn's geometry in paperFold.ts; algorithms.md 3.9 explains both.
+ * bookMath.ts, the paper turn's geometry in paperFold.ts; algorithms.md 4.9 explains both.
  *
  * The page is measured again whenever its room or its content changes (text size, margins,
  * glosses, the English line, a turned phone), and stays on the screen that holds the word

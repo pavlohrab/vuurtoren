@@ -165,7 +165,7 @@ describe("live practice", () => {
     expect((await services.lessonSources!(null)).page).toBeNull();
   });
 
-  it("gives a missed word a second go of another kind (algorithms.md 4.7.6)", async () => {
+  it("gives a missed word a second go of another kind (algorithms.md 5.7.8)", async () => {
     backend();
     const { services } = await setup();
     const lesson = await services.startPractice();

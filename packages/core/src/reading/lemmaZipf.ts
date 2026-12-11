@@ -20,7 +20,9 @@ const TABLE_END = TABLE_START + TABLE_STEP * (TABLE.length - 1);
 
 /**
  * Outside the table: least-squares fit of Zipf on log10(rank) over the same list, ranks 200 to
- * 4930 (n = 4731, R² = 0.56). It puts Zipf 3.0 near lemma rank 12,500.
+ * 4930 (n = 4731, R² = 0.56). It reads high past rank 10,000: on a 15,000-lemma list the median
+ * Zipf within ±100 ranks is 3.08 at 12,500, 3.04 at 13,000 and 2.95 at 14,000, so Zipf 3.0 is
+ * near lemma rank 13,500.
  */
 function refit(rank: number): number {
   return 8.5 - 1.29 * Math.log10(rank);

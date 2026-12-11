@@ -1005,10 +1005,10 @@ export interface Repository {
   /**
    * Words whose own card (the app's cards) was reviewed since `since` (ms) on the Review screen;
    * answers that came from practice or a reader blank don't count. Practice leaves these out
-   * until the next day (algorithms.md 4.7.2).
+   * until the next day (algorithms.md 5.7.2).
    */
   cardReviewedKeys(lang: string, since: number): Promise<string[]>;
-  /** Every practice answer, oldest first (the Elo replay, algorithms.md 4.7.3). */
+  /** Every practice answer, oldest first (the Elo replay, algorithms.md 5.7.3). */
   practiceAnswers(
     lang: string,
   ): Promise<{ key: string; kind: string; result: number; at: number; point?: string }[]>;

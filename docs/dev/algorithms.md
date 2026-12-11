@@ -4,11 +4,11 @@ This page follows a Dutch sentence from the moment the text comes in, through th
 
 ## In plain words
 
-Take the sentence _Ik bel je morgen op_ (“I'll call you tomorrow”). The language server joins _bel_ and _op_, so the reader looks up _opbellen_. From your flashcard reviews and your answers in the app, Vuurtoren estimates how likely you are to remember each word, and it uses that estimate to decide where you might need help.
+Take the sentence _Ik bel je morgen op_ (“I'll call you tomorrow”). The language server (section 2) joins _bel_ and _op_, so the reader looks up _opbellen_. From your flashcard reviews and your answers in the app, Vuurtoren estimates how likely you are to remember each word, and it uses that estimate to decide where you might need help.
 
-On each page the reader marks a few new words worth learning. When **New words** is set to **Auto**, it compares the words you looked up with the words it expected you not to know. It marks one more when you looked up far fewer, and one fewer when you looked up as many or more. Your answers in the blanks decide which words become blanks. Later, Practice can bring a word back in a different sentence.
+On each page the reader marks a few new words worth learning. When **New words** is set to **Auto**, it compares the words you looked up with the words it expected you not to know. It marks one more when you looked up far fewer, and one fewer when you looked up as many or more. In Cloze mode some words you know become blanks, and your answers decide which words become blanks next. Later, Practice can bring a word back in a different sentence.
 
-The [worked example](#6-worked-example-ik-bel-je-morgen-op) walks through the numbers for _opbellen_, from the reader into Practice. The reader and regular reviews work without sending a request to an AI provider.
+The [worked example](#6-worked-example-ik-bel-je-morgen-op) walks through the numbers for _opbellen_, from the reader into Practice.
 
 Contents
 
@@ -38,7 +38,7 @@ Contents
 | **PDF**          | Text layer through PDFium (`pdf.py`), judged page by page. A page whose text layer is missing, nearly empty or not Dutch is read by OCR; the other pages keep their text layer. | ≤ 300 pages, ≤ 60 of them OCR'd; OCR when a page has < 40 letters/digits or < 70 % Dutch words |
 | **Photo / scan** | Page clean-up, then RapidOCR (`straighten.py`, `rapid.py`, `ocr.py`). See below.                                                                                                | PDFs rendered at 300 DPI                                                                       |
 
-**Text layer check.** A PDF page keeps its text layer when it has at least 40 letters and digits and at least 70 % of its words (the first 300 words of two or more letters) are Dutch words in the server's lexicon: wordfreq (Zipf ≥ 2), the dictionary, simplemma, or a two-part compound of known words. Pages with fewer than 12 words are not judged by that share. Real Dutch pages score 0.97 to 1.0; broken font encodings and poor scanner OCR layers score 0.1 to 0.45. Without an OCR engine only a whole-file scan (< 25 letters/digits per page) asks for OCR. Course import uses the same check.
+**Text layer check.** A PDF page keeps its text layer when it has at least 40 letters and digits and at least 70 % of its words (the first 300 words of two or more letters) are Dutch words in the server's lexicon: wordfreq (Zipf ≥ 2, see 2.1), the dictionary, simplemma, or a two-part compound of known words. Pages with fewer than 12 words are not judged by that share. Real Dutch pages score 0.97 to 1.0; broken font encodings and poor scanner OCR layers score 0.1 to 0.45. Without an OCR engine only a whole-file scan (< 25 letters/digits per page) asks for OCR. Course import uses the same check.
 
 **Page clean-up** (`straighten.py`, OpenCV). The clean-up only changes the geometry of the page. It does no binarization and no contrast change, so a flat, straight scan comes out unchanged, pixel for pixel. There are three steps, and each is skipped when it would change nothing:
 
@@ -46,15 +46,13 @@ Contents
 2. **Deskew.** The rotation between −10° and +10° that makes the rows of dark pixels sharpest (horizontal projection profile, 0.5° then 0.1° steps) is applied when it is at least 0.5°.
 3. **Dewarp.** Text lines are traced (dark pixels smeared sideways into line blobs, the center of each blob per column), and one smooth polynomial surface is fitted to how far they bend. When the 90th-percentile line bends by at least a third of a line height, every column is shifted up or down to make the lines straight. This flattens the curl of a book page near the spine.
 
-**Recognition.** RapidOCR runs the PaddleOCR PP-OCRv6 _small_ models on ONNX Runtime (CPU): a detection model finds the text lines, a text-direction model turns upside-down lines, and the multilingual recognition model reads each line, with Dutch diacritics (ë, é, ï) and a box and score per word. Pages are scaled to at most 2000 px on the long side. The models ship inside the `rapidocr` package (about 30 MB), so OCR works offline from the first start. OCR reads Dutch only. Without the `ocr` extra (the `-slim` image) the OCR endpoints answer 503 and `/health` reports `"ocr": false`.
+**Recognition.** RapidOCR runs the PaddleOCR PP-OCRv6 _small_ models on ONNX Runtime (CPU). A detection model finds the text lines, and a text-direction model turns upside-down lines. The multilingual recognition model then reads each line, with Dutch diacritics (ë, é, ï) and a box and score per word. Pages are scaled to at most 2000 px on the long side. The models ship inside the `rapidocr` package (about 30 MB), so OCR works offline from the first start. OCR reads Dutch only. Without the `ocr` extra (the `-slim` image) the OCR endpoints answer 503 and `/health` reports `"ocr": false`.
 
 **Reading order** (`rapid.py`). RapidOCR returns lines top to bottom across the page, so a recursive XY cut puts them in reading order. A region is split at horizontal gaps of at least 0.9 line heights (paragraphs, boxes), and otherwise at vertical gutters of at least one line height (columns). Two columns are read one after the other. Three or more columns, or a label column narrower than 20 % of the region, are taken as a table and read row by row.
 
 **Lost spaces.** The recognition model sometimes drops a space. A token is split after sentence punctuation before a capital (`woning.De`), after `?` or `!` before a letter, after a digit before a capitalized word (`3Fietsen`), and around a short Dutch function word when the token is not a word itself and the rest is (`Komtu` → `Komt u`). There is no compound guess, so real compounds stay whole.
 
-**Review flags** use RapidOCR's own score, and a known word is flagged when its score is below 70 (out of 100). The scores separate right from wrong words only weakly (at 70, about 1 % of correct words get a flag), so most misreads are caught by the lexicon instead (section 1.2).
-
-**Benchmark** (`server/nlp/scripts/ocr_bench.py`). The test set is six pages of a scanned A2 textbook, with a reading text, a word list, exercises, a menu table and a grammar table, 1,685 words transcribed by hand. Each page is also made into two synthetic phone photos, one tilted with uneven light and blur, and the same with a page curl. The table gives the word error rate (WER), the character error rate (CER), the WER ignoring word order (bag), and seconds per scanned page on one CPU thread. The clean-up itself takes about 0.2 s.
+**Benchmark** (`server/nlp/scripts/ocr_bench.py`). The test set is six pages of a scanned A2 textbook, with a reading text, a word list, exercises, a menu table and a grammar table, 1,685 words transcribed by hand. Each page is also made into two synthetic phone photos, one tilted with uneven light and blur, and the same with a page curl. The table gives the word error rate (WER), the character error rate (CER), the WER ignoring word order (bag), and seconds per scanned page on one CPU thread. The page clean-up itself takes about 0.2 s.
 
 | Variant                | Scans WER / CER / bag | Photos WER / CER / bag | Curled WER / CER / bag | s/page |
 | ---------------------- | --------------------- | ---------------------- | ---------------------- | ------ |
@@ -64,23 +62,25 @@ Contents
 
 The Tesseract rows are for comparison only, because Vuurtoren does not use it. Most of its scan errors are reading order in tables and word lists, and on photos it loses whole boxes of text. The PP-OCRv5 Latin recognition model scored about the same as the bundled PP-OCRv6 model (4.4 / 2.9 / 1.2 % on scans) but missed one accent and needs a separate download.
 
-**Clean-up.** After PDF and OCR extraction, `cleanup.py` repairs the text:
+### 1.2 Repairing the text
+
+After PDF and OCR extraction, `cleanup.py` repairs the text:
 
 - It normalizes Unicode, expands ligatures (`ﬁ` → `fi`, `ĳ` → `ij`), turns typographic quotes into ASCII, and removes soft hyphens and zero-width characters.
 - **Headers and footers.** A line in the first or last 2 lines of a page is removed when it repeats (digits ignored) on at least half of the pages, and on at least 2 pages. Bare page numbers (`12`, `- 12 -`, `Pagina 3`, `iv`) are always removed.
 - **De-hyphenation.** `woor-` + `den` → `woorden`. `Noord-` + `Amerika` stays hyphenated, because a capital follows. `land-` + `en tuinbouw` keeps the suspended hyphen.
 - **Re-flow.** Hard-wrapped lines are joined into paragraphs. For OCR text without blank lines, a line that ends a sentence and is shorter than 60 % of the longest line (when that line is at least 40 characters) ends a paragraph. A paragraph that continues across a page break is merged.
 
-### 1.2 Which OCR words get flagged
+### 1.3 Which OCR words get flagged
 
 After a photo or scanned page is recognized, you can check the text before it is imported. Vuurtoren underlines the words that may be misread (`ocr_review.py`). A word is flagged when:
 
-- **The OCR engine was unsure.** Its score for the word is below 70 (out of 100).
-- **It is not a Dutch word.** It is not in the word-frequency list (Zipf ≥ 2), the dictionary or simplemma, and it does not split into two common words (`fietsenstalling`). A capitalized word in mid-sentence is treated as a name and stays quiet unless a fix is found or the engine was unsure. Numbers and short all-caps abbreviations are never flagged.
+- **The OCR engine was unsure.** Its score for the word is below 70 (out of 100). The scores separate right from wrong words only weakly (at 70, about 1 % of correct words get a flag), so most misreads are caught by the lexicon instead.
+- **It is not a Dutch word.** It is not in the word-frequency list (Zipf ≥ 2, see 2.1), the dictionary or simplemma, and it does not split into two common words (`fietsenstalling`). A capitalized word in mid-sentence is treated as a name and stays quiet unless a fix is found or the engine was unsure. Numbers and short all-caps abbreviations are never flagged.
 - **A hyphenation went wrong.** Two halves joined at a line end make no word, or a word stayed split (`groen-` … `ten`) when the halves together make one.
 - **It is a rare short word that looks like a very common one.** For example `ln` next to `in`, or `dc` next to `de`.
 
-**Suggestions** come from the mix-ups that print OCR typically makes: `rn` ↔ `m`, `cl` → `d`, `vv` → `w`, `l` / `I` / `1` / `i`, `0` → `o`, `ij` ↔ `y` / `ii`, `fi` ↔ `fl`, `c` ↔ `e`, accents (`e` → `é` / `ë`), a stray hyphen inside a word, and a lost space (`eenhuis` → `een huis`). Vuurtoren applies up to two of these to the word and keeps only results that are real Dutch words. The most common come first, and a candidate needing two changes ranks a little lower than one needing a single change. Suggestions that are far rarer than the best one are dropped. When the first letter itself was misread (`Iand`), the fix is capitalized only at the start of a sentence (`land`, or `Land` at the start of a sentence).
+**Suggestions** come from the mix-ups that print OCR typically makes: `rn` ↔ `m`, `cl` → `d`, `vv` → `w`, `l` / `I` / `1` / `i`, `0` → `o`, `ij` ↔ `y` / `ii`, `fi` ↔ `fl`, `c` ↔ `e`, accents (`e` → `é` / `ë`), a stray hyphen inside a word, and a lost space (`eenhuis` → `een huis`). Vuurtoren applies up to two of these to the word and keeps only results that are real Dutch words. The most common come first, and a candidate needing two changes ranks a little lower than one needing a single change. Suggestions that are far rarer than the best one are dropped. When the first letter itself was misread (`Iand`), the fix is capitalized only at the start of a sentence (`land`, or `Land`).
 
 Each flag carries its position in the text and its box on the page, so the review screen can show the enlarged scan of the word next to the suggestions. Nothing is changed unless you accept a suggestion, type a fix, or press "Accept all suggestions".
 
@@ -92,11 +92,11 @@ Each flag carries its position in the text and its box on the page, so the revie
 
 **In short.** Before you read a text, the language server splits it with spaCy into sentences and words. It finds the dictionary form of every word and what kind of word it is, and it puts separable verbs back together, so _bel … op_ is read as _opbellen_. The meanings come from a dictionary built from open data, and a small translation model translates every sentence. All of this runs on your computer or on the Vuurtoren server you sync with, and no AI provider sees the text.
 
-Vuurtoren's **language server** (`server/nlp`, in Python) analyzes texts and Anki headwords with the **same** pipeline.
+Vuurtoren's **language server** (`server/nlp`, in Python) analyzes texts and Anki headwords with the same pipeline.
 
 ### 2.1 The spaCy pipeline
 
-Each text is split into tokens, and each token gets a part of speech, morphology, a dependency relation, a sentence number, a lemma with alternatives, a word frequency and, for split separable verbs, a link from the particle to its verb (`particle_of`).
+Each text is split into tokens. Each token gets a part of speech, morphology, a dependency relation, a sentence number, a lemma with alternatives and a word frequency. A particle split off its verb also gets a link to the verb (`particle_of`).
 
 `nl_core_news_md` (spaCy's medium Dutch model) does tokenization, tagging, parsing and a first lemma. Word frequency is the **Zipf** value from the `wordfreq` package, for the lemma, or for the surface form when the lemma is unknown (`server/nlp/src/vuurtoren_nlp/freq.py`). About 7 is very common and 1 is rare. Punctuation, numbers and symbols are not words (`is_word = false`).
 
@@ -117,7 +117,7 @@ A sentence-initial capital that spaCy tags as a proper noun ("Katten zijn …", 
 
 ### 2.3 Separable verbs and te-forms
 
-Dutch splits verbs: _Ik **bel** je morgen **op**_ is a form of _opbellen_. The pipeline joins them (`_lemmas` in `pipeline.py`, with particle lists in `nl.py`):
+Dutch splits verbs: _Ik **bel** je morgen **op**_ is a form of _opbellen_. The pipeline joins them (`_lemmas` in `pipeline.py`, with particle lists in `nl.py`). There are 39 separable particles (`aan`, `af`, `bij`, `door`, `in`, `mee`, `op`, `uit`, `terug`, `weg`, …).
 
 - **(a) Parser-attached particles.** A token with dependency `compound:prt` is joined to its head verb: `op` + `bellen` → `opbellen`. The verb's lemma becomes `opbellen`, `bellen` becomes an alternative, and the particle is linked to the verb.
 - **(a2) Noun-like particles** (`deel`, `plaats`, `kennis`, `waar`, `teleur`, `gade`) within three tokens after the verb: `nam deel` → `deelnemen`, but only if spaCy or the dictionary already proposed that verb.
@@ -125,16 +125,36 @@ Dutch splits verbs: _Ik **bel** je morgen **op**_ is a form of _opbellen_. The p
 - **(c) Clause-final particles the parser missed.** `Trek een warme trui aan.` adds `aantrekken` as an alternative of the finite verb (not as the primary lemma).
 - **Stranded prepositions are not particles.** If an R-pronoun (`er`, `daar`, `hier`, `waar`, or compounds like `waarop`) comes earlier in the sentence, the final preposition belongs to it: _Waar wacht je op?_ does not produce _opwachten_.
 - spaCy sometimes invents a particle that is not in the text (`bel` → `terugbellen`). A particle that the surface form does not start with is removed.
-- **Only real verbs are joined.** The parser often marks a word as a particle when it isn't one. In _Dat moet weg_ it would join _moet_ and _weg_ into _wegmoeten_, a verb that doesn't exist, and in _Eerst deed zijn vinger pijn_ it would make _pijndoen_. So a join is kept only when the joined verb is a real word: in the dictionary, or in the OpenTaal word list, the free Dutch spelling list (`_joinable` in `pipeline.py`). OpenTaal is there because English Wiktionary misses many common separable verbs, such as _meegeven_, _wegblijven_ and _instromen_; `scripts/build_compound_verbs.py` keeps the 58,000 verbs the check needs. Then _Dat moet weg_ stays _moeten_, and its dictionary meaning "must go" fits the sentence. Without any dictionary, the parser's join stays.
+- **Only real verbs are joined.** The parser often marks a word as a particle when it isn't one. In _Dat moet weg_ it would join _moet_ and _weg_ into _wegmoeten_, a verb that doesn't exist, and in _Eerst deed zijn vinger pijn_ it would make _pijndoen_. So a join is kept only when the joined verb is a real word: in the dictionary, or in the OpenTaal word list, the free Dutch spelling list (`_joinable` in `pipeline.py`). Then _Dat moet weg_ stays _moeten_, and its dictionary meaning "must go" fits the sentence. Without any dictionary, the parser's join stays. OpenTaal is there because English Wiktionary misses many common separable verbs, such as _meegeven_, _wegblijven_ and _instromen_; `scripts/build_compound_verbs.py` keeps the 58,000 verbs the check needs.
 - **Circumpositions are not particles.** In _Ze ging naar hem toe_ the word _toe_ belongs to _naar_, not to the verb, so it is _gaan_ and not _toegaan_. The same holds for _om … heen_, _door … heen_, _op … af_, _van … af_, _van … uit_ and _achter … aan_, when the first word comes at most four words before and no verb sits in between (`_circumposition`).
 - **One particle per verb.** In _Zijn moeder helpt hem met zijn broek uit en zijn pyjama aan_ the parser hangs both _uit_ and _aan_ on _helpt_. A verb has one particle, so two mean a verb was left out (_uit(doen)_, _aan(doen)_). Neither is joined, and the lemma stays _helpen_. A circumposition word doesn't count here.
 - **A past tense read as present.** The parser sometimes calls a plural past tense a present (_Ze pleegden een overval_, _wierpen_). A plural present looks like the infinitive, so it would keep its own form as the lemma. So a plural present must be a verb with meanings of its own in the dictionary (_lopen_, _weten_). When its only entry says "inflection of plegen", it is a past tense and gets _plegen_ (`_past_read_as_present` in `pipeline.py`).
 
-There are 39 separable particles (`aan`, `af`, `bij`, `door`, `in`, `mee`, `op`, `uit`, `terug`, `weg`, …).
+### 2.4 Dictionary glosses by part of speech, and de/het
 
-### 2.4 Words the dictionary does not have
+The English meanings come from the **Kaikki.org extract of English Wiktionary** (CC BY-SA), built into a local SQLite file by `scripts/build_dictionary.py`.
 
-Dutch builds new words from old ones: with affixes (`woord` + `-loos` = `woordeloos`, "wordless") and by writing compounds as one word (`souvenirwinkel`). When a word has no dictionary entry, Vuurtoren builds its meaning from its parts, and failing that takes the English it became in the translation of its sentence.
+- Each entry keeps at most 5 distinct glosses, each cut to 160 characters (`dictionary.py`).
+- The app puts entries whose part of speech matches the token first. spaCy's `NOUN` matches Wiktionary `noun`, `VERB`/`AUX` match `verb`, `ADP` matches `prep`/`postp`, and so on (`KAIKKI_POS` in `apps/web/src/services/liveDictionary.ts`). _Gang_ the noun and _gaan_ the verb get different meanings.
+- Senses that only point at another word ("plural of …", "inflection of …") are dropped. In the word inspector, place-name senses ("a village in …") are dropped too.
+- **Your Anki card's gloss always comes first.** The inspector shows up to 6 meanings, and the word sheet has them all.
+- **The sentence picks the reader's one gloss** (`packages/core/src/nl/contextGloss.ts`). The sentence is translated and aligned, and the meaning whose English shows up in that translation wins, from the Anki gloss and the dictionary senses, or the aligned English itself when it is confident and none of them fits. When a meaning fits, the page shows it the way the sentence says it: in _zegt de burgemeester_ the gloss is "says", not "to say, to tell". Without a fit it shows one meaning, the first, never a list.
+- Possessives ("zijn hond" is "his dog") come from a small grammar table, and names and diminutives count as their own words. Without a translation, it is the Anki gloss, or else the first real dictionary sense for that part of speech.
+- **de/het**: Wiktionary sense tags `neuter` → `het`, `masculine`/`feminine`/`common-gender` → `de`, both → `de/het`. The article from your Anki headword (`de fiets`) takes precedence over the dictionary.
+
+**Limits.** Without the dictionary file, glosses fall back to your Anki glosses only, and lemma choice falls back to `simplemma`. Wiktionary coverage of rare and very new words varies.
+
+### 2.5 Offline sentence translation (OPUS-MT)
+
+Every sentence gets a machine translation. It is shown in the word inspector, saved with a new Anki card as `SentenceTranslation`, and shown beside each sentence in Side by side (section 4.7).
+
+The model is Helsinki-NLP `opus-mt-nl-en`, run with CTranslate2 on the CPU, with weights stored as int8 (converted from the original Marian release by `scripts/fetch_mt_model.py`) and beam size 4 (`server/nlp/src/vuurtoren_nlp/translate.py`). It is a small neural MT model (about 85 MB, the `mt-nl-en` data pack) that runs offline. It is not a chat model and never sees anything but the sentence.
+
+**Numbers.** Input up to 1024 subword tokens, output up to 512. Per request: at most 64 texts, 2,000 characters each, 20,000 characters in total (`models.py`). Only Dutch → English. Without the model the feature is quietly unavailable.
+
+### 2.6 Words the dictionary does not have
+
+Dutch builds new words from old ones: with affixes (`woord` + `-loos` = `woordeloos`, "wordless") and by writing compounds as one word (`souvenirwinkel`). When a word has no dictionary entry, Vuurtoren builds its meaning from its parts. When that fails, it takes the English the word became in the translation of its sentence.
 
 **Which meaning wins.** Vuurtoren tries the sources in this order and takes the first that gives a meaning (`Dictionary.lookup` in `dictionary.py`, and the app adds the sentence):
 
@@ -167,13 +187,13 @@ A confident alignment beats a compound guess because on the test set below it is
 | `-dom`                | noun, adjective            | noun (het) | `paus` → popedom                                              |
 | `on-`                 | adjective, participle      | adjective  | `beschermd` → unprotected                                     |
 | `her-`                | verb, noun                 | same       | `schrijven` → rewrite                                         |
-| number + noun + `-ig` | —                          | adjective  | `tweehandig` → two-handed, `dertienjarig` → thirteen-year-old |
+| number + noun + `-ig` |                            | adjective  | `tweehandig` → two-handed, `dertienjarig` → thirteen-year-old |
 
 `ver-`, `be-` and `ont-` change a verb in ways that cannot be guessed, so they are never split off: a base that starts with them must be a dictionary verb. Diminutives (`-je`, `-tje`, `-pje`, `-etje`, `-kje`) are resolved through the noun they come from, which may itself be a derivation or a compound.
 
 Dutch changes the spelling of a base when a suffix follows, so a base is looked up with those changes undone. They are a linking `e`, `s`, `en` or `er` (`woord-e-loos`, `verkeer-s-loos`), an undoubled consonant (`rott-ig` → `rot`), a long vowel written single in an open syllable (`slap-e-loos` → `slaap`, `drie-tal-ig` → `taal`), and `v`/`z` for `f`/`s` (`slav-en-dom` → `slaaf`). Before a suffix that starts with a vowel, a verb base is the infinitive minus `-en` (`lez-er` → `lezen`). Before a consonant it is the present stem (`lees-baar` → `lezen`). Bases may be derived themselves, two levels deep (`on-` + `verdedigen` + `-baar` → undefendable).
 
-A word can often be read in more than one way. Every reading that resolves is scored by the length of its base, minus 1 for an inflected base, 3 for a derived base, 6 for a compound base and 1 for a linker, and the highest score wins. The base's English is its first one-word sense (`"without feeling; numb"` → numb), and English spelling rules form the result (`use` → usable, `happy` → happiness, `stop` → stopping, `translate` → translator). Suffixes are never compound heads, so `woordeloos` is not read as `woord` + `loos` (the plural of `loo`).
+A word can often be read in more than one way. Every reading that resolves gets a score, and the highest wins. The score is the length of its base, minus 1 for an inflected base, 3 for a derived base, 6 for a compound base and 1 for a linker. The base's English is its first one-word sense (`"without feeling; numb"` → numb), and English spelling rules form the result (`use` → usable, `happy` → happiness, `stop` → stopping, `translate` → translator). Suffixes are never compound heads, so `woordeloos` is not read as `woord` + `loos` (the plural of `loo`).
 
 **Compounds** (`compound.py`). A dynamic-programming search tries every split into 2 or 3 dictionary parts, with optional linking elements `s`, `e`, `en`, `er` between them. Each split is scored as the sum of `len(part)²`, minus costs, so fewer and longer parts win. A head without an entry may be a derivation (`schoenen` + `poetser`).
 
@@ -193,7 +213,7 @@ The compound takes the article of its head (`de souvenirwinkel` because `de wink
 
 **Where a guess came from.** `/gloss` marks these entries with `origin` (`derivation` or `compound`) and `formed` (`woord + -loos`, `souvenir + winkel`). The word inspector shows the note after the meaning, small and muted: "wordless · from woord + -loos". In Gloss mode a guessed meaning is lighter and italic, with the note in its tooltip.
 
-**The sentence** (`align.py`, `POST /translate/align`). When nothing else works, the translation of the sentence can say what the word means there. OPUS-MT's decoder attends to the source subwords it is translating, and CTranslate2 returns that attention for the best translation. A target word belongs to the Dutch word when one of its subwords attends most to one of the Dutch word's subwords. Neighboring target words form runs. The run that gives the Dutch word the most attention wins, trimmed of articles, possessives, `to` and the like at its edges, and with at most 3 words. A word copied unchanged from the Dutch is not a meaning. Attention alone hardly separates right from wrong, so the word is also translated on its own, and the alignment is confident only when the two share an English word stem.
+**The sentence** (`align.py`, `POST /translate/align`). The translation of the sentence can say what the word means there. OPUS-MT's decoder attends to the source subwords it is translating, and CTranslate2 returns that attention for the best translation. A target word belongs to the Dutch word when one of its subwords attends most to one of the Dutch word's subwords. Neighboring target words form runs. The run that gives the Dutch word the most attention wins, trimmed of articles, possessives, `to` and the like at its edges, and with at most 3 words. A word copied unchanged from the Dutch is not a meaning. Attention alone hardly separates right from wrong, so the word is also translated on its own, and the alignment is confident only when the two share an English word stem.
 
 The app shows this meaning marked "in this sentence". A confident one comes before a compound guess, which then stays as the second meaning. After a derivation it is a second line, when it differs ("speechless · in this sentence"). A less confident one is used only for a word with no other meaning. Words the dictionary knows are never aligned. The alignment request also returns the sentence translation, so the inspector needs no second request.
 
@@ -208,36 +228,15 @@ The app shows this meaning marked "in this sentence". A confident one comes befo
 
 The words were chosen because the dictionary misses them or the compound splitter glossed them badly, so the compound share is lower than on running text. Glosses for nouns + `-lijk` read oddly (`inzichtelijk` → insightly), and a base whose first dictionary sense is not the one used in the word gives the wrong meaning (`herverkiezen` → reprefer).
 
-### 2.5 Dictionary glosses by part of speech, and de/het
-
-For the words the dictionary does have, the English meanings come from the **Kaikki.org extract of English Wiktionary** (CC BY-SA), built into a local SQLite file by `scripts/build_dictionary.py`.
-
-- Each entry keeps at most 5 distinct glosses, each cut to 160 characters (`dictionary.py`).
-- The app puts entries whose part of speech matches the token first. spaCy's `NOUN` matches Wiktionary `noun`, `VERB`/`AUX` match `verb`, `ADP` matches `prep`/`postp`, and so on (`KAIKKI_POS` in `apps/web/src/services/liveDictionary.ts`). _Gang_ the noun and _gaan_ the verb get different meanings.
-- Senses that only point at another word ("plural of …", "inflection of …") are dropped. In the word inspector, place-name senses ("a village in …") are dropped too.
-- **Your Anki card's gloss always comes first.** The inspector shows up to 6 meanings, and the word sheet has them all.
-- **The sentence picks the reader's one gloss** (`packages/core/src/nl/contextGloss.ts`). The sentence is translated and aligned, and the meaning whose English shows up in that translation wins, from the Anki gloss and the dictionary senses, or the aligned English itself when it is confident and none of them fits. When a meaning fits, the page shows it the way the sentence says it: in _zegt de burgemeester_ the gloss is "says", not "to say, to tell". Without a fit it shows one meaning, the first, never a list. Possessives ("zijn hond" is "his dog") come from a small grammar table, and names and diminutives count as their own words. Without a translation, it is the Anki gloss, or else the first real dictionary sense for that part of speech.
-- **de/het**: Wiktionary sense tags `neuter` → `het`, `masculine`/`feminine`/`common-gender` → `de`, both → `de/het`. The article from your Anki headword (`de fiets`) takes precedence over the dictionary.
-
-**Limits.** Without the dictionary file, glosses fall back to your Anki glosses only, and lemma choice falls back to `simplemma`. Wiktionary coverage of rare and very new words varies.
-
-### 2.6 Offline sentence translation (OPUS-MT)
-
-Every sentence gets a machine translation. It is shown in the word inspector, saved with a new Anki card as `SentenceTranslation`, and shown beside each sentence in Side by side (section 4.7).
-
-The model is Helsinki-NLP `opus-mt-nl-en`, run with CTranslate2 on the CPU, with weights stored as int8 (converted from the original Marian release by `scripts/fetch_mt_model.py`) and beam size 4 (`server/nlp/src/vuurtoren_nlp/translate.py`). It is a small neural MT model (about 85 MB, the `mt-nl-en` data pack) that runs offline. It is not a chat model and never sees anything but the sentence. The same model gives the meaning of a word the dictionary does not know in its sentence (section 2.4).
-
-**Numbers.** Input up to 1024 subword tokens, output up to 512. Per request: at most 64 texts, 2,000 characters each, 20,000 characters in total (`models.py`). Only Dutch → English. Without the model the feature is quietly unavailable.
-
 ### 2.7 A second parser: SyntaxDot
 
 On a server the parse comes from SyntaxDot<sup>1,2</sup> (`server/nlp/src/vuurtoren_nlp/syntax.py`), because it makes fewer mistakes than spaCy. SyntaxDot only runs on Linux with an Intel or AMD processor. The desktop app on Linux can download it; on Windows, macOS and ARM servers the parse comes from spaCy. Settings › Server status says which one is in use. Section 4.8 gives the measurements.
 
-SyntaxDot also gives a lemma, and the server uses it as one more candidate (`syntax_lemma` in `pipeline.py`). It replaces ours only when ours has no dictionary entry of its own (geheug, not a word, becomes geheugen; schiep becomes scheppen, not schapen), or for a verb when ours is not a verb at all. Otherwise it is an alternative the matcher also tries. Things we do on purpose stay: a split verb joined to its particle (dichtdoen), a diminutive (broertjes), a participle used as a word (volgende). On the stories and the 793 sentences of section 4.8, 27,866 words, it changed 33 lemmas (0.12%). We read all 33, and they were right or acceptable. It needs the dictionary and SyntaxDot, so only the server does it.
+SyntaxDot also gives a lemma, and the server uses it as one more candidate (`syntax_lemma` in `pipeline.py`). It replaces ours only when ours has no dictionary entry of its own (geheug, not a word, becomes geheugen; schiep becomes scheppen, not schapen), or for a verb when ours is not a verb at all. Otherwise it is an alternative the matcher also tries. Things we do on purpose stay: a split verb joined to its particle (dichtdoen), a diminutive (broertjes), a participle used as a word (volgende). On the stories and the 793 test sentences of section 4.8, 27,866 words, it changed 33 lemmas (0.12%). We read all 33, and they were right or acceptable. It needs the dictionary and SyntaxDot, so only the server does it.
 
 ### 2.8 Grammar detectors
 
-Vuurtoren looks for grammar in your texts, things like inversion or the perfect tense, and underlines it with a one-line explanation and a link to the grammar topic. It only marks something when it is sure about it. A wrong mark would teach you the wrong thing, so a missed example is the safer error.
+Vuurtoren looks for grammar in your texts, things like inversion or the perfect tense, and underlines it with a one-line explanation and a link to the grammar topic. It only marks something when it is sure about it, because a wrong mark would teach you the wrong thing.
 
 On the server this is `POST /grammar`, which underlines the tokens involved in each construction (`server/nlp/src/vuurtoren_nlp/grammar.py`). In the app the marks show up in the reader and under each word in the word panel, and every mark links to its topic in Grammar (63 topics, from A1 to C1).
 
@@ -274,7 +273,7 @@ The inspector's "Grammar of this word" section (`apps/web/src/screens/reader/Wor
 | Others                           | er/daar/hier/waar + preposition (also split, from the detector hit), te/om, subordinating and coordinating conjunctions, articles, geen.                                                                                                                                                                                                                                                  |
 | Word order (finite verb)         | subordinate (SCONJ `mark`) or relative clause (`acl:relcl`) → verb last; main clause: yes/no question, question word first, imperative, V2 (only subject words before the verb) or inversion (something else first, subject after the verb; a whole fronted clause is named as such). Coordinated or embedded clauses without a mark get no line.                                         |
 
-**Precision first.** A rule fires only when the form agrees with the analysis. When it does not (a wrong lemma, a -t with _ik_, a lemma that is not an infinitive), the note is dropped, and the word gets just "lemma: part of speech". Adverbs, prepositions and conjunctions also get "words like this do not change form". Known parser errors still leak through: spaCy reads _De kinderen spelen buiten_ as separable _buitenspelen_, and gives _nagedacht_ the lemma _nadachten_ (the explainer then calls it an irregular participle of that lemma).
+**When a rule does not fire.** A rule fires only when the form agrees with the analysis. When it does not (a wrong lemma, a -t with _ik_, a lemma that is not an infinitive), the note is dropped, and the word gets just "lemma: part of speech". Adverbs, prepositions and conjunctions also get "words like this do not change form". Known parser errors still leak through: spaCy reads _De kinderen spelen buiten_ as separable _buitenspelen_, and gives _nagedacht_ the lemma _nadachten_ (the explainer then calls it an irregular participle of that lemma).
 
 **Tests.** `explain.test.ts` checks 87 word/sentence pairs against analyses captured from the language server (`fixtures/word-grammar.nl.json`, 69 sentences). A web test checks that every linked topic id has a page.
 
@@ -286,7 +285,7 @@ The inspector's "Grammar of this word" section (`apps/web/src/screens/reader/Wor
 
 **In short.** To decide where you need help, Vuurtoren keeps an estimate of how likely you are to remember each word. It starts with your flashcard history and can update the estimate when you answer exercises in the app. The reader uses it to pick words to mark and to estimate how much of the text is familiar.
 
-Your cards are the record of which Dutch words you know. In connected mode they are your Anki decks, and in native mode they are Vuurtoren's own cards (section 7). Both are read with the same rules. From them Vuurtoren builds a **learner model**: for every word it keeps a state (`unknown`, `seen`, `learning`, `known` or `ignored`) and `pKnown`, the chance that you would recall the word right now. Reading your cards never changes them.
+Your cards are the record of which Dutch words you know. There are two ways to keep cards. In **connected mode** they stay in your Anki decks, and in **native mode** Vuurtoren keeps its own cards (section 7). Both are read with the same rules. From them Vuurtoren builds a **learner model**: for every word it keeps a state (`unknown`, `seen`, `learning`, `known` or `ignored`) and a number. That number, `pKnown`, is the chance that you would recall the word right now. Reading your cards never changes them.
 
 ### 3.1 Finding your Dutch decks and fields
 
@@ -318,7 +317,7 @@ Once the word field is found, its cleaned value (e.g. `de fiets`, `zich richten 
 - Bracketed parts are removed. `(zich)` marks the word as reflexive. Everything after `-` or `=` (a gloss pasted into the word field) is cut off.
 - A leading article is removed and remembered: `de`/`het` becomes the word's article. Fixed expressions such as `de facto` keep it. `het of de cement` accepts both genders.
 - A leading `zich` is removed and marks the word as reflexive.
-- **The key is the headword itself, not a lemma.** A vocabulary deck already lists citation forms, and lemmatizing an isolated word is unreliable (spaCy turns `vragen` into `vraag` and `geleden` into `lijden`). spaCy only supplies the part of speech.
+- **The key is the headword itself.** It is not lemmatized, because a vocabulary deck already lists citation forms, and lemmatizing an isolated word is unreliable (spaCy turns `vragen` into `vraag` and `geleden` into `lijden`). spaCy only supplies the part of speech.
 - The other alternatives become **aliases**. They share the card's knowledge.
 
 ### 3.3 Key normalization
@@ -346,14 +345,14 @@ Each note's cards are turned into one memory snapshot and then into a state plus
 | ------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `KNOWN_THRESHOLD_DAYS`          | 21 days | A card is _mature_ when its interval is ≥ 21 days (Anki's own definition). We also count an FSRS stability of ≥ 21 days |
 | `KNOWN_MIN_RECALL`              | 0.6     | A mature card is `known` only while `p ≥ 0.6`                                                                           |
-| Anything else that was reviewed | —       | `learning`                                                                                                              |
-| Mature **and suspended**        | —       | `known`, with `pKnown = max(p, 0.6)`: a suspended mature card usually means "I know this, stop showing it"              |
+| Anything else that was reviewed |         | `learning`                                                                                                              |
+| Mature **and suspended**        |         | `known`, with `pKnown = max(p, 0.6)`: a suspended mature card usually means "I know this, stop showing it"              |
 
 So a mature card that you have not reviewed for a year decays back to `learning`.
 
 **FSRS-6 presets.** Anki 25.07 and later fit FSRS-6, which learns the decay as the 21st parameter of the deck's preset. Vuurtoren reads each deck's preset once with AnkiConnect's `getDeckConfig` and gives the cards with FSRS memory that decay (`presetDecay` in `packages/anki/src/memory.ts`, `snapshot.ts`). A preset without FSRS-6 parameters, or a failed request, keeps 0.5. A card with a stability of 30 days left for a year reads 0.51 with decay 0.5, which is `learning`, and 0.67 with the FSRS-6 default 0.1542, which is still `known`.
 
-**Vuurtoren's own cards are read the same way.** `nativeWordEntries` in `packages/db/src/cards.ts` gives the learner model the same per-word facts an Anki snapshot gives (section 3.5). It takes each note's strongest card and reads it with `classifyCard`, from its FSRS stability, the time of its last answer and the decay of the parameters in use (FSRS-6 learns it, and the default is 0.1542<sup>3</sup>). So **known** means stability ≥ 21 days and recall ≥ 0.6 now, and a suspended mature card stays known. A word added with **Add to my words** is `learning` with `pKnown = 0.2` until its card is first answered, as in connected mode. Manual marks and app evidence apply on top as in sections 3.6 and 3.7.
+**Vuurtoren's own cards are read the same way.** `nativeWordEntries` in `packages/db/src/cards.ts` gives the learner model the same per-word facts an Anki snapshot gives (section 3.5). It takes each note's strongest card and reads it with `classifyCard`, from its FSRS stability, the time of its last answer and the decay of the parameters in use. So **known** means stability ≥ 21 days and recall ≥ 0.6 now, and a suspended mature card stays known. A word added with **Add to my words** is `learning` with `pKnown = 0.2` until its card is first answered, as in connected mode. Manual marks and app evidence apply on top as in sections 3.6 and 3.7.
 
 **Limits.** A preset with FSRS on that was never optimized has no FSRS-6 parameters stored, so its cards keep decay 0.5, while a recent Anki schedules them with the FSRS-6 default. Such cards read lower here than in Anki. The SM-2 estimate is an approximation, not Anki's own retrievability.
 
@@ -374,7 +373,7 @@ What you do in the app is stored as events in Vuurtoren's local database, never 
 
 "Use Anki's state" removes the manual mark. It is stored as an empty mark, so the latest-wins rule still works when events sync out of order.
 
-Below the manual mark, **app evidence** (section 3.7) is laid over rows 2–4 and over words Vuurtoren only knows from your answers.
+**App evidence** (section 3.7) can raise rows 2–4, and words Vuurtoren only knows from your answers. It never overrides a manual mark.
 
 ### 3.7 Learning in Vuurtoren (app evidence)
 
@@ -402,16 +401,35 @@ pApp = 0.8 · c / (c + w + 1) · 0.5^(days since the newest answer / 30)     (×
 | `learning`                                                      | `pKnown = max(base, pApp)`                                                                                                                                                                                       |
 | `unknown`, `seen`, or nothing                                   | `pKnown = max(base, pApp)`; the state becomes **`learning`, shown as "Learning (in Vuurtoren)"**, when `c ≥ 3`, the newest answer was correct and `pApp ≥ 0.5`. A word met only in exercises is otherwise `seen` |
 
-| Constant                   | Value | Why                                                                                                           |
-| -------------------------- | ----- | ------------------------------------------------------------------------------------------------------------- |
-| `APP_MAX_P`                | 0.8   | below "known" (mature Anki cards and manual marks reach 0.9+), inside the starting blank range 0.6–0.99 (4.4) |
-| `APP_HALF_LIFE_DAYS`       | 30    | evidence fades if you stop answering; the card's schedule takes over                                          |
-| `APP_LEARNING_MIN_CORRECT` | 3     | one lucky answer is not learning; one pseudo-miss caps a single correct answer at 0.4                         |
-| hinted blank weight        | 0.5   | same as the blank credit (section 4.5)                                                                        |
+| Constant                   | Value | Why                                                                                                                                          |
+| -------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_MAX_P`                | 0.8   | below "known" (mature Anki cards and manual marks reach 0.9+), inside the range of words that can become blanks at the start, 0.6–0.99 (4.4) |
+| `APP_HALF_LIFE_DAYS`       | 30    | evidence fades if you stop answering; the card's schedule takes over                                                                         |
+| `APP_LEARNING_MIN_CORRECT` | 3     | one lucky answer is not learning; the +1 in the formula caps a single correct answer at 0.4                                                  |
+| hinted blank weight        | 0.5   | same as the blank credit (section 4.5)                                                                                                       |
 
-So three unaided correct answers today give `pKnown = 0.6`. The word then counts as "Learning (in Vuurtoren)", adds 0.6 to coverage and can become a blank. Two months later, with no new answers, it is back to its card's state with `pKnown ≈ 0.15`. Nothing is written to Anki, so to make the word a card, use Add to Anki or Study first in Anki.
+So three unaided correct answers today give `pKnown = 0.6`. The word then counts as "Learning (in Vuurtoren)", counts 0.6 toward coverage (4.3) and can become a blank. Two months later, with no new answers, it is back to its card's state with `pKnown ≈ 0.15`. Nothing is written to Anki, so to make the word a card, use Add to Anki or Study first in Anki.
 
-**Limits.** The `pApp` formula has the shape of performance factors analysis<sup>4</sup>, but its constants are chosen, not fitted. Its half-life stays 30 days however many answers a word has, while in half-life regression it grows with practice<sup>5</sup>. Reading a word without looking it up is not evidence. Practice FSRS states are kept separately for scheduling exercises (section 5.1), and only right/wrong feeds the learner model. In native mode, blanks and Practice answers also reach the word's card (section 7.5.1).
+**Limits.** The `pApp` formula has the shape of performance factors analysis<sup>4</sup>, but its constants are chosen, not fitted. Its half-life stays 30 days however many answers a word has, while in half-life regression it grows with practice<sup>5</sup>. Reading a word without looking it up is not evidence.
+
+Practice FSRS states are kept separately for scheduling exercises (section 5.1), and only right/wrong feeds the learner model. In native mode, blanks and Practice answers also reach the word's card (section 7.5.1).
+
+### 3.8 What Vuurtoren writes to Anki
+
+Vuurtoren reads your Anki decks, but it only writes to Anki when you press a button for one word. Every note it writes gets a tag, so you can find and undo it in Anki's browser. In native mode Vuurtoren writes nothing to Anki, and the same buttons act on its own cards instead (section 7.5).
+
+The buttons are in `packages/anki/src/actions.ts` and `packages/anki/src/note.ts`.
+
+| Button                  | Shown when                          | What happens in Anki                                                                                                                                                                                        | Tag                  |
+| ----------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| **Add to Anki**         | the word is not in your decks       | A note of type **Vuurtoren Word** (fields: Word, Gloss, Sentence with the word in bold, SentenceTranslation, Source) in the target deck, `Vuurtoren::Nederlands` by default. No duplicate within that deck. | `vuurtoren` (+ `nl`) |
+| **Study first in Anki** | the card is new (even if suspended) | The card is unsuspended and moved to the front of its deck's new queue. Other cards are not shifted, which would force a full sync. Needs AnkiConnect's v1 API.                                             | `vuurtoren::reading` |
+| **Mark known**          | any state, or not in Anki           | (Adds the note first if needed.) Unsuspends the card and sets its interval to a random 21–35 days (`setDueDate "21-35!"`), so it reads back as mature, and therefore known.                                 | `vuurtoren::known`   |
+| **Use Anki's state**    | after a manual mark                 | Nothing in Anki. Only the app-side mark is removed.                                                                                                                                                         | none                 |
+
+Vuurtoren **never** answers cards, writes review history or changes FSRS parameters, and it touches cards you study only through Mark known. Practice, blank and book-exercise results stay in Vuurtoren, where they feed the learner model (section 3.7).
+
+All four buttons go through one shared command layer with one key rule (`wordKey`). The layer is `addWordToAnki` in `packages/anki/src/profile.ts`, and `studyWordFirst`, `studyWordsFirst`, `markWordKnown`, `resetToAnkiState` and `setAppWordState` in `packages/anki/src/commands.ts`. Until Anki has reviews for an added or moved card, the reader treats the word as `learning` with `pKnown = 0.2` (section 3.6).
 
 ---
 
@@ -446,7 +464,7 @@ On each page, every token gets a label for the reader (`packages/core/src/readin
 **Words without evidence.** A word with no card, no mark and no answer is `new`, and it still gets a `pKnown`:
 
 - Small words (articles, pronouns, prepositions, auxiliaries and conjunctions: `DET`, `PRON`, `ADP`, `AUX`, `CCONJ`, `SCONJ`) get `pKnown = 1`, as in a coverage study that assumed all function words were known<sup>6</sup>. They are never blanked.
-- Any other word gets a guess from its frequency (`frequencyPrior` in `packages/core/src/reading/prior.ts`), a Rasch model in which a word's difficulty comes from its frequency<sup>7</sup>: `pKnown = σ(b · (Zipf − Z_V))`. `Z_V` is the Zipf of the lemma at rank V (4.4), where V is the sum of `pKnown` over the words with evidence, at least 100. So a word as common as your V-th word is guessed at 0.5. The slope `b` is 1 logit per Zipf unit, near the top of the 0.52 to 1.07 fitted for meaning recognition in Dutch-speaking learners of English, French, German and Spanish<sup>8</sup>. V is set from your vocabulary size and not fitted to your cards, because which words have cards depends on what you chose to study. With V = 1000, a word of Zipf 6 is guessed at 0.78 and one of Zipf 4 at 0.32.
+- Any other word gets a guess from its frequency (`frequencyPrior` in `packages/core/src/reading/prior.ts`), a Rasch model in which a word's difficulty comes from its frequency<sup>7</sup>: `pKnown = σ(b · (Zipf − Z_V))`. Here V is the sum of `pKnown` over the words with evidence, at least 100, and `Z_V` is the Zipf of the lemma at rank V (4.4). So a word as common as your V-th word is guessed at 0.5. The slope `b` is 1 logit per Zipf unit, near the top of the 0.52 to 1.07 fitted for meaning recognition in Dutch-speaking learners of English, French, German and Spanish<sup>8</sup>. V comes from your vocabulary size, and the guess is not fitted to which words have cards, because that depends on what you chose to study. With V = 1000, `Z_V` is 4.76, so a word of Zipf 6 is guessed at 0.78 and one of Zipf 4 at 0.32.
 
 The guess counts for coverage. A guess of 0.9 or more also takes the word out of the page's new words, so it is not introduced, glossed or counted in a text's new words (`GUESS_KNOWN` in `plan.ts`, chosen, not fitted). A guess never makes a word `known` and never makes it a blank.
 
@@ -456,7 +474,7 @@ The guess counts for coverage. A guess of 0.9 or more also takes the word out of
 
 Coverage says how much of a page or a text you know, as one number between 0 and 1.
 
-**Coverage** = sum of `pKnown` over the counted words ÷ the number of counted words. Non-words, numbers, words you ignored and detached particles are not counted. Names count as known, as the coverage studies count them<sup>10,11</sup>, and so do small words without evidence (4.2). A learning word with `pKnown = 0.4` contributes 0.4, not 1. Whole-text coverage is the word-weighted average over pages. The library labels texts by coverage (`bandOf` in `staircase.ts`):
+**Coverage** = sum of `pKnown` over the counted words ÷ the number of counted words. Non-words, numbers, words you marked as ignored and detached particles are not counted. Names count as known, as the coverage studies count them<sup>10,11</sup>, and so do small words without evidence (4.2). A learning word with `pKnown = 0.4` contributes 0.4, not 1. Whole-text coverage is the word-weighted average over pages. The library labels texts by coverage (`bandOf` in `staircase.ts`):
 
 | Coverage | Band        |
 | -------- | ----------- |
@@ -467,19 +485,20 @@ Coverage says how much of a page or a text you know, as one number between 0 and
 
 ### 4.4 The graded-reading planner
 
-For each page, the planner decides which unknown words to **introduce** (new words worth learning now), which to **gloss** (translate in passing and move on), and which familiar words to hide as **blanks** (for active recall) (`packages/core/src/reading/plan.ts`).
+For each page, the planner (`packages/core/src/reading/plan.ts`) sorts the unknown words into those to **introduce**, new words worth learning now, and those to **gloss**, translated in passing. It also picks familiar words to hide as **blanks**, for active recall.
 
 **Introduce or gloss.**
 
 1. Collect the page's unknown words: label `new` and `pKnown < 0.5`, or below 0.9 when `pKnown` is a guess from frequency (4.2). Words that your cards already call `learning` are not "new", even when overdue.
 2. Rank them by `(repeats on this page + ½ × repeats on the text's other pages) × Zipf frequency` (ties: more frequent, then alphabetical): a word that comes back later in the text is a better word to learn. Readers of a novel recalled the meaning of 55% of the words they met ten times or more, and of 7% of the words they met fewer times<sup>12</sup>.
 3. Work out the **frequency floor** for your level. Words within about the next 3000 frequency ranks after your vocabulary size are worth learning now: `zipfFloor` is the Zipf of the lemma at rank vocabulary + `W`, clamped to [2.5, 5.0], where the window `W` is 3000 up to a vocabulary of 3000 and narrows to 1500 by a vocabulary of 6000 (`learningWindow`). Nation's graded reading moves on to the "next 1,000-word level"<sup>13</sup>, counted in word families, and the window is our own choice. A family is a word with its inflections and derived words, and the first 1,000 English families hold 6,019 word forms<sup>11</sup>.
-
-   The vocabulary counts lemmas, so the floor reads lemma ranks (`lemmaZipf` in `packages/core/src/reading/lemmaZipf.ts`). Up to rank 4800 the Zipf at a rank is the median wordfreq Zipf of the starter list's words (7.4) within 100 ranks of 200, 400, … 4800, measured on 11 December 2026. Past it, a least-squares fit over the same list gives `8.50 − 1.29 · log10(rank)`. For example, vocabulary 1000 → 4.00 and vocabulary 8000 → 3.37. Your vocabulary estimate is the sum of `pKnown` over known and learning words, at least 200 (`estimateVocabulary` in `staircase.ts`). It counts only the words the model has as known or learning, mostly the words in your cards, so words you know without a card are missing from it.
-
-4. Candidates are the words at or above the floor, then (to fill a larger budget) words between Zipf 3.0 and the floor. **Words below Zipf 3.0 (about lemma rank 12,500, or word-form rank 29,000, and beyond) are never introduced**, only glossed.
-5. **Budget.** `B` new words per 150 words, scaled to the page: `max(1, round(B × words / 150))` when there is at least one candidate, so a short page gets fewer and a long page more. `B` defaults to 3. It comes from the **New words** setting (0 = none, a fixed number, or "auto", which follows the staircase in 4.6).
+4. Candidates are the words at or above the floor, then (to fill a larger budget) words between Zipf 3.0 and the floor. **Words below Zipf 3.0 (about lemma rank 13,500, or word-form rank 29,000, and beyond) are never introduced**, only glossed.
+5. **Budget.** `B` new words per 150 words, scaled to the page: `max(1, round(B × words / 150))` when there is at least one candidate, so a short page gets fewer and a long page more. `B` defaults to 3. It comes from the **New words** setting (0 = none, a fixed number, or "auto", which follows how your last pages went; see 4.6).
 6. The top candidates within the budget are `introduce`. Every other unknown word is `gloss`, which means it may get a translation in Gloss mode (section 4.5). Introduced words are highlighted and listed in the end-of-text word review, where you can add them to your cards. Glossed words are only listed there if you ask for them.
+
+**The frequency floor in numbers.** Your vocabulary estimate is the sum of `pKnown` over known and learning words, at least 200 (`estimateVocabulary` in `staircase.ts`). It counts only the words the model has as known or learning, mostly the words in your cards, so words you know without a card are missing from it. It is a different count from V in 4.2, which also counts words you have only seen and is at least 100.
+
+The vocabulary counts lemmas, so the floor reads lemma ranks (`lemmaZipf` in `packages/core/src/reading/lemmaZipf.ts`). Up to rank 4800 the Zipf at a rank is the median wordfreq Zipf of the starter list's words (7.2) within 100 ranks of 200, 400, … 4800, measured on 11 December 2026. Past it, a least-squares fit over the same list gives `8.50 − 1.29 · log10(rank)`. For example, the floor is 4.00 at a vocabulary of 1000 (lemma rank 4000) and 3.37 at a vocabulary of 8000 (rank 9500). The fit reads too high past rank 10,000. On a 15,000-lemma list that extends the starter list, the median wordfreq Zipf within 100 ranks is 3.08 at rank 12,500, 3.04 at 13,000 and 2.95 at 14,000, so Zipf 3.0 is near lemma rank 13,500.
 
 **Blanks.**
 
@@ -488,7 +507,7 @@ For each page, the planner decides which unknown words to **introduce** (new wor
 | Max blanks per page      | ⌊number of sentences ÷ 2⌋                                                                                                              |
 | Per sentence             | at most 1; never in the page's first sentence (you need context first)                                                                 |
 | Sentence length          | ≥ 6 words                                                                                                                              |
-| Word state               | `known` or `learning` with `pKnown` from the blank cut (0.6 at the start, section 4.6) to 0.99                                         |
+| Word state               | `known` or `learning`, with `pKnown` from 0.99 down to the blank cut, the lowest recall a blank may have (0.6 at the start, 4.6)       |
 | Excluded                 | function words (ADP, DET, PRON, CCONJ, SCONJ, AUX, PART, INTJ), names, numbers, detached particles, words of one letter                |
 | Preference               | learning words first, then the shakiest recall: score = `(learning ? 1 : 0) + (1 − pKnown)`                                            |
 | Nothing at the cut       | the best-known word between 0.6 and the cut, so blanks never run out                                                                   |
@@ -496,7 +515,7 @@ For each page, the planner decides which unknown words to **introduce** (new wor
 
 If a verb is blanked, its detached particle stays visible.
 
-**Assumed-familiar words.** A learner who starts the starter words at a later level (`starterFrom`; start level 3 skips ranks 1–1000) most likely knows the words below it but has no evidence for them, so Cloze would have nothing to blank. The planner option `assumedFamiliar` holds those keys, and a `new` word among them is treated as `learning` with `pKnown` 0.6 for the blank rules above. A word is left out when the learner ignored it or set it back to new, or when the page introduces it (`apps/web/src/services/assumedFamiliar.ts`).
+**Assumed-familiar words.** A learner who starts the starter words at a later level (`starterFrom`, section 7.2; start level 3 skips ranks 1–1000) most likely knows the words below it but has no evidence for them, so Cloze would have nothing to blank. The planner option `assumedFamiliar` holds those keys, and a `new` word among them is treated as `learning` with `pKnown` 0.6 for the blank rules above. A word is left out when the learner ignored it or set it back to new, or when the page introduces it (`apps/web/src/services/assumedFamiliar.ts`).
 
 Only the blank rules change. The word keeps its label and its place in coverage, and nothing is recorded because of the assumption. Answering the blank counts like any other blank (4.5).
 
@@ -523,13 +542,20 @@ Blanks never get a translation from the dial, because they show their meaning as
 | half the word                   | 0.25   |
 | revealed, or wrong              | 0      |
 
-**Limits.** The English under a word is what glossing studies call an interlinear gloss. In a meta-analysis of 42 studies it rested on a single study and taught less than glosses in the margin, while a gloss opened by a click, as in Read mode, taught 18 percentage points more of the unknown words than no gloss<sup>14</sup>. We know of no study that compares English above and below the word. The translations are in English, so for learners whose first language is not English they are second-language glosses, which help beginners less than glosses in their own language<sup>15</sup>.
+**Limits.** The English under a word is what glossing studies call an interlinear gloss. In a meta-analysis of 42 studies, only one study tested it, and it taught less than glosses in the margin. A gloss opened by a click, as in Read mode, taught 18 percentage points more of the unknown words than no gloss<sup>14</sup>. We know of no study that compares English above and below the word. The translations are in English, so for learners whose first language is not English they are second-language glosses, which help beginners less than glosses in their own language<sup>15</sup>.
 
 ### 4.6 How the reader adjusts
 
-The staircase makes the reading a little harder when it goes well and a little easier when it doesn't (`updateStaircase` in `packages/core/src/reading/staircase.ts`). An up-down rule like this only settles on a level when the answer it watches depends on the level it sets<sup>16</sup>. So your look-ups set the new words, and your blank answers set the blanks.
+Vuurtoren makes the reading a little harder when it goes well and a little easier when it doesn't, with a staircase rule (`updateStaircase` in `packages/core/src/reading/staircase.ts`). An up-down rule like this only settles on a level when the answer it watches depends on the level it sets<sup>16</sup>. So your look-ups set the new words, and your blank answers set the blanks.
 
-**New words and target coverage.** When you finish a page, Vuurtoren counts the words you looked up and the unknown words it expected on the page, the sum of `1 − pKnown`, guesses from frequency included (`expectedUnknown`). Both leave out blanks and words whose English is on screen, and a word tapped twice counts once. Pages are pooled until the pool holds two pages and 10 expected unknown words (per 100 words of each page, summed). Then the ratio of look-ups to expected words decides, and the pool starts again:
+**What it sets.**
+
+- **B** is the new-word budget of the planner, when the New words setting is "auto".
+- **The blank cut** decides which words can become blanks (4.4).
+- **T** is the target share of familiar words. Practice uses **T** when it filters candidate sentences by how many unfamiliar words they contain (`livePractice.ts`, `practice/lesson.ts`). **Simplify this page** aims for **T**, and Talk aims for `max(0.9, T − 0.03)`.
+- None of these values changes which texts you are offered. Text choice is up to you, guided by the coverage band.
+
+**New words and target coverage.** When you finish a page, Vuurtoren counts the words you looked up and the unknown words it expected on the page, the sum of `1 − pKnown`, guesses from frequency included (`expectedUnknown`). Both leave out blanks and words whose English is on screen, and a word tapped twice counts once. Vuurtoren waits until it has at least two pages and 10 expected unknown words between them (counted per 100 words of each page, summed). Then the ratio of look-ups to expected words decides, and the count starts again:
 
 | Look-ups ÷ expected unknown words | Target coverage T        | New-word budget B |
 | --------------------------------- | ------------------------ | ----------------- |
@@ -538,28 +564,23 @@ The staircase makes the reading a little harder when it goes well and a little e
 | between, or no look-up at all     | unchanged                | unchanged         |
 | Bounds                            | [0.92, 0.99], start 0.98 | [1, 5], start 3   |
 
-The step of T is 0.01 until the first reversal and 0.005 after it, because a step that is too small wastes many pages<sup>16</sup>. Learners in one study looked up 3.3 of 8 unknown words they did not need for the task<sup>17</sup>, so a ratio below 0.3 suggests the model underrates you. The ratios, the pool and the steps are chosen, not fitted. In simulation (`staircase.test.ts`), a pool of 5 expected words kept B at a bound up to 23% of the time, and the pool of 10 at most 1.5%.
+The step of T is 0.01 until the first reversal (the first time it changes direction) and 0.005 after it, because a step that is too small wastes many pages<sup>16</sup>. Learners in one study looked up 3.3 of 8 unknown words they did not need for the task<sup>17</sup>, so a ratio below 0.3 suggests the model underrates you. The ratios, the 10 words and the steps are chosen, not fitted. In simulation, waiting for 5 expected words kept B at a bound up to 23% of the time, and waiting for 10 at most 1.5%.
 
-A pool with a page read with the English on screen (Gloss) is never easy, because with the English there the Dutch word need not be processed<sup>14</sup>. It is hard only from a ratio of 1.5. In simulation, a Gloss reader who looked up 0.7 of the expected words reached B = 1 within 20 to 260 pages at a ratio of 1, and stayed at 2 to 3 over 300 pages at 1.5. Side by side shows the English of every word, so it has nothing to count and moves nothing.
+Reading without help goes well at about 98% known words, one unknown word in fifty<sup>18</sup>. Below that, understanding falls off gradually, with no clear cut-off<sup>6,19</sup>. With some guidance, learners can read academic texts from about 95%<sup>10</sup>. The default budget, three new words on a 150-word page, is 2% of the words, or one in fifty. For texts meant for learning words, the words to look up or guess should stay well under 2%<sup>13</sup>. The top of the range, five, is about 3%. B counts only the introduced words, and the other unknown words on the page are glossed.
 
-**Blanks.** The blank cut is the lowest recall of a word that may become a blank (4.4). It starts at 0.6 and follows your blank answers, one blank at a time, with Kaernbach's weighted up-down rule<sup>18</sup>. A right blank moves the cut down one step, to words you know less well, and a miss moves it up four steps, so the cut settles where 80% of blanks are right. A blank with credit c (4.5) moves it 4·(1 − c) − c steps. The step is 0.02 until the third reversal and 0.01 after<sup>16</sup>, and the cut stays in [0.5, 0.9]. Only blanks you answered or revealed count. The target of 80% is near the 85% that is best in theory for learning binary tasks<sup>19</sup>, and inside the 65% to 94% that worked about equally well for vocabulary<sup>20</sup>.
+When one of the pages was read with the English on screen (Gloss), the result is never easy, because with the English there the Dutch word need not be processed<sup>14</sup>. It is hard only from a ratio of 1.5. In simulation, a Gloss reader who looked up 0.7 of the expected words reached B = 1 within 20 to 260 pages at a ratio of 1, and stayed at 2 to 3 over 300 pages at 1.5. Side by side shows the English of every word, so it has nothing to count and moves nothing.
 
-Reading without help goes well at about 98% known words, one unknown word in fifty<sup>21</sup>. Below that, understanding falls off gradually, with no clear cut-off<sup>6,22</sup>. With some guidance, learners can read academic texts from about 95%<sup>10</sup>. The default budget, three new words on a 150-word page, is 2% of the words, or one in fifty. For texts meant for learning words, the words to look up or guess should stay well under 2%<sup>13</sup>. The top of the range, five, is about 3%. B counts only the introduced words, and the other unknown words on the page are glossed.
+**Blanks.** The blank cut is the lowest recall of a word that may become a blank (4.4). It starts at 0.6 and follows your blank answers, one blank at a time, with Kaernbach's weighted up-down rule<sup>20</sup>. A right blank moves the cut down one step, to words you know less well, and a miss moves it up four steps, so the cut settles where 80% of blanks are right. A blank with credit c (4.5) moves it 4·(1 − c) − c steps. The step is 0.02 until the third reversal and 0.01 after<sup>16</sup>, and the cut stays in [0.5, 0.9]. Only blanks you answered or revealed count. The target of 80% is near the 85% that is best in theory for learning binary tasks<sup>21</sup>, and inside the 65% to 94% that worked about equally well for vocabulary<sup>22</sup>.
 
-**Limits.** Learners look up only some of the words they don't know<sup>23</sup>, and some look up far more than they need<sup>24</sup>, so lookups are a rough signal. How often learners look words up also varies widely between people, from 9 to 177 clicks on one text, and more lookups did not mean more words learned<sup>17</sup>. B finds your level only if your look-ups follow how many new words a page has. When they don't, B drifts to a bound. In simulation, a reader who always looked up about 0.3 of the expected words reached B = 5 in about 16 pages. T can go down to 0.92, below the 95% the studies name for reading with guidance. With a dictionary or other help at hand, a slightly lower coverage is acceptable<sup>11</sup>, and in one small study learners reading at 90% coverage understood the text as well as those at 98%<sup>25</sup>.
-
-**What it drives.**
-
-- **B** is the new-word budget of the planner, when the New words setting is "auto".
-- **The blank cut** decides which words can become blanks (4.4).
-- **T** is the target share of familiar words. Practice uses **T** when it filters candidate sentences by how many unfamiliar words they contain (`livePractice.ts`, `practice/lesson.ts`). **Simplify this page** aims for **T**, and Talk aims for `max(0.9, T − 0.03)`.
-- None of these values changes which texts you are offered. Text choice is up to you, guided by the coverage band.
+**Limits.** Learners look up only some of the words they don't know<sup>23</sup>, and some look up far more than they need<sup>24</sup>, so lookups are a rough signal. How often learners look words up also varies widely between people, from 9 to 177 clicks on one text, and more lookups did not mean more words learned<sup>17</sup>. B finds your level only if your look-ups follow how many new words a page has. When they don't, B drifts to a bound. In simulation, a reader who always looked up about 0.3 of the expected words reached B = 5 in about 16 pages. T can go down to 0.92, below the 95% the studies name for reading with guidance. With a dictionary or other help at hand, a slightly lower coverage is acceptable<sup>11</sup>, and in one small study learners reading at 90% coverage, who had the unknown words marked and guessed them, understood the text as well as those at 98%<sup>25</sup>.
 
 ### 4.7 Side by side: word pairs
 
 The Side by side mode shows each sentence of the page with its English. Each Dutch word is paired with the English words it became, so pointing at _bel_ lights up _call_, and pointing at _rained_ lights up _regende_.
 
-The app sends each sentence, the character spans of its words and the separable-verb links from section 2.3 (`server/nlp/src/vuurtoren_nlp/pairs.py`, `POST /translate/pairs`). The server translates the sentence with OPUS-MT (section 2.6) and keeps the decoder attention of the best translation. That attention says, for every English subword, how much it looked at each Dutch subword.
+**Which sentences show their English.** There are three choices: Always, only hard sentences (the default), and Tap to show, which puts a "Show English" button on each sentence. A hard sentence is one whose coverage is below 0.85, as in section 4.3, over the sentence's counted words.
+
+The app sends each sentence, the character spans of its words and the separable-verb links from section 2.3 (`server/nlp/src/vuurtoren_nlp/pairs.py`, `POST /translate/pairs`). The server translates the sentence with OPUS-MT (section 2.5) and keeps the decoder attention of the best translation. That attention says, for every English subword, how much it looked at each Dutch subword.
 
 1. Dutch subwords are placed in the sentence by their characters and belong to the word they overlap. English subwords are placed in the translation the same way. English words are runs of letters and digits; a contraction is a word of its own (_I_ + _'ll_).
 2. The two parts of a split separable verb form one group: _bel … op_ pairs with _call_ as one unit, and pointing at either part lights up both.
@@ -577,8 +598,6 @@ The app (`storyPairs`/`storyGrammar` in `apps/web/src/services/stories.ts`) uses
 
 The bundle records the analyzer version (which covers the detectors), the model pack (`mt-nl-en 2026.11.1`) and a hash of the pairing code (`extras`). The app ignores pairs and hits made for another analysis. The build is deterministic (beam 1, one batch per story).
 
-**Which sentences show their English.** There are three choices: Always, only hard sentences (the default), and Tap to show, which puts a "Show English" button on each sentence. A hard sentence is one whose coverage is below 0.85, as in section 4.3, over the sentence's counted words.
-
 **Structure view.** Every pair gets its own color on both sides. The sentence also gets one note on its word order, when the grammar detectors (section 2.8) found something in it (`wordOrderNote` in `packages/core/src/reading/grammar.ts`). The note is picked in this order of preference: verb at the end after a subordinator, verb at the end of a relative clause, a split separable verb, a participle at the end (perfect tense), and verb second (inversion).
 
 **Limits.** Attention is a soft signal. Small function words (_the_, _to_, _will_) often attend to a neighbor and join its pair, and an English particle may land on the wrong word (_ring **up** my mother_: _up_ goes with _mijn_). A Dutch word that no English word attends to stays unpaired (_er_, the _ge-_ participle when the model translated _heb gelezen_ as one verb). Idioms pair word by word, which can look odd. With AI English, the pairs are as good as the offline model's reading of a translation it did not write. On hand-checked sentences the pairs above 0.4 are mostly right, but there is no measured accuracy yet.
@@ -589,7 +608,7 @@ The Sentence tab shows each clause of the sentence on its own row. A main clause
 
 How well it works, measured on sentences the rules were not written for:
 
-- 62 random sentences from Tatoeba and the stories, checked by hand: SyntaxDot got 59 right (95%). With spaCy, rounds like this came out between 87% and 94%.
+- 62 random sentences from Tatoeba and the stories, checked by hand: SyntaxDot got 59 right (95%). With spaCy, earlier checks like this came out between 87% and 94%.
 - 793 harder sentences, made with an AI model to cover the difficult cases (split verbs, quotes, te-infinitives, comparisons and so on), with their answers. SyntaxDot matched 77% of them and spaCy 72.6%. A third of SyntaxDot's misses turned out to be mistakes in the answers, so on this set SyntaxDot is right about 85% of the time.
 
 Most of what is still wrong comes back in the same few shapes: "aan het" + infinitive split in two, a quote that isn't linked to "zegt hij" or to the colon before it, a word with a comma before the clause ("Gelukkig, …"), "te" split from its verbs, circumpositions like "onder de tafel door", and comparisons like "langer dan verwacht".
@@ -600,11 +619,11 @@ When the parse shows signs of being wrong, the tab says "This is a low-confidenc
 
 The code is in `apps/web/src/screens/reader/BookPages.tsx`, `bookMath.ts` and `BookScrub.tsx`.
 
-One reader page flows into CSS columns. On a phone a screen is one column as wide as the text area. On a computer, or a phone or tablet sideways when two pages of a readable width fit (`fitsSpread`), it's two columns with a fold between them. A turn moves the text sideways by one step, the screen width plus the gap. Widths are whole pixels, so columns don't drift after many turns.
+One reader page flows into CSS columns. On a phone a screen is one column as wide as the text area. On a computer, or a phone or tablet sideways when two pages of a readable width fit (`fitsSpread`), it's two columns with a fold between them. A turn moves the text sideways by one screen width plus the gap (the turn width). Widths are whole pixels, so columns don't drift after many turns.
 
 - **One flow.** The whole text goes into the book, its pages (4.1) one after another, so the reader never sees a seam or a page number. Each page still has its own new words, blanks and help (4.4, 4.5), and the page you are in keeps its plan while you read it. The page the reader is in is the one holding the first word on the screen. When that moves into a later page, the ones before it are recorded as read with their own stats, as Next does in the scroll reader, so the staircase (4.6), the resume point and the reading speed work the same. Going back only moves the place. Turning past the last screen finishes the text. Gloss fetches the help for the next page ahead.
-- **How many screens.** A marker after the last word: its x divided by the step, rounded up, at least one (`screenCount`). It's measured again when the text size, spacing, margins, the translations or the window change.
-- **Which screen a word is on.** Its x before any turn, divided by the step (`screenAt`). After a re-measure the reader lands on the screen with the first word they were on, so changing the text size doesn't lose the place.
+- **How many screens.** A marker after the last word: its x divided by the turn width, rounded up, at least one (`screenCount`). It's measured again when the text size, spacing, margins, the translations or the window change.
+- **Which screen a word is on.** Its x before any turn, divided by the turn width (`screenAt`). After a re-measure the reader lands on the screen with the first word they were on, so changing the text size doesn't lose the place.
 - **The place to the word.** The first word on the screen is saved as a character offset in the page (`ReadingPlace` event, `reading_place` table, the newest per text wins). Another device opens on the screen holding that character (`itemAtChar`). Apps without book mode skip the event.
 - **Where you are.** One line: the share of the text before the first word on the screen, and the minutes for the words after it at the reader's speed ("51% · 1 min left").
 - **Time left.** Reading speed in words a minute, starting at 100, a slow learner's pace. After each finished page: `wpm = 0.7·wpm + 0.3·sample`, where the sample is that page's words over its time. A page under 15 words or 5 s, or read faster than 450 or slower than 25 words a minute (skimmed, or put down), is left out. Minutes are rounded, at least one while anything is left (`minutesFor`).
@@ -613,15 +632,17 @@ One reader page flows into CSS columns. On a phone a screen is one column as wid
 
 ## 5. Practice
 
-**In short.** You might recognize _huis_ in a story and still need practice writing it or remembering that it's _het huis_. Vuurtoren schedules those skills separately with FSRS, the same method it uses for its own flashcards.
+**In short.** You might recognize _huis_ in a story and still need practice writing it or remembering that it's _het huis_. Vuurtoren schedules those skills separately with FSRS, the same method it uses for its own flashcards. A small Elo model then picks an exercise you are likely to get right.
 
 Practice trains the words you study (state `learning` or `known`) and the words you looked up while reading, in context, and **never writes to Anki**. Results go to Vuurtoren's own schedule, and every answer also counts as app evidence for the word (section 3.7).
+
+Practice runs in short lessons (5.7). Sections 5.1 to 5.6 describe the parts a lesson uses.
 
 ### 5.1 One schedule per word and skill
 
 Each (word, skill) pair has its own FSRS card. The skills are `recognition`, `recall`, `form`, `gender` and `listening`. Knowing _huis_ when you read it says little about typing it or knowing that it is _het huis_.
 
-The scheduler is the `ts-fsrs` library with its default parameters and **fuzz off**, so schedules are reproducible (`packages/core/src/practice/schedule.ts`). A pair counts as "learned" once FSRS puts it in the Review state. The defaults come from Anki reviews. Once a skill has 400 answers, it gets parameters of its own, trained on that skill's answers with the same optimizer and rules as the cards (7.3), because spacing works differently for different things to learn. At delayed tests, spacing helped vocabulary by g = 1.15 and grammar by g = 0.11<sup>26</sup>.
+The scheduler is the `ts-fsrs` library with its default parameters and **fuzz off**, so schedules are reproducible (`packages/core/src/practice/schedule.ts`). A pair counts as "learned" once FSRS puts it in the Review state. The defaults come from Anki reviews. Once a skill has 400 answers, it is tuned on its own answers with the same optimizer and rules as the cards, and the new parameters are kept only when their log loss is lower (7.4). This is because spacing works differently for different things to learn. At delayed tests, spacing helped vocabulary by g = 1.15, and the effect for grammar (g = 0.11) was not significant<sup>26</sup>.
 
 ### 5.2 Grading an answer
 
@@ -650,21 +671,21 @@ An answer is checked leniently, so small slips like capitals or a period don't m
 
 Each kind of exercise has its own generator in `packages/core/src/practice/generate.ts`. A generator returns an exercise, or nothing when the word lacks the data it needs, and then the session tries another kind.
 
-| Exercise       | Skill       | Needs                                                                          | How it is built                                                                                                                                                                                                                                                                                                                     |
-| -------------- | ----------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| meaning-choice | recognition | a gloss, ≥ 2 distractors                                                       | Dutch word (with article for nouns) → 3–4 English meanings                                                                                                                                                                                                                                                                          |
-| word-choice    | recognition | a gloss, ≥ 2 distractors                                                       | English meaning → 3–4 Dutch words; padded to 4 with vector neighbors (5.5)                                                                                                                                                                                                                                                          |
-| cloze-choice   | recognition | a sentence, the answer's form in the word's data, ≥ 2 distractors in that form | sentence with `____` → choose the word. The wrong options are words of the same part of speech in the same form (_bakt_ with _loopt_ and _gaat_), so the ending gives nothing away<sup>27</sup>. Forms come only from the words' Wiktionary data, never from a rule. Distractors are capitalized when the blank starts the sentence |
-| cloze-typed    | recall      | a sentence                                                                     | sentence with `____` and the English meaning as a hint → type the word as it appears in the sentence                                                                                                                                                                                                                                |
-| gender         | gender      | a noun with `de` or `het`                                                      | "de or het?", then a rule when one applies (`-je` → het; `-ment`/`-isme` → het; `-heid/-teit/-ing/-ie/-schap` → de)                                                                                                                                                                                                                 |
-| separable      | form        | a separable verb and a sentence where the particle stands apart                | the real sentence among wrong builds: unsplit (_Ik opbel hem_), particle before the verb, particle right after the verb                                                                                                                                                                                                             |
-| perfect        | form        | participle and auxiliary                                                       | `Ik ____ (lezen) — perfect tense` → `heb gelezen`, with subject `ik`, `hij` or `wij`                                                                                                                                                                                                                                                |
-| verb-form      | form        | past or present forms                                                          | "Put the verb in the past tense: lopen — wij ____" → `liepen`                                                                                                                                                                                                                                                                       |
-| adjective-e    | form        | an adjective whose inflected form differs                                      | one of four templates: `een ____ huis` (no -e), `het ____ huis`, `een ____ man`, `de ____ man` (-e)                                                                                                                                                                                                                                 |
-| scramble       | form        | a sentence of 4–9 words                                                        | shuffled words (first word lowercased so it does not give itself away) → put them in order                                                                                                                                                                                                                                          |
-| dictation      | listening   | none                                                                           | text-to-speech of a sentence of ≤ 8 words containing the word, else the word itself → type what you hear                                                                                                                                                                                                                            |
+| Exercise       | Skill       | Needs                                                                          | How it is built                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------- | ----------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| meaning-choice | recognition | a gloss, ≥ 2 distractors                                                       | Dutch word (with article for nouns) → 3–4 English meanings                                                                                                                                                                                                                                                                                                                                      |
+| word-choice    | recognition | a gloss, ≥ 2 distractors                                                       | English meaning → 3–4 Dutch words; padded to 4 with vector neighbors (5.5)                                                                                                                                                                                                                                                                                                                      |
+| cloze-choice   | recognition | a sentence, the answer's form in the word's data, ≥ 2 distractors in that form | sentence with `____` → choose the word. The wrong options are words of the same part of speech in the same form (_bakt_ with _loopt_ and _gaat_), so the ending gives nothing away<sup>27</sup>. The options take the form the sentence's subject needs (_jij bakt_ with _jij loopt_). Forms are never made by rule (see below). Distractors are capitalized when the blank starts the sentence |
+| cloze-typed    | recall      | a sentence                                                                     | sentence with `____` and the English meaning as a hint → type the word as it appears in the sentence                                                                                                                                                                                                                                                                                            |
+| gender         | gender      | a noun with `de` or `het`                                                      | "de or het?", then a rule when one applies (`-je` → het; `-ment`/`-isme` → het; `-heid/-teit/-ing/-ie/-schap` → de)                                                                                                                                                                                                                                                                             |
+| separable      | form        | a separable verb and a sentence where the particle stands apart                | the real sentence among wrong builds: unsplit (_Ik opbel hem_), particle before the verb, particle right after the verb                                                                                                                                                                                                                                                                         |
+| perfect        | form        | participle and auxiliary                                                       | `Ik ____ (lezen) — perfect tense` → `heb gelezen`, with subject `ik`, `hij` or `wij`                                                                                                                                                                                                                                                                                                            |
+| verb-form      | form        | past or present forms                                                          | "Put the verb in the past tense: lopen — wij ____" → `liepen`                                                                                                                                                                                                                                                                                                                                   |
+| adjective-e    | form        | an adjective whose inflected form differs                                      | one of four templates: `een ____ huis` (no -e), `het ____ huis`, `een ____ man`, `de ____ man` (-e)                                                                                                                                                                                                                                                                                             |
+| scramble       | form        | a sentence of 4–9 words                                                        | shuffled words (first word lowercased so it does not give itself away) → put them in order                                                                                                                                                                                                                                                                                                      |
+| dictation      | listening   | none                                                                           | text-to-speech of a sentence of ≤ 8 words containing the word, else the word itself → type what you hear                                                                                                                                                                                                                                                                                        |
 
-Word forms and the perfect-tense auxiliary come from Wiktionary (`server/nlp/src/vuurtoren_nlp/wordforms.py`). Wiktionary records the auxiliary for only about 3 % of verbs. For the rest, Vuurtoren uses how often the participle appears with `hebben` vs `zijn` in the Tatoeba corpus, then a curated list of `zijn` verbs, and defaults to `hebben`.
+Word forms and the perfect-tense auxiliary come from Wiktionary (`server/nlp/src/vuurtoren_nlp/wordforms.py`). Where it has no form for a slot, the form is one seen in your analyzed texts or the bundled stories (`observedForms` and `withObserved` in `packages/core/src/practice/forms.ts`). A slot seen with two different forms is left out, and no form is ever made by rule. Wiktionary records the auxiliary for only about 3 % of verbs. For the rest, Vuurtoren uses how often the participle appears with `hebben` vs `zijn` in the Tatoeba corpus, then a curated list of `zijn` verbs, and defaults to `hebben`.
 
 ### 5.5 Choosing distractors
 
@@ -703,17 +724,15 @@ Most exercises need a sentence with the word in it, so Vuurtoren looks for good 
 
 **How "easy" Tatoeba sentences are chosen** (`server/nlp/src/vuurtoren_nlp/sentences.py`). Each stored sentence (3–25 words, ≤ 160 characters, no URLs or markup) gets a difficulty score: 0.5 per word, +2.0 per rare word (Zipf < 3), and +2.0 if it has fewer than 4 words. The lowest scores come first.
 
-**Limits.** This approximates "i+1" (a sentence where only the target word is new) with **general word frequency, not your own learner model**. A Tatoeba sentence can still contain a common word that you have not learned.
+**Limits.** This approximates "i+1" (a sentence where only the target word is new) with general word frequency. It does not use your own learner model. A Tatoeba sentence can still contain a common word that you have not learned.
 
 <a id="47-lessons"></a>
 
 ### 5.7 Lessons
 
+If you've seen _opbellen_ while reading, Practice can ask you to use it in a different sentence. It uses your past answers to estimate whether you can build the sentence or are ready to type it. The picker aims for an exercise you're likely to get right, with a target probability of 0.85<sup>21,22,29</sup>.
+
 Practice runs in short lessons of about 10 words, which take 4 to 6 minutes. The code is in `packages/core/src/practice/` (`select.ts`, `elo.ts`, `choose.ts`, `lesson.ts`, `known.ts`) and in `apps/web/src/services/livePractice.ts` with `lessonSignals.ts`. If you pick fewer skills under Options, the older session builder in 5.8 is used instead. The studies behind each choice are listed in 5.9.
-
-If you've seen _opbellen_ while reading, Practice can ask you to use it in a different sentence. It uses your past answers to estimate whether you can build the sentence or are ready to type it. The picker aims for an exercise you're likely to get right, with a target probability of 0.85<sup>19,20,29</sup>.
-
-Words you reviewed on a card today wait until tomorrow. With Anki that is as fresh as the last sync, because the app learns Anki's review dates when it syncs.
 
 #### 5.7.1 What the app knows about each word
 
@@ -731,7 +750,7 @@ Words you reviewed on a card today wait until tomorrow. With Anki that is as fre
 
 Practice items that are due (FSRS, 5.1) come first. The rest of the places go to the words with the highest **need × use**.
 
-- **Need** is highest when you recall the word only partly (0.3 to 0.9). The top comes from one study, where practice aimed at 86% and 94% recall kept memory best<sup>29</sup>, although a right answer that comes easily teaches less per trial<sup>30</sup>. The bottom is chosen, not fitted. Need goes up when you looked the word up twice or more, when you looked it up in the last 3 days, and when you got it wrong in the last 7 days. Spacing the answers out helps, and the total gap matters more than whether the gaps grow<sup>26,31,32,33</sup>.
+- **Need** is highest when you recall the word only partly (0.3 to 0.9). The upper end, 0.9, comes from one study, where practice aimed at 86% and 94% recall kept memory best<sup>29</sup>, although a right answer that comes easily teaches less per trial<sup>30</sup>. The lower end, 0.3, is chosen, not fitted. Need goes up when you looked the word up twice or more, when you looked it up in the last 3 days, and when you got it wrong in the last 7 days. Spacing the answers out helps, and the total gap matters more than whether the gaps grow<sup>26,31,32,33</sup>.
 - **Use** is higher for more common words.
 - **Left out:** ignored words and words you reviewed on their own card today (the app's cards, or Anki as of the last sync). A word with recall 0.95 or more whose last three practice answers were all right keeps a tenth of its score, so it comes up only now and then as a check.
 
@@ -741,7 +760,7 @@ When you start a lesson from a list (this text, mistakes), only those words are 
 
 #### 5.7.3 Which exercise: a small Elo model
 
-Each answer counts as a match between how well you hold a word (θ) and how hard a kind of exercise is for you (d), like the Elo rating in chess. Learning apps use it this way<sup>35</sup>. Bigger models predict only a little better<sup>36,37,38</sup>, and simple models hold up best when there are few answers<sup>39</sup>, so we chose Elo.
+FSRS decides when a word comes back, and Elo picks how hard the exercise is. Each answer counts as a match between how well you hold a word (θ) and how hard a kind of exercise is for you (d), like the Elo rating in chess. Learning apps use it this way<sup>35</sup>. Bigger models predict only a little better<sup>36,37,38</sup>, and simple models hold up best when there are few answers<sup>39</sup>, so we chose Elo.
 
 The exercises sit on six steps: 1 pick it (meaning-choice, word-choice), 2 in a sentence (cloze-choice, gender, adjective-e, separable), 3 build it (scramble, say), 4 hear it and build it, 5 type it (cloze-typed, perfect, verb-form, dictation, write) and 6 use it in your own sentence (only with an AI provider). The app shows them as four stages: Understand, Build, Write and Use (`STEP_OF` in `choose.ts`). Easy formats come first and recall later, as studies of flashcard learning advise<sup>40,41</sup>.
 
@@ -751,12 +770,10 @@ The exercises sit on six steps: 1 pick it (meaning-choice, word-choice), 2 in a 
 - **Forgetting.** Before a lesson, the θ a word has from its answers goes down by what FSRS says you forgot since the last answer: `logit(R now) − logit(R then)`, with R from that answer's skill (5.1), kept between 0.05 and 0.95. An exercise gets harder for a word as time passes<sup>35,41</sup>. There is no shift on the study day of the answer, so a word answered today gets the same exercise as before. One right answer and 30 days away lower θ by about 2.2 (`forgetting` in `elo.ts`, `lessonSignals.ts`).
 - **d at the start** goes from easy to hard: meaning-choice −2.0, word-choice −1.6, cloze-choice −1.2, gender −1.0, adjective-e −0.8, separable −0.6, scramble −0.4, say −0.2, listen-build 0.1, perfect 0.4, cloze-typed 0.6, dictation 0.7, verb-form 0.8, write 0.9 (the English, type the Dutch) and use 1.2 (your own sentence, checked by the AI provider; only with an AI provider). These change with your answers.
 - **The chance you get it right** is `p = g + (1 − g) · σ(θ − d)`. Here `g` is 1 divided by the number of choices for multiple choice, because a guess can be right, and 0 otherwise. This is the lowest a guess can be, because when a wrong option is easy to rule out, guessing succeeds more often<sup>42</sup>.
-- **The pick** is the kind your word can do whose `p` is closest to 0.85<sup>19,20,29</sup>. A beginner, with fewer than 800 known words, gets no perfect-tense or past-tense exercises yet (`BEGINNER_KNOWN` in `livePractice.ts`, `beginner` in `lesson.ts`).
-- **The guard rail:** never more than one step above the hardest step you got right for this word, so you type only after you have built the sentence. A word with a card starts at step 2 and never gets step 1, and a word you marked known starts at step 3 (`maxStep` in `choose.ts`). A hard exercise helps most when you can still get it right<sup>30,43</sup>.
+- **The pick** is the kind your word can do whose `p` is closest to 0.85<sup>21,22,29</sup>. A beginner, with fewer than 800 known words, gets no perfect-tense or past-tense exercises yet (`BEGINNER_KNOWN` in `livePractice.ts`, `beginner` in `lesson.ts`).
+- **At most one step up:** never more than one step above the hardest step you got right for this word, so you type only after you have built the sentence. A word with a card starts at step 2 and never gets step 1, and a word you marked known starts at step 3 (`maxStep` in `choose.ts`). A hard exercise helps most when you can still get it right<sup>30,43</sup>.
 - **After an answer** θ and d move toward what happened: `θ += K(n)(r − p)` and `d −= ½ K(n)(r − p)`, where `r` is 1 or 0 and `K(n) = 0.8 / (1 + 0.1 n)` gets smaller as a word or kind collects answers. A peek or a hint counts as half (`r` = 0.5), like a hinted blank.
 - **Nothing extra is stored.** θ and d are worked out again from `practice_answers` in time order, so every device gets the same numbers.
-
-FSRS decides when a word comes back, and Elo picks how hard the exercise is. Elo itself does not model forgetting, so θ starts from what FSRS says you remember now, and FSRS also says how much of it you forgot since your last answer.
 
 Misses are also counted per grammar point (gender, the -e ending, the perfect, separable verbs, verb forms, word order). A grammar point you missed twice or more in the last 7 days wins close calls in the next lessons (`weakPoints` in `lesson.ts`).
 
@@ -769,9 +786,9 @@ Sentences come from the places in 5.6. Before an exercise uses a sentence, the s
 | build, hear, say | 4 to 7 words   | all known to you (recall 0.8 or more) or very common small words                   |
 | blank            | up to 12 words | at most one you don't know, and only if that stays within your reading level (4.6) |
 
-The aim is about 98% known words<sup>21</sup>.
+The aim is about 98% known words<sup>18</sup>.
 
-- A sentence always comes with its English, so you can follow it before you can read all of it. Sentences from your texts are translated offline (2.6), and one without English isn't used for building or hearing.
+- A sentence always comes with its English, so you can follow it before you can read all of it. Sentences from your texts are translated offline (2.5), and one without English isn't used for building or hearing.
 - The first time you practice a word, the sentence from your own reading comes first. After that it's a different sentence each time, because meeting a word in different sentences helps<sup>44</sup>.
 - When the exercise used a simpler sentence than the one you met the word in, that one shows after the answer as "Where you met it".
 - When no sentence passes, Practice looks in your other texts, then Tatoeba, then (with an AI provider) asks for new sentences made only of your known words, which the language server checks. When there is still none, only exercises that need no sentence are used.
@@ -782,7 +799,7 @@ The aim is about 98% known words<sup>21</sup>.
 
 - **I know it** gives the card a mature schedule, so the word counts as known. It comes up rarely, as a check, and starts at building. A miss lowers θ but never touches the card.
 - **A word with a card never gets "pick the meaning"**, because that's the card's job. Practice trains the word in sentences, saying it, its forms and its sound instead. Writing a new word in a sentence taught more than reading it in three sentences, when each task took as long as it needed<sup>45</sup>.
-- **With the app's own cards**, a practice answer from step 3 up (building, saying, typing, your own sentence) also answers the word's card when it is due (7.5.1). The choice exercises don't, because picking the meaning is the card's job.
+- **With the app's own cards**, a practice answer from step 3 up (building, saying, typing, your own sentence) also answers the word's card when it is due (7.5.1). The choice exercises don't.
 
 #### 5.7.6 Saying a sentence
 
@@ -808,7 +825,7 @@ A word without a card that you never practiced is shown first as a "new word" ca
 
 #### 5.7.8 The lesson
 
-About 10 words (Short 5, Normal 10, Long 15), each once. A second recall in the same lesson adds little for the time it takes<sup>30,41</sup>, and recalling it again on a later day adds much more<sup>48</sup>. A miss shows the right answer<sup>49</sup>. For gender, the -e ending, the perfect, separable verbs, verb forms and word order, it also gives one line on the rule and a link to the grammar page, because correcting mistakes and teaching grammar rules both help<sup>50,51,52,53</sup>. The word then comes back once at the end, one step easier. The goal is one lesson a day, and there are no streaks.
+The goal is one lesson a day, with no streaks. A lesson has about 10 words (Short 5, Normal 10, Long 15), each once. A second recall in the same lesson adds little for the time it takes<sup>30,41</sup>, and recalling it again on a later day adds much more<sup>48</sup>. A miss shows the right answer<sup>49</sup>. For gender, the -e ending, the perfect, separable verbs, verb forms and word order, it also gives one line on the rule and a link to the grammar page, because correcting mistakes and teaching grammar rules both help<sup>50,51,52,53</sup>. The word then comes back once at the end, one step easier.
 
 ### 5.8 Building a session (when you limit the skills)
 
@@ -832,13 +849,13 @@ The numbers point into [References](#references).
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Recall, not re-showing                                      | after a week ~80% recalled when every pair kept being tested, 36% when learned pairs were only studied again, and 33% when they were dropped<sup>54</sup>                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Spread repetitions; once per lesson is the efficient choice | 839 assessments<sup>31</sup>; spaced recalls in one session +200%, three recalls in a row no better than one (26% vs 25%), and no spacing pattern (growing, equal, shrinking) better than another<sup>32</sup>; over 29 studies, spaced retrieval beat massed by g = 0.74, and growing gaps beat equal ones by g = 0.03<sup>33</sup>; in a second language, spaced beat massed by g = 0.80 at delayed tests<sup>26</sup>; one recall per session learns the most per minute, and more recalls learn more in total<sup>41</sup>; three later sessions against one: 56% against 38% recalled<sup>48</sup> |
-| Hard enough, but likely to succeed                          | desirable difficulties<sup>43</sup>; a hard right answer beats an easy one, .54 vs .30 recalled at the final test<sup>30</sup>; ~85% right is best for binary tasks in theory<sup>19</sup>; for facts and vocabulary, targets from 65% to 94% work about equally well and 95% is too easy<sup>20,29</sup>; learners rate questions as about right at 35% errors<sup>55</sup>                                                                                                                                                                                                                            |
+| Hard enough, but likely to succeed                          | desirable difficulties<sup>43</sup>; a hard right answer beats an easy one, .54 vs .30 recalled at the final test<sup>30</sup>; ~85% right is best for binary tasks in theory<sup>21</sup>; for facts and vocabulary, targets from 65% to 94% work about equally well and 95% is too easy<sup>22,29</sup>; learners rate questions as about right at 35% errors<sup>55</sup>                                                                                                                                                                                                                            |
 | Elo for picking exercises                                   | used in learning apps<sup>35</sup>; bigger models predict only a little better<sup>36,38</sup>; simple models hold up on small data<sup>39</sup>; classic models match deep knowledge tracing<sup>37</sup>; in Duolingo's shared task, neural models gained about 0.03 AUC from millions of answers<sup>56</sup>                                                                                                                                                                                                                                                                                        |
 | English for beginners; meaning before production            | for word meanings, a translation works at least as well as a definition in the language you learn<sup>57</sup>; first-language glosses gave more learning than second-language glosses<sup>14</sup>, 7.6 against 6.2 of 10 words after five weeks in one study<sup>58</sup>; easy formats first, recall later<sup>40,41</sup>; for new grammar, understanding tasks beat production tasks on comprehension tests right after (d = 1.09), and the authors suggest them first for beginners<sup>59</sup>                                                                                                  |
 | Producing the word (build, type)                            | writing the word in a sentence beat reading it in three glossed sentences on all 10 tests when each task took the time it needed, and reading won when time was equal<sup>45</sup>; for grammar, practice that makes you produce the form did a little better on later production tests (d = 0.21)<sup>59</sup>                                                                                                                                                                                                                                                                                         |
 | Explain mistakes, link grammar                              | feedback, d = 0.48 over 435 studies, and d = 0.99 when it carries much information<sup>50</sup>; corrective feedback in a second language, d = 0.61 over 33 studies, and 0.54 a month or more later<sup>51</sup>; explicit grammar teaching d = 1.13 vs 0.54 for implicit<sup>52</sup>, for both simple and complex forms<sup>53</sup>                                                                                                                                                                                                                                                                  |
 | Different sentences each time                               | contextual diversity, a meta-analysis, d = 0.44, mostly first-language studies<sup>44</sup>                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Sentences of known words                                    | 98% coverage<sup>21</sup>; comprehension was 61% at 95% coverage, 68% at 98% and 75% at 100%<sup>6</sup>; the replication found the same steady rise but no 98% threshold<sup>22</sup>                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Sentences of known words                                    | 98% coverage<sup>18</sup>; comprehension was 61% at 95% coverage, 68% at 98% and 75% at 100%<sup>6</sup>; the replication found the same steady rise but no 98% threshold<sup>19</sup>                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Words before the next page                                  | planned, not in the lesson yet<sup>34</sup>                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Reading as the core, Practice as one part                   | the four strands<sup>60</sup>; <sup>61</sup>; glossing<sup>23</sup>; glossed reading: 45% of new words learned against 27% without glosses, and 33% against 20% on delayed tests<sup>14</sup>                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Listening to what you say                                   | Whisper base gets 28 to 33% of Dutch words wrong on read speech<sup>46</sup>; Whisper makes up text in about 1% of transcriptions<sup>47</sup>                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -862,11 +879,11 @@ Here _Ik bel je morgen op_ goes through the steps above, from the analysis to a 
 
 spaCy attached `op` to `bel` as a particle, so rule 2.3(a) joined them into `opbellen`. The grammar detector reports _separable verbs_ on tokens 1 and 4: "«bel»…«op» is one verb: «opbellen», with the particle split off."
 
-**Is it known?** The reader tries the keys `opbellen`, then `bel`, then `bellen`.
+**Known or not.** The reader tries the keys `opbellen`, then `bel`, then `bellen`.
 
-- **Your deck has `opbellen`.** Say it is an SM-2 card with a 30-day interval, last reviewed 10 days ago. Then `p = 0.9^(10/30) ≈ 0.965`. The card is mature (≥ 21 days) and `p ≥ 0.6`, so the word is **known**. As an FSRS-5 card with a stability of 40 days, `R = (1 + (19/81)·10/40)^(−0.5) ≈ 0.972`, also known. The same SM-2 card left for 400 days gives `p ≈ 0.245`, and the word is back to **learning**.
+- **Your deck has `opbellen`.** Say it is an SM-2 card with a 30-day interval, last reviewed 10 days ago. Then `p = 0.9^(10/30) ≈ 0.965`. The card is mature (≥ 21 days) and `p ≥ 0.6`, so the word is **known**. As an FSRS card with decay 0.5 and a stability of 40 days, `R = (1 + (19/81)·10/40)^(−0.5) ≈ 0.972`, also known. The same SM-2 card left for 400 days gives `p ≈ 0.245`, and the word is back to **learning**.
 - **Your deck only has `bellen`.** The alternative lemma matches, so _bel … op_ gets the state of `bellen`. This is a known limit: knowing the base verb is counted as knowing the separable verb.
-- **Not in your cards.** The word is `new`, with a guess from its frequency (4.2). With a vocabulary of 1000 that is `σ(2.74 − 4.76) ≈ 0.12`. Its Zipf of 2.74 is below the absolute floor of 3.0, so the planner **glosses** it and never spends the new-word budget on it. In Gloss mode, with the dial above 0.05, the reader shows "to call (up) (to contact by telephone)" inline on _bel_, and the particle `op` gets no separate gloss.
+- **Not in your cards.** The word is `new`, with a guess from its frequency (4.2). With a vocabulary of 1000 that is `σ(2.74 − 4.76) ≈ 0.12`. Its Zipf of 2.74 is below 3.0, the lowest the planner ever introduces (4.4), so the planner **glosses** it and never spends the new-word budget on it. In Gloss mode, with the dial above 0.05, the reader shows "to call (up) (to contact by telephone)" inline on _bel_, and the particle `op` gets no separate gloss.
 
 **Coverage.** Four tokens are counted: _Ik, bel, je, morgen_. `op` is a detached particle, and `.` is not a word. _Ik_ and _je_ are pronouns, so they count as known even without a card (4.2). If _morgen_ is known with `pKnown ≈ 1` and _opbellen_ is not in your cards, the sentence's coverage is about (3 + 0.12)/4 = 0.78.
 
@@ -875,7 +892,7 @@ spaCy attached `op` to `bel` as a particle, so rule 2.3(a) joined them into `opb
 **Into Practice.** Say _opbellen_ is not in your cards and you look up _bel_ to see its meaning. The word becomes `seen` with `pKnown = 0.1` (section 3.6), and because you looked it up, it can go into a lesson (5.7). Start the lesson for the text you read last, and _opbellen_ is in it.
 
 - **θ at the start** is `logit(0.1) ≈ −2.2`, minus 0.3 for the lookup today, so about −2.5.
-- **Which step.** The word has no card and no right answers yet, so the guard rail allows only step 1. It first shows as a "new word" card, which is not graded.
+- **Which step.** The word has no card and no right answers yet, so the one-step-up rule allows only step 1. It first shows as a "new word" card, which is not graded.
 - **Which exercise.** With four choices `g = 0.25`. Meaning-choice (d = −2.0) gives `p = 0.25 + 0.75 · σ(−0.5) ≈ 0.53`, and word-choice (d = −1.6) gives about 0.47. Meaning-choice is closer to 0.85, so it is picked.
 - **Which sentence, later.** Once the word has right answers at steps 1 and 2, building is allowed. _Ik bel je morgen op_ has 5 words, and _ik_, _je_ and _morgen_ are known, so it passes the building rule in 5.7.4.
 
@@ -885,11 +902,11 @@ spaCy attached `op` to `bel` as a particle, so rule 2.3(a) joined them into `opb
 
 **In short.** If you don't use Anki, Vuurtoren keeps the cards itself. It plans the reviews with FSRS and, once there is enough history, tunes FSRS to your own answers. A Practice exercise or a blank in the reader can also answer a word's card. Reading a word or looking it up does not change when it comes back.
 
-In native mode Vuurtoren holds the cards and runs the reviews. The learner model, the reader, Words, Practice and courses read these cards exactly as they read Anki cards in connected mode (section 3.4). Section 7.9 covers connected mode, where your cards stay in Anki.
+The learner model, the reader, Words, Practice and courses read these cards exactly as they read Anki cards in connected mode (section 3.4). Section 3.8 covers what Vuurtoren writes to Anki in connected mode.
 
 ### 7.1 Where cards come from
 
-Cards come from a word you add while reading, an Anki package file, a move from Anki through AnkiConnect, or the starter words (7.4).
+Cards come from a word you add while reading, an Anki package file, a move from Anki through AnkiConnect, or the starter words (7.2).
 
 | Source                          | What comes in                                                                                                                                                                                                  |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -905,57 +922,9 @@ Cards in a filtered deck are imported into their home deck. A review card's due 
 
 Notes and cards keep their Anki ids. A card that is already held keeps its state and history when the same deck is imported again. Images up to 2 MB and sounds up to 8 MB are kept, and the import reports any it could not keep.
 
-### 7.2 The scheduler
-
-The scheduler decides when each card comes back, and in what order the cards of a day are shown. It is `packages/core/src/native/schedule.ts`, on `ts-fsrs` (FSRS-6, 21 parameters<sup>3</sup>). FSRS grew out of the memory model and scheduler of Ye, Su and Cao<sup>64</sup>. On an open benchmark of Anki reviews, FSRS-6 predicts recall with a log loss of 0.346, against 0.469 for half-life regression, where lower is better<sup>65</sup>.
-
-| Setting          | Value                                                                                                                                                                  |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Parameters       | the learner's tuned ones (7.3); before the first tuning, Anki's own FSRS-6 parameters when the imported preset had them, else the FSRS-6 defaults                      |
-| Target retention | per deck, default 0.9 (between 0.7 and 0.99)                                                                                                                           |
-| Learning steps   | per deck, default 1 min and 10 min                                                                                                                                     |
-| Relearning steps | per deck, default 10 min                                                                                                                                               |
-| Maximum interval | per deck, default 36,500 days                                                                                                                                          |
-| New cards a day  | per deck, default 20, and one limit for all decks together (Settings → **New words a day**, default 10), words added while reading first; counted from 4:00 local time |
-| Spread           | answers of 3 days and more land on the lightest day within ts-fsrs's fuzz range (7.2.1); replays and the intervals on the buttons use the plain interval               |
-
-Imported decks bring their own steps, limits and target retention. Words added while reading or put first with Study first come even when their deck has no new cards today, but the limit for all decks together still holds.
-
-**Imported memory.** Each card's review log is replayed through the scheduler, oldest first, without fuzz, so stability and difficulty are what FSRS makes of the whole history. Manual changes (rescheduling, set due date) are not answers and are skipped. A manual entry followed by learning answers is a reset, and it starts the card over. A review card keeps the due date and interval Anki gave it. A reviewed card without any history gets its interval as stability and difficulty 5.
-
-**Queue** (`nativeQueue` in `packages/db/src/cards.ts`). It works like Anki's. A word you are still learning comes first as soon as its step is due, so a word you pressed Again on comes back after its minute. Then come today's reviews, with the new words spread evenly between them. A review is due for the whole day it falls on (the day starts at 4:00), and within a day the order is shuffled, but the same all day so the queue doesn't jump around between answers. There are at most 200 reviews a day (Settings → Your words → **Reviews a day**), so after days away the rest waits for the next days. When nothing else is left, learning words due in the next 20 minutes come forward. Hard on a learning step also works as in Anki: halfway between the first two steps on the first step, and the same step again on a later one (`ankiLearningSteps` in `packages/core/src/native/schedule.ts`).
-
-**Related cards apart.** Once a card of a note, or of another note of the same word (same key), is answered on a study day, that note's and word's other new and review cards wait for the next day. In one session only the first of them is offered. Learning and relearning steps go on. The counts on the Words badge and in Today on Read follow the same rule.
-
-**Answering** (`answerCard`): Again, Hard, Good, Easy are FSRS ratings 1–4. The event stores the card's schedule before and after the answer. So the log replays without the scheduler, and an undo restores the earlier state exactly. When another device answered the card after it, the card is replayed instead (7.6). The buttons show the interval each rating would give.
-
-#### 7.2.1 Workload
-
-The workload rules keep the number of reviews even from day to day.
-
-- **Load balancing** (`balanceInterval` in `packages/core/src/native/workload.ts`). A review answer of 3 days or more can land anywhere in the range ts-fsrs's fuzz allows (`get_fuzz_range`, for 20 days about 17–23). Vuurtoren picks the day with the fewest review cards already due (`nativeDueCounts`), and ties go to the planned interval. So cards answered alike spread out by themselves, without randomness.
-- **Review days** (Settings): each weekday takes its normal, reduced (half) or minimum share. The cost of a day is (cards due + 1) ÷ its share. A minimum day takes a card only when every day in the range is one.
-- **Expected load.** Next to each target recall, Settings shows about how many reviews a day it means for the cards you have now. That is, for each review card, one review per interval at that recall (FSRS-6: t = S/F · (R^(−1/decay) − 1), F = 0.9^(−1/decay) − 1, capped by the maximum interval), plus the new cards a day while a deck has new cards.
-
-### 7.3 Tuning to you
-
-FSRS has parameters that describe how your memory works. Vuurtoren learns them from your own review history, and keeps new ones only when they predict your answers better than the ones in use.
-
-The FSRS optimizer is `fsrs-rs` compiled to WebAssembly (`@open-spaced-repetition/binding-wasm32-wasip1`), run in a worker on the device (`apps/web/src/native/`). It trains on the whole review history, both imported and answered in Vuurtoren.
-
-1. Each card's answers become a sequence of ratings with whole study days between them (a study day starts at 4:00 local time). A card counts only when its history starts with a learning answer. A reset starts a new sequence, and manual entries are left out (`trainingSequences`).
-2. Every answer given on a later study day than the one before is one training item: that answer with the card's whole history before it, same-day learning steps included.
-3. The optimizer trains FSRS-6 parameters with short-term memory enabled. It needs at least 50 such answers.
-4. The new and the current parameters are scored on the same items, with log loss and RMSE (binned), where lower is better. The new ones are used only when their log loss is lower, and otherwise the current ones stay.
-5. With new parameters, every card with a complete history is replayed again for its stability and difficulty. Due dates stay as they are. Only the new stability and difficulty are recorded, with the parameters and the card's last answer. A card answered since (on another device) keeps that answer, and a card whose parameters were replaced meanwhile (another device tuned too) is left as it is.
-
-It runs by itself when the app opens. The first time is once the history holds 400 answers. After that it runs every 30 days (when there are new answers) or after 500 new answers, but not within a day of the last tuning on any device. **Optimize now** in Settings runs it at once and shows the reviews used and the log loss and RMSE before and after.
-
-**Practice skills** are tuned the same way, each on its own answers (`practiceTuning.ts` in `apps/web/src/services`, `packages/core/src/practice/tuning.ts`). A word's first answer in a skill counts as its learning answer, and the same rule decides when, first at 400 answers and then every 30 days or after 500 new answers. The parameters are stored like the cards', under the key `<language>:practice:<skill>`. New parameters apply from the next answer, and earlier practice answers are not replayed.
-
 <a id="99-starter-words"></a>
 
-### 7.4 Starter words
+### 7.2 Starter words
 
 A new learner in native mode can start with the most common Dutch words. The list ships with the app (`content/starter/nl-5000.json`, CC BY-SA 4.0) and works offline.
 
@@ -974,15 +943,65 @@ A new learner in native mode can start with the most common Dutch words. The lis
 
 **One level at a time.** Starter decks are created with no new cards a day. When no starter deck that still has new cards adds any, the lowest such deck gets the default 20 a day (checked when the review counts are read). So the levels come in order, and the learner can change a deck's limit as usual. The limit for all decks together still holds, so with the default the learner gets 10 new words a day.
 
-**Where new words start.** Nothing is marked known, so there is no placement and no known cards in bulk. Onboarding asks "Where should new words start?" (level 1, 2, 3, 5 or 7) and keeps the answer in the language profile (`starterFrom`). The levels below it are there but get no new cards, because the one-level-at-a-time rule above only opens levels from the start level on. Settings → Language & decks, "Start new words from level N", changes it. Then the first level from there with new cards left opens at once, and any other open starter deck closes. Words the learner already knows get marked known by the reader's evidence as they read (section 3.7). Settings also adds any level that is missing.
+**Where new words start.** Nothing is marked known, so there is no placement and no known cards in bulk. Onboarding asks "Where should new words start?" (level 1, 2, 3, 5 or 7) and keeps the answer in the language profile (`starterFrom`). The levels below it are there but get no new cards, because the one-level-at-a-time rule above only opens levels from the start level on. Settings → Language & decks, "Start new words from level N", changes it. Then the first level from there with new cards left opens at once, and any other open starter deck closes. Words the learner already knows show up in the reader's evidence as they read, which can make them learning but never known (section 3.7). Settings also adds any level that is missing.
 
 **Audio.** Every word and example sentence of the list, and every sentence and paragraph of the bundled stories, has a recorded clip in the `audio-nl` pack, in a female and a male voice. A clip is named by its text, so nothing needs to map words to files. A word's clip is `word-<first 16 hex digits of sha1(text)>`, where the text is "<article> <word>" for nouns ("het huis", "de/het idee") and the word alone otherwise. An example sentence's clip is `sentence-<sha1(sentence)[:16]>`, for the sentence as written (`server/nlp/scripts/tts_elevenlabs.py`, `packages/anki/src/audio.ts`). The app hashes with WebCrypto, and one fixture, `server/nlp/tests/fixtures/audio-ids.json`, holds both sides to the same ids.
 
 Starter notes keep the ids they were made with (`audio`, `sentenceAudio`), so editing a note's text later keeps its sound. Other notes get ids from their word and sentence, and those find a clip only when the text is a starter word or sentence. The reader asks for a clip for every sentence, and story sentences have one. Playback uses the clip in the chosen voice, else the system's Dutch voice, else nothing. In the reader, the inspected word uses the clip only when it stands in its dictionary form.
 
+### 7.3 The scheduler
+
+The scheduler decides when each card comes back, and in what order the cards of a day are shown. It is `packages/core/src/native/schedule.ts`, on `ts-fsrs` (FSRS-6, 21 parameters<sup>3</sup>). FSRS grew out of the memory model and scheduler of Ye, Su and Cao<sup>64</sup>. On an open benchmark of Anki reviews, FSRS-6 predicts recall with a log loss of 0.346, against 0.469 for half-life regression, where lower is better<sup>65</sup>.
+
+| Setting          | Value                                                                                                                                                                  |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Parameters       | the learner's tuned ones (7.4); before the first tuning, Anki's own FSRS-6 parameters when the imported preset had them, else the FSRS-6 defaults                      |
+| Target retention | per deck, default 0.9 (between 0.7 and 0.99)                                                                                                                           |
+| Learning steps   | per deck, default 1 min and 10 min                                                                                                                                     |
+| Relearning steps | per deck, default 10 min                                                                                                                                               |
+| Maximum interval | per deck, default 36,500 days                                                                                                                                          |
+| New cards a day  | per deck, default 20, and one limit for all decks together (Settings → **New words a day**, default 10), words added while reading first; counted from 4:00 local time |
+| Spread           | answers of 3 days and more land on the lightest day within ts-fsrs's fuzz range (7.3.1); replays and the intervals on the buttons use the plain interval               |
+
+Imported decks bring their own steps, limits and target retention. Words added while reading or put first with Study first come even when their deck has no new cards today, but the limit for all decks together still holds.
+
+**Imported memory.** Each card's review log is replayed through the scheduler, oldest first, without fuzz, so stability and difficulty are what FSRS makes of the whole history. Manual changes (rescheduling, set due date) are not answers and are skipped. A manual entry followed by learning answers is a reset, and it starts the card over. A review card keeps the due date and interval Anki gave it. A reviewed card without any history gets its interval as stability and difficulty 5.
+
+**Queue** (`nativeQueue` in `packages/db/src/cards.ts`). It works like Anki's. A word you are still learning comes first as soon as its step is due, so a word you pressed Again on comes back after its minute. Then come today's reviews, with the new words spread evenly between them. A review is due for the whole day it falls on (the day starts at 4:00), and within a day the order is shuffled, but the same all day so the queue doesn't jump around between answers.
+
+There are at most 200 reviews a day (Settings → Your words → **Reviews a day**), so after days away the rest waits for the next days. When nothing else is left, learning words due in the next 20 minutes come forward. Hard on a learning step also works as in Anki: halfway between the first two steps on the first step, and the same step again on a later one (`ankiLearningSteps` in `packages/core/src/native/schedule.ts`).
+
+**Related cards apart.** Once a card of a note, or of another note of the same word (same key), is answered on a study day, that note's and word's other new and review cards wait for the next day. In one session only the first of them is offered. Learning and relearning steps go on. The counts on the Words badge and in Today on Read follow the same rule.
+
+**Answering** (`answerCard`): Again, Hard, Good, Easy are FSRS ratings 1–4. The event stores the card's schedule before and after the answer. So the log replays without the scheduler, and an undo restores the earlier state exactly. When another device answered the card after it, the card is replayed instead (7.6). The buttons show the interval each rating would give.
+
+#### 7.3.1 Workload
+
+The workload rules keep the number of reviews even from day to day.
+
+- **Load balancing** (`balanceInterval` in `packages/core/src/native/workload.ts`). A review answer of 3 days or more can land anywhere in the range ts-fsrs's fuzz allows (`get_fuzz_range`, for 20 days about 17–23). Vuurtoren picks the day with the fewest review cards already due (`nativeDueCounts`), and ties go to the planned interval. So cards answered alike spread out by themselves, without randomness.
+- **Review days** (Settings): each weekday takes its normal, reduced (half) or minimum share. The cost of a day is (cards due + 1) ÷ its share. A minimum day takes a card only when every day in the range is one.
+- **Expected load.** Next to each target recall, Settings shows about how many reviews a day it means for the cards you have now. That is, for each review card, one review per interval at that recall (FSRS-6: t = S/F · (R^(−1/decay) − 1), F = 0.9^(−1/decay) − 1, capped by the maximum interval), plus the new cards a day while a deck has new cards.
+
+### 7.4 Tuning to you
+
+FSRS has parameters that describe how your memory works. Vuurtoren learns them from your own review history, and keeps new ones only when they predict your answers better than the ones in use.
+
+The FSRS optimizer is `fsrs-rs` compiled to WebAssembly (`@open-spaced-repetition/binding-wasm32-wasip1`), run in a worker on the device (`apps/web/src/native/`). It trains on the whole review history, both imported and answered in Vuurtoren.
+
+1. Each card's answers become a sequence of ratings with whole study days between them (a study day starts at 4:00 local time). A card counts only when its history starts with a learning answer. A reset starts a new sequence, and manual entries are left out (`trainingSequences`).
+2. Every answer given on a later study day than the one before is one training item: that answer with the card's whole history before it, same-day learning steps included.
+3. The optimizer trains FSRS-6 parameters with short-term memory enabled. It needs at least 50 such answers.
+4. The new and the current parameters are scored on the same items, with log loss and RMSE (binned), where lower is better. The new ones are used only when their log loss is lower, and otherwise the current ones stay.
+5. With new parameters, every card with a complete history is replayed again for its stability and difficulty. Due dates stay as they are. Only the new stability and difficulty are recorded, with the parameters and the card's last answer. A card answered since (on another device) keeps that answer, and a card whose parameters were replaced meanwhile (another device tuned too) is left as it is.
+
+It runs by itself when the app opens. The first time is once the history holds 400 answers. After that it runs every 30 days (when there are new answers) or after 500 new answers, but not within a day of the last tuning on any device. **Optimize now** in Settings runs it at once and shows the reviews used and the log loss and RMSE before and after.
+
+**Practice skills** are tuned the same way, each on its own answers (`practiceTuning.ts` in `apps/web/src/services`, `packages/core/src/practice/tuning.ts`). A word's first answer in a skill counts as its learning answer, and the same rule decides when, first at 400 answers and then every 30 days or after 500 new answers. The parameters are stored like the cards', under the key `<language>:practice:<skill>`. New parameters apply from the next answer, and earlier practice answers are not replayed.
+
 ### 7.5 Word commands
 
-The word buttons are the same as in connected mode (section 7.9), but they act on Vuurtoren's own cards.
+The word buttons are the same as in connected mode (section 3.8), but they act on Vuurtoren's own cards.
 
 | Button              | What happens to Vuurtoren's cards                                                      |
 | ------------------- | -------------------------------------------------------------------------------------- |
@@ -1033,27 +1052,10 @@ Checked by importing the file into a fresh collection with Anki 26.08: cards, du
 A learner who started in native mode can move to Anki and keep going there. `moveToAnki` (`packages/anki/src/toAnki.ts`) does it once, through AnkiConnect:
 
 1. `notesInfo` runs on every note, and notes Anki already has (they came from Anki and kept their ids) are not added.
-2. The others are added as **Vuurtoren Word** notes in their deck, tagged `vuurtoren::moved`. A Vuurtoren note keeps its fields, and an imported vocabulary note maps its word, meaning, sentence and translation fields onto Vuurtoren's. A note with several cards becomes one card, standing for its most advanced card. Notes of other types without a word are left out. If an earlier move stopped halfway, the words it already added are found again (tag `vuurtoren::moved`, same deck and word), and they are scheduled now instead of being added twice. So after a failure you can simply try again.
+2. The others are added as **Vuurtoren Word** notes in their deck, tagged `vuurtoren::moved`. A Vuurtoren note keeps its fields, and an imported vocabulary note maps its word, meaning, sentence and translation fields onto Vuurtoren's. A note with several cards becomes one card, standing for its most advanced card. Notes of other types without a word are left out. If an earlier move stopped halfway, the words it already added are found again (tag `vuurtoren::moved`, same deck and word), and they are scheduled now instead of being added twice. So after a failure you can try again.
 3. Each card reviewed in Vuurtoren gets `setDueDate "N!"`, which makes it due on the same study day, with that gap (N days) as its interval. A card due today or overdue gets `"0!"`, so it is due today in Anki too, and `setSpecificValueOfCard` then gives it back its interval from Vuurtoren (Anki would leave it at 1 day). New and learning cards are new in Anki. Suspended cards are suspended. If Anki refuses the due dates, the move stops with an error and stays undone in Vuurtoren.
 4. **With history (experimental):** `setSpecificValueOfCard` sets the exact interval, reviews and lapses, and `insertReviews` writes every answer with its real time and the interval it gave (the history replayed without fuzz, as in the export). Answers Anki already holds (`getReviewsOfCards`) are not written twice. Anki computes FSRS memory from this history when its deck options are saved or optimized.
 5. The profile becomes connected and reads the moved decks (Vuurtoren's note type and fields), and an Anki sync runs. Vuurtoren's own cards stay in its database, unused.
-
-### 7.9 Connected mode: what Vuurtoren writes to Anki
-
-Vuurtoren reads your Anki decks, but it only writes to Anki when you press a button for one word. Every note it writes gets a tag, so you can find and undo it in Anki's browser. In native mode Vuurtoren writes nothing to Anki, and the same buttons act on its own cards instead (section 7.5).
-
-The buttons are in `packages/anki/src/actions.ts` and `packages/anki/src/note.ts`.
-
-| Button                  | Shown when                          | What happens in Anki                                                                                                                                                                                        | Tag                  |
-| ----------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| **Add to Anki**         | the word is not in your decks       | A note of type **Vuurtoren Word** (fields: Word, Gloss, Sentence with the word in bold, SentenceTranslation, Source) in the target deck, `Vuurtoren::Nederlands` by default. No duplicate within that deck. | `vuurtoren` (+ `nl`) |
-| **Study first in Anki** | the card is new (even if suspended) | The card is unsuspended and moved to the front of its deck's new queue. Other cards are not shifted, which would force a full sync. Needs AnkiConnect's v1 API.                                             | `vuurtoren::reading` |
-| **Mark known**          | any state, or not in Anki           | (Adds the note first if needed.) Unsuspends the card and sets its interval to a random 21–35 days (`setDueDate "21-35!"`), so it reads back as mature, and therefore known.                                 | `vuurtoren::known`   |
-| **Use Anki's state**    | after a manual mark                 | Nothing in Anki. Only the app-side mark is removed.                                                                                                                                                         | —                    |
-
-Vuurtoren **never** answers cards, writes review history or changes FSRS parameters, and it touches cards you study only through Mark known. Practice, blank and book-exercise results stay in Vuurtoren, where they feed the learner model (section 3.7).
-
-All four buttons go through one shared command layer with one key rule (`wordKey`). The layer is `addWordToAnki` in `packages/anki/src/profile.ts`, and `studyWordFirst`, `studyWordsFirst`, `markWordKnown`, `resetToAnkiState` and `setAppWordState` in `packages/anki/src/commands.ts`. Until Anki has reviews for an added or moved card, the reader treats the word as `learning` with `pKnown = 0.2` (section 3.6).
 
 ---
 
@@ -1077,7 +1079,7 @@ With a provider configured, you can ask for new text or explanations. **Use it**
 
 **In short.** Every change you make is saved as a small event. Each device writes its own events to the place you sync through, locked with your passphrase before they leave, and reads the events of your other devices. If you review on two devices, the reviews are added together, so one doesn't overwrite the other.
 
-Sync keeps your data on every device, and the event log is the unit of sync (`packages/db/src/sync/`).
+The code is in `packages/db/src/sync/`.
 
 ### 9.1 What travels
 
@@ -1085,7 +1087,15 @@ Every change is an event in the append-only log, and the events are what sync ca
 
 ### 9.2 The place
 
-The place is wherever the devices meet: a Vuurtoren server, a synced folder or WebDAV. Every place holds the same files:
+The place is wherever the devices meet. It can be one of three kinds:
+
+- **A Vuurtoren server** (`/api/sync`). A sync token made on that server's Your devices page opens it and the server's language server, and nothing else. The page served by that server makes its own token with its session. A phone trades a one-time pairing code from Add a device for its own token, which it keeps in its key store.
+- **A folder** (desktop app). Writes go to a temporary file and are renamed, and links inside the folder are not followed.
+- **WebDAV** (desktop app), with PROPFIND, PUT and MKCOL. The app sends the requests itself, so no CORS setup is needed, and it asks once before it sends to a new address.
+
+Requests skip the browser cache. The store of a place is built once and kept while the place stays the same.
+
+Every place holds the same files:
 
 | Path                                           | What it holds                                                               |
 | ---------------------------------------------- | --------------------------------------------------------------------------- |
@@ -1102,14 +1112,6 @@ A device writes only its own folder and blobs (named by content), so places that
 **Limits.** No file over 60 MiB of JSON is written (a single change that big stays on its device and is reported). Unpacking stops at 64 MiB, and parts stay at most 16 MiB, so every place's 64 MiB limit holds. `device.kev` is written when something was sent, and otherwise at most hourly. Names are cut at 64 characters.
 
 **When something is wrong.** A file that does not open is tried again for an hour, and then set aside. It is recorded with its reason in the sync state, reported in the sync's summary and listed in Settings → Your devices, and the other files of that device follow. The other devices go on meanwhile. An event a projection cannot apply stays in the log and is reported, and the others apply. A file from a newer Vuurtoren waits for the update.
-
-The place can be one of three kinds:
-
-- **A Vuurtoren server** (`/api/sync`). A sync token made on that server's Your devices page opens it and the server's language server, and nothing else. The page served by that server makes its own token with its session. A phone trades a one-time pairing code from Add a device for its own token, which it keeps in its key store.
-- **A folder** (desktop app). Writes go to a temporary file and are renamed, and links inside the folder are not followed.
-- **WebDAV** (desktop app), with PROPFIND, PUT and MKCOL. The app sends the requests itself, so no CORS setup is needed, and it asks once before it sends to a new address.
-
-Requests skip the browser cache. The store of a place is built once and kept while the place stays the same.
 
 ### 9.3 Encryption
 
@@ -1133,7 +1135,7 @@ Devices change things at the same time, so every device needs to put all events 
 
 - **Latest wins** for settings, the language profile, word marks, deck options and a text's details. The last event in clock order sets them.
 - **Merge** for reviews and answers, which add up. An answer to a native card stores the card's schedule before it. When the card has changed since (answered on another device), the answer is applied to the card as it is then (FSRS, without fuzz), so both answers count.
-- **Intent** for other changes to native cards. New memory after tuning and an undo say what to do, and they are applied to the card as it is when they apply (sections 7.3 and 7.6). So neither undoes an answer from another device. Mark known and Study first set the card (a mature schedule, a place in the new queue), and the latest wins. Logs from before 30 November 2026 can also hold moves from reading, which apply the same way.
+- **Intent** for other changes to native cards. New memory after tuning and an undo say what to do, and they are applied to the card as it is when they apply (sections 7.4 and 7.6). So neither undoes an answer from another device. Mark known and Study first set the card (a mature schedule, a place in the new queue), and the latest wins. Logs from before 30 November 2026 can also hold moves from reading, which apply the same way.
 - **Merged answers depend on the scheduler.** A merged answer is computed whenever the log is replayed, with this app's FSRS and the parameters in use then. Devices on app versions whose scheduler differs can disagree slightly on such a card until its next answer. An answer that is not merged stores its result and replays the same everywhere.
 - **Event versions.** Each event type has a payload version. An event newer than this app understands is stored and passed on, but not applied, and once the app is updated it applies it.
 
@@ -1179,7 +1181,7 @@ Every rule about Dutch is in one of two places, so a correction is made once.
 
 **On the device** (`packages/core/src/nl/`, exported from `@app/core`), each with its tests next to it:
 
-- `contextGloss.ts`: what a word means here, before the dictionary (possessives, names, diminutives, a detached particle that belongs to its verb). Section 2.5.
+- `contextGloss.ts`: what a word means here, before the dictionary (possessives, names, diminutives, a detached particle that belongs to its verb). Section 2.4.
 - `formLine.ts`: the line about a word's form on its card (plural, past tense, de or het).
 - `sentenceFrame.ts`: how a sentence is built, part by part (the Sentence tab, 4.8), with its test cases (`frames.cases.ts`) and their tokens (`frames.fixture.json`, made by `apps/web/scripts/frames-fixture.mjs` from a running language server).
 
@@ -1192,7 +1194,7 @@ Every rule about Dutch is in one of two places, so a correction is made once.
 - `pipeline.py`: `words_not_abbreviations.txt`
 - `wordforms.py`: `excluded.txt`
 
-The detectors that find grammar in a sentence are in `grammar.py` (section 2.8); word forms in `wordforms.py`, compounds in `compound.py`, derivations in `derive.py`, and the dictionary's choices in `dictionary.py`.
+The grammar detectors are in `grammar.py` (section 2.8), and the dictionary's choices in `dictionary.py`.
 
 ---
 
@@ -1215,11 +1217,11 @@ The detectors that find grammar in a sentence are in `grammar.py` (section 2.8);
 15. [Kim, Lee & Lee 2024](https://doi.org/10.1177/1362168820981394), _Language Teaching Research_ 28(1), 7–28.
 16. [Levitt 1971](https://doi.org/10.1121/1.1912375), _The Journal of the Acoustical Society of America_ 49(2B), 467–477.
 17. [Peters, Hulstijn, Sercu & Lutjeharms 2009](https://doi.org/10.1111/j.1467-9922.2009.00502.x), _Language Learning_ 59(1), 113–151.
-18. [Kaernbach 1991](https://doi.org/10.3758/BF03214307), _Perception & Psychophysics_ 49(3), 227–229.
-19. [Wilson et al. 2019](https://doi.org/10.1038/s41467-019-12552-4), _Nature Communications_.
-20. [Pelánek et al. 2017](https://doi.org/10.1007/s11257-016-9185-7), _User Modeling and User-Adapted Interaction_ 27.
-21. [Hu & Nation 2000](https://hdl.handle.net/10125/66973), _Reading in a Foreign Language_ 13.
-22. [Kremmel et al. 2023](https://doi.org/10.1111/lang.12622), _Language Learning_ 73.
+18. [Hu & Nation 2000](https://hdl.handle.net/10125/66973), _Reading in a Foreign Language_ 13.
+19. [Kremmel et al. 2023](https://doi.org/10.1111/lang.12622), _Language Learning_ 73.
+20. [Kaernbach 1991](https://doi.org/10.3758/BF03214307), _Perception & Psychophysics_ 49(3), 227–229.
+21. [Wilson et al. 2019](https://doi.org/10.1038/s41467-019-12552-4), _Nature Communications_.
+22. [Pelánek et al. 2017](https://doi.org/10.1007/s11257-016-9185-7), _User Modeling and User-Adapted Interaction_ 27.
 23. [Hulstijn, Hollander & Greidanus 1996](https://doi.org/10.2307/329439), _The Modern Language Journal_ 80.
 24. [Prichard 2008](https://doi.org/10.64152/10125/66820), _Reading in a Foreign Language_ 20.
 25. [Laufer 2020](https://doi.org/10.1002/tesq.3004), _TESOL Quarterly_ 54(4), 1076–1085.

@@ -1,5 +1,5 @@
 /**
- * Each practice skill tunes its own FSRS schedule (algorithms.md 9.3): spacing works differently
+ * Each practice skill tunes its own FSRS schedule (algorithms.md 7.4): spacing works differently
  * for vocabulary, grammar and pronunciation (Kim & Webb 2022), so a skill with enough answers
  * gets parameters trained on its own answers, with the same optimizer and rules as the cards.
  * The parameters are kept as the cards' are (FsrsParamsSet), under `practiceParamsKey`.

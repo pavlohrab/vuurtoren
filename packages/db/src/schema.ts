@@ -285,7 +285,7 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
      )`,
   ],
   [
-    // Practice lessons (algorithms.md 4.7): when a word was last tapped, and every practice
+    // Practice lessons (algorithms.md 5.7): when a word was last tapped, and every practice
     // answer in order, so the Elo model can be replayed without reading the whole log.
     `ALTER TABLE word_lookups ADD COLUMN last_at INTEGER NOT NULL DEFAULT 0`,
     `CREATE TABLE practice_answers (

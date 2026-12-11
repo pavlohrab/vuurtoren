@@ -180,9 +180,9 @@ const TOPIC_OF_POINT: Record<GrammarPoint, string> = {
   "verb-form": "imperfect-tense",
   "word-order": "word-order-v2",
 };
-/** Recall at which another word in a sentence counts as known (algorithms.md 4.7.4). */
+/** Recall at which another word in a sentence counts as known (algorithms.md 5.7.4). */
 const KNOWN_RECALL = 0.8;
-/** Words in a lesson (algorithms.md 4.7.6). */
+/** Words in a lesson (algorithms.md 5.7.8). */
 const LESSON_WORDS = 10;
 /** Exercise kinds the engine knows (older answers of a removed kind are skipped). */
 const KNOWN_KINDS: ReadonlySet<string> = new Set(Object.keys(STEP_OF));
@@ -626,7 +626,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /**
-   * A lesson (algorithms.md 4.7): the words with the highest need × use, each at the exercise the
+   * A lesson (algorithms.md 5.7): the words with the highest need × use, each at the exercise the
    * Elo model and the guard rail choose. Used unless the learner limited the skills in Options.
    */
   async function startLesson(
@@ -744,7 +744,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * The English for sentences that have none (mostly ones from your texts), from the offline
-   * translator. A sentence still without English is not used for building (algorithms.md 4.7.4).
+   * translator. A sentence still without English is not used for building (algorithms.md 5.7.4).
    */
   async function addTranslations(words: WordData[]): Promise<void> {
     if (!deps.translate) return;
@@ -1136,7 +1136,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     itemCache.get(lang)!.set(itemId(exercise.key, exercise.skill), next);
     ladderCache = null;
     // The app's own cards: building and typing also answer the word's due card; the choice
-    // exercises don't, because picking the meaning is the card's own job (algorithms.md 4.7.5).
+    // exercises don't, because picking the meaning is the card's own job (algorithms.md 5.7.5).
     if (STEP_OF[exercise.kind] >= 3)
       await deps
         .evidence?.()

@@ -78,7 +78,7 @@ const RETUNE_MS = 30 * DAY_MS;
 const RETUNE_ANSWERS = 500;
 
 /**
- * Whether to tune by itself now (algorithms.md 9.3), for cards and for each practice skill: the
+ * Whether to tune by itself now (algorithms.md 7.4), for cards and for each practice skill: the
  * first time at 400 answers in the history, then after 30 days with new answers or after 500 new
  * answers, never within a day of the last tuning on any device.
  * @param rec the last tuning (FsrsParamsSet), null when there was none

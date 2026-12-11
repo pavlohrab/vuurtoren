@@ -1,5 +1,5 @@
 /**
- * What the app knows about each word, as the lesson builder wants it (algorithms.md 4.7.1):
+ * What the app knows about each word, as the lesson builder wants it (algorithms.md 5.7.1):
  * from the word list (state, recall now, taps and the last tap, app evidence) and the practice
  * answers (recent misses, how safe the word is). Pure, so it is tested without a database.
  */

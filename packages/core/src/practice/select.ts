@@ -1,5 +1,5 @@
 /**
- * Which words go into a lesson (docs/dev/algorithms.md 4.7.2): due items first, then the words
+ * Which words go into a lesson (docs/dev/algorithms.md 5.7.2): due items first, then the words
  * with the highest need × use. Need says the word is fragile (recall halfway, tapped a lot or
  * lately, missed lately); use says it is worth it now (frequent, on the page just read, on the
  * next pages). Ignored and dismissed words, words reviewed with a card today and words that are

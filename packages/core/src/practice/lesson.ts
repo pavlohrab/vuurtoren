@@ -1,5 +1,5 @@
 /**
- * A lesson (docs/dev/algorithms.md 4.7): about 10 words, each once at the exercise the Elo model
+ * A lesson (docs/dev/algorithms.md 5.7): about 10 words, each once at the exercise the Elo model
  * and the guard rail choose; due items first, then need × use. A missed word comes back once at
  * the end, one step easier (`comeBack`). FSRS decides when, Elo decides how hard.
  * Deterministic for a given rng.

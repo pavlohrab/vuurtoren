@@ -528,7 +528,7 @@ export interface AppServices
    */
   startPractice(opts?: PracticeOptions): Promise<Exercise[]>;
   /**
-   * The lessons to start from (algorithms.md 4.7): the words you tapped in the text you read
+   * The lessons to start from (algorithms.md 5.7.7): the words you tapped in the text you read
    * last, mistakes of the last week, and the grammar point you miss most. `lastText` is the
    * text the reader opened last on this device.
    */
@@ -537,7 +537,7 @@ export interface AppServices
   answerExercise(exercise: Exercise, attempt: AttemptInput): Promise<AnswerResult>;
   /**
    * A missed word's second go at the end of the lesson: another kind, one step easier
-   * (algorithms.md 4.7.6). Null when there is none.
+   * (algorithms.md 5.7.8). Null when there is none.
    */
   comeBack?(missed: Exercise): Promise<Exercise | null>;
   /** "Another example": the same word in another sentence at the same level, or null. */

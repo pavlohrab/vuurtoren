@@ -68,7 +68,7 @@ export const SKILLS: { skill: Skill; label: string; long: string }[] = [
   { skill: "gender", label: "Gender", long: "de or het" },
   { skill: "listening", label: "Listening", long: "Listening" },
 ];
-/** Words in a lesson: Short, Normal, Long (algorithms.md 4.7.6). */
+/** Words in a lesson: Short, Normal, Long (algorithms.md 5.7.8). */
 const SIZES = [5, 10, 15];
 
 function dueFor(overview: PracticeOverview | undefined, skills: Skill[]): number {

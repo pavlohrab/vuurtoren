@@ -1,5 +1,5 @@
 /**
- * The arithmetic of book mode (BookPages.tsx, algorithms.md 3): how a reader page is cut into
+ * The arithmetic of book mode (BookPages.tsx, algorithms.md 4.9): how a reader page is cut into
  * screens, which screen holds a word, and how long the rest will take. No DOM here, so it can
  * be tested on its own.
  *

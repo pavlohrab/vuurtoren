@@ -33,7 +33,7 @@ export type ExerciseKind =
   | "scramble"
   /** Hear a word or sentence (text-to-speech), type it (listening). */
   | "dictation"
-  /** Say a sentence out loud; the language server hears it (speaking, algorithms.md 4.7). */
+  /** Say a sentence out loud; the language server hears it (speaking, algorithms.md 5.7.6). */
   | "say"
   /** Hear a short sentence and build it from tiles (listening, step 4). */
   | "listen-build"
