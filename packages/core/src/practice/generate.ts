@@ -89,16 +89,87 @@ const wordChoice: Generator = (word, pool, rng) => {
   });
 };
 
+/** A form of a word, as in WordForms; "lemma" is the dictionary form. */
+type Slot =
+  | "lemma"
+  | "participle"
+  | "past-sg"
+  | "past-pl"
+  | "plural"
+  | "diminutive"
+  | "inflected"
+  | "comparative"
+  | "superlative"
+  | `present-${"hij" | "jij" | "ik" | "wij" | "jullie" | "zij"}`;
+
+/** Present-tense persons, hij first: "bakt" is read as the hij form when jij has it too. */
+const PERSONS = ["hij", "jij", "ik", "wij", "jullie", "zij"] as const;
+
+/** Every slot of a word with its form, lemma first. */
+function slotsOf(w: WordData): [Slot, string | undefined][] {
+  const f = w.forms;
+  return [
+    ["lemma", w.lemma],
+    ...PERSONS.map((p): [Slot, string | undefined] => [`present-${p}`, f?.present?.[p]]),
+    ["past-sg", f?.past?.[0]],
+    ["past-pl", f?.past?.[1]],
+    ["participle", f?.participle],
+    ["plural", f?.plural],
+    ["diminutive", f?.diminutive],
+    ["inflected", f?.inflected],
+    ["comparative", f?.comparative],
+    ["superlative", f?.superlative],
+  ];
+}
+
 /**
- * cloze-choice: choices are the sentence's surface form plus distractor lemmas
- * (naive: distractors are not inflected, so an inflected answer may stand out; the
- * distractor is capitalised when the blank starts a sentence).
+ * How a separable verb's form ("belt op") stands in a sentence: whole, split ("belt ... op",
+ * the finite verb alone in the blank) or joined ("dat hij opbelt").
+ */
+type Shape = "whole" | "split" | "joined";
+
+/** A form in a shape; undefined when the shape does not apply to it. */
+function shaped(w: WordData, form: string, shape: Shape): string | undefined {
+  const parts = form.split(/\s+/);
+  if (parts.length === 1) return form; // not split: the same in every shape
+  const particle = w.forms?.separable?.particle;
+  if (parts.length !== 2 || !particle || parts[1] !== particle) return undefined;
+  if (shape === "split") return parts[0];
+  if (shape === "joined") return particle + parts[0];
+  return undefined;
+}
+
+/** The slot and shape of the answer form in the word's data, or null when it is not there. */
+function formOf(word: WordData, surface: string): { slot: Slot; shape: Shape } | null {
+  const s = surface.toLowerCase();
+  for (const shape of ["whole", "split", "joined"] as const) {
+    for (const [slot, form] of slotsOf(word)) {
+      if (form && shaped(word, form.toLowerCase(), shape) === s) return { slot, shape };
+    }
+  }
+  return null;
+}
+
+/**
+ * cloze-choice: choices are the sentence's surface form plus other words of the same part of
+ * speech in the same form ("bakt" with "loopt", "gaat"; "mooie" with "grote"), so the ending
+ * gives nothing away (Gierl et al. 2017, Table 1 rule 13, avoid clues). Forms come from the
+ * words' data only: a candidate without that form is skipped, never guessed, and with no known
+ * form for the answer there is no exercise. The distractor is capitalised when the blank starts
+ * a sentence.
  */
 const clozeChoice: Generator = (word, pool, rng) => {
   const s = clozeSentence(word);
   if (!s) return null;
   const surface = targetSurface(s);
-  const wrong = distractors(word, pool, 3, rng, "lemma");
+  const found = formOf(word, surface);
+  if (!found) return null;
+  const formIn = (w: WordData): string | undefined => {
+    const form = slotsOf(w).find(([slot]) => slot === found.slot)?.[1];
+    return form ? shaped(w, form, found.shape) : undefined;
+  };
+  // distractors() never returns the word's own form, so the answer is not shown twice.
+  const wrong = distractors(word, pool, 3, rng, formIn);
   if (wrong.length < MIN_DISTRACTORS) return null;
   const upper = surface[0] !== surface[0]?.toLowerCase();
   const options = wrong.map((w) => (upper ? capitalize(w) : w));
