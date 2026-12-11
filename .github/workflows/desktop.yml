@@ -23,10 +23,18 @@
 #   ANDROID_KEYSTORE_PASSWORD           secret: its store password
 #   ANDROID_KEY_ALIAS                   secret: the key's alias (e.g. vuurtoren)
 #   ANDROID_KEY_PASSWORD                secret: the key's password
+#   PLAY_SERVICE_ACCOUNT_JSON           secret, optional: the Google Play service account's JSON key (whole file).
+#                                       On a tag the android job then uploads the .aab to Google Play, package
+#                                       app.vuurtoren, closed testing (track alpha). Play needs the first upload
+#                                       by hand (done), and a service account with release rights: Google Cloud
+#                                       > create the service account + JSON key and enable the Google Play
+#                                       Android Developer API; Play Console > Users and permissions > invite
+#                                       the service account's email and give it release rights for the app.
 #   VITE_FEEDBACK_KEY                   secret: the feedback Worker's key (Send feedback)
 #   VITE_TEST_BUILD                     variable: 1 adds the phone's Feedback tab
 # Without TAURI_SIGNING_PRIVATE_KEY the installers are still built, just without update files.
 # Without the ANDROID_* secrets the android job builds nothing (see the job).
+# Without PLAY_SERVICE_ACCOUNT_JSON nothing is uploaded to Google Play.
 name: Desktop
 on:
   push:
@@ -304,6 +312,39 @@ jobs:
             sleep 30
           done
           gh release upload "$tag" --repo "$REPO" "$RUNNER_TEMP"/apk/* --clobber
+      - name: Google Play configured?
+        if: steps.key.outputs.ok == 'true' && github.ref_type == 'tag'
+        id: play
+        env:
+          PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY" ]; then
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON not set: the bundle is not uploaded to Google Play"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      # Closed testing (alpha). The release notes are the tag's message without its title line;
+      # Google Play allows 500 characters per language.
+      - name: Release notes for Google Play
+        if: steps.play.outputs.ok == 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          mkdir -p "$RUNNER_TEMP/whatsnew"
+          git tag -l --format='%(contents:body)' "$TAG" | head -c 500 > "$RUNNER_TEMP/whatsnew/whatsnew-en-US"
+      - name: Upload to Google Play (closed test)
+        if: steps.play.outputs.ok == 'true'
+        uses: r0adkll/upload-google-play@v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: app.vuurtoren
+          releaseFiles: ${{ runner.temp }}/apk/Vuurtoren_*_play.aab
+          tracks: alpha
+          status: completed
+          whatsNewDirectory: ${{ runner.temp }}/whatsnew
 
   # The same installers under names that never change, so the website can link straight to
   # releases/latest/download/<name>: Vuurtoren-windows-setup.exe, Vuurtoren-macos-apple-silicon.dmg,
