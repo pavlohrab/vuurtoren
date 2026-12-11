@@ -11,27 +11,29 @@ import { type LearnerModel, wordKnowledge } from "../learner.js";
 import { lemmaZipf } from "./lemmaZipf.js";
 
 /**
- * Logits per Zipf unit (a word 10 times as common): chosen, not fitted. At 2, a word one Zipf
- * unit above the learner's 50% point is known at 0.88.
+ * Logits per Zipf unit (a word 10 times as common). Boone & De Wilde 2026 (Tables 3-5,
+ * pp. 249-250) fitted 0.52-1.07 for meaning recognition, for Dutch-L1 learners of English,
+ * French, German and Spanish, with SUBTLEX Zipf; we take 1, the top of that range. A word one
+ * Zipf unit above the learner's 50% point is known at 0.73.
  */
-export const PRIOR_SLOPE = 2;
+export const PRIOR_SLOPE = 1;
 /** Reference Zipf of the difficulty scale (Zipf 4, about lemma rank 3000): chosen, not fitted. */
 export const PRIOR_Z0 = 4;
 /**
  * The vocabulary assumed for a learner with less evidence than this (a new learner): the 100
- * most common lemmas, so "niet" (Zipf 7.0) is guessed at 0.89, "goed" (6.2) at 0.64 and a word
- * of Zipf 5 at 0.14. Chosen, not fitted. Small words and names count as known on their own (A2).
+ * most common lemmas, so "niet" (Zipf 7.0) is guessed at 0.74, "goed" (6.2) at 0.57 and a word
+ * of Zipf 5 at 0.28. Chosen, not fitted. Small words and names count as known on their own (A2).
  */
 export const DEFAULT_PRIOR_VOCAB = 100;
 
 const abilities = new WeakMap<LearnerModel, number>();
 
 /**
- * The learner's ability a, once per learner model. The words with evidence give the vocabulary
- * V = Σ pKnown (a word only looked up, or a card not learned yet, adds about 0, so it counts as
- * not known; ignored words are left out). a puts the 50% point at the Zipf of lemma rank V:
- * a = b·(Z0 − lemmaZipf(V)). This uses how many words the learner knows, not which ones (the
- * model has no frequency per word).
+ * The learner's ability a, once per learner model. It is set from the vocabulary size, not
+ * fitted: the words with evidence give V = Σ pKnown (a word only looked up, or a card not
+ * learned yet, adds about 0, so it counts as not known; ignored words are left out), and a puts
+ * the 50% point at the Zipf of lemma rank V: a = b·(Z0 − lemmaZipf(V)). A fit over the carded
+ * words would follow what the learner chose to study, not how common the words are.
  */
 export function priorAbility(model: LearnerModel): number {
   const had = abilities.get(model);

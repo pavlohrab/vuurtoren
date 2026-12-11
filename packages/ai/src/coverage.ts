@@ -5,22 +5,19 @@ import {
   containsTerm,
   coverageOf,
   isCounted,
+  isNewWord,
   matchToken,
   normalizeKey,
-  UNKNOWN_THRESHOLD,
 } from "@app/core";
 
 export interface CoverageReport {
   /** Fraction of counted words the learner knows, in [0, 1] (1 when there are no words). */
   coverage: number;
-  /** Distinct lemmas (normalised) that are not known well enough, in order of appearance. */
+  /** The reader's new words (`isNewWord`, normalised keys), in order of appearance. */
   unknown: string[];
   /** Number of counted word tokens. */
   words: number;
 }
-
-/** A word counts as unknown for rewrite purposes below this pKnown (the reader's own rule). */
-const KNOWN_P = UNKNOWN_THRESHOLD;
 
 /**
  * Coverage of analysed text against the learner model, using the reader's own matcher and
@@ -43,10 +40,10 @@ export function coverageReport(
     const t = tokens[k];
     if (!t || !isCounted(t, p)) return;
     words++;
-    const key = p.key ?? normalizeKey(t.lemma);
-    if (p.pKnown < KNOWN_P && !seen.has(key)) {
-      seen.add(key);
-      unknown.push(key);
+    // The words the reader would introduce or gloss (a frequency guess below 0.9 included).
+    if (isNewWord(t, p) && !seen.has(p.key)) {
+      seen.add(p.key);
+      unknown.push(p.key);
     }
   });
   return { coverage: coverageOf(planned, tokens), unknown, words };
