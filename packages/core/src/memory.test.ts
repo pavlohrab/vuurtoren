@@ -14,6 +14,11 @@ describe("retrievability", () => {
     expect(retrievability(10, 10, 0.2)).toBeCloseTo(0.9, 10);
   });
 
+  it("reads a card with S = 30 d, 365 d after review, as 0.51 with decay 0.5 and 0.67 with 0.1542", () => {
+    expect(retrievability(365, 30, 0.5)).toBeCloseTo(0.51, 2);
+    expect(retrievability(365, 30, 0.1542)).toBeCloseTo(0.67, 2);
+  });
+
   it("decreases over time and handles bad stability", () => {
     expect(retrievability(30, 10)).toBeLessThan(retrievability(5, 10));
     expect(retrievability(5, 0)).toBe(0);
@@ -50,6 +55,16 @@ describe("classifyCard", () => {
     expect(forgotten.state).toBe("learning");
     expect(forgotten.pKnown).toBeLessThan(0.3);
     expect(classifyCard({ intervalDays: 30, lastReviewMs: now }, now).pKnown).toBe(1);
+  });
+
+  it("reads an FSRS card with its preset's decay", () => {
+    const card = { intervalDays: 30, stabilityDays: 30, lastReviewMs: now - 365 * DAY };
+    const fsrs5 = classifyCard(card, now);
+    expect(fsrs5.pKnown).toBeCloseTo(0.51, 2);
+    expect(fsrs5.state).toBe("learning");
+    const fsrs6 = classifyCard({ ...card, decay: 0.1542 }, now);
+    expect(fsrs6.pKnown).toBeCloseTo(0.67, 2);
+    expect(fsrs6.state).toBe("known");
   });
 
   it("counts a mature suspended card as known even when long unreviewed", () => {

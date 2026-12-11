@@ -177,3 +177,85 @@ describe("sentence translation pairing", () => {
     expect(byKey.get("fiets")!.sentenceTranslation).toBe("The bike is red.");
   });
 });
+
+describe("FSRS-6 preset decay", () => {
+  const mk = (id: number, deck: string, word: string): FakeNote => ({
+    id,
+    deck,
+    model: "Woord",
+    fields: { Woord: word },
+    cards: [30],
+    lastReview: NOW - 365 * DAY,
+  });
+  const source = (deck: string) => ({
+    deck,
+    modelName: "Woord",
+    noteCount: 1,
+    wordField: "Woord",
+    sentenceField: null,
+    glossField: null,
+    sentenceTranslationField: null,
+    targetShare: 1,
+    confidence: 1,
+    score: 1,
+    fields: [],
+    examples: [],
+  });
+  const params6 = [...Array.from({ length: 20 }, () => 1), 0.1542];
+  // AnkiConnect with the v1 API: every card has FSRS stability 30 d; getDeckConfig answers the
+  // legacy preset JSON, or fails for decks missing from `configs`.
+  const withV1 =
+    (base: typeof fetch, configs: Record<string, unknown>): typeof fetch =>
+    async (url, init) => {
+      const body = JSON.parse(String(init?.body)) as unknown;
+      if (String(url).endsWith("/api/v1")) {
+        const reply = (c: { id: number; params?: { cardId?: string } }) => ({
+          jsonrpc: "2.0",
+          id: c.id,
+          result: {
+            type: "review",
+            intervalDays: 30,
+            fsrsMemory: { difficulty: 5, stabilityDays: 30 },
+            desiredRetention: 0.9,
+          },
+        });
+        const calls = body as { id: number }[];
+        return new Response(
+          JSON.stringify(Array.isArray(body) ? calls.map(reply) : reply(calls as never)),
+        );
+      }
+      const { action, params } = body as { action: string; params: { deck?: string } };
+      if (action === "getDeckConfig") {
+        const conf = configs[params.deck ?? ""];
+        return new Response(
+          JSON.stringify(conf ? { result: conf, error: null } : { result: null, error: "boom" }),
+        );
+      }
+      return base(url, init);
+    };
+
+  it("reads FSRS-6 cards with their preset's decay and others with 0.5", async () => {
+    const anki = new AnkiConnectClient({
+      fetch: withV1(
+        fakeAnki([mk(1, "Six", "fiets"), mk(2, "Five", "lopen"), mk(3, "Err", "huis")]),
+        {
+          Six: { fsrsParams6: params6 },
+          Five: { fsrsParams5: params6.slice(0, 19), fsrsParams6: [] },
+        },
+      ),
+    });
+    const snap = await buildSnapshot({ anki, lang: "nl", detect, analyzeTerms, now: NOW }, [
+      source("Six"),
+      source("Five"),
+      source("Err"),
+    ]);
+    const byKey = new Map(snap.entries.map((e) => [e.key, e]));
+    expect(snap.fsrsCards).toBe(3);
+    expect(byKey.get("fiets")!.pKnown).toBeCloseTo(0.67, 2);
+    expect(byKey.get("fiets")!.state).toBe("known");
+    expect(byKey.get("lopen")!.pKnown).toBeCloseTo(0.51, 2);
+    expect(byKey.get("lopen")!.state).toBe("learning");
+    // A failed getDeckConfig keeps 0.5 and does not break the snapshot.
+    expect(byKey.get("huis")!.pKnown).toBeCloseTo(0.51, 2);
+  });
+});

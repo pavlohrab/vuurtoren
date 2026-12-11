@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CardInfo } from "./client.js";
-import { cardMemory, noteMemory } from "./memory.js";
+import { cardMemory, noteMemory, presetDecay } from "./memory.js";
 
 const card = (p: Partial<CardInfo>): CardInfo => ({
   cardId: 1,
@@ -34,6 +34,18 @@ describe("cardMemory", () => {
     });
   });
 
+  it("attaches the preset's decay to a card with FSRS memory", () => {
+    const decayByDeck = new Map([["NL", 0.1542]]);
+    const fsrs = new Map([[7, { difficulty: 4, stabilityDays: 15 }]]);
+    expect(
+      cardMemory(card({ cardId: 7, deckName: "NL", interval: 10 }), { fsrs, decayByDeck }),
+    ).toEqual({ intervalDays: 10, stabilityDays: 15, decay: 0.1542 });
+    // No FSRS memory: the SM-2 reading has no decay to set.
+    expect(cardMemory(card({ cardId: 8, deckName: "NL", interval: 10 }), { decayByDeck })).toEqual({
+      intervalDays: 10,
+    });
+  });
+
   it("marks suspended cards", () => {
     expect(cardMemory(card({ interval: 40, queue: -1 }))).toEqual({
       intervalDays: 40,
@@ -46,5 +58,22 @@ describe("cardMemory", () => {
       intervalDays: 25,
     });
     expect(noteMemory([card({ type: 0 })]).isNew).toBe(true);
+  });
+});
+
+describe("presetDecay", () => {
+  const fsrs6 = [...Array.from({ length: 20 }, () => 1), 0.2];
+
+  it("reads w[20] of an FSRS-6 preset", () => {
+    expect(presetDecay({ fsrsParams6: fsrs6 })).toBe(0.2);
+  });
+
+  it("gives nothing for FSRS-4.5/5 presets, missing or bad configs", () => {
+    expect(
+      presetDecay({ fsrsWeights: [], fsrsParams5: fsrs6.slice(0, 19), fsrsParams6: [] }),
+    ).toBeUndefined();
+    expect(presetDecay({ fsrsParams6: [...fsrs6.slice(0, 20), 0] })).toBeUndefined();
+    expect(presetDecay(false)).toBeUndefined();
+    expect(presetDecay(null)).toBeUndefined();
   });
 });
