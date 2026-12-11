@@ -417,7 +417,7 @@ So three unaided correct answers today give `pKnown = 0.6`. The word then counts
 
 ## 4. The reader
 
-**In short.** With the text analyzed and your words known, the reader splits the text into pages of about 150 words. On each page Vuurtoren checks every word against what you know and marks about three new words worth learning. Those are common words, and if possible ones that come back later in the text. In Gloss mode the words you don't know get a translation above them, and in Cloze mode some words you already know become blanks. How many new words a page gets follows how your last pages went (section 4.6).
+**In short.** With the text analyzed and your words known, the reader splits the text into pages of about 150 words. On each page Vuurtoren checks every word against what you know and marks about three new words worth learning. Those are common words, and if possible ones that come back later in the text. In Gloss mode the words you don't know get a translation below them, and in Cloze mode some words you already know become blanks. How many new words a page gets follows how your last pages went (section 4.6).
 
 ### 4.1 Pages
 
