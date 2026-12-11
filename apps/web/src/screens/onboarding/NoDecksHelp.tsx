@@ -9,8 +9,7 @@ export function NoDecksHelp() {
     <div className="ob-note stack" role="status" style={{ gap: 6 }}>
       <strong>Vuurtoren has no Dutch decks to read yet.</strong>
       <span>
-        <Link to="/welcome">Set up decks step by step</Link> · or choose them under Language &amp;
-        decks above.
+        <Link to="/welcome">Set up decks step by step</Link> · or choose them under Your words.
       </span>
     </div>
   );

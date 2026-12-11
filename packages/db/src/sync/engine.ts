@@ -239,7 +239,7 @@ export async function readVault(store: SyncStore): Promise<VaultFile | null> {
 
 /** Said when two devices start sync data in one place at once. */
 export const STARTED_ELSEWHERE =
-  "Another device started sync data in this place at the same moment. Choose Join existing sync data instead.";
+  "Another device started sync data in this sync folder at the same moment. Choose Join existing sync data instead.";
 
 /**
  * Write vault.json, then read it back: a place that did not keep it, or another device that
@@ -254,7 +254,7 @@ export async function writeVault(store: SyncStore, vault: VaultFile, isNew = fal
   const back = await readVault(store);
   if (!back) {
     throw new Error(
-      "The sync place did not keep the file just written. Check that Vuurtoren may write there, then try again.",
+      "The sync folder did not keep the file just written. Check that Vuurtoren may write there, then try again.",
     );
   }
   if (JSON.stringify(back) !== JSON.stringify(vault)) {
@@ -494,7 +494,7 @@ export async function syncOnce(
   const limits = { ...LIMITS, ...opts.testLimits };
   const vault = await readVault(store);
   if (!vault)
-    throw new Error("The sync place no longer holds your Vuurtoren data. Set up sync again.");
+    throw new Error("The sync folder no longer holds your Vuurtoren data. Set up sync again.");
   const saved = (await repo.syncState()) as SyncState | null;
   const fresh = !(saved && saved.vault === vaultId(vault));
   try {

@@ -348,13 +348,13 @@ describe("joining or starting", () => {
     const files = new Map<string, Uint8Array>();
     const phone = await device("bbbbbbbbbbbb", fakeServer(files, "ksync_t"), start());
     await expect(phone.sync.services.setUpSync(place, "join", PASS, "Phone")).rejects.toThrow(
-      /no Vuurtoren sync data in this place yet/,
+      /no Vuurtoren sync data in this sync folder yet/,
     );
     expect(files.size).toBe(0);
     expect(phone.sync.configured()).toBe(false);
   });
 
-  it("starting refuses a place that already holds sync data or device folders", async () => {
+  it("starting refuses a sync folder that already holds sync data or device folders", async () => {
     const files = new Map<string, Uint8Array>();
     const fetch = fakeServer(files, "ksync_t");
     const laptop = await device("aaaaaaaaaaaa", fetch, start());

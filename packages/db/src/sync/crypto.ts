@@ -177,7 +177,7 @@ export function parseRecovery(text: string): Uint8Array | null {
 class DamagedVaultError extends Error {
   override readonly name = "DamagedVaultError";
   constructor() {
-    super("The sync place holds a vault.json Vuurtoren cannot use. It may be damaged.");
+    super("The sync folder holds a vault.json Vuurtoren cannot use. It may be damaged.");
   }
 }
 

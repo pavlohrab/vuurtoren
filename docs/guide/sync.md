@@ -5,15 +5,15 @@ device keeps its own data, so you can keep reading while it is offline.
 
 ## Your passphrase and recovery key
 
-Vuurtoren encrypts the files it sends through sync. The place that stores those files can't read
+Vuurtoren encrypts the files it sends through sync. The sync folder that stores those files can't read
 them. Save the **recovery key** when you set up sync. You can use it in place of the passphrase
 to open your synced data.
 
 ## Where your data can sync through
 
-All your devices have to use the same place. You can choose one of these.
+All your devices have to use the same sync folder. You can choose one of these.
 
-| Place                     | Devices                | Good for                               |
+| Sync folder               | Devices                | Good for                               |
 | ------------------------- | ---------------------- | -------------------------------------- |
 | **Your computer**         | your phone, at home    | The easiest: one QR code, no account   |
 | Your own Vuurtoren server | computer and phone     | You [self-host](self-host.md) a server |
@@ -31,18 +31,18 @@ Everything happens in **Settings → Your devices**.
 scan the QR code with the phone. There's no passphrase to make up. Keep the recovery key the computer shows
 you once. More on [Vuurtoren on your phone](../phones.md).
 
-For the other places:
+For the other sync folders:
 
 On your **first device**, which is a computer or a phone (never the server):
 
-1. Choose the place and fill in its details (see below).
+1. Choose the sync folder and fill in its details (see below).
 2. Choose **Start new sync data** and type a passphrase. A few words you'll remember work
    well.
 3. Save the **recovery key** it shows you.
 
 On **every other device**:
 
-1. Choose the same place.
+1. Choose the same sync folder.
 2. Choose **Join existing sync data** and type the same passphrase. Your data then downloads.
 
 Start makes new, empty sync data. If one of your devices already syncs, always choose Join: a new

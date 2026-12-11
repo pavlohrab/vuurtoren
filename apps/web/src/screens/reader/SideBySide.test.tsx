@@ -89,10 +89,10 @@ describe("side by side", () => {
     const [first] = await openSideBySide();
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const group = await screen.findByRole("radiogroup", { name: "English" });
-    await userEvent.click(within(group).getByRole("radio", { name: "Always" }));
+    await userEvent.click(within(group).getByRole("radio", { name: "Under every sentence" }));
     expect(readPrefs().english).toBe("always");
     expect(await within(first!).findByText("call")).toBeInTheDocument();
-    await userEvent.click(within(group).getByRole("radio", { name: "Tap to show" }));
+    await userEvent.click(within(group).getByRole("radio", { name: "Only when I tap" }));
     expect(readPrefs().english).toBe("tap");
     await waitFor(() =>
       expect(screen.getAllByRole("button", { name: "Show English" })).toHaveLength(2),

@@ -125,7 +125,7 @@ export function ServerStatus() {
     else if (api.error) {
       rows.push({ label: "Server", tone: "error", value: `No answer (${why(api.error)})` });
     } else if (api.data) {
-      rows.push({ label: "Server", tone: "ok", value: "Sync place and language server" });
+      rows.push({ label: "Server", tone: "ok", value: "Sync folder and language server" });
       rows.push(
         api.data.authRequired
           ? {
@@ -138,7 +138,7 @@ export function ServerStatus() {
           : {
               label: "Sign-in",
               tone: "warn",
-              value: "Off: anyone who can open this address can use its sync place",
+              value: "Off: anyone who can open this address can use its sync folder",
             },
       );
     }

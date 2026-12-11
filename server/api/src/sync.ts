@@ -247,7 +247,7 @@ export class SyncFiles {
       throw new HttpFail(404, "No such archive.");
     }
     if (this.isDir(this.file([ROOT]))) {
-      if (!replace) throw new HttpFail(409, "This place already holds Vuurtoren sync data.");
+      if (!replace) throw new HttpFail(409, "This sync folder already holds Vuurtoren sync data.");
       this.archive();
     }
     renameSync(this.file([name]), this.file([ROOT]));

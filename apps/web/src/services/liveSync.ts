@@ -443,7 +443,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     if (!saved) throw new Error("Sync is not set up on this device.");
     const store = await storeOf(saved.place);
     const vault = await readVault(store);
-    if (!vault) throw new Error("The sync place no longer holds your Vuurtoren data.");
+    if (!vault) throw new Error("The sync folder no longer holds your Vuurtoren data.");
     const key = await unlockVault(vault, secret);
     return { saved, store, vault, key };
   }
@@ -457,7 +457,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     if (how === "join") {
       if (!vault) {
         throw new OurError(
-          "There is no Vuurtoren sync data in this place yet. If another device started it, check that this is the same place (folder or address); a synced folder can take a few minutes to bring the files. To begin here instead, choose Start new sync data.",
+          "There is no Vuurtoren sync data in this sync folder yet. If another device started it, check that this is the same sync folder (path or address); a synced folder can take a few minutes to bring the files. To begin here instead, choose Start new sync data.",
         );
       }
       if (passphrase === null) throw new Error("Type the passphrase of your synced data.");
@@ -467,12 +467,12 @@ export function createLiveSync(deps: LiveSyncDeps) {
     }
     if (vault) {
       throw new Error(
-        "This place already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
+        "This sync folder already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
       );
     }
     if (await holdsVuurtorenData(store)) {
       throw new Error(
-        "This place already holds files from other devices, but not yet the file that opens them. If they sync here, wait until everything has arrived and choose Join existing sync data. To start over, remove the vuurtoren folder there first.",
+        "This sync folder already holds files from other devices, but not yet the file that opens them. If they sync here, wait until everything has arrived and choose Join existing sync data. To start over, remove the vuurtoren folder there first.",
       );
     }
     const made = await createVault(passphrase, deps.cost);
@@ -686,7 +686,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           if (now.place.kind === "folder")
             return { ...status(now), recoveryKey: null, folder: now.place.path };
           throw new OurError(
-            "This computer syncs through another place. On your phone, choose that same place in Settings → Your devices.",
+            "This computer syncs through another sync folder. On your phone, choose that same sync folder in Settings → Your devices.",
           );
         }
         const place: SyncPlace = { kind: "folder", path: folder };

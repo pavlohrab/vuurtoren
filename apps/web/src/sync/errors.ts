@@ -14,6 +14,6 @@ export async function readError(res: Response): Promise<SyncPlaceError> {
     // Not JSON: the status says enough.
   }
   return new SyncPlaceError(
-    detail ? `The sync place answered: ${detail}` : `The sync place answered ${res.status}.`,
+    detail ? `The sync folder answered: ${detail}` : `The sync folder answered ${res.status}.`,
   );
 }

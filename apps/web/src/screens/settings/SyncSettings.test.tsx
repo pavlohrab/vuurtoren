@@ -174,7 +174,7 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
   it("Start on a place that already has sync data shows its own screen: Join or change it (S2)", async () => {
     const setUpSync = vi.fn(async () => {
       throw new Error(
-        "This place already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
+        "This sync folder already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
       );
     });
     const { user } = setup(
@@ -200,7 +200,7 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
   it("Replace it with this device's library: only with the flag, after a confirm (SY-R)", async () => {
     const setUpSync = vi.fn(async () => {
       throw new Error(
-        "This place already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
+        "This sync folder already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
       );
     });
     const replaceSyncData = vi.fn(async () => ({

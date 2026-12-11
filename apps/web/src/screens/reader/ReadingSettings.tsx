@@ -30,9 +30,9 @@ const LEADING_LABEL: Record<ReaderPrefs["leading"], string> = {
   relaxed: "Relaxed",
 };
 const ENGLISH_LABEL: Record<ReaderPrefs["english"], string> = {
-  always: "Always",
-  hard: "Hard sentences",
-  tap: "Tap to show",
+  always: "Under every sentence",
+  hard: "Only under hard sentences",
+  tap: "Only when I tap",
 };
 const MARGIN_LABEL: Record<ReaderPrefs["margins"], string> = {
   narrow: "Narrow",
@@ -241,7 +241,7 @@ export function ReadingSettings({
           ) : null}
           <div className="aa-select">
             <Select
-              label="Words to learn per page"
+              label="New words to learn per page"
               value={settings.newWords.value}
               onValueChange={settings.newWords.onChange}
               options={NEW_WORD_OPTIONS}

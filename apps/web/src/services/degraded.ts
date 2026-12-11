@@ -95,7 +95,7 @@ export const DEGRADED_MESSAGES = {
   translate: "Translations unavailable — meanings and sentence translations may be missing",
   anki: "Anki not reachable — card status and adding cards unavailable",
   ai: "AI provider not answering — AI features limited",
-  sync: "Sync not reaching its place — your changes stay here until it does",
+  sync: "Sync can't reach the sync folder. Your changes stay here until it does.",
 } as const satisfies Record<DegradedSource, string>;
 
 /**

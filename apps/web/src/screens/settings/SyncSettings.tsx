@@ -594,7 +594,7 @@ function SetUp({
   const occupied =
     start.isError &&
     how === "start" &&
-    /already holds Vuurtoren sync data|started sync data in this place/.test(
+    /already holds Vuurtoren sync data|started sync data in this sync folder/.test(
       errorText(start.error),
     );
   if (occupied && confirmReplace) {
@@ -634,7 +634,7 @@ function SetUp({
           {kind === "folder" ? "This folder" : "This server"} already has synced data.
         </h3>
         <p className="k-hint" style={{ margin: 0 }}>
-          Another device started sync here. Join it with that passphrase, or choose another place.
+          Another device started sync here. Join it with that passphrase, or choose another sync folder.
         </p>
         <div className="row">
           <Button
@@ -998,13 +998,13 @@ function SyncOn({ status }: { status: SyncStatus }) {
         <div className="stack" style={{ gap: 8 }}>
           <p style={{ margin: 0 }}>
             Stop syncing on this device? Your data stays here and in {status.place!.label}; other
-            devices keep syncing. Then you can start a new sync here, with another place or a new
+            devices keep syncing. Then you can start a new sync here, with another sync folder or a new
             passphrase.
           </p>
           {phones.data?.length ? (
             <p role="note" style={{ margin: 0 }}>
               {phones.data.length === 1
-                ? `${phones.data[0]!.name} syncs with this computer. It will ask you to connect it again: scan the new code, or choose the place this computer moves to.`
+                ? `${phones.data[0]!.name} syncs with this computer. It will ask you to connect it again: scan the new code, or choose the sync folder this computer moves to.`
                 : `${phones.data.length} phones sync with this computer. They will ask you to connect them again.`}
             </p>
           ) : null}
@@ -1545,7 +1545,7 @@ function ServerTokens({ authOn }: { authOn: boolean }) {
 
 /** The place's host for the confirm ("vuurtoren.example"), or its address as typed. */
 function placeHost(p: SyncPlace): string {
-  if (!("url" in p)) return "this place";
+  if (!("url" in p)) return "this sync folder";
   try {
     return new URL(p.url).host;
   } catch {

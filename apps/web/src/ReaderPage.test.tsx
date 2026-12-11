@@ -379,7 +379,7 @@ describe("the reader bar, footer and word panel", () => {
       "topbar-title--quiet",
     );
     expect(screen.queryByRole("button", { name: /inspector/i })).toBeNull();
-    expect(screen.queryByText("Words to learn per page")).toBeNull();
+    expect(screen.queryByText("New words to learn per page")).toBeNull();
   });
 
   it("Aa holds the mode's reading help as well as the reading comforts", async () => {
@@ -396,7 +396,7 @@ describe("the reader bar, footer and word panel", () => {
     expect(aa).toHaveAttribute("aria-expanded", "true");
     let pop = await screen.findByRole("dialog", { name: "Reading settings" });
     expect(within(pop).getByRole("region", { name: "Read mode" })).toBeInTheDocument();
-    expect(within(pop).getByText("Words to learn per page")).toBeInTheDocument();
+    expect(within(pop).getByText("New words to learn per page")).toBeInTheDocument();
     expect(within(pop).queryByRole("slider", { name: "Translations" })).toBeNull();
     await userEvent.click(within(pop).getByRole("button", { name: "Grammar marks" }));
     expect(save).toHaveBeenCalledWith({ grammarMarks: false });
