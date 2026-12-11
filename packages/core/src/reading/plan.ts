@@ -4,6 +4,7 @@
  */
 import type { LearnerModel } from "../learner.js";
 import { classifyTokens, coverageOf, isCounted } from "./classify.js";
+import { lemmaZipf } from "./lemmaZipf.js";
 import { segmentTokens } from "./segment.js";
 import type { WeightedSegmentPlan } from "./staircase.js";
 import type {
@@ -41,7 +42,7 @@ const BUDGET_WORDS = 150;
 export function pageBudget(newWordBudget: number, wordCount: number): number {
   return Math.max(1, Math.round((newWordBudget * wordCount) / BUDGET_WORDS));
 }
-/** Words rarer than this (Zipf < 3, about rank 20,000+) are never introduced, only glossed. */
+/** Words rarer than this (Zipf < 3, lemma rank 12,500 and up) are only glossed, never taught. */
 const ABSOLUTE_MIN_ZIPF = 3.0;
 
 /**
@@ -56,14 +57,14 @@ export function learningWindow(vocabEstimate: number): number {
 
 /**
  * Lowest Zipf frequency worth introducing for a learner with `vocabEstimate` known words:
- * words within the next `learningWindow` frequency ranks are worth learning now. Zipf ≈ 7.6 −
- * 0.9·log10(rank) approximates Dutch wordfreq (rank 1000 → 4.9, 3000 → 4.5, 10000 → 4.0),
- * clamped to [2.5, 5.0]. Examples: vocab 300 → 4.43, 1000 → 4.36, 8000 → 4.02. Rarer words are
- * glossed, not taught.
+ * words within the next `learningWindow` frequency ranks are worth learning now. The floor is
+ * the Zipf at lemma rank vocabulary + window (`lemmaZipf`), clamped to [2.5, 5.0]. Examples:
+ * vocab 500 -> 4.07, 1000 -> 4.00, 3000 -> 3.63, 8000 -> 3.37. Rarer words are glossed, not
+ * taught.
  */
 export function zipfFloor(vocabEstimate: number): number {
   const rank = Math.max(1, vocabEstimate) + learningWindow(vocabEstimate);
-  const floor = 7.6 - 0.9 * Math.log10(rank);
+  const floor = lemmaZipf(rank);
   return Math.min(5.0, Math.max(2.5, Math.round(floor * 100) / 100));
 }
 

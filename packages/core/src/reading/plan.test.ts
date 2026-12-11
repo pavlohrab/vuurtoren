@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WordKnowledge } from "../memory.js";
 import { learningWindow, planSegment, planText, relabelKey, zipfFloor } from "./plan.js";
+import { lemmaZipf } from "./lemmaZipf.js";
 import { segmentTokens } from "./segment.js";
 import { filler, known, learning, model, tokenize, type Overrides } from "./testutil.js";
 import { DEFAULT_PLANNER, type AnalyzedToken, type PlannerOptions } from "./types.js";
@@ -48,12 +49,36 @@ describe("recurrence across the text", () => {
   });
 });
 
+describe("lemmaZipf", () => {
+  it("reads the starter list's lemma ranks (median Zipf, wordfreq 3.1.1)", () => {
+    expect(lemmaZipf(1000)).toBeCloseTo(4.76, 2);
+    expect(lemmaZipf(3000)).toBeCloseTo(4.07, 2);
+    expect(lemmaZipf(4800)).toBeCloseTo(3.85, 2);
+  });
+  it("uses the refit 8.50 - 1.29*log10(rank) past the list", () => {
+    expect(lemmaZipf(10000)).toBeCloseTo(3.34, 2);
+    expect(lemmaZipf(20000)).toBeCloseTo(2.95, 2);
+  });
+  it("never rises with rank", () => {
+    for (let r = 100; r < 20000; r += 50)
+      expect(lemmaZipf(r + 50)).toBeLessThanOrEqual(lemmaZipf(r));
+  });
+});
+
 describe("zipfFloor", () => {
   it.each([
-    [300, 4.43],
-    [1000, 4.36],
-    [8000, 4.02],
+    [500, 4.07],
+    [1000, 4.0],
+    [3000, 3.63],
+    [8000, 3.37],
   ])("vocab %i -> %f", (v, f) => expect(zipfFloor(v)).toBeCloseTo(f, 2));
+  it("is the Zipf at lemma rank vocabulary + window", () => {
+    for (const v of [1, 500, 1000, 3000, 8000])
+      expect(zipfFloor(v)).toBeCloseTo(lemmaZipf(v + learningWindow(v)), 2);
+  });
+  it("reaches below the learner's own vocabulary", () => {
+    for (const v of [1000, 3000, 8000, 12000]) expect(zipfFloor(v)).toBeLessThan(lemmaZipf(v));
+  });
   it("is monotonically non-increasing and clamped", () => {
     expect(zipfFloor(1)).toBeLessThanOrEqual(5);
     expect(zipfFloor(1e12)).toBe(2.5);
@@ -80,15 +105,15 @@ describe("planSegment: unknown words", () => {
   });
 
   it("the zipf floor (from vocabEstimate) decides which words come first", () => {
-    // beta: once, zipf 4.1; gamma: twice, zipf 3.2 (higher repeats x zipf score)
+    // beta: once, zipf 3.8; gamma: twice, zipf 3.2 (higher repeats x zipf score)
     const t = `${filler(1, 6)} Beta gamma gamma ${filler(1, 4)}`;
-    const over = { beta: { zipf: 4.1 }, gamma: { zipf: 3.2 } };
+    const over = { beta: { zipf: 3.8 }, gamma: { zipf: 3.2 } };
     const opts = { ...noClozes, newWordBudget: 1 };
-    // vocab 8000 -> floor 4.02: beta is "worth learning now", preferred over gamma
+    // vocab 8000 -> floor 3.37: beta is "worth learning now", preferred over gamma
     expect(
       plan(t, ["beta", "gamma"], over, { ...opts, vocabEstimate: 8000 }).plan.introduce,
     ).toEqual(["beta"]);
-    // vocab 1000 -> floor 4.36: neither passes; the budget is filled by score -> gamma
+    // vocab 1000 -> floor 4.00: neither passes; the budget is filled by score -> gamma
     expect(
       plan(t, ["beta", "gamma"], over, { ...opts, vocabEstimate: 1000 }).plan.introduce,
     ).toEqual(["gamma"]);
