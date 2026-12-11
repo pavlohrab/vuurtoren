@@ -686,7 +686,7 @@ async fn sync_allow_host(
     let dialog = app
         .dialog()
         .message(format!(
-            "Vuurtoren will send your encrypted sync files to {origin}.{plain}\n\nAllow this only for a sync place you set up yourself."
+            "Vuurtoren will send your encrypted sync files to {origin}.{plain}\n\nAllow this only for a sync folder you set up yourself."
         ))
         .title(format!("Sync with {host}?"))
         .buttons(MessageDialogButtons::OkCancelCustom(
@@ -726,7 +726,7 @@ async fn sync_fetch(
         .contains(&sync::origin(&url))
     {
         return Err(format!(
-            "Sync with {} is not allowed yet. Set up the sync place again in Settings.",
+            "Sync with {} is not allowed yet. Set up the sync folder again in Settings.",
             url.host_str().unwrap_or_default()
         ));
     }
@@ -752,9 +752,9 @@ async fn sync_fetch(
     }
     let res = builder.send().await.map_err(|e| {
         if e.is_timeout() {
-            "The sync place did not answer in time.".to_string()
+            "The sync folder did not answer in time.".to_string()
         } else {
-            format!("Cannot reach the sync place: {e}")
+            format!("Cannot reach the sync folder: {e}")
         }
     })?;
     let status = res.status().as_u16();

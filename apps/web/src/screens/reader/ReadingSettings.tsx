@@ -30,9 +30,9 @@ const LEADING_LABEL: Record<ReaderPrefs["leading"], string> = {
   relaxed: "Relaxed",
 };
 const ENGLISH_LABEL: Record<ReaderPrefs["english"], string> = {
-  always: "Under every sentence",
-  hard: "Only under hard sentences",
-  tap: "Only when I tap",
+  always: "Always",
+  hard: "Hard sentences",
+  tap: "Tap to show",
 };
 const MARGIN_LABEL: Record<ReaderPrefs["margins"], string> = {
   narrow: "Narrow",

@@ -223,9 +223,9 @@ function DataSection() {
 }
 
 const ENGLISH_LABEL: Record<ReaderPrefs["english"], string> = {
-  always: "Under every sentence",
-  hard: "Only under hard sentences",
-  tap: "Only when I tap",
+  always: "Always",
+  hard: "Hard sentences",
+  tap: "Tap to show",
 };
 
 const NEW_WORD_OPTIONS = [

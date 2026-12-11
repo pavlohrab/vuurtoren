@@ -140,7 +140,7 @@ pub fn proof_message(nonce: &str, fingerprint: &str) -> Vec<u8> {
 }
 
 /// What a phone of a computer that moved is told (410).
-pub const MOVED: &str = "This computer syncs through another place now. On your phone, scan \
+pub const MOVED: &str = "This computer syncs through another sync folder now. On your phone, scan \
      its new code, or choose that place in Settings → Your devices.";
 
 impl Lan {
@@ -1324,7 +1324,7 @@ mod tests {
         );
         assert_eq!(r.status, 410);
         let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
-        assert!(v["error"].as_str().unwrap().contains("another place"));
+        assert!(v["error"].as_str().unwrap().contains("another sync folder"));
         // Sharing again (a new code): the phone syncs as before.
         lan.set_moved(false);
         let r = lan.dispatch(

@@ -280,7 +280,7 @@ pub fn redirect_policy() -> reqwest::redirect::Policy {
 
 /// The answer's body, read piece by piece and given up as soon as it is larger than `max`.
 pub async fn read_capped(mut res: reqwest::Response, max: usize) -> Result<Vec<u8>, String> {
-    const TOO_LARGE: &str = "The sync place sent more than a sync file can hold.";
+    const TOO_LARGE: &str = "The sync folder sent more than a sync file can hold.";
     if res.content_length().is_some_and(|n| n > max as u64) {
         return Err(TOO_LARGE.into());
     }
