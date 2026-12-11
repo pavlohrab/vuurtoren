@@ -241,6 +241,7 @@ const SITE_PAGES = [
   ["/how", "how.html"],
   ["/about", "about.html"],
   ["/privacy", "privacy.html"],
+  ["/beta", "beta.html"],
 ].map(([path, file]) => {
   const html = readFileSync(join(root, "site", file), "utf8");
   const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? file;
