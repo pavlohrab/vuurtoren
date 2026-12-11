@@ -39,7 +39,8 @@ the regular lesson leaves that word for another day.
 
 ## When you get it wrong
 
-Practice shows you the right answer and one line about why. The word comes back once at the end of
+Practice shows you the right answer. For grammar, like **de** or **het** or a verb form, it also
+gives one line about why. The word comes back once at the end of
 the lesson, in an easier exercise.
 
 ## Saying sentences
