@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { gripOf, recallAt, replayElo, review, studyDayStart, type ItemState } from "@app/core";
+import {
+  DEFAULT_FSRS_PARAMS,
+  forgetting,
+  gripOf,
+  recallAt,
+  replayElo,
+  review,
+  studyDayStart,
+  type ItemState,
+} from "@app/core";
 import type { WordInfo } from "@app/db";
 import { lessonCandidate, lessonSignals, toEloAnswers } from "./lessonSignals.js";
 
@@ -128,5 +137,35 @@ describe("lesson signals (algorithms.md 4.7.1)", () => {
     // A word with no schedule for that skill keeps its grip.
     const none = lessonSignals([info("huis")], answers, later)[0]!;
     expect(none.forgetting ?? 0).toBe(0);
+  });
+
+  it("reads forgetting with the skill's own parameters once it is tuned", () => {
+    const answeredAt = studyDayStart(NOW) + 3_600_000;
+    const answers = toEloAnswers(
+      [{ key: "huis", kind: "scramble", result: 1, at: answeredAt }],
+      new Set(["scramble"]),
+    );
+    const items: ItemState[] = [review(undefined, "huis", "form", "good", answeredAt)];
+    const tuned = [...DEFAULT_FSRS_PARAMS];
+    tuned[20] = 0.5;
+    const later = NOW + 30 * DAY;
+    const [s] = lessonSignals(
+      [info("huis")],
+      answers,
+      later,
+      undefined,
+      undefined,
+      undefined,
+      items,
+      (skill) => (skill === "form" ? tuned : undefined),
+    );
+    expect(s!.forgetting).toBeCloseTo(
+      forgetting(recallAt(items[0]!, later, tuned), recallAt(items[0]!, answeredAt, tuned)),
+      9,
+    );
+    expect(s!.forgetting).not.toBeCloseTo(
+      forgetting(recallAt(items[0]!, later), recallAt(items[0]!, answeredAt)),
+      3,
+    );
   });
 });

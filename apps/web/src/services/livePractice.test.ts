@@ -1,4 +1,11 @@
-import { nextStudyDayStart, studyDayStart, type WordState } from "@app/core";
+import {
+  DEFAULT_FSRS_PARAMS,
+  nextStudyDayStart,
+  practiceParamsKey,
+  review,
+  studyDayStart,
+  type WordState,
+} from "@app/core";
 import { type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -208,6 +215,32 @@ describe("live practice", () => {
     const { services } = await setup();
     const session = await services.startPractice({ size: 10 });
     expect(session.length).toBeGreaterThan(0);
+  });
+
+  it("schedules a pair with its skill's own parameters once the skill is tuned", async () => {
+    backend();
+    const { repo, services } = await setup();
+    const tuned = DEFAULT_FSRS_PARAMS.map((w, i) => (i === 2 ? 9 : w));
+    await repo.append({
+      type: "FsrsParamsSet",
+      lang: practiceParamsKey("nl", "gender"),
+      params: tuned,
+      reviews: 400,
+      historySize: 400,
+    });
+    const [first] = await services.startPractice({ size: 5, skills: ["gender"] });
+    const right = await services.answerExercise(first!, {
+      exerciseId: first!.id,
+      answer: first!.answer,
+      hintsUsed: 0,
+      ms: 1500,
+    });
+    const at = right.next.lastReview!;
+    expect(right.next).toEqual(review(undefined, first!.key, "gender", right.grade, at, tuned));
+    expect(right.next.stability).not.toBeCloseTo(
+      review(undefined, first!.key, "gender", right.grade, at).stability,
+      3,
+    );
   });
 
   it("is empty when no word is being learned or known", async () => {

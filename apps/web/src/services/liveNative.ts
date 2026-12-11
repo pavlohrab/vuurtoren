@@ -64,6 +64,7 @@ import {
   stripHtml,
   studyDayStart,
   trainingSequences,
+  tuningDue,
 } from "@app/core";
 import type { VuurtorenRepository, NativeCardChange, NativeCardView, NativeDayPlan } from "@app/db";
 import type { KeyValueStorage } from "@app/ai";
@@ -120,12 +121,6 @@ export interface LiveNativeDeps {
 const DAY_MS = 86_400_000;
 /** Cards fetched per queue request. */
 const QUEUE_LIMIT = 30;
-/** Tune again after this long… */
-const RETUNE_MS = 30 * DAY_MS;
-/** …or after this many new answers. */
-const RETUNE_REVIEWS = 500;
-/** First tuning by itself once the history has this many answers. */
-const FIRST_TUNE_REVIEWS = 400;
 /** Raise to run the starter revision check again on every device (its logic changed). */
 const STARTER_CHECK_VERSION = 1;
 /** Near matches the learner kept as two words ("Keep both"), per device. */
@@ -889,15 +884,9 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const lang = await deps.lang();
       const rec = await repo.fsrsParams(lang);
       const history = (await repo.nativeStats(lang)).reviews;
-      const trained = rec && rec.reviews > 0;
-      // Tuned in the last day (here, or on another device and synced): leave it for now, so
-      // two devices do not tune one after the other.
-      const due = trained
-        ? now() - rec.at >= DAY_MS &&
-          ((now() - rec.at >= RETUNE_MS && history > (rec.historySize ?? 0)) ||
-            history - (rec.historySize ?? 0) >= RETUNE_REVIEWS)
-        : history >= FIRST_TUNE_REVIEWS;
-      if (!due || history < MIN_TRAINING_REVIEWS) return null;
+      // Not within a day of the last tuning (here, or on another device and synced), so two
+      // devices do not tune one after the other.
+      if (!tuningDue(rec, history, now()) || history < MIN_TRAINING_REVIEWS) return null;
       return tune();
     },
 

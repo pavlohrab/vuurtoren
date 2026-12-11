@@ -48,6 +48,8 @@ import {
   unknownOthers,
 } from "@app/core";
 import { lessonSignals, toEloAnswers } from "./lessonSignals.js";
+import { createPracticeTuning } from "./practiceTuning.js";
+import type { RunOptimizer } from "../native/optimizer.js";
 import {
   buildSession,
   checkAnswer,
@@ -105,6 +107,8 @@ export interface LivePracticeDeps {
     fill: (lang: string, needs: SentenceNeed[], avoid: string[]) => Promise<SentenceFill>;
   };
   now?: () => number;
+  /** The FSRS optimizer, for tuning each skill's schedule; absent: the default schedule. */
+  optimizer?: RunOptimizer;
   /** Native mode: an answer also answers the word's due card (liveNative `evidence`). */
   evidence?: () => { exercise: (key: string, grade: Grade, ms: number) => Promise<unknown> };
 }
@@ -297,6 +301,19 @@ export function createLivePractice(deps: LivePracticeDeps) {
   let lastLesson: Omit<LessonInput, "size" | "only"> | null = null;
   const { repo } = deps;
   const clock = deps.now ?? Date.now;
+  const tuning = createPracticeTuning({
+    repo,
+    ...(deps.optimizer ? { optimizer: deps.optimizer } : {}),
+    now: clock,
+  });
+  /** Languages whose skills were checked for tuning in this session. */
+  const tuneChecked = new Set<string>();
+  /** Tune the skills that are due, once a session, in the background (never awaited). */
+  function tuneInBackground(lang: string): void {
+    if (!deps.optimizer || tuneChecked.has(lang)) return;
+    tuneChecked.add(lang);
+    void tuning.autoTune(lang).catch((e: unknown) => console.warn("Practice tuning failed:", e));
+  }
 
   /** In-memory copy of practice_items per language (avoids re-reading every answer). */
   const itemCache = new Map<string, Map<string, ItemState>>();
@@ -344,6 +361,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       repo.words(lang, { statesOnly: true }),
       repo.practiceLog(lang, 1),
     ]);
+    tuneInBackground(lang);
     // Only words that can be practised today count (ignored / reset / seen words do not).
     const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
     const live = items.filter((i) => eligible.has(i.key));
@@ -560,13 +578,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ): Promise<Exercise[]> {
     const size = Math.max(1, opts.size ?? LESSON_WORDS);
     const rng = createRng(now);
-    const [infos, items, model, rows, reviewed, stair] = await Promise.all([
+    const [infos, items, model, rows, reviewed, stair, tuned] = await Promise.all([
       repo.words(lang),
       loadItems(lang),
       deps.model(),
       repo.practiceAnswers(lang),
       repo.cardReviewedKeys(lang, studyDayStart(now)).catch(() => []),
       repo.staircase(lang).catch(() => null),
+      tuning.params(lang),
     ]);
     const today = new Set(reviewed);
     const answers = toEloAnswers(rows, KNOWN_KINDS);
@@ -635,6 +654,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       focus ?? undefined,
       today,
       items,
+      (skill) => tuned.get(skill),
     );
     const speaking = (await deps.canListen?.().catch(() => false)) ?? false;
     const writing = deps.aiUse?.ready() ?? false;
@@ -1014,7 +1034,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const now = clock();
     if (!itemCache.has(lang)) await loadItems(lang);
     const prev = itemCache.get(lang)!.get(itemId(exercise.key, exercise.skill));
-    const next = review(prev, exercise.key, exercise.skill, grade, now);
+    const params = (await tuning.params(lang)).get(exercise.skill);
+    const next = review(prev, exercise.key, exercise.skill, grade, now, params);
     // "Use it": your other words in the sentence count a little (those you are learning or
     // know); the asked word is the answer itself.
     let extra: { point?: GrammarPoint; used?: string[]; misused?: string[] } = {};
@@ -1081,7 +1102,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     anotherExample,
     lessonSources,
     buildWordData,
-    /** Forget the cached practice items (another device answered). */
-    invalidate: () => itemCache.clear(),
+    /** Forget the cached practice items and parameters (another device answered or tuned). */
+    invalidate: () => {
+      itemCache.clear();
+      tuning.invalidate();
+    },
   };
 }

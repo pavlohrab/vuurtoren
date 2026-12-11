@@ -69,3 +69,30 @@ export function trainingSequences(
 export function trainingReviewCount(seqs: readonly TrainingSequence[]): number {
   return seqs.reduce((n, s) => n + s.deltaDays.filter((d, i) => i > 0 && d > 0).length, 0);
 }
+
+/** First tuning by itself once the history has this many answers (chosen, not fitted). */
+const FIRST_TUNE_ANSWERS = 400;
+/** Tune again after this long… (chosen, not fitted) */
+const RETUNE_MS = 30 * DAY_MS;
+/** …or after this many new answers (chosen, not fitted). */
+const RETUNE_ANSWERS = 500;
+
+/**
+ * Whether to tune by itself now (algorithms.md 9.3), for cards and for each practice skill: the
+ * first time at 400 answers in the history, then after 30 days with new answers or after 500 new
+ * answers, never within a day of the last tuning on any device.
+ * @param rec the last tuning (FsrsParamsSet), null when there was none
+ * @param history answers in the whole history now
+ */
+export function tuningDue(
+  rec: { reviews: number; at: number; historySize?: number } | null,
+  history: number,
+  now: number,
+): boolean {
+  if (!rec || rec.reviews <= 0) return history >= FIRST_TUNE_ANSWERS;
+  const since = rec.historySize ?? 0;
+  return (
+    now - rec.at >= DAY_MS &&
+    ((now - rec.at >= RETUNE_MS && history > since) || history - since >= RETUNE_ANSWERS)
+  );
+}

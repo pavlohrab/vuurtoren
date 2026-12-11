@@ -11,6 +11,7 @@ import {
   type EloAnswer,
   type ItemState,
   type ExerciseKind,
+  type Skill,
   type GrammarPoint,
   type WordSignals,
 } from "@app/core";
@@ -63,6 +64,8 @@ export function lessonSignals(
   reviewedToday: ReadonlySet<string> = new Set(),
   /** The practice schedule (word, skill): how much was forgotten since the last answer. */
   items: readonly ItemState[] = [],
+  /** A tuned skill's own FSRS parameters (practiceTuning); undefined: the defaults. */
+  paramsOf: (skill: Skill) => readonly number[] | undefined = () => undefined,
 ): WordSignals[] {
   const byKey = new Map<string, EloAnswer[]>();
   for (const a of answers) {
@@ -115,8 +118,10 @@ export function lessonSignals(
         undefined,
       );
       const item = last && itemOf.get(`${w.key}\0${SKILL_OF[last.kind]}`);
-      if (last && item && !sameDay(last.at, now))
-        s.forgetting = forgetting(recallAt(item, now), recallAt(item, last.at));
+      if (last && item && !sameDay(last.at, now)) {
+        const params = paramsOf(item.skill);
+        s.forgetting = forgetting(recallAt(item, now, params), recallAt(item, last.at, params));
+      }
       return s;
     });
 }

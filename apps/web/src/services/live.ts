@@ -234,6 +234,7 @@ export function createLiveServices(
     topicMaterial: grammar.topicMaterial,
     aiSentences: { ready: ai.aiReady, fill: ai.fillSentences },
     aiUse: { ready: ai.aiReady, check: ai.checkUse },
+    optimizer: workerOptimizer,
     evidence,
   });
 
