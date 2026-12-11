@@ -18,7 +18,7 @@ import {
   wordKnowledge,
   splitVerbs,
   tokenKey,
-  tokenSlot,
+  slotReader,
   observedForms,
   withObserved,
   normalizeKey,
@@ -29,6 +29,7 @@ import {
 import type {
   GeneratedSentence,
   GeneratedSentenceSet,
+  StoredText,
   VuurtorenRepository,
   WordInfo,
 } from "@app/db";
@@ -279,6 +280,7 @@ function sentencesFromTexts(
     spans.set(t.sent, s);
   }
   const split = splitVerbs(tokens);
+  const slotOf = slotReader(tokens);
   for (const t of tokens) {
     if (!t.is_word || t.particle_of !== null) continue;
     const key = tokenKey(t, model, split.has(t.i));
@@ -302,11 +304,23 @@ function sentencesFromTexts(
       source: "text",
     };
     // Which form the word has here ("jij bakt"), so a blank's options take the same one.
-    const slot = tokenSlot(tokens, t.i);
+    const slot = slotOf(t.i);
     if (slot) sentence.slot = slot;
     occ.sentences.push(sentence);
   }
 }
+
+/** An analysed text for practice, and a version that changes when its text or analysis does. */
+interface AnalysedText {
+  tokens: AnalyzedToken[];
+  content: string;
+  version: string;
+}
+
+const textVersion = (t: StoredText): string =>
+  [t.id, t.analyzerVersion ?? "", t.analyzedAt ?? 0, t.content.length, t.tokens?.length ?? 0].join(
+    ":",
+  );
 
 /** Create the practice part of AppServices. */
 /** Below this many known words a learner is a beginner: no perfect or past tense yet (P2). */
@@ -478,29 +492,38 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /** The analysed texts on the device, most recent first (MAX_TEXTS). */
-  async function analysedTexts(): Promise<{ tokens: AnalyzedToken[]; content: string }[]> {
+  async function analysedTexts(): Promise<AnalysedText[]> {
     const texts = (await repo.listTexts()).filter((t) => t.analyzed).slice(0, MAX_TEXTS);
     // Batched reads: one call per ~150k words instead of one per text.
     return (await fetchTexts(repo, texts)).flatMap((t) =>
-      t.tokens ? [{ tokens: t.tokens, content: t.content }] : [],
+      t.tokens ? [{ tokens: t.tokens, content: t.content, version: textVersion(t) }] : [],
     );
   }
+
+  /** The seen forms of the last set of texts: kept while the texts and their analysis stay. */
+  let seenCache: { key: string; forms: Promise<Map<string, WordForms>> } | null = null;
 
   /**
    * Forms seen on the device, by lemma: in the learner's texts and the bundled stories. Real
    * words from real pages, used where the language server has no forms (see withObserved).
+   * Worked out once per set of texts (the stories do not change in a session).
    */
-  async function seenForms(
-    texts: readonly { tokens: AnalyzedToken[] }[],
-  ): Promise<Map<string, WordForms>> {
-    const stories = (await deps.storyTokens?.().catch(() => [])) ?? [];
-    return observedForms([...texts.map((t) => t.tokens), ...stories]);
+  function seenForms(texts: readonly AnalysedText[]): Promise<Map<string, WordForms>> {
+    const key = texts.map((t) => t.version).join("\n");
+    if (seenCache?.key !== key) {
+      const forms = (async () => {
+        const stories = (await deps.storyTokens?.().catch(() => [])) ?? [];
+        return observedForms([...texts.map((t) => t.tokens), ...stories]);
+      })();
+      seenCache = { key, forms };
+    }
+    return seenCache.forms;
   }
 
   async function occurrences(
     keys: Set<string>,
     model: LearnerModel,
-    texts: readonly { tokens: AnalyzedToken[]; content: string }[],
+    texts: readonly AnalysedText[],
   ): Promise<Map<string, Occurrence>> {
     const out = new Map<string, Occurrence>();
     for (const text of texts) sentencesFromTexts(text.tokens, text.content, model, keys, out);

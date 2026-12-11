@@ -50,16 +50,30 @@ const NO_T = new Set(["is", "kan", "wil", "zal", "mag"]);
 /** Plural pronouns: a singular verb with one of these is a parse error. */
 const PLURAL_PRONOUNS = new Set(["wij", "we", "jullie"]);
 
-/** The subject of a verb, or of the verb an auxiliary belongs to. */
-function subjectOf(tokens: readonly AnalyzedToken[], t: AnalyzedToken): AnalyzedToken | undefined {
-  const of = (head: number) =>
-    tokens.find((x) => x.head === head && x.i !== head && x.dep.startsWith("nsubj"));
-  return of(t.i) ?? (t.head !== t.i ? of(t.head) : undefined);
+/** One text's tokens indexed once: by index, the subject of each head, the particle of each verb. */
+interface TokenIndex {
+  byI: Map<number, AnalyzedToken>;
+  subjectOf: Map<number, AnalyzedToken>;
+  particleOf: Map<number, AnalyzedToken>;
+}
+
+function indexTokens(tokens: readonly AnalyzedToken[]): TokenIndex {
+  const ix: TokenIndex = { byI: new Map(), subjectOf: new Map(), particleOf: new Map() };
+  for (const t of tokens) {
+    ix.byI.set(t.i, t);
+    // The first subject of a head, as a search from the start would find it.
+    if (t.head !== t.i && t.dep.startsWith("nsubj") && !ix.subjectOf.has(t.head))
+      ix.subjectOf.set(t.head, t);
+    if (t.particle_of !== null && !ix.particleOf.has(t.particle_of))
+      ix.particleOf.set(t.particle_of, t);
+  }
+  return ix;
 }
 
 /** The present-tense person of a singular verb, from its subject; null when unsure. */
-function personOf(tokens: readonly AnalyzedToken[], t: AnalyzedToken): Person | null {
-  const subject = subjectOf(tokens, t);
+function personOf(ix: TokenIndex, t: AnalyzedToken): Person | null {
+  // The verb's own subject, or that of the verb an auxiliary belongs to.
+  const subject = ix.subjectOf.get(t.i) ?? (t.head !== t.i ? ix.subjectOf.get(t.head) : undefined);
   if (!subject || subject.sent !== t.sent) return null;
   const word = subject.text.toLowerCase();
   if (PLURAL_PRONOUNS.has(word)) return null;
@@ -71,11 +85,25 @@ function personOf(tokens: readonly AnalyzedToken[], t: AnalyzedToken): Person | 
 }
 
 /**
+ * Which form of its lemma each token is (see tokenSlot), for many tokens of one text: the
+ * tokens are indexed once, so a whole text is read in one pass.
+ */
+export function slotReader(tokens: readonly AnalyzedToken[]): (i: number) => FormSlot | null {
+  const ix = indexTokens(tokens);
+  return (i) => slotIn(ix, i);
+}
+
+/**
  * Which form of its lemma token `i` is, from its part of speech, morphology and subject; null
- * when it is the dictionary form or the analysis does not say for sure.
+ * when it is the dictionary form or the analysis does not say for sure. For many tokens of one
+ * text use slotReader.
  */
 export function tokenSlot(tokens: readonly AnalyzedToken[], i: number): FormSlot | null {
-  const t = tokens.find((x) => x.i === i);
+  return slotIn(indexTokens(tokens), i);
+}
+
+function slotIn(ix: TokenIndex, i: number): FormSlot | null {
+  const t = ix.byI.get(i);
   if (!t) return null;
   const text = t.text.toLowerCase();
   const lemma = t.lemma.toLowerCase();
@@ -89,7 +117,7 @@ export function tokenSlot(tokens: readonly AnalyzedToken[], i: number): FormSlot
     if (tense === "Past")
       return number === "Sing" ? "past-sg" : number === "Plur" ? "past-pl" : null;
     if (tense !== "Pres" || number !== "Sing") return null;
-    const person = personOf(tokens, t);
+    const person = personOf(ix, t);
     // The hij and jij forms end in -t but for these five (Dutch grammar); any other is a misparse.
     if ((person === "hij" || person === "jij") && !text.endsWith("t") && !NO_T.has(text))
       return null;
@@ -121,13 +149,14 @@ export function observedForms(
   const seen = new Map<string, Map<FormSlot, string | null>>();
   const particles = new Map<string, { particle: string; stem: string }>();
   for (const tokens of texts) {
+    const ix = indexTokens(tokens);
     for (const t of tokens) {
       if (!t.is_word || t.particle_of !== null) continue;
-      const slot = tokenSlot(tokens, t.i);
+      const slot = slotIn(ix, t.i);
       if (!slot) continue;
       const lemma = t.lemma.toLowerCase();
       let form = t.text.toLowerCase();
-      const particle = tokens.find((p) => p.particle_of === t.i)?.text.toLowerCase();
+      const particle = ix.particleOf.get(t.i)?.text.toLowerCase();
       if (particle) {
         if (!lemma.startsWith(particle) || !slot.startsWith("present-")) continue;
         form = `${form} ${particle}`;

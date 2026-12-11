@@ -170,3 +170,46 @@ describe("observedForms", () => {
     expect(withObserved(undefined, undefined)).toBeUndefined();
   });
 });
+
+describe("observedForms speed", () => {
+  it("reads a 20,000-token text in well under a second (indexed, not a search per token)", () => {
+    // 4,000 sentences of five tokens: "Hij x0loopt naar x0huizen ." with a new verb and noun each time.
+    const tokens: AnalyzedToken[] = [];
+    for (let s = 0; s < 4000; s++) {
+      const at = tokens.length;
+      const rows: [string, string, string, string, string, number][] = [
+        ["Hij", "hij", "PRON", "", "nsubj", at + 1],
+        [`x${s}loopt`, `x${s}lopen`, "VERB", PRES, "ROOT", at + 1],
+        ["naar", "naar", "ADP", "", "case", at + 3],
+        [`x${s}huizen`, `x${s}huis`, "NOUN", "Number=Plur", "obl", at + 1],
+        [".", ".", "PUNCT", "", "punct", at + 1],
+      ];
+      rows.forEach(([text, lemma, pos, morph, dep, head], k) =>
+        tokens.push({
+          i: at + k,
+          text,
+          lemma,
+          alt_lemmas: [],
+          pos,
+          morph,
+          dep,
+          head,
+          sent: s,
+          start: 0,
+          end: 0,
+          is_word: pos !== "PUNCT",
+          is_propn: false,
+          is_num: false,
+          particle_of: null,
+          zipf: 5,
+        }),
+      );
+    }
+    const t0 = Date.now();
+    const forms = observedForms([tokens]);
+    const ms = Date.now() - t0;
+    expect(forms.get("x3999lopen")).toEqual({ present: { hij: "x3999loopt" } });
+    expect(forms.get("x0huis")).toEqual({ plural: "x0huizen" });
+    expect(ms).toBeLessThan(200);
+  });
+});
