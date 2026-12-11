@@ -220,29 +220,6 @@ describe("meaningInSentence", () => {
     ).toBeNull();
   });
 
-  it("leaves the subject an English contraction carries to the subject ('roept': He's calling)", () => {
-    expect(
-      pick(
-        "VERB",
-        "to call out, shout",
-        ["to call out, shout", "to cry, shout", "to call, summon, invite etc."],
-        "He's calling",
-        0.219,
-        "He's calling all the men of the city together.",
-      ),
-    ).toEqual({ text: "calling", inSentence: false });
-    expect(
-      pick(
-        "VERB",
-        "must",
-        ["must", "to have to, must"],
-        "That's gotta",
-        0.197,
-        '"That\'s gotta go."',
-      ),
-    ).toEqual({ text: "gotta", inSentence: true });
-  });
-
   it("a sure alignment wins ('bankje' without a dictionary meaning of its own: bench)", () => {
     expect(
       pick("NOUN", "sofa", ["sofa"], "bench", 0.98, "he sits on a bench outside his house"),

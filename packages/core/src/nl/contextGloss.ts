@@ -99,10 +99,6 @@ export function withoutArticle(gloss: string): string {
   return gloss.replace(/^(?:an?|the)\s+(?=\p{L})/iu, "");
 }
 
-/** An English subject and its contracted verb at the start of a word's English ("He's calling"). */
-const CONTRACTED_SUBJECT =
-  /^(?:i|you|he|she|it|we|they|that|there|this|who|what)['’](?:s|re|m|ve|ll|d)\s+(?=\p{L})/iu;
-
 /** Parts of speech the sentence's alignment speaks for (layer 1). */
 const CONTENT_POS = new Set(["NOUN", "VERB", "ADJ", "ADV"]);
 /** The alignment picks among the word's own meanings from this confidence. */
@@ -243,11 +239,7 @@ export function meaningInSentence(opts: {
   const { pos, usual, meanings, translation, separable = false } = opts;
   // A separable verb ("komen … langs") means more than the part the alignment sees.
   if (!CONTENT_POS.has(pos) || separable || !opts.aligned?.text) return null;
-  // "roept" aligned to "He's calling": the "He" is the subject's English, not the verb's.
-  const aligned = {
-    ...opts.aligned,
-    text: opts.aligned.text.replace(CONTRACTED_SUBJECT, "") || opts.aligned.text,
-  };
+  const aligned = opts.aligned;
   // One of the word's meanings is what the sentence says: show it as the sentence says it
   // ("zegt" → "says", not "to say, to tell"), so the page reads easily (m5, RD4).
   const asSaid = { text: lowerFirst(aligned.text), inSentence: false };
