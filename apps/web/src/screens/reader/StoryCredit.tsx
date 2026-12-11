@@ -20,7 +20,7 @@ export function StoryCredit({ sourceRef }: { sourceRef?: string | undefined }) {
   return (
     <p className="reader-story-credit">
       <span className="reader-story-credit-label">About this story:</span>{" "}
-      {s.credit ? `${s.credit}, retold for Vuurtoren.` : "Written for Vuurtoren."} Licence{" "}
+      {s.credit ? `${s.credit}, retold for Vuurtoren.` : "Written for Vuurtoren."} License{" "}
       <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">
         {s.licence}
       </a>

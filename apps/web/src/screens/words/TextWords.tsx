@@ -251,7 +251,7 @@ export function TextWords({ textId }: { textId: string }) {
                 search={{ words: list.map((w) => w.key).join(","), from: `words:${textId}` }}
                 className="k-btn k-btn--secondary"
               >
-                <Dumbbell size={16} aria-hidden /> Practise these words
+                <Dumbbell size={16} aria-hidden /> Practice these words
               </Link>
             </>
           ) : null

@@ -327,7 +327,7 @@ export function BookExercise(props: Props) {
         />
       ) : (
         <pre className="cs-raw" lang="nl">
-          {exercise.raw || "No text was recognised for this exercise."}
+          {exercise.raw || "No text was recognized for this exercise."}
         </pre>
       )}
       {interactive || canMore ? (

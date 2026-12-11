@@ -382,7 +382,7 @@ export function Converse() {
                   onChange={(e) => setTopic(e.target.value)}
                 />
                 <Input
-                  label="Words to practise"
+                  label="Words to practice"
                   value={targets ?? words.join(", ")}
 
                   onChange={(e) => setTargets(e.target.value)}
@@ -436,7 +436,7 @@ export function Converse() {
         lede={
           conv.targetWords.length ? (
             <>
-              Practising <span lang="nl">{conv.targetWords.join(", ")}</span>
+              Practicing <span lang="nl">{conv.targetWords.join(", ")}</span>
             </>
           ) : (
             "A short chat within the words you know."

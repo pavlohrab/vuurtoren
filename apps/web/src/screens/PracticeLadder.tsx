@@ -5,6 +5,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { STAGE_NAMES } from "@app/core";
+import { plural } from "../format.js";
 import { useServices } from "../services/context.js";
 
 /** "Next: …" under a word's stages. */
@@ -69,8 +70,9 @@ export function LadderBlock() {
       </h2>
       <p className="stages-head">
         {/* What the answers show, no more (PR6): practised, not "can". */}
-        You&rsquo;ve practised {PRACTISED[h.text] ?? h.text} <b>{h.n.toLocaleString("en")} words</b>
-        .{h.up ? <span className="stages-up"> +{h.up.toLocaleString("en")} this week</span> : null}
+        You&rsquo;ve practiced {PRACTISED[h.text] ?? h.text}{" "}
+        <b>{h.n === 1 ? plural(1, "word") : `${h.n.toLocaleString("en")} words`}</b>.
+        {h.up ? <span className="stages-up"> +{h.up.toLocaleString("en")} this week</span> : null}
       </p>
       <span className="stages-bar" aria-hidden>
         {at.map((n, i) => (

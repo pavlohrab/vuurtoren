@@ -190,7 +190,7 @@ describe("plain errors", () => {
   it("Import: plain cause, Retry and details; no stale progress", async () => {
     const user = setup("/import", {
       importText: async (_input, onProgress) => {
-        onProgress?.("Analysing the text…");
+        onProgress?.("Analyzing the text…");
         throw new Error("NLP /analyze/text: HTTP 502, not JSON: ");
       },
     });
@@ -201,6 +201,6 @@ describe("plain errors", () => {
     expect(alert).toHaveTextContent(/language server is not reachable/);
     expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(within(alert).getByText("Technical details")).toBeInTheDocument();
-    expect(screen.queryByText("Analysing the text…")).toBeNull();
+    expect(screen.queryByText("Analyzing the text…")).toBeNull();
   });
 });

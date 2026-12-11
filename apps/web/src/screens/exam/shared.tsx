@@ -143,7 +143,7 @@ export function WordsToLearn({ words }: { words: { lemma: string; en: string }[]
           search={{ words: keys.join(",") }}
           className="k-btn k-btn--secondary k-btn--sm"
         >
-          <Dumbbell size={14} aria-hidden /> Practise these
+          <Dumbbell size={14} aria-hidden /> Practice these
         </Link>
       </div>
       <p className="exam-muted">From the texts where you missed a question.</p>

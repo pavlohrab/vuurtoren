@@ -242,8 +242,8 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
     focus === "grammar" && topicPage
       ? topicPage.title
       : practiseWords.length
-        ? `Words to practise: ${practiseWords.slice(0, 3).join(", ")}${practiseWords.length > 3 ? ` + ${practiseWords.length - 3} more` : ""}`
-        : "Words to practise, grammar, notes";
+        ? `Words to practice: ${practiseWords.slice(0, 3).join(", ")}${practiseWords.length > 3 ? ` + ${practiseWords.length - 3} more` : ""}`
+        : "Words to practice, grammar, notes";
   const option = <T extends string>(value: T, current: T, set: (v: T) => void, label: string) => (
     <button
       key={value}

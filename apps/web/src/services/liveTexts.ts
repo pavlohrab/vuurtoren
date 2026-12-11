@@ -561,7 +561,7 @@ export function createLiveTexts({
         title = input.title?.trim() || pdfTitle(pdf.title, content, input.file.name);
         ref = input.file.name;
       } else {
-        onProgress?.("Recognising text in the photo…");
+        onProgress?.("Recognizing text in the photo…");
         content = await recognise(input.file);
         title = input.title?.trim() || titleFrom(content);
         ref = input.file.name;
@@ -578,7 +578,7 @@ export function createLiveTexts({
         source: ref === undefined ? { kind: input.kind } : { kind: input.kind, ref },
         content,
       });
-      onProgress?.("Analysing the text…");
+      onProgress?.("Analyzing the text…");
       const stored = await repo.getText(textId);
       try {
         if (stored) await analyze(stored);

@@ -741,7 +741,7 @@ function WordsList() {
                   className="k-btn k-btn--primary"
                 >
                   <Dumbbell size={16} aria-hidden />{" "}
-                  {filtered ? "Practise these words" : "Practise"}
+                  {filtered ? "Practice these words" : "Practice"}
                 </Link>
               ) : null}
             </>
@@ -1146,8 +1146,8 @@ function WordsList() {
                 <Dumbbell size={18} aria-hidden />
                 <span>
                   {filtered
-                    ? `Practise these ${plural(practiseKeys.length, "word")}`
-                    : "Practise your words"}
+                    ? `Practice these ${plural(practiseKeys.length, "word")}`
+                    : "Practice your words"}
                 </span>
               </Link>
             ) : null}
@@ -1175,7 +1175,7 @@ function WordsList() {
               search={{ words: chosenKeys.join(",") }}
               className="k-btn k-btn--secondary k-btn--sm"
             >
-              <Dumbbell size={14} aria-hidden /> Practise these
+              <Dumbbell size={14} aria-hidden /> Practice these
             </Link>
             <Link
               to="/talk"

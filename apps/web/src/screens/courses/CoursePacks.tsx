@@ -79,7 +79,7 @@ export function ExportPackDialog({
           <span>
             <strong>Full</strong>
             <span className="cs-meta">
-              Everything, including the recognised text, so it imports without the book or OCR.
+              Everything, including the recognized text, so it imports without the book or OCR.
             </span>
           </span>
         </label>
@@ -209,7 +209,7 @@ export function ImportPackDialog({
           </p>
           {result.textsFailed ? (
             <p className="error-text">
-              {result.textsFailed} texts could not be analysed (is the language server running?).
+              {result.textsFailed} texts could not be analyzed (is the language server running?).
               Open the course&rsquo;s outline and run the analysis again to add them.
             </p>
           ) : null}

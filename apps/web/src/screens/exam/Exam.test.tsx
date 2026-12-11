@@ -83,7 +83,7 @@ describe("Multiple-choice sessions", () => {
     await user.click(screen.getByRole("button", { name: /Hand in \(1\/25\)/ }));
     expect(await screen.findByText("Not there yet")).toBeInTheDocument();
     expect(screen.getByText(/Pass mark about 18 questions of 25/)).toBeInTheDocument();
-    const practise = screen.getByRole("link", { name: /Practise these/ });
+    const practise = screen.getByRole("link", { name: /Practice these/ });
     expect(practise.getAttribute("href")).toContain("words=");
     expect(practise.getAttribute("href")).toContain("aanvragen");
     expect(record).toHaveBeenCalledWith(

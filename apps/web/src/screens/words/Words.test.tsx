@@ -311,7 +311,7 @@ describe("Words", () => {
     await user.click(await screen.findByRole("checkbox", { name: "Select gracht" }));
     const bar = screen.getByRole("region", { name: "Selected words" });
     expect(within(bar).getByText("1 selected")).toBeInTheDocument();
-    expect(within(bar).getByRole("link", { name: /Practise these/ })).toHaveAttribute(
+    expect(within(bar).getByRole("link", { name: /Practice these/ })).toHaveAttribute(
       "href",
       "/practice?words=gracht",
     );

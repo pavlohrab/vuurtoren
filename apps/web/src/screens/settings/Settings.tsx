@@ -451,7 +451,7 @@ function AdvancedSettings() {
             onChange={(e) => set({ analyseOnServer: e.target.checked })}
           />
           <span>
-            Analyse texts on your server
+            Analyze texts on your server
             <small>
               When you sync with a Vuurtoren server. If it can't be reached, this computer does it.
             </small>

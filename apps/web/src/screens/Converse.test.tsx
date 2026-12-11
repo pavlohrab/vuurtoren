@@ -33,7 +33,7 @@ describe("Converse", () => {
     await user.click(await screen.findByText("Your own topic"));
     await user.type(await screen.findByLabelText("Topic"), "koffie");
     // Suggested target words are prefilled.
-    expect(screen.getByLabelText("Words to practise")).toHaveValue("gezellig, afspraak");
+    expect(screen.getByLabelText("Words to practice")).toHaveValue("gezellig, afspraak");
     await user.click(screen.getByRole("button", { name: "Start conversation" }));
 
     const hoi = await bubble("Hoi! Drink je graag koffie?");
@@ -87,7 +87,7 @@ describe("Talk entry points and the Library", () => {
       },
     });
     expect(await screen.findByLabelText("Topic")).toHaveValue("een dag in utrecht");
-    expect(screen.getByLabelText("Words to practise")).toHaveValue("gracht, brug");
+    expect(screen.getByLabelText("Words to practice")).toHaveValue("gracht, brug");
     await user.click(screen.getByRole("button", { name: "Start conversation" }));
     expect(
       await screen.findByRole("heading", { level: 1, name: "Een dag in utrecht" }),

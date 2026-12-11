@@ -215,7 +215,7 @@ describe("Read: the Today strip", () => {
       { native: true },
     );
     const today = await screen.findByRole("region", { name: "Today" });
-    expect(await within(today).findByRole("link", { name: "practice done" })).toBeVisible();
+    expect(await within(today).findByRole("link", { name: "Practice done" })).toBeVisible();
   });
 
   it("offers a story at the learner's level when there is nothing to continue", async () => {

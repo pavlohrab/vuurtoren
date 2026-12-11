@@ -400,7 +400,7 @@ export function createMockCourses(opts: { latencyMs?: number } = {}): CourseServ
       return COURSE_ID;
     },
     async analyzeCourse(_id, onProgress) {
-      onProgress?.({ stage: "exercises", done: 1, total: 1, message: "Recognising exercises" });
+      onProgress?.({ stage: "exercises", done: 1, total: 1, message: "Recognizing exercises" });
       await wait(latency);
       onProgress?.({ stage: "done", done: 1, total: 1, message: "Done" });
     },
