@@ -745,6 +745,73 @@ describe("live word meanings", () => {
   });
 });
 
+describe("a gloss is the word's meaning in its sentence (Gloss mode)", () => {
+  const SENTENCES = "Hij roept alle mannen. Ze denken lang na.";
+  // The dictionary's entries as the language server gives them (pack 2026.12.1).
+  const dict = {
+    al: [
+      { pos: "det", glosses: ["all, all of"] },
+      { pos: "adv", glosses: ["already", "yet"] },
+      { pos: "conj", glosses: ["even if"] },
+    ],
+    ze: [
+      {
+        pos: "pron",
+        glosses: [
+          "unstressed form of zij (\u201cshe\u201d) (feminine singular subject)",
+          "unstressed form of zij (\u201cthey\u201d) (plural subject)",
+        ],
+      },
+    ],
+  };
+
+  it("the determiner 'alle' is 'all' and 'Ze' with a plural verb 'they', whatever the starter cards say", async () => {
+    const backend = fakeBackend({ dict });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const profile = { ...defaultProfile("nl"), mode: "native" as const };
+    await repo.append({ type: "LanguageProfileSet", profile });
+    const plain = tokenize(SENTENCES);
+    const at = (surface: string) => plain.find((t) => t.text === surface)!.i;
+    const tokens = plain.map((t) =>
+      t.text === "alle"
+        ? { ...t, lemma: "al", pos: "DET" }
+        : t.text === "Ze"
+          ? { ...t, pos: "PRON", morph: "Person=3|PronType=Prs", dep: "nsubj", head: at("denken") }
+          : t.text === "denken"
+            ? { ...t, pos: "VERB", morph: "Number=Plur|Tense=Pres|VerbForm=Fin", dep: "ROOT" }
+            : t,
+    );
+    await repo.append({
+      type: "TextImported",
+      textId: "koe",
+      title: "De koe",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: SENTENCES,
+    });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "koe",
+      contentHash: contentHash(SENTENCES),
+      tokens,
+    });
+    // The starter cards: "al" is the adverb ("already"), "ze" is "she".
+    const starter = (await loadStarterWords()).filter((w) => w.word === "al" || w.word === "ze");
+    expect(starter.map((w) => w.gloss).sort()).toEqual(["already", "she"]);
+    await addStarterWords((e) => repo.append(e), {
+      lang: "nl",
+      words: starter,
+      levels: [1],
+      held: new Map(),
+      tags: profile.tags,
+    });
+    const glosses = await services.glosses("koe", [at("alle"), at("Ze")]);
+    expect(glosses[at("alle")]).toEqual({ text: "all" });
+    expect(glosses[at("Ze")]).toEqual({ text: "they" });
+  });
+});
+
 describe("a starter card keeps its meaning (MEANING-1)", () => {
   const HOUDEN = "Hij hield van mooie kleren. Ik houd het geld.";
   const senses = [

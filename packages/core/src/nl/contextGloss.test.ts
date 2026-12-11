@@ -5,6 +5,7 @@ import {
   meaningInSentence,
   oneMeaning,
   senseInSentence,
+  usualMeaning,
   withoutArticle,
 } from "./contextGloss.js";
 
@@ -80,6 +81,85 @@ describe("contextGloss", () => {
   });
 });
 
+/** Tokens with their parse, from the language server: [text, lemma, pos, morph, dep, head]. */
+function parsed(words: [string, string, string, string, string, number][]): AnalyzedToken[] {
+  return sentence(words.map(([text, lemma, pos, morph]) => [text, lemma, pos, morph])).map(
+    (t, i) => ({ ...t, dep: words[i]![4], head: words[i]![5] }),
+  );
+}
+
+describe("contextGloss: ze and zij as the subject", () => {
+  it("is 'they' with a plural verb ('Ze denken lang na.')", () => {
+    const t = parsed([
+      ["Ze", "ze", "PRON", "Person=3|PronType=Prs", "nsubj", 1],
+      ["denken", "nadenken", "VERB", "Number=Plur|Tense=Pres|VerbForm=Fin", "ROOT", 1],
+      ["lang", "lang", "ADJ", "Degree=Pos", "advmod", 1],
+      ["na", "na", "ADP", "", "compound:prt", 1],
+    ]);
+    expect(contextGloss(t[0]!, t)).toEqual({ fixed: "they", notTheCard: false });
+  });
+
+  it("is 'she' with a singular verb ('Ze loopt naar huis.')", () => {
+    const t = parsed([
+      ["Ze", "ze", "PRON", "Person=3|PronType=Prs", "nsubj", 1],
+      ["loopt", "lopen", "VERB", "Number=Sing|Tense=Pres|VerbForm=Fin", "ROOT", 1],
+      ["naar", "naar", "ADP", "", "case", 3],
+      ["huis", "huis", "NOUN", "Gender=Neut|Number=Sing", "obl", 1],
+    ]);
+    expect(contextGloss(t[0]!, t)).toEqual({ fixed: "she", notTheCard: false });
+  });
+
+  it("takes the number from the finite auxiliary ('Zij zijn thuis.', 'Ze hebben gegeten.')", () => {
+    const thuis = parsed([
+      ["Zij", "zij", "PRON", "Case=Nom|Person=3|PronType=Prs", "nsubj", 2],
+      ["zijn", "zijn", "AUX", "Number=Plur|Tense=Pres|VerbForm=Fin", "cop", 2],
+      ["thuis", "thuis", "ADV", "", "ROOT", 2],
+    ]);
+    expect(contextGloss(thuis[0]!, thuis)).toEqual({ fixed: "they", notTheCard: false });
+    const gegeten = parsed([
+      ["Ze", "ze", "PRON", "Person=3|PronType=Prs", "nsubj", 2],
+      ["hebben", "hebben", "AUX", "Number=Plur|Tense=Pres|VerbForm=Fin", "aux", 2],
+      ["gegeten", "eten", "VERB", "VerbForm=Part", "ROOT", 2],
+    ]);
+    expect(contextGloss(gegeten[0]!, gegeten)).toEqual({ fixed: "they", notTheCard: false });
+  });
+
+  it("leaves an object 'ze' to its card ('Ik zie ze niet.')", () => {
+    const t = parsed([
+      ["Ik", "ik", "PRON", "Case=Nom|Person=1|PronType=Prs", "nsubj", 1],
+      ["zie", "zien", "VERB", "Number=Sing|Tense=Pres|VerbForm=Fin", "ROOT", 1],
+      ["ze", "ze", "PRON", "Person=3|PronType=Prs", "obj", 1],
+    ]);
+    expect(contextGloss(t[2]!, t)).toEqual({ notTheCard: false });
+  });
+});
+
+describe("usualMeaning", () => {
+  it("a card of another part of speech does not stand for the word ('alle mannen': all, not already)", () => {
+    // The card "al" is the adverb ("Ben je al thuis?"); "alle" here is the determiner.
+    expect(usualMeaning("already", ["all, all of"], ["already", "yet", "even if"])).toBe(
+      "all, all of",
+    );
+    // The card "weg" is the noun; "Dat moet weg" has the adverb.
+    expect(
+      usualMeaning("way, road", ["away", "gone, disappeared"], ["way, road", "manner, way"]),
+    ).toBe("away");
+  });
+
+  it("keeps a card in its own wording, or one the dictionary does not know", () => {
+    const roepen = ["to cry, shout", "to call, summon, invite etc."];
+    expect(usualMeaning("to call out, shout", roepen, ["plural of roep"])).toBe(
+      "to call out, shout",
+    );
+    expect(usualMeaning("to watch", ["to look, to see"], ["view"])).toBe("to watch");
+  });
+
+  it("keeps the card when the dictionary has nothing for this part of speech", () => {
+    expect(usualMeaning("she", [], ["she (a female)"])).toBe("she");
+    expect(usualMeaning(undefined, ["all, all of"], [])).toBe("all, all of");
+  });
+});
+
 describe("withoutArticle", () => {
   it("drops a leading a/an/the, keeps the rest", () => {
     expect(withoutArticle("a garden, yard")).toBe("garden, yard");
@@ -138,6 +218,29 @@ describe("meaningInSentence", () => {
     expect(
       pick("VERB", "to live", ["to live"], "She", 0.18, "She's been living on our street."),
     ).toBeNull();
+  });
+
+  it("leaves the subject an English contraction carries to the subject ('roept': He's calling)", () => {
+    expect(
+      pick(
+        "VERB",
+        "to call out, shout",
+        ["to call out, shout", "to cry, shout", "to call, summon, invite etc."],
+        "He's calling",
+        0.219,
+        "He's calling all the men of the city together.",
+      ),
+    ).toEqual({ text: "calling", inSentence: false });
+    expect(
+      pick(
+        "VERB",
+        "must",
+        ["must", "to have to, must"],
+        "That's gotta",
+        0.197,
+        '"That\'s gotta go."',
+      ),
+    ).toEqual({ text: "gotta", inSentence: true });
   });
 
   it("a sure alignment wins ('bankje' without a dictionary meaning of its own: bench)", () => {

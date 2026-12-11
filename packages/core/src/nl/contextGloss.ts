@@ -11,10 +11,12 @@
  *    dictionary; when it matches none and the aligner is sure, or the usual meaning is nowhere
  *    in the sentence's translation, the aligned English is shown, "in this sentence".
  * 2. Grammar (`contextGloss`), for the closed class the aligner cannot do: possessive
- *    determiners, by the analysis's `Poss=Yes`. A complete table, not a growing list.
+ *    determiners, by the analysis's `Poss=Yes`. A complete table, not a growing list. And "ze"
+ *    or "zij" as the subject, by its verb's number: "ze denken" is "they", "ze denkt" "she".
  * 3. Structure: a name (PROPN) and a diminutive are words of their own, never their lemma's
  *    card ("Kampen" is not "kamp", "bankje" is not "bank").
  */
+import { meaningSenses } from "../reading/gloss.js";
 import type { AnalyzedToken } from "../reading/types.js";
 
 /** Possessive determiners, by their form: the meaning is fixed by the grammar. */
@@ -34,6 +36,23 @@ const POSSESSIVE: Record<string, string> = {
   hun: "their",
 };
 
+/** "ze" and "zij" as the subject, by the number of their finite verb. */
+const SUBJECT_BY_NUMBER: Record<string, Record<string, string>> = {
+  ze: { Sing: "she", Plur: "they" },
+  zij: { Sing: "she", Plur: "they" },
+};
+
+/** The number (Sing, Plur) of the finite verb of the clause `subject` is the subject of. */
+function verbNumber(subject: AnalyzedToken, tokens: readonly AnalyzedToken[]): string | null {
+  const at = (i: number) => (tokens[i]?.i === i ? tokens[i] : tokens.find((x) => x.i === i));
+  const head = at(subject.head);
+  if (!head) return null;
+  // The head itself ("Ze denken"), else its finite auxiliary or copula ("Zij zijn thuis").
+  const finite = [head, ...tokens.filter((x) => x.head === head.i && /^(aux|cop)/.test(x.dep))];
+  const verb = finite.find((x) => /\bVerbForm=Fin\b/.test(x.morph ?? ""));
+  return /\bNumber=(\w+)/.exec(verb?.morph ?? "")?.[1] ?? null;
+}
+
 /** A diminutive's singular form: "bankje", "bankjes" → "bankje"; null for other words. */
 function diminutive(surface: string): string | null {
   const w = surface.toLocaleLowerCase("nl");
@@ -42,7 +61,7 @@ function diminutive(surface: string): string | null {
 }
 
 export interface ContextGloss {
-  /** The meaning here, fixed by the grammar (possessives): use it as it is. */
+  /** The meaning here, fixed by the grammar (possessives, "ze" as the subject): use it as it is. */
   fixed?: string;
   /** Look this form up in the dictionary instead of the lemma (a name, a diminutive). */
   lemma?: string;
@@ -50,11 +69,21 @@ export interface ContextGloss {
   notTheCard: boolean;
 }
 
-/** Grammar and structure for a token: layers 2 and 3. */
-export function contextGloss(t: AnalyzedToken): ContextGloss {
+/**
+ * Grammar and structure for a token: layers 2 and 3. `tokens`, the text's (or the sentence's),
+ * lets a subject pronoun find its verb.
+ */
+export function contextGloss(t: AnalyzedToken, tokens?: readonly AnalyzedToken[]): ContextGloss {
   const surface = t.text.toLocaleLowerCase("nl");
   if (/\bPoss=Yes\b/.test(t.morph ?? "") && POSSESSIVE[surface])
     return { fixed: POSSESSIVE[surface], notTheCard: true };
+  const byNumber = SUBJECT_BY_NUMBER[surface];
+  if (byNumber && tokens && t.pos === "PRON" && t.dep.startsWith("nsubj")) {
+    const number = verbNumber(t, tokens);
+    const fixed = number ? byNumber[number] : undefined;
+    // The same word as its card ("ze" is "she" or "they"): only the meaning is fixed here.
+    if (fixed) return { fixed, notTheCard: false };
+  }
   if (t.pos === "PROPN" || t.is_propn)
     return { lemma: t.text, notTheCard: surface !== t.lemma.toLocaleLowerCase("nl") };
   if (t.pos === "NOUN") {
@@ -69,6 +98,10 @@ export function contextGloss(t: AnalyzedToken): ContextGloss {
 export function withoutArticle(gloss: string): string {
   return gloss.replace(/^(?:an?|the)\s+(?=\p{L})/iu, "");
 }
+
+/** An English subject and its contracted verb at the start of a word's English ("He's calling"). */
+const CONTRACTED_SUBJECT =
+  /^(?:i|you|he|she|it|we|they|that|there|this|who|what)['’](?:s|re|m|ve|ll|d)\s+(?=\p{L})/iu;
 
 /** Parts of speech the sentence's alignment speaks for (layer 1). */
 const CONTENT_POS = new Set(["NOUN", "VERB", "ADJ", "ADV"]);
@@ -146,6 +179,33 @@ export function senseInSentence(aligned: string, senses: readonly string[]): str
   return senses.find((m) => plain(m) === plain(aligned)) ?? null;
 }
 
+/** Do two meanings say the same in one of their alternatives ("to call out, shout" ~ "to cry, shout")? */
+function sameAs(a: string, b: string): boolean {
+  return alternatives(a).some((x) => alternatives(b).some((y) => says(x, y) || says(y, x)));
+}
+
+/**
+ * The meaning a word shows without its sentence: its card's, unless the card is the meaning of
+ * another part of speech of the same lemma. "Ben je al thuis?" made the card "al" "already",
+ * but "alle mannen" is the determiner, "all"; "weg" is "way, road" as a noun, "away" in
+ * "Dat moet weg". `here` holds the dictionary's meanings for the word's part of speech in the
+ * sentence, `elsewhere` its other ones. A card in its own wording, which says none of them,
+ * stays; so does a card when the dictionary has nothing for this part of speech.
+ */
+export function usualMeaning(
+  card: string | undefined,
+  here: readonly string[],
+  elsewhere: readonly string[],
+): string | undefined {
+  const own = meaningSenses(here);
+  if (!card) return own[0];
+  const another =
+    own.length > 0 &&
+    !own.some((m) => sameAs(card, m)) &&
+    meaningSenses(elsewhere).some((m) => sameAs(card, m));
+  return another ? own[0] : card;
+}
+
 /** Is any alternative of `meaning` in the sentence's translation? */
 function inTranslation(meaning: string, translation: string): boolean {
   const words = new Set(
@@ -180,9 +240,14 @@ export function meaningInSentence(opts: {
   /** The verb of a separable verb whose particle stands elsewhere in the sentence. */
   separable?: boolean;
 }): SentenceMeaning | null {
-  const { pos, usual, meanings, aligned, translation, separable = false } = opts;
+  const { pos, usual, meanings, translation, separable = false } = opts;
   // A separable verb ("komen … langs") means more than the part the alignment sees.
-  if (!CONTENT_POS.has(pos) || separable || !aligned?.text) return null;
+  if (!CONTENT_POS.has(pos) || separable || !opts.aligned?.text) return null;
+  // "roept" aligned to "He's calling": the "He" is the subject's English, not the verb's.
+  const aligned = {
+    ...opts.aligned,
+    text: opts.aligned.text.replace(CONTRACTED_SUBJECT, "") || opts.aligned.text,
+  };
   // One of the word's meanings is what the sentence says: show it as the sentence says it
   // ("zegt" → "says", not "to say, to tell"), so the page reads easily (m5, RD4).
   const asSaid = { text: lowerFirst(aligned.text), inSentence: false };

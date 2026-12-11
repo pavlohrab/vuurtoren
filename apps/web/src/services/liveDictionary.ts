@@ -53,6 +53,20 @@ function orderByPos<T extends { pos: string }>(entries: T[], pos?: string): T[] 
   ];
 }
 
+/**
+ * A word's dictionary meanings for its part of speech in the sentence (`here`) and for its
+ * other parts of speech (`elsewhere`), for `usualMeaning`.
+ */
+export function meaningsByPos(
+  entries: Dictionary[string] | undefined,
+  pos: string,
+): { here: string[]; elsewhere: string[] } {
+  const wanted = KAIKKI_POS[pos] ?? [];
+  const of = (fits: boolean) =>
+    (entries ?? []).filter((e) => wanted.includes(e.pos) === fits).flatMap((e) => e.glosses);
+  return { here: of(true), elsewhere: of(false) };
+}
+
 // Wiktionary form-of senses ("inflection of fietsen: …", "plural of …") are noise as glosses.
 const FORM_OF =
   /^(inflection|plural|diminutive|singular|past|present|feminine|comparative|superlative)[^:]* of /i;
