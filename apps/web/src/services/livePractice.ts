@@ -634,6 +634,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       (k) => zipf.get(k) ?? 0,
       focus ?? undefined,
       today,
+      items,
     );
     const speaking = (await deps.canListen?.().catch(() => false)) ?? false;
     const writing = deps.aiUse?.ready() ?? false;

@@ -8,6 +8,8 @@
  *
  * Nothing here is stored: `replay` works θ and d out again from the answers in time order, so
  * every device gets the same numbers. FSRS decides when a word comes back; this decides how hard.
+ * Before a lesson a word's θ is lowered by what FSRS says was forgotten since its last answer
+ * (`forgetting`), because Elo alone never forgets.
  * Pure: no clock, no randomness.
  */
 import type { GrammarPoint } from "./choose.js";
@@ -45,6 +47,10 @@ const KIND_SHARE = 0.5;
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
 const logit = (p: number) => Math.log(p / (1 - p));
+/** Recall is kept in this range before a logit, so θ stays finite. Chosen, not fitted. */
+const RECALL_LO = 0.05;
+const RECALL_HI = 0.95;
+const recallLogit = (p: number) => logit(clamp(p, RECALL_LO, RECALL_HI));
 
 /** The step for something that has `n` answers already. */
 export const stepSize = (n: number): number => K0 / (1 + K_DECAY * n);
@@ -57,12 +63,24 @@ export interface GripStart {
   recentTaps: number;
   /** Reader clozes right minus wrong (hinted ones count half, as in the evidence model). */
   netClozes: number;
+  /** Added to a word's θ from its answers before a lesson (`forgetting`); 0 when left out. */
+  forgetting?: number;
 }
 
 /** θ before any practice answer: logit(pKnown), lower for recent taps, higher for right clozes. */
 export function startGrip(s: GripStart): number {
-  const base = logit(clamp(s.pKnown, 0.05, 0.95));
+  const base = recallLogit(s.pKnown);
   return clamp(base - 0.3 * s.recentTaps + 0.3 * s.netClozes, -LIMIT, LIMIT);
+}
+
+/**
+ * How far θ drops for what was forgotten since the last answer: logit(R now) − logit(R at the last
+ * answer), R from FSRS. "It is also useful to incorporate forgetting, particularly when we are
+ * modeling declarative knowledge" (Pelánek 2016, PDF p. 14). Both are kept in 0.05..0.95, so
+ * recall still that high counts as nothing forgotten.
+ */
+export function forgetting(recallNow: number, recallThen: number): number {
+  return recallLogit(recallNow) - recallLogit(recallThen);
 }
 
 /** Chance of a right answer for grip θ against difficulty d, with guessing chance g. */
@@ -99,10 +117,13 @@ export function difficultyOf(state: EloState, kind: ExerciseKind): number {
   return state.difficulty.get(kind)?.d ?? START_DIFFICULTY[kind];
 }
 
-/** θ of a word now: from its answers, else from what the app knows (`start`). */
+/**
+ * θ of a word now: from its answers, less what was forgotten since (`start.forgetting`), else from
+ * what the app knows (`start`), whose recall now already counts the forgetting.
+ */
 export function gripOf(state: EloState, key: string, start?: GripStart): number {
   const g = state.grip.get(key);
-  if (g) return g.theta;
+  if (g) return clamp(g.theta + (start?.forgetting ?? 0), -LIMIT, LIMIT);
   return start ? startGrip(start) : 0;
 }
 

@@ -25,6 +25,8 @@ export interface WordSignals {
   recentTaps: number;
   /** Reader clozes right minus wrong (hinted count half). */
   netClozes: number;
+  /** What the word's θ drops before this lesson for the time since its last answer (elo.ts). */
+  forgetting?: number;
   /** Newest wrong answer anywhere (reader cloze or practice), ms. */
   lastWrongAt?: number;
   /** The word's card was reviewed today (the app's own cards; unknown in Anki mode). */

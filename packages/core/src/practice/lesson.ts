@@ -48,6 +48,7 @@ const startOf = (s: WordSignals | undefined): GripStart => ({
   pKnown: s?.pKnown ?? 0.3,
   recentTaps: s?.recentTaps ?? 0,
   netClozes: s?.netClozes ?? 0,
+  ...(s?.forgetting !== undefined ? { forgetting: s.forgetting } : {}),
 });
 
 /** Building uses 4–7 words; filling a gap up to 12 (4.7.4). */

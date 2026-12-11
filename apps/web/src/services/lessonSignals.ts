@@ -4,8 +4,12 @@
  * answers (recent misses, how safe the word is). Pure, so it is tested without a database.
  */
 import {
+  SKILL_OF,
+  forgetting,
+  recallAt,
   studyDayStart,
   type EloAnswer,
+  type ItemState,
   type ExerciseKind,
   type GrammarPoint,
   type WordSignals,
@@ -57,6 +61,8 @@ export function lessonSignals(
   always: ReadonlySet<string> = new Set(),
   /** Words reviewed on their own card today: left out until tomorrow (not when named). */
   reviewedToday: ReadonlySet<string> = new Set(),
+  /** The practice schedule (word, skill): how much was forgotten since the last answer. */
+  items: readonly ItemState[] = [],
 ): WordSignals[] {
   const byKey = new Map<string, EloAnswer[]>();
   for (const a of answers) {
@@ -64,6 +70,7 @@ export function lessonSignals(
     if (xs) xs.push(a);
     else byKey.set(a.key, [a]);
   }
+  const itemOf = new Map(items.map((item) => [`${item.key}\0${item.skill}`, item]));
   return infos
     .filter((w) => lessonCandidate(w) || (always.has(w.key) && w.state !== "ignored"))
     .map((w) => {
@@ -100,6 +107,16 @@ export function lessonSignals(
       };
       if (w.lastLookupAt !== undefined) s.lastTapAt = w.lastLookupAt;
       if (lastMiss !== undefined) s.lastWrongAt = lastMiss;
+      // A7: the grip from the answers drops by what FSRS says was forgotten since the last one,
+      // with that answer's skill. Not on the day of the answer, so a word answered today gets the
+      // same exercise as before (chosen, not fitted).
+      const last = mine.reduce<EloAnswer | undefined>(
+        (x, a) => (x && x.at >= a.at ? x : a),
+        undefined,
+      );
+      const item = last && itemOf.get(`${w.key}\0${SKILL_OF[last.kind]}`);
+      if (last && item && !sameDay(last.at, now))
+        s.forgetting = forgetting(recallAt(item, now), recallAt(item, last.at));
       return s;
     });
 }

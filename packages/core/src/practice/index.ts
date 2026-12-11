@@ -6,12 +6,13 @@ export { generate } from "./generate.js";
 export { rankSentences } from "./sentences.js";
 export { buildSession } from "./session.js";
 export { gradeAttempt } from "./grade.js";
-export { review, practiceStats } from "./schedule.js";
+export { recallAt, review, practiceStats } from "./schedule.js";
 export { buildTopicSession, type TopicSentence, type TopicSessionInput } from "./topic.js";
 export {
   START_DIFFICULTY,
   chance,
   difficultyOf,
+  forgetting,
   gripOf,
   guessOf,
   replay as replayElo,

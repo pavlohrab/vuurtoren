@@ -373,4 +373,30 @@ describe("a lesson (4.7)", () => {
     ).map((e) => e.prompt.sentence);
     expect(kinds).not.toContain("Hij beklimt de trap.");
   });
+
+  it("picks another exercise for a word forgotten since its last answer (A7)", () => {
+    const answers = [
+      { key: "huis", kind: "scramble" as const, result: 1, at: NOW - 40 * 86_400_000 },
+      { key: "huis", kind: "cloze-typed" as const, result: 1, at: NOW - 39 * 86_400_000 },
+    ];
+    const pick = (forgetting?: number) =>
+      buildLesson(
+        {
+          words,
+          // No card, so the easiest step is open to it.
+          signals: [
+            sig("huis", { hasCard: false, ...(forgetting === undefined ? {} : { forgetting }) }),
+          ],
+          states: [],
+          answers,
+          now: NOW,
+          only: new Set(["huis"]),
+        },
+        createRng(1),
+      ).find((e) => e.key === "huis" && !UNGRADED.has(e.kind))!;
+    // No forgetting: the same exercise as before A7.
+    expect(pick(0).kind).toBe(pick().kind);
+    // Forgotten: the lower grip changes the pick (cloze-choice to gender, where a guess helps).
+    expect(pick(-4).kind).not.toBe(pick().kind);
+  });
 });

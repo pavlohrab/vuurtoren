@@ -3,6 +3,7 @@ import {
   START_DIFFICULTY,
   chance,
   difficultyOf,
+  forgetting,
   gripOf,
   guessOf,
   replay,
@@ -78,5 +79,27 @@ describe("Elo for exercises (4.7.3)", () => {
     const s = replay([ans("huis", "cloze-typed", 1, 1)], starts);
     expect(gripOf(s, "huis")).toBeGreaterThan(startGrip(starts.get("huis")!));
     expect(gripOf(s, "fiets", { pKnown: 0.2, recentTaps: 0, netClozes: 0 })).toBeLessThan(0);
+  });
+
+  it("lowers a stored grip by what was forgotten since the last answer (Pelánek 2016 p. 14)", () => {
+    const s = replay([ans("huis", "scramble", 1, 1)]);
+    const stored = gripOf(s, "huis");
+    const start = { pKnown: 0.5, recentTaps: 0, netClozes: 0 };
+    // Nothing forgotten: the grip is the stored one.
+    expect(gripOf(s, "huis", { ...start, forgetting: 0 })).toBe(stored);
+    expect(gripOf(s, "huis", { ...start, forgetting: -1 })).toBeCloseTo(stored - 1);
+    // Never outside the range, however much was forgotten.
+    expect(gripOf(s, "huis", { ...start, forgetting: -20 })).toBe(-4);
+    // A word with no answers starts from recall now, which already counts the forgetting.
+    expect(gripOf(s, "fiets", { ...start, forgetting: -1 })).toBeCloseTo(startGrip(start));
+  });
+
+  it("works out the forgetting from recall now and at the last answer", () => {
+    // Recall as high as right after the answer: no change.
+    expect(forgetting(0.99, 1)).toBe(0);
+    // Recall fell from 0.9 to 0.5: logit(0.5) − logit(0.9).
+    expect(forgetting(0.5, 0.9)).toBeCloseTo(-Math.log(9));
+    // Recall is clamped to 0.05..0.95 as for the start, so the shift stays finite.
+    expect(forgetting(0, 1)).toBeCloseTo(-2 * Math.log(19));
   });
 });

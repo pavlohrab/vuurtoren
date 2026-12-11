@@ -1,5 +1,6 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating } from "ts-fsrs";
 import { toFsrsCard } from "../fsrsCard.js";
+import { retrievability } from "../memory.js";
 import type { Grade, ItemState, Skill } from "./types.js";
 
 const DAY_MS = 86_400_000;
@@ -43,6 +44,20 @@ export function review(
     lastReview: now,
     learningSteps: next.learning_steps,
   };
+}
+
+/**
+ * FSRS recall of a practised pair at time `at` (ms), with the scheduler's own parameters. 1 at or
+ * before its last review, which is when this state was made.
+ */
+export function recallAt(state: ItemState, at: number): number {
+  if (state.lastReview === undefined || at <= state.lastReview) return 1;
+  // FSRS-6: the decay is the scheduler's w[20] (0.1542 by default in ts-fsrs 6).
+  return retrievability(
+    (at - state.lastReview) / DAY_MS,
+    state.stability,
+    scheduler.parameters.w[20],
+  );
 }
 
 /**
