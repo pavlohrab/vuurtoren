@@ -39,7 +39,7 @@ you prefer to scroll, choose that under **Aa → Pages**.
 You choose how you read at the top of the page.
 
 - **Read** shows the text with the new words marked.
-- **Gloss** shows the English next to the words you may not know, so you can read without
+- **Gloss** shows the English below the words you may not know, so you can read without
   stopping.
 - **Cloze** hides some words you are learning, and you fill them in.
 - **Side by side** shows each sentence with its English. It scrolls, also on a phone.

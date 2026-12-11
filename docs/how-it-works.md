@@ -12,7 +12,7 @@ reviews on your flashcards. It can read your reviews from Anki if you use it. Vu
 cards use FSRS, a method that uses your review history to decide when a card should come back.
 
 While you read, the app marks a few words worth learning. It favours common words and ones that
-come up again in the text. Tap a word for help, or switch to **Gloss** to see English next to
+come up again in the text. Tap a word for help, or switch to **Gloss** to see English below
 words you may not know. With **New words to learn per page** set to **Auto**, the app uses lookups to
 adjust how many words it marks.
 
