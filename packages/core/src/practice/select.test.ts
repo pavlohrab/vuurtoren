@@ -26,6 +26,11 @@ describe("picking a lesson's words (4.7.2)", () => {
     expect(need(w("a"), NOW)).toBeGreaterThan(need(w("b", { pKnown: 0.97 }), NOW));
   });
 
+  it("counts a word up to 90% recall as needing practice", () => {
+    expect(need(w("a", { pKnown: 0.87 }), NOW)).toBe(need(w("b", { pKnown: 0.5 }), NOW));
+    expect(need(w("a", { pKnown: 0.91 }), NOW)).toBeLessThan(need(w("b", { pKnown: 0.5 }), NOW));
+  });
+
   it("puts a word tapped three times, lately, before an untapped one", () => {
     const tapped = w("tapped", { taps: 3, lastTapAt: NOW - DAY });
     expect(score(tapped, NOW)).toBeGreaterThan(score(w("plain"), NOW));

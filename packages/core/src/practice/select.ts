@@ -42,9 +42,14 @@ export interface WordSignals {
   dismissed: boolean;
 }
 
-/** Recall band where a word is known enough to retrieve but not yet safe. */
+/**
+ * Recall band where a word is known enough to retrieve but not yet safe.
+ * The top is 0.9: in Eglington & Pavlik 2020 (one study) practice aimed at 86% and 94% recall
+ * kept memory best. Pyc & Rawson 2009 point the other way, a correct recall at higher recall
+ * gives less per trial. The bottom (0.3) is chosen, not fitted.
+ */
 const FRAGILE_LOW = 0.3;
-const FRAGILE_HIGH = 0.85;
+const FRAGILE_HIGH = 0.9;
 const SAFE_RECALL = 0.95;
 
 /** How fragile a word is (0..~2.7). */
