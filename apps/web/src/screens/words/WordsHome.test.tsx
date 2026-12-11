@@ -6,7 +6,7 @@ import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 
-// jsdom has no wide window: these are the phone's Words (Q6, Q7, R8-29).
+// jsdom has no wide window: these are the phone's Words.
 function setup(url: string, patch: Partial<AppServices> = {}) {
   const services: AppServices = {
     ...createMockServices({ latencyMs: 0, native: true }),
@@ -30,7 +30,7 @@ describe("Words on a phone", () => {
     expect(screen.queryByRole("heading", { name: "Your words" })).toBeNull();
   });
 
-  it("counts cards, with what is to repeat and what is new, and never says review (R8-4)", async () => {
+  it("counts cards, with what is to repeat and what is new, and never says review", async () => {
     const base = createMockServices({ latencyMs: 0, native: true });
     setup("/words", {
       reviewOverview: async () => ({

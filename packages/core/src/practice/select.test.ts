@@ -21,7 +21,7 @@ const w = (key: string, over: Partial<WordSignals> = {}): WordSignals => ({
   ...over,
 });
 
-describe("picking a lesson's words (4.7.2)", () => {
+describe("picking a lesson's words (5.7.2)", () => {
   it("rates a halfway word above a safe one", () => {
     expect(need(w("a"), NOW)).toBeGreaterThan(need(w("b", { pKnown: 0.97 }), NOW));
   });

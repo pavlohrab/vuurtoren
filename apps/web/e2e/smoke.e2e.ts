@@ -32,7 +32,7 @@ async function inspectWord(page: Page): Promise<void> {
   await page.locator(".k-reader .k-tok", { hasText: /^buurvrouw$/ }).click();
   const panel = page.getByRole("region", { name: "Grammar of this word" });
   await expect(panel).toContainText("de-word");
-  // Without Anki the 5000 common words have cards already (m5): Study first instead of Add.
+  // Without Anki the 5000 common words have cards already: Study first instead of Add.
   await expect(
     page.getByRole("button", { name: /^(Add to |Study first|Study “)/ }).first(),
   ).toBeVisible();
@@ -143,7 +143,7 @@ test("native mode: start with the most common words, offline data in the app", a
   // the story at the learner's level in the reader.
   await page.getByRole("button", { name: "Next" }).click();
   await checkLevel(page);
-  // The walkthrough follows the welcome once, in the story (D4); it can be skipped.
+  // The walkthrough follows the welcome once, in the story; it can be skipped.
   await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible();
   await page.getByRole("button", { name: "Skip the tour" }).click();
   // Skipping it leaves you in the story.
@@ -162,7 +162,7 @@ test("native mode: a word added while reading waits for the next daily plan", as
   await page.getByRole("button", { name: "No" }).click();
   await page.getByRole("button", { name: "Next" }).click();
   await checkLevel(page);
-  // The walkthrough follows the welcome once, in the story (D4); it can be skipped.
+  // The walkthrough follows the welcome once, in the story; it can be skipped.
   await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible();
   await page.getByRole("button", { name: "Skip the tour" }).click();
   await importAndRead(page);

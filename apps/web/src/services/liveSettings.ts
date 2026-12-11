@@ -196,7 +196,7 @@ export function createLiveSettings({
   const connection = async (): Promise<LanguageConnection> => {
     const s = await settings();
     const url = s.nlpUrl;
-    // A computer with a server to sync with analyses there (B6), itself when it can't.
+    // A computer with a server to sync with analyzes there, itself when it can't.
     const server =
       serverLanguageServer && s.analyseOnServer !== false ? await serverLanguageServer() : null;
     if (server) {

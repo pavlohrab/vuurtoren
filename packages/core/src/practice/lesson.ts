@@ -32,11 +32,11 @@ export interface LessonInput {
   speaking?: boolean;
   /** An AI is set up to check sentences: "use" exercises may come in. */
   writing?: boolean;
-  /** The reader's target share of known words (the staircase, 3.6); default 0.95. */
+  /** The reader's target share of known words (the staircase, 4.6); default 0.95. */
   coverage?: number;
   /**
-   * P2: a beginner (few words known yet): no perfect-tense and no past-tense exercises, grammar
-   * that comes later in the course.
+   * A beginner (few words known yet): no perfect-tense and no past-tense exercises, grammar that
+   * comes later in the course.
    */
   beginner?: boolean;
   /** Only these words (a lesson's source: this page, mistakes…); default all. */
@@ -51,7 +51,7 @@ const startOf = (s: WordSignals | undefined): GripStart => ({
   ...(s?.forgetting !== undefined ? { forgetting: s.forgetting } : {}),
 });
 
-/** Building uses 4–7 words; filling a gap up to 12 (4.7.4). */
+/** Building uses 4–7 words; filling a gap up to 12 (5.7.4). */
 const BUILD_MAX_WORDS = 7;
 const GAP_MAX_WORDS = 12;
 /** Other unknown words allowed: none when building, one when filling a gap. */
@@ -91,7 +91,7 @@ function candidates(
     if (kind === "use" && !writing) continue;
     if (kind === "perfect" && beginner) continue;
     const ex = generate(kind, forKind(word, kind, coverage), pool, rng);
-    // Building needs the sentence's English on top (4.7.4); without it, no building.
+    // Building needs the sentence's English on top (5.7.4); without it, no building.
     if (ex && beginner && ex.kind === "verb-form" && /past tense/.test(ex.instruction)) continue;
     if (ex && !((ex.kind === "scramble" || ex.kind === "listen-build") && !ex.prompt.translation))
       out.push(ex);
@@ -100,8 +100,8 @@ function candidates(
 }
 
 /**
- * One tile that doesn't belong, so building isn't only a puzzle (4.7.4): the other article,
- * else another form of a word in the sentence (loopt → loop, groot → grote).
+ * One tile that doesn't belong, so building isn't only a puzzle (5.7.4): the other article, else
+ * another form of a word in the sentence (loopt → loop, groot → grote).
  */
 export function extraTile(pieces: readonly string[]): string | null {
   const has = new Set(pieces.map((p) => p.toLowerCase()));
@@ -122,7 +122,7 @@ function withExtraTile(ex: Exercise): Exercise {
   return { ...ex, pieces: [...ex.pieces.slice(0, at), tile, ...ex.pieces.slice(at)] };
 }
 
-/** The grammar page behind a kind, for the link after a miss (4.7.6). */
+/** The grammar page behind a kind, for the link after a miss (5.7.8). */
 const TOPIC_OF: Partial<Record<ExerciseKind, string>> = {
   gender: "de-het",
   "adjective-e": "adjective-inflection",
@@ -155,7 +155,7 @@ const usedSentence = (ex: Exercise): string | undefined =>
     ? ex.answer
     : undefined);
 
-/** "Where you met it": the word's first sentence, when the exercise used another one (4.7.4). */
+/** "Where you met it": the word's first sentence, when the exercise used another one (5.7.4). */
 function withMetIn(ex: Exercise, word: WordData): Exercise {
   const first = word.sentences.find((x) => x.source === "anki" || x.source === "text");
   if (!first || usedSentence(ex) === first.text) return ex;
@@ -186,7 +186,7 @@ function spreadKinds(xs: Exercise[]): Exercise[] {
   return out;
 }
 
-/** Not graded and not recorded: "meet" and "pairs" (4.7.7). */
+/** Not graded and not recorded: "meet" and "pairs" (5.7.7). */
 export const UNGRADED: ReadonlySet<ExerciseKind> = new Set(["meet", "pairs"]);
 
 /** A new word shown first: its sound, meaning and the sentence where you met it. */
@@ -212,7 +212,7 @@ function meetCard(word: WordData): Exercise | null {
   };
 }
 
-/** Match pairs for three to five words picked at step 1 (a warm-up, 4.7.7). */
+/** Match pairs for three to five words picked at step 1 (a warm-up, 5.7.7). */
 function pairsCard(words: readonly WordData[], rng: Rng): Exercise | null {
   const pairs = words
     .filter((w) => w.glosses[0])
@@ -363,8 +363,8 @@ export function comeBack(
     elo: replay(input.answers, new Map([[missed.key, start]])),
     answers: input.answers,
     cap: STEP_OF[missed.kind] - 1,
-    // Never speaking or listening (P5): those are skipped without a microphone or a voice, and
-    // "it comes back at the end" must hold.
+    // Never speaking or listening: those are skipped without a microphone or a voice, and "it comes
+    // back at the end" must hold.
     avoid: new Set([missed.kind, "say", "dictation", "listen-build"]),
   });
   return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;

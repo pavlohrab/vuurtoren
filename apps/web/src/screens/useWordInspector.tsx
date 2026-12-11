@@ -1,8 +1,8 @@
 /**
  * The word inspector outside the reader and Words: Talk messages, Practice feedback and summary,
- * Home's word chips, a course unit's words. A screen calls `open` with a word as written (and
- * its sentence) or `openKey` with a lemma key, and renders `portal`; the inspector slides in
- * as in the reader, with the same actions.
+ * and a course unit's words. A screen calls `open` with a word as written (and its sentence) or
+ * `openKey` with a lemma key, and renders `portal`; the inspector slides in as in the reader, with
+ * the same actions.
  */
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useState } from "react";

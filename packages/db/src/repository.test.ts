@@ -234,7 +234,7 @@ describe("projections", () => {
     }
   });
 
-  it("ReadingReset makes a text unread again; its readAt follows the reading (B7)", async () => {
+  it("ReadingReset makes a text unread again; its readAt follows the reading", async () => {
     const { repo } = await newRepo();
     await repo.append(importText("t1", "abc"));
     await repo.append({
@@ -255,7 +255,7 @@ describe("projections", () => {
     expect((await repo.listTexts())[0]?.lastSegment).toBe(0);
   });
 
-  it("a word reads as its studied meaning in the learner model (MEANING-1)", async () => {
+  it("a word reads as its studied meaning in the learner model", async () => {
     const { repo } = await newRepo();
     await repo.append({ type: "WordStateSet", lang: "nl", key: "bank~bench", state: "learning" });
     await repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
@@ -663,7 +663,7 @@ describe("projections", () => {
 
   it("StaircaseUpdated keeps the reader's whole state through a rebuild, old and new", async () => {
     const { repo } = await newRepo();
-    // An event from before A5 (with the old lean), then one with the look-up pool and blank cut.
+    // An event from an older version (with the old lean), then one with the look-up pool and blank cut.
     const old = { targetCoverage: 0.975, newWordBudget: 4, lean: -1 } as never;
     await repo.append({ type: "StaircaseUpdated", lang: "de", state: old });
     const state = {

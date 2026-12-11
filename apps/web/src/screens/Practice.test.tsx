@@ -116,7 +116,7 @@ describe("Practice start view", () => {
     await waitFor(() => expect(history.location.search).not.toContain("start"));
   });
 
-  it("a lesson left for a grammar page goes on where it was (P4)", async () => {
+  it("a lesson left for a grammar page goes on where it was", async () => {
     const { user, history, services } = setup();
     await begin(user);
     expect(await screen.findByText(`1 of ${MOCK_EXERCISES.length}`)).toBeInTheDocument();
@@ -340,7 +340,7 @@ describe("Practice session", () => {
     expect(await screen.findByRole("button", { name: `Read ${story.title}` })).toBeInTheDocument();
   });
 
-  it("an empty Practice starts at the level the check found (R8-6)", async () => {
+  it("an empty Practice starts at the level the check found", async () => {
     const { base, services } = emptyServices(true);
     const shelf = await base.storyShelf();
     const a2 = storyToStart(shelf, "A2")!;
@@ -482,7 +482,7 @@ describe("Practice session", () => {
     }
   });
 
-  it("a lesson ended early says what was left, not Every word right (JR6)", async () => {
+  it("a lesson ended early says what was left, not Every word right", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 2);
     const { user } = setup(list);
     await begin(user);
@@ -750,7 +750,7 @@ describe("Practice session", () => {
     expect(screen.queryByText("Lesson done")).not.toBeInTheDocument();
     release();
     expect(await screen.findByText("1 of 1 correct.")).toBeInTheDocument();
-    // The answer that was saving counts as done, not as left (RC4).
+    // The answer that was saving counts as done, not as left.
     const left = list.length - 1;
     if (left > 0)
       expect(

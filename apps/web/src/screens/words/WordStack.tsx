@@ -158,7 +158,7 @@ export function WordStack({
 }: {
   /** The starter levels to offer as chips. */
   levels: readonly number[];
-  /** The set to open on (the level ring's own level, Q6); without it, as below. */
+  /** The set to open on (the level ring's own level); without it, as below. */
   initialChoice?: StackChoice | undefined;
   /** Show a word's details in the word sheet. */
   onOpen: (key: string) => void;
@@ -383,7 +383,7 @@ export function WordStack({
     ...levels.map((l) => ({ id: `level:${l}` as StackChoice, label: starterLevelName(l) })),
   ];
   // Words left in a level: the slice's size less its known words, as in the strip on top
-  // ("69 of 500 known"), so the two add up; with Anki the stack holds fewer (Q7).
+  // ("69 of 500 known"), so the two add up; with Anki the stack holds fewer.
   const stackLevel = choice.startsWith("level:") ? Number(choice.slice("level:".length)) : null;
   const inLevel = progress.data?.find((p) => p.level === stackLevel);
   const leftCount = inLevel
@@ -394,7 +394,7 @@ export function WordStack({
       ? `${leftCount.toLocaleString("en")} ${leftCount === 1 ? "word" : "words"} left in ${starterLevelName(stackLevel)}`
       : null;
 
-  // The chosen chip in view: a level chip sits past the phone's right edge (R8-29).
+  // The chosen chip in view: a level chip sits past the phone's right edge.
   const chipsRef = useRef<HTMLDivElement>(null);
   const chipCount = chips.length;
   useEffect(() => {

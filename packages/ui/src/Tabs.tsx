@@ -20,8 +20,8 @@ export interface TabsProps {
 
 /** Tabs (Radix) rendered as a quiet segmented control. */
 export function Tabs({ items, value, onValueChange, "aria-label": ariaLabel }: TabsProps) {
-  // The chosen tab is always in view: a strip wider than a phone scrolls to it (JR5: Write with
-  // AI, opened from a link, was mostly cut off). Only the strip scrolls, never the page.
+  // The chosen tab is always in view: a strip wider than a phone scrolls to it (Write with AI,
+  // opened from a link, was mostly cut off). Only the strip scrolls, never the page.
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = listRef.current;
@@ -41,7 +41,7 @@ export function Tabs({ items, value, onValueChange, "aria-label": ariaLabel }: T
             value={t.value}
             className="k-tabs-trigger"
             {...(t.short ? { "aria-label": t.label } : {})}
-            // A plain switch (no content): no aria-controls to a panel that isn't drawn (U6).
+            // A plain switch (no content): no aria-controls to a panel that isn't drawn.
             {...(t.content === undefined ? { "aria-controls": undefined } : {})}
           >
             {t.short ? (

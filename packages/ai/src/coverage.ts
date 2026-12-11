@@ -61,7 +61,7 @@ export function findTargets(
 ): Map<string, AnalyzedToken> {
   const keys = new Set(targets.map(normalizeKey).filter(Boolean));
   const out = new Map<string, AnalyzedToken>();
-  // A split separable verb: "belde … op" is opbellen (the particle points at its verb, AI1).
+  // A split separable verb: "belde … op" is opbellen (the particle points at its verb).
   const particleOf = new Map<number, string>();
   for (const t of tokens) if (t.particle_of !== null) particleOf.set(t.particle_of, t.text);
   for (const t of tokens) {

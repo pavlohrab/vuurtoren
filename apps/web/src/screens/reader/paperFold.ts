@@ -1,6 +1,6 @@
 /**
- * The paper turn (mock-reader-book-2.html): a corner of the page follows the finger. The page is
- * cut along the line halfway between the corner C and the finger P, at right angles to C–P. What
+ * The paper turn: a corner of the page follows the finger. The page is cut along the line halfway
+ * between the corner C and the finger P, at right angles to C–P. What
  * lies past that line is mirrored over it: the flap, the back of the paper. No DOM here except
  * the SVG shading string, so the geometry can be tested.
  */
@@ -127,7 +127,7 @@ export function foldShading(
 }
 
 /**
- * SP5: the fold's shading drawn into `svg` for this frame. The first frame builds the nodes
+ * The fold's shading drawn into `svg` for this frame. The first frame builds the nodes
  * (`foldShading`); later frames only move their points and gradients, instead of parsing new
  * markup (and its paper-grain image) on every frame.
  */

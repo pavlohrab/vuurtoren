@@ -130,7 +130,7 @@ describe("createNewsSource", () => {
 
   it("sees a new day although the host's edge cache keeps an old index", async () => {
     // The CDN in front of the data host keeps the first answer for a URL and ignores the
-    // browser's revalidation, as data.vuurtoren.app did for the phone's origin (5 Dec).
+    // browser's revalidation, as data.vuurtoren.app did for the phone's origin.
     let files: Record<string, unknown> = {
       "index.json": index("2026-12-03"),
       "2026-12-03.json": day("2026-12-03"),

@@ -1,4 +1,4 @@
-/* The quiet "…" button and its menu (MenuButton): Library covers and shelves, OCR review, Courses. */
+/* The quiet "…" button and its menu (MenuButton): Your texts covers and shelves, OCR review, Courses. */
 .lib-menu-btn {
   all: unset;
   box-sizing: border-box;
@@ -70,7 +70,7 @@
   }
 }
 
-/* Keyboard focus that shows: the fill alone is 1.16:1 (review 3 Dec, U2). */
+/* Keyboard focus that shows: the fill alone is 1.16:1. */
 .lib-menu-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;

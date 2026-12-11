@@ -11,7 +11,7 @@ const FAST_TYPED_MS = 4000;
  */
 export function gradeAttempt(exercise: Exercise, attempt: Attempt): Grade {
   if (!attempt.correct) return "again";
-  // "Use it" with the sentence starter: helped, so it counts less than writing alone (WRITE-1).
+  // "Use it" with the sentence starter: helped, so it counts less than writing alone.
   if (exercise.kind === "use" && attempt.hintsUsed > 0) return "hard";
   // Hints that give away half the letters (or the whole answer) mean it was not recalled.
   const letters = [...exercise.answer].filter((c) => /\p{L}/u.test(c)).length;

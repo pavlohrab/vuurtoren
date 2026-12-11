@@ -18,7 +18,7 @@ export interface FriendlyError {
   source: ErrorSource;
   /** The original technical message, for a details disclosure. */
   details?: string;
-  /** Where the fix is (SY8: a message says where to go, with a button that goes there). */
+  /** Where the fix is (a message says where to go, with a button that goes there). */
   go?: SettingsPlace;
 }
 

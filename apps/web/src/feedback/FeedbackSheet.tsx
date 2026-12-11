@@ -1,10 +1,9 @@
 /**
- * The feedback button (FB1, mock `.plan/mocks/mock-feedback.html`). One sheet on a phone, a panel
- * on the right on a computer (where the word card opens), with "Point at it". Ways in: the edge
- * tab of test builds, a shake on the phone, Ctrl+Shift+F and the sidebar on a computer, Settings,
- * and "Tell Pavlo" on every error message. FB2 (mock `.plan/mocks/mock-feedback-chat.html`): it's
- * one conversation between the tester and Pavlo; each report is the next message, and his answers
- * come back as a toast and stay in it.
+ * The feedback button. One sheet on a phone, a panel on the right on a computer (where the word
+ * card opens), with "Point at it". Ways in: the edge tab of test builds, a shake on the phone,
+ * Ctrl+Shift+F and the sidebar on a computer, Settings, and "Tell Pavlo" on every error message.
+ * It's one conversation between the tester and Pavlo; each report is the next message, and his
+ * answers come back as a toast and stay in it.
  */
 import {
   createContext,
@@ -302,7 +301,7 @@ function FeedbackForm({
   }, [unread, onRead]);
 
   // Android's back gesture closes the innermost thing too. Without this the app went back a
-  // whole page, which at the start of the app left a black window (FB3).
+  // whole page, which at the start of the app left a black window.
   useBackClose(true, () => {
     if (drawing) setDrawing(false);
     else if (picking) setPicking(false);
@@ -358,7 +357,7 @@ function FeedbackForm({
               new Promise<null>((ok) => setTimeout(() => ok(null), SHOT_WAIT_MS)),
             ])))
           : pointed;
-        // From a text: what the reader showed goes in the log too (R10), on a phone as well.
+        // From a text: what the reader showed goes in the log too, on a phone as well.
         const server = nlpLog && withLog ? await nlpLog().catch(() => null) : null;
         const reading = readingFacts();
         const logText = [reading ? `Reading\n${reading}` : null, server]

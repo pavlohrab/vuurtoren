@@ -53,7 +53,7 @@ describe("WordInspector", () => {
 
   it("renders the entry details", () => {
     const { container } = render(<WordInspector entry={entry} />);
-    // The dictionary word on top, the page's form under it (RD2).
+    // The dictionary word on top, the page's form under it.
     expect(screen.getByRole("heading", { name: "het huis" })).toBeInTheDocument();
     expect(container.querySelector(".k-inspector-lemma")).toHaveTextContent("huizen");
     expect(screen.getByText("house")).toBeInTheDocument();
@@ -81,7 +81,7 @@ describe("WordInspector", () => {
     expect(items).toEqual(["wordless · from woord + -loos", "speechless · in this sentence"]);
   });
 
-  it("a word with several meanings studies the one in this sentence, named (MEANING-1)", () => {
+  it("a word with several meanings studies the one in this sentence, named", () => {
     const onAddToAnki = vi.fn();
     render(
       <WordInspector
@@ -98,7 +98,7 @@ describe("WordInspector", () => {
     expect(onAddToAnki).toHaveBeenCalled();
   });
 
-  it("your own cards: the main button names the meaning it studies (8 Dec)", () => {
+  it("your own cards: the main button names the meaning it studies", () => {
     const native = (status: "new" | "absent", more: object = {}) =>
       render(
         <WordInspector
@@ -175,7 +175,7 @@ describe("WordInspector", () => {
     await userEvent.click(screen.getByRole("button", { name: "I know it" }));
     expect(onAdd).toHaveBeenCalledOnce();
     expect(onMark).toHaveBeenCalledOnce();
-    // No Ignore button (m5): it said nothing and confused people.
+    // No Ignore button: it said nothing and confused people.
     expect(screen.queryByRole("button", { name: "Ignore" })).toBeNull();
   });
 });
@@ -186,7 +186,7 @@ describe("WordInspector Anki states", () => {
     ...e,
     anki: { ...entry.anki, ...a },
   });
-  // The actions only: "Word details" is the phone peek's way to the whole entry (R9).
+  // The actions only: "Word details" is the phone peek's way to the whole entry.
   const names = () =>
     screen
       .getAllByRole("button")
@@ -361,7 +361,7 @@ describe("a long sentence in the phone's peek (around)", () => {
     expect(around("Kort.", 0, 4)).toEqual({ before: "", after: "." });
   });
 
-  it("the state chip is marked changed only after a change from the panel (M10)", () => {
+  it("the state chip is marked changed only after a change from the panel", () => {
     const chip = (c: HTMLElement) => c.querySelector(".k-state");
     const { container, rerender } = render(<WordInspector entry={entry} />);
     expect(chip(container)).not.toHaveAttribute("data-changed");
@@ -384,7 +384,7 @@ describe("a long sentence in the phone's peek (around)", () => {
     expect(chip(container)).not.toHaveAttribute("data-changed");
   });
 
-  describe("the card says when the word is already in your words (R8-22)", () => {
+  describe("the card says when the word is already in your words", () => {
     const card = { forms: <p>forms</p> };
     const note = (e: InspectorEntry) =>
       render(<WordInspector entry={e} card={card} />).container.querySelector(".k-card-note");

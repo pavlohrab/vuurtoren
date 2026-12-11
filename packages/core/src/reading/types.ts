@@ -137,7 +137,7 @@ export interface StaircaseState {
   expected?: number;
   /** Pages in that sum (pages with something to count). */
   pages?: number;
-  /** A page in that sum had the English on screen: the sum cannot say easy (A6). */
+  /** A page in that sum had the English on screen: the sum cannot say easy. */
   shown?: boolean;
   /** Direction of the last step of T and B: 1 harder, -1 easier. */
   lastStep?: number;

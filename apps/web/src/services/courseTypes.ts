@@ -131,13 +131,13 @@ export interface UnitWordView extends UnitWord {
   decks: string[];
 }
 
-/** A reading text or transcript found in a unit, and whether it is already in the Library. */
+/** A reading text or transcript found in a unit, and whether it is already in Your texts. */
 export interface UnitText {
   label: string;
   kind: "text" | "transcript";
   page: number;
   words: number;
-  /** Library text id when imported. */
+  /** Its text id in Your texts when imported. */
   textId?: string;
 }
 
@@ -215,7 +215,7 @@ export interface PackImportResult {
   units: number;
   words: number;
   exercises: number;
-  /** Reading texts and transcripts added to the Library (or already there). */
+  /** Reading texts and transcripts added to Your texts (or already there). */
   texts: number;
   /** Texts that could not be added (analysis failed, e.g. the language server is not reachable). */
   textsFailed: number;
@@ -269,7 +269,7 @@ export interface CourseServices {
   ): Promise<AddMissingResult>;
   /** Grammar topics the unit's texts show, most frequent first. */
   unitGrammar(courseId: string, n: number): Promise<UnitGrammarTopic[]>;
-  /** Recognise exercises, derive answers, extract word lists, add texts to the Library. */
+  /** Recognize exercises, derive answers, extract word lists, add texts to Your texts. */
   analyzeCourse(courseId: string, onProgress?: (p: ImportProgress) => void): Promise<void>;
   courseList(): Promise<CourseListItem[]>;
   course(courseId: string): Promise<CourseView | null>;

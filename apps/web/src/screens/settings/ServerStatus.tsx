@@ -377,8 +377,8 @@ interface SyntaxDotStatus {
 }
 
 /**
- * SX4: on a Linux computer, SyntaxDot (the better sentence structure) comes from here instead
- * of four commands in the install guide. Elsewhere it can't run, and this says nothing.
+ * On a Linux computer, SyntaxDot (the better sentence structure) comes from here instead of four
+ * commands in the install guide. Elsewhere it can't run, and this says nothing.
  */
 export function SyntaxDotDownload({ nlp, onDone }: { nlp: string; onDone: () => void }) {
   const qc = useQueryClient();

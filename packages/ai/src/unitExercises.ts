@@ -1,5 +1,5 @@
 /**
- * "Generate exercises like this unit" (docs/ai.md, Unit exercises).
+ * "Generate exercises like this unit" (docs/dev/algorithms.md 8).
  *
  * One request asks for new exercises of the kinds the book's unit has (gap fill, sentence
  * building, questions about a short text) using the unit's words and, when the unit's texts

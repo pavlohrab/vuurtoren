@@ -1,5 +1,5 @@
-//! "Connect a phone" (SY1, `.plan/notes/sy1-connect-a-phone.md`): the computer as its own phone's
-//! sync place on the home network. This is the core without any HTTP library: the same routes,
+//! "Connect a phone": the computer as its own phone's sync place on the home network. This is the
+//! core without any HTTP library: the same routes,
 //! answers and write rules as the Vuurtoren server's sync API (`server/api/src/server.ts`,
 //! `sync.ts`), so the phone's existing server code works unchanged. The HTTPS listener (with the
 //! certificate pinned in the QR code) goes on top of [`Lan::dispatch`].
@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 /// Largest file a phone may put (the server's `MAX_SYNC_FILE_BYTES`).
 pub const MAX_FILE: usize = 64 * 1024 * 1024;
 /// The body of anything but a paired phone's upload: pairing and proof are a few hundred bytes
-/// (review 3 Dec, R2: the listener read 64 MiB from anyone before it looked who asked).
+/// (the listener read 64 MiB from anyone before it looked who asked).
 pub const SMALL_BODY: usize = 16 * 1024;
 /// How long the computer waits for the yes once a phone used the code (the phone waits as long).
 const ASK_SECONDS: u64 = 600;
@@ -54,7 +54,7 @@ struct Code {
     handover: Option<serde_json::Value>,
 }
 
-/// A phone that used the right code, waiting for "Is this your phone?" on the computer (SY12).
+/// A phone that used the right code, waiting for "Is this your phone?" on the computer.
 struct Asking {
     id: String,
     name: String,
@@ -92,12 +92,12 @@ pub struct Lan {
     code: Option<Code>,
     /// The phones changed since they were last saved ([`Lan::take_dirty`]).
     dirty: bool,
-    /// SY5: this computer syncs through another place now (a server, WebDAV): its phones are
-    /// told so, and get nothing from the old folder.
+    /// This computer syncs through another place now (a server, WebDAV): its phones are told so,
+    /// and get nothing from the old folder.
     moved: bool,
-    /// SY12: the phone that used the code, until the computer said yes or no.
+    /// The phone that used the code, until the computer said yes or no.
     asking: Option<Asking>,
-    /// SHA-256 of this listener's certificate: what `prove` binds the code to (SY9).
+    /// SHA-256 of this listener's certificate: what `prove` binds the code to.
     fingerprint: String,
 }
 
@@ -110,7 +110,7 @@ fn refused(status: u16, error: &str) -> Reply {
     )
 }
 
-/// HMAC-SHA256 (RFC 2104), hex: the typed code's proof (SY9).
+/// HMAC-SHA256 (RFC 2104), hex: the typed code's proof.
 pub fn hmac_sha256(key: &[u8], message: &[u8]) -> String {
     const BLOCK: usize = 64;
     let mut k = if key.len() > BLOCK {
@@ -134,7 +134,7 @@ pub fn hmac_sha256(key: &[u8], message: &[u8]) -> String {
         .collect()
 }
 
-/// What the typed code proves (SY9): the phone's random value and this computer's certificate.
+/// What the typed code proves: the phone's random value and this computer's certificate.
 pub fn proof_message(nonce: &str, fingerprint: &str) -> Vec<u8> {
     format!("vuurtoren-pair:{nonce}:{}", fingerprint.to_lowercase()).into_bytes()
 }
@@ -289,8 +289,8 @@ impl Lan {
         self.fingerprint = fingerprint.to_lowercase();
     }
 
-    /// SY9, the typed code: before the phone sends the code, the computer shows it knows it, bound
-    /// to its own certificate. A phone that sees another certificate (someone in between) gets a
+    /// The typed code: before the phone sends the code, the computer shows it knows it, bound to
+    /// its own certificate. A phone that sees another certificate (someone in between) gets a
     /// proof that doesn't match and stops. Each proof costs one of the code's tries. One proof
     /// is enough to guess the code offline, so the code's ten minutes and the computer's yes are
     /// what keep it safe.
@@ -333,7 +333,7 @@ impl Lan {
     }
 
     /// `parts` inside the folder, refusing links on the way, as the folder commands do
-    /// (`sync::inside`; review 3 Dec, R3).
+    /// (`sync::inside`).
     fn file(&self, parts: &[String], allow_empty: bool) -> Result<PathBuf, Reply> {
         // The phones' own place in the app's data may not be there before the first file.
         let _ = fs::create_dir_all(&self.root);
@@ -341,7 +341,7 @@ impl Lan {
             .map_err(|e| Reply::fail(403, &e))
     }
 
-    /// How much body to read before `dispatch`: a file only from a paired phone (R2).
+    /// How much body to read before `dispatch`: a file only from a paired phone.
     pub fn body_limit(&self, method: &str, path: &str, bearer: Option<&str>) -> usize {
         let known = bearer.is_some_and(|t| {
             let h = hash(t);
@@ -417,7 +417,7 @@ impl Lan {
             return Reply::fail(401, "That code is not the one on the computer.");
         }
         // The code is used up now. Nothing goes to the phone before the computer says yes:
-        // whoever reads the code off the screen can't take the key unseen (SY12).
+        // whoever reads the code off the screen can't take the key unseen.
         let Some(code) = self.code.take() else {
             return Reply::fail(401, "Show a new code on the computer and scan it again.");
         };
@@ -523,7 +523,7 @@ impl Lan {
     }
 
     /// One request; `only_new`: `If-None-Match: *`, a create that must not overwrite (409 when
-    /// the file is there, as server/api; review 3 Dec, A2).
+    /// the file is there, as server/api).
     #[allow(clippy::too_many_arguments)]
     pub fn dispatch_request(
         &mut self,
@@ -536,7 +536,7 @@ impl Lan {
         now: u64,
     ) -> Reply {
         // Only a paired phone learns what answers here: on a café's Wi-Fi nobody else should
-        // see a Vuurtoren computer (security review, SY13).
+        // see a Vuurtoren computer.
         if path == "/api/health" && method == "GET" {
             let known = bearer.is_some_and(|t| {
                 let h = hash(t);
@@ -647,8 +647,8 @@ impl Lan {
                     _ => Reply::fail(404, "Not found."),
                 }
             }
-            // Start again on this computer, as on the server (SY-R; review 3 Dec, A2): the data
-            // moves aside, never deleted. Only the phone that made the vault may.
+            // Start again on this computer, as on the server: the data moves aside, never deleted.
+            // Only the phone that made the vault may.
             ("/api/sync/archives" | "/api/sync/archive" | "/api/sync/restore", _)
                 if !self.phones[phone].vault =>
             {
@@ -781,7 +781,7 @@ mod tests {
         HashMap::from([(k.to_string(), v.to_string())])
     }
 
-    /// The code, the computer's yes (SY12), and the token: the answer of the wait.
+    /// The code, the computer's yes, and the token: the answer of the wait.
     fn pair_with_yes(lan: &mut Lan, code: &str, now: u64) -> serde_json::Value {
         let r = lan.dispatch(
             "POST",
@@ -826,7 +826,7 @@ mod tests {
         );
     }
 
-    /// SY9: the computer proves it knows the code, bound to its certificate; each proof is a try.
+    /// The computer proves it knows the code, bound to its certificate; each proof is a try.
     #[test]
     fn the_typed_code_is_proved_before_it_is_sent() {
         let dir = tempfile::tempdir().unwrap();
@@ -880,7 +880,7 @@ mod tests {
         assert_eq!(r.status, 401);
     }
 
-    /// SY12: nothing goes to the phone before the computer says yes; "no" ends it.
+    /// Nothing goes to the phone before the computer says yes; "no" ends it.
     #[test]
     fn the_computer_says_yes_or_no_before_the_key_goes() {
         let dir = tempfile::tempdir().unwrap();
@@ -1104,8 +1104,8 @@ mod tests {
             .exists());
     }
 
-    /// Review 3 Dec (R3): a link planted in the shared folder (a Syncthing peer) must not send a
-    /// phone's reads or writes outside it, as `sync::inside` already guards the folder commands.
+    /// A link planted in the shared folder (a Syncthing peer) must not send a phone's reads or
+    /// writes outside it, as `sync::inside` already guards the folder commands.
     #[cfg(unix)]
     #[test]
     fn links_in_the_folder_are_not_followed() {
@@ -1147,8 +1147,8 @@ mod tests {
         assert!(!outside.path().join("seg-1.kan").exists());
     }
 
-    /// Review 3 Dec (A2): `create` sends `If-None-Match: *` and needs a 409 when the file is
-    /// there, as server/api answers; without it a create quietly overwrote.
+    /// `create` sends `If-None-Match: *` and needs a 409 when the file is there, as server/api
+    /// answers; without it a create quietly overwrote.
     #[test]
     fn a_create_does_not_overwrite() {
         let dir = tempfile::tempdir().unwrap();
@@ -1166,7 +1166,7 @@ mod tests {
         );
     }
 
-    /// Review 3 Dec (R2): only a paired phone's file upload may send a big body.
+    /// Only a paired phone's file upload may send a big body.
     #[test]
     fn a_big_body_only_for_a_paired_upload() {
         let dir = tempfile::tempdir().unwrap();
@@ -1184,8 +1184,8 @@ mod tests {
         assert_eq!(lan.body_limit("POST", "/api/sync/pair", None), SMALL_BODY);
     }
 
-    /// Review 3 Dec (A2): Start again on the computer, as on the server (SY-R). The data moves
-    /// aside, never deleted, and comes back with restore.
+    /// Start again on the computer, as on the server. The data moves aside, never deleted, and
+    /// comes back with restore.
     #[test]
     fn archive_moves_the_data_aside_and_restore_brings_it_back() {
         let dir = tempfile::tempdir().unwrap();
@@ -1307,7 +1307,7 @@ mod tests {
         assert!(dir.path().join("vuurtoren/vault.json").is_file());
     }
 
-    /// SY5: a computer that moved to another place tells its phones, and serves them nothing.
+    /// A computer that moved to another place tells its phones, and serves them nothing.
     #[test]
     fn a_computer_that_moved_tells_its_phones() {
         let dir = tempfile::tempdir().unwrap();

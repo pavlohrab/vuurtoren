@@ -1,5 +1,5 @@
 /**
- * The live services over a seeded local repository: batched Library results, sync while the
+ * The live services over a seeded local repository: batched results for Your texts, sync while the
  * app is open, and the analyzer version of cached analyses.
  */
 import { type AnalyzedToken, textDifficulty } from "@app/core";

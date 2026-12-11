@@ -55,11 +55,11 @@ const recallLogit = (p: number) => logit(clamp(p, RECALL_LO, RECALL_HI));
 /** The step for something that has `n` answers already. */
 export const stepSize = (n: number): number => K0 / (1 + K_DECAY * n);
 
-/** What the app knows about a word before any practice answer (4.7.1). */
+/** What the app knows about a word before any practice answer (5.7.1). */
 export interface GripStart {
   /** Recall now from the learner model, 0..1. */
   pKnown: number;
-  /** Taps on the word in the last 14 days. */
+  /** Taps on the word, capped at 3, when the newest is in the last 14 days, else 0. */
   recentTaps: number;
   /** Reader clozes right minus wrong (hinted ones count half, as in the evidence model). */
   netClozes: number;

@@ -26,7 +26,7 @@ export interface PlayerDeps {
  */
 let turn = 0;
 
-/** Who wants to know when something starts or stops sounding (the volume keys, R5). */
+/** Who wants to know when something starts or stops sounding (the volume keys). */
 const soundingListeners = new Set<(on: boolean) => void>();
 let sounding = 0;
 

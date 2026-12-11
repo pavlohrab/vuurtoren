@@ -24,7 +24,7 @@ describe("parseSource", () => {
   });
 });
 
-describe("groupMeanings (MEANING-1)", () => {
+describe("groupMeanings", () => {
   const row = (key: string): WordRow => ({
     key,
     lemma: key.split("~")[0]!,
@@ -58,7 +58,7 @@ describe("nextIn", () => {
 });
 
 describe("Words", () => {
-  it("native mode: a Next column says when each started card comes back (UI5)", async () => {
+  it("native mode: a Next column says when each started card comes back", async () => {
     const native = createMockServices({ latencyMs: 0, native: true });
     const history = createMemoryHistory({ initialEntries: ["/words/all?layout=search"] });
     render(<App services={native} history={history} />);
@@ -172,7 +172,7 @@ describe("Words", () => {
     expect(screen.queryByRole("link", { name: /Add the starter levels/ })).toBeNull();
   });
 
-  it("Show more in the level view shows more without reading every word again (P6)", async () => {
+  it("Show more in the level view shows more without reading every word again", async () => {
     const mock = createMockServices({ latencyMs: 0 });
     const base = await mock.words();
     const many = Array.from({ length: 120 }, (_, n) => ({
@@ -222,7 +222,7 @@ describe("Words", () => {
     expect(within(panel).queryByText(/Recall/)).toBeNull();
   });
 
-  it("opens on all your words, Word · Meaning · State · Level, no optional columns (UI5)", async () => {
+  it("opens on all your words, Word · Meaning · State · Level, no optional columns", async () => {
     setup("/words/all?layout=search");
     expect(await screen.findByRole("radio", { name: "All" })).toBeChecked();
     const table = await screen.findByRole("table");

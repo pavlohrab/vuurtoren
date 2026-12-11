@@ -84,11 +84,11 @@ export interface ExampleSentence {
   source: "anki" | "text" | "ai" | "tatoeba";
   /** Other words in it the learner doesn't know (set by lessons; fewer ranks first). */
   unknown?: number;
-  /** Where the learner met the word: tried first the first time (lessons, 4.7.4). */
+  /** Where the learner met the word: tried first the first time (lessons, 5.7.4). */
   first?: boolean;
   /**
-   * Sentence variety (VAR-1): a nudge to the ranking, lower first. Fresh after a right answer
-   * without help, familiar after a miss (set by lessons from what this device remembers).
+   * Sentence variety: a nudge to the ranking, lower first. Fresh after a right answer without help,
+   * familiar after a miss (set by lessons from what this device remembers).
    */
   variety?: number;
   /**
@@ -172,12 +172,12 @@ export interface Exercise {
     speak?: string;
     /**
      * "Use it": the start of an example sentence, up to and with the word, offered on request
-     * as a step before writing alone (WRITE-1); taking it counts as help.
+     * as a step before writing alone; taking it counts as help.
      */
     starter?: string;
     /**
      * "Use it": a few words from an example sentence to build with, a lighter help than the
-     * starter (WRITE-1b); taking them counts as help too.
+     * starter; taking them counts as help too.
      */
     blocks?: string[];
   };
@@ -195,7 +195,7 @@ export interface Exercise {
   pairs?: { nl: string; en: string }[];
   /** The grammar page that explains this exercise (an id in @app/content), set by lessons. */
   topic?: string;
-  /** The sentence where the learner met the word, when the exercise used a simpler one (4.7.4). */
+  /** The sentence where the learner met the word, when the exercise used a simpler one (5.7.4). */
   metIn?: { text: string; translation?: string };
 }
 

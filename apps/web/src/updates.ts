@@ -1,6 +1,6 @@
 /**
- * New versions for the Android app from GitHub (TR12). The computer app updates itself (the
- * Tauri updater); a store build (`VUURTOREN_STORE=play` at build time) is updated by its store.
+ * New versions for the Android app from GitHub. The computer app updates itself (the Tauri
+ * updater); a store build (`VUURTOREN_STORE=play` at build time) is updated by its store.
  * For the APK from GitHub: at most once a day ask GitHub for the latest release, and when it is
  * newer than this app, Read shows a quiet card (UpdateCard). Not now hides it until the next
  * version. Settings can turn the check off. The state is per device (localStorage).

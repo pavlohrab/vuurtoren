@@ -139,11 +139,11 @@ describe("the More sheet", () => {
     expect(levelUp("/words/all")).toBeNull();
   });
 
-  it("Practice and Review started from Read or a text go back there, else to Words (JR1)", () => {
+  it("Practice and Review started from Read or a text go back there, else to Words", () => {
     expect(levelUp("/practice", { from: "read" })).toEqual({ to: "/" });
     expect(levelUp("/review", { from: "read" })).toEqual({ to: "/" });
     expect(levelUp("/practice", { from: "text:t1" })).toEqual({ to: "/read/t1" });
-    // A lesson from a text's words, or from its end screen, goes back there (JR2).
+    // A lesson from a text's words, or from its end screen, goes back there.
     expect(levelUp("/practice", { from: "words:t1" })).toEqual({ to: "/read/t1/words" });
     expect(levelUp("/practice", { from: "done:t1" })).toEqual({
       to: "/read/t1",
@@ -154,7 +154,7 @@ describe("the More sheet", () => {
   });
 });
 
-describe("Back from a grammar topic the reader opened (RD5)", () => {
+describe("Back from a grammar topic the reader opened", () => {
   afterEach(() => sessionStorage.clear());
   const saved = {
     textId: "t1",

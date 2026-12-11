@@ -59,8 +59,8 @@ function classifyOne(
   const key = tokenKey(t, model, split);
   if (t.is_propn || t.is_num || t.unlisted) return { i: t.i, label: "ignored", key, pKnown: 1 };
   let k = model.get(key);
-  // MEANING-1: the word's English here says which meaning this is. A meaning with a card of its
-  // own answers for it; another meaning answers with the word's own card, or as new when the
+  // The word's English here says which meaning this is. A meaning with a card of its own answers
+  // for it; another meaning answers with the word's own card, or as new when the
   // word has none (it only stood for its studied meaning).
   if (here?.english && here.meanings?.length) {
     const fit = here.meanings.find((m) =>

@@ -1,6 +1,6 @@
 /**
- * One plain line in the word card when this phone has no dictionary yet (m5, OB3): meanings and
- * forms then come only from the text, so say where to get it. Nothing on a computer.
+ * One plain line in the word card when this phone has no dictionary yet: meanings and forms then
+ * come only from the text, so say where to get it. Nothing on a computer.
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";

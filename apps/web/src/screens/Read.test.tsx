@@ -128,7 +128,7 @@ describe("Library screen", () => {
     // In book mode the credit (the retelling and its licence) waits for the end of the story.
     expect(await screen.findByRole("heading", { name: /Klaas Vaak/ })).toBeVisible();
     expect(screen.queryByText(/The Dutch folk figure Klaas Vaak/)).toBeNull();
-    // Opening it again finds the same Library text.
+    // Opening it again finds the same text in Your texts.
     const again = await services.openStory("klaas-vaak");
     expect(`/read/${again}`).toBe(first);
     expect(
@@ -234,7 +234,7 @@ describe("Library screen", () => {
     await waitFor(() => expect(history.location.pathname).toBe("/courses/demo-course/3"));
   });
 
-  it("moves a text from one shelf to another, and takes it off (F5)", async () => {
+  it("moves a text from one shelf to another, and takes it off", async () => {
     const { user, services } = setup();
     await services.createShelf("Nieuws", ["t-markt"]);
     await services.createShelf("Later", []);

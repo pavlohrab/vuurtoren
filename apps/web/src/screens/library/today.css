@@ -1,4 +1,4 @@
-/* Today on Read (screens/library/TodayStrip.tsx, mock journey 03): the book to continue as a
+/* Today on Read (screens/library/TodayStrip.tsx): the book to continue as a
    tinted card (cover, title, page and time left, a thin progress line, Continue), then the
    day's learning as a quiet row of links under it. */
 .today {
@@ -24,7 +24,7 @@
   display: block;
   width: 96px;
   border-radius: 10px;
-  /* The cover runs the card's whole height, top to the foot of Start reading (Pavlo, 1 Dec). */
+  /* The cover runs the card's whole height, top to the foot of Start reading. */
   align-self: stretch;
 }
 .today-cover > .k-cover {
@@ -194,7 +194,7 @@
   .today-setup {
     flex-wrap: wrap;
   }
-  /* Read's header keeps Add text beside the title (mock journey 03). */
+  /* Read's header keeps Add text beside the title. */
   .library .page-head {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
@@ -256,7 +256,7 @@
   }
 }
 
-/* IOS7: the Home Screen hint on an iPhone or iPad in Safari (once on Read, always in Settings). */
+/* The Home Screen hint on an iPhone or iPad in Safari (once on Read, always in Settings). */
 .ios-install {
   display: grid;
   gap: 4px;

@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 describe("Settings → Sync", { timeout: 20_000 }, () => {
-  it("begins with Set up sync; Android Back goes one step back (JR8)", async () => {
+  it("begins with Set up sync; Android Back goes one step back", async () => {
     const { user } = setup();
     expect(await screen.findByRole("heading", { name: "Set up sync" })).toBeVisible();
     // The pairing code is there, folded under it.
@@ -65,7 +65,7 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     expect(await screen.findByRole("heading", { name: "Set up sync" })).toBeVisible();
     // Folders need the desktop app.
     expect(screen.queryByRole("radio", { name: /folder you already sync/ })).toBeNull();
-    // One step at a time (SY8): Next says what is missing, under the field.
+    // One step at a time: Next says what is missing, under the field.
     expect(screen.getByText(/Step 1 of 3/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(
@@ -171,7 +171,7 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     expect(screen.queryByText(/GitHub/)).toBeNull();
   });
 
-  it("Start on a place that already has sync data shows its own screen: Join or change it (S2)", async () => {
+  it("Start on a place that already has sync data shows its own screen: Join or change it", async () => {
     const setUpSync = vi.fn(async () => {
       throw new Error(
         "This sync folder already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
@@ -191,7 +191,7 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     expect(
       await screen.findByRole("heading", { name: "This server already has synced data." }),
     ).toBeVisible();
-    // Replacing the data waits behind a flag (SY-R).
+    // Replacing the data waits behind a flag.
     expect(screen.queryByRole("button", { name: /Replace it/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Join this data" }));
     expect(screen.getByLabelText("Passphrase or recovery key")).toHaveValue("");
@@ -443,7 +443,7 @@ function phoneWindow() {
   );
 }
 
-describe("Settings → Sync on a phone-sized window (R8-42)", { timeout: 20_000 }, () => {
+describe("Settings → Sync on a phone-sized window", { timeout: 20_000 }, () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("starts with the pairing code, open, above Set up sync", async () => {

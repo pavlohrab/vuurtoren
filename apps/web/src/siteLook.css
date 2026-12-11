@@ -303,7 +303,7 @@
 }
 
 /* The reader's bar on a computer: a plain bar on the page's edge, not a floating panel. The
-   phone keeps its own bar, which hides and comes back and holds the status bar (U1, 3 Dec). */
+   phone keeps its own bar, which hides and comes back and holds the status bar. */
 @media (min-width: 700px) {
   :root:root[data-book] .topbar {
     margin: 0;
@@ -339,7 +339,7 @@
   border: 1px solid var(--line-strong);
   background: var(--sheet);
 }
-/* The modes as one ruled row of cells (the mock): a line between them, the one in use framed. */
+/* The modes as one ruled row of cells: a line between them, the one in use framed. */
 :root .k-tabs-list,
 :root:root[data-book] .topbar .k-tabs-list {
   gap: 0;
@@ -388,7 +388,7 @@
 }
 
 /* Forced colours (Windows high contrast) drop shadows and fills: the current mode and page
-   keep a real outline (review 3 Dec, U8). */
+   keep a real outline. */
 @media (forced-colors: active) {
   :root .k-tabs-trigger[data-state="active"],
   :root .nav-link[data-status="active"],

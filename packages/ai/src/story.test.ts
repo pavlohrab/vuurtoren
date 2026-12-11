@@ -56,7 +56,7 @@ describe("story prompt and parsing", () => {
     const s = estimateStoryTokens({ length: "short", knownLemmas: setup.knownLemmas });
     const l = estimateStoryTokens({ length: "long", knownLemmas: setup.knownLemmas });
     expect(l.output).toBeGreaterThan(s.output);
-    // Check the Dutch is one more call: it counts (JR5).
+    // Check the Dutch is one more call: it counts.
     const c = estimateStoryTokens({
       length: "short",
       knownLemmas: setup.knownLemmas,
@@ -181,7 +181,7 @@ describe("generateStory", () => {
     expect(r.text).toBe("Ik ga naar de markt en koop een brood bij de kraam");
   });
 
-  it("a rewrite_needed from the editor gets one rewrite with what it found (AI3b)", async () => {
+  it("a rewrite_needed from the editor gets one rewrite with what it found", async () => {
     const editor = JSON.stringify({
       status: "rewrite_needed",
       edits: [],

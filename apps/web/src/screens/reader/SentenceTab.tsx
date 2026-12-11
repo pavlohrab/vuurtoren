@@ -1,6 +1,6 @@
 /**
- * The Sentence tab (F3): the Dutch, its English and the sentence part by part, linked. Tap a word
- * in the Dutch, the English or the parts and it lights up with its partner words on the other
+ * The Sentence tab: the Dutch, its English and the sentence part by part, linked. Tap a word in the
+ * Dutch, the English or the parts and it lights up with its partner words on the other
  * side, in side by side's colours. Ctrl-click, or a long press on the phone, adds the next word in
  * the next colour; tapping a marked word again clears it.
  */

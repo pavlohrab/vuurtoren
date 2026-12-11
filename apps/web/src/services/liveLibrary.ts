@@ -1,5 +1,5 @@
 /**
- * Library organisation over the repository: TextMetaUpdated / TextCoverSet / Shelf* events and
+ * Organizing Your texts over the repository: TextMetaUpdated / TextCoverSet / Shelf* events and
  * cover images as blobs (browser: in the OPFS database; server: /api/blobs).
  */
 import { type VuurtorenRepository, createUlidGenerator } from "@app/db";

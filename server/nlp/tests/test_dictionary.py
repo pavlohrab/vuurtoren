@@ -94,7 +94,7 @@ def test_gloss_endpoint_503_when_missing(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 def test_rude_meanings_come_last_and_labelled_informal_stays() -> None:
-    """WC8: vulgar, offensive and slang meanings go last with their label, like the old ones."""
+    """Vulgar, offensive and slang meanings go last with their label, like the old ones."""
     from vuurtoren_nlp.dictionary import extract_glosses, sense_mark
 
     senses = [

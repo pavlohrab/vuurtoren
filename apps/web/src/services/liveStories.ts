@@ -1,7 +1,7 @@
 /**
  * The Stories shelf over the repository: the bundled graded stories with the learner's coverage,
- * and opening one, which adds it to the Library as a normal text (once) with its bundled
- * analysis, so it reads at once and offline, and the bundle's word pairs and grammar hits for
+ * and opening one, which adds it to Your texts as a normal text (once) with its bundled analysis,
+ * so it reads at once and offline, and the bundle's word pairs and grammar hits for
  * side by side and the grammar marks. The daily news and the story of the day (Dutch) open
  * the same way, from the cached day files, and go on the Daily shelf.
  */
@@ -38,7 +38,7 @@ import {
   storySlugOf,
 } from "./stories.js";
 
-/** A Library text, as far as finding its story goes. */
+/** A text in Your texts, as far as finding its story goes. */
 type StoryTextRef = { content: string; sourceRef?: string | undefined };
 
 export interface LiveStoriesDeps {
@@ -119,8 +119,8 @@ export function createLiveStories(deps: LiveStoriesDeps) {
       textsOnePerStory(),
       starterRanks().catch(() => null),
     ]);
-    // The shelf's small summary (SP4); the full stories load when one opens. Tests that pass
-    // their own stories get covers from those.
+    // The shelf's small summary; the full stories load when one opens. Tests that pass their own
+    // stories get covers from those.
     if (deps.stories) return storyCovers(await deps.stories(), model, texts, rank);
     return shelfCovers(await loadShelf(), model, texts, rank);
   }
@@ -154,7 +154,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     return textId;
   }
 
-  /** The Library text of the story: added on first open, the same text afterwards. */
+  /** The story's text in Your texts: added on first open, the same text afterwards. */
   function openStory(slug: string): Promise<string> {
     const running = opening.get(slug);
     if (running) return running;
@@ -300,7 +300,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     return textId;
   }
 
-  /** The Library text of a news item: added on first open, the same text afterwards. */
+  /** A news item's text in Your texts: added on first open, the same text afterwards. */
   function openNews(date: string, slug: string): Promise<string> {
     const key = newsRef(date, slug);
     const running = opening.get(key);

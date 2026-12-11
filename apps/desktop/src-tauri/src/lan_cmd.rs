@@ -1,5 +1,5 @@
-//! The app's commands for "Connect a phone" (SY1): start the computer's HTTPS listener, make a
-//! pairing code (with the handover the phone gets), list and remove phones. Computers only.
+//! The app's commands for "Connect a phone": start the computer's HTTPS listener, make a pairing
+//! code (with the handover the phone gets), list and remove phones. Computers only.
 //! Files in the app's data folder: `sync-place/` (the place when the computer has no other),
 //! `lan-root` (the computer's own sync folder, when the phones use that one instead),
 //! `lan-phones.json` (the phones, tokens as hashes), `lan-port` (the port, kept across starts),
@@ -32,8 +32,7 @@ fn picked_roots(app: &AppHandle) -> Vec<String> {
 }
 
 /// A folder the phones may be served from: one the user picked, and there. The page names it,
-/// so without this check it could hand any folder of this computer to the network (review
-/// 3 Dec, R1), which the folder commands already refuse (`sync::allowed_root`).
+/// so without this check it could hand any folder of this computer to the network, which the folder commands already refuse (`sync::allowed_root`).
 fn lan_folder(folder: &str, roots: &[String]) -> Result<PathBuf, String> {
     let path = crate::sync::allowed_root(folder, roots)?;
     if !path.is_dir() {
@@ -167,8 +166,7 @@ pub fn lan_code(app: AppHandle, handover: Option<serde_json::Value>) -> Result<S
     Ok(lan.new_code_with(now, handover))
 }
 
-/// The phone that used the code and waits for "Is this your phone?" (SY12): `{id, name}`, or
-/// null.
+/// The phone that used the code and waits for "Is this your phone?": `{id, name}`, or null.
 #[tauri::command]
 pub fn lan_asking(app: AppHandle) -> Result<serde_json::Value, String> {
     let now = SystemTime::now()
@@ -180,7 +178,7 @@ pub fn lan_asking(app: AppHandle) -> Result<serde_json::Value, String> {
     Ok(lan.asking_json(now))
 }
 
-/// The computer's answer to "Is this your phone?" (SY12).
+/// The computer's answer to "Is this your phone?".
 #[tauri::command]
 pub fn lan_answer(app: AppHandle, id: String, yes: bool) -> Result<bool, String> {
     let hub = hub(&app)?;
@@ -188,11 +186,11 @@ pub fn lan_answer(app: AppHandle, id: String, yes: bool) -> Result<bool, String>
     Ok(lan.answer(&id, yes))
 }
 
-/// Kept while this computer syncs through another place (SY5).
+/// Kept while this computer syncs through another place.
 const MOVED_FILE: &str = "lan-moved";
 
-/// The computer moved from its folder to a server or WebDAV, or stopped syncing (SY5): its
-/// phones are told so (410) instead of syncing with a folder nobody updates. Remembered across
+/// The computer moved from its folder to a server or WebDAV, or stopped syncing: its phones are
+/// told so (410) instead of syncing with a folder nobody updates. Remembered across
 /// starts; a new code clears it.
 #[tauri::command]
 pub fn lan_moved(app: AppHandle) -> Result<(), String> {
@@ -226,8 +224,8 @@ pub fn lan_remove(app: AppHandle, hash: String) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-/// What the computer's firewall does to the phone port (SY9). firewalld (Fedora, openSUSE) can be
-/// asked without admin rights; ufw (Ubuntu, Mint) only says that it runs, so `open` is None there.
+/// What the computer's firewall does to the phone port. firewalld (Fedora, openSUSE) can be asked
+/// without admin rights; ufw (Ubuntu, Mint) only says that it runs, so `open` is None there.
 /// Elsewhere `tool` is None and the app says nothing.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

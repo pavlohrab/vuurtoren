@@ -27,7 +27,7 @@ beforeAll(async () => {
 }, 30_000);
 vi.setConfig({ testTimeout: 20_000 });
 
-describe("AppShell: the word panel (P2)", () => {
+describe("AppShell: the word panel", () => {
   it("opening the word panel doesn't redraw the sidebar (P2)", async () => {
     const history = createMemoryHistory({ initialEntries: ["/read/t-utrecht"] });
     render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
@@ -52,7 +52,7 @@ describe("AppShell: the word panel (P2)", () => {
   });
 });
 
-describe("AppShell: the More sheet theme item (R8-41)", () => {
+describe("AppShell: the More sheet theme item", () => {
   it("names its state and steps device, light, dark", async () => {
     localStorage.removeItem("vuurtoren-theme");
     const history = createMemoryHistory({ initialEntries: ["/settings"] });

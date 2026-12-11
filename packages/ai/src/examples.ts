@@ -1,5 +1,5 @@
 /**
- * AI example sentences for practice (docs/ai.md, AI example sentences).
+ * AI example sentences for practice (docs/ai.md, How generated text is checked).
  *
  * The model writes K short sentences for a target lemma (and/or a grammar topic) using the
  * learner's vocabulary. Nothing is trusted: every sentence is analysed by the NLP server and

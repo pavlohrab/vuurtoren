@@ -138,7 +138,7 @@ describe("planSegment: unknown words", () => {
     expect(p.gloss).toEqual(["freq"]);
   });
 
-  it("budget is B per 150 words, scaled to the page both ways, at least one (AL2)", () => {
+  it("budget is B per 150 words, scaled to the page both ways, at least one", () => {
     const unknownWords = Array.from({ length: 12 }, (_, i) => `u${"abcdefghijkl"[i]}`);
     const over: Overrides = Object.fromEntries(unknownWords.map((w) => [w, { zipf: 5 }]));
     const build = (fillerSentences: number) =>
@@ -289,7 +289,7 @@ describe("planSegment: clozes", () => {
     expect(run(toks, allLearning(toks, p)).clozes).toHaveLength(3);
   });
 
-  it("the blank cut the reader sets moves the floor of the range (A5)", () => {
+  it("the blank cut the reader sets moves the floor of the range", () => {
     const toks = tokenize(text);
     const at = (cut: number) => ({ ...DEFAULT_PLANNER, clozeMinRecall: cut });
     expect(run(toks, allLearning(toks, 0.55)).clozes).toEqual([]);
@@ -495,7 +495,7 @@ describe("planSegment: words already in Anki", () => {
 
 describe("planSegment: budget fill", () => {
   it("fills the budget below the zipf floor, but never with rare words", () => {
-    // A full page, so the budget is B (AL2 scales it on short pages).
+    // A full page, so the budget is B (it is scaled down on short pages).
     const text = `Ik zie aa bb cc dd ee vandaag. ${filler(15, 10)}`;
     const over = {
       aa: { zipf: 5.0 }, // above floor

@@ -33,7 +33,7 @@ beforeAll(async () => {
 }, 30_000);
 vi.setConfig({ testTimeout: 20_000 });
 
-describe("ReaderPage: the Translations slider (P3)", () => {
+describe("ReaderPage: the Translations slider", () => {
   beforeEach(() => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
   });
@@ -224,7 +224,7 @@ describe("ReaderPage", () => {
     expect(finish.mock.calls[0]?.[2]).toMatchObject({ englishShown: true });
   });
 
-  it("sends the look-ups and expected unknown words of a Read page (A5)", async () => {
+  it("sends the look-ups and expected unknown words of a Read page", async () => {
     const finish = vi.fn();
     setup("/read/t-utrecht", (s) => ({
       ...s,

@@ -1,7 +1,7 @@
-// Shelves on Read (F5): a drag moves a text, Undo puts it back. The demo has the shelves.
+// Shelves on Read: a drag moves a text, Undo puts it back. The demo has the shelves.
 import { expect, test } from "@playwright/test";
 
-test("dragging a cover to a shelf moves it, and Undo puts it back (F5)", async ({ page }) => {
+test("dragging a cover to a shelf moves it, and Undo puts it back", async ({ page }) => {
   // Tall enough that the drag needs no scrolling: a page scrolled mid-drag loses the drop.
   await page.setViewportSize({ width: 1440, height: 2400 });
   await page.goto("/?demo");
@@ -31,7 +31,7 @@ test("dragging a cover to a shelf moves it, and Undo puts it back (F5)", async (
   await expect(page.locator(".library[data-dragging]")).toHaveCount(0);
 });
 
-test("a story dragged onto a shelf joins your texts there (F5)", async ({ page }) => {
+test("a story dragged onto a shelf joins your texts there", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 2400 });
   await page.goto("/?demo");
   const news = page.getByRole("region", { name: "News", exact: true });

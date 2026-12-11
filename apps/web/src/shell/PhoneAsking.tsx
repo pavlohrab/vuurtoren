@@ -1,6 +1,6 @@
 /**
- * "Is this your phone?" (SY12) on any screen of the computer: a phone that used the code waits
- * for this yes, and the user may have left Settings since showing the code. Closing it says no.
+ * "Is this your phone?" on any screen of the computer: a phone that used the code waits for this
+ * yes, and the user may have left Settings since showing the code. Closing it says no.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog } from "@app/ui";

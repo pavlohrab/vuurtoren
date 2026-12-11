@@ -45,7 +45,7 @@ export function useWordActions(
   const qc = useQueryClient();
   const toast = useToast();
   const native = useNativeMode();
-  // SP7: the open word card shows the new state at once, before its refetch comes back.
+  // The open word card shows the new state at once, before its refetch comes back.
   const tell = (key: string, change: WordChange) => {
     const patch = (d: InspectorEntry | null | undefined) =>
       d && d.key === key ? { ...d, state: change } : d;
@@ -62,7 +62,7 @@ export function useWordActions(
       qc.invalidateQueries({ queryKey: ["inspect"] }),
       qc.invalidateQueries({ queryKey: ["inspect-word"] }),
     ]);
-    // The reader's own `refresh` has just refetched its page: not a second time (A9).
+    // The reader's own `refresh` has just refetched its page: not a second time.
     for (const k of WORD_VIEWS) {
       if (refresh && k === "reading") continue;
       void qc.invalidateQueries({ queryKey: [k] });
@@ -178,8 +178,8 @@ export function useWordActions(
   return {
     deckChoice,
     /**
-     * Study on a meaning's row of `entry`'s card (MEANING-1, your own cards): a meaning with no
-     * card gets one, a card not studied yet is studied first.
+     * Study on a meaning's row of `entry`'s card (your own cards): a meaning with no card gets one,
+     * a card not studied yet is studied first.
      */
     senseStudy(entry: InspectorEntry | null) {
       if (!entry?.senseCards) return undefined;

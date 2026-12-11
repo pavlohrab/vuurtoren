@@ -174,7 +174,7 @@ describe("TextWords page", () => {
     expect(await screen.findByText("THE ENGLISH")).toBeInTheDocument();
   });
 
-  it("keeps the choices not applied yet through a trip away and back (RC1)", async () => {
+  it("keeps the choices not applied yet through a trip away and back", async () => {
     sessionStorage.clear();
     const { history } = setup(URL);
     await screen.findByText("vertrekken");
@@ -285,7 +285,7 @@ describe("routing to the review", () => {
     const done = await screen.findByRole("region", { name: "Een dag in Utrecht" });
     expect(await within(done).findByText("New words")).toBeInTheDocument();
     // Reading: the next story (an unread one near the learner's level), and Back to library
-    // always (R1, R7).
+    // always.
     expect(await within(done).findByRole("button", { name: "Read next" })).toBeEnabled();
     expect(within(done).getByRole("link", { name: "Back to library" })).toHaveAttribute(
       "href",

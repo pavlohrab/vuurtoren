@@ -89,8 +89,8 @@ export function StoriesShelf() {
 }
 
 /**
- * One level as a shelf (F5): its name, and its stories as book covers on a ledge like your own
- * shelves, each in its own colour, with "about A2" under it.
+ * One level as a shelf: its name, and its stories as book covers on a ledge like your own shelves,
+ * each in its own color, with "about A2" under it.
  */
 function StoryRow({
   row,
@@ -120,7 +120,7 @@ function StoryRow({
         {row.covers.map((c) => {
           return (
             <li key={c.slug} className="lib-item" data-variant="shelf">
-              {/* A story dragged onto one of your shelves joins your texts there (F5). The drag
+              {/* A story dragged onto one of your shelves joins your texts there. The drag
                   sits on this box: Chromium starts no drag from a button. */}
               <div
                 className="lib-item-cover"
@@ -153,7 +153,7 @@ function StoryRow({
                 </button>
               </div>
               <div className="lib-item-meta">
-                {/* One difficulty cue per cover (S3); new words and grammar are in its details. */}
+                {/* One difficulty cue per cover; new words and grammar are in its details. */}
                 <span>about {c.level}</span>
                 {c.textId ? <span className="lib-story-added">In your texts</span> : null}
               </div>

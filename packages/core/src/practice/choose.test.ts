@@ -48,7 +48,7 @@ const a = (kind: ExerciseKind, result: number, at = 1): EloAnswer => ({
   at,
 });
 
-describe("choosing a word's exercise (4.7.3)", () => {
+describe("choosing a word's exercise (5.7.3)", () => {
   it("gives a new word without a card a choice, never typing", () => {
     expect(chooseExercise(input())!.kind).toBe("meaning-choice");
   });

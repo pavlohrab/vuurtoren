@@ -1,4 +1,4 @@
-/** True while the tour opens a word itself: that tap is not a lookup by the learner (R8-17). */
+/** True while the tour opens a word itself: that tap is not a lookup by the learner. */
 let tapping = false;
 
 export const isTourTap = (): boolean => tapping;

@@ -1,6 +1,6 @@
 /**
- * Motion and speed checks from the 3 Dec review: what moves, how long, and what it costs the
- * page while it moves. Each test stands alone.
+ * Motion and speed checks from a review: what moves, how long, and what it costs the page while it
+ * moves. Each test stands alone.
  */
 import { expect, test } from "@playwright/test";
 

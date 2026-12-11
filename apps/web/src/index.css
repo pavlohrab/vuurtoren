@@ -382,7 +382,7 @@
     min-width: calc(var(--inspector-w) - 1px);
   }
   /* In the book the width would reflow both pages on every frame of the slide, so the panel
-     snaps and its insides fade in instead (review 3 Dec, M6). */
+     snaps and its insides fade in instead. */
   :root[data-book] .inspector-panel,
   :root[data-book] .shell[data-inspector="open"] .inspector-panel {
     transition: none;
@@ -909,7 +909,7 @@
 }
 
 /* ---------- Screen bits ---------- */
-/* Library shelf: covers in a row, no boxes. */
+/* Your texts shelf: covers in a row, no boxes. */
 .shelf {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
@@ -1117,7 +1117,7 @@
   gap: var(--s-4);
   width: 100%;
   /* Nothing scrolls sideways, but a tile that grows or shakes may reach into the page's side
-     margin instead of being cut at its edge (Pavlo, 29 Nov: the frame cut the animations). */
+     margin instead of being cut at its edge (a frame cut the animations). */
   overflow: clip;
   /* Chromium only honours the margin when both directions clip; the session grows with its
      content, so nothing is lost at the top or bottom. */
@@ -1144,7 +1144,7 @@
   flex: 1;
   height: 8px;
 }
-/* The end of a lesson: the ring, its count and a few sparks (mock-practice-polish.html). */
+/* The end of a lesson: the ring, its count and a few sparks. */
 .done-ring {
   position: relative;
   width: 132px;
@@ -1210,7 +1210,7 @@
 .feel-row small {
   display: block;
 }
-/* The end of a reader page: practise the words tapped on it (mock-practice-lessons.html). */
+/* The end of a reader page: practice the words tapped on it. */
 .page-end {
   display: flex;
   flex-wrap: wrap;
@@ -1236,12 +1236,12 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-/* The start page on a computer: lessons, and a side column (mock-practice-desktop.html). */
+/* The start page on a computer: lessons, and a side column. */
 .practice-start {
   display: grid;
   gap: 28px;
   align-items: start;
-  /* Full width from the start: a page that only grew when Options opened (Pavlo, 28 Nov). */
+  /* Full width from the start: a page that only grew when Options opened. */
   width: 100%;
 }
 @media (min-width: 1100px) {
@@ -1312,7 +1312,7 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-/* The lessons to start from (mock-practice-lessons.html). */
+/* The lessons to start from. */
 .lessons {
   display: grid;
   gap: 10px;
@@ -1341,7 +1341,7 @@
   text-transform: uppercase;
   color: var(--ink-muted);
 }
-/* Today's lesson: big on top, one Start (mock-practice-words A). */
+/* Today's lesson: big on top, one Start. */
 .lesson-hero {
   display: grid;
   justify-items: start;
@@ -1446,7 +1446,7 @@
   color: var(--ink-muted);
   white-space: nowrap;
 }
-/* A lesson on any screen (mock-practice-polish.html): no card around the exercise, its content
+/* A lesson on any screen: no card around the exercise, its content
    in the middle, and the band with Check and the result at the bottom, as on a computer. */
 .practice-card {
   flex: 1;
@@ -1513,7 +1513,7 @@
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
   box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--danger) 12%, var(--surface));
 }
-/* Movement (Settings → Practice; never with reduced motion): a new exercise slides in, a placed
+/* Movement (Settings → Your words → Practice; never with reduced motion): a new exercise slides in, a placed
    tile flies up, a wrong answer shakes once, the band rises. */
 @media (prefers-reduced-motion: no-preference) {
   .practice-move .ex-card {
@@ -1604,7 +1604,7 @@
     opacity: 0.6;
   }
 }
-/* On a computer (mock-practice-desktop.html): a 720 px column, bigger type, the count shown,
+/* On a computer: a 720 px column, bigger type, the count shown,
    and one band along the bottom of the window where Check and the result always sit. */
 @media (min-width: 1100px) {
   .practice-top,
@@ -1636,7 +1636,7 @@
   .practice-card .ex-strip .ex-continue {
     align-self: flex-end;
   }
-  /* What the keys do, beside Hint and after the Dutch (mock-practice-desktop.html). */
+  /* What the keys do, beside Hint and after the Dutch. */
   .practice-card .ex-foot-keys {
     display: block;
     flex: 1;
@@ -1885,28 +1885,6 @@
   }
 }
 
-/* Desktop app: Connect screen (desktop/ConnectScreen.tsx), built on the sign-in styles. */
-.connect-opening {
-  align-items: center;
-  text-align: center;
-}
-.connect-opening .signin-lede {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.connect-offline {
-  padding: 20px 32px;
-}
-.connect-offline-title {
-  font-size: 16px;
-  font-weight: 600;
-  margin: 0;
-}
-.connect-offline .signin-lede {
-  margin-bottom: 8px;
-}
-
 /* ---------- Page header (shell/PageHeader.tsx) ---------- */
 .page-head {
   display: grid;
@@ -2001,7 +1979,7 @@
   justify-self: start;
   margin-bottom: var(--s-5);
 }
-/* Next steps: one list with hairline rows (the same idiom as Home's Today). */
+/* Next steps: one list with hairline rows (the same idiom as Read's Today strip). */
 .practice-next-link {
   display: flex;
   align-items: center;
@@ -2233,7 +2211,7 @@
   line-height: 1.6;
 }
 
-/* B7 · The last sync: a small dot, the time beside it on a wide screen. */
+/* The last sync: a small dot, the time beside it on a wide screen. */
 .topbar-sync {
   display: inline-flex;
   align-items: center;
@@ -2298,7 +2276,7 @@
 .shell:not([data-sidebar="collapsed"]) .nav-label {
   animation: k-appear var(--dur) var(--ease-out);
 }
-/* Library covers and Words rows appear in a short cascade (first items only, opacity only for
+/* Covers in Your texts and Words rows appear in a short cascade (first items only, opacity only for
    rows so a filter never makes the table jump). */
 .shelf:not([aria-busy="true"]) > * {
   animation: k-fade-in var(--dur) var(--ease-out) both;
@@ -2444,7 +2422,7 @@
     text-decoration: underline;
   }
 }
-/* OB9: where you are, as dots; "Try it" on a step you do yourself. */
+/* Where you are, as dots; "Try it" on a step you do yourself. */
 .tour-dots {
   display: flex;
   gap: 4px;
@@ -2801,7 +2779,7 @@
   text-shadow: none;
 }
 
-/* A short state that went well: "✓ Anki is connected" (OB8). */
+/* A short state that went well: "✓ Anki is connected". */
 .status-pill {
   display: inline-flex;
   align-items: center;
@@ -2841,7 +2819,7 @@
   gap: 10px;
 }
 
-/* The end of a text: a checkmark that draws itself (mock-reader-book-2.html). */
+/* The end of a text: a checkmark that draws itself. */
 .text-done-check {
   width: 72px;
   height: 72px;
@@ -2878,7 +2856,7 @@
     stroke-dashoffset: 60;
   }
 }
-/* What you can do with your words (mock practice-stages.html): four stages, lighter to darker. */
+/* What you can do with your words: four stages, lighter to darker. */
 .stages-block,
 .stages-line {
   --stage-1: color-mix(in srgb, var(--accent) 30%, var(--surface));
@@ -3001,7 +2979,7 @@
   display: none;
 }
 
-/* R9 · The bottom sheet: "Word details ⌄" at the peek; the close button in the same corner at
+/* The bottom sheet: "Word details ⌄" at the peek; the close button in the same corner at
    both sizes, above the sticky tabs, which leave it room. */
 @media (max-width: 899px) {
   .inspector-panel[data-sheet="peek"] .k-inspector-expand {
@@ -3020,7 +2998,7 @@
 }
 
 /* The lesson's bottom band reaches the screen's edges on a phone or tablet, instead of stopping
-   at the page margin like a frame (Pavlo, 29 Nov). The page's side margin there is 16 px. */
+   at the page margin like a frame. The page's side margin there is 16 px. */
 @media (max-width: 899px) {
   .practice-card .ex-foot,
   .practice-card .ex-strip {
@@ -3029,7 +3007,7 @@
   }
 }
 
-/* PR4 · The end of a lesson: the ring with its counter beside the heading, the book and what to
+/* The end of a lesson: the ring with its counter beside the heading, the book and what to
    practise again, one way back, then the words. Result and way back on the first screen. */
 .done-head {
   display: flex;
@@ -3071,7 +3049,7 @@
   margin: 0;
   color: var(--ink-muted);
 }
-/* JR6: a lesson ended early says what it left, quieter than the result. */
+/* A lesson ended early says what it left, quieter than the result. */
 .done-left {
   margin: 0;
   color: var(--ink-muted);
@@ -3118,7 +3096,7 @@
   }
 }
 
-/* PR6 · A plain way to Progress from the Practice page. */
+/* A plain way to Progress from the Practice page. */
 .practice-progress-link {
   display: inline-flex;
   align-items: center;
@@ -3134,7 +3112,7 @@
   }
 }
 
-/* S1 · The story form's length: the chosen stop in full, a slider, the stops' names under it. */
+/* The story form's length: the chosen stop in full, a slider, the stops' names under it. */
 .story-length {
   display: grid;
   gap: 6px;
@@ -3163,14 +3141,14 @@
   width: 100%;
 }
 
-/* S5 · Remove key stands apart at the bottom of AI settings. */
+/* Remove key stands apart at the bottom of AI settings. */
 .ai-remove {
   margin-top: var(--s-4);
   padding-top: var(--s-3);
   border-top: 1px solid var(--hairline);
 }
 
-/* S1 · A failed story: the reason, with Try again beside it. */
+/* A failed story: the reason, with Try again beside it. */
 .story-error {
   display: flex;
   flex-wrap: wrap;
@@ -3178,7 +3156,7 @@
   gap: var(--s-3);
 }
 
-/* Skip link (review 3 Dec, U7): hidden until it has keyboard focus. */
+/* Skip link: hidden until it has keyboard focus. */
 .skip-link {
   position: fixed;
   top: 8px;
@@ -3198,7 +3176,7 @@
   outline: none;
 }
 
-/* Contrast on the notices' --surface-2 (review 3 Dec, U3): the accent alone is 4.26:1. */
+/* Contrast on the notices' --surface-2: the accent alone is 4.26:1. */
 .shell-notices .link-button {
   color: color-mix(in srgb, var(--accent) 85%, var(--ink));
 }

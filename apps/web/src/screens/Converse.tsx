@@ -401,7 +401,7 @@ export function Converse() {
               </p>
             ) : null}
           </div>
-          {/* Only once there is one (S6c): an empty list said nothing useful. */}
+          {/* Only once there is one: an empty list said nothing useful. */}
           {past.data && past.data.length > 0 ? (
             <section className="page-aside" aria-labelledby="cv-past-h">
               <h2 id="cv-past-h">Earlier conversations</h2>

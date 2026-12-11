@@ -236,8 +236,8 @@ function planFromClassified(
   const preferred = ranked.filter((u) => u.zipf >= floor);
   const fill = ranked.filter((u) => u.zipf < floor && u.zipf >= ABSOLUTE_MIN_ZIPF);
   const candidates = [...preferred, ...fill];
-  // B words per BUDGET_WORDS, scaled to the page both ways (AL2): a short page gets fewer, so
-  // its share of new words stays the same; at least one.
+  // B words per BUDGET_WORDS, scaled to the page both ways: a short page gets fewer, so its share
+  // of new words stays the same; at least one.
   const budget =
     candidates.length && opts.newWordBudget > 0 ? pageBudget(opts.newWordBudget, wordCount) : 0;
   const introduce = candidates.slice(0, budget).map((u) => u.key);
@@ -311,7 +311,7 @@ export function planText(
   model: LearnerModel,
   opts: PlannerOptions,
   text?: string,
-  /** A word's English in its sentence, by token index: which meaning it is (MEANING-1). */
+  /** A word's English in its sentence, by token index: which meaning it is. */
   englishHere?: ReadonlyMap<number, string>,
 ): WeightedSegmentPlan[] {
   const classified = classifyTokens(tokens, model, englishHere);

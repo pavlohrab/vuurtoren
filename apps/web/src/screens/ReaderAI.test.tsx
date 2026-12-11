@@ -50,7 +50,7 @@ describe("the Sentence tab", () => {
   });
 });
 
-describe("grammar in the Sentence tab (WC4)", () => {
+describe("grammar in the Sentence tab", () => {
   it("each topic can be focused and opened, also on a phone with no margin marks", async () => {
     const onFocusTopic = vi.fn();
     const services = {

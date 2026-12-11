@@ -1,9 +1,9 @@
 /**
- * The word card's dictionary parts (F2, mock round 2 iteration 1, `notes/f2-word-card.md`), from
- * dictionary v2 (`services.wordEntry`): the forms table beside the head, the meaning lines, the
+ * The word card's dictionary parts, from dictionary v2 (`services.wordEntry`): the forms table
+ * beside the head, the meaning lines, the
  * related words as chips, the card's extra actions (Full entry, level) and the full
  * entry. Rows that have nothing aren't there: the card must look whole without them. A tapped
- * word opens its own card in the same panel, with "← back" (`onOpen`, notes/wc2-word-card.md).
+ * word opens its own card in the same panel, with "← back" (`onOpen`).
  */
 import { useQuery } from "@tanstack/react-query";
 import { frequencyLabel, type InspectorEntry, type SenseCard } from "@app/core";
@@ -303,15 +303,15 @@ function CardPos({ entry }: { entry: Entry }) {
   );
 }
 
-/** Study on a meaning's row (MEANING-1): what it does, and whether an action is running. */
+/** Study on a meaning's row: what it does, and whether an action is running. */
 export interface SenseStudy {
   onStudy?: ((row: SenseCard) => void) | undefined;
   busy?: boolean | undefined;
 }
 
 /**
- * What a meaning's row offers (MEANING-1): Study (named "Study first" for a card not studied
- * yet), else its state. The meaning the card's main button acts on has
+ * What a meaning's row offers: Study (named "Study first" for a card not studied yet), else its
+ * state. The meaning the card's main button acts on has
  * nothing of its own here.
  */
 function SenseAction({
@@ -347,9 +347,9 @@ function SenseAction({
 }
 
 /**
- * The meanings as a dictionary has them (WC11): numbered in circles, the one in this sentence
- * marked, same-meaning words under their own meaning, an example in italics with its English.
- * All of them: the card is the whole entry (WC12). Old and specialist meanings come last.
+ * The meanings as a dictionary has them: numbered in circles, the one in this sentence marked,
+ * same-meaning words under their own meaning, an example in italics with its English.
+ * All of them: the card is the whole entry. Old and specialist meanings come last.
  */
 export function CardSenses({
   word,
@@ -429,7 +429,7 @@ export function CardSenses({
                   ))}
                 </span>
               ) : null}
-              {/* Every example (one entry, WC12: nothing the full entry had is cut). */}
+              {/* Every example (one entry, nothing the full entry had is cut). */}
               {s.examples?.map((ex, k) => (
                 <span key={k} className="card-sense-example">
                   <span lang="nl">{ex.nl}</span>
@@ -444,7 +444,7 @@ export function CardSenses({
   );
 }
 
-/** Related words: a small label over each row, the words in a line (WC11, dictionary style). */
+/** Related words: a small label over each row, the words in a line (dictionary style). */
 export function CardRelated({
   entry,
   onOpen,
@@ -503,7 +503,7 @@ export function levelLine(zipf: number | undefined, level: string | undefined | 
   return [frequencyLabel(zipf), level ? `about ${level}` : null].filter(Boolean).join(" · ");
 }
 
-/** The card's last line: how common the word is, then its level (WC12: no Full entry). */
+/** The card's last line: how common the word is, then its level (no Full entry). */
 export function CardExtra({ entry, zipf }: { entry: Entry | null; zipf?: number | undefined }) {
   const line = levelLine(zipf, entry?.level);
   return line ? (

@@ -1,4 +1,4 @@
-/** A vault started without a passphrase (a computer setting up sync for its own phone, SY1). */
+/** A vault started without a passphrase (a computer setting up sync for its own phone). */
 import { describe, expect, it } from "vitest";
 import { LIGHT_ARGON2 } from "../testing.js";
 import { WrongPassphraseError, changePassphrase, createVault, unlockVault } from "./crypto.js";

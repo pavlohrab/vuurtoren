@@ -1,6 +1,6 @@
 /**
- * The first-run walkthrough (OB9, mock C of `mock-card-onboarding-tour.html`): ten short steps,
- * each lighting up one thing with one line. In the story you opened: tap a word, its card, the
+ * The first-run walkthrough: ten short steps, each lighting up one thing with one line. In the
+ * story you opened: tap a word, its card, the
  * sentence and its grammar, Aa, the reading modes, then Gloss and Side by side, which the
  * tour switches on for you (Read comes back at the end). Then Read and Words. Steps you can do
  * yourself say "Try it" and go on when you tap. Shown once (`vuurtoren.tour`), skippable at every
@@ -87,7 +87,7 @@ export const NEW_CONTENT_WORD = [
   .join(" || ");
 
 const STEPS: Step[] = [
-  // The story you opened comes first; Read, then Words, after it (D4).
+  // The story you opened comes first; Read, then Words, after it.
   {
     // The first new noun, verb or adjective on the page (a token with the new-word line, glossed or not), whatever
     // the story is; else any new word, else the first word.

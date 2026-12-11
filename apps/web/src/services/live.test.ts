@@ -263,8 +263,8 @@ describe("live textWords", () => {
     await services.recordLookup(textId, "huis"); // known: never listed
     await services.recordLookup(textId, "brug"); // new, not highlighted on this short page
 
-    // A short page highlights fewer words (AL2: the budget scales with the page): gracht is
-    // highlighted, schuur only glossed, and the looked-up ones are marked.
+    // A short page highlights fewer words (the budget scales with the page): gracht is highlighted,
+    // schuur only glossed, and the looked-up ones are marked.
     const words = await services.textWords(textId);
     expect(words.map((w) => [w.key, w.source])).toEqual([
       ["gracht", "introduce"],
@@ -281,7 +281,7 @@ describe("live textWords", () => {
     const [item] = await services.listTexts();
     const view = (await services.getReading(textId))!;
     const words = await services.textWords(textId);
-    // Library and Home read listTexts; the reader bar and footer read the reading view.
+    // Read and Your texts read listTexts; the reader bar and footer read the reading view.
     expect(item!.coverage).toBe(textDifficulty(view.plans).coverage);
     expect(item!.pages).toBe(view.plans.length);
     // "N new" is the number of words listed after reading.
@@ -344,7 +344,7 @@ describe("live textWords", () => {
     expect(rows.map((w) => w.key).sort()).toEqual([key, `${key}~love`].sort());
   });
 
-  it("words by key: only those words, with the other filters, read by key (P5)", async () => {
+  it("words by key: only those words, with the other filters, read by key", async () => {
     const backend = fakeBackend({ notes: NOTES });
     const { repo, services } = await setup(backend, KNOWN, ANKI_WORDS);
     repoToClose = repo;
@@ -466,7 +466,7 @@ describe("live cloze for beginners", () => {
   it("a missed blank raises the blank cut, and the blanks do not run out", async () => {
     const { services, clozeKeys } = await clozeSetup(3);
     expect(await clozeKeys()).toEqual(["water"]);
-    // "water" is assumed familiar at recall 0.6; a miss moves the cut to 0.68 (A5).
+    // "water" is assumed familiar at recall 0.6; a miss moves the cut to 0.68.
     const next = await services.finishSegment("t2", 0, {
       clozeAccuracy: 0,
       lookupsPer100: 0,
@@ -732,7 +732,7 @@ describe("live word meanings", () => {
     expect(entry.meaning?.gloss).toBe("a garden, yard");
     expect(entry.senseHere).toBe("a garden, yard");
     expect(entry.key).toBe(meaningKey("tuin", "a garden, yard"));
-    // The new card teaches the meaning the button names, not the sentence's wording (8 Dec).
+    // The new card teaches the meaning the button names, not the sentence's wording.
     expect(entry.studyGloss).toBe("a garden, yard");
     await services.addToAnki(entry);
     const card = (await repo.nativeWordNotes("nl")).find((n) => n.note.key === entry.key);
@@ -835,7 +835,7 @@ describe("a gloss is the word's meaning in its sentence (Gloss mode)", () => {
   });
 });
 
-describe("a starter card keeps its meaning (MEANING-1)", () => {
+describe("a starter card keeps its meaning", () => {
   const HOUDEN = "Hij hield van mooie kleren. Ik houd het geld.";
   const senses = [
     "to keep, preserve",
@@ -939,7 +939,7 @@ describe("a starter card keeps its meaning (MEANING-1)", () => {
     expect(entry.anki.noteIds).toEqual([HOUDEN_NOTE]);
   });
 
-  it("names the card the main button studies: the word card's own English, or the meaning's (8 Dec)", async () => {
+  it("names the card the main button studies: the word card's own English, or the meaning's", async () => {
     const { services, houden, at } = await withHouden([1]);
     expect((await services.inspect("h", at("houd"))).studyGloss).toBe(houden.gloss);
     expect((await services.inspect("h", at("hield"))).studyGloss).toBe("to love; to like");
@@ -1193,7 +1193,7 @@ describe("a separable verb's meaning from its joined pair (MEANING-1)", () => {
   });
 });
 
-describe("live words to decide: other meanings met while reading (MEANING-1)", () => {
+describe("live words to decide: other meanings met while reading", () => {
   const BANK_SENSES = ["bank, financial institution", "bench, sofa"];
   const BENCH = meaningKey("kruk", "bench, sofa");
   const A = "Hij zit op de kruk.";
@@ -1596,7 +1596,7 @@ describe("live audio", () => {
 });
 
 describe("live words to decide", () => {
-  it("words to decide: the texts at once, no dictionary for a count (P8)", async () => {
+  it("words to decide: the texts at once, no dictionary for a count", async () => {
     const backend = fakeBackend({});
     const { repo } = await setup(backend);
     repoToClose = repo;
@@ -1649,7 +1649,7 @@ describe("live words to decide", () => {
     expect(rows.find((r) => r.key === "schuur")?.gloss).toBe("schuur (dictionary)");
   });
 
-  it("words to decide: one gloss lookup for all texts, not one per text (P8)", async () => {
+  it("words to decide: one gloss lookup for all texts, not one per text", async () => {
     const backend = fakeBackend({});
     const { repo } = await setup(backend);
     repoToClose = repo;

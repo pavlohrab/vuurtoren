@@ -11,7 +11,7 @@ import { readingState } from "./shelving.js";
 import { useCanAddTexts } from "../../platform/canAddTexts.js";
 import { useLongPress } from "../../platform/useLongPress.js";
 
-/** MIME type of a dragged Library cover (JSON array of text ids). */
+/** MIME type of a dragged cover from Your texts (JSON array of text ids). */
 export const DRAG_TYPE = "application/x-vuurtoren-texts";
 /** A dragged story (its slug): a drop adds it to your texts first, then to the shelf. */
 export const STORY_TYPE = "application/x-vuurtoren-story";
@@ -35,11 +35,11 @@ export interface LibraryItemProps {
   dragIds: () => string[];
   /** The learner's shelf this cover sits on, if any (dragging it away moves it). */
   fromShelf?: string | undefined;
-  /** A long press with a finger (the phone): Move to… (F5). */
+  /** A long press with a finger (the phone): Move to…. */
   onLongPress?: (() => void) | undefined;
 }
 
-/** One text on the Library shelf: the cover, a quiet line under it and a "…" menu. */
+/** One text on a Your texts shelf: the cover, a quiet line under it and a "…" menu. */
 export function LibraryItem({
   text: t,
   variant,
@@ -57,7 +57,7 @@ export function LibraryItem({
   const press = useLongPress(onLongPress);
   const state = readingState(t);
   const canAdd = useCanAddTexts();
-  // A phone without a server can't prepare a text: it waits for the computer to send it (SY4).
+  // A phone without a server can't prepare a text: it waits for the computer to send it.
   const waiting = !t.analyzed && !canAdd;
   const status = waiting
     ? "Waiting for your computer"
@@ -71,7 +71,7 @@ export function LibraryItem({
     if (fromShelf) e.dataTransfer.setData(FROM_SHELF_TYPE, fromShelf);
     e.dataTransfer.setData("text/plain", t.title);
     e.dataTransfer.effectAllowed = "move";
-    // The page knows a drag is on, so the shelves that take nothing fade (F5 mock).
+    // The page knows a drag is on, so the shelves that take nothing fade.
     e.currentTarget.closest(".library")?.setAttribute("data-dragging", "");
   };
   const onDragEnd = (e: DragEvent<HTMLElement>) => {
@@ -132,12 +132,12 @@ export function LibraryItem({
         )}
       </div>
       <div className="lib-item-meta">
-        {/* On a shelf the cover line says it (mock MK3 A); the bar on the cover shows the page. */}
+        {/* On a shelf the cover line says it; the bar on the cover shows the page. */}
         {variant === "grid" || waiting ? <span>{status}</span> : null}
         {variant === "shelf"
           ? coverLines(t.level ?? t.roughLevel, t.newTypes).map((l) => <span key={l}>{l}</span>)
           : null}
-        {/* Quietly, how its words and its grammar compare (LV8, Pavlo: nice to see). */}
+        {/* Quietly, how its words and its grammar compare. */}
         {variant === "shelf" &&
         !(t.level ?? t.roughLevel) &&
         levelsLine(t.roughLevel, t.grammarLevel) ? (

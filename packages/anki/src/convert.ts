@@ -1,6 +1,5 @@
 /**
- * Make an Anki word note a Vuurtoren word note (Settings → Your words, mock
- * anki-to-vuurtoren.html). The note keeps its id, so its cards and their reviews stay. A word of
+ * Make an Anki word note a Vuurtoren word note (Settings → Your words). The note keeps its id, so its cards and their reviews stay. A word of
  * the starter list becomes the same note Vuurtoren makes for it (meaning, article, sentence,
  * recordings) and goes into its level deck; a rarer word gets the dictionary's meaning and goes
  * to Rarer words. The note's pictures are kept, on the back. Pure but for the clip ids.

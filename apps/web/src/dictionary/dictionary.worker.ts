@@ -1,6 +1,6 @@
 /**
- * The browser's dictionary pack (BD2): a worker that downloads `dictionary-nl`, checks it
- * against packs.json (size and SHA-256), keeps the SQLite file in the browser's private storage
+ * The browser's dictionary pack: a worker that downloads `dictionary-nl`, checks it against
+ * packs.json (size and SHA-256), keeps the SQLite file in the browser's private storage
  * (OPFS, the opfs-sahpool VFS the library uses too) and answers lookups from it. One file, the
  * version in its name; installing a new version removes the old one.
  */

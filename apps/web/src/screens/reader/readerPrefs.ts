@@ -106,8 +106,8 @@ export function readPrefs(): ReaderPrefs {
       font: pick(v["font"], Object.keys(FONTS) as ReaderPrefs["font"][], "literata"),
       theme: pick(v["theme"], READING_THEMES, "app"),
       clozeMeaning: typeof v["clozeMeaning"] === "boolean" ? v["clozeMeaning"] : true,
-      // Side by side shows the English by default since 1 Dec ("hard" hid most of it from a
-      // learner past A2); a stored "hard" from before then was the old default.
+      // Side by side shows the English by default ("hard" hid most of it from a learner past A2); a
+      // stored "hard" was the old default.
       english:
         v["englishV"] === 2
           ? pick(v["english"], ENGLISH_VISIBILITY, "always")

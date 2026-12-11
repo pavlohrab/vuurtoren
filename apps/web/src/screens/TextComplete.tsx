@@ -1,6 +1,6 @@
 /**
- * The end of a text, in three parts (mock journey 05): Reading (the next text with Read next, and
- * Back to library always), Words (what was met, with Not chosen yet linking to the words of this text) and Practice (these words,
+ * The end of a text, in three parts: Reading (the next text with Read next, and Back to library
+ * always), Words (what was met, with Not chosen yet linking to the words of this text) and Practice (these words,
  * Talk about this text), each only when it has something. No confetti.
  */
 import { useEffect } from "react";
@@ -56,7 +56,7 @@ export function TextComplete({
   const toDecide = list.filter((w) => w.entry.anki.status === "absent").length;
   const keys = list.map((w) => w.key);
   const talkWords = list.slice(0, 6).map((w) => w.lemma);
-  // Next: an unread story near the learner's level, else one of their own texts (R7).
+  // Next: an unread story near the learner's level, else one of their own texts.
   const story = stories.data ? nextStory(stories.data, readStartLevel()) : null;
   const nextLine = story
     ? `about ${story.level}${story.newWords ? ` · ${plural(story.newWords, "new word")}` : ""}`
@@ -70,7 +70,7 @@ export function TextComplete({
 
   return (
     <section className="text-done" aria-labelledby="text-done-h">
-      {/* A checkmark that draws itself, with the three-note chime (mock-reader-book-2.html). */}
+      {/* A checkmark that draws itself, with the three-note chime. */}
       <svg className="text-done-check" viewBox="0 0 90 90" aria-hidden>
         <circle cx="45" cy="45" r="40" />
         <path d="M27 46 l12 12 l24 -26" />
@@ -79,7 +79,7 @@ export function TextComplete({
         {title}
       </h2>
       <p className="text-done-lede">You read all {fmt(wordCount)} words.</p>
-      {/* Reading: the next story or text, or the way back; Back to library always (R1, R7). */}
+      {/* Reading: the next story or text, or the way back; Back to library always. */}
       {story || next ? (
         <div className="text-done-nextcard">
           <span className="text-done-cover" aria-hidden>

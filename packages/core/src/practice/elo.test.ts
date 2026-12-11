@@ -15,7 +15,7 @@ import {
 const ans = (key: string, kind: EloAnswer["kind"], result: number, at: number, choices?: number) =>
   ({ key, kind, result, at, ...(choices ? { choices } : {}) }) as EloAnswer;
 
-describe("Elo for exercises (4.7.3)", () => {
+describe("Elo for exercises (5.7.3)", () => {
   it("starts a word's grip from recall, taps and clozes", () => {
     const base = startGrip({ pKnown: 0.5, recentTaps: 0, netClozes: 0 });
     expect(base).toBeCloseTo(0);

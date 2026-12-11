@@ -48,7 +48,7 @@ export function useWideDesk(): boolean {
 export function WordsHome() {
   usePageHeader("Words");
   const wide = useWideDesk();
-  // On a wide computer window Words is one screen: the list with Today beside it (mock A, UI1).
+  // On a wide computer window Words is one screen: the list with Today beside it.
   if (wide) return <Navigate to="/words/all" search={{ layout: "list" }} replace />;
   return (
     <div className="page page--list words-home">
@@ -59,8 +59,8 @@ export function WordsHome() {
 }
 
 /**
- * The phone's Words home: the day's cards and your level, nothing else (Q7). The lists stay on
- * the computer.
+ * The phone's Words home: the day's cards and your level, nothing else. The lists stay on the
+ * computer.
  */
 export function WordsAside() {
   const services = useServices();
@@ -94,9 +94,9 @@ export function WordsAside() {
 const BANDS = ["A1", "A2", "B1", "B2"] as const;
 
 /**
- * Your level, moving (mock progress-words-practice.html A): a ring for the band you're in,
- * "640 of 1,000", what changed this week and what's left to the next band. Opens Check your
- * level on that level (Q6). On the phone also how many words were met while reading.
+ * Your level, moving: a ring for the band you're in, "640 of 1,000", what changed this week and
+ * what's left to the next band. Opens Check your
+ * level on that level. On the phone also how many words were met while reading.
  */
 export function LevelRing({ metWhileReading = false }: { metWhileReading?: boolean }) {
   const services = useServices();
@@ -158,8 +158,8 @@ export function LevelRing({ metWhileReading = false }: { metWhileReading?: boole
 }
 
 /**
- * The computer's left column (mock MK2 A): Due today with Practise, the levels with progress
- * (each one a filter of the list beside it, with Check your level), and From your texts.
+ * The computer's left column: Due today with Practice, the levels with progress (each one a filter
+ * of the list beside it, with Check your level), and From your texts.
  */
 export function WordsDeskAside({
   level,
@@ -327,9 +327,9 @@ function DueToday({
   fresh: number | undefined;
   waiting?: number | undefined;
   deferred?: number | undefined;
-  /** P7: review cards due tomorrow. */
+  /** Review cards due tomorrow. */
   tomorrow?: number | undefined;
-  /** The computer's column: Practise these words under Start (mock MK2 A). */
+  /** The computer's column: Practice these words under Start. */
   practise?: boolean;
 }) {
   const today = useToday();

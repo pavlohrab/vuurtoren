@@ -1,6 +1,6 @@
 /**
- * Sentence variety in practice, automatic (VAR-1, research 29 Nov in polish-plan.md): after a
- * right answer without help, a word's next exercise prefers a sentence it hasn't shown yet;
+ * Sentence variety in practice, automatic: after a right answer without help, a word's next
+ * exercise prefers a sentence it hasn't shown yet;
  * after a miss, the familiar sentence comes back first. The same number of reviews and the same
  * spacing; only which sentence is picked changes. Kept on this device, per language.
  */

@@ -184,7 +184,7 @@ describe("practiceSession", () => {
     expect(s.feedback).toEqual({ correct: true, note: "No other example for this word yet." });
   });
 
-  it("drops a late example on the last question, and ends the lesson once (RC4)", () => {
+  it("drops a late example on the last question, and ends the lesson once", () => {
     let s = answer(initSession([ex("a"), ex("b")]), true);
     s = run(s, { type: "continue", moving: false });
     s = answer(s, true);
@@ -209,7 +209,7 @@ describe("practiceSession", () => {
     expect(after.ended).toBe(ended);
   });
 
-  it("drops another example that comes after Continue (RC4)", () => {
+  it("drops another example that comes after Continue", () => {
     let s = answer(initSession([ex("a"), ex("b")]), true);
     s = run(s, { type: "another-asked" });
     const asked = s.step;

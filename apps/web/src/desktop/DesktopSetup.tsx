@@ -40,7 +40,7 @@ export function useOcrAvailable(): boolean {
 
 /**
  * First start of the offline app: a calm card above every page while the language tools start
- * and download their data ("Downloading the Dutch dictionary… 14 MB"). Library, Anki and
+ * and download their data ("Downloading the Dutch dictionary… 14 MB"). Your texts, Anki and
  * settings work meanwhile; reading help appears when it is done. Gone once all is ready.
  */
 export function DesktopSetup() {

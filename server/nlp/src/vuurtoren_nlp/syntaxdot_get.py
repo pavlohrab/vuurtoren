@@ -1,7 +1,7 @@
 """Download SyntaxDot (the sentence structure's parser) into the folder the server reads it from.
 
 The same steps as ``scripts/get_syntaxdot.py``, run by the server in the background so a Linux
-computer can get it from Settings (SX4): the CPU binary (v0.5.0, with libtorch) and the distilled
+computer can get it from Settings: the CPU binary (v0.5.0, with libtorch) and the distilled
 Dutch model, about 250 MB to download, 620 MB unpacked, into
 :func:`vuurtoren_nlp.syntax.syntaxdot_target` as ``bin/`` and ``nl/``. Linux on x86_64 only.
 The binary's archive is zstd: it needs the ``zstd`` command (on most Linux systems already).

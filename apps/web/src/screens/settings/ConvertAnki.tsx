@@ -1,6 +1,6 @@
 /**
- * Make my Anki words Vuurtoren words (mock anki-to-vuurtoren.html): what converts, one of the
- * learner's own words before and after, and Convert. Settings → Your words saves a backup
+ * Make my Anki words Vuurtoren words: what converts, one of the learner's own words before and
+ * after, and Convert. Settings → Your words saves a backup
  * first; the welcome (right after the move from Anki, which keeps Anki as it was) does not.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

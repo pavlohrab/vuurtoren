@@ -212,7 +212,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     return { counts, textCounts, texts, missing };
   }
 
-  /** Library sentences with hits of `detects`, newest text first, one per sentence. */
+  /** Sentences in Your texts with hits of `detects`, newest text first, one per sentence. */
   async function librarySentences(
     detects: ReadonlySet<string>,
     limit: number,
@@ -364,8 +364,8 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
   }
 
   /**
-   * Grammar for every analysed text that has none yet (OF2), so the bundle sync sends a phone
-   * is whole. One at a time; stops at the first failure (the language server isn't up yet).
+   * Grammar for every analyzed text that has none yet, so what the bundle sync sends a phone is
+   * whole. One at a time; stops at the first failure (the language server isn't up yet).
    * Returns how many texts got their grammar.
    */
   async function fillGrammar(): Promise<number> {

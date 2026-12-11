@@ -34,7 +34,7 @@ describe("ExerciseCard feedback", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  it("Give me some words shows words to build with first, then Help me start (WRITE-1b)", () => {
+  it("Give me some words shows words to build with first, then Help me start", () => {
     const exercise: Exercise = {
       ...cloze,
       kind: "use",

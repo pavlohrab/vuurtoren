@@ -701,8 +701,8 @@ describe("sync vault", () => {
 });
 
 /**
- * Review 3 Dec (A1): the vault is written one way, the app's (create, then read back), so these
- * tests check what the app runs.
+ * The vault is written one way, the app's (create, then read back), so these tests check what the
+ * app runs.
  */
 describe("writing the vault", () => {
   it("a new vault doesn't overwrite one another device made at the same moment", async () => {

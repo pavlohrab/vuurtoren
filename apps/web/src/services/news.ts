@@ -38,11 +38,11 @@ export interface DailyCard {
   level: StoryLevel;
   /** The names of the reports it was written from (none for a story). */
   sources: string[];
-  /** A Library text of it exists. */
+  /** A text of it exists in Your texts. */
   opened: boolean;
   /** Different words in it that are new to the learner. */
   newWords: number;
-  /** Its cover artwork, the same the library gives its text once opened (coverArtwork.ts). */
+  /** Its cover artwork, the same Your texts gives its text once opened (coverArtwork.ts). */
   coverArtwork?: number;
 }
 
@@ -132,8 +132,8 @@ export function createNewsSource(deps: Deps): {
   async function get(path: string): Promise<unknown> {
     try {
       // Revalidate with the host each time (ETag), so a new day is not hidden by a heuristic cache.
-      // The CDN in front of the host ignores that and served a day-old index (5 Dec), so the hour
-      // is in the URL too: each check is a new URL there.
+      // The CDN in front of the host ignores that and served a day-old index, so the hour is in the
+      // URL too: each check is a new URL there.
       const hour = Math.floor(deps.now() / CHECK_EVERY);
       const res = await deps.fetch(`${deps.baseUrl}/${path}?h=${hour}`, { cache: "no-cache" });
       if (!res.ok) return null;

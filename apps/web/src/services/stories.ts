@@ -6,7 +6,7 @@
  * English line per Dutch sentence for side by side. The build also ships each sentence's word
  * pairs (the language server's `/translate/pairs` with the story's English given) and the
  * text's grammar hits (`/grammar`), so side by side, its structure view and the grammar marks
- * work without the server too (see `storyExtras`).
+ * work without the server too (see `unpackStory`).
  */
 import { readLocal, writeLocal } from "../storage/local.js";
 import { grammarLevel, levelOfRanks, roughTextLevel } from "./textLevel.js";
@@ -195,7 +195,7 @@ export function loadStories(): Promise<BundledStory[]> {
   return stories;
 }
 
-/** The Library text's source ref for a story. */
+/** The source ref of a story's text in Your texts. */
 export const storyRef = (slug: string): string => `story:${slug}`;
 
 /** The story slug of a text's source ref, or null for any other text. */
@@ -316,21 +316,21 @@ export interface StoryCover {
   coverage: number;
   /** Different words in it that are new to the learner. */
   newWords: number;
-  /** Its words' level from the frequency bands, and its grammar's level (LV8). */
+  /** Its words' level from the frequency bands, and its grammar's level. */
   wordsLevel: string | null;
   grammarLevel: string | null;
   /** Above the learner's comfort level: visible, but marked. */
   stretch: boolean;
-  /** The Library text once the story was opened, else null. */
+  /** Its text in Your texts once the story was opened, else null. */
   textId: string | null;
 }
 
-/** The shelf's covers, with the learner's coverage and the Library text of opened stories. */
+/** The shelf's covers, with the learner's coverage and the text in Your texts of opened stories. */
 export function storyCovers(
   list: readonly BundledStory[],
   model: LearnerModel,
   texts: readonly { id: string; sourceRef?: string | undefined }[],
-  /** The starter list's ranks, for the words' level (LV8); without them it is left out. */
+  /** The starter list's ranks, for the words' level; without them it is left out. */
   rank: ReadonlyMap<string, number> | null = null,
 ): StoryCover[] {
   const opened = new Map<string, string>();
@@ -360,7 +360,7 @@ export function storyCovers(
 
 let shelf: Promise<ShelfStory[]> | null = null;
 
-/** The shelf's summary of every story (SP4): small, so Read shows its covers at once. */
+/** The shelf's summary of every story: small, so Read shows its covers at once. */
 export function loadShelf(): Promise<ShelfStory[]> {
   shelf ??= import("virtual:story-shelf").then((m) => m.default);
   return shelf;
@@ -459,7 +459,7 @@ function learnerStoryLevel(covers: readonly StoryCover[]): StoryLevel {
 
 export const START_LEVEL_KEY = "vuurtoren.startLevel";
 
-/** The level the level check found at setup (R8-6), or null when it was not taken. */
+/** The level the level check found at setup, or null when it was not taken. */
 export function readStartLevel(): StoryLevel | null {
   const v = readLocal(START_LEVEL_KEY);
   return STORY_LEVELS.find((l) => l === v) ?? null;
@@ -518,7 +518,7 @@ export function storyRows(
 /**
  * The story to start with: the first story of the learner's level (or the level the check found)
  * not opened yet, a comfortable one before a stretch. Null when every story of that level is in
- * the Library.
+ * Your texts.
  */
 export function storyToStart(
   covers: readonly StoryCover[],
@@ -531,9 +531,9 @@ export function storyToStart(
 }
 
 /**
- * The story to read next, after finishing a text (R7): an unread story of the learner's level
- * (or the level the check found, when higher; a comfortable one first), then the next level up,
- * then the ones below. Null when every story near the learner is in the Library.
+ * The story to read next, after finishing a text: an unread story of the learner's level (or the
+ * level the check found, when higher; a comfortable one first), then the next level up,
+ * then the ones below. Null when every story near the learner is in Your texts.
  */
 export function nextStory(
   covers: readonly StoryCover[],

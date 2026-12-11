@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formsOf, unknownOthers } from "./known.js";
 
-describe("unknown words in a sentence (4.7.4)", () => {
+describe("unknown words in a sentence (5.7.4)", () => {
   const model = new Set(["fiets", "deur", "lopen"]);
   const known = (f: string) => model.has(f);
 

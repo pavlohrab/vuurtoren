@@ -85,7 +85,7 @@ export interface LiveAIDeps {
   /** Called after the learner model changed (e.g. a note was added). */
   changed: () => void;
   /**
-   * Save a generated story as a Library text (and analyse it); returns its id. Defaults to a
+   * Save a generated story as a text in Your texts (and analyze it); returns its id. Defaults to a
    * plain TextImported append.
    */
   saveText?: (

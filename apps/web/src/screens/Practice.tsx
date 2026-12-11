@@ -125,7 +125,7 @@ type Phase =
       name: "session";
       exercises: Exercise[];
       listening: boolean;
-      /** Back from a grammar page: where the lesson was (P4). */
+      /** Back from a grammar page: where the lesson was. */
       resume?: { index: number; answered: Answered[]; skipped: number };
     }
   | {
@@ -134,7 +134,7 @@ type Phase =
       skipped: number;
       empty: boolean;
       ms?: number;
-      /** Exercises still open when the lesson was ended early (JR6). */
+      /** Exercises still open when the lesson was ended early. */
       left?: number;
     };
 
@@ -174,10 +174,10 @@ function PracticeSession({
 }: {
   focus: string[] | null;
   autoStart: boolean;
-  /** Where the lesson began (`from`): its end leads back there (PR4). */
+  /** Where the lesson began (`from`): its end leads back there. */
   origin?: string | undefined;
 }) {
-  // P4: a lesson left for a grammar page goes on where it was.
+  // A lesson left for a grammar page goes on where it was.
   const focusKey = focus?.join(",") ?? "";
   const [phase, setPhase] = useState<Phase>(() => {
     const live = liveLesson<Exercise, Answered>(focusKey);
@@ -218,8 +218,8 @@ function PracticeSession({
         setPhase({ name: "summary", answered: [], skipped: 0, empty: true });
         return;
       }
-      // The Dutch voice check is cached from the start screen: no wait here (PR1). Still
-      // unknown, the lesson starts at once with an exercise that needs no voice, and the
+      // The Dutch voice check is cached from the start screen: no wait here. Still unknown, the
+      // lesson starts at once with an exercise that needs no voice, and the
       // answer arrives before a listening one comes up.
       const needsVoice = exercises.some(isListening);
       const known = client.getQueryData<boolean>(["dutch-voice"]);
@@ -483,7 +483,7 @@ function StartView({
   const src = sources.data;
   const practise = (keys: string[]) =>
     void navigate({ to: "/practice", search: { words: keys.join(","), start: "1" } });
-  // Enter starts the first lesson (the main card), as the mock shows on a computer.
+  // Enter starts the first lesson (the main card) on a computer.
   useEffect(() => {
     if (focus) return;
     const key = (e: KeyboardEvent) => {
@@ -571,7 +571,7 @@ function StartView({
               );
             })}
           </div>
-          {/* Why Listening is off, right beside it (PR6). */}
+          {/* Why Listening is off, right beside it. */}
           {noVoice ? (
             <p className="k-hint practice-note" role="note">
               Listening needs a Dutch voice. Add one in your system&rsquo;s settings.
@@ -603,7 +603,7 @@ function StartView({
             </label>
           </fieldset>
         ) : null}
-        {/* How Practice reacts: the same switches as Settings → Your words → Practice (M6). */}
+        {/* How Practice reacts: the same switches as Settings → Your words → Practice. */}
         <PracticeFeelSettings title="Sound and animation" />
       </div>
     </details>
@@ -638,7 +638,7 @@ function StartView({
             {error ? (
               <ErrorNotice error={error} title="The lesson could not be prepared." onRetry={go} />
             ) : null}
-            {/* Today's lesson big on top, then what else waits (mock-practice-words A). */}
+            {/* Today's lesson big on top, then what else waits. */}
             {src?.page && !startReviews ? (
               <LessonHero
                 title={src.page.title}
@@ -647,8 +647,8 @@ function StartView({
                 onClick={() => practise(src.page!.keys)}
               />
             ) : o && due === 0 && readToday() > 0 ? (
-              // P1: a lesson done today and nothing due: done, and when the exercises come back.
-              // New words stay offered below, under Also, not as today's work.
+              // A lesson done today and nothing due: done, and when the exercises come back. New
+              // words stay offered below, under Also, not as today's work.
               <section className="lesson-hero" aria-labelledby="lesson-hero-h">
                 <h2 id="lesson-hero-h" className="lesson-hero-title">
                   Done for today
@@ -732,7 +732,7 @@ function StartView({
               </div>
             ) : null}
             <LadderBlock />
-            {/* Lessons today and the stages in full are on Progress (PR6). */}
+            {/* Lessons today and the stages in full are on Progress. */}
             <Link to="/progress" search={{ from: "practice" }} className="practice-progress-link">
               Progress <ChevronRight size={16} aria-hidden />
             </Link>
@@ -857,7 +857,7 @@ function Session({
   exercises: Exercise[];
   listening: boolean;
   resume?: Resume | undefined;
-  /** The daily lesson or Practise these words: kept for coming back (P4). Others: not kept. */
+  /** The daily lesson or Practice these words: kept for coming back. Others: not kept. */
   focusKey?: string | undefined;
   onFinish: (answered: Answered[], skipped: number, left?: number) => void;
   /** After answering, the Dutch answer and sentence open the word inspector. */
@@ -919,8 +919,8 @@ function Session({
   const cardRef = useRef<HTMLDivElement>(null);
   useSteadyExercise(cardRef, feedback !== null);
 
-  // Android Back in a lesson is the × (JR1): the same check, then the result with its way back.
-  // While it asks, Back goes back to the lesson.
+  // Android Back in a lesson is the ×: the same check, then the result with its way back. While it
+  // asks, Back goes back to the lesson.
   useBackClose(!confirmEnd, requestEnd);
   useBackClose(confirmEnd, cancelEnd);
 
@@ -971,7 +971,7 @@ function Session({
     ? {
         title: page.title,
         onOpen: () => {
-          // Back on the topic comes back here, to this exercise (P4).
+          // Back on the topic comes back here, to this exercise.
           rememberPracticeReturn(page.id, Object.fromEntries(new URLSearchParams(location.search)));
           void navigate({ to: "/grammar/$topic", params: { topic: page.id } });
         },
@@ -1124,7 +1124,7 @@ function DoneRing({ correct, total }: { correct: number; total: number }) {
   }, []);
   return (
     <div className={`done-ring${move ? " done-ring--sparks" : ""}`} aria-hidden>
-      {/* The counter counts up with the ring (Pavlo: keep the animation with its counter). */}
+      {/* The counter counts up with the ring: the animation keeps its counter. */}
       <div className="done-ring-fill" style={{ "--share": `${shown}%` } as React.CSSProperties}>
         <b>
           {share ? Math.round((correct * shown) / share) : 0}/{total}
@@ -1230,8 +1230,8 @@ function LessonCard({
 }
 
 /**
- * Where a lesson goes back to (JR2), from where it started: a passage (`text:<id>`), the text's
- * word list (`words:<id>`), a finished text's end screen (`done:<id>`) or Read (`read`).
+ * Where a lesson goes back to, from where it started: a passage (`text:<id>`), the text's word list
+ * (`words:<id>`), a finished text's end screen (`done:<id>`) or Read (`read`).
  */
 type BackTo =
   | { to: "/"; label: string }
@@ -1293,7 +1293,7 @@ function Summary({
 }: {
   /** Exercises left open when the lesson was ended early. */
   left?: number;
-  /** Where the lesson began: text:<id> leads back to the text, read to Read (PR4). */
+  /** Where the lesson began: text:<id> leads back to the text, read to Read. */
   origin?: string | undefined;
   /** How long the lesson took. */
   ms?: number;
@@ -1367,7 +1367,7 @@ function Summary({
   );
   return (
     <>
-      {/* The result and the way back on the first screen; the words below (PR4). */}
+      {/* The result and the way back on the first screen; the words below. */}
       <header className="done-head">
         {answered.length > 0 ? <DoneRing correct={correct} total={answered.length} /> : null}
         <div className="done-head-text">

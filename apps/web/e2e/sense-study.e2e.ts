@@ -3,7 +3,7 @@ import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
 
-// staan has two meanings in the fake (MEANING-1): each meaning row of the card has Study.
+// staan has two meanings in the fake: each meaning row of the card has Study.
 for (const [name, size] of [
   ["computer", { width: 1440, height: 900 }],
   ["phone", { width: 412, height: 915 }],

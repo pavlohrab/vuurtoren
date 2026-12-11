@@ -30,7 +30,7 @@ function noServer() {
   return { calls, nlp: async () => client };
 }
 
-/** The story opened in a fresh Library, as the reader sees it. */
+/** The story opened with nothing in Your texts yet, as the reader sees it. */
 async function opened() {
   const repo = await createRepository(await createNodeDriver());
   const stories = createLiveStories({

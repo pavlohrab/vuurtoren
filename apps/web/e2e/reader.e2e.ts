@@ -103,7 +103,7 @@ test("a word opened from the card replaces it, and Back goes back one word", asy
   await word.click();
   const panel = page.locator(".inspector-panel");
   const head = panel.locator(".k-inspector-surface");
-  // The dictionary word on top, the page's form and what it is under it (RD2).
+  // The dictionary word on top, the page's form and what it is under it.
   await expect(head).toHaveText("staan");
   await expect(panel.locator(".k-inspector-lemma")).toHaveText(/^staat · present, /);
   await panel.getByRole("button", { name: "opstaan" }).click();
@@ -197,7 +197,7 @@ test("on a phone, a word tapped in the card opens its card in the same sheet", a
   await expect(panel.locator(".k-inspector-surface")).toHaveText("staan");
 });
 
-test("only new words are underlined in Read mode; Gloss words keep their dotted line in Gloss mode (R8-2)", async ({
+test("only new words are underlined in Read mode; Gloss words keep their dotted line in Gloss mode", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1400, height: 900 });

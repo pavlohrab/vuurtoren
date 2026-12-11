@@ -20,7 +20,7 @@ export interface Report {
   errors: string[];
   /** Desktop "Point at it": the element's name. */
   picked?: string;
-  /** A random id of this device: the tester's conversation (FB2), and where replies go. */
+  /** A random id of this device: the tester's conversation, and where replies go. */
   replyTo?: string;
   /** The name the tester gave once (Settings → Feedback), for their topic in Telegram. */
   name?: string;

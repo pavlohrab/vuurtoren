@@ -1,6 +1,6 @@
 /**
- * B7 · Sync you can see: the last sync that ran on this device and how many changes it brought
- * from the other devices. The top bar shows it (SyncIndicator); a failure shows as degraded.
+ * Sync you can see: the last sync that ran on this device and how many changes it brought from the
+ * other devices. The top bar shows it (SyncIndicator); a failure shows as degraded.
  */
 export interface SyncSeen {
   at: number;

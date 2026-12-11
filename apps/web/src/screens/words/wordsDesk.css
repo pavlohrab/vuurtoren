@@ -178,7 +178,7 @@
 .wd-sb i.l {
   background: var(--learn);
 }
-/* Words from Anki (mock anki-to-vuurtoren.html): the full colour; learned in Vuurtoren lighter. */
+/* Words from Anki: the full color; learned in Vuurtoren lighter. */
 .wd-sb i.a,
 .wd-legend i.a {
   background: var(--known);
@@ -287,7 +287,7 @@
 }
 .wd-wlist {
   /* Its full height: shrunk to the window (overflow: hidden lets a flex item shrink), it cut the
-     words off and the column had nothing to scroll (Pavlo, 28 Nov). */
+     words off and the column had nothing to scroll. */
   flex: none;
   margin: 0;
   padding: 0;
@@ -559,7 +559,7 @@
   font-size: 13.5px;
 }
 
-/* MEANING-1: a meaning under its word: indented, the word quieter, its English first. */
+/* A meaning under its word: indented, the word quieter, its English first. */
 .wd-wrow[data-meaning] .wd-wbody {
   padding-inline-start: 18px;
 }
@@ -568,7 +568,7 @@
   font-size: 0.92em;
 }
 
-/* Contrast (review 3 Dec, U4): white on --learn is 2.61:1 in dark; muted on the selected row 3.77:1. */
+/* Contrast: white on --learn is 2.61:1 in dark; muted on the selected row 3.77:1. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .wd-pill {
     color: var(--bg);
@@ -580,7 +580,7 @@
 .wd-wrow[aria-current="true"] .wd-meta {
   color: var(--ink);
 }
-/* Light: white on --learn is 4.32:1; a touch deeper fill passes (U4). */
+/* Light: white on --learn is 4.32:1; a touch deeper fill passes. */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) .wd-pill {
     background: color-mix(in srgb, var(--learn) 88%, black);

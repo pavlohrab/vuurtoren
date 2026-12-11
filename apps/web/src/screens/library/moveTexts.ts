@@ -3,8 +3,8 @@ import type { LibraryServices, Shelf } from "../../services/libraryTypes.js";
 type ShelfServices = Pick<LibraryServices, "addToShelf" | "removeFromShelf">;
 
 /**
- * Move texts to one of your shelves (F5): onto `to`, off every other shelf of yours they were
- * on. `shelves` is how the shelves were before. Gives back the Undo, which puts the texts back
+ * Move texts to one of your shelves: onto `to`, off every other shelf of yours they were on.
+ * `shelves` is how the shelves were before. Gives back the Undo, which puts the texts back
  * where they were.
  */
 export async function moveTexts(

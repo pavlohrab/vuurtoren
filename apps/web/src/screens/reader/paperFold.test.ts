@@ -32,7 +32,7 @@ describe("the paper fold", () => {
     expect(constrain([60, 190], [100, 200], 0, 100, 200)).toEqual([60, 190]);
   });
 
-  it("draws the fold once and then only moves it, frame to frame (SP5)", () => {
+  it("draws the fold once and then only moves it, frame to frame", () => {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     const a = fold(100, 200, 0, [100, 200], [60, 190]);
     const b = fold(100, 200, 0, [100, 200], [30, 180]);

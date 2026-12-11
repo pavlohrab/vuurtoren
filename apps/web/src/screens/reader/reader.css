@@ -523,7 +523,7 @@
 }
 .aa-pop {
   width: min(320px, calc(100vw - 32px));
-  /* Room for the top bar above and, on a phone, the tab bar and a gap below (M6). */
+  /* Room for the top bar above and, on a phone, the tab bar and a gap below. */
   max-height: min(760px, calc(100dvh - 72px - 24px - env(safe-area-inset-bottom, 0px)));
   overflow: auto;
   padding: var(--s-4);
@@ -719,7 +719,7 @@
 }
 
 /* "Grammar of this word" in the inspector: quiet lines with a hairline above. */
-/* The word card as the mock (F2, WordEntry.tsx): the forms beside the head, the meaning, the
+/* The word card (WordEntry.tsx): the forms beside the head, the meaning, the
    related words as chips, the actions, a quiet line; the full entry under it. */
 .k-card-top {
   display: flex;
@@ -1243,7 +1243,7 @@ dl.card-meaning dd,
   font-size: 13px;
   color: var(--ink-muted);
 }
-/* The card keeps the mock's order: the buttons right after the related words, Full entry and
+/* The card's order: the buttons right after the related words, Full entry and
    the rest after them (the old layout put the buttons last). */
 .k-inspector[data-layout="card"] .k-inspector-quick {
   order: 0;
@@ -1271,7 +1271,7 @@ dl.card-meaning dd,
   margin-inline-start: 1px;
 }
 
-/* WC11: the card as a dictionary entry. */
+/* The card as a dictionary entry. */
 .card-pos {
   margin: 4px 0 0;
   font: 600 12px var(--font-ui);
@@ -1318,7 +1318,7 @@ dl.card-meaning dd,
 .card-senses li > span {
   grid-column: 2;
 }
-/* MEANING-1: Study or the state of a meaning, at the right of its row. */
+/* Study or the state of a meaning, at the right of its row. */
 .card-senses li:has(> .card-sense-act) {
   grid-template-columns: 24px 1fr auto;
 }
@@ -1494,7 +1494,7 @@ dl.card-meaning dd,
     font-size: 14px;
   }
 }
-/* "Focus on this" and "Open the topic" after a grammar note in the Sentence tab (WC4). */
+/* "Focus on this" and "Open the topic" after a grammar note in the Sentence tab. */
 .sentence-grammar-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1516,7 +1516,7 @@ dl.card-meaning dd,
   }
 }
 
-/* ---------- Book mode (BookPages.tsx, mock-reader-book.html) ----------
+/* ---------- Book mode (BookPages.tsx) ----------
    The reader page fills the room between the top bar and the tab bar; its text is cut into
    screens by CSS columns and turned sideways. Nothing in it scrolls. */
 :root[data-book] .content {
@@ -1549,7 +1549,7 @@ dl.card-meaning dd,
   position: absolute;
   inset: 0;
 }
-/* SP5: the turning leaf and the fold draw on their own layers, so the page under them isn't
+/* The turning leaf and the fold draw on their own layers, so the page under them isn't
    painted again on every frame of a turn. */
 .book-leaf {
   contain: strict;
@@ -1576,7 +1576,7 @@ dl.card-meaning dd,
   column-gap: var(--book-gap, 0px);
   column-fill: auto;
   /* No will-change: it kept every page side by side as one layer, many screens wide for a
-     long story, and Firefox slowed down on every move (Pavlo, 28 Nov). */
+     long story, and Firefox slowed down on every move. */
 }
 .book-flow .k-reader,
 .book-flow .k-sbs {
@@ -1619,7 +1619,7 @@ dl.card-meaning dd,
   background: var(--surface);
   /* Only the look of the paper: the grammar marks in its margin take the clicks. */
   pointer-events: none;
-  /* A bound book (mock-reader-book-2.html): the edges of the other pages on both sides, the
+  /* A bound book: the edges of the other pages on both sides, the
      cover under them, and the book's shadow on the desk. */
   box-shadow:
     -3px 2px 0 -1px var(--surface),
@@ -1666,7 +1666,7 @@ dl.card-meaning dd,
 }
 
 /* Under the page: the scrub bar, the time left, and the footer with the screen count. */
-/* The quiet controls under the book (mock-reader-book-2.html): a floating, rounded panel with
+/* The quiet controls under the book: a floating, rounded panel with
    a slim scrub bar and one line. */
 .book-chrome {
   flex: none;
@@ -1777,7 +1777,7 @@ dl.card-meaning dd,
   transform: translateY(-100%);
   opacity: 0;
   pointer-events: none;
-  /* Hidden, its buttons leave the Tab order too (JR7): ⋯ is the way in. After the fade. */
+  /* Hidden, its buttons leave the Tab order too: ⋯ is the way in. After the fade. */
   visibility: hidden;
   transition:
     transform var(--dur) var(--ease-out),
@@ -1859,7 +1859,7 @@ dl.card-meaning dd,
   will-change: transform;
 }
 
-/* Paper (M6): a matte grain with a few fibres over the page and every turning leaf. A real
+/* Paper: a matte grain with a few fibres over the page and every turning leaf. A real
    texture (paper-grain.png, a seamless 256 px tile), dark specks on light paper and light ones
    on night paper; no gloss, no highlights. */
 .book,
@@ -1894,7 +1894,7 @@ dl.card-meaning dd,
   background: none;
 }
 
-/* The reader's bars in book mode (mock-reader-book-2.html, M6: "still 2010"): no flat bar with
+/* The reader's bars in book mode: no flat bar with
    a hard line, but a floating, rounded, blurred bar over the paper; the mode menu as quiet text;
    on a phone no tab bar (the ‹ goes back to Read). */
 .rbar-back {
@@ -2014,7 +2014,7 @@ dl.card-meaning dd,
   display: none;
 }
 @media (max-width: 699px), (max-height: 559px) {
-  /* ‹ then the title, as in the mock: the bar shows the title after its back button. */
+  /* ‹ then the title: the bar shows the title after its back button. */
   :root[data-book] .topbar-heading {
     display: none;
   }
@@ -2041,7 +2041,7 @@ dl.card-meaning dd,
 }
 
 /* Gloss in book mode: the English sits under its word (interlinear), instead of after it
-   (M6: inline it made a text about twice as long, so twice the turning). The word stays on the
+   (inline it made a text about twice as long, so twice the turning). The word stays on the
    line's baseline (it comes first); it is only wider where its English is wider. */
 .book .k-tok:has(> .k-gloss-mark) {
   display: inline-flex;
@@ -2057,7 +2057,7 @@ dl.card-meaning dd,
 .book .k-gloss-mark {
   /* Hidden: it only keeps the word as wide as its English. Its height is given back exactly
      (0.45 + 1.2 = 1.65em), so the word's box ends at the word's foot: the amber line and tint
-     of a word to learn sit under the word, not through it (G1). The word's underline would carry
+     of a word to learn sit under the word, not through it. The word's underline would carry
      onto it (a flex item) and cross it out, so the English shown is the word's ::before. */
   margin: 0.45em 0 -1.65em;
   font-size: 0.55em;
@@ -2087,7 +2087,7 @@ dl.card-meaning dd,
 }
 
 /* Firefox redraws a blur behind the floating bars on every change under them, and lags over a
-   long story: there the bars get a solid background instead (Pavlo, 28 Nov). */
+   long story: there the bars get a solid background instead. */
 @supports (-moz-appearance: none) {
   :root[data-book] .topbar::before,
   .book-chrome {
@@ -2096,7 +2096,7 @@ dl.card-meaning dd,
   }
 }
 
-/* R2 · The paper's margin rows while the controls are hidden: the title with Reading controls
+/* The paper's margin rows while the controls are hidden: the title with Reading controls
    (⋯) on top, where the bar was; "2 of 11 · 2 min left" at the bottom. Nothing moves. */
 .book-margin {
   display: none;
@@ -2184,7 +2184,7 @@ dl.card-meaning dd,
   }
 }
 
-/* R4 · A thin progress line: 2 px, a 28 px touch area, the numbers apart from it in small grey
+/* A thin progress line: 2 px, a 28 px touch area, the numbers apart from it in small gray
    type. On a phone the bottom row is flat, like the top one. */
 @media (max-width: 699px), (max-height: 559px) {
   :root[data-book] .book-chrome {
@@ -2200,7 +2200,7 @@ dl.card-meaning dd,
   justify-content: space-between;
 }
 
-/* R2 · On a computer the reading tools fade while you read; Back to library stays as it is. */
+/* On a computer the reading tools fade while you read; Back to library stays as it is. */
 @media (min-width: 700px) {
   .topbar .rbar-known,
   .topbar .rbar-modes,
@@ -2221,7 +2221,7 @@ dl.card-meaning dd,
   }
 }
 
-/* R3 · A phone on its side reads like a phone: one page, no rail, the shell's computer-only
+/* A phone on its side reads like a phone: one page, no rail, the shell's computer-only
    buttons out of the bar (the reader's own phone rules above apply below 560 px tall too). */
 @media (max-height: 559px) and (min-width: 700px) {
   :root[data-book] .shell,
@@ -2236,7 +2236,7 @@ dl.card-meaning dd,
   }
 }
 
-/* R6 · Side by side in the book: a sentence and its English stay on one page. Sentences are
+/* Side by side in the book: a sentence and its English stay on one page. Sentences are
    short, so they aren't justified (it stretched a full line); paragraphs get a clear gap. */
 .book .k-sbs-row {
   break-inside: avoid;
@@ -2245,15 +2245,14 @@ dl.card-meaning dd,
   margin-bottom: 1.6em;
 }
 
-/* R2c · Scroll mode on a phone: scrolling down puts the bars away, scrolling up brings them. */
+/* Scroll mode on a phone: scrolling down puts the bars away, scrolling up brings them. */
 @media (max-width: 699px) {
   :root:not([data-book]) .topbar[data-reader],
   :root:not([data-book]) .sidebar {
     transition: transform var(--dur) var(--ease-out);
   }
-  /* The bar floats over the text, as in the book (R2d): it gives its row to the scroller, which
-     starts the text 52 px down, so nothing moves when the bar slides (review 3 Dec, M7). The
-     negative margin keeps it under the demo or sync notice. */
+  /* The bar floats over the text, as in the book: it gives its row to the scroller, which
+     starts the text 52 px down, so nothing moves when the bar slides. The negative margin keeps it under the demo or sync notice. */
   :root:not([data-book]) .topbar[data-reader] {
     z-index: 6;
     margin-bottom: -52px;
@@ -2288,9 +2287,9 @@ dl.card-meaning dd,
   }
 }
 
-/* R2d · On a phone the bars float over the page instead of keeping rows of their own: the page
+/* On a phone the bars float over the page instead of keeping rows of their own: the page
    keeps only a thin title line and the page numbers, and its height still never changes, so no
-   line moves when the bars come and go (Pavlo, 30 Nov: "we don't need so much empty space"). */
+   line moves when the bars come and go. */
 @media (max-width: 699px), (max-height: 559px) {
   /* Shown, the bar fills the camera's band too (no strip of page above it); its buttons sit
      in the row under the camera. */
@@ -2314,11 +2313,11 @@ dl.card-meaning dd,
   :root[data-book-bare] .book-margin {
     top: 0;
     height: max(var(--safe-top, 0px), 40px);
-    /* ⋯ at the band's foot, just above the text, away from the camera (Pavlo, 1 Dec). */
+    /* ⋯ at the band's foot, just above the text, away from the camera. */
     align-items: flex-end;
     padding-bottom: 2px;
   }
-  /* R8-7 · One minimal row: ‹ Library and the title, in the page count's small grey type.
+  /* One minimal row: ‹ Library and the title, in the page count's small gray type.
      Focus mode hides it. */
   :root[data-book-bare] .book-margin {
     justify-content: flex-start;
@@ -2359,7 +2358,7 @@ dl.card-meaning dd,
     height: 32px;
     border-radius: 10px;
   }
-  /* A 44 px finger target around the small button, without moving anything (JR7). */
+  /* A 44 px finger target around the small button, without moving anything. */
   .book-margin-more::after {
     content: "";
     position: absolute;
@@ -2397,7 +2396,7 @@ dl.card-meaning dd,
   }
 }
 
-/* Keyboard focus that shows: the fill alone is 1.16:1 (review 3 Dec, U2). */
+/* Keyboard focus that shows: the fill alone is 1.16:1. */
 .rmenu-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;

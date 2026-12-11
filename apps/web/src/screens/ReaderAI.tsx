@@ -7,7 +7,7 @@ import type { ExplainGrammar } from "../services/aiTypes.js";
 import { Link } from "@tanstack/react-router";
 import { useReaderLeave } from "./reader/readerReturn.js";
 
-/** A grammar topic found in the sentence; with `id` it can be opened and focused (WC4). */
+/** A grammar topic found in the sentence; with `id` it can be opened and focused. */
 export interface SentenceGrammar extends ExplainGrammar {
   id?: string;
 }
@@ -33,7 +33,7 @@ export function SentencePanel({
   onFocusTopic,
 }: {
   sentence: string | null | undefined;
-  /** The sentence's English, shown with it (F2: the tab has it too, not only the card). */
+  /** The sentence's English, shown with it (the tab has it too, not only the card). */
   translation?: string | null | undefined;
   /** Grammar detected in the sentence: listed, and sent along as context. */
   grammar?: SentenceGrammar[];
@@ -100,7 +100,7 @@ function SentenceChat({
             {grammar.map((g) => (
               <li key={g.title}>
                 <strong>{g.title}</strong>: {g.note}
-                {/* The phone has no margin marks: the topic opens from here too (WC4). */}
+                {/* The phone has no margin marks: the topic opens from here too. */}
                 {g.id ? (
                   <span className="sentence-grammar-actions">
                     {onFocusTopic ? (

@@ -98,7 +98,7 @@ export function webdavStore(
       const res = await call(at(path), { method: "DELETE" });
       if (!res.ok && res.status !== 404) throw await readError(res);
     },
-    // SY-R: the vuurtoren folder moves aside (WebDAV MOVE), never deleted.
+    // The vuurtoren folder moves aside (WebDAV MOVE), never deleted.
     async archive() {
       const stamp = archiveStamp(new Date());
       const name = `vuurtoren-replaced-${stamp}`;
@@ -110,7 +110,7 @@ export function webdavStore(
       if (!res.ok) throw await readError(res);
       return name;
     },
-    // RC5: what a failed start left moves aside too, then the backup goes back.
+    // What a failed start left moves aside too, then the backup goes back.
     async restore(name) {
       const stamp = archiveStamp(new Date());
       const aside = await call(`${at("vuurtoren")}/`, {

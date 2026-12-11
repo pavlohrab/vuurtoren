@@ -1,7 +1,6 @@
 /**
- * Learning activity over time: events grouped by local calendar day (Home's week strip), by
- * week (Progress) and known words by week. Pure, so live and mock services share it and it is
- * easy to test.
+ * Learning activity over time for Progress: events grouped by local calendar day, by week, and
+ * known words by week. Pure, so live and mock services share it and it is easy to test.
  */
 import { splitMeaningKey } from "@app/core";
 import type { ActivityEntry } from "@app/db";

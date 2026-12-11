@@ -71,7 +71,7 @@ export interface TextListItem extends TextSummary {
   newTypes: number | null;
   /** A rough level ("about B1", `roughTextLevel`); null until analysed. */
   roughLevel?: string | null;
-  /** The level of its grammar ("A2", `grammarLevel`, LV8); null until analysed or too few hits. */
+  /** The level of its grammar (`grammarLevel`); null until analyzed or too few hits. */
   grammarLevel?: string | null;
   /** Reader pages (the reading plan's segments); null until analysed. */
   pages: number | null;
@@ -141,7 +141,7 @@ export type ImportInput =
       /** e.g. "course:<id>:<unit>" */ ref?: string;
     }
   | {
-      /** A Talk conversation saved to the Library (ref "talk:<conversation id>"). */
+      /** A Talk conversation saved to Your texts (ref "talk:<conversation id>"). */
       kind: "talk";
       title: string;
       content: string;
@@ -216,7 +216,7 @@ export interface AnswerResult {
   next: ItemState;
 }
 
-/** Grammar hits over the Library (the grammar index). */
+/** Grammar hits over Your texts (the grammar index). */
 export interface GrammarOverview {
   /** Hits per detector topic id, over all analysed texts. */
   counts: Record<string, number>;
@@ -360,10 +360,10 @@ export interface AppServices
    * Continue reading, at once on a fresh start).
    */
   listTexts(opts?: { quick?: boolean }): Promise<TextListItem[]>;
-  /** The graded stories that ship with the app, with the learner's coverage (Library). */
+  /** The graded stories that ship with the app, with the learner's coverage (Read). */
   storyShelf(): Promise<StoryCover[]>;
   /**
-   * The Library text of a bundled story: added on first open with its bundled analysis, the
+   * The text in Your texts of a bundled story: added on first open with its bundled analysis, the
    * same text on every later open. Returns the text id.
    */
   openStory(slug: string): Promise<string>;
@@ -373,7 +373,7 @@ export interface AppServices
    */
   newsShelf(): Promise<NewsDay[]>;
   /**
-   * The Library text of a news item or story: added on first open with its analysis and put on
+   * The text in Your texts of a news item or story: added on first open with its analysis and put on
    * the Daily shelf, the same text on every later open. Returns the text id.
    */
   openNews(date: string, slug: string): Promise<string>;
@@ -401,8 +401,8 @@ export interface AppServices
    */
   inspectWord(key: string): Promise<InspectorEntry>;
   /**
-   * The inspector entry of a word as it appears in a sentence outside the Library (a Talk
-   * message, a practice sentence): the sentence is analysed to find the word's lemma, and is the
+   * The inspector entry of a word as it appears in a sentence outside Your texts (a Talk message, a
+   * practice sentence): the sentence is analyzed to find the word's lemma, and is the
    * entry's context. Without the language server the form itself is looked up.
    */
   inspectForm(form: string, sentence?: string): Promise<InspectorEntry>;
@@ -413,7 +413,7 @@ export interface AppServices
    */
   textWords(textId: string, opts?: { translate?: boolean }): Promise<TextWordItem[]>;
   /**
-   * SP3: the English of the rows' sentences, asked after the rows show (`textWords` with
+   * The English of the rows' sentences, asked after the rows show (`textWords` with
    * `translate: false`). Sentence → English; missing ones aren't there.
    */
   textSentenceTranslations?(sentences: string[]): Promise<Record<string, string>>;
@@ -558,7 +558,7 @@ export interface AppServices
     sentences: number[],
     opts?: { ai?: boolean },
   ): Promise<SentencePairs[]>;
-  /** Hit counts per topic over the Library's analysed texts. */
+  /** Hit counts per topic over the analyzed texts in Your texts. */
   grammarOverview(): Promise<GrammarOverview>;
   /** Ids of the grammar topics whose practice was finished on any of the learner's devices. */
   practisedTopics(): Promise<string[]>;

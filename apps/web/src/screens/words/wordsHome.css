@@ -46,7 +46,7 @@
   gap: var(--s-2);
   margin-top: var(--s-3);
 }
-/* Your level, moving (mock progress-words-practice.html A): a ring for your band, a line or
+/* Your level, moving: a ring for your band, a line or
    three beside it, and the way to Check your level. */
 .level-ring {
   display: flex;

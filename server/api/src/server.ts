@@ -97,7 +97,7 @@ export function createApiServer(opts: ApiOptions): Server {
         return json(res, 200, { ok: true }, headers);
       }
     }
-    // Start again on this server (SY-R): the old data moves aside, never deleted.
+    // Start again on this server: the old data moves aside, never deleted.
     if (path === "/api/sync/archives" && method === "GET") {
       mayReplace(who);
       return json(res, 200, { ok: true, archives: sync.archives() }, headers);

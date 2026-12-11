@@ -1,4 +1,4 @@
-/** Tests for the 3 Dec review fixes in the app (U7, U9, U10, P1). */
+/** Tests for review fixes in the app. */
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

@@ -101,7 +101,7 @@ describe("SideBySide", () => {
     expect(dutch("regende")).toHaveAttribute("data-active");
     await userEvent.unhover(english("rained"));
     expect(dutch("regende")).not.toHaveAttribute("data-active");
-    // A tap colours the pair (S1) until the next tap on it.
+    // A tap colors the pair until the next tap on it.
     fireEvent.click(english("call"));
     expect(english("call")).toHaveAttribute("aria-pressed", "true");
     expect(dutch("bel")).toHaveAttribute("data-pc", "1");

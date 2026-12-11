@@ -323,7 +323,7 @@ const textVersion = (t: StoredText): string =>
   );
 
 /** Create the practice part of AppServices. */
-/** Below this many known words a learner is a beginner: no perfect or past tense yet (P2). */
+/** Below this many known words a learner is a beginner: no perfect or past tense yet. */
 const BEGINNER_KNOWN = 800;
 
 export function createLivePractice(deps: LivePracticeDeps) {
@@ -545,11 +545,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const learner = model ?? (await deps.model());
     const texts = await analysedTexts();
     const occ = await occurrences(new Set(entries.map((e) => e.key)), learner, texts);
-    // A meaning key (`bank~bench`, MEANING-1) practises its word: the word's forms, dictionary
-    // and sentences, with the meaning's own English first (the card's gloss).
+    // A meaning key (`bank~bench`) practices its word: the word's forms, dictionary and sentences,
+    // with the meaning's own English first (the card's gloss).
     const wordOf = (key: string) => occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
     const dict = await deps.dictionary([...new Set(entries.map((e) => wordOf(e.key)))]);
-    // The word's other meanings with a card of their own take their sentences (MEANING-1).
+    // The word's other meanings with a card of their own take their sentences.
     const meanings = new Map<string, string[]>();
     for (const k of learner.keys()) {
       const { lemma, sense } = splitMeaningKey(k);
@@ -687,7 +687,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
     await addTranslations(words);
-    // How many other words of each sentence you don't know yet (the sentence guard rail, 4.7.4).
+    // How many other words of each sentence you don't know yet (the sentence guard rail, 5.7.4).
     const known = (form: string) => (model.get(form)?.pKnown ?? 0) >= KNOWN_RECALL;
     const practisedKeys = new Set(answers.map((a) => a.key));
     for (const w of words) {
@@ -696,7 +696,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         x.unknown = unknownOthers(x.text, x.target, known);
         delete x.first;
       }
-      // The first time, the sentence from your own reading comes first (4.7.4).
+      // The first time, the sentence from your own reading comes first (5.7.4).
       if (!practisedKeys.has(w.key)) {
         const mine = w.sentences.find((x) => x.source === "text");
         if (mine) mine.first = true;
@@ -716,8 +716,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     );
     const speaking = (await deps.canListen?.().catch(() => false)) ?? false;
     const writing = deps.aiUse?.ready() ?? false;
-    // P2: a beginner gets no perfect or past-tense exercises (fewer than 800 words known).
-    // A word counts once, by its strongest meaning.
+    // A beginner gets no perfect or past-tense exercises (fewer than 800 words known). A word
+    // counts once, by its strongest meaning.
     let knownCount = 0;
     for (const k of wordKnowledge(model).values()) if (k.state === "known") knownCount++;
     const beginner = knownCount < BEGINNER_KNOWN;
@@ -913,8 +913,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       needy.map((w) => ({ key: w.key, lemma: w.lemma, existing: w.sentences.map((x) => x.text) })),
       needy.map((w) => w.key),
     );
-    // The lesson doesn't wait (PR2; it once waited 21 s, then 3): it starts with the sentences
-    // on the device, and the AI goes on and saves its sentences (SentencesGenerated), so the
+    // The lesson doesn't wait (it once waited 21 s, then 3): it starts with the sentences on the
+    // device, and the AI goes on and saves its sentences (SentencesGenerated), so the
     // next lesson has them.
     asked.catch(() => undefined);
     return { ...report, requested: needy.length };

@@ -11,7 +11,7 @@ export interface MenuItem {
 }
 
 /**
- * A quiet "…" button with a small menu (role menu; arrow keys, Home/End, Esc). Used on Library
+ * A quiet "…" button with a small menu (role menu; arrow keys, Home/End, Esc). Used on Your texts
  * covers and shelf headers, OCR review and Courses.
  */
 export function MenuButton({

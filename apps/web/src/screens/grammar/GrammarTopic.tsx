@@ -121,9 +121,9 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
   const count = topicCount(topic, overview.data);
   const related = topic.related.map((id) => grammarTopic(id)).filter((t): t is GrammarTopic => !!t);
   const offer = practiceOffer(topic, aiReady);
-  // Opened from the reader: its back link returns to the text (RD5).
+  // Opened from the reader: its back link returns to the text.
   const fromReader = readerReturnFor(topic.id);
-  // Opened from a lesson: its back link returns to the lesson, at the same exercise (P4).
+  // Opened from a lesson: its back link returns to the lesson, at the same exercise.
   const fromPractice = fromReader ? null : practiceReturnFor(topic.id);
   const path = curriculum();
   const at = path.findIndex((t) => t.id === topic.id);
@@ -360,7 +360,7 @@ function TopicExamplesSection({
   const quiet = state === "alone" || state === "unknown";
   return (
     <>
-      {/* Examples from your reading only when there are some (S6). */}
+      {/* Examples from your reading only when there are some. */}
       {!loading && !error && !data?.library.length ? null : (
         <section className="grammar-section" aria-labelledby="g-yours" aria-busy={loading}>
           <h2 id="g-yours">Examples from your reading</h2>

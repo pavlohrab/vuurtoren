@@ -1,6 +1,6 @@
 /**
- * "Check the Dutch" (AI3, feedback-follow-up.md "Full Dutch editorial prompt"): a second call in
- * which an editor returns exact replacements for a story draft. Edits are applied only when
+ * "Check the Dutch": a second call in which an editor returns exact replacements for a story draft.
+ * Edits are applied only when
  * their quoted original occurs exactly once in the draft and they don't overlap; everything is
  * matched against the original draft, in one pass.
  */

@@ -365,7 +365,7 @@ function ReadingSettings() {
         </div>
       </div>
       <VoiceTest rate={form.audioRate} />
-      {/* The phone's downloads, together and easy to find (m5): the dictionary, then the recordings. */}
+      {/* The phone's downloads, together and easy to find: the dictionary, then the recordings. */}
       <DictionaryPack />
       <RecordingsPack />
       <label className="settings-check">

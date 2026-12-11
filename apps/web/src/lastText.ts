@@ -3,7 +3,7 @@ import { readLocal, writeLocal } from "./storage/local.js";
 const KEY = "vuurtoren-last-text";
 const AT = "vuurtoren-last-text-at";
 
-/** Remember the text the learner opened last (Home's "Continue reading" returns to it). */
+/** Remember the text the learner opened last ("Continue reading" on Read returns to it). */
 export function writeLastText(id: string): void {
   writeLocal(KEY, id);
   writeLocal(AT, String(Date.now()));

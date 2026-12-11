@@ -304,8 +304,8 @@ const checkPassphrase = (p: string): string => {
 
 /**
  * A new vault: a random data key, locked by the passphrase and by a new recovery key. Without a
- * passphrase (`null`: a computer starting sync for its own phone, SY1) only the recovery key
- * locks it; the computer hands the key itself to the paired phone, and a passphrase can be added
+ * passphrase (`null`: a computer starting sync for its own phone) only the recovery key locks it;
+ * the computer hands the key itself to the paired phone, and a passphrase can be added
  * later with `changePassphrase` (needed for WebDAV or a server).
  */
 export async function createVault(

@@ -25,7 +25,7 @@ function setup(url: string) {
   return { sent, user: userEvent.setup() };
 }
 
-describe("the feedback button (FB1)", () => {
+describe("the feedback button", () => {
   it("is not there without a key in the build", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "");
     setup("/settings?section=data");
@@ -51,7 +51,7 @@ describe("the feedback button (FB1)", () => {
     expect(report.screen).toContain("/settings");
   }, 10_000);
 
-  it("a report from a text carries what the reader showed, in its log (R10)", async () => {
+  it("a report from a text carries what the reader showed, in its log", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const { sent, user } = setup("/settings?section=data");
     setReadingFacts({ text: "t1", analyzer: "3.8.0+x", highlighted: 4 });

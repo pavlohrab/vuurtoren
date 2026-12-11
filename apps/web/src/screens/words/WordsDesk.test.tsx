@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 
-// A computer window with room for the Inbox (mock "Words, round 2" A).
+// A computer window with room for the Inbox.
 beforeEach(() => {
   vi.stubGlobal(
     "matchMedia",
@@ -107,7 +107,7 @@ describe("Words on a computer: the Inbox", () => {
   });
 });
 
-describe("Words on a computer: what the phone drops stays (Q7)", () => {
+describe("Words on a computer: what the phone drops stays", () => {
   it("the cards keep the Cards/List switch, and Find a word opens the list", async () => {
     const { user, history } = setup("/words/all?layout=cards");
     expect(await screen.findByRole("group", { name: "Show your words as" })).toBeVisible();

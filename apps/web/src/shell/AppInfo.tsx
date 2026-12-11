@@ -35,7 +35,7 @@ export interface DesktopLocal {
   nlp: DesktopBridge["nlp"];
 }
 
-/** Settings > Account on a page served by a Vuurtoren server. */
+/** Settings → Data → Account on a page served by a Vuurtoren server. */
 export interface AccountControls {
   /** False when the server runs without sign-in. */
   authEnabled: boolean;

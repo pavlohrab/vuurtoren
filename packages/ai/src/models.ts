@@ -109,8 +109,8 @@ export function modelOptions(
 ): ModelOption[] {
   const def = presetFor(provider).defaultModel;
   const curated = CURATED_MODELS[provider].map((id) => ({ id }));
-  // A provider's own list can leave out models it serves (OpenAI's /models has no gpt-6, AI4):
-  // the curated ones come first, then the rest of its list.
+  // A provider's own list can leave out models it serves (OpenAI's /models has no gpt-6): the
+  // curated ones come first, then the rest of its list.
   const rest = listed
     ? [...curated.filter((c) => !listed.some((m) => m.id === c.id)), ...listed]
     : curated;

@@ -19,14 +19,14 @@ export interface SyncStore {
   /** Remove a file; nothing happens when it does not exist. */
   remove(path: string): Promise<void>;
   /**
-   * SY-R: move the place's Vuurtoren data aside (kept as a backup, never deleted), so sync can
-   * start again there. The backup's name, or null when there was nothing. Places that can't
+   * Move the place's Vuurtoren data aside (kept as a backup, never deleted), so sync can start
+   * again there. The backup's name, or null when there was nothing. Places that can't
    * leave it out.
    */
   archive?(): Promise<string | null>;
   /**
-   * RC5: put the backup `name` back as the place's Vuurtoren data (what is there now is moved
-   * aside first, never deleted). For a replace that failed halfway.
+   * Put the backup `name` back as the place's Vuurtoren data (what is there now is moved aside
+   * first, never deleted). For a replace that failed halfway.
    */
   restore?(name: string): Promise<void>;
 }

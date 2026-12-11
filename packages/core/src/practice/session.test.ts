@@ -168,7 +168,7 @@ describe("new items spread over words", () => {
   });
 });
 
-describe("sentence variety within a lesson (VAR-2)", () => {
+describe("sentence variety within a lesson", () => {
   it("a word's exercises use different sentences when it has them", () => {
     const words = vocab(6).map((w, i) =>
       i === 0

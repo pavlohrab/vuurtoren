@@ -41,7 +41,7 @@ describe("roughTextLevel", () => {
   });
 });
 
-describe("grammarLevel (LV8)", () => {
+describe("grammarLevel", () => {
   const hits = (...ids: string[]) => ids.map((topic) => ({ topic }));
   it("is the first level holding 80% of the grammar hits", () => {
     expect(grammarLevel(hits("de-het", "demonstratives", "dates-and-time", "comparison"))).toBe(

@@ -280,7 +280,7 @@ def choose_lemma(
 def syntax_lemma(
     lang: str, surface: str, pos: str, ours: str, alts: list[str], theirs: str | None
 ) -> tuple[str, list[str]]:
-    """SyntaxDot's own lemma as one more candidate (SX2). Returns (primary, alternatives).
+    """SyntaxDot's own lemma as one more candidate. Returns (primary, alternatives).
 
     Needs the dictionary. Theirs must be a word with meanings of its own (never a form such
     as lachten or had). It wins where ours is not one (geheugen, not geheug; vreemd, not

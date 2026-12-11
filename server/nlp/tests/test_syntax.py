@@ -1,4 +1,4 @@
-"""SyntaxDot's parse in ``syn`` (SX1); skipped where SyntaxDot isn't set up."""
+"""SyntaxDot's parse in ``syn``; skipped where SyntaxDot isn't set up."""
 
 from pathlib import Path
 
@@ -98,7 +98,7 @@ def test_syntax_lemma_without_a_parse_changes_nothing():
     assert syntax_lemma("nl", "kat", "NOUN", "kat", ["x"], None) == ("kat", ["x"])
 
 
-# --- SX4: Settings downloads SyntaxDot on a Linux computer ---
+# --- Settings downloads SyntaxDot on a Linux computer ---
 def test_syntaxdot_download_does_not_start_where_it_cannot_run(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
 

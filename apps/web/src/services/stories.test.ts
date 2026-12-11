@@ -126,7 +126,7 @@ describe("stories", () => {
     const beginner = storyCovers([hard, easy, mid], known(), []);
     expect(storyRows(beginner)[0]?.name).toBe("A1 · Start here");
     expect(storyToStart(beginner)?.slug).toBe("easy");
-    // The level the check found (R8-6): its first story, and its shelf first as "Start here".
+    // The level the check found: its first story, and its shelf first as "Start here".
     expect(firstStoryFor("A2", beginner)).toBe("mid");
     expect(firstStoryFor("A1", beginner)).toBe("easy");
     expect(storyToStart(beginner, "A2")?.slug).toBe("mid");

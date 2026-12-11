@@ -21,7 +21,7 @@ export interface LiveCoursesDeps {
   profile?: () => Promise<LanguageProfile>;
   nlp: () => Promise<NlpClient>;
   anki: () => Promise<AnkiConnectClient>;
-  /** Adds a text to the Library (analysing it); returns its id. */
+  /** Adds a text to Your texts (analyzing it); returns its id. */
   importText: (input: ImportInput) => Promise<string>;
   model: () => Promise<LearnerModel>;
   /** The engine's WordData for some words (shared with practice: `buildWordData`). */

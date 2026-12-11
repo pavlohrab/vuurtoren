@@ -63,7 +63,7 @@ describe("Courses", () => {
     expect(back.map((a) => a.getAttribute("href"))).toEqual(back.map(() => "/courses/demo-course"));
     expect(screen.getByText("33% of the words known, 1 learning, 3 new.")).toBeInTheDocument();
     // One primary in the header; Talk (and a story) in its menu; no Anki buttons up there.
-    // This unit's texts are not in the Library: the primary opens its exercises.
+    // This unit's texts are not in Your texts: the primary opens its exercises.
     await user.click(screen.getByRole("tab", { name: "Grammar" }));
     await user.click(screen.getByRole("button", { name: "Continue the unit" }));
     expect(screen.getByRole("tab", { name: /Exercises/ })).toHaveAttribute("aria-selected", "true");

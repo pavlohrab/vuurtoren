@@ -1095,7 +1095,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     /** A reader blank was answered (first answer per blank). */
     cloze: (key: string, correct: boolean, hinted: boolean) =>
       feedWord(key, !correct ? 1 : hinted ? 2 : 3, 0, "cloze"),
-    // Reading past a word or looking it up is not recall: it moves no review date (AL1).
+    // Reading past a word or looking it up is not recall: it moves no review date.
   };
 
   /**

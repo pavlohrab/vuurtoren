@@ -1,5 +1,5 @@
-/* The feedback button (FB1): the edge tab, the phone sheet, the computer panel, Point at it,
-   Draw on it. Mock: .plan/mocks/mock-feedback.html. */
+/* The feedback button: the edge tab, the phone sheet, the computer panel, Point at it,
+   Draw on it. */
 
 .fb-edge {
   position: fixed;

@@ -18,7 +18,7 @@ export function fakeServer(files: Files, token: string): typeof fetch {
       return new Response("{}", { status: 401 });
     }
     const path = url.searchParams.get("path") ?? "";
-    // SY-R: the data moves aside, never deleted.
+    // The data moves aside, never deleted.
     if (url.pathname === "/api/sync/archive") {
       const live = [...files.keys()].filter((k) => k.startsWith("vuurtoren/"));
       if (!live.length) return Response.json({ ok: true, archive: null });
@@ -29,7 +29,7 @@ export function fakeServer(files: Files, token: string): typeof fetch {
       }
       return Response.json({ ok: true, archive: name });
     }
-    // RC5: an archive back as the live data; what is there now moves aside first.
+    // An archive back as the live data; what is there now moves aside first.
     if (url.pathname === "/api/sync/restore") {
       const name = url.searchParams.get("name") ?? "";
       if (![...files.keys()].some((k) => k.startsWith(`${name}/`)))

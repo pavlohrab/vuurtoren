@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { frequencyLabel } from "./frequency.js";
 
-describe("frequencyLabel (LV9)", () => {
+describe("frequencyLabel", () => {
   it("names how common a word is from its Zipf frequency", () => {
     expect(frequencyLabel(6.2)).toBe("very common"); // huis
     expect(frequencyLabel(4.4)).toBe("common");

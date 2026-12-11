@@ -471,8 +471,8 @@ export function createLiveDictionary({
   }
 
   /**
-   * Entries for the Words lists (MEANING-1): once per lemma for the session, from the pack on the
-   * device only (a word it lacks, a compound, is never sent to the server). With no pack, the
+   * Entries for the Words lists: once per lemma for the session, from the pack on the device only
+   * (a word it lacks, a compound, is never sent to the server). With no pack, the
    * server answers once per lemma, and a failure is not kept.
    */
   const listed = new Map<string, Dictionary[string]>();

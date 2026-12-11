@@ -196,8 +196,8 @@ export function DictionaryPack({
 }
 
 /**
- * Gets the language data by itself (OF4): at every start and whenever the phone comes back
- * online, while the pack is missing, on Wi-Fi (or mobile data when allowed). The welcome used to
+ * Gets the language data by itself: at every start and whenever the phone comes back online, while
+ * the pack is missing, on Wi-Fi (or mobile data when allowed). The welcome used to
  * be the only time it started, so a phone that was offline then never had meanings without its
  * computer. Shows nothing; Settings shows the progress.
  */

@@ -619,7 +619,7 @@ export class NlpClient {
   }
 
   /**
-   * A 600x750 WebP cover of a PDF's first page or of a photo (Library covers). Rejects with
+   * A 600x750 WebP cover of a PDF's first page or of a photo (covers in Your texts). Rejects with
    * NlpError when the service cannot make one (older servers answer 404).
    */
   async thumbnail(file: Blob, filename = "file"): Promise<Blob> {

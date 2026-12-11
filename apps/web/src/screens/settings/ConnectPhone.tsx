@@ -1,6 +1,6 @@
 /**
- * "Connect a phone" on a computer (SY1, mock A of MK4): the computer is its phone's sync place on
- * the home Wi-Fi. "Show the QR code" starts listening, starts sync here when there is none (no
+ * "Connect a phone" on a computer: the computer is its phone's sync place on the home Wi-Fi. "Show
+ * the QR code" starts listening, starts sync here when there is none (no
  * passphrase: a recovery key, shown once) or serves the computer's own sync folder, and shows a QR code with this computer's address, the
  * certificate's fingerprint and a ten-minute code; the phone that scans it gets the sync key and
  * joins at once. The connected phones are listed with Remove. Plain words, nothing more.
@@ -28,7 +28,7 @@ export function ConnectPhone() {
     until: number;
     /** For a new code: the computer's address, port and certificate. */
     at: { address: string; port: number; fingerprint: string };
-    /** The address to type on the phone: a home-network IPv4 only (SY9), else none. */
+    /** The address to type on the phone: a home-network IPv4 only, else none. */
     typed?: string;
   } | null>(null);
   // The code's minutes left, counted down while it shows.
@@ -83,7 +83,7 @@ export function ConnectPhone() {
     },
   });
   // Linux with firewalld keeps the phone out unless the port is open (Pavlo's case): ask, and
-  // offer to open it (SY9).
+  // offer to open it.
   const firewall = useQuery({
     queryKey: ["lan-firewall", shown?.at.port],
     queryFn: () => lan!.firewall!(shown!.at.port),
@@ -93,8 +93,8 @@ export function ConnectPhone() {
     mutationFn: () => lan!.allowFirewall!(shown!.at.port),
     onSuccess: () => firewall.refetch(),
   });
-  // SY12: "Is this your phone?" shows on any screen (shell/PhoneAsking). After a no the code is
-  // used up, so a new one is needed to try again.
+  // "Is this your phone?" shows on any screen (shell/PhoneAsking). After a no the code is used up,
+  // so a new one is needed to try again.
   const [refused, setRefused] = useState(false);
   useEffect(() => {
     const no = () => {

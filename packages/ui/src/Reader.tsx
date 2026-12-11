@@ -488,6 +488,6 @@ function ReaderView({
 
 /**
  * Memo'd: it draws every word of a text, so it draws again only when its own props change, not
- * on each state change of the page around it (review 3 Dec, P1).
+ * on each state change of the page around it.
  */
 export const Reader = memo(ReaderView);

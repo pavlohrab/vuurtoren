@@ -93,7 +93,7 @@ describe("Connect a phone", () => {
     expect(lan.answer).toHaveBeenCalledWith("w1", true);
   });
 
-  it("No ends the code: a new one is needed (SY12)", async () => {
+  it("No ends the code: a new one is needed", async () => {
     const { lan, ask } = setup();
     await userEvent.click(await screen.findByRole("button", { name: "Show the QR code" }));
     ask({ id: "w1", name: "Pixel 8" });
@@ -104,7 +104,7 @@ describe("Connect a phone", () => {
     expect(screen.getByRole("button", { name: "New code" })).toBeVisible();
   });
 
-  it("when firewalld keeps the phone out, it offers to let Vuurtoren through (SY9)", async () => {
+  it("when firewalld keeps the phone out, it offers to let Vuurtoren through", async () => {
     const { lan } = setup({ firewallOpen: false });
     await userEvent.click(await screen.findByRole("button", { name: "Show the QR code" }));
     expect(await screen.findByText(/firewall keeps your phone out/)).toBeVisible();

@@ -1,6 +1,6 @@
 /**
- * Settings → Your words: Merge your words (mock merge-and-direction.html). Words held twice
- * merge by themselves; near matches come one pair at a time, with what the merged card keeps.
+ * Settings → Your words: Merge your words. Words held twice merge by themselves; near matches come
+ * one pair at a time, with what the merged card keeps.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

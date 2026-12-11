@@ -306,7 +306,7 @@ export function createToolHandlers(deps: ToolDeps) {
       return { count: all.length, topics: all.map(topicBrief) };
     },
 
-    /** Save a text Claude wrote to the Library (source "ai", provenance `by`), analysed when possible. */
+    /** Save a text Claude wrote to Your texts (source "ai", provenance `by`), analyzed when possible. */
     async saveText(args: {
       title: string;
       content: string;

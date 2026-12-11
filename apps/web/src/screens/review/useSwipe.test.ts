@@ -105,7 +105,7 @@ describe("swiping a card", () => {
     expect(on.onRight).not.toHaveBeenCalled();
   });
 
-  it("a second answer during the flight lands the card at once, answered once (M12)", () => {
+  it("a second answer during the flight lands the card at once, answered once", () => {
     const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn() };
     const { result } = renderHook(() => useSwipe({ enabled: true, ...on }));
     act(() => result.current.fling("right"));

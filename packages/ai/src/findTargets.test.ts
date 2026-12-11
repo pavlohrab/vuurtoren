@@ -3,7 +3,7 @@ import { findTargets } from "./coverage.js";
 import { fakeAnalyze } from "./test-util.js";
 
 describe("findTargets", () => {
-  it("finds a split separable verb: belde … op is opbellen (AI1)", async () => {
+  it("finds a split separable verb: belde … op is opbellen", async () => {
     const tokens = await fakeAnalyze("Ik belde mijn zus op");
     const belde = tokens.find((t) => t.text === "belde")!;
     belde.lemma = "bellen";

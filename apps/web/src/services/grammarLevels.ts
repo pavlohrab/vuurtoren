@@ -1,7 +1,7 @@
 /**
  * Each grammar topic's level, without the grammar content: the start of the app needs only this
- * (a text's grammar level), and the content is 404 KB (review 3 Dec, P4). grammarLevels.test.ts
- * keeps it equal to @app/content; when a topic is added there, add its level here.
+ * (a text's grammar level), and the content is 404 KB. grammarLevels.test.ts keeps it equal to
+ * @app/content; when a topic is added there, add its level here.
  */
 import type { CefrLevel } from "@app/content";
 

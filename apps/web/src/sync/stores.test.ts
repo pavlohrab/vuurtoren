@@ -43,7 +43,7 @@ describe.each(places)("%s", (_name, make) => {
     expect(await store.get("vuurtoren/devices/abc/1.kev")).toBeNull();
   });
 
-  it("moves its Vuurtoren data aside, never deleting it (SY-R)", async () => {
+  it("moves its Vuurtoren data aside, never deleting it", async () => {
     const store = make();
     expect(await store.archive!()).toBeNull();
     await store.put("vuurtoren/vault.json", new Uint8Array([1]));

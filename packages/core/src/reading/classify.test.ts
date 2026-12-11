@@ -126,7 +126,7 @@ describe("coverageOf", () => {
   });
 });
 
-describe("classifyTokens per sentence meaning (MEANING-1)", () => {
+describe("classifyTokens per sentence meaning", () => {
   // "Zijn" twice: "his" in the first sentence, "are" in the second (the text's aligned English).
   const toks = tokenize("Zijn hond slaapt. Wij zijn moe.", { Zijn: { lemma: "zijn" } });
   const at = (w: string, from = 0) => toks.findIndex((t, k) => k >= from && t.text === w);

@@ -30,7 +30,7 @@ export function rankSentences(
 ): ExampleSentence[] {
   const score = (s: ExampleSentence) => {
     const n = wordCount(s.text);
-    // Unknown words weigh more than length or source (lessons set `unknown`, 4.7.4).
+    // Unknown words weigh more than length or source (lessons set `unknown`, 5.7.4).
     return (
       (n >= minWords && n <= maxWords ? 0 : 3) +
       SOURCE_RANK[s.source] +

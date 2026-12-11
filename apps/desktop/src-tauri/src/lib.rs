@@ -289,7 +289,7 @@ async fn dictionary_entry(
     state: tauri::State<'_, State>,
 ) -> Result<Option<serde_json::Value>, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    // The levels pack (OF4): fetched quietly the first time a card needs it in this run.
+    // The levels pack: fetched quietly the first time a card needs it in this run.
     if !levels::path_in(&dir).is_file() && levels::wanted().is_some() && levels::first_try() {
         let (client, dir) = (state.client.clone(), dir.clone());
         tauri::async_runtime::spawn(async move {
@@ -773,8 +773,8 @@ struct Probed {
     proof: String,
 }
 
-/// The typed code's first step (SY9): ask the computer at `base` (a home-network address) to
-/// prove it knows the code. Returns the certificate it showed and its proof; the page checks the
+/// The typed code's first step: ask the computer at `base` (a home-network address) to prove it
+/// knows the code. Returns the certificate it showed and its proof; the page checks the
 /// proof and only then pairs, pinned to that certificate.
 #[tauri::command]
 async fn sync_probe(base: String, nonce: String) -> Result<Probed, String> {
@@ -1085,7 +1085,7 @@ pub fn run() {
             });
             #[cfg(desktop)]
             desktop::before_window(&handle);
-            // Connected phones sync with this computer from the start (SY1).
+            // Connected phones sync with this computer from the start.
             #[cfg(desktop)]
             lan_cmd::resume(&handle);
 

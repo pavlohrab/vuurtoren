@@ -1,4 +1,4 @@
-/** Pure Library logic: search, sort and the shelves (the learner's and the automatic ones). */
+/** Pure Your texts logic: search, sort and the shelves (the learner's and the automatic ones). */
 import { coverKind } from "@app/ui";
 import type { Shelf } from "../../services/libraryTypes.js";
 import type { TextListItem } from "../../services/types.js";
@@ -86,7 +86,7 @@ export function shelfRows(
   const auto = (id: string, name: string, list: TextListItem[], group: ShelfRow["group"]) => {
     if (list.length) rows.push({ id, name, texts: list, own: false, group });
   };
-  // The other unfinished books: the one on Read's Continue card isn't repeated (S3).
+  // The other unfinished books: the one on Read's Continue card isn't repeated.
   const cont = pickContinue(texts, lastId)?.text;
   auto(
     "auto:reading",

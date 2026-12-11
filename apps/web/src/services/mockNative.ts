@@ -107,8 +107,7 @@ export function createMockNative(
   // Near matches merged or kept apart in Settings → Your words (mergeWords).
   const merged = new Set<number>();
   const keptApart = new Set<string>();
-  // Make my Anki words Vuurtoren words (mock anki-to-vuurtoren.html): after an import from
-  // Anki, once.
+  // Make my Anki words Vuurtoren words: after an import from Anki, once.
   let ankiWords = false;
   const undo = new Map<
     string,

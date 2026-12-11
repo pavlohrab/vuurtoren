@@ -28,7 +28,7 @@ export const MAX_SYNC_FILE_BYTES = 64 * 1024 * 1024;
 /** All sync files together, unless VUURTOREN_SYNC_QUOTA_MB says otherwise. */
 const DEFAULT_SYNC_QUOTA_BYTES = 2048 * 1024 * 1024;
 const TMP = ".tmp-";
-/** The sync data's folder, and the prefix of its archives (SY-R). */
+/** The sync data's folder, and the prefix of its archives. */
 const ROOT = "vuurtoren";
 const ARCHIVE_PREFIX = "vuurtoren-replaced-";
 
@@ -216,8 +216,8 @@ export class SyncFiles {
   }
 
   /**
-   * Move the whole sync data aside (SY-R): `vuurtoren` becomes `vuurtoren-replaced-<time>`,
-   * never deleted, so it can be restored. Returns the archive's name, or null when there was
+   * Move the whole sync data aside: `vuurtoren` becomes `vuurtoren-replaced-<time>`, never deleted,
+   * so it can be restored. Returns the archive's name, or null when there was
    * nothing to move.
    */
   archive(at: Date = new Date()): string | null {

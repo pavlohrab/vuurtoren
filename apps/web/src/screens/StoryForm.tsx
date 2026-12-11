@@ -1,5 +1,5 @@
 /**
- * "Write a story": an AI-written text at your level, saved to Your texts (docs/ai.md, Stories).
+ * "Write a story": an AI-written text at your level, saved to Your texts (docs/ai.md, How generated text is checked).
  * The form is the last tab of Add text; a grammar topic page and a course unit link to it with
  * their topic or words preset. Shown only when an AI provider is configured (`useAIReady`).
  */
@@ -14,7 +14,7 @@ import { Button, Input, Spinner, useToast } from "@app/ui";
 import type { StoryLength, StoryStyle, StoryTargetSource } from "../services/aiTypes.js";
 import { useServices } from "../services/context.js";
 
-/** The length stops (AI5): named for what they are, the word count beside the name. */
+/** The length stops: named for what they are, the word count beside the name. */
 const LENGTHS: { value: StoryLength; label: string }[] = [
   { value: "short", label: "Quick" },
   { value: "medium", label: "Short" },
@@ -98,8 +98,8 @@ const tokensText = (n: number) =>
 const MIX_MAX = 50;
 
 /**
- * B8 · A story being written outlives the form: leave and come back, and the form still says
- * it is writing (its button busy, the step it is on); the toast says when it is ready.
+ * A story being written outlives the form: leave and come back, and the form still says it is
+ * writing (its button busy, the step it is on); the toast says when it is ready.
  */
 const WRITING = ["story-write"];
 let writingStep: string | null = null;
@@ -134,11 +134,11 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
   );
   const [grammarId, setGrammarId] = useState(preset.grammarTopic ?? "");
   const [topic, setTopic] = useState(preset.topic ?? "");
-  // An empty topic lets the AI choose (S1: one field, no switch).
+  // An empty topic lets the AI choose (one field, no switch).
   const ownTopic = topic.trim() !== "";
   const [notes, setNotes] = useState("");
-  // Off until the comparison (AI4) shows the extra call improves the Dutch.
-  // On by default (AI4): it fixed real mistakes in nearly every story, from every model.
+  // Off until the comparison shows the extra call improves the Dutch. On by default: it fixed real
+  // mistakes in nearly every story, from every model.
   const [checkDutch, setCheckDutch] = useState(true);
   // Percentages of the story's words; known words are the rest.
   const [learning, setLearning] = useState(15);
@@ -215,8 +215,8 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           ? `You know about ${pct(r.coverage)} of its words.`
           : undefined;
       // Still on the form: the story opens. Gone to another screen meanwhile: it stays there,
-      // and the toast offers the story (RC2).
-      // The form's own address, not only mounted: a lazily loaded screen keeps the old one
+      // and the toast offers the story. The form's own address, not only mounted: a lazily loaded
+      // screen keeps the old one
       // mounted while it loads.
       if (mounted.current && router.latestLocation.pathname === formPath.current) {
         toast(`Saved “${r.title}” to Your texts`, detail);
@@ -286,7 +286,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           onChange={(e) => setTopic(e.target.value)}
         />
 
-        {/* Length as stops on one line (AI5): the chosen one in full above. */}
+        {/* Length as stops on one line: the chosen one in full above. */}
         <label className="story-length">
           <span className="k-label">Length</span>
           <b className="story-length-now">
@@ -314,7 +314,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           </span>
         </label>
 
-        {/* The rest folds away (S1): the words to practise, grammar, the mix and notes. */}
+        {/* The rest folds away: the words to practice, grammar, the mix and notes. */}
         <details className="k-disclosure story-options">
           <summary>
             <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
@@ -435,7 +435,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
                 onChange={(e) => setNotes(e.target.value)}
               />
             </label>
-            {/* AI3: an editor reads the draft and fixes what reads wrong. */}
+            {/* An editor reads the draft and fixes what reads wrong. */}
             <label className="row story-check" style={{ gap: 8, alignItems: "flex-start" }}>
               <input
                 type="checkbox"
@@ -467,7 +467,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
             provider sets the price.
           </p>
         </details>
-        {/* What happened, and the way on beside it; the form keeps what was chosen (S1). */}
+        {/* What happened, and the way on beside it; the form keeps what was chosen. */}
         {create.isError ? (
           <div role="alert" className="story-error">
             <p className="error-text" style={{ margin: 0 }}>

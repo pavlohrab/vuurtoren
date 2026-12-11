@@ -1,6 +1,6 @@
 /**
- * Book mode (mock-reader-book-2.html): the whole text flowed into CSS columns, one screen at a
- * time, the way web e-book readers paginate (Readium, epub.js). A screen is one column on a
+ * Book mode: the whole text flowed into CSS columns, one screen at a time, the way web e-book
+ * readers paginate (Readium, epub.js). A screen is one column on a
  * phone, or two side by side (a spread) on a wide screen. Turning moves the text sideways by
  * one screen; past the last screen the text is done (`onLeave`). The arithmetic is in
  * bookMath.ts, the paper turn's geometry in paperFold.ts; algorithms.md 4.9 explains both.
@@ -54,7 +54,7 @@ const EDGE = 20;
 const EASE = "cubic-bezier(.2,.8,.2,1)";
 const SLIDE_MS = 300;
 /** The paper turn, from the corner to the spine: a phone's page, and a book's on a computer. */
-// SP5: a little quicker than 560 ms (Pavlo, 1 Dec: "a bit sluggish").
+// A little quicker than 560 ms, which felt sluggish.
 const PAPER_MS = 460;
 const PAPER_SPREAD_MS = 760;
 const FADE_MS = 180;
@@ -154,7 +154,7 @@ export function BookPages(props: Props) {
   useEffect(() => {
     latest.current = props;
   });
-  // SP5: the paper's grain decoded now, not in the first turn's first frame.
+  // The paper's grain decoded now, not in the first turn's first frame.
   useEffect(() => {
     for (const src of [grainLight, grainNight]) {
       const img = new Image();
@@ -172,7 +172,7 @@ export function BookPages(props: Props) {
     usedStart: "",
     busy: false,
     pending: null as Pending | null,
-    /** A tap during a turn: the turn finishes at once and this one follows (M1, 3 Dec). */
+    /** A tap during a turn: the turn finishes at once and this one follows. */
     queued: 0 as 0 | 1 | -1,
     hurry: false,
     /** A turn is playing (not a finger still on the page, which also sets `busy`). */
@@ -253,7 +253,7 @@ export function BookPages(props: Props) {
     if (!w) return;
     const p = latest.current.prefs;
     const phone = w < PHONE;
-    // A phone on its side: one page, with the phone's margins (R3).
+    // A phone on its side: one page, with the phone's margins.
     const short = window.innerHeight < SPREAD_MIN_HEIGHT;
     const margin = phone || short ? SIDE_MARGINS[p.margins] : 32;
     const wide = window.innerWidth >= 1100 || window.innerWidth > window.innerHeight;
@@ -500,7 +500,7 @@ export function BookPages(props: Props) {
       const t0 = performance.now();
       const frame = (t: number) => {
         const k = st.current.hurry ? 1 : Math.min(1, (t - t0) / ms);
-        // Ease out: the page moves the moment it's touched, then settles (M2, 3 Dec).
+        // Ease out: the page moves the moment it's touched, then settles.
         const e = 1 - (1 - k) ** 3;
         // The corner rises a little on its way, as paper does.
         const arc = Math.sin(Math.PI * e) * r.ph * 0.06 * (r.c[1] > r.top + r.ph / 2 ? -1 : 1);

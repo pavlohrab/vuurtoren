@@ -51,7 +51,7 @@ describe("side by side", () => {
     expect(word("nl", "bleven", second)).toHaveAttribute("data-active");
   });
 
-  it("a click on an English word colours its pair; Ctrl+click adds the next colour (S1)", async () => {
+  it("a click on an English word colours its pair; Ctrl+click adds the next colour", async () => {
     const [, second] = await openSideBySide();
     await within(second!).findByText("rained");
     fireEvent.click(word("en", "stayed", second));
@@ -99,7 +99,7 @@ describe("side by side", () => {
     );
   });
 
-  it("stays in the book: the whole text, English under each sentence (R6)", async () => {
+  it("stays in the book: the whole text, English under each sentence", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
     const history = createMemoryHistory({ initialEntries: ["/read/t-regen"] });
     render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);

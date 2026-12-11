@@ -87,7 +87,7 @@ async function swipe(page: Page, from: [number, number], to: [number, number]): 
   await cdp.detach();
 }
 
-/** Book mode on a phone opens with the reading controls hidden (R2): show them. */
+/** Book mode on a phone opens with the reading controls hidden: show them. */
 async function showControls(page: Page): Promise<void> {
   const more = page.getByRole("button", { name: "Reading controls" });
   if (await more.isVisible()) await more.click();
@@ -250,7 +250,7 @@ for (const size of SIZES) {
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
       await shot(page, `welcome-words-${size.width}`);
       await page.getByRole("button", { name: "Next" }).click();
-      // The first story comes first (JR9); a lesson and Check your level from there.
+      // The first story comes first; a lesson and Check your level from there.
       await expect(page.getByRole("heading", { name: "Your first story is ready" })).toBeVisible({
         timeout: 60_000,
       });
@@ -280,7 +280,7 @@ for (const size of SIZES) {
       await shot(page, `welcome-ready-${size.width}`);
       await page.getByRole("button", { name: "Start reading" }).click();
       // The words go in first (about 5,000, a few seconds on a slow phone), then the story
-      // opens and the walkthrough starts in it (D4): its first word, the help, then Read.
+      // opens and the walkthrough starts in it: its first word, the help, then Read.
       await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible({
         timeout: 60_000,
       });
@@ -317,8 +317,8 @@ for (const size of SIZES) {
         size.width,
       );
       await shot(page, `sheet-peek-${size.width}`);
-      // A quiet "Word details" under the example opens the whole entry (R9); the close button
-      // stays in the same corner.
+      // A quiet "Word details" under the example opens the whole entry; the close button stays in
+      // the same corner.
       await sheet.getByRole("button", { name: "Word details" }).click();
       await expect(sheet).toHaveAttribute("data-sheet", "full");
       await expect(sheet.getByRole("button", { name: /Close the word panel/ })).toBeVisible();
@@ -368,8 +368,8 @@ for (const size of SIZES) {
     test("a long word on the card: the speaker and the close button stay off the forms", async ({
       page,
     }) => {
-      // Feedback 4 Dec: "burgemeester" pushed its speaker onto "plural", and the close button
-      // sat on "burgemeesters".
+      // From feedback: "burgemeester" pushed its speaker onto "plural", and the close button sat on
+      // "burgemeesters".
       await fakeNlp(page);
       await fakeAnki(page);
       await page.goto("/");
@@ -409,7 +409,7 @@ for (const size of SIZES) {
     });
 
     test("a word with many meanings never makes Words wider than the phone", async ({ page }) => {
-      // Feedback 28 Nov: in Learning, a long list of translations widened the whole screen.
+      // From feedback: in Learning, a long list of translations widened the whole screen.
       await page.goto("/?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
       await page.goto("/words/all?state=learning&layout=list");
@@ -426,7 +426,7 @@ for (const size of SIZES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
-      // The phone shows the word and its meaning; the other columns are hidden (S4).
+      // The phone shows the word and its meaning; the other columns are hidden.
       const lastCell = page.locator(".words-table tbody tr").first().locator("td:visible").last();
       const box = (await lastCell.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1);
@@ -439,7 +439,7 @@ for (const size of SIZES) {
       await expect(page.getByText("Demo data")).toBeVisible();
       const nav = page.getByRole("navigation", { name: "Main" });
       await nav.getByRole("link", { name: /^Words/ }).click();
-      // Q7: the day's cards and the level ring only; the lists stay on the computer.
+      // The day's cards and the level ring only; the lists stay on the computer.
       await expect(page.locator(".due-today")).toBeVisible();
       const ring = page.getByRole("link", { name: /^Your level/ });
       await expect(ring).toBeVisible();
@@ -615,7 +615,7 @@ for (const size of SIZES) {
     test("a card in Check your level opens its word again after the sheet is closed", async ({
       page,
     }) => {
-      // Feedback 4 Dec: the second tap opened the sheet, and the same tap's click closed it.
+      // From feedback: the second tap opened the sheet, and the same tap's click closed it.
       await page.goto("/?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
       await page.goto("/words/all?layout=cards");
@@ -711,7 +711,7 @@ for (const size of SIZES) {
       expect(await word()).toBe(second);
     });
 
-    test("the level ring opens Check your level on its level, its chip in view (Q6, R8-29)", async ({
+    test("the level ring opens Check your level on its level, its chip in view", async ({
       page,
     }) => {
       await page.goto("/?demo");
@@ -755,9 +755,7 @@ for (const size of SIZES) {
       await expect(page.getByLabel("Search")).toBeFocused();
     });
 
-    test("with Vuurtoren's own cards, Words is Today's cards and the ring (Q7)", async ({
-      page,
-    }) => {
+    test("with Vuurtoren's own cards, Words is Today's cards and the ring", async ({ page }) => {
       await fakeNlp(page);
       await fakeAnki(page);
       await page.goto("/");
@@ -815,7 +813,7 @@ for (const size of SIZES) {
       await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
     });
 
-    test("text fields are 16px or more, so Safari on an iPhone doesn't zoom in (M13)", async ({
+    test("text fields are 16px or more, so Safari on an iPhone doesn't zoom in", async ({
       page,
     }) => {
       const small = () =>
@@ -853,7 +851,7 @@ for (const size of SIZES) {
               const b = el.getBoundingClientRect();
               if (b.width === 0 || b.height === 0) continue;
               // A small control can take taps around it: an absolute ::before set outside its
-              // edges (the cover's "…", 2 Dec). Count that area, as a finger does.
+              // edges (the cover's "…"). Count that area, as a finger does.
               const pre = getComputedStyle(el, "::before");
               const out_ = (v: string) => Math.max(0, -(parseFloat(v) || 0));
               const hit = pre.content !== "none" && pre.position === "absolute";
@@ -871,7 +869,7 @@ for (const size of SIZES) {
           [selector, min, which] as const,
         );
       await page.goto("/?demo");
-      // Library: the "…" of each cover.
+      // Your texts: the "…" of each cover.
       await expect(page.locator(".lib-menu-btn").first()).toBeVisible();
       expect(await small(".lib-menu-btn", 44)).toEqual([]);
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
@@ -935,7 +933,7 @@ for (const size of SIZES) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           size.width,
         );
-        // The main panel too: Progress panned inside it while the page itself fit (JR3).
+        // The main panel too: Progress panned inside it while the page itself fit.
         expect(
           await page.evaluate(() => {
             const m = document.querySelector("main");
@@ -949,7 +947,7 @@ for (const size of SIZES) {
       }
     });
 
-    test("book mode keeps a way back and the title in one quiet row (R8-7)", async ({ page }) => {
+    test("book mode keeps a way back and the title in one quiet row", async ({ page }) => {
       await fakeNlp(page);
       await fakeAnki(page);
       await page.goto("/");
@@ -999,7 +997,7 @@ test.describe("phone landscape 844x390", () => {
     deviceScaleFactor: 2,
   });
 
-  test("book mode keeps the way back and the title in the row (R8-7)", async ({ page }) => {
+  test("book mode keeps the way back and the title in the row", async ({ page }) => {
     await fakeNlp(page);
     await fakeAnki(page);
     await page.goto("/");

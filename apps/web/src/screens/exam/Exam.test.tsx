@@ -100,7 +100,7 @@ describe("Multiple-choice sessions", () => {
 
   it("flags Luisteren on the overview and its page without a Dutch voice", async () => {
     setup("/exam");
-    // The overview: one line on the Listening card (S6c); the setup help is on its page.
+    // The overview: one line on the Listening card; the setup help is on its page.
     expect(
       await screen.findByText(
         "No Dutch voice in this browser. Try Chrome or Edge, or the desktop app.",

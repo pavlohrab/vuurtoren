@@ -67,8 +67,8 @@ export function installAndroidSpeech(): void {
   window.__vuurtorenTtsReady = () => target.dispatchEvent(new Event("voiceschanged"));
 
   // Android's engine applies stop() on its own time: a stop right before a speak could land
-  // after it and cut the new word just as it began (Pavlo, 29 Nov: "it starts, then nothing").
-  // So a cancel waits a moment, and a speak in that moment replaces the old one by itself
+  // after it and cut the new word just as it began ("it starts, then nothing"). So a cancel waits a
+  // moment, and a speak in that moment replaces the old one by itself
   // (QUEUE_FLUSH) instead.
   let stopTimer: ReturnType<typeof setTimeout> | undefined;
   const synthesis = {

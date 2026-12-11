@@ -1,16 +1,16 @@
 /**
  * Which words go into a lesson (docs/dev/algorithms.md 5.7.2): due items first, then the words
  * with the highest need × use. Need says the word is fragile (recall halfway, tapped a lot or
- * lately, missed lately); use says it is worth it now (frequent, on the page just read, on the
- * next pages). Ignored and dismissed words, words reviewed with a card today and words that are
- * safe on every side are left out (safe words keep a small score, as an occasional check).
- * Pure: the caller passes the clock.
+ * lately, missed lately); use says it is worth it now (frequent). Ignored words and words reviewed
+ * with a card today are left out, and words that are safe on every side keep a small score, as an
+ * occasional check. The page, next-pages and dismissed signals are wired here, but the app always
+ * passes them off for now (lessonSignals.ts). Pure: the caller passes the clock.
  */
 import type { WordState } from "../memory.js";
 
 const DAY_MS = 86_400_000;
 
-/** What the app knows about one word, for choosing (4.7.1). */
+/** What the app knows about one word, for choosing (5.7.1). */
 export interface WordSignals {
   key: string;
   state: WordState;
@@ -21,7 +21,7 @@ export interface WordSignals {
   /** Taps on the word, ever, and the newest one (ms). */
   taps: number;
   lastTapAt?: number;
-  /** Taps in the last 14 days (for the Elo start). */
+  /** Taps on the word, capped at 3, when the newest is in the last 14 days, else 0 (Elo start). */
   recentTaps: number;
   /** Reader clozes right minus wrong (hinted count half). */
   netClozes: number;

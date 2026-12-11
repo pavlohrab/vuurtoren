@@ -236,7 +236,7 @@ function NotSyncing({
     return <ConnectServer status={status} bare={bare} onUseToken={() => setWithToken(true)} />;
   if (bare) return <ConnectServer status={status} bare />;
   // A phone-sized window joins a computer or server: the pairing code first and open, then the
-  // passphrase steps. Elsewhere (JR8): setting up sync, the code folded under it.
+  // passphrase steps. Elsewhere: setting up sync, the code folded under it.
   const code = (
     <details className="k-disclosure" open={small || undefined}>
       <summary>
@@ -495,8 +495,8 @@ function SetUp({
           ? /^https?:\/\/./.test(f("url").trim()) && !!f("user").trim()
           : !!f("path"));
 
-  // SY-R: replace the place's data with this device's library. Behind a flag until the
-  // three-device check has passed (vuurtoren.flags.replaceSync = "1" in this device's storage).
+  // Replace the place's data with this device's library. Behind a flag until the three-device check
+  // has passed (vuurtoren.flags.replaceSync = "1" in this device's storage).
   const canReplace = !!services.replaceSyncData && replaceFlag();
   const [confirmReplace, setConfirmReplace] = useState(false);
   const replace = useMutation({
@@ -544,8 +544,8 @@ function SetUp({
     mutationFn: () => services.pickSyncFolder(),
     onSuccess: (path) => path && setFields((x) => ({ ...x, path })),
   });
-  // One step at a time (SY8): this device and where, then the place's details, then the name
-  // and passphrase. Next checks the step and says what is missing, under the field.
+  // One step at a time: this device and where, then the place's details, then the name and
+  // passphrase. Next checks the step and says what is missing, under the field.
   const needsDetails = !(choice === "this" || choice === "paired");
   const steps: ("how" | "where" | "lock")[] = needsDetails
     ? ["how", "where", "lock"]
@@ -553,7 +553,7 @@ function SetUp({
   const [step, setStep] = useState<"how" | "where" | "lock">("how");
   const [tried, setTried] = useState<Record<string, boolean>>({});
   const at = Math.max(0, steps.indexOf(step));
-  // Android Back goes one step back, like the step's own Back (JR8).
+  // Android Back goes one step back, like the step's own Back.
   useBackClose(at > 0, () => setStep(steps[at - 1]!));
   const errors = {
     how: how === null ? "Choose one: join existing sync data, or start new sync data." : null,
@@ -589,8 +589,8 @@ function SetUp({
     if (ready && !start.isPending) start.mutate();
   };
 
-  // Start on a place that already has sync data: its own screen with the two ways on (S2),
-  // not an error line under the form.
+  // Start on a place that already has sync data: its own screen with the two ways on, not an error
+  // line under the form.
   const occupied =
     start.isError &&
     how === "start" &&
@@ -634,7 +634,8 @@ function SetUp({
           {kind === "folder" ? "This folder" : "This server"} already has synced data.
         </h3>
         <p className="k-hint" style={{ margin: 0 }}>
-          Another device started sync here. Join it with that passphrase, or choose another sync folder.
+          Another device started sync here. Join it with that passphrase, or choose another sync
+          folder.
         </p>
         <div className="row">
           <Button
@@ -668,7 +669,7 @@ function SetUp({
 
   return (
     <form className="stack" onSubmit={submit} aria-labelledby="sync-h" noValidate>
-      {/* One heading per step, saying what this step is (S2). */}
+      {/* One heading per step, saying what this step is. */}
       <h3 className="settings-h3" id="sync-h">
         {step === "how"
           ? "Set up sync"
@@ -902,7 +903,7 @@ function SyncOn({ status }: { status: SyncStatus }) {
   const qc = useQueryClient();
   const [progress, setProgress] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
-  // A computer that shares its folder with phones: stopping (or moving) leaves them behind (D5).
+  // A computer that shares its folder with phones: stopping (or moving) leaves them behind.
   const lan = currentDevice().bridge?.lan;
   const phones = useQuery({
     queryKey: ["lan-phones"],
@@ -998,8 +999,8 @@ function SyncOn({ status }: { status: SyncStatus }) {
         <div className="stack" style={{ gap: 8 }}>
           <p style={{ margin: 0 }}>
             Stop syncing on this device? Your data stays here and in {status.place!.label}; other
-            devices keep syncing. Then you can start a new sync here, with another sync folder or a new
-            passphrase.
+            devices keep syncing. Then you can start a new sync here, with another sync folder or a
+            new passphrase.
           </p>
           {phones.data?.length ? (
             <p role="note" style={{ margin: 0 }}>

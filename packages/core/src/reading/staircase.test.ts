@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   bandOf,
-  defaultRenderMode,
   estimateVocabulary,
   expectedUnknown,
   textDifficulty,
@@ -112,7 +111,7 @@ describe("updateStaircase: look-ups set the new words and the coverage target", 
     expect(s).not.toHaveProperty("lean");
   });
 
-  describe("with the English on screen (A6)", () => {
+  describe("with the English on screen", () => {
     const gloss = (l: number, e: number) => page(l, e, { englishShown: true });
 
     it("few look-ups are never easy", () => {
@@ -375,18 +374,5 @@ describe("textDifficulty", () => {
   ] as const)("band for coverage %f is %s", (c, band) => {
     expect(bandOf(c)).toBe(band);
     expect(textDifficulty([plan(c, 10)]).band).toBe(band);
-  });
-});
-
-describe("defaultRenderMode", () => {
-  it.each([
-    [1, "graded"],
-    [0.95, "graded"],
-    [0.949, "glossed"],
-    [0.8, "glossed"],
-    [0.799, "weave"],
-    [0, "weave"],
-  ] as const)("coverage %f -> %s", (c, mode) => {
-    expect(defaultRenderMode(c)).toBe(mode);
   });
 });

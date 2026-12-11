@@ -1,4 +1,4 @@
-/** Tests for the 3 Dec review fixes in the UI package (U6, U12, P1). */
+/** Tests for review fixes in the UI package. */
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Reader } from "./Reader.js";

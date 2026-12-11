@@ -1,6 +1,6 @@
 /**
- * MEANING-1: which example sentences practise which meaning. A meaning key (`bank~bench`) keeps
- * the card's own sentence and others whose English has the meaning's word ("bench"); none found:
+ * Which example sentences practice which meaning. A meaning key (`bank~bench`) keeps the card's own
+ * sentence and others whose English has the meaning's word ("bench"); none found:
  * the card's. A word's own card leaves out sentences of another meaning that has a card of its
  * own (`zijn` keeps "We are tired." and leaves "his keys" to `zijn~his`).
  */

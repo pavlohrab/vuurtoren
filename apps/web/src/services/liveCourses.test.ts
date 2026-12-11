@@ -215,7 +215,7 @@ describe("live courses", () => {
     ]);
     expect(unit?.status).toMatchObject({ total: 4, known: 1, newInAnki: 2, missing: 1 });
     expect(unit?.exercises.map((e) => e.number)).toEqual([1]);
-    // The reading text is in the Library, tagged with the course and unit.
+    // The reading text is in Your texts, tagged with the course and unit.
     const text = unit?.texts[0];
     expect(text?.kind).toBe("text");
     expect(text?.textId).toBeDefined();

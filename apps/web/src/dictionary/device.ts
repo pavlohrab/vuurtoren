@@ -1,6 +1,6 @@
 /**
  * The dictionary pack this device keeps: the phone app's (`dictionary.rs`, through the bridge),
- * else the browser's (BD2), else none (a computer uses its bundled language server).
+ * else the browser's, else none (a computer uses its bundled language server).
  */
 import { useSyncExternalStore } from "react";
 import { DEMO_SITE } from "../platform/demoSite.js";

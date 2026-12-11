@@ -75,7 +75,7 @@ export function AISettings() {
     set({ provider: p.id, baseUrl: p.baseUrl, model: p.defaultModel });
   };
 
-  // The test result names what it tested and goes when that changes (S5).
+  // The test result names what it tested and goes when that changes.
   const testedNow = test.isSuccess && testedFor === `${form.provider}|${form.model}` && !key.trim();
   return (
     <section className="stack" aria-label="AI">
@@ -159,7 +159,7 @@ export function AISettings() {
         keyDraft={key}
         onChange={(model) => set({ model })}
       />
-      {/* The rarely changed ones fold away (S5). */}
+      {/* The rarely changed ones fold away. */}
       <details className="k-disclosure">
         <summary>
           <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />

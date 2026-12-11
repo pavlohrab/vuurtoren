@@ -281,7 +281,7 @@ def test_real_db_json_roundtrip() -> None:
     assert json.loads(json.dumps(got))["lopen"]["past"] == ["liep", "liepen"]
 
 
-# ---- H5 auxiliaries
+# ---- auxiliaries
 def test_inseparable_prefix_does_not_inherit_stem_aux() -> None:
     """overvallen is not over+vallen; aanvallen/onderbreken are hebben-only."""
     assert curated_aux("overvallen") == "hebben"

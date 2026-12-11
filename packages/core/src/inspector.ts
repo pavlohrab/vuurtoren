@@ -68,16 +68,16 @@ export interface InspectorEntry {
    */
   sentenceGloss?: string;
   /**
-   * MEANING-1: the entry is one meaning of the word (`key` is its meaning key, `bank~bench`):
-   * the English of that meaning, and the word's own key. Studying it studies that meaning.
+   * The entry is one meaning of the word (`key` is its meaning key, `bank~bench`): the English of
+   * that meaning, and the word's own key. Studying it studies that meaning.
    */
   meaning?: {
     gloss: string;
     wordKey: string;
   };
   /**
-   * MEANING-1: set with `meaning`, only for your own cards: the meaning this sentence uses, which
-   * the card marks and Study saves. Absent in Anki mode, for a word already studied, for a word
+   * Set with `meaning`, only for your own cards: the meaning this sentence uses, which the card
+   * marks and Study saves. Absent in Anki mode, for a word already studied, for a word
    * with one meaning and when none fits.
    */
   senseHere?: string;
@@ -86,11 +86,11 @@ export interface InspectorEntry {
    * when the entry is a meaning, else the word card's own), so the button can name it.
    */
   studyGloss?: string;
-  /** MEANING-1: the word as a whole, with no card of its own: the meanings that have one. */
+  /** The word as a whole, with no card of its own: the meanings that have one. */
   studiedMeanings?: { key: string; gloss: string; state: WordState }[];
   /**
-   * MEANING-1, your own cards only, a word with two or more meanings: each meaning's key and
-   * card, for a Study on its row. The meaning the word's card is for has the word's key.
+   * Your own cards only, a word with two or more meanings: each meaning's key and card, for a Study
+   * on its row. The meaning the word's card is for has the word's key.
    */
   senseCards?: SenseCard[];
   /** Anki decks this word comes from. */
@@ -107,7 +107,7 @@ export interface InspectorEntry {
   zipf?: number;
 }
 
-/** One meaning of a word on its card: its English, its key, and its card (MEANING-1). */
+/** One meaning of a word on its card: its English, its key, and its card. */
 export interface SenseCard {
   gloss: string;
   key: string;

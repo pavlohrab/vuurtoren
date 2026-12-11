@@ -1,6 +1,6 @@
 /**
- * The Sentence tab's picture of the sentence (F3, notes/wc6-sentence-structures.md): one row per
- * clause, a clause inside another on its own row under it and folded to […] where it sits. Each
+ * The Sentence tab's picture of the sentence: one row per clause, a clause inside another on its
+ * own row under it and folded to […] where it sits. Each
  * part has a small label (first · verb · middle · verb end, or introducer · middle · verbs); the
  * two parts of a split verb are in the accent colour. Tap a row's label, a part or a word: one
  * line says why it's there. "Word types" puts the kind under every word.

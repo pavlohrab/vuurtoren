@@ -100,8 +100,8 @@ describe("sync on a device", () => {
   });
 
   it("a text that becomes readable refreshes the screens, also with no new events", async () => {
-    // Feedback 28 Nov: an AI story made on the phone synced, but the phone's screen never
-    // updated when the computer's analysis arrived later (no new events, only the bundle).
+    // From feedback: an AI story made on the phone synced, but the phone's screen never updated
+    // when the computer's analysis arrived later (no new events, only the bundle).
     const clock = { t: Date.UTC(2026, 10, 20, 9) };
     const fetch = fakeServer(new Map(), "ksync_t");
     const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
@@ -216,7 +216,7 @@ describe("sync on a device", () => {
   });
 });
 
-describe("starting sync again (SY-R)", () => {
+describe("starting sync again", () => {
   it("keeps the old data as a backup, and a clean device gets the whole library", async () => {
     const clock = { t: Date.UTC(2026, 11, 1, 9) };
     const files = new Map<string, Uint8Array>();
@@ -249,7 +249,7 @@ describe("starting sync again (SY-R)", () => {
   });
 });
 
-describe("starting sync again in a folder (RC5)", () => {
+describe("starting sync again in a folder", () => {
   /** A folder on this computer in memory; devices share it by root and path, as a shared folder. */
   function fakeDesktop(files: Map<string, Uint8Array>, withMove = true) {
     const move = async (root: string, from: string, to: string) => {
@@ -312,7 +312,7 @@ describe("starting sync again in a folder (RC5)", () => {
   });
 });
 
-describe("starting sync again fails halfway (RC5)", () => {
+describe("starting sync again fails halfway", () => {
   it("puts the old data and this device's key back", async () => {
     const clock = { t: Date.UTC(2026, 11, 1, 9) };
     const files = new Map<string, Uint8Array>();
@@ -839,7 +839,7 @@ describe("a phone and its computer at home", () => {
       "Phone",
     );
     expect(joined).toMatchObject({ error: null, place: { computer: true } });
-    // Linked to its computer, the phone adds no texts and asks no language server there (SY6).
+    // Linked to its computer, the phone adds no texts and asks no language server there.
     expect(await phone.sync.languageServer()).toBeNull();
 
     home = NEW;
@@ -856,7 +856,7 @@ describe("a phone and its computer at home", () => {
     expect(tokens.token).toBe("ksync_phone");
 
     // Another computer's code (another certificate) is not a move: the phone would leave this
-    // link for it (SY5), but only once that pairing works. A wrong code keeps the link.
+    // link for it, but only once that pairing works. A wrong code keeps the link.
     await expect(
       phone.sync.services.connectServer(
         { server: NEW, code: "QQQQQ-QQQQQ", pinned: "cd".repeat(32) },
@@ -867,7 +867,7 @@ describe("a phone and its computer at home", () => {
   });
 });
 
-describe("one sync place per device (SY5)", () => {
+describe("one sync place per device", () => {
   it("a computer that leaves the folder it shares with its phones tells them", async () => {
     const clock = { t: Date.UTC(2026, 10, 26, 9) };
     const folder = new Map<string, Uint8Array>();
@@ -925,7 +925,7 @@ describe("one sync place per device (SY5)", () => {
   });
 });
 
-describe("secrets in the key store, not in plain storage (SY11)", () => {
+describe("secrets in the key store, not in plain storage", () => {
   it("a typed server token goes to the key store, and sync still works", async () => {
     const clock = { t: Date.UTC(2026, 10, 26, 9) };
     const tokens = memTokens();

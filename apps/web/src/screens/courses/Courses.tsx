@@ -44,7 +44,7 @@ export function Courses() {
         lede="Study along a textbook you own."
         actions={
           <>
-            {/* The book is the main way in, a pack the second (S6c). With no courses yet the
+            {/* The book is the main way in, a pack the second. With no courses yet the
                 empty state below has the main button: not twice. */}
             {courses.data?.length && !alone ? (
               <Link to="/courses/import" className="k-btn k-btn--primary">

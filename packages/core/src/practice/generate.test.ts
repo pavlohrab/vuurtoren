@@ -582,7 +582,7 @@ describe("all kinds", () => {
   });
 });
 
-describe("use: a sentence starter on request (WRITE-1)", () => {
+describe("use: a sentence starter on request", () => {
   it("offers the start of an example sentence, up to and with the word", () => {
     const w = word("fiets", {
       glosses: ["bicycle"],
@@ -603,7 +603,7 @@ describe("use: a sentence starter on request (WRITE-1)", () => {
     expect(generate("use", none, nounPool(), createRng(1))!.prompt.starter).toBeUndefined();
   });
 
-  it("offers a few words of the sentence to build with, not the word or little words (WRITE-1b)", () => {
+  it("offers a few words of the sentence to build with, not the word or little words", () => {
     const w = word("fiets", {
       glosses: ["bicycle"],
       article: "de",

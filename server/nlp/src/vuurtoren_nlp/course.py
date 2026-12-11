@@ -250,7 +250,7 @@ def html_text(html: str) -> str:
 
 
 # What one EPUB may unpack to: a book's chapter is well under a few MB of XHTML. Without a cap
-# a small upload could unpack into gigabytes and stop the server (review 3 Dec, R5).
+# a small upload could unpack into gigabytes and stop the server.
 EPUB_MAX_ENTRY_BYTES = 20 * 1024 * 1024
 EPUB_MAX_TOTAL_BYTES = 200 * 1024 * 1024
 

@@ -14,7 +14,7 @@ export type EditableText = Pick<
 const LEVELS = ["", "A1", "A2", "B1", "B2", "C1", "C2"];
 
 /**
- * Edit a text's title, author, source note and level (TextMetaUpdated). Used from the Library
+ * Edit a text's title, author, source note and level (TextMetaUpdated). Used from the Your texts
  * cover menu; the reader can open it too. `text` null = closed.
  */
 export function TextDetailsDialog({

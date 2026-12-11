@@ -1,6 +1,6 @@
 /**
- * One card per word (mock merge-and-direction.html). A word held twice (the same key) merges by
- * itself; a near match ("fiets" / "de fiets" with another key, a plural, one letter off) is
+ * One card per word. A word held twice (the same key) merges by itself; a near match ("fiets" / "de
+ * fiets" with another key, a plural, one letter off) is
  * shown as a pair for the learner to decide. A merge keeps the note with the most answers (on a
  * tie one from Anki or a file, then the oldest), so its review history stays, and fills in what
  * it lacks from the other note: the article, a meaning, the sentence, the recordings, and the

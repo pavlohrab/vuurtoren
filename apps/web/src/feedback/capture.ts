@@ -9,8 +9,7 @@ const MAX_BYTES = 2.8 * 1024 * 1024;
 
 /**
  * A phone's WebView has little memory for one picture. Copying the whole page (a book's every
- * page, long lists, every font file) could run it out and leave the app black (feedback,
- * 28 Nov). So on a phone the fonts aren't copied in, and everywhere only what's on screen is.
+ * page, long lists, every font file) could run it out and leave the app black. So on a phone the fonts aren't copied in, and everywhere only what's on screen is.
  */
 const phoneLike = () =>
   /Android|iPhone|iPad/i.test(navigator.userAgent) || matchMedia("(pointer: coarse)").matches;

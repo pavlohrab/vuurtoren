@@ -106,7 +106,7 @@ const PART: Record<Step, number> = {
   // An Anki user: convert the Anki words, then what the reviews say you know (no 20 words).
   convert: 2,
   known: 2,
-  // Then a few practice questions, Check your level and what it means (mock-practice-words).
+  // Then a few practice questions, Check your level and what it means.
   practise: 2,
   level: 2,
   ready: 2,
@@ -208,7 +208,7 @@ export function Welcome() {
     ...(askServer ? (["server"] as const) : []),
   ];
   // No Anki: the default decks are fine to start with (Settings changes them), so no deck step.
-  // With the 500 words, their screen is the last one: Start reading sits on it (mock MK4 A).
+  // With the 500 words, their screen is the last one: Start reading sits on it.
   const steps: Step[] = phoneAnki
     ? [...start, "apkg", "starter", "convert", "known"]
     : native
@@ -337,7 +337,7 @@ export function Welcome() {
   });
 
   // ---- Native: the most common words, all levels, new cards from the first 500 (no level
-  // question: Check your level in Words marks what you know, m5)
+  // question: Check your level in Words marks what you know)
   const [added, setAdded] = useState<{ done: number; total: number } | null>(null);
   const starter = useMutation({
     mutationFn: async () => {
@@ -361,8 +361,8 @@ export function Welcome() {
       for (const k of ["learner", "review", "words", "home"]) {
         await qc.invalidateQueries({ queryKey: [k] });
       }
-      // Then the first story (JR9): a learner who came to read reads first. A lesson and Check
-      // your level are offered there, optional. An Anki user's reviews say what they know.
+      // Then the first story: a learner who came to read reads first. A lesson and Check your level
+      // are offered there, optional. An Anki user's reviews say what they know.
       if (phoneAnki) await afterAnkiImport();
       else go("first");
     },
@@ -399,7 +399,7 @@ export function Welcome() {
     queryKey: ["onboarding", "story", startLevel],
     queryFn: async () => {
       const shelf = await services.storyShelf();
-      // The card shows the story Start reading opens: the found level's first (R8-6).
+      // The card shows the story Start reading opens: the found level's first.
       const slug = startLevel && startLevel !== "A1" ? firstStoryFor(startLevel, shelf) : null;
       return shelf.find((c) => c.slug === slug) ?? storyToStart(shelf);
     },
@@ -408,7 +408,7 @@ export function Welcome() {
   const startReading = useMutation({
     mutationFn: async () => {
       // A quick tap can come before the shelf has loaded: wait for it, don't open Read instead.
-      // The level the check found: its first story (R8-6); else the one at the learner's level.
+      // The level the check found: its first story; else the one at the learner's level.
       const shelf = await services.storyShelf();
       const found = readStartLevel();
       const slug =
@@ -470,7 +470,7 @@ export function Welcome() {
           <Logo size={28} />
           <span className="beta-tag">Beta</span>
         </div>
-        {/* OB8: a round back button, "Step 2 of 3" and one bar (the list is for screen readers). */}
+        {/* A round back button, "Step 2 of 3" and one bar (the list is for screen readers). */}
         <div className="ob-top">
           {draft.step === "server" ||
           draft.step === "ready" ||
@@ -551,7 +551,7 @@ export function Welcome() {
                 <p className="ob-lede">
                   Vuurtoren helps you read Dutch and keep the words you meet.
                 </p>
-                {/* The answer is the button: Yes or No, low on the screen (mock MK4 A). */}
+                {/* The answer is the button: Yes or No, low on the screen. */}
                 <div className="ob-answers">
                   <Button
                     disabled={save.isPending}
@@ -885,7 +885,7 @@ export function Welcome() {
                 ) : (
                   <Spinner label="Loading words" />
                 )}
-                {/* Optional (RC3): finished or not, back to the story, where Check your level is. */}
+                {/* Optional: finished or not, back to the story, where Check your level is. */}
                 <button type="button" className="ob-skip" onClick={() => go("first")}>
                   Back to your story
                 </button>
@@ -930,7 +930,7 @@ export function Welcome() {
                 ) : (
                   <Spinner label="Loading words" />
                 )}
-                {/* Optional (RC3): back to the story; Vuurtoren starts at A1 then. */}
+                {/* Optional: back to the story; Vuurtoren starts at A1 then. */}
                 <button
                   type="button"
                   className="ob-skip"
@@ -965,7 +965,7 @@ export function Welcome() {
                 <h1 ref={heading} tabIndex={-1}>
                   Your first story is ready
                 </h1>
-                {/* The story as a card, so the next step is plain (S7, mock journey 08). */}
+                {/* The story as a card, so the next step is plain. */}
                 {story.data ? (
                   <div className="ob-story">
                     <span className="ob-story-cover" aria-hidden>
@@ -1021,12 +1021,12 @@ export function Welcome() {
                 <div className="ob-optional">
                   <span className="k-overline">Optional</span>
                   <div className="ob-optional-links">
-                    {/* Here, then back to the story (JR9): the lesson leads to the level
+                    {/* Here, then back to the story: the lesson leads to the level
                         check, and that to Start reading. */}
                     <button type="button" className="ob-skip" onClick={() => go("practise")}>
                       Try a lesson
                     </button>
-                    {/* Words you already know set the level already (R8-15). */}
+                    {/* Words you already know set the level already. */}
                     {steps.includes("placement") ? null : (
                       <button type="button" className="ob-skip" onClick={() => go("level")}>
                         Check your level

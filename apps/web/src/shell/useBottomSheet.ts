@@ -41,7 +41,7 @@ export function sheetAfterDrag(
   dy: number,
   speed: number,
 ): "full" | "peek" | "close" | "stay" {
-  // Far enough, or a quick flick the same way (review 3 Dec, M5: a fast 40 px flick sprang back).
+  // Far enough, or a quick flick the same way (a fast 40 px flick sprang back).
   const up = dy <= -DRAG_DECIDES || (dy <= -FLICK_MIN && speed <= -FLICK_SPEED);
   const down = dy >= DRAG_DECIDES || (dy >= FLICK_MIN && speed >= FLICK_SPEED);
   if (up) return "full";

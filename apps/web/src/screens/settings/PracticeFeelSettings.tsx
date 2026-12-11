@@ -1,6 +1,6 @@
 /**
- * Settings → Your words → Practice: how Practice reacts (mock-practice-polish.html). All on by
- * default except the buzz; remembered on this device.
+ * Settings → Your words → Practice: how Practice reacts. All on by default except the buzz;
+ * remembered on this device.
  */
 import { useState } from "react";
 import { type PracticeFeel, play, readFeel, writeFeel } from "../../practice/feel.js";

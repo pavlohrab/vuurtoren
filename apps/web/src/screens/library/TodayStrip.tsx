@@ -62,7 +62,7 @@ export function TodayStrip() {
           Today
         </h2>
         <ContinueSlot />
-        {/* The day's learning, a quiet row of its own under the book (S3). */}
+        {/* The day's learning, a quiet row of its own under the book. */}
         <TodayRow />
       </section>
     </>
@@ -208,7 +208,7 @@ function ContinueWaiting() {
 /**
  * Today under the book: the cards due and the exercises due, each a link that starts
  * it, with what the daily limit keeps for tomorrow said up front. The same counts as on Words
- * and Practice (TODAY-1).
+ * and Practice.
  */
 function TodayRow() {
   const today = useToday();
@@ -216,14 +216,14 @@ function TodayRow() {
   const { cards, exercises } = today;
   return (
     <div className="today-line" role="group" aria-label="Today">
-      {/* Two tiles (mock 14, A): a number each; the one with work is outlined. */}
+      {/* Two tiles: a number each; the one with work is outlined. */}
       <Link
         to="/review"
         search={{ from: "read" }}
         className="today-tile"
         {...(cards ? { "data-due": "" } : {})}
       >
-        {/* No aria-label: the name is what the tile says, so voice control can say it (U5). */}
+        {/* No aria-label: the name is what the tile says, so voice control can say it. */}
         <span className="today-tile-n">
           {cards ? fmt(cards) : <Check size={20} aria-hidden />}
         </span>{" "}
@@ -257,7 +257,7 @@ function TodayRow() {
 
 const IOS_HINT = "vuurtoren.iosHint";
 
-/** IOS7: once, on an iPhone or iPad in Safari: add it to the Home Screen (Settings has it too). */
+/** Once, on an iPhone or iPad in Safari: add it to the Home Screen (Settings has it too). */
 function IosHint() {
   const [shown, setShown] = useState(() => iosBrowser() && readLocal(IOS_HINT) !== "done");
   if (!shown) return null;

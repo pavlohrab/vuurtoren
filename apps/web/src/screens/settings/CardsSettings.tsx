@@ -383,7 +383,7 @@ function NewWordsPerDay() {
   );
 }
 
-/** English → Dutch cards for the words you learn (mock merge-and-direction.html), off at first. */
+/** English → Dutch cards for the words you learn, off at first. */
 function ReverseCards() {
   const services = useServices();
   const qc = useQueryClient();

@@ -92,7 +92,7 @@ export interface ChooseInput {
   cap?: number;
   /** Kinds not to use (the one just missed, when a word comes back). */
   avoid?: ReadonlySet<ExerciseKind>;
-  /** Grammar points the learner often misses: their kinds win close calls (4.7.3). */
+  /** Grammar points the learner often misses: their kinds win close calls (5.7.3). */
   favour?: ReadonlySet<GrammarPoint>;
 }
 

@@ -1,6 +1,6 @@
 /**
- * MEANING-1 · A meaning of a word is a key of its own: `bank~bench`, the lemma, `~`, and a
- * slug of the sense's English. It gets its own card and reviews; the plain lemma key stays
+ * A meaning of a word is a key of its own: `bank~bench`, the lemma, `~`, and a slug of the sense's
+ * English. It gets its own card and reviews; the plain lemma key stays
  * the word as a whole (and all history from before meanings). The slug is made here only, from
  * the English both dictionaries return, so every device names a meaning the same way.
  */

@@ -291,7 +291,7 @@ def test_scanned_page_without_an_ocr_engine_reports_the_install_hint(monkeypatch
 
 
 def test_epub_that_unpacks_too_big_is_refused(monkeypatch) -> None:
-    """Review 3 Dec (R5): a small upload must not unpack into gigabytes (a zip bomb)."""
+    """A small upload must not unpack into gigabytes (a zip bomb)."""
     import pytest
 
     import vuurtoren_nlp.course as course

@@ -160,8 +160,8 @@ export interface VuurtorenRepository extends Repository {
   /** Sync: this device's events after `afterId` (all when absent), oldest first, at most `limit`. */
   exportEvents(afterId?: string, limit?: number, device?: string): Promise<SyncEvent[]>;
   /**
-   * SY-R: every device that has events in this log (this one included), so starting sync
-   * again can write each device's events under its own name.
+   * Every device that has events in this log (this one included), so starting sync again can write
+   * each device's events under its own name.
    */
   eventDevices(): Promise<string[]>;
   /**
@@ -647,7 +647,7 @@ export async function createRepository(
         const meanings: [string, { state: WordState; pKnown: number }][] = [];
         for (const [key, w] of await loadWords(lang, undefined, true)) {
           model.set(key, { state: w.state, pKnown: w.pKnown });
-          // MEANING-1: a meaning key (`bank~bench`) also speaks for its word below.
+          // A meaning key (`bank~bench`) also speaks for its word below.
           if (key.includes("~")) meanings.push([key.slice(0, key.indexOf("~")), w]);
         }
         // A word with no state of its own reads as its strongest meaning: one meaning studied,

@@ -5,7 +5,7 @@ import { cn } from "./cn.js";
 interface FieldShellProps {
   label?: string;
   hint?: string;
-  /** What the field needs (SY8): it turns red, shakes once and says so right under it. */
+  /** What the field needs: it turns red, shakes once and says so right under it. */
   error?: string | null | undefined;
 }
 

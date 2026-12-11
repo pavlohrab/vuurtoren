@@ -139,7 +139,7 @@ describe("Settings", () => {
     expect(screen.getByLabelText("AnkiConnect address")).toBeInTheDocument();
   });
 
-  it("saving a new address asks the language server status again (ARCH4)", async () => {
+  it("saving a new address asks the language server status again", async () => {
     const base = createMockServices({ latencyMs: 0 });
     const asked: string[] = [];
     let nlpUrl = "";

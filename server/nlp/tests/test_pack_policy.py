@@ -1,4 +1,4 @@
-"""pack_policy.json: the trim lists the image and the desktop helper share (ARCH5)."""
+"""pack_policy.json: the trim lists the image and the desktop helper share."""
 
 from __future__ import annotations
 

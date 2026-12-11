@@ -49,7 +49,7 @@ const cont = () => screen.getByRole("button", { name: "Continue" });
 describe("onboarding", () => {
   it("a new learner confirms suggested decks and chooses where new words go", async () => {
     const { user, history, saveLanguageProfile } = setup();
-    // One question first, nothing to explain (m5).
+    // One question first, nothing to explain.
     expect(await screen.findByRole("heading", { name: "Do you use Anki?" })).toBeVisible();
     expect(history.location.pathname).toBe("/welcome");
     expect(screen.queryByRole("radio", { name: /Nederlands/ })).toBeNull();
@@ -59,7 +59,7 @@ describe("onboarding", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent);
     expect(parts()).toEqual(["1. Getting started", "2. Your words", "3. Start reading"]);
-    // The answer is the button: no Continue (mock MK4 A).
+    // The answer is the button: no Continue.
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Yes" }));
     expect(await screen.findByRole("heading", { name: "Your Anki cards" })).toBeVisible();
@@ -83,7 +83,7 @@ describe("onboarding", () => {
 
     expect(await screen.findByRole("heading", { name: "Where new words go" })).toBeVisible();
     expect(screen.getByLabelText("Default deck")).toHaveValue("Vuurtoren::Nederlands");
-    // Course decks are a Settings choice (R8-16): no question about them here.
+    // Course decks are a Settings choice: no question about them here.
     expect(screen.queryByText("Words from a course go to")).toBeNull();
     expect(screen.queryByRole("radio", { name: "One deck per course" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Save and continue" }));
@@ -133,7 +133,7 @@ describe("onboarding", () => {
     await user.click(screen.getByRole("button", { name: "Continue with 2 known" }));
     await waitFor(() => expect(savePlacement).toHaveBeenCalledWith(["huis", "gezellig"]));
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
-    // The words check already set the level (R8-15): no second test offered.
+    // The words check already set the level: no second test offered.
     expect(screen.queryByRole("button", { name: "Check your level" })).toBeNull();
     expect(screen.getByRole("button", { name: "Try a lesson" })).toBeVisible();
   });
@@ -168,7 +168,7 @@ describe("onboarding", () => {
     expect(screen.queryByText(/Anki/)).toBeNull();
     // The dictionary shows here only while it downloads or fails; the story screen has one thing.
     expect(screen.getByTestId("dictionary-pack")).toHaveTextContent("problems only");
-    // Then the first story (JR9); a lesson and Check your level are optional from there.
+    // Then the first story; a lesson and Check your level are optional from there.
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
     expect(screen.queryByTestId("dictionary-pack")).toBeNull();
@@ -187,7 +187,7 @@ describe("onboarding", () => {
         await screen.findByRole("button", { name: i < 2 ? /^(Continue|Got it)/ : /^Next/ }),
       );
     }
-    // The lesson done: how it went, then back to the story; Check your level from there (RC3).
+    // The lesson done: how it went, then back to the story; Check your level from there.
     expect(await screen.findByText(/^\d of 3 right$/)).toBeVisible();
     expect(screen.getByText("Three questions with your first words.")).toBeVisible();
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
@@ -212,7 +212,7 @@ describe("onboarding", () => {
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
   });
 
-  it("Start reading opens the first story of the level the check found (R8-6)", async () => {
+  it("Start reading opens the first story of the level the check found", async () => {
     const cover = (level: "A1" | "A2" | "B1" | "B2", n: number) => ({
       slug: `${level.toLowerCase()}-${n}`,
       title: `${level} story ${n}`,
@@ -254,7 +254,7 @@ describe("onboarding", () => {
     ).toBeVisible();
   });
 
-  it("the first story card is the story Start reading opens, with its level (R8-6, R8-20)", async () => {
+  it("the first story card is the story Start reading opens, with its level", async () => {
     const cover = (level: "A1" | "A2", n: number) => ({
       slug: `${level.toLowerCase()}-${n}`,
       title: `${level} story ${n}`,
@@ -282,7 +282,7 @@ describe("onboarding", () => {
     expect(screen.getByText(/^about A2 ·/)).toBeVisible();
   });
 
-  it("the level from Anki reviews is the start level too (R8-6)", async () => {
+  it("the level from Anki reviews is the start level too", async () => {
     const words = vi.fn(async (q: { keys?: string[] }) =>
       (q.keys ?? []).map((key) => ({ key, state: "known" })),
     );

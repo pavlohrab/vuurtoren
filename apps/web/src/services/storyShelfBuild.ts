@@ -1,6 +1,6 @@
 /**
- * The story shelf's summary (SP4), made at build time from content/stories/stories.json by a
- * Vite plugin (vite.config.ts, `virtual:story-shelf`). The shelf shows covers, how much of each
+ * The story shelf's summary, made at build time from content/stories/stories.json by a Vite plugin
+ * (vite.config.ts, `virtual:story-shelf`). The shelf shows covers, how much of each
  * story you know and how many words are new: for that it needs each story's words, not their
  * analysis, sentences or English. So a story here is its card plus its word shapes: every
  * different (text, lemma, alternatives, split verb, unlisted, part of speech, Zipf, name) of its

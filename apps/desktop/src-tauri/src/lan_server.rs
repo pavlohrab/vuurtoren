@@ -1,5 +1,5 @@
-//! The HTTPS listener of "Connect a phone" (SY1): serves [`crate::lan::Lan`] to the phones on the
-//! home network. The certificate is self-signed, made once and kept in the app's data folder; the
+//! The HTTPS listener of "Connect a phone": serves [`crate::lan::Lan`] to the phones on the home
+//! network. The certificate is self-signed, made once and kept in the app's data folder; the
 //! phone pins its SHA-256 from the QR code ([`crate::pinned`]), so no certificate authority is
 //! needed and the computer's address may change. Computers only.
 
@@ -54,7 +54,7 @@ pub fn certificate(dir: &Path) -> Result<(Vec<u8>, Vec<u8>), String> {
     Ok((c, k))
 }
 
-/// Write a secret readable by this user only (0600 on unix), as keys.rs does (review 3 Dec, R4).
+/// Write a secret readable by this user only (0600 on unix), as keys.rs does.
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     #[cfg(unix)]
     {
@@ -115,7 +115,7 @@ async fn answer(
         .get("if-none-match")
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.trim() == "*");
-    // Who asks and what, before the body: only a paired phone's upload may be big (R2).
+    // Who asks and what, before the body: only a paired phone's upload may be big.
     let limit = match lan.lock() {
         Ok(l) => l.body_limit(&method, &path, bearer.as_deref()),
         Err(_) => crate::lan::SMALL_BODY,
@@ -197,7 +197,7 @@ pub async fn listen(
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let save_to = save_to.map(Arc::new);
     // A few phones at most: a cap and time limits keep a flood or a slow sender on the
-    // network from holding the computer's memory and sockets (review 3 Dec, R2).
+    // network from holding the computer's memory and sockets.
     let slots = Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
     let run = async move {
         loop {
@@ -237,7 +237,7 @@ pub async fn listen(
 mod tests {
     use super::*;
 
-    /// Review 3 Dec (R4): the listener's private key is for this user only.
+    /// The listener's private key is for this user only.
     #[cfg(unix)]
     #[test]
     fn the_key_is_private() {
@@ -251,7 +251,7 @@ mod tests {
         assert_eq!(mode & 0o077, 0, "key mode {mode:o}");
     }
 
-    /// Pair over HTTPS as a phone does: the code, the computer's yes (SY12), the token.
+    /// Pair over HTTPS as a phone does: the code, the computer's yes, the token.
     async fn pair(
         phone: &reqwest::Client,
         base: &str,
@@ -328,7 +328,7 @@ mod tests {
         assert_eq!(again.fingerprint, on.fingerprint);
     }
 
-    /// SY6: the computer is no language server for its phone; a phone adds no texts.
+    /// The computer is no language server for its phone; a phone adds no texts.
     #[tokio::test]
     async fn the_language_server_is_not_forwarded_even_for_a_paired_phone() {
         let dir = tempfile::tempdir().unwrap();

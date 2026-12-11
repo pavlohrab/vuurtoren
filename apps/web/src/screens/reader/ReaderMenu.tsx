@@ -79,7 +79,7 @@ export function ReaderMenu({
   textId: string;
   /** "82% known · 3 to learn on this page". */
   summary: string;
-  /** "A1 words · A2 grammar · 233 words" (LV8: the text's levels, apart), or null. */
+  /** "A1 words · A2 grammar · 233 words" (the text's levels, apart), or null. */
   about?: string | null;
   grammar: {
     value: GrammarTopic | null;

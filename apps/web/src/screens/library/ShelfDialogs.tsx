@@ -58,7 +58,7 @@ function ShelfNameForm({
         await services.renameShelf(shelf.id, name);
         return;
       }
-      // The texts move to the new shelf: off the shelves they were on (F5).
+      // The texts move to the new shelf: off the shelves they were on.
       const before = qc.getQueryData<Shelf[]>(["shelves"]) ?? [];
       await services.createShelf(name, textIds);
       for (const s of before) {
@@ -100,8 +100,8 @@ function ShelfNameForm({
 }
 
 /**
- * Move texts to a shelf (F5): a text sits on one shelf of yours. Pick a shelf and it moves
- * there, off the others; or make a new shelf for it; or take it off the shelf it is on. The
+ * Move texts to a shelf: a text sits on one shelf of yours. Pick a shelf and it moves there, off
+ * the others; or make a new shelf for it; or take it off the shelf it is on. The
  * phone opens this with a long press on a cover, the computer from the cover's "…" menu.
  */
 export function MoveToShelfDialog({

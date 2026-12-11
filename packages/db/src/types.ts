@@ -62,12 +62,12 @@ export interface AnkiWordEntry {
 /** Where an imported text came from. */
 export type TextSource =
   | {
-      /** "talk": a Talk conversation saved to the Library (ref "talk:<conversation id>"). */
+      /** "talk": a Talk conversation saved to Your texts (ref "talk:<conversation id>"). */
       kind: "paste" | "url" | "pdf" | "image" | "talk";
       ref?: string;
     }
   | {
-      /** Written by the learner's AI provider (docs/ai.md, Stories). Never contains keys. */
+      /** Written by the learner's AI provider (docs/ai.md). Never contains keys. */
       kind: "ai";
       provider: string;
       model: string;
@@ -164,8 +164,8 @@ export type AppEvent =
     }
   | { type: "TextDeleted"; textId: string }
   /**
-   * The learner edited a text's details (Library, reader). Last write wins per field (HLC);
-   * null or "" clears a field (a cleared title shows the imported one again).
+   * The learner edited a text's details (Your texts, reader). Last write wins per field (HLC); null
+   * or "" clears a field (a cleared title shows the imported one again).
    */
   | { type: "TextMetaUpdated"; textId: string; patch: TextMetaPatch }
   /** A cover image (blob id, see library.ts) for a text; null goes back to the typographic one. */
@@ -231,7 +231,7 @@ export type AppEvent =
       char: number;
     }
   | {
-      /** "Mark as not read" (B7): the text's pages and place are unread again. Nothing else
+      /** "Mark as not read": the text's pages and place are unread again. Nothing else
        *  (reviews, words, practice) changes. */
       type: "ReadingReset";
       textId: string;
@@ -386,7 +386,7 @@ export type AppEvent =
     }
   /**
    * Native mode: notes taken back out, with their cards and reviews: Undo right after Add to my
-   * words (F2). An older app skips it (canApply).
+   * words. An older app skips it (canApply).
    */
   | { type: "NativeNotesRemoved"; lang: string; noteIds: number[] }
   /**
@@ -402,9 +402,9 @@ export type AppEvent =
    */
   | { type: "NativeNotesRevised"; lang: string; notes: NativeNoteRevision[] }
   /**
-   * MEANING-1: a word's card never reviewed yet becomes the card of one meaning (`bank~bench`):
-   * its key, English and sentence change; the card, its deck and place stay. No longer written
-   * (a card keeps its meaning, 7 Dec); still applied for the logs that hold it.
+   * A word's card never reviewed yet becomes the card of one meaning (`bank~bench`): its key,
+   * English and sentence change; the card, its deck and place stay. No longer written
+   * (a card keeps its meaning); still applied for the logs that hold it.
    */
   | {
       type: "NativeNoteMeaningSet";
@@ -815,7 +815,7 @@ export interface ExtrasGloss {
   parts?: { part: string; gloss: string | null }[];
 }
 
-/** A text's analysis as it stands on this device, for its bundle (sync/bundles.ts). */
+/** A text's analysis as it stands on this device, for its bundle (sync/engine.ts). */
 export interface TextAnalysisState {
   textId: string;
   contentHash: string;
@@ -838,7 +838,7 @@ export interface TextBundle {
   extras: Omit<TextExtras, "textId" | "contentHash" | "analyzerVersion"> | null;
 }
 
-/** One learning event, as listed by `activity` (Home's week strip). */
+/** One learning event, as listed by `activity` (Progress). */
 export interface ActivityEntry {
   /**
    * Pages read, exercises answered (in Practice or as a reader cloze), words added to Anki and

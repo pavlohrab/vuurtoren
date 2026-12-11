@@ -28,8 +28,8 @@ const COVERAGE_STEP_SETTLED = 0.005;
  */
 const HARD_RATIO = 1;
 /**
- * With the English on screen a pool can only say hard (A6), so a hard call that comes by chance
- * is never undone by an easy one. It needs 1.5 there: in simulation, a learner who looks up 0.7
+ * With the English on screen a pool can only say hard, so a hard call that comes by chance is never
+ * undone by an easy one. It needs 1.5 there: in simulation, a learner who looks up 0.7
  * of the expected words reached B = 1 within 20 to 260 Gloss pages at 1, and stayed at 2 or 3
  * over 300 pages at 1.5. Chosen, not fitted.
  */
@@ -100,15 +100,15 @@ export function expectedUnknown(
 }
 
 /**
- * The reader's adjustment after a page (A5): two values from two signals.
+ * The reader's adjustment after a page: two values from two signals.
  *
  * T and B (coverage target and new words per page) follow the look-ups against the expected
  * unknown words, both over the words without English on screen, pooled over the pages since the
  * last decision. Once the pool holds at least two pages and 10 expected unknown words per 100,
  * it decides and starts again: a ratio of 1 or more is hard (T up, B down), below 0.3 is easy
  * (T down, B up), between holds. A pool with no look-up holds (skimmed, or a learner who does
- * not tap). A pool with a page that had the English on screen is never easy (A6), and is hard
- * only from a ratio of 1.5. This pooling replaces the old two-pages-in-a-row lean. Bounds: T in
+ * not tap). A pool with a page that had the English on screen is never easy, and is hard only from
+ * a ratio of 1.5. This pooling replaces the old two-pages-in-a-row lean. Bounds: T in
  * [0.92, 0.99], B in [1, 5].
  *
  * The blank cut (lowest recall of a word that may be blanked) follows the blank answers, one
@@ -241,11 +241,4 @@ export function textDifficulty(plans: readonly SegmentPlan[]): {
   }
   const coverage = n ? sum / n : 1;
   return { coverage, newTypes: textNewKeys(plans).length, band: bandOf(coverage) };
-}
-
-/** Default reader mode for a coverage value (docs/06): >= 0.95 graded, >= 0.80 glossed, else weave. */
-export function defaultRenderMode(coverage: number): "graded" | "glossed" | "weave" {
-  if (coverage >= 0.95) return "graded";
-  if (coverage >= 0.8) return "glossed";
-  return "weave";
 }

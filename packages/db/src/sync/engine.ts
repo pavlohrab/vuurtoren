@@ -245,7 +245,7 @@ export const STARTED_ELSEWHERE =
  * Write vault.json, then read it back: a place that did not keep it, or another device that
  * wrote its own at the same moment, shows here and not later as a lost recovery key. `isNew`:
  * a first vault, written with `create` where the place has it, so it never overwrites one.
- * The one way the vault is written (review 3 Dec, A1).
+ * The one way the vault is written.
  */
 export async function writeVault(store: SyncStore, vault: VaultFile, isNew = false): Promise<void> {
   if (isNew && store.create) {
@@ -500,7 +500,7 @@ export async function syncOnce(
   try {
     await checkKey(vault, key);
   } catch (err) {
-    // SY-R: the place holds new sync data now, started again from another device.
+    // The place holds new sync data now, started again from another device.
     if (saved && fresh)
       throw new Error(
         "Sync was started again here from another device. Join it with the new passphrase.",
@@ -510,8 +510,8 @@ export async function syncOnce(
   }
   const state: SyncState = fresh ? { vault: vaultId(vault), received: {} } : saved;
   const me = repo.deviceId;
-  // SY-R: joining sync data started again from another device, which wrote this device's events
-  // for it: go on after its last file there, not from the start (the importers would skip the
+  // Joining sync data started again from another device, which wrote this device's events for it:
+  // go on after its last file there, not from the start (the importers would skip the
   // repeats, but they'd be sent and stored twice).
   if (fresh) {
     const mine = segments(await store.list(deviceDir(me))).at(-1);

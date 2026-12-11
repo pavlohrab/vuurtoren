@@ -189,8 +189,8 @@ const write: Generator = (word, _pool, rng) => {
 };
 
 /**
- * The start of a sentence to finish (WRITE-1): an example sentence up to and with the word, at
- * least two words; null when the word has no sentence or the start would be the whole sentence.
+ * The start of a sentence to finish: an example sentence up to and with the word, at least two
+ * words; null when the word has no sentence or the start would be the whole sentence.
  */
 function starterOf(word: WordData): string | null {
   const s = clozeSentence(word);

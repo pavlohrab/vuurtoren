@@ -1,6 +1,6 @@
 /**
- * MEANING-1: a starter word's second meaning has the key the reader makes for that meaning, so
- * Study in the reader finds the starter's own second card. The dictionary entries are those of
+ * A starter word's second meaning has the key the reader makes for that meaning, so Study in the
+ * reader finds the starter's own second card. The dictionary entries are those of
  * the pack (`starterSeconds.fixture.json`, dictionary-nl 2026.12.1), for the 340 words.
  */
 import { starterKey, starterKeys, starterSecond } from "@app/anki";

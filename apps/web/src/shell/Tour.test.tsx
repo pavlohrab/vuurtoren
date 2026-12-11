@@ -37,7 +37,7 @@ describe("the walkthrough", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     act(() => startTour());
     const user = userEvent.setup();
-    // D4: it starts in the story (opened for it), then goes on to Read and Words.
+    // It starts in the story (opened for it), then goes on to Read and Words.
     expect(
       await screen.findByRole("dialog", { name: /^Tap (a word|“kerk”)$/ }, { timeout: 20000 }),
     ).toBeVisible();
@@ -110,7 +110,7 @@ describe("the walkthrough", () => {
     expect(screen.getByText("1 of 10")).toBeInTheDocument();
   }, 20_000);
 
-  it("goes through the reader to Read and Words and ends on Practice; Read is the mode again (OB9)", async () => {
+  it("goes through the reader to Read and Words and ends on Practice; Read is the mode again", async () => {
     const history = createMemoryHistory({ initialEntries: ["/"] });
     render(<App services={createMockServices({ latencyMs: 0, native: true })} history={history} />);
     expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
@@ -142,19 +142,19 @@ describe("the walkthrough", () => {
       "A short lesson every day with the words you read or study. It starts after you study a few words.",
     );
     expect(history.location.pathname).toBe("/practice");
-    // R8-3: the last step takes the learner back to the story the tour started in.
+    // The last step takes the learner back to the story the tour started in.
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Back to the story" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(history.location.pathname).toBe(story));
   }, 60_000);
-  it("step texts: the word comes from the tapped token, and the modes step counts four (R8-2, R8-18)", async () => {
+  it("step texts: the word comes from the tapped token, and the modes step counts four", async () => {
     renderApp();
     expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
     act(() => startTour());
     const user = userEvent.setup();
     const first = await screen.findByRole("dialog", { name: /^Tap / }, { timeout: 20000 });
-    // The word of the step's own target: the first new word on the page (R8-6), else the first token.
+    // The word of the step's own target: the first new word on the page, else the first token.
     const target = visible(NEW_CONTENT_WORD) ?? document.querySelector(".k-reader .k-tok");
     const word = target?.firstChild?.textContent?.trim().toLowerCase();
     expect(word).toBeTruthy();
@@ -171,7 +171,7 @@ describe("the walkthrough", () => {
     );
   }, 60_000);
 
-  // R8-1: on a computer Words redirects to /words/all, which has no phone `.due-today`.
+  // On a computer Words redirects to /words/all, which has no phone `.due-today`.
   const wideWindow = () =>
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("min-width: 1100px"),
@@ -202,7 +202,7 @@ describe("the walkthrough", () => {
     await toWords(history);
     await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/words/all");
-    // "Review" leaves the screens (R8-4): the cards are Today's, and Anki's when it holds them.
+    // "Review" leaves the screens: the cards are Today's, and Anki's when it holds them.
     const step = screen.getByRole("dialog", { name: "Words" });
     expect(step).toHaveTextContent(
       "Here you can find word flashcards to study (also the approximate language levels below).",

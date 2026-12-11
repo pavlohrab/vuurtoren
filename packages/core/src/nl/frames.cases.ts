@@ -1,6 +1,6 @@
 /**
- * The sentence-structure test set (F3, notes/wc6-sentence-structures.md): Dutch sentences of
- * every kind, each with its clauses written by hand. The tokens (from the real language server)
+ * The sentence-structure test set: Dutch sentences of every kind, each with its clauses written by
+ * hand. The tokens (from the real language server)
  * are in frames.fixture.json, made by `scripts/frames-fixture.mjs`.
  *
  * Each clause is a kind and its parts, joined by "|", punctuation left out:

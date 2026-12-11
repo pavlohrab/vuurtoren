@@ -1180,7 +1180,7 @@ export function createMockServices(
       sessionActivity.push({ kind: "page", at: Date.now() });
       // Same semantic as the database projection: the NEXT segment to read.
       lastSegments.set(textId, segment + 1);
-      // The app's own rule (A5); the mock's planner still ignores the blank cut.
+      // The app's own rule; the mock's planner still ignores the blank cut.
       staircase = updateStaircase(staircase, outcome);
       return staircase;
     },

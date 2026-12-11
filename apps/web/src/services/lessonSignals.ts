@@ -110,8 +110,8 @@ export function lessonSignals(
       };
       if (w.lastLookupAt !== undefined) s.lastTapAt = w.lastLookupAt;
       if (lastMiss !== undefined) s.lastWrongAt = lastMiss;
-      // A7: the grip from the answers drops by what FSRS says was forgotten since the last one,
-      // with that answer's skill. Not on the day of the answer, so a word answered today gets the
+      // The grip from the answers drops by what FSRS says was forgotten since the last one, with
+      // that answer's skill. Not on the day of the answer, so a word answered today gets the
       // same exercise as before (chosen, not fitted).
       const last = mine.reduce<EloAnswer | undefined>(
         (x, a) => (x && x.at >= a.at ? x : a),

@@ -31,7 +31,7 @@ const LEXICON: Record<string, Lex> = {
     gloss: "to buy",
   },
   verse: { lemma: "vers", pos: "ADJ", morph: "Degree=Pos", gloss: "fresh" },
-  // Two meanings (MEANING-1), a word of the first story outside the starter decks.
+  // Two meanings, a word of the first story outside the starter decks.
   burgemeester: {
     lemma: "burgemeester",
     pos: "NOUN",

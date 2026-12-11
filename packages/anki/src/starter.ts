@@ -38,7 +38,7 @@ export interface StarterWord {
   mark?: [number, number];
   /** Tatoeba sentence id. */
   tatoeba?: number;
-  /** A second meaning with a card of its own (MEANING-1), one level after the word's. */
+  /** A second meaning with a card of its own, one level after the word's. */
   second?: StarterMeaning;
 }
 

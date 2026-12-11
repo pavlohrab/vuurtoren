@@ -29,7 +29,7 @@
 }
 .settings-nav-item[aria-current="page"] {
   background: var(--accent-soft);
-  /* A touch toward ink: the accent alone is 4.49:1 on its soft fill (review 3 Dec, U11). */
+  /* A touch toward ink: the accent alone is 4.49:1 on its soft fill. */
   color: color-mix(in srgb, var(--accent) 85%, var(--ink));
 }
 .settings-nav-icon {
@@ -601,7 +601,7 @@
   color: var(--ink-muted);
 }
 
-/* Make my Anki words Vuurtoren words (ConvertAnki.tsx, mock anki-to-vuurtoren.html). */
+/* Make my Anki words Vuurtoren words (ConvertAnki.tsx). */
 .convert-counts {
   display: flex;
   flex-wrap: wrap;

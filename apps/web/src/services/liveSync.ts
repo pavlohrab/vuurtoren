@@ -127,7 +127,7 @@ export interface LiveSyncDeps {
   changed: () => void;
   /**
    * A computer that shares its folder with phones (Connect a phone): it left that folder, so
-   * its phones must be told (SY5: one sync place per device).
+   * its phones must be told (one sync place per device).
    */
   lanMoved?: (() => Promise<void>) | undefined;
   now?: () => number;
@@ -251,8 +251,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
 
   /**
    * The place with its secret (a typed server token, a WebDAV password) moved to the key store,
-   * where the paired token already is (SY11): the app's storage is plain JSON on disk. A device
-   * has one place (SY5), so one slot is enough. A key store that can't save leaves it as it was.
+   * where the paired token already is: the app's storage is plain JSON on disk. A device has one
+   * place, so one slot is enough. A key store that can't save leaves it as it was.
    */
   async function keepSecret(place: SyncPlace): Promise<SyncPlace> {
     const secret =
@@ -428,7 +428,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
   async function once(onProgress?: (m: string) => void) {
     let saved = read();
     if (!saved) throw new Error("Sync is not set up on this device.");
-    // A place saved before SY11 with its secret in plain storage: moved to the key store now.
+    // A place saved by an older version with its secret in plain storage: moved to the key store now.
     const place = await keepSecret(saved.place);
     if (place !== saved.place) {
       saved = { ...saved, place };
@@ -499,8 +499,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
         const store = await storeOf(kept);
         onProgress?.(how === "join" ? "Opening your synced data" : "Starting your sync data");
         const { key, recoveryKey } = await connect(store, how, passphrase);
-        // One place per device (SY5): a computer leaving the folder it shares with its phones
-        // tells them so.
+        // One place per device: a computer leaving the folder it shares with its phones tells them
+        // so.
         if (read()?.place.kind === "folder" && kept.kind !== "folder")
           await deps.lanMoved?.().catch(() => undefined);
         const saved: Saved = {
@@ -534,7 +534,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         // The other devices' names, when this device can still read the old data.
         let names: Record<string, string> = {};
         const before = read();
-        // The key this device has now: back in place if starting again fails (RC5).
+        // The key this device has now: back in place if starting again fails.
         let oldKey: SyncKey | null = null;
         if (before) oldKey = await loadKey(before).catch(() => null);
         if (before && placeLabel(before.place) === placeLabel(kept)) {
@@ -558,7 +558,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             ...(onProgress ? { onProgress } : {}),
           });
         } catch (e) {
-          // RC5: halfway is worse than not at all. The old data and this device's key go back.
+          // Halfway is worse than not at all. The old data and this device's key go back.
           let back = false;
           if (backup && store.restore) {
             try {
@@ -651,7 +651,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       const forget = async () => {
         await keys.forget();
         const place = read()?.place;
-        // Its phones are told it stopped (SY5), not left with a folder nobody updates.
+        // Its phones are told it stopped, not left with a folder nobody updates.
         if (place?.kind === "folder") await deps.lanMoved?.().catch(() => undefined);
         if (((place?.kind === "server" || place?.kind === "webdav") && place.kept) || readPaired())
           await tokens.forget();
@@ -712,8 +712,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
     async connectServer(typed, deviceName, onProgress) {
       return exclusive(async () => {
         let link = typed;
-        // The typed code (SY9): the user's computer typed by its home address, no QR code. It
-        // proves it knows the code before anything is sent, then is trusted like a scanned one.
+        // The typed code: the user's computer typed by its home address, no QR code. It proves it
+        // knows the code before anything is sent, then is trusted like a scanned one.
         const home =
           "code" in link && !("pinned" in link && link.pinned) ? typedComputer(link.server) : null;
         if (home && "code" in link && deps.desktop?.probe) {
@@ -753,8 +753,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
           write(null);
           now = null;
         }
-        // One place per device (SY5): a phone linked to its computer that connects to a server
-        // (or another computer) leaves that link, once the new pairing worked; its data stays.
+        // One place per device: a phone linked to its computer that connects to a server (or
+        // another computer) leaves that link, once the new pairing worked; its data stays.
         const leaving = now?.place.kind === "server" && !!now.place.pinned;
         if (now && !leaving) throw new Error("Stop syncing first, then connect to another server.");
         // In the app the request goes through it (no CORS setup on the server).
@@ -896,8 +896,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
   /**
    * The language server of the server this device syncs with, for a device without one of its
    * own: the place's `/nlp` and its sync token. Null for other places, on the page of that
-   * same server (it reaches `/nlp` with its sign-in), and for the user's own computer (SY6: a
-   * phone linked to its computer reads what the computer sends; it adds no texts itself).
+   * same server (it reaches `/nlp` with its sign-in), and for the user's own computer (a phone
+   * linked to its computer reads what the computer sends; it adds no texts itself).
    */
   async function languageServer(opts: { evenWithOwn?: boolean } = {}): Promise<{
     url: string;

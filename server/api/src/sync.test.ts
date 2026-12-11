@@ -270,7 +270,7 @@ describe("/api/sync: what a sync token may write", () => {
     expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe(kept);
   });
 
-  it("moves the sync data aside and back; never deletes, and only with the right to (SY-R)", async () => {
+  it("moves the sync data aside and back; never deletes, and only with the right to", async () => {
     const cookie = await session();
     const asSession = (path: string, method = "POST") =>
       fetch(`${base}${path}`, { method, headers: { cookie, "x-vuurtoren": "1" } });

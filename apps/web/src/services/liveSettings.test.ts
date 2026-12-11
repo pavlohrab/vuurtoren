@@ -37,7 +37,7 @@ function setup(saved: Record<string, unknown>, serverFetch: typeof fetch) {
   return { config, local };
 }
 
-describe("analysis on the synced server (B6)", () => {
+describe("analysis on the synced server", () => {
   it("a computer asks its server, with the sync token", async () => {
     const server = vi.fn<(u: RequestInfo | URL, i?: RequestInit) => Promise<Response>>(async () =>
       ok(),
@@ -150,7 +150,7 @@ describe("a language server that does not answer", () => {
   });
 });
 
-describe("one resolved language connection (ARCH4)", () => {
+describe("one resolved language connection", () => {
   const storage = { getItem: () => null, setItem: () => undefined } as never;
   const make = (
     nlpUrl: string,
@@ -262,7 +262,7 @@ describe("one resolved language connection (ARCH4)", () => {
   });
 });
 
-describe("language health asks the server the calls use (ARCH4)", () => {
+describe("language health asks the server the calls use", () => {
   const storage = { getItem: () => null, setItem: () => undefined } as never;
   const answer = (version: string) => () =>
     new Response(JSON.stringify({ status: "ok", version }), {
