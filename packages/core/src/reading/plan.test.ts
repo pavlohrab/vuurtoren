@@ -289,6 +289,28 @@ describe("planSegment: clozes", () => {
     expect(run(toks, allLearning(toks, p)).clozes).toHaveLength(3);
   });
 
+  it("blanks only words at or above the blank cut the reader sets (A5)", () => {
+    const toks = tokenize(text);
+    expect(run(toks, allLearning(toks, 0.7)).clozes).toHaveLength(3);
+    const at = (cut: number) => ({ ...DEFAULT_PLANNER, clozeMinRecall: cut });
+    expect(run(toks, allLearning(toks, 0.7), at(0.75)).clozes).toEqual([]);
+    expect(run(toks, allLearning(toks, 0.7), at(0.7)).clozes).toHaveLength(3);
+  });
+
+  it("a higher cut picks better-known words, so the blanks get easier", () => {
+    // One long sentence per pair: the least certain word at or above the cut is blanked.
+    const toks = tokenize("aa bb cc dd ee ff gg. hh ii jj kk ll mm nn.");
+    const m = model({
+      ...Object.fromEntries(toks.filter((t) => t.is_word).map((t) => [t.lemma, known(0.995)])),
+      ii: learning(0.62),
+      jj: learning(0.74),
+      kk: learning(0.86),
+    });
+    const picked = (cut: number) =>
+      toks[run(toks, m, { ...DEFAULT_PLANNER, clozeMinRecall: cut }).clozes[0]!]!.text;
+    expect([0.6, 0.7, 0.8].map(picked)).toEqual(["ii", "jj", "kk"]);
+  });
+
   it("prefers learning words, then lower pKnown", () => {
     const toks = tokenize("aa bb cc dd ee ff gg. hh ii jj kk ll mm nn. oo pp qq rr ss tt uu.");
     const m = model({

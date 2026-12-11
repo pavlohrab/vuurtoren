@@ -12,7 +12,7 @@ import type {
   TokenLabel,
   WordState,
 } from "@app/core";
-import { textDifficulty } from "@app/core";
+import { textDifficulty, updateStaircase } from "@app/core";
 import type { ActivityEntry, StoredText, SuggestedWord, WordInfo } from "@app/db";
 import { groupActivity, knownByWeek, localDate } from "./activity.js";
 import { suggestionEntry } from "./suggestions.js";
@@ -1180,12 +1180,8 @@ export function createMockServices(
       sessionActivity.push({ kind: "page", at: Date.now() });
       // Same semantic as the database projection: the NEXT segment to read.
       lastSegments.set(textId, segment + 1);
-      const struggling = outcome.lookupsPer100 > 8 || (outcome.clozeAccuracy ?? 1) < 0.7;
-      const target = staircase.targetCoverage + (struggling ? 0.005 : -0.005);
-      staircase = {
-        ...staircase,
-        targetCoverage: Math.min(0.99, Math.max(0.92, Math.round(target * 1000) / 1000)),
-      };
+      // The app's own rule (A5); the mock's planner still ignores the blank cut.
+      staircase = updateStaircase(staircase, outcome);
       return staircase;
     },
 

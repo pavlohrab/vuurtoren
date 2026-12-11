@@ -6,6 +6,7 @@ import type {
   Grade,
   GrammarHit,
   ItemState,
+  ReadingOutcome,
   SegmentPlan,
   SentencePairs,
   Skill,
@@ -474,11 +475,7 @@ export interface AppServices
   savePlace?(textId: string, segment: number, char: number): Promise<void>;
   /** "Mark as not read": the text's progress and place go back to the start (nothing else). */
   markNotRead?(textId: string): Promise<void>;
-  finishSegment(
-    textId: string,
-    segment: number,
-    outcome: { clozeAccuracy: number | null; lookupsPer100: number; englishShown?: boolean },
-  ): Promise<StaircaseState>;
+  finishSegment(textId: string, segment: number, outcome: ReadingOutcome): Promise<StaircaseState>;
   getSettings(): Promise<Settings>;
   saveSettings(patch: Partial<Settings>): Promise<void>;
   ankiStatus(): Promise<AnkiStatus>;

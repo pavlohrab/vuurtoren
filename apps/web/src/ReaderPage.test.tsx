@@ -224,6 +224,74 @@ describe("ReaderPage", () => {
     expect(finish.mock.calls[0]?.[2]).toMatchObject({ englishShown: true });
   });
 
+  it("sends the look-ups and expected unknown words of a Read page (A5)", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByText("zus"));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    const out = finish.mock.calls[0]?.[2];
+    expect(out.signal.lookupsPer100).toBeGreaterThan(0);
+    expect(out.signal.lookupsPer100).toBe(out.lookupsPer100);
+    expect(out.signal.expectedPer100).toBeGreaterThan(0);
+  });
+
+  it("Side by side counts nothing for the look-up signal: every word has its English", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Side by side" }));
+    await userEvent.click(await screen.findByText("zus"));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    const out = finish.mock.calls[0]?.[2];
+    expect(out.lookupsPer100).toBeGreaterThan(0);
+    expect(out.signal).toEqual({ lookupsPer100: 0, expectedPer100: 0 });
+    expect(out.englishShown).toBe(true);
+  });
+
+  it("sends each blank's credit, unanswered blanks at 0", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    const credits = finish.mock.calls[0]?.[2].blankCredits as number[];
+    expect(credits.length).toBeGreaterThan(0);
+    expect(credits.every((c) => c === 0)).toBe(true);
+  });
+
+  it("sends no blank credits when the blanks were not shown", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    expect(finish.mock.calls[0]?.[2].blankCredits).toEqual([]);
+  });
+
   it("does not mark a Read page as English shown", async () => {
     const finish = vi.fn();
     setup("/read/t-utrecht", (s) => ({

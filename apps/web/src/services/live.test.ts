@@ -463,6 +463,19 @@ describe("live cloze for beginners", () => {
     expect(await services.words({ query: "water" })).toEqual([]);
   });
 
+  it("a missed blank raises the blank cut, so the next plan blanks better-known words only", async () => {
+    const { services, clozeKeys } = await clozeSetup(3);
+    expect(await clozeKeys()).toEqual(["water"]);
+    // "water" is assumed familiar at recall 0.6; a miss moves the cut to 0.68 (A5).
+    const next = await services.finishSegment("t2", 0, {
+      clozeAccuracy: 0,
+      lookupsPer100: 0,
+      blankCredits: [0],
+    });
+    expect(next.blankCut).toBe(0.68);
+    expect(await clozeKeys()).toEqual([]);
+  });
+
   it("leaves learners who start at level 1 as they were", async () => {
     expect(await (await clozeSetup()).clozeKeys()).toEqual([]);
     expect(await (await clozeSetup(1)).clozeKeys()).toEqual([]);

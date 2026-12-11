@@ -180,6 +180,7 @@ export function createLiveTexts({
       targetCoverage: st.targetCoverage,
       newWordBudget: s.newWords === "auto" ? st.newWordBudget : s.newWords,
       vocabEstimate: estimateVocabulary(m),
+      ...(st.blankCut !== undefined ? { clozeMinRecall: st.blankCut } : {}),
       ...(assumedFamiliar ? { assumedFamiliar: await assumedFamiliar() } : {}),
     };
   }

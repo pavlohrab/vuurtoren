@@ -34,8 +34,13 @@ export function isNewWord(t: AnalyzedToken, p: PlannedToken): p is PlannedToken 
   if (!isCounted(t, p) || p.key === null || p.label !== "new") return false;
   return p.pKnown < (p.guess ? GUESS_KNOWN : UNKNOWN_THRESHOLD);
 }
-/** Recall range of words chosen as clozes (shakier words preferred within it). */
+/**
+ * Recall range of words chosen as clozes (shakier words preferred within it). The bottom is the
+ * default blank cut; the reader moves it with the blank answers (`PlannerOptions.clozeMinRecall`).
+ */
 const CLOZE_P_RANGE = [0.6, 0.99] as const;
+/** The blank cut before any blank was answered. */
+export const DEFAULT_BLANK_CUT = CLOZE_P_RANGE[0];
 /** Function words make poor clozes ("met", "de", "hij"): only content words are blanked. */
 const CLOZE_EXCLUDED_POS: ReadonlySet<string> = new Set([
   "ADP",
@@ -121,6 +126,7 @@ function pickClozes(
   base: readonly PlannedToken[],
   assumed: ReadonlySet<string> | undefined,
   introduced: ReadonlySet<string>,
+  minRecall: number,
 ): number[] {
   // group token positions by sentence
   const sentences: number[][] = [];
@@ -147,7 +153,7 @@ function pickClozes(
         !t.is_num &&
         !CLOZE_EXCLUDED_POS.has(t.pos) &&
         t.text.length >= CLOZE_MIN_CHARS &&
-        p.pKnown >= CLOZE_P_RANGE[0] &&
+        p.pKnown >= minRecall &&
         p.pKnown <= CLOZE_P_RANGE[1];
       if (!eligible) continue;
       // prefer learning words, then the least certain recall; earlier token wins ties
@@ -237,7 +243,15 @@ function planFromClassified(
   });
 
   // 2. clozes
-  const clozes = opts.clozes ? pickClozes(toks, base, opts.assumedFamiliar, introSet) : [];
+  const clozes = opts.clozes
+    ? pickClozes(
+        toks,
+        base,
+        opts.assumedFamiliar,
+        introSet,
+        opts.clozeMinRecall ?? DEFAULT_BLANK_CUT,
+      )
+    : [];
   const clozeSet = new Set(clozes);
   planned.forEach((p) => {
     if (clozeSet.has(p.i)) p.label = "cloze";

@@ -661,6 +661,30 @@ describe("projections", () => {
     }
   });
 
+  it("StaircaseUpdated keeps the reader's whole state through a rebuild, old and new", async () => {
+    const { repo } = await newRepo();
+    // An event from before A5 (with the old lean), then one with the look-up pool and blank cut.
+    const old = { targetCoverage: 0.975, newWordBudget: 4, lean: -1 } as never;
+    await repo.append({ type: "StaircaseUpdated", lang: "de", state: old });
+    const state = {
+      targetCoverage: 0.97,
+      newWordBudget: 4,
+      lookups: 1.5,
+      expected: 6.2,
+      pages: 2,
+      shown: true,
+      lastStep: -1,
+      coverageStep: 0.01,
+      blankCut: 0.68,
+      blankDir: 1,
+      blankReversals: 1,
+    };
+    await repo.append({ type: "StaircaseUpdated", lang: "nl", state });
+    await repo.rebuild();
+    expect(await repo.staircase("nl")).toEqual(state);
+    expect(await repo.staircase("de")).toEqual(old);
+  });
+
   it("StaircaseUpdated and SettingChanged are stored", async () => {
     const { repo } = await newRepo();
     expect(await repo.staircase("nl")).toBeNull();
