@@ -3,7 +3,8 @@
 These pages are for anyone who wants to read or change the code. How the code is laid out is in
 [architecture](architecture.md), and how every algorithm works is in [algorithms](algorithms.md).
 The look and the UI rules are in the [design system](design-system.md), and the audio clips and
-the audio pack are in [audio](audio.md).
+the audio pack are in [audio](audio.md). How to build the APK, the AppImage and the data packs on
+your own computer is in [local builds](local-builds.md).
 
 ## Run it
 
@@ -39,8 +40,8 @@ review, so don't overwrite the file with its output. Fix words directly in `nl-5
 
 The stories are in `content/stories/<level>/<slug>.md`, and the level targets are in
 [content/stories/README.md](../../content/stories/README.md). A target is the share of a story's
-words that falls within the level's part of the starter list, `content/starter/nl-5000.json`. Names
-and numbers do not count towards the share.
+words that falls within the level's part of the starter list, `content/starter/nl-5000.json`. Names,
+numbers and detached verb particles do not count towards the share.
 
 ## A story file
 

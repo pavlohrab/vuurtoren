@@ -19,9 +19,9 @@ and sync it to the phone. See [On your phone](../phones.md).
 ## The new words
 
 The highlighted words are ones the app picked for you to learn. Try guessing the meaning from
-the sentence, then tap the word to check. With **New words** set to **Auto**, how many words you
-look up can change how many words the app picks. To set the number
-yourself, open **Aa → New words**.
+the sentence, then tap the word to check. With **New words to learn per page** set to **Auto**, how many
+words you look up can change how many words the app picks. To set the number yourself, open
+**Aa → New words to learn per page**.
 
 Tap a word to see what it means in this sentence. **Add to my words** adds it to your review, and
 **I know it** tells Vuurtoren you already know it. For a word with more than one meaning, the

@@ -5,8 +5,9 @@ keep reviewing in Anki and read in Vuurtoren next to it.
 
 ## Bring your decks in
 
-Answer **yes** to "Do you use Anki?" at the first start and choose to move your decks. They come in
-with their review history, and from then on Vuurtoren runs the reviews.
+On a computer, answer **yes** to "Do you use Anki?" at the first start and choose **Bring them into
+Vuurtoren**. Your decks come in with their review history, and from then on Vuurtoren runs the
+reviews.
 
 You can also do it later with a deck file. Export the deck from Anki as `.apkg` (or the whole
 collection as `.colpkg`), then in Vuurtoren open Settings → Your words → **Import a deck file**. Past

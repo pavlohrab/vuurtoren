@@ -8,7 +8,7 @@ Dark-first and focused, like reading under a lamp: warm charcoal, soft off-white
 2. **Quiet by default.** Information appears on demand: hover, click, inspector.
 3. **No gamification theatre.** No mascots, streak guilt, confetti or badges. Progress is shown with calm, honest charts.
 4. **Keyboard-first and accessible.** WCAG AA contrast, visible focus, `prefers-reduced-motion` respected.
-5. **One system everywhere.** Web, desktop and extension share the same tokens and components.
+5. **One system everywhere.** Web, desktop and Android share the same tokens and components.
 
 ## Typography
 
@@ -59,7 +59,7 @@ Contrast: every text pair is at least WCAG AA 4.5:1 (ink ≈ 11.8:1, muted ≈ 4
 | to learn (planner `introduce`) | `--learn-soft` tint + a 2px `--learn` line that draws in once when the page appears                                        |
 | new (in Gloss / budget views)  | `--learn-soft` tint + 1px `--learn` underline (text decoration, 3px offset)                                                |
 | learning                       | dotted underline in a muted `--known`; opacity = 1 − recall (fades as you master it)                                       |
-| known                          | no decoration in text; teal-green in chips, bars and rings                                                                 |
+| known                          | no decoration in text; sage in chips, bars and rings                                                                       |
 | ignored / proper noun          | no decoration, never highlighted                                                                                           |
 | gloss                          | dotted `--accent` underline + small superscript mark                                                                       |
 | cloze                          | hairline blank sized to the word; focused blank gets an accent line                                                        |
@@ -85,7 +85,7 @@ CSS only, `transform` and `opacity` (plus the SVG ring's dash offset), 150–300
 | Word state changes (inspector) | the state chip pops (scale .88 → 1), each state its own keyframe so a change restarts it                                                  |
 | Cover hover (Your texts)       | lifts 2px with a soft shadow (pointer devices only)                                                                                       |
 | Progress rings and bars        | fill once on mount (coverage bars and meters)                                                                                             |
-| Words tabs                     | the current tab's 2px accent line grows in from the centre (`--dur`)                                                                      |
+| Inspector tabs                 | the content slides in from the side it comes from (`--dur-slow`); the tabs stay                                                           |
 | Dialogs, toasts, More sheet    | fade + 6px rise in; dialogs and the palette fade out (`--dur-fast`)                                                                       |
 | Popovers, menus, tooltips      | scale-fade (.96 → 1) from the side they open on (`--dur-fast`)                                                                            |
 | Inspector                      | slides in from the right over the content (`--dur-slow`, transform); the reading column moves aside by half its width; bottom sheet rises |
@@ -125,11 +125,11 @@ An 8px scale with one 4px half-step. Tokens on `:root`: `--s-1` 4 · `--s-2` 8 �
 
 A 12-column grid, 24px gutters (16px on phones). Every page sits in one `.page` column whose width depends on the page type. All page types start on the left edge of the wide column, so headers line up across the app; only the right edge moves:
 
-| Page type         | Width                   | Screens                                                                        |
-| ----------------- | ----------------------- | ------------------------------------------------------------------------------ |
-| Dashboard / shelf | `--w-wide` 1200px       | Read, Courses                                                                  |
-| List / form       | `--w-list` 960px        | Words (all four tabs), Grammar, Talk, Settings, Add text, Words from this text |
-| Reading           | `--w-read` 68ch (44rem) | Reader, Grammar topic prose column, onboarding, sign-in card                   |
+| Page type         | Width                   | Screens                                                                                    |
+| ----------------- | ----------------------- | ------------------------------------------------------------------------------------------ |
+| Dashboard / shelf | `--w-wide` 1200px       | Read, Courses                                                                              |
+| List / form       | `--w-list` 960px        | Words, Review, Practice, Progress, Grammar, Talk, Settings, Add text, Words from this text |
+| Reading           | `--w-read` 68ch (44rem) | Reader, Grammar topic prose column, onboarding, sign-in card                               |
 
 Inside a page, split the grid only as 12, 8 + 4, 7 + 5 or 6 + 6. No rows with different splits stacked on one another without a section header between them. Below 900px everything is one column.
 
@@ -145,7 +145,7 @@ The top bar does not repeat the h1: its title fades in only once the h1 has scro
 
 ### Disclosure (`.k-disclosure`)
 
-Options and details that most people do not need every time sit behind a `<details>` with a chevron and a short muted summary of the current choice: Practice "Options" (remembered per device), Talk "Your own topic", Progress "By skill".
+Options and details that most people do not need every time sit behind a `<details>` with a chevron and a short muted summary of the current choice: "Practice options" (open on wide screens), Talk "Your own topic", Progress "By skill".
 
 ### Scrollbars
 
@@ -161,7 +161,7 @@ h2 in Instrument Sans 600, 17px, ink; optional quiet link on the right (`.k-link
 
 ### Buttons and links
 
-- **Primary** (filled accent): one per view — the thing most people came to do (Continue or Start reading in Today on Read, "Start · N due" on Practice, Apply on Words from this text). Add text on Read is secondary.
+- **Primary** (filled accent): one per view — the thing most people came to do (Continue or Start reading in Today on Read, Start in Practice's lesson card, Apply on Words from this text). Add text on Read is secondary.
 - **Secondary** (hairline outline): other actions in the header or a form.
 - **Ghost**: tools in rows (icons), cancel in dialogs next to a primary.
 - **Quiet link** (`.k-link`): navigation to another place ("All words →"). One style everywhere.
@@ -169,7 +169,7 @@ h2 in Instrument Sans 600, 17px, ink; optional quiet link on the right (`.k-link
 
 ### Chips
 
-One shape: 24px tall, pill, Inter 12.5px, hairline edge. Tones: neutral, accent, known (sage), learn (apricot). Word chips (`.k-word-chip`, clickable Dutch words) are 32px tall, Inter 14px 500, with the article muted. Toggle chips (`.k-toggle`, Practice options) show selection with an accent-soft fill, accent edge and a check — never a solid accent fill (that is the primary button).
+One shape: 22px tall, pill, Inter 12.5px, hairline edge. Tones: neutral, accent, known (sage), learn (apricot). Word chips (`.k-word-chip`, clickable Dutch words) are 32px tall, Inter 14px 500, with the article muted. Toggle chips (`.k-toggle`, Practice options) show selection with an accent-soft fill, accent edge and a check — never a solid accent fill (that is the primary button).
 
 ### Type roles
 
@@ -201,20 +201,22 @@ Lucide, 1.5 stroke: 16 in buttons and rows, 14 in quiet links and chips, 20 in e
 
 ## Components
 
-Radix primitives via **shadcn/ui**, restyled with the tokens: Button (primary / secondary / ghost), Input, Select, Slider (density dial), Tabs, Dialog, Popover, Tooltip, Toast (quiet, bottom-left), Command (⌘K), Table, Chip, Progress meter, Sparkline.
+In `@app/ui`, on Radix primitives (`@radix-ui/*`) and `cmdk`, restyled with the tokens: `Button` (primary / secondary / ghost), `Input`, `Textarea`, `Select`, `Slider` (the translations dial), `Tabs`, `Dialog`, `Popover`, `Tooltip`, `ToastProvider` (quiet, bottom-left), `CommandPalette` (⌘K), `Chip`, `Spinner`, `Skeleton`, `EmptyState`.
 
-Domain components:
+Domain components, also in `@app/ui`:
 
-- `Reader`
-- `Token` (renders the word states)
+- `Reader` (the word states, blanks and grammar marks are inside it)
+- `SideBySide`
 - `WordInspector`
-- `ClozeBlank`
-- `DensityDial`
+- `WordText` (Dutch words in running text, outside the reader)
+- `WordStateChip`, `AnkiStatusChip`, `Lemma`
 - `CoverageMeter`
-- `ExerciseCard`
-- `ChatMessage` (with coverage chip)
-- `GrammarSpotlight`
-- `WordsFromTextReview`
+- `ExerciseCard`, `ExerciseProgress`
+- `TextCover`, `TextCard`
+- `AddToAnki`
+- `Logo`, `LogoMark`, `ProgressRing`
+
+The app's shell has `PageHeader`, `SectionHeader` and `ErrorNotice` (`apps/web/src/shell/`).
 
 ## Layout
 
@@ -223,21 +225,24 @@ Domain components:
 │ (k) vuurtoren│ Top bar (reader: title · % known · mode · Aa · …) · ⌘K · ◐ │ Inspector │
 │ Read         │                                           │  (slides in)     │
 │ Words     24 │      page content / reading column        │                  │
+│ Practice   6 │                                           │                  │
 │ ──────────── │                                           │                  │
 │ Grammar      │                                           │                  │
 │ Exam         │                                           │                  │
 │ Courses      │                                           │                  │
 │ Talk         │                                           │                  │
+│ Support      │                                           │                  │
+│ Send feedback│                                           │                  │
 │ ⚙ Settings   │                                           │                  │
 └──────────────┴───────────────────────────────────────────┴──────────────────┘
 ```
 
-- **Two rooms.** Navigation is built around **Read** (`/`, the landing page) and **Words** (everything about vocabulary). Read is marked on the rail for `/`, the reader and Add text; Words for `/words`, `/review`, `/practice` and `/progress`. Words carries the due count: cards due in Review in native mode, exercises due in Practice with Anki. A hairline divider, then the quieter places: Grammar, Exam, Courses, Talk (only once an AI provider is set up) and Settings at the bottom.
-- Old addresses keep working: `/home` and `/library` lead to Read; `/review`, `/practice` and `/progress` are the Words tabs.
+- **Three places.** Navigation is built around **Read** (`/`, the landing page), **Words** (everything about vocabulary) and **Practice**. Read is marked on the rail for `/`, the reader and Add text; Words for `/words`, `/words/all` and `/review`; Practice for `/practice` and `/progress`, since Progress is opened from Practice (or More). Words carries the cards due in Review, in native mode only; Practice carries the exercises due. A hairline divider, then the quieter places: Grammar, Exam, Courses and Talk (only once an AI provider is set up). Support, Send feedback and Settings sit at the bottom.
+- Old addresses keep working: `/home` and `/library` lead to Read, `/converse` to Talk.
 - ⌘K / Ctrl+K: Actions (Add text, Start practice), Words (two letters or more; opens the word in Words with the inspector), Go to (every page) and Texts.
 - The rail collapses to icons below 1200px; the inspector becomes a bottom sheet below 900px.
 - The inspector is closed by default and takes no space. From 900px it is a column of the layout, not a layer: choosing a word opens it beside the content (its width animates), and the content, `min-width: 0`, takes what the sidebar and the panel leave, so the reader and side by side reflow and nothing sits under the panel. Esc or × closes it and the focus returns to the word.
-- Below 700px a bottom tab bar replaces the rail: **Read · Words · Practice · More**. Words opens on its home: the review, your level and your list. More opens a sheet with Grammar, Exam, Courses, Talk, Progress, Settings and the theme (the top bar has no theme button on phones). Tabs are 56px tall, a 24px icon over a 12px label; the current tab is amber with an `--accent-soft` pill behind the icon. The bar sits 8px above the bottom safe area (`--tabbar-h`).
+- Below 700px a bottom tab bar replaces the rail: **Read · Words · Practice · More**. Words opens on its home: the day's cards and your level. More opens a sheet with Grammar, Exam, Courses, Talk, Progress, Settings and the theme (the top bar has no theme button on phones). Tabs are 56px tall, a 24px icon over a 12px label; the current tab is amber with an `--accent-soft` pill behind the icon. The bar sits 8px above the bottom safe area (`--tabbar-h`).
 - **Safe areas** (edge to edge on phones): `--safe-top/right/bottom/left` are the larger of `env(safe-area-inset-*)` and the insets the Android app passes in. The top bar sits below `--safe-top`; the tab bar, sheets and toasts above `--safe-bottom`.
 - **Word sheet** (below 900px): it opens as a small **peek**, about 28–32% of the screen, measured from its content into `--sheet-peek`. The peek holds the grab handle, the word with its article and the play button, the short meaning on one line, and two buttons side by side, 48px tall: **Add to my words · I know it**, or **Study first · I know it** for a word with a card. The peek ends `--safe-bottom` plus 16px above the screen's bottom, so the buttons never sit on the gesture line. The sheet covers the tab bar while it is open, and the close button sits in its top corner. Everything else (the state, all meanings, decks, the sentence, your card, its reviews, grammar, Ignore) is the **expanded** state. A drag up or a tap on the handle shows it (it fades in as the sheet rises), a drag down goes back to the peek, another drag down closes, and so does a tap outside. It moves by transform only, with `--ease-spring`, and there is no motion under reduced motion. Wider screens keep the side panel with everything in one column.
 - **Reading mode on phones**: one button in the reader bar ("Gloss ▾") opens the four modes, each with one line on what it does; from 700px the segmented control.
@@ -248,23 +253,23 @@ Domain components:
   1. **Today**, one slim strip between hairlines, its heading the Dutch greeting with the date: the text to continue (small cover, Literata title, "Page 2 of 5", the page's one primary button, Continue or Start reading); without one, a story at the learner's level ("A story at your level · A2", Start reading). Beside it, behind a hairline, two lines: reviews due with about how long they take ("24 reviews · ~6 min" → Review; with Anki: exercises due → Practise) and the current level ("Level 2 · 312 of 500 known" → Your words). Done lines show a check instead of a link. Without a language profile a "Finish setting up" bar sits above it. Below 900px the lines go under the text.
   2. **Stories for you**: the bundled graded stories. The learner's level comes first ("A1 · Start here", else "A2 · Your level": the highest level with a story that is not a stretch) as one row of cards that scrolls sideways; the other levels fold into an "Other levels" disclosure. Each card: kind and length, title, one-line summary, "You know 82%", "A stretch" when below 95%, "In your texts" once opened.
   3. **Your texts**: a bookshelf. Rows of covers that scroll sideways (snap, a hairline "shelf board" under each row, no boxes): Reading now, the learner's own shelves, To read, Finished. Where a text came from is a filter on All texts (Source: Course books, AI stories, Web, Photos & PDFs, Talk, Pasted), not more shelves, so a text appears at most twice. Under each cover one quiet line: page N of M / Finished / words, and "% known". Covers are links (middle-click opens a new tab). A "…" on each cover (on hover or focus with a pointer, always on touch) opens Open, Words from this text, Open its course unit (course texts), Edit details, Change cover, Add to shelf, Remove from this shelf, Delete. The toolbar: Shelves / All texts (segmented), Search, Sort (recent, title, coverage), Source (All texts only), New shelf, Select (multi-select with a floating bar: Add to shelf). Keyboard: one tab stop per row, arrow keys / Home / End inside it. Desktop: drag covers onto one of your shelves. Phones: rows stack, 128px covers, rows bleed to the screen edge. Empty: "No texts of your own yet", pointing at the stories above and Add text.
-- **Words** (the room): four tabs that are their own routes, **Your words** (`/words`) · **Review** (`/review`, native mode, with its count) · **Practice** (`/practice`, with the exercises due) · **Progress** (`/progress`). One strip on top of all four: the tabs (underlined, a 2px accent line under the current one, counts as quiet pills) and, on the right, where the learner stands in one row ("Level 2 · 312 of 500 known", then "1,904 known · 86 learning", muted). Below 700px the summary sits above the tabs. Then each tab's own page header. A running Practice session hides the strip.
-- **Your words as cards** (`/words`, the default on phones and computers; `layout=cards`): a stack, one word card at a time (the word with its article in the display face, the short meaning, the sentence it came from with the word marked, play), the next card peeking under it. Chips on top choose the words: **Met while reading** (the default), **Learning**, **New**, **Level 1 … 10**; a search icon opens the list with its search field. **Swipe right** (or →, or the **I know it** button) gives the word the same known schedule as the word sheet's I know it, an Anki-compatible mature review state. **Swipe left** (or ←, or **Keep learning**) is Study first. A new card goes to the front of the new queue, a word without a card is added first, and a word already being learned just goes by. A tap (or Enter) opens the word sheet. The card follows the finger with a slight rotation and an "I know it" or "Keep learning" stamp. It springs away past 96px, or back below it, and under reduced motion it just changes. Each answer waits five seconds behind a small **Undo** toast (above the tab bar) before it is saved, and the next answer or leaving the page saves it at once. On a phone the card and its two 48px buttons fit above the tab bar. A **Cards · List** toggle in the header switches to the list; a list filter in the URL (state, source, level, group, search) or `layout=list` opens the list.
-- **Your words as a list** (`/words?layout=list`): state / source / search filters live in the URL with removable chips; rows open the shared inspector; a selection goes to your words (or Anki), Practice or Talk. In native mode a **Due** view lists the words due now, each with a quiet "due 3 days ago" after its state. **Levels:** a Level filter (in the URL, with its chip) narrows the list to one starter level ("Level 1 · 1–500" …) or to Other words, and **Group by level** (a toggle next to Columns) splits the table with a header row per level: the level name in 600 weight, a muted "312 of 500 known · 48 learning" (tabular figures) and a thin known-colour bar (the coverage meter's track, at most 240px). Grouping is on by default once the starter decks exist (`group=none` turns it off, `group=level` turns it on without them). Words outside the starter list come last under Other words. A native learner without the starter decks sees one muted line above a grouped table: "Add the starter levels in Settings → Your words". Clear filters keeps the grouping.
-- **Review** (`/review`, a Words tab in native mode): one card at a time, Show answer, then Again / Hard / Good / Easy with the next interval on each (keys 1–4, Space), Undo (Z). Nothing due: "Read something" (primary) and "Import a deck".
-- **Progress** (`/progress`, a Words tab): the numbers (estimated vocabulary once there is a record, known, learning, new, and "Known in your texts", the length-weighted coverage of the learner's texts), then two calm charts side by side, and then Practice with "By skill" in a disclosure. The charts are known words over 12 weeks (a 2px `--known` line, faint area, last value labelled) and pages read per week (thin `--known` bars, this week full strength). Times are relative ("synced 1 hour ago").
+- **Words** (`/words`, the room). On a phone its home (`WordsHome`) shows the day's cards ("24 cards", "18 to repeat · 6 new", Start; when they are done, "Cards done" with Continue with new words and Continue with learning words; with Anki, one line that the cards are in Anki) and the level ring (the band, "640 of 1,000 words", opening Check your level). On a computer window from 1100px `/words` opens the list, with Today, Levels and From your texts in a column beside it. The sub-pages (the cards, the list, Progress) share one strip on top (`WordsRoom`): the way back (to Words, or to Practice when Progress was opened from there) and where the learner stands ("A1 · 312 of 500 known · 48 learning", a link to the list grouped by level). Then each page's own header.
+- **Your words as cards** (`/words/all`, the default; `layout=cards`), headed "Check your level": a stack, one word card at a time (the word with its article in the display face, the short meaning, the sentence it came from with the word marked, play), the next card peeking under it. Chips on top choose the words: **Met while reading** (the default), **Learning**, **New**, the levels (**A1 · 1–500** … **B2 · 4501–5000**); a search icon opens the list with its search field. **Swipe right** (or →, or the **I know it** button) gives the word the same known schedule as the word sheet's I know it, an Anki-compatible mature review state. **Swipe left** (or ←, or **Keep learning**) is Study first. A new card goes to the front of the new queue, a word without a card is added first, and a word already being learned just goes by. A tap (or Enter) opens the word sheet. The card follows the finger with a slight rotation and an "I know it" or "Keep learning" stamp. It springs away past 96px, or back below it, and under reduced motion it just changes. Each answer waits five seconds behind a small **Undo** toast (above the tab bar) before it is saved, and the next answer or leaving the page saves it at once. On a phone the card and its two 48px buttons fit above the tab bar. A **Cards · List** toggle in the header switches to the list; a list filter in the URL (state, source, level, group, search) or `layout=list` opens the list.
+- **Your words as a list** (`/words/all?layout=list`, computers only; the phone shows the cards): state / source / search filters live in the URL with removable chips; rows open the shared inspector; a selection goes to your words (or Anki), Practice or Talk. In native mode a **Due** view lists the words due now, each with a quiet "due 3 days ago" after its state. **Levels:** a Level filter (in the URL, with its chip) narrows the list to one starter level ("A1 · 1–500" …) or to Other words, and **Group by level** (a toggle next to Columns) splits the table with a header row per level: the level name in 600 weight, a muted "312 of 500 known · 48 learning" (tabular figures) and a thin known-colour bar (the coverage meter's track, at most 240px). Grouping is on by default once the starter decks exist (`group=none` turns it off, `group=level` turns it on without them). Words outside the starter list come last under Other words. A native learner without the starter decks sees one muted line above a grouped table: "Add the starter levels in Settings → Your words". Clear filters keeps the grouping.
+- **Review** (`/review`, native mode, opened from Words): one card at a time, Show answer, then Again / Hard / Good / Easy with the next interval on each (keys 1–4, Space), Undo (Z). Nothing due: "Nothing due" with the way back as the primary, then Continue with new words and Continue with learning words.
+- **Progress** (`/progress`, opened from Practice or More): the numbers (estimated vocabulary once there is a record, known, learning, new, and "Familiar words in your texts", the length-weighted coverage of the learner's texts), then This week, then calm charts: reviews, exercises and pages read per week over 12 weeks (thin `--known` bars, this week full strength), and the known words over 12 weeks (a 2px `--known` line, faint area, last value labelled) once 20 words are known. Then Practice with "By skill" in a disclosure. Times are relative ("synced 1 hour ago").
 - **Sign-in**: a small landing: the mark, the wordmark, one sentence on what Vuurtoren does, then the form.
-- **Onboarding** (`/welcome`): an easy start of at most three steps before reading. The first screen asks "Do you use Anki?" under the welcome text.
-  - **No** is the default path. Vuurtoren keeps the cards (the profile is saved with the default decks at once) → where new words start (the starter levels, Level 1/2/3/5/7) → "You are ready". There Start reading opens the story at that level in the reader, and "Add a text of your own" opens Add text.
-  - **Yes**: keep using Anki or bring the decks in → connect Anki → choose decks → where new words go → (import, or a placement check) → ready. On a phone, Yes means importing an Anki deck file (.apkg) or going on with Vuurtoren's cards, because AnkiConnect needs a computer.
-  - On a phone, **Connect to your server** (scan, link, or address and code, or "Not now") comes after "Do you use Anki?", because new texts and translations come from the server.
-  - Each step has Back and Continue (primary, right), with one quiet "Skip setup for now" under them. "Skip setup for now" still sets Vuurtoren up to keep the cards. The starter levels read "Words 501–1000", with one shared line under the question. A stepper of three fixed parts (Getting started, Your words, Start reading) never changes length.
-  - After Start reading, a **walkthrough** of five coach marks (Read, a word, the reading help, Words, Review) with a soft spotlight runs once. It is skippable, Esc or Android Back ends it, and Settings → Reading or the More sheet shows it again.
+- **Onboarding** (`/welcome`): a short start before reading. The first screen asks "Do you use Anki?" under the welcome text, with Yes and No as the answer buttons.
+  - **No** is the default path. Vuurtoren keeps the cards (the profile is saved with the default decks at once) → "You start with the 500 most common words" (they come to Words as cards, 10 new ones a day; Next) → "Your first story is ready". There **Start reading** opens the story at the learner's level, "Add my own text" opens Add text, and under Optional, "Try a lesson" and "Check your level" (up to 20 words, then "You know about N words" and Start reading) lead back to the story.
+  - **Yes**, on a computer: "Your Anki cards" (Bring them into Vuurtoren, or keep using Anki) → Connect Anki → Decks Vuurtoren reads → Where new words go → the import (then "You know about N words" from the reviews) or a placement check → the first story. On a phone, Yes goes straight to Vuurtoren's own cards: the decks come in as an `.apkg` file, because AnkiConnect needs a computer.
+  - On a phone, **Connect your phone** ("Your phone needs a computer or a server to read new texts": scan the code, or type a link or address; "Not now" goes on without) comes after "Do you use Anki?".
+  - A back arrow and "Step N of M" sit on top, the primary button on the right under the step. A stepper of three fixed parts (Getting started, Your words, Start reading) never changes length. Leaving the app keeps the step: the welcome cannot be skipped.
+  - After Start reading, a **walkthrough** of ten short steps runs once: in the story, Tap a word, Its card, The sentence and its grammar, Aa, Four ways to read, Gloss and Side by side; then Read, Words and Practice. It is skippable, Esc or Android Back ends it, and Settings → Reading or the More sheet shows it again.
   - While a step shows, a transparent scrim takes every tap outside the bubble, so nothing under it reacts. Only the "Tap a word" step leaves its word open, and a tap there opens the word and goes on. The bubble sits above sheets, dialogs and popovers (below toasts) and stays inside the safe areas, bounded by them: its text scrolls, and Next and "Skip the tour" stay. Next, Done and "Skip the tour" are its only buttons.
   - The tour has a known start. Wherever it begins, the reader steps open the current story themselves, a target off screen is scrolled into view, and the focus moves to each step.
 - **Add text** (`/import`, the one way in, labelled "Add text" everywhere): tabs Paste · Web link · PDF · Photo (with OCR) · Write with AI (with an AI provider); the form's button is "Add text". A grammar topic or a unit links to Write a story with its preset. The OCR check shows Cancel and Import; Edit the whole text, Accept all suggestions and Skip review are in "…".
 - **Reader:** read / cloze / gloss / side-by-side modes; the end of a text shows a calm completion panel (new words met, in your words or in Anki, still to decide) leading to Words from this text, Practise these words, Talk about this text and Next text.
-- **Practice:** the header's primary is "Start · N due"; skills, length and AI sentences in Options. One exercise per screen; keys 1–4, Enter, Esc. The summary and the end of a text share one flat pattern: numbers between hairlines, one primary, the next steps as a hairline list.
+- **Practice:** one lesson card on top, its primary **Start** ("Start · N new" when only new words wait); the other lessons under Also; skills, length and AI sentences in "Practice options". One exercise per screen; keys 1–4, Enter, Esc. The summary and the end of a text share one flat pattern: numbers between hairlines, one primary, the next steps as a hairline list.
 - **Course unit:** a back link to the course, one primary "Continue the unit" (its first text in the reader, else the exercises) and a "…" with Talk and Write a story. Tabs: Read · Exercises · Words · Grammar. The unit's card actions (Study first, Add N words) sit in Words; its words open the inspector there. A book exercise has one "Check answers"; Fix answer is in each item's "…".
 - **One inspector:** every Dutch word opens the same inspector, wherever it is: the reader, Words, Talk messages and new words, Practice feedback and summary, and a unit's words. Outside the reader, words in running text use the reader's token style with one tab stop per text. Its actions read the same everywhere: **Add to my words** (Add to Anki with Anki), **I know it**, **Ignore**; after Add the panel shows "Your card" at once.
 - **Inspector, your reviews** (native mode): under the card's status, a quiet "Your reviews" list with hairline rows: day, answer (Again in the danger colour) and the interval it gave.

@@ -24,7 +24,8 @@ If you don't use your own decks, Vuurtoren gives you about 5000 of the most comm
 with an example sentence, and starts with the most common ones.
 
 If you were away for a while, you don't come back to a mountain of cards: you get at most 200
-reviews a day, and the rest waits for the next days.
+reviews a day, and the rest waits for the next days. You can change that in **Settings → Your
+words → Reviews a day**.
 
 ## Practice and the exam
 

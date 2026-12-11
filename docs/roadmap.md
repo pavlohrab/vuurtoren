@@ -19,8 +19,6 @@ What we plan to add to Vuurtoren next.
 
 - **Weave reading.** An English text with Dutch islands that grow as you learn.
 - **Vuurtoren Sync.** Sign in on each device and they sync, with nothing to set up.
-- **Screen-sized pages.** In paged mode, one swipe moves one screen, also when you turn the phone
-  or change the text size.
 
 ## Known issues
 

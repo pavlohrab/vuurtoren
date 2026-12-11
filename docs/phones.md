@@ -43,7 +43,8 @@ again and scan it. To sync from anywhere, use WebDAV or your own server instead,
 
 Android: download the `.apk` from the
 [latest release](https://github.com/pavlohrab/Vuurtoren/releases/latest) and open it. Your phone
-asks once if your browser may install apps.
+asks once if your browser may install apps. You can also join the
+[beta on Google Play](https://vuurtoren.app/beta.html).
 
 iPhone or iPad: open [app.vuurtoren.app](https://app.vuurtoren.app) in Safari, tap **Share**,
 then **Add to Home Screen**. It keeps your words on the phone. For your own texts, add your

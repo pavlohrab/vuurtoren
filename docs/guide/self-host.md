@@ -1,4 +1,4 @@
-# Self-host Vuurtoren
+# Your own server
 
 Run a Vuurtoren server if you want to add new texts from your phone or sync when your computer
 is off. The server prepares texts for the phone and stores encrypted sync files. If you just
@@ -59,10 +59,11 @@ which takes a few minutes. You can watch it with `docker compose logs -f nlp`.
 ## Connect your devices
 
 1. Open your server's address in a browser and sign in. You see **Your devices**.
-2. **First device** (your computer or your phone): in the app, Settings → Your devices → Connect
-   to your server. Type the address, your user name and password. Then choose **Start new sync
+2. **First device** (your computer or your phone): in the app, open Settings → Your devices. On a
+   computer, open **Connect with a pairing code** and choose **Server sign-in**; on a phone, choose
+   **Connect to your server**. Type the address, your user name and password. Then choose **Start new sync
    data** and a passphrase. Keep the recovery key it shows.
-3. **Every other device:** connect the same way, or scan the QR code from **Add a phone** on the
+3. **Every other device:** connect the same way, or scan the QR code from **Add a device** on the
    server's page with the phone. Then **Join existing sync data** with the same passphrase. Your words
    and texts download.
 

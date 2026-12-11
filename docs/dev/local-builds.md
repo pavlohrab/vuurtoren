@@ -43,8 +43,8 @@ pnpm --filter @app/desktop sidecar   # the bundled language server; again whenev
 pnpm --filter @app/desktop bundle    # AppImage + .deb
 ```
 
-Output: `apps/desktop/src-tauri/target/release/bundle/appimage/Vuurtoren_0.1.0_amd64.AppImage`
-(about 440 MB) and `bundle/deb/`. This one downloads its packs on first start;
+Output: `apps/desktop/src-tauri/target/release/bundle/appimage/Vuurtoren_<version>_amd64.AppImage`
+(about 440 MB, the version from `package.json`) and `bundle/deb/`. This one downloads its packs on first start;
 `pnpm --filter @app/desktop bundle:offline` makes the big one with the packs inside.
 
 ## Where builds go
@@ -75,7 +75,7 @@ VUURTOREN_DICT_PATH=~/.local/share/app.vuurtoren.desktop/nlp-data/dictionary-nl.
 
 ## A new data pack on data.vuurtoren.app
 
-data.vuurtoren.app is Caddy on the home server (`deploy/data-host/compose.yml`) serving one
+data.vuurtoren.app is Caddy on our server (`deploy/data-host/compose.yml`) serving one
 folder (`VUURTOREN_DATA_FOLDER` in its `.env`), with the archives at
 `packs-<version>/<name>-<version>.tar.gz`. For a new dictionary, for example:
 
@@ -87,11 +87,11 @@ folder (`VUURTOREN_DATA_FOLDER` in its `.env`), with the archives at
    VUURTOREN_AUX_EVIDENCE=~/.local/share/app.vuurtoren.desktop/nlp-data/sentences-nl.sqlite \
    uv run python scripts/build_packs.py --out dist/packs --only dictionary-nl
    ```
-3. Copy it to the home server, into a new version folder (keep the old folders: older apps
+3. Copy it to that server, into a new version folder (keep the old folders: older apps
    still download from them):
    ```sh
-   ssh truenas_admin@home "mkdir -p <data folder>/packs-2026.11.3"
-   scp dist/packs/dictionary-nl-2026.11.3.tar.gz truenas_admin@home:<data folder>/packs-2026.11.3/
+   ssh <user>@<your-server> "mkdir -p <data folder>/packs-2026.11.3"
+   scp dist/packs/dictionary-nl-2026.11.3.tar.gz <user>@<your-server>:<data folder>/packs-2026.11.3/
    ```
 4. Check it: `curl -sI https://data.vuurtoren.app/packs-2026.11.3/dictionary-nl-2026.11.3.tar.gz`
    (200, the right size).
