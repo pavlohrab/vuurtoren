@@ -96,7 +96,7 @@ Vuurtoren's **language server** (`server/nlp`, in Python) analyzes texts and Ank
 
 ### 2.1 The spaCy pipeline
 
-Each text is split into tokens. Each token gets a part of speech, morphology, a dependency relation, a sentence number, a lemma with alternatives, a word frequency and, for split separable verbs, a link from the particle to its verb (`particle_of`).
+Each text is split into tokens, and each token gets a part of speech, morphology, a dependency relation, a sentence number, a lemma with alternatives, a word frequency and, for split separable verbs, a link from the particle to its verb (`particle_of`).
 
 `nl_core_news_md` (spaCy's medium Dutch model) does tokenization, tagging, parsing and a first lemma. Word frequency is the **Zipf** value from the `wordfreq` package, for the lemma, or for the surface form when the lemma is unknown (`server/nlp/src/vuurtoren_nlp/freq.py`). About 7 is very common and 1 is rare. Punctuation, numbers and symbols are not words (`is_word = false`).
 
@@ -210,7 +210,7 @@ The words were chosen because the dictionary misses them or the compound splitte
 
 ### 2.5 Dictionary glosses by part of speech, and de/het
 
-English meanings come from the **Kaikki.org extract of English Wiktionary** (CC BY-SA), built into a local SQLite file by `scripts/build_dictionary.py`.
+For the words the dictionary does have, the English meanings come from the **Kaikki.org extract of English Wiktionary** (CC BY-SA), built into a local SQLite file by `scripts/build_dictionary.py`.
 
 - Each entry keeps at most 5 distinct glosses, each cut to 160 characters (`dictionary.py`).
 - The app puts entries whose part of speech matches the token first. spaCy's `NOUN` matches Wiktionary `noun`, `VERB`/`AUX` match `verb`, `ADP` matches `prep`/`postp`, and so on (`KAIKKI_POS` in `apps/web/src/services/liveDictionary.ts`). _Gang_ the noun and _gaan_ the verb get different meanings.
@@ -225,7 +225,7 @@ English meanings come from the **Kaikki.org extract of English Wiktionary** (CC 
 
 Every sentence gets a machine translation. It is shown in the word inspector, saved with a new Anki card as `SentenceTranslation`, and shown beside each sentence in Side by side (section 4.7).
 
-The model is Helsinki-NLP `opus-mt-nl-en`, run with CTranslate2 on the CPU, with weights stored as int8 (converted from the original Marian release by `scripts/fetch_mt_model.py`) and beam size 4 (`server/nlp/src/vuurtoren_nlp/translate.py`). It is a small (about 85 MB, the `mt-nl-en` data pack) neural MT model that runs offline. It is not a chat model and never sees anything but the sentence. The same model gives the meaning of a word the dictionary does not know in its sentence (section 2.4).
+The model is Helsinki-NLP `opus-mt-nl-en`, run with CTranslate2 on the CPU, with weights stored as int8 (converted from the original Marian release by `scripts/fetch_mt_model.py`) and beam size 4 (`server/nlp/src/vuurtoren_nlp/translate.py`). It is a small neural MT model (about 85 MB, the `mt-nl-en` data pack) that runs offline. It is not a chat model and never sees anything but the sentence. The same model gives the meaning of a word the dictionary does not know in its sentence (section 2.4).
 
 **Numbers.** Input up to 1024 subword tokens, output up to 512. Per request: at most 64 texts, 2,000 characters each, 20,000 characters in total (`models.py`). Only Dutch → English. Without the model the feature is quietly unavailable.
 
@@ -237,9 +237,9 @@ SyntaxDot also gives a lemma, and the server uses it as one more candidate (`syn
 
 ### 2.8 Grammar detectors
 
-Vuurtoren looks for grammar in your texts, things like inversion or the perfect tense, and underlines it with a short explanation and a link to the grammar topic. It only marks something when it is sure about it. A wrong mark would teach you the wrong thing, so a missed example is the safer error.
+Vuurtoren looks for grammar in your texts, things like inversion or the perfect tense, and underlines it with a one-line explanation and a link to the grammar topic. It only marks something when it is sure about it. A wrong mark would teach you the wrong thing, so a missed example is the safer error.
 
-`POST /grammar` finds grammar constructions in a text and underlines the tokens involved, with a one-line explanation (`server/nlp/src/vuurtoren_nlp/grammar.py`). In the app the marks show up in the reader, and under each word in the word panel, and every mark links to its topic in Grammar (63 topics, from A1 to C1).
+On the server this is `POST /grammar`, which underlines the tokens involved in each construction (`server/nlp/src/vuurtoren_nlp/grammar.py`). In the app the marks show up in the reader and under each word in the word panel, and every mark links to its topic in Grammar (63 topics, from A1 to C1).
 
 Each detector reads one analyzed sentence: part of speech, morphology (e.g. `VerbForm=Part`, `Tense=Past`, `Degree=Cmp`), dependency relations (`nsubj`, `mark`, `aux`, `compound:prt`, …) and the separable-verb links from section 2.3. It never reads the raw text, so it also works on analyses that the app has already stored. A detector fires only when the parse and the word forms agree. One construction gives one hit, but a token may belong to hits of several topics. Some examples:
 
@@ -284,7 +284,7 @@ The inspector's "Grammar of this word" section (`apps/web/src/screens/reader/Wor
 
 ## 3. What you know
 
-**In short.** Vuurtoren keeps an estimate of how likely you are to remember each word. It starts with your flashcard history and can update the estimate when you answer exercises in the app. The reader uses it to pick words to mark and to estimate how much of the text is familiar.
+**In short.** To decide where you need help, Vuurtoren keeps an estimate of how likely you are to remember each word. It starts with your flashcard history and can update the estimate when you answer exercises in the app. The reader uses it to pick words to mark and to estimate how much of the text is familiar.
 
 Your cards are the record of which Dutch words you know. In connected mode they are your Anki decks, and in native mode they are Vuurtoren's own cards (section 7). Both are read with the same rules. From them Vuurtoren builds a **learner model**: for every word it keeps a state (`unknown`, `seen`, `learning`, `known` or `ignored`) and `pKnown`, the chance that you would recall the word right now. Reading your cards never changes them.
 
@@ -312,7 +312,7 @@ Vuurtoren works out which decks hold Dutch vocabulary, and which field of each n
 
 ### 3.2 From a card's headword to a key
 
-The cleaned word field (e.g. `de fiets`, `zich richten (op)`, `zij, ze`) is turned into a lookup key (`analyze_terms` in `server/nlp/src/vuurtoren_nlp/pipeline.py`):
+Once the word field is found, its cleaned value (e.g. `de fiets`, `zich richten (op)`, `zij, ze`) is turned into a lookup key (`analyze_terms` in `server/nlp/src/vuurtoren_nlp/pipeline.py`):
 
 - Alternatives are split on `,` `;` `|` and on `/`. A slash between two function words (`en/of`, `dan/wel`) is kept whole.
 - Bracketed parts are removed. `(zich)` marks the word as reflexive. Everything after `-` or `=` (a gloss pasted into the word field) is cut off.
@@ -417,7 +417,7 @@ So three unaided correct answers today give `pKnown = 0.6`. The word then counts
 
 ## 4. The reader
 
-**In short.** A text is split into pages of about 150 words. On each page Vuurtoren checks every word against what you know and marks about three new words worth learning. Those are common words, and if possible ones that come back later in the text. In Gloss mode the words you don't know get a translation above them, and in Cloze mode some words you already know become blanks. How many new words a page gets follows how your last pages went (section 4.6).
+**In short.** With the text analyzed and your words known, the reader splits the text into pages of about 150 words. On each page Vuurtoren checks every word against what you know and marks about three new words worth learning. Those are common words, and if possible ones that come back later in the text. In Gloss mode the words you don't know get a translation above them, and in Cloze mode some words you already know become blanks. How many new words a page gets follows how your last pages went (section 4.6).
 
 ### 4.1 Pages
 
@@ -433,7 +433,7 @@ A very long sentence stays whole, so a page can be longer than 150 words.
 
 ### 4.2 Word classification
 
-Every token gets a label for the reader (`packages/core/src/reading/classify.ts`):
+On each page, every token gets a label for the reader (`packages/core/src/reading/classify.ts`):
 
 1. Punctuation and other non-words → `nonword`.
 2. The token is matched to a learner-model key (`matchToken` in `packages/core/src/match.ts`). The candidates are tried in this order: **contextual lemma** (`opbellen`), then **surface form** (`bel`, for decks that list inflected forms such as `kinderen`), then the **alternative lemmas** (`bellen`). The first key found in the model wins. Without a match, the key is the normalized lemma.
@@ -521,7 +521,7 @@ The staircase makes the reading a little harder when it goes well and a little e
 | otherwise                                                                                                        | unchanged                | unchanged         |
 | Bounds                                                                                                           | [0.92, 0.99], start 0.98 | [1, 5], start 3   |
 
-Five new words on a 150-word page is about 3% of the words. About 95% known words is the minimum for understanding<sup>6</sup>, and words left to guess should stay under 2 to 3%<sup>5</sup>.
+At the top of the range, five new words on a 150-word page are about 3% of the words. About 95% known words is the minimum for understanding<sup>6</sup>, and words left to guess should stay under 2 to 3%<sup>5</sup>.
 
 **What it drives.**
 
@@ -551,7 +551,7 @@ The app (`storyPairs`/`storyGrammar` in `apps/web/src/services/stories.ts`) uses
 
 The bundle records the analyzer version (which covers the detectors), the model pack (`mt-nl-en 2026.11.1`) and a hash of the pairing code (`extras`). The app ignores pairs and hits made for another analysis. The build is deterministic (beam 1, one batch per story).
 
-**Which sentences show their English.** There are three choices. Always, or only hard sentences (the default), or Tap to show, which puts a "Show English" button on each sentence. A hard sentence is one whose coverage is below 0.85, as in section 4.3, over the sentence's counted words.
+**Which sentences show their English.** There are three choices: Always, only hard sentences (the default), and Tap to show, which puts a "Show English" button on each sentence. A hard sentence is one whose coverage is below 0.85, as in section 4.3, over the sentence's counted words.
 
 **Structure view.** Every pair gets its own color on both sides. The sentence also gets one note on its word order, when the grammar detectors (section 2.8) found something in it (`wordOrderNote` in `packages/core/src/reading/grammar.ts`). The note is picked in this order of preference: verb at the end after a subordinator, verb at the end of a relative clause, a split separable verb, a participle at the end (perfect tense), and verb second (inversion).
 
@@ -572,7 +572,7 @@ When the parse shows signs of being wrong, the tab says "This is a low-confidenc
 
 ### 4.9 Book mode: screens, spreads and time left
 
-Code: `apps/web/src/screens/reader/BookPages.tsx`, `bookMath.ts`, `BookScrub.tsx`.
+The code is in `apps/web/src/screens/reader/BookPages.tsx`, `bookMath.ts` and `BookScrub.tsx`.
 
 One reader page flows into CSS columns. On a phone a screen is one column as wide as the text area. On a computer, or a phone or tablet sideways when two pages of a readable width fit (`fitsSpread`), it's two columns with a fold between them. A turn moves the text sideways by one step, the screen width plus the gap. Widths are whole pixels, so columns don't drift after many turns.
 
@@ -681,7 +681,7 @@ Most exercises need a sentence with the word in it, so Vuurtoren looks for good 
 
 ### 5.7 Lessons
 
-Practice is short lessons: about 10 words, 4 to 6 minutes. The code is in `packages/core/src/practice/` (`select.ts`, `elo.ts`, `choose.ts`, `lesson.ts`, `known.ts`) and in `apps/web/src/services/livePractice.ts` with `lessonSignals.ts`. If you pick fewer skills under Options, the older session builder in 5.8 is used instead. The studies behind each choice are listed in 5.9.
+Practice runs in short lessons of about 10 words, which take 4 to 6 minutes. The code is in `packages/core/src/practice/` (`select.ts`, `elo.ts`, `choose.ts`, `lesson.ts`, `known.ts`) and in `apps/web/src/services/livePractice.ts` with `lessonSignals.ts`. If you pick fewer skills under Options, the older session builder in 5.8 is used instead. The studies behind each choice are listed in 5.9.
 
 If you've seen _opbellen_ while reading, Practice can ask you to use it in a different sentence. It uses your past answers to estimate whether you can build the sentence or are ready to type it. The picker aims for an exercise you're likely to get right, with a target probability of 0.85<sup>7</sup>.
 
@@ -733,7 +733,7 @@ Misses are also counted per grammar point (gender, the -e ending, the perfect, s
 
 #### 5.7.4 Which sentence
 
-Sentences come from the places in 5.6. Before an exercise uses a sentence, it has to pass this:
+Sentences come from the places in 5.6. Before an exercise uses a sentence, the sentence has to pass these rules:
 
 | Exercise         | Length         | The other words                                                                    |
 | ---------------- | -------------- | ---------------------------------------------------------------------------------- |
@@ -783,7 +783,7 @@ About 10 words (Short 5, Normal 10, Long 15), each once, because recalling a wor
 
 ### 5.8 Building a session (when you limit the skills)
 
-A session first picks the words, then the (word, skill) pairs that are due or new, and then an exercise kind for each (`packages/core/src/practice/session.ts`, `apps/web/src/services/livePractice.ts`):
+When you pick fewer skills under Options, a session first picks the words, then the (word, skill) pairs that are due or new, and then an exercise kind for each (`packages/core/src/practice/session.ts`, `apps/web/src/services/livePractice.ts`):
 
 | Step          | Rule                                                                                                                                                                                                        |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1027,7 +1027,7 @@ All four buttons go through one shared command layer with one key rule (`wordKey
 
 ## 8. Where AI is optional
 
-Reading, flashcards and the regular exercises work without an AI provider. The language server finds word forms, detects grammar and translates sentences with local models.
+Reading, flashcards and the regular exercises work without an AI provider, because the language server finds word forms, detects grammar and translates sentences with local models.
 
 With a provider configured, you can ask for new text or explanations. **Use it** sends the sentence you wrote to the provider, which checks how you used the target word. Vuurtoren uses the result when it schedules the next exercise (`livePractice.ts`, `answerExercise`). See the [AI guide](../ai.md) for what each feature sends.
 
@@ -1071,7 +1071,7 @@ A device writes only its own folder and blobs (named by content), so places that
 
 **When something is wrong.** A file that does not open is tried again for an hour, and then set aside. It is recorded with its reason in the sync state, reported in the sync's summary and listed in Settings → Your devices, and the other files of that device follow. The other devices go on meanwhile. An event a projection cannot apply stays in the log and is reported, and the others apply. A file from a newer Vuurtoren waits for the update.
 
-There are three kinds of place:
+The place can be one of three kinds:
 
 - **A Vuurtoren server** (`/api/sync`). A sync token made on that server's Your devices page opens it and the server's language server, and nothing else. The page served by that server makes its own token with its session. A phone trades a one-time pairing code from Add a device for its own token, which it keeps in its key store.
 - **A folder** (desktop app). Writes go to a temporary file and are renamed, and links inside the folder are not followed.
