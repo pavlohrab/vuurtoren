@@ -334,24 +334,24 @@ Each note's cards are turned into one memory snapshot and then into a state plus
 - Cards in (re)learning steps have an interval of minutes. They count as reviewed, with a tiny interval (at least 0.01 day).
 - Recall probability `p` is computed in one of three ways, depending on what Anki provides:
 
-| Data available                                                            | Formula                                                                                               |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| FSRS stability `S` and last review time (AnkiConnect v1 API with FSRS on) | FSRS forgetting curve: `R = (1 + F·t/S)^(−0.5)`, with `F = 0.9^(−1/0.5) − 1 = 19/81`, so `R(S) = 0.9` |
-| SM-2 (no FSRS) with last review time                                      | `p = 0.9^(elapsed days / interval)`: an interval targets about 90 % recall on its due date            |
-| No review time                                                            | `p = 0.9` if the interval is ≥ 21 days, else `min(0.9, interval / 21)`                                |
+| Data available                                                            | Formula                                                                                                             |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| FSRS stability `S` and last review time (AnkiConnect v1 API with FSRS on) | FSRS forgetting curve<sup>3,4</sup>: `R = (1 + F·t/S)^(−0.5)`, with `F = 0.9^(−1/0.5) − 1 = 19/81`, so `R(S) = 0.9` |
+| SM-2 (no FSRS) with last review time                                      | `p = 0.9^(elapsed days / interval)`: SM-2 has no recall target, so we assume about 90 % recall on the due date      |
+| No review time                                                            | `p = 0.9` if the interval is ≥ 21 days, else `min(0.9, interval / 21)`                                              |
 
 - The state follows from `p`:
 
-| Constant                        | Value   | Meaning                                                                                                    |
-| ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
-| `KNOWN_THRESHOLD_DAYS`          | 21 days | A card is _mature_ when its interval **or** its FSRS stability is ≥ 21 days (Anki's own definition)        |
-| `KNOWN_MIN_RECALL`              | 0.6     | A mature card is `known` only while `p ≥ 0.6`                                                              |
-| Anything else that was reviewed | —       | `learning`                                                                                                 |
-| Mature **and suspended**        | —       | `known`, with `pKnown = max(p, 0.6)`: a suspended mature card usually means "I know this, stop showing it" |
+| Constant                        | Value   | Meaning                                                                                                                 |
+| ------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `KNOWN_THRESHOLD_DAYS`          | 21 days | A card is _mature_ when its interval is ≥ 21 days (Anki's own definition). We also count an FSRS stability of ≥ 21 days |
+| `KNOWN_MIN_RECALL`              | 0.6     | A mature card is `known` only while `p ≥ 0.6`                                                                           |
+| Anything else that was reviewed | —       | `learning`                                                                                                              |
+| Mature **and suspended**        | —       | `known`, with `pKnown = max(p, 0.6)`: a suspended mature card usually means "I know this, stop showing it"              |
 
 So a mature card that you have not reviewed for a year decays back to `learning`.
 
-**Vuurtoren's own cards are read the same way.** `nativeWordEntries` in `packages/db/src/cards.ts` gives the learner model the same per-word facts an Anki snapshot gives (section 3.5). It takes each note's strongest card and reads it with `classifyCard`, from its FSRS stability, the time of its last answer and the decay of the parameters in use (FSRS-6 learns it, and the default is 0.1542). So **known** means stability ≥ 21 days and recall ≥ 0.6 now, and a suspended mature card stays known. A word added with **Add to my words** is `learning` with `pKnown = 0.2` until its card is first answered, as in connected mode. Manual marks and app evidence apply on top as in sections 3.6 and 3.7.
+**Vuurtoren's own cards are read the same way.** `nativeWordEntries` in `packages/db/src/cards.ts` gives the learner model the same per-word facts an Anki snapshot gives (section 3.5). It takes each note's strongest card and reads it with `classifyCard`, from its FSRS stability, the time of its last answer and the decay of the parameters in use (FSRS-6 learns it, and the default is 0.1542<sup>5</sup>). So **known** means stability ≥ 21 days and recall ≥ 0.6 now, and a suspended mature card stays known. A word added with **Add to my words** is `learning` with `pKnown = 0.2` until its card is first answered, as in connected mode. Manual marks and app evidence apply on top as in sections 3.6 and 3.7.
 
 **Limits.** For Anki cards the FSRS curve always uses decay 0.5 (FSRS-4.5/5). The code supports a per-preset FSRS-6 decay, but the Anki reader does not fetch it. The SM-2 estimate is an approximation, not Anki's own retrievability.
 
@@ -409,7 +409,7 @@ pApp = 0.8 · c / (c + w + 1) · 0.5^(days since the newest answer / 30)     (×
 
 So three unaided correct answers today give `pKnown = 0.6`. The word then counts as "Learning (in Vuurtoren)", adds 0.6 to coverage and can become a blank. Two months later, with no new answers, it is back to its card's state with `pKnown ≈ 0.15`. Nothing is written to Anki, so to make the word a card, use Add to Anki or Study first in Anki.
 
-**Limits.** Reading a word without looking it up is not evidence. Practice FSRS states are kept separately for scheduling exercises (section 5.1), and only right/wrong feeds the learner model. In native mode, blanks and Practice answers also reach the word's card (section 7.5.1).
+**Limits.** The `pApp` formula has the shape of performance factors analysis<sup>6</sup>, but its constants are chosen, not fitted. Its half-life stays 30 days however many answers a word has, while in half-life regression it grows with practice<sup>7</sup>. Reading a word without looking it up is not evidence. Practice FSRS states are kept separately for scheduling exercises (section 5.1), and only right/wrong feeds the learner model. In native mode, blanks and Practice answers also reach the word's card (section 7.5.1).
 
 ---
 
@@ -441,7 +441,7 @@ On each page, every token gets a label for the reader (`packages/core/src/readin
 4. The key's state in the model gives the label: `known`, `learning`, `ignored`, or `new` (no entry, `unknown` or `seen`).
 5. A **detached particle** (`op` in _bel … op_) copies its verb's label and key. It is not counted separately, so a separable verb counts once.
 
-**Limits.** Multi-word deck entries (`op de hoogte`) are not recognized in the reader. The report tool `tools/anki-report` checks them, with a gap of up to 3 words. Words that are not in any deck, including function words like `ik` or `de`, are `new` with `pKnown = 0` until you mark them known or ignored.
+**Limits.** Multi-word deck entries (`op de hoogte`) are not recognized in the reader. The report tool `tools/anki-report` checks them, with a gap of up to 3 words. Words that are not in any deck, including function words like `ik` or `de`, are `new` with `pKnown = 0` until you mark them known or ignored. In one study, word frequency alone told which words a learner knew 78% of the time<sup>8</sup>, but the model does not use frequency for these words yet.
 
 ### 4.3 Coverage
 
@@ -456,6 +456,8 @@ Coverage says how much of a page or a text you know, as one number between 0 and
 | ≥ 0.90   | challenging |
 | < 0.90   | weave       |
 
+**Limits.** The coverage studies count names as known words<sup>9</sup>. Here names are left out, and function words without a card count as unknown (4.2), so a page scores lower here than it would in those studies.
+
 ### 4.4 The graded-reading planner
 
 For each page, the planner decides which unknown words to **introduce** (new words worth learning now), which to **gloss** (translate in passing and move on), and which familiar words to hide as **blanks** (for active recall) (`packages/core/src/reading/plan.ts`).
@@ -463,9 +465,9 @@ For each page, the planner decides which unknown words to **introduce** (new wor
 **Introduce or gloss.**
 
 1. Collect the page's unknown words: label `new` and `pKnown < 0.5`. Words that your cards already call `learning` are not "new", even when overdue.
-2. Rank them by `(repeats on this page + ½ × repeats on the text's other pages) × Zipf frequency` (ties: more frequent, then alphabetical): a word that comes back later in the text is a better word to learn, since one meeting rarely teaches a word<sup>3,4</sup>.
-3. Work out the **frequency floor** for your level. Words within about the next 3000 frequency ranks after your vocabulary size are worth learning now: `zipfFloor = 7.6 − 0.9 · log10(vocabulary + W)`, clamped to [2.5, 5.0], where the window `W` is 3000 up to a vocabulary of 3000 and narrows to 1500 by a vocabulary of 6000 (`learningWindow`; closer to the "next 1,000-word level"<sup>5</sup>). For example, vocabulary 1000 → 4.36 and vocabulary 8000 → 4.02. Your vocabulary estimate is the sum of `pKnown` over known and learning words, at least 200 (`estimateVocabulary` in `staircase.ts`).
-4. Candidates are the words at or above the floor, then (to fill a larger budget) words between Zipf 3.0 and the floor. **Words below Zipf 3.0 (about rank 20,000 and beyond) are never introduced**, only glossed.
+2. Rank them by `(repeats on this page + ½ × repeats on the text's other pages) × Zipf frequency` (ties: more frequent, then alphabetical): a word that comes back later in the text is a better word to learn. Readers of a novel recalled the meaning of 55% of the words they met ten times or more, and of 7% of the words they met fewer times<sup>10</sup>.
+3. Work out the **frequency floor** for your level. Words within about the next 3000 frequency ranks after your vocabulary size are worth learning now: `zipfFloor = 7.6 − 0.9 · log10(vocabulary + W)`, clamped to [2.5, 5.0], where the window `W` is 3000 up to a vocabulary of 3000 and narrows to 1500 by a vocabulary of 6000 (`learningWindow`). Nation's graded reading moves on to the "next 1,000-word level"<sup>11</sup>, counted in word families, and the window is our own choice. For example, vocabulary 1000 → 4.36 and vocabulary 8000 → 4.02. The formula fits word-form ranks, while the vocabulary counts lemmas, so the floor is set too high. At rank 10,000 it gives Zipf 4.00, and the lemma at that rank has 3.25. Your vocabulary estimate is the sum of `pKnown` over known and learning words, at least 200 (`estimateVocabulary` in `staircase.ts`). It counts only the words the model has as known or learning, mostly the words in your cards, so words you know without a card are missing from it.
+4. Candidates are the words at or above the floor, then (to fill a larger budget) words between Zipf 3.0 and the floor. **Words below Zipf 3.0 (about lemma rank 12,500, or word-form rank 29,000, and beyond) are never introduced**, only glossed.
 5. **Budget.** `B` new words per 150 words, scaled to the page: `max(1, round(B × words / 150))` when there is at least one candidate, so a short page gets fewer and a long page more. `B` defaults to 3. It comes from the **New words** setting (0 = none, a fixed number, or "auto", which follows the staircase in 4.6).
 6. The top candidates within the budget are `introduce`. Every other unknown word is `gloss`, which means it may get a translation in Gloss mode (section 4.5). Introduced words are highlighted and listed in the end-of-text word review, where you can add them to your cards. Glossed words are only listed there if you ask for them.
 
@@ -521,7 +523,11 @@ The staircase makes the reading a little harder when it goes well and a little e
 | otherwise                                                                                                        | unchanged                | unchanged         |
 | Bounds                                                                                                           | [0.92, 0.99], start 0.98 | [1, 5], start 3   |
 
-At the top of the range, five new words on a 150-word page are about 3% of the words. About 95% known words is the minimum for understanding<sup>6</sup>, and words left to guess should stay under 2 to 3%<sup>5</sup>.
+The rule settles where easy and hard pages are about equally common.
+
+Reading without help goes well at about 98% known words, one unknown word in fifty<sup>12</sup>. Below that, understanding falls off gradually, with no clear cut-off<sup>13</sup>. With some guidance, learners can read academic texts from about 95%<sup>9</sup>. The default budget, three new words on a 150-word page, is 2% of the words, or one in fifty. For texts meant for learning words, the words to look up or guess should stay well under 2%<sup>11</sup>. The top of the range, five, is about 3%. B counts only the introduced words, and the other unknown words on the page are glossed.
+
+**Limits.** Learners look up only some of the words they don't know<sup>14</sup>, and some look up far more than they need<sup>15</sup>, so lookups are a rough signal. Still, a page without blanks counts as easy after one lookup, also in Gloss mode, where the translations are already on the page. T can go down to 0.92, below the 95% the studies name for reading with guidance.
 
 **What it drives.**
 
@@ -595,7 +601,7 @@ Practice trains the words you study (state `learning` or `known`) and the words 
 
 Each (word, skill) pair has its own FSRS card. The skills are `recognition`, `recall`, `form`, `gender` and `listening`. Knowing _huis_ when you read it says little about typing it or knowing that it is _het huis_.
 
-The scheduler is the `ts-fsrs` library with its default parameters and **fuzz off**, so schedules are reproducible (`packages/core/src/practice/schedule.ts`). A pair counts as "learned" once FSRS puts it in the Review state.
+The scheduler is the `ts-fsrs` library with its default parameters and **fuzz off**, so schedules are reproducible (`packages/core/src/practice/schedule.ts`). A pair counts as "learned" once FSRS puts it in the Review state. The defaults come from Anki reviews, and Practice does not tune them per skill yet.
 
 ### 5.2 Grading an answer
 
@@ -609,6 +615,8 @@ Every answer becomes one of the four FSRS ratings, so an answer that needed help
 | correct multiple choice or word ordering (guessing is possible) | Good   |
 | correct typed answer                                            | Good   |
 | correct typed answer, no hints, in under 4 s                    | Easy   |
+
+A right multiple-choice answer can be a guess, so it is never Easy, and nothing discounts it further.
 
 ### 5.3 Checking answers
 
@@ -683,7 +691,7 @@ Most exercises need a sentence with the word in it, so Vuurtoren looks for good 
 
 Practice runs in short lessons of about 10 words, which take 4 to 6 minutes. The code is in `packages/core/src/practice/` (`select.ts`, `elo.ts`, `choose.ts`, `lesson.ts`, `known.ts`) and in `apps/web/src/services/livePractice.ts` with `lessonSignals.ts`. If you pick fewer skills under Options, the older session builder in 5.8 is used instead. The studies behind each choice are listed in 5.9.
 
-If you've seen _opbellen_ while reading, Practice can ask you to use it in a different sentence. It uses your past answers to estimate whether you can build the sentence or are ready to type it. The picker aims for an exercise you're likely to get right, with a target probability of 0.85<sup>7</sup>.
+If you've seen _opbellen_ while reading, Practice can ask you to use it in a different sentence. It uses your past answers to estimate whether you can build the sentence or are ready to type it. The picker aims for an exercise you're likely to get right, with a target probability of 0.85<sup>16,17,18</sup>.
 
 Words you reviewed on a card today wait until tomorrow. With Anki that is as fresh as the last sync, because the app learns Anki's review dates when it syncs.
 
@@ -703,17 +711,17 @@ Words you reviewed on a card today wait until tomorrow. With Anki that is as fre
 
 Practice items that are due (FSRS, 5.1) come first. The rest of the places go to the words with the highest **need × use**.
 
-- **Need** is highest when you recall the word only partly (0.3 to 0.85). It goes up when you looked the word up twice or more, when you looked it up in the last 3 days, and when you got it wrong in the last 7 days. A word should come back soon after you met it and then more spread out<sup>8,9</sup>.
+- **Need** is highest when you recall the word only partly (0.3 to 0.85, a band we chose). It goes up when you looked the word up twice or more, when you looked it up in the last 3 days, and when you got it wrong in the last 7 days. Spacing the answers out helps, and the total gap matters more than whether the gaps grow<sup>19,20</sup>.
 - **Use** is higher for more common words.
 - **Left out:** ignored words and words you reviewed on their own card today (the app's cards, or Anki as of the last sync). A word with recall 0.95 or more whose last three practice answers were all right keeps a tenth of its score, so it comes up only now and then as a check.
 
-Three signals are planned but not in the lesson yet. A word whose card slipped would get more need, and words on the page you just read and the next pages would get more use, because learning words before a text helps you understand it<sup>10</sup>. Words you dismissed from suggestions would be left out.
+Three signals are planned but not in the lesson yet. A word whose card slipped would get more need, and words on the page you just read and the next pages would get more use, because learning words before a text helps you understand it<sup>21</sup>. Words you dismissed from suggestions would be left out.
 
 When you start a lesson from a list (this text, mistakes), only those words are in the pool.
 
 #### 5.7.3 Which exercise: a small Elo model
 
-Each answer counts as a match between how well you hold a word (θ) and how hard a kind of exercise is for you (d), like the Elo rating in chess. Learning apps use it this way<sup>11</sup>. We chose it over bigger models because with one person's answers they don't predict better<sup>12,13</sup>.
+Each answer counts as a match between how well you hold a word (θ) and how hard a kind of exercise is for you (d), like the Elo rating in chess. Learning apps use it this way<sup>22</sup>. Bigger models predict only a little better<sup>23,24,25</sup>, and simple models hold up best when there are few answers<sup>26</sup>, so we chose Elo.
 
 The exercises sit on six steps: 1 pick it (meaning-choice, word-choice), 2 in a sentence (cloze-choice, gender, adjective-e, separable), 3 build it (scramble, say), 4 hear it and build it, 5 type it (cloze-typed, perfect, verb-form, dictation, write) and 6 use it in your own sentence (only with an AI provider). The app shows them as four stages: Understand, Build, Write and Use (`STEP_OF` in `choose.ts`).
 
@@ -722,12 +730,14 @@ The exercises sit on six steps: 1 pick it (meaning-choice, word-choice), 2 in a 
 - **θ at the start** is `logit(pKnown)` (with pKnown kept between 0.05 and 0.95). It goes down 0.3 per lookup, up to three, when you looked the word up in the last 14 days, and moves 0.3 for each reader blank you got right more than wrong (up) or wrong more than right (down), at most three either way. θ and d stay between −4 and 4.
 - **d at the start** goes from easy to hard: meaning-choice −2.0, word-choice −1.6, cloze-choice −1.2, gender −1.0, adjective-e −0.8, separable −0.6, scramble −0.4, say −0.2, listen-build 0.1, perfect 0.4, cloze-typed 0.6, dictation 0.7, verb-form 0.8, write 0.9 (the English, type the Dutch) and use 1.2 (your own sentence, checked by the AI provider; only with an AI provider). These change with your answers.
 - **The chance you get it right** is `p = g + (1 − g) · σ(θ − d)`. Here `g` is 1 divided by the number of choices for multiple choice, because a guess can be right, and 0 otherwise.
-- **The pick** is the kind your word can do whose `p` is closest to 0.85<sup>7</sup>. A beginner, with fewer than 800 known words, gets no perfect-tense or past-tense exercises yet (`BEGINNER_KNOWN` in `livePractice.ts`, `beginner` in `lesson.ts`).
-- **The guard rail:** never more than one step above the hardest step you got right for this word, so you type only after you have built the sentence. A word with a card starts at step 2 and never gets step 1, and a word you marked known starts at step 3 (`maxStep` in `choose.ts`). A hard exercise only helps when you can still get it right<sup>14</sup>.
+- **The pick** is the kind your word can do whose `p` is closest to 0.85<sup>16,17,18</sup>. A beginner, with fewer than 800 known words, gets no perfect-tense or past-tense exercises yet (`BEGINNER_KNOWN` in `livePractice.ts`, `beginner` in `lesson.ts`).
+- **The guard rail:** never more than one step above the hardest step you got right for this word, so you type only after you have built the sentence. A word with a card starts at step 2 and never gets step 1, and a word you marked known starts at step 3 (`maxStep` in `choose.ts`). A hard exercise only helps when you can still get it right<sup>27</sup>.
 - **After an answer** θ and d move toward what happened: `θ += K(n)(r − p)` and `d −= ½ K(n)(r − p)`, where `r` is 1 or 0 and `K(n) = 0.8 / (1 + 0.1 n)` gets smaller as a word or kind collects answers. A peek or a hint counts as half (`r` = 0.5), like a hinted blank.
 - **Nothing extra is stored.** θ and d are worked out again from `practice_answers` in time order, so every device gets the same numbers.
 
 FSRS decides when a word comes back, and Elo picks how hard the exercise is. θ starts from what FSRS says you remember now, because Elo itself does not model forgetting.
+
+**Limits.** θ does not decay after the first answer yet, although forgetting belongs in a model of word knowledge<sup>22</sup>.
 
 Misses are also counted per grammar point (gender, the -e ending, the perfect, separable verbs, verb forms, word order). A grammar point you missed twice or more in the last 7 days wins close calls in the next lessons (`weakPoints` in `lesson.ts`).
 
@@ -740,10 +750,10 @@ Sentences come from the places in 5.6. Before an exercise uses a sentence, the s
 | build, hear, say | 4 to 7 words   | all known to you (recall 0.8 or more) or very common small words                   |
 | blank            | up to 12 words | at most one you don't know, and only if that stays within your reading level (4.6) |
 
-The aim is about 98% known words<sup>15</sup>.
+The aim is about 98% known words<sup>12</sup>.
 
-- A sentence always comes with its English. Sentences from your texts are translated offline (2.6), and one without English isn't used for building or hearing. Beginners learn better with the translation than with a Dutch explanation<sup>16</sup>.
-- The first time you practice a word, the sentence from your own reading comes first. After that it's a different sentence each time, because meeting a word in different sentences helps<sup>31</sup>.
+- A sentence always comes with its English. Sentences from your texts are translated offline (2.6), and one without English isn't used for building or hearing. Beginners learn better with the translation than with a Dutch explanation<sup>28</sup>.
+- The first time you practice a word, the sentence from your own reading comes first. After that it's a different sentence each time, because meeting a word in different sentences helps<sup>29</sup>.
 - When the exercise used a simpler sentence than the one you met the word in, that one shows after the answer as "Where you met it".
 - When no sentence passes, Practice looks in your other texts, then Tatoeba, then (with an AI provider) asks for new sentences made only of your known words, which the language server checks. When there is still none, only exercises that need no sentence are used.
 - Building has one tile too many: the other article, or another form of a word in the sentence.
@@ -752,17 +762,17 @@ The aim is about 98% known words<sup>15</sup>.
 #### 5.7.5 Words you know, and your cards
 
 - **I know it** gives the card a mature schedule, so the word counts as known. It comes up rarely, as a check, and starts at building. A miss lowers θ but never touches the card.
-- **A word with a card never gets "pick the meaning"**, because that's the card's job. Practice trains the word in sentences, saying it, its forms and its sound instead<sup>17,18</sup>.
+- **A word with a card never gets "pick the meaning"**, because that's the card's job. Practice trains the word in sentences, saying it, its forms and its sound instead<sup>30,31</sup>.
 - **With the app's own cards**, a practice answer from step 3 up (building, saying, typing, your own sentence) also answers the word's card when it is due (7.5.1). The choice exercises don't, because picking the meaning is the card's job.
 
 #### 5.7.6 Saying a sentence
 
 "Say this sentence" shows a short sentence with its English and a speaker, so you can hear it first. You tap the mic (or press M), say it, and tap again.
 
-- **On a computer** it is off for now. When it is on, the language server listens with Whisper base<sup>19</sup>, offline (`listen.py`).
+- **On a computer** it is off for now. When it is on, the language server listens with Whisper base<sup>32</sup>, offline (`listen.py`).
 - **On a phone** Android's own Dutch speech recognition listens, so no server hears anything.
 
-It's at the same step as building, because both make you produce the sentence<sup>17</sup>. Whisper base mishears some fast Dutch, so the check is easy-going: the sentence's words are lined up with what was heard, a word of four letters or more may be one letter off, and 70% of the words is enough. Below that, the strip shows what was heard with the missing words underlined, and "I said it right" counts it as right. Silence counts as nothing heard, because Whisper makes up words from silence. "I can't talk now" (S) skips speaking for the rest of the lesson. The exercise only comes up when something can listen.
+It's at the same step as building, because both make you produce the sentence<sup>30</sup>. Whisper base gets about 3 in 10 Dutch words wrong even for native read speech<sup>32</sup>, so the check is easy-going: the sentence's words are lined up with what was heard, a word of four letters or more may be one letter off, and 70% of the words is enough. Below that, the strip shows what was heard with the missing words underlined, and "I said it right" counts it as right. Silence counts as nothing heard, because Whisper can make up words from silence<sup>33</sup>. "I can't talk now" (S) skips speaking for the rest of the lesson. The exercise only comes up when something can listen.
 
 #### 5.7.7 Where a lesson starts
 
@@ -773,13 +783,13 @@ Practice opens on a list of lessons:
 - the words you got wrong this week;
 - the grammar point you missed most this week, which opens that topic's practice.
 
-A reader page where you looked up two or more words ends with those words and "Practise these N words".
+A reader page where you looked up two or more words ends with those words and "Practice these N words".
 
 A word without a card that you never practiced is shown first as a "new word" card, with its sound, meaning and sentence. When three or more such words start at the first step, a short match-pairs round comes before the exercises. Neither is graded.
 
 #### 5.7.8 The lesson
 
-About 10 words (Short 5, Normal 10, Long 15), each once, because recalling a word three times in a row is no better than once<sup>20</sup>. A miss shows the right answer with one line on why and a link to the grammar page, because explaining mistakes and teaching grammar outright both work<sup>21,22,23</sup>. The word then comes back once at the end, one step easier. The goal is one lesson a day, and there are no streaks.
+About 10 words (Short 5, Normal 10, Long 15), each once, because recalling a word again right away adds nothing<sup>20</sup>, and a later lesson spaces it out. A miss shows the right answer with one line on why and a link to the grammar page, because explaining mistakes and teaching grammar outright both work<sup>34,35,36,37</sup>. The word then comes back once at the end, one step easier. The goal is one lesson a day, and there are no streaks.
 
 ### 5.8 Building a session (when you limit the skills)
 
@@ -799,22 +809,22 @@ When you pick fewer skills under Options, a session first picks the words, then 
 
 The numbers point into [References](#references).
 
-| Decision                                         | Evidence                                                                                                                                                     |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Recall, not re-showing                           | after a week ~80% recalled when every pair kept being tested, 36% and 33% when learned pairs were only studied again<sup>8</sup>                             |
-| Spread repetitions; once per lesson is enough    | 839 comparisons<sup>9</sup>; long gaps +200%, three recalls in a row no better than one (26% vs 25%)<sup>20</sup>                                            |
-| Hard enough, but you must succeed                | desirable difficulties<sup>14</sup>; ~85% right as the best training accuracy, for simple tasks<sup>7</sup>                                                  |
-| Elo for picking exercises                        | used in learning apps<sup>11</sup>; bigger models don't predict better<sup>12</sup>; classic models match deep knowledge tracing<sup>13</sup>                |
-| English for beginners; meaning before production | translation helps beginners more than a Dutch explanation<sup>16</sup>; <sup>17</sup>                                                                        |
-| Producing the word (build, type)                 | <sup>17,18</sup>                                                                                                                                             |
-| Explain mistakes, link grammar                   | <sup>21,22,23</sup>                                                                                                                                          |
-| Different sentences each time                    | contextual diversity, a meta-analysis<sup>31</sup>                                                                                                           |
-| Sentences of known words                         | 98% coverage<sup>15</sup>; partly replicated<sup>24</sup>                                                                                                    |
-| Words before the next page                       | planned, not in the lesson yet<sup>10</sup>                                                                                                                  |
-| Reading as the core, Practice as one part        | the four strands<sup>25</sup>; <sup>26</sup>; glossing<sup>27</sup>                                                                                          |
-| Listening to what you say                        | Whisper<sup>19</sup>                                                                                                                                         |
-| Synthetic voices are fine                        | <sup>28</sup>                                                                                                                                                |
-| What Duolingo does                               | half-life regression: error 0.128 vs 0.235 for Leitner<sup>29</sup>; reading and listening like 5 semesters, median 203 hours, no control group<sup>30</sup> |
+| Decision                                         | Evidence                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Recall, not re-showing                           | after a week ~80% recalled when every pair kept being tested, 36% when learned pairs were only studied again, and 33% when they were dropped<sup>38</sup>                                                                                                                                                        |
+| Spread repetitions; once per lesson is enough    | 839 assessments<sup>19</sup>; spaced recalls in one session +200%, three recalls in a row no better than one (26% vs 25%), and no spacing pattern (growing, equal, shrinking) better than another<sup>20</sup>                                                                                                   |
+| Hard enough, but you must succeed                | desirable difficulties<sup>27</sup>; ~85% right is best for binary tasks in theory<sup>16</sup>; for facts and vocabulary, targets from 65% to 94% work about equally well and 95% is too easy<sup>17,18</sup>; learners rate questions as about right at 35% errors<sup>39</sup>                                |
+| Elo for picking exercises                        | used in learning apps<sup>22</sup>; bigger models predict only a little better<sup>23,25</sup>; simple models hold up on small data<sup>26</sup>; classic models match deep knowledge tracing<sup>24</sup>; in Duolingo's shared task, neural models gained about 0.03 AUC from millions of answers<sup>40</sup> |
+| English for beginners; meaning before production | translation helps beginners more than a Dutch explanation<sup>28</sup>; <sup>30</sup>                                                                                                                                                                                                                            |
+| Producing the word (build, type)                 | <sup>30,31</sup>                                                                                                                                                                                                                                                                                                 |
+| Explain mistakes, link grammar                   | feedback, d = 0.48 over 435 studies, and d = 0.99 when it carries much information<sup>34</sup>; <sup>35,36,37</sup>                                                                                                                                                                                             |
+| Different sentences each time                    | contextual diversity, a meta-analysis, d = 0.44, mostly first-language studies<sup>29</sup>                                                                                                                                                                                                                      |
+| Sentences of known words                         | 98% coverage<sup>12</sup>; the replication found the same steady rise but no 98% threshold<sup>13</sup>                                                                                                                                                                                                          |
+| Words before the next page                       | planned, not in the lesson yet<sup>21</sup>                                                                                                                                                                                                                                                                      |
+| Reading as the core, Practice as one part        | the four strands<sup>41</sup>; <sup>42</sup>; glossing<sup>14,43</sup>                                                                                                                                                                                                                                           |
+| Listening to what you say                        | Whisper base gets 28 to 33% of Dutch words wrong on read speech<sup>32</sup>; Whisper makes up text in about 1% of transcriptions<sup>33</sup>                                                                                                                                                                   |
+| Synthetic voices are fine                        | <sup>44</sup>                                                                                                                                                                                                                                                                                                    |
+| What Duolingo does                               | half-life regression: error 0.128 vs 0.235 for Leitner, with the same ranking quality (AUC 0.54)<sup>7</sup>; reading and listening like 5 semesters, median 203 hours, no control group<sup>45</sup>                                                                                                            |
 
 ---
 
@@ -835,7 +845,7 @@ spaCy attached `op` to `bel` as a particle, so rule 2.3(a) joined them into `opb
 
 **Is it known?** The reader tries the keys `opbellen`, then `bel`, then `bellen`.
 
-- **Your deck has `opbellen`.** Say it is an SM-2 card with a 30-day interval, last reviewed 10 days ago. Then `p = 0.9^(10/30) ≈ 0.965`. The card is mature (≥ 21 days) and `p ≥ 0.6`, so the word is **known**. With FSRS and a stability of 40 days, `R = (1 + (19/81)·10/40)^(−0.5) ≈ 0.972`, also known. The same SM-2 card left for 400 days gives `p ≈ 0.245`, and the word is back to **learning**.
+- **Your deck has `opbellen`.** Say it is an SM-2 card with a 30-day interval, last reviewed 10 days ago. Then `p = 0.9^(10/30) ≈ 0.965`. The card is mature (≥ 21 days) and `p ≥ 0.6`, so the word is **known**. As an FSRS-5 card with a stability of 40 days, `R = (1 + (19/81)·10/40)^(−0.5) ≈ 0.972`, also known. The same SM-2 card left for 400 days gives `p ≈ 0.245`, and the word is back to **learning**.
 - **Your deck only has `bellen`.** The alternative lemma matches, so _bel … op_ gets the state of `bellen`. This is a known limit: knowing the base verb is counted as knowing the separable verb.
 - **Not in your cards.** The word is `new` with `pKnown = 0`. Its Zipf of 2.74 is below the absolute floor of 3.0, so the planner **glosses** it and never spends the new-word budget on it. In Gloss mode, with the dial above 0.05, the reader shows "to call (up) (to contact by telephone)" inline on _bel_, and the particle `op` gets no separate gloss.
 
@@ -878,7 +888,7 @@ Notes and cards keep their Anki ids. A card that is already held keeps its state
 
 ### 7.2 The scheduler
 
-The scheduler decides when each card comes back, and in what order the cards of a day are shown. It is `packages/core/src/native/schedule.ts`, on `ts-fsrs` (FSRS-6, 21 parameters):
+The scheduler decides when each card comes back, and in what order the cards of a day are shown. It is `packages/core/src/native/schedule.ts`, on `ts-fsrs` (FSRS-6<sup>3,4</sup>, 21 parameters). On an open benchmark of Anki reviews, FSRS-6 predicts recall with a log loss of 0.346, against 0.469 for half-life regression, where lower is better<sup>46</sup>.
 
 | Setting          | Value                                                                                                                                                                  |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -920,7 +930,7 @@ The FSRS optimizer is `fsrs-rs` compiled to WebAssembly (`@open-spaced-repetitio
 4. The new and the current parameters are scored on the same items, with log loss and RMSE (binned), where lower is better. The new ones are used only when their log loss is lower, and otherwise the current ones stay.
 5. With new parameters, every card with a complete history is replayed again for its stability and difficulty. Due dates stay as they are. Only the new stability and difficulty are recorded, with the parameters and the card's last answer. A card answered since (on another device) keeps that answer, and a card whose parameters were replaced meanwhile (another device tuned too) is left as it is.
 
-It runs by itself when the app opens. The first time is once the history holds 400 answers. After that it runs every 30 days (when there are new answers) or after 500 new answers, but not within a day of the last tuning on any device. **Optimise now** in Settings runs it at once and shows the reviews used and the log loss and RMSE before and after.
+It runs by itself when the app opens. The first time is once the history holds 400 answers. After that it runs every 30 days (when there are new answers) or after 500 new answers, but not within a day of the last tuning on any device. **Optimize now** in Settings runs it at once and shows the reviews used and the log loss and RMSE before and after.
 
 <a id="99-starter-words"></a>
 
@@ -1169,32 +1179,47 @@ The detectors that find grammar in a sentence are in `grammar.py` (section 2.8);
 
 1. [de Kok et al. 2020](https://hdl.handle.net/10900/119167), sticker2.
 2. de Kok & Pütz 2020, _CLIN Journal_ 10.
-3. [Webb 2007](https://doi.org/10.1093/applin/aml048), _Applied Linguistics_.
-4. [Uchihara, Webb & Yanagisawa 2019](https://doi.org/10.1111/lang.12343), _Language Learning_.
-5. [Nation 2014](https://files.eric.ed.gov/fulltext/EJ1044345.pdf), _Reading in a Foreign Language_.
-6. [Laufer & Ravenhorst-Kalovski 2010](https://hdl.handle.net/10125/66648), _Reading in a Foreign Language_.
-7. [Wilson et al. 2019](https://doi.org/10.1038/s41467-019-12552-4), _Nature Communications_.
-8. [Karpicke & Roediger 2008](https://doi.org/10.1126/science.1152408), _Science_ 319.
-9. [Cepeda et al. 2006](https://doi.org/10.1037/0033-2909.132.3.354), _Psychological Bulletin_ 132.
-10. [Webb 2009](https://doi.org/10.3138/cmlr.65.3.441), _Canadian Modern Language Review_ 65.
-11. [Pelánek 2016](https://doi.org/10.1016/j.compedu.2016.03.017), _Computers & Education_ 98.
-12. [Pelánek 2017](https://doi.org/10.1007/s11257-017-9193-2), _User Modeling and User-Adapted Interaction_ 27.
-13. [Khajah, Lindsey & Mozer 2016](https://doi.org/10.48550/arXiv.1604.02416), _arXiv_.
-14. Bjork & Bjork 2011.
-15. [Hu & Nation 2000](https://hdl.handle.net/10125/66973), _Reading in a Foreign Language_ 13.
-16. [Nakata 2011](https://doi.org/10.1080/09588221.2010.520675), _Computer Assisted Language Learning_ 24.
-17. [Webb 2005](https://doi.org/10.1017/S0272263105050023), _Studies in Second Language Acquisition_ 27.
-18. [Shintani, Li & Ellis 2013](https://doi.org/10.1111/lang.12001), _Language Learning_ 63.
-19. [Radford et al. 2023](https://doi.org/10.48550/arXiv.2212.04356), _ICML_.
+3. [Ye, Su & Cao 2022](https://doi.org/10.1145/3534678.3539081), _KDD '22_.
+4. [Su et al. 2023](https://doi.org/10.1109/TKDE.2023.3251721), _IEEE Transactions on Knowledge and Data Engineering_.
+5. [open-spaced-repetition/py-fsrs](https://github.com/open-spaced-repetition/py-fsrs), `fsrs/scheduler.py`.
+6. [Pavlik, Cen & Koedinger 2009](https://doi.org/10.3233/978-1-60750-028-5-531), _AIED_.
+7. [Settles & Meeder 2016](https://doi.org/10.18653/v1/P16-1174), _ACL_.
+8. [Ehara, Sato, Oiwa & Nakagawa 2018](https://doi.org/10.2197/ipsjjip.26.267), _Journal of Information Processing_ 26.
+9. [Laufer & Ravenhorst-Kalovski 2010](https://hdl.handle.net/10125/66648), _Reading in a Foreign Language_.
+10. [Pellicer-Sánchez & Schmitt 2010](https://doi.org/10.64152/10125/66652), _Reading in a Foreign Language_ 22.
+11. [Nation 2014](https://files.eric.ed.gov/fulltext/EJ1044345.pdf), _Reading in a Foreign Language_.
+12. [Hu & Nation 2000](https://hdl.handle.net/10125/66973), _Reading in a Foreign Language_ 13.
+13. [Kremmel et al. 2023](https://doi.org/10.1111/lang.12622), _Language Learning_ 73.
+14. [Hulstijn, Hollander & Greidanus 1996](https://doi.org/10.2307/329439), _The Modern Language Journal_ 80.
+15. [Prichard 2008](https://doi.org/10.64152/10125/66820), _Reading in a Foreign Language_ 20.
+16. [Wilson et al. 2019](https://doi.org/10.1038/s41467-019-12552-4), _Nature Communications_.
+17. [Pelánek et al. 2017](https://doi.org/10.1007/s11257-016-9185-7), _User Modeling and User-Adapted Interaction_ 27.
+18. [Eglington & Pavlik 2020](https://doi.org/10.1038/s41539-020-00074-4), _npj Science of Learning_ 5.
+19. [Cepeda et al. 2006](https://doi.org/10.1037/0033-2909.132.3.354), _Psychological Bulletin_ 132.
 20. [Karpicke & Bauernschmidt 2011](https://doi.org/10.1037/a0023436), _Journal of Experimental Psychology: Learning, Memory, and Cognition_ 37.
-21. [Li 2010](https://doi.org/10.1111/j.1467-9922.2010.00561.x), _Language Learning_ 60.
-22. [Norris & Ortega 2000](https://doi.org/10.1111/0023-8333.00136), _Language Learning_ 50.
-23. [Spada & Tomita 2010](https://doi.org/10.1111/j.1467-9922.2010.00562.x), _Language Learning_ 60.
-24. [Kremmel et al. 2023](https://doi.org/10.1111/lang.12622), _Language Learning_ 73.
-25. [Nation 2007](https://doi.org/10.2167/illt039.0), _Innovation in Language Learning and Teaching_ 1.
-26. [Webb, Uchihara & Yanagisawa 2023](https://doi.org/10.1017/S0261444822000507), _Language Teaching_ 56.
-27. [Yanagisawa, Webb & Uchihara 2020](https://doi.org/10.1017/S0272263119000688), _Studies in Second Language Acquisition_.
-28. [Bione & Cardoso 2020](https://hdl.handle.net/10125/44715), _Language Learning & Technology_ 24.
-29. [Settles & Meeder 2016](https://aclanthology.org/P16-1174), _ACL_.
-30. Duolingo research report DRR-21-03.
-31. [Chen, Miller & Ke 2026](https://doi.org/10.1017/s0142716426100691), _Applied Psycholinguistics_.
+21. [Webb 2009](https://doi.org/10.3138/cmlr.65.3.441), _Canadian Modern Language Review_ 65.
+22. [Pelánek 2016](https://doi.org/10.1016/j.compedu.2016.03.017), _Computers & Education_ 98.
+23. [Pelánek 2017](https://doi.org/10.1007/s11257-017-9193-2), _User Modeling and User-Adapted Interaction_ 27.
+24. [Khajah, Lindsey & Mozer 2016](https://doi.org/10.48550/arXiv.1604.02416), _Educational Data Mining 2016_.
+25. [Liu et al. 2022](https://doi.org/10.48550/arXiv.2206.11460), pyKT, _NeurIPS Datasets and Benchmarks_.
+26. [Gervet, Koedinger, Schneider & Mitchell 2020](https://doi.org/10.5281/zenodo.4143613), _Journal of Educational Data Mining_ 12.
+27. Bjork & Bjork 2011, in _Psychology and the Real World_, pp. 56–64, Worth.
+28. [Nakata 2011](https://doi.org/10.1080/09588221.2010.520675), _Computer Assisted Language Learning_ 24.
+29. [Chen, Miller & Ke 2026](https://doi.org/10.1017/s0142716426100691), _Applied Psycholinguistics_.
+30. [Webb 2005](https://doi.org/10.1017/S0272263105050023), _Studies in Second Language Acquisition_ 27.
+31. [Shintani, Li & Ellis 2013](https://doi.org/10.1111/lang.12001), _Language Learning_ 63.
+32. [Radford et al. 2023](https://doi.org/10.48550/arXiv.2212.04356), _ICML_.
+33. [Koenecke et al. 2024](https://doi.org/10.1145/3630106.3658996), _FAccT_.
+34. [Wisniewski, Zierer & Hattie 2020](https://doi.org/10.3389/fpsyg.2019.03087), _Frontiers in Psychology_ 10.
+35. [Li 2010](https://doi.org/10.1111/j.1467-9922.2010.00561.x), _Language Learning_ 60.
+36. [Norris & Ortega 2000](https://doi.org/10.1111/0023-8333.00136), _Language Learning_ 50.
+37. [Spada & Tomita 2010](https://doi.org/10.1111/j.1467-9922.2010.00562.x), _Language Learning_ 60.
+38. [Karpicke & Roediger 2008](https://doi.org/10.1126/science.1152408), _Science_ 319.
+39. [Papoušek & Pelánek 2017](https://doi.org/10.1145/3099023.3099080), _UMAP Adjunct_.
+40. [Settles et al. 2018](https://doi.org/10.18653/v1/W18-0506), _BEA workshop_.
+41. [Nation 2007](https://doi.org/10.2167/illt039.0), _Innovation in Language Learning and Teaching_ 1.
+42. [Webb, Uchihara & Yanagisawa 2023](https://doi.org/10.1017/S0261444822000507), _Language Teaching_ 56.
+43. [Yanagisawa, Webb & Uchihara 2020](https://doi.org/10.1017/S0272263119000688), _Studies in Second Language Acquisition_.
+44. [Bione & Cardoso 2020](https://hdl.handle.net/10125/44715), _Language Learning & Technology_ 24.
+45. Duolingo research report DRR-21-03.
+46. [open-spaced-repetition/srs-benchmark](https://github.com/open-spaced-repetition/srs-benchmark), commit 57c0b07.
