@@ -153,11 +153,15 @@ function pickClozes(
         !t.is_num &&
         !CLOZE_EXCLUDED_POS.has(t.pos) &&
         t.text.length >= CLOZE_MIN_CHARS &&
-        p.pKnown >= minRecall &&
+        p.pKnown >= Math.min(minRecall, CLOZE_P_RANGE[0]) &&
         p.pKnown <= CLOZE_P_RANGE[1];
       if (!eligible) continue;
-      // prefer learning words, then the least certain recall; earlier token wins ties
-      const score = (p.label === "learning" ? 1 : 0) + (1 - p.pKnown);
+      // At or above the cut: prefer learning words, then the least certain recall. Below it (in
+      // [0.6, cut)), only when the sentence has nothing above: the best-known word, ranked after
+      // every word above the cut. So blanks never run out, and right answers bring the cut down.
+      // Earlier token wins ties.
+      const score =
+        p.pKnown >= minRecall ? (p.label === "learning" ? 1 : 0) + (1 - p.pKnown) : p.pKnown - 2;
       if (!top || score > top.score) top = { score, k, sentence: si };
     }
     if (top) best.push(top);

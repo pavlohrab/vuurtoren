@@ -257,8 +257,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Credit per answered cloze token: 1 unaided, 0.5 with the letter hint, 0 wrong or revealed. */
   const [credits, setCredits] = useState<ReadonlyMap<number, number>>(new Map());
   const lookups = useRef(0);
-  /** Look-ups of words without their English on screen: the signal for new words (A5). */
-  const plainLookups = useRef(0);
+  /**
+   * Words tapped on this page that are not blanks and have no English on screen, by token index:
+   * the look-ups of the signal for new words (A5), each word once, as `expectedUnknown` counts it.
+   */
+  const plainLookups = useRef(new Set<number>());
   /** The words tapped on each page, for "Practise these words" at its end (algorithms.md 4.7). */
   const [pageTaps, setPageTaps] = useState<Map<number, string[]>>(new Map());
   /** Segments finished in this visit; going back and forward again must not re-submit them. */
@@ -363,7 +366,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setRevealed(new Set());
     setCredits(new Map());
     lookups.current = 0;
-    plainLookups.current = 0;
+    plainLookups.current = new Set();
   }, []);
 
   // Reading comforts (per device) and reading focus mode.
@@ -1047,7 +1050,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // A word that is another word here ("zijn hond" is not the verb "zijn"; a name; a
     // diminutive) counts as help on this page, but must not bring the lemma's card back.
     const shown = englishOnScreen(current);
-    if (key && t && shown && !shown.has(t.i)) plainLookups.current += 1;
+    const blank = plan?.clozes.includes(i) || (t && plan?.clozes.includes(t.i));
+    if (key && t && shown && !shown.has(t.i) && !blank) plainLookups.current.add(t.i);
     if (key && t && contextGloss(t).notTheCard) lookups.current += 1;
     else if (key) {
       lookups.current += 1;
@@ -1120,10 +1124,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // Blanks shown in Cloze mode count as answered even if left empty or revealed (0 credit).
     const tested = Math.max(mine.length, blanks ? p.clozes.length : 0);
     const credit = mine.reduce((a, [, c]) => a + c, 0);
-    // Each blank's credit in page order; in Cloze mode a blank left alone counts as 0.
-    const blankCredits = blanks
-      ? p.clozes.map((i) => credits.get(i) ?? 0)
-      : p.clozes.filter((i) => credits.has(i)).map((i) => credits.get(i)!);
+    // Each answered or revealed blank's credit, in page order (revealed is 0). A blank skipped
+    // without an answer says nothing about the blank cut.
+    const blankCredits = p.clozes
+      .filter((i) => credits.has(i) || revealed.has(i))
+      .map((i) => credits.get(i) ?? 0);
     const shown = englishOnScreen(seg);
     const per100 = (n: number) => (words > 0 ? (n / words) * 100 : 0);
     await services.finishSegment(textId, seg, {
@@ -1133,14 +1138,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       // Look-ups against the unknown words the model expects, both over the words without
       // their English on screen (A5); Side by side shows every word's English.
       signal: {
-        lookupsPer100: per100(plainLookups.current),
+        lookupsPer100: per100(plainLookups.current.size),
         expectedPer100: shown ? per100(expectedUnknown(p, data.tokens, shown)) : 0,
       },
       blankCredits,
     });
     finished.current.add(seg);
     lookups.current = 0;
-    plainLookups.current = 0;
+    plainLookups.current = new Set();
     // The reader's speed, for the time left: this page's words over the time it was open.
     const faster = nextWpm(wpm, words, Date.now() - pageStart.current);
     writeLocal(WPM_KEY, String(faster));

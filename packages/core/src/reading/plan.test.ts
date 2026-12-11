@@ -289,12 +289,11 @@ describe("planSegment: clozes", () => {
     expect(run(toks, allLearning(toks, p)).clozes).toHaveLength(3);
   });
 
-  it("blanks only words at or above the blank cut the reader sets (A5)", () => {
+  it("the blank cut the reader sets moves the floor of the range (A5)", () => {
     const toks = tokenize(text);
-    expect(run(toks, allLearning(toks, 0.7)).clozes).toHaveLength(3);
     const at = (cut: number) => ({ ...DEFAULT_PLANNER, clozeMinRecall: cut });
-    expect(run(toks, allLearning(toks, 0.7), at(0.75)).clozes).toEqual([]);
-    expect(run(toks, allLearning(toks, 0.7), at(0.7)).clozes).toHaveLength(3);
+    expect(run(toks, allLearning(toks, 0.55)).clozes).toEqual([]);
+    expect(run(toks, allLearning(toks, 0.55), at(0.5)).clozes).toHaveLength(3);
   });
 
   it("a higher cut picks better-known words, so the blanks get easier", () => {
@@ -309,6 +308,34 @@ describe("planSegment: clozes", () => {
     const picked = (cut: number) =>
       toks[run(toks, m, { ...DEFAULT_PLANNER, clozeMinRecall: cut }).clozes[0]!]!.text;
     expect([0.6, 0.7, 0.8].map(picked)).toEqual(["ii", "jj", "kk"]);
+  });
+
+  it("with nothing at or above the cut, blanks the best-known word below it, so blanks never run out", () => {
+    const toks = tokenize("aa bb cc dd ee ff gg. hh ii jj kk ll mm nn.");
+    const m = model({
+      ...Object.fromEntries(toks.filter((t) => t.is_word).map((t) => [t.lemma, known(0.995)])),
+      ii: learning(0.62),
+      jj: learning(0.7),
+    });
+    const p = run(toks, m, { ...DEFAULT_PLANNER, clozeMinRecall: 0.9 });
+    expect(p.clozes.map((i) => toks[i]!.text)).toEqual(["jj"]);
+    // Never below the bottom of the range: an unsure word stays unblanked.
+    const low = model({
+      ...Object.fromEntries([...m].filter(([k]) => k !== "jj")),
+      ii: learning(0.55),
+    });
+    expect(run(toks, low, { ...DEFAULT_PLANNER, clozeMinRecall: 0.9 }).clozes).toEqual([]);
+  });
+
+  it("a sentence with a word at or above the cut wins over one that only has a word below", () => {
+    const toks = tokenize("aa bb cc dd ee ff gg. hh ii jj kk ll mm nn. oo pp qq rr ss tt uu.");
+    const m = model({
+      ...Object.fromEntries(toks.filter((t) => t.is_word).map((t) => [t.lemma, known(0.995)])),
+      ii: learning(0.7),
+      pp: known(0.85),
+    });
+    const p = run(toks, m, { ...DEFAULT_PLANNER, clozeMinRecall: 0.8 });
+    expect(p.clozes.map((i) => toks[i]!.text)).toEqual(["pp"]);
   });
 
   it("prefers learning words, then lower pKnown", () => {

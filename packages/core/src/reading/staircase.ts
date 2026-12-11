@@ -68,7 +68,8 @@ const BLANK_STEP_SETTLED = 0.01;
 const BLANK_REVERSALS_TO_HALVE = 3;
 /**
  * The cut stays in [0.5, 0.9]: below 0.5 a word counts as unknown (UNKNOWN_THRESHOLD); above 0.9
- * too few words are left to blank, and with no blanks the cut could not come back down.
+ * too few words are left to blank. When no word is at or above the cut, the planner blanks the
+ * best-known word below it, so blanks go on and right answers bring the cut back down.
  */
 const MIN_BLANK_CUT = 0.5;
 const MAX_BLANK_CUT = 0.9;

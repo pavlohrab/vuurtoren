@@ -261,7 +261,26 @@ describe("ReaderPage", () => {
     expect(out.englishShown).toBe(true);
   });
 
-  it("sends each blank's credit, unanswered blanks at 0", async () => {
+  it("sends each answered or revealed blank's credit, revealed at 0", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Show answers" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    const credits = finish.mock.calls[0]?.[2].blankCredits as number[];
+    expect(credits.length).toBeGreaterThan(0);
+    expect(credits.every((c) => c === 0)).toBe(true);
+  });
+
+  it("a blank skipped without an answer tells the blank cut nothing", async () => {
     const finish = vi.fn();
     setup("/read/t-utrecht", (s) => ({
       ...s,
@@ -273,9 +292,30 @@ describe("ReaderPage", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(finish).toHaveBeenCalled());
-    const credits = finish.mock.calls[0]?.[2].blankCredits as number[];
-    expect(credits.length).toBeGreaterThan(0);
-    expect(credits.every((c) => c === 0)).toBe(true);
+    expect(finish.mock.calls[0]?.[2].blankCredits).toEqual([]);
+  });
+
+  it("counts a tapped word once for the look-up signal, and a blank not at all", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    // "mooie" is a blank on this page, shown as a plain word in Read mode.
+    const word = (text: string) =>
+      [...document.querySelectorAll<HTMLElement>(".k-tok")].find((e) => e.textContent === text)!;
+    await screen.findByText("mooie");
+    await userEvent.click(word("mooie"));
+    await userEvent.click(word("zus"));
+    await userEvent.click(word("zus"));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    const out = finish.mock.calls[0]?.[2];
+    // Three taps in all; one new word without its English for the signal.
+    expect(out.signal.lookupsPer100).toBeCloseTo(out.lookupsPer100 / 3, 10);
   });
 
   it("sends no blank credits when the blanks were not shown", async () => {
