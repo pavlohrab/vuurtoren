@@ -743,7 +743,7 @@ Sentences come from the places in 5.6. Before an exercise uses a sentence, the s
 The aim is about 98% known words<sup>15</sup>.
 
 - A sentence always comes with its English. Sentences from your texts are translated offline (2.6), and one without English isn't used for building or hearing. Beginners learn better with the translation than with a Dutch explanation<sup>16</sup>.
-- The first time you practice a word, the sentence from your own reading comes first. After that it's a different sentence each time.
+- The first time you practice a word, the sentence from your own reading comes first. After that it's a different sentence each time, because meeting a word in different sentences helps<sup>31</sup>.
 - When the exercise used a simpler sentence than the one you met the word in, that one shows after the answer as "Where you met it".
 - When no sentence passes, Practice looks in your other texts, then Tatoeba, then (with an AI provider) asks for new sentences made only of your known words, which the language server checks. When there is still none, only exercises that need no sentence are used.
 - Building has one tile too many: the other article, or another form of a word in the sentence.
@@ -808,6 +808,7 @@ The numbers point into [References](#references).
 | English for beginners; meaning before production | translation helps beginners more than a Dutch explanation<sup>16</sup>; <sup>17</sup>                                                                        |
 | Producing the word (build, type)                 | <sup>17,18</sup>                                                                                                                                             |
 | Explain mistakes, link grammar                   | <sup>21,22,23</sup>                                                                                                                                          |
+| Different sentences each time                    | contextual diversity, a meta-analysis<sup>31</sup>                                                                                                           |
 | Sentences of known words                         | 98% coverage<sup>15</sup>; partly replicated<sup>24</sup>                                                                                                    |
 | Words before the next page                       | planned, not in the lesson yet<sup>10</sup>                                                                                                                  |
 | Reading as the core, Practice as one part        | the four strands<sup>25</sup>; <sup>26</sup>; glossing<sup>27</sup>                                                                                          |
@@ -1196,3 +1197,4 @@ The detectors that find grammar in a sentence are in `grammar.py` (section 2.8);
 28. [Bione & Cardoso 2020](https://hdl.handle.net/10125/44715), _Language Learning & Technology_ 24.
 29. [Settles & Meeder 2016](https://aclanthology.org/P16-1174), _ACL_.
 30. Duolingo research report DRR-21-03.
+31. [Chen, Miller & Ke 2026](https://doi.org/10.1017/s0142716426100691), _Applied Psycholinguistics_.
