@@ -405,6 +405,28 @@ def _stranded(doc: Doc, particle: Token_) -> bool:
     return any(nl.is_r_pronoun(w.text) for w in doc[sent_start : particle.i])
 
 
+def _opens_phrase(particle: Token_) -> bool:
+    """Does ``particle`` open a phrase of its own, as a preposition does?
+
+    "op weg naar hun werk", "uit de bus": the parser may still label it a particle. A word of
+    the phrase hangs from it, or a noun, article or pronoun follows it that belongs to the same
+    clause ("Ze vragen zich af wat er zal volgen" opens a new clause: afvragen). "Hij komt op
+    voor zijn rechten" and "Hij gaat mee met zijn vader" still join.
+    """
+    nominal = {"NOUN", "PROPN", "PRON", "DET", "NUM", "ADJ"}
+    if any(c.pos_ in nominal for c in particle.children):
+        return True
+    nxt = particle.doc[particle.i + 1] if particle.i + 1 < len(particle.doc) else None
+    if nxt is None or nxt.sent != particle.sent or nxt.pos_ not in nominal:
+        return False
+    x = nxt
+    while x.i not in (particle.i, particle.head.i):
+        if x.pos_ in {"VERB", "AUX"} or x.head.i == x.i:
+            return False
+        x = x.head
+    return True
+
+
 @lru_cache(maxsize=1)
 def _compound_verbs() -> frozenset[str]:
     """OpenTaal's separable and compound verbs (``scripts/build_compound_verbs.py``)."""
@@ -527,6 +549,7 @@ def _lemmas(doc: Doc, lang: str = "nl") -> tuple[list[str], list[list[str]], dic
         # head may be mis-tagged (sentence-initial imperative "Trek ... aan" -> PROPN)
         and t.head.pos_ in {"VERB", "AUX", "PROPN"}
         and not _stranded(doc, t)
+        and not _opens_phrase(t)
     ]
     per_verb = Counter(t.head.i for t in prts if not _circumposition(t))
     for t in prts:
@@ -573,7 +596,7 @@ def _lemmas(doc: Doc, lang: str = "nl") -> tuple[list[str], list[list[str]], dic
                 continue
             nxt = doc[t.i + 1] if t.i + 1 < len(doc) else None
             clause_final = nxt is None or nxt.is_punct or nxt.pos_ in {"CCONJ", "SCONJ"}
-            if t.dep_ == "case" and not clause_final:
+            if (t.dep_ == "case" or _opens_phrase(t)) and not clause_final:
                 continue
             from wordfreq import zipf_frequency
 
