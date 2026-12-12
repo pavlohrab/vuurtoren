@@ -53,7 +53,7 @@ def resolve_host(host: str, port: int) -> list[IP]:
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except socket.gaierror as e:
-        raise ServiceError(422, f"Could not resolve host '{host}'.") from e
+        raise ServiceError(422, f"Could not find the site '{host}'. Check the web address.") from e
     return list(dict.fromkeys(ipaddress.ip_address(i[4][0].split("%")[0]) for i in infos))
 
 
@@ -82,7 +82,7 @@ def validate_url(url: str) -> tuple[str, int, IP]:
     except ValueError:
         addrs = resolve_host(host, port)
     if not addrs:
-        raise ServiceError(422, f"Could not resolve host '{host}'.")
+        raise ServiceError(422, f"Could not find the site '{host}'. Check the web address.")
     if not all(is_public_ip(a) for a in addrs):
         raise ServiceError(400, "URL points to a private or reserved address and is blocked.")
     return host, port, addrs[0]
@@ -115,7 +115,7 @@ def _request_pinned(
     headers = {
         "Host": host if parts.port is None else f"{host}:{port}",
         # An honest name with a way to reach us: Wikipedia refuses one that pretends to be a
-        # browser ("Mozilla/5.0 (compatible; …)" got 403 on every system, 28 Nov).
+        # browser ("Mozilla/5.0 (compatible; …)" got 403 on every system).
         "User-Agent": "VuurtorenReader/1.0 (+https://vuurtoren.app)",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.8,*/*;q=0.5",
     }
@@ -127,7 +127,7 @@ def _request_pinned(
             raise ServiceError(422, f"The page could not be fetched (HTTP {resp.status_code}).")
         ctype = resp.headers.get("content-type", "text/html").split(";")[0].strip().lower()
         if ctype and ctype not in _TEXT_TYPES:
-            raise ServiceError(415, f"Unsupported content type '{ctype}' (expected a web page).")
+            raise ServiceError(415, "This link is not a web page.")
         body = bytearray()
         for chunk in resp.iter_bytes():
             _check_deadline(deadline)
@@ -160,7 +160,9 @@ def fetch_html(url: str) -> tuple[bytes, str]:
                     return body, current
                 location = resp.headers.get("location")
                 if not location:
-                    raise ServiceError(422, "Redirect without a Location header.")
+                    raise ServiceError(
+                        422, "The site sent a broken redirect, so the page could not be fetched."
+                    )
                 current = urljoin(current, location)
             raise ServiceError(422, f"Too many redirects (more than {MAX_REDIRECTS}).")
     except httpx.TimeoutException as e:

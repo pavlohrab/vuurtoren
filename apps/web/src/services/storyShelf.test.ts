@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { LearnerModel } from "@app/core";
+import { DEFAULT_PLANNER, type LearnerModel, planText, textDifficulty } from "@app/core";
 import bundle from "../../../../content/stories/stories.json";
 import { buildShelf } from "./storyShelfBuild.js";
-import { loadStories, shelfCovers, storyCovers } from "./stories.js";
+import { loadStories, shelfCovers, storyCovers, storyNewWords } from "./stories.js";
 import { starterRanks } from "./textLevel.js";
 
-describe("the story shelf's summary (SP4)", () => {
+describe("the story shelf's summary", () => {
   it("gives every story the same cover numbers as the full stories", async () => {
     const full = await loadStories();
     const shelf = buildShelf(bundle as never);
@@ -32,5 +32,23 @@ describe("the story shelf's summary (SP4)", () => {
     }
     // And it is much smaller than the stories.
     expect(JSON.stringify(shelf).length).toBeLessThan(JSON.stringify(bundle).length / 5);
+  });
+
+  it("gives the planner's coverage and new words, for a new learner and one who knows 1,250 words", async () => {
+    const full = await loadStories();
+    const shelf = buildShelf(bundle as never);
+    const rank = await starterRanks();
+    const top: LearnerModel = new Map();
+    for (const [key, r] of rank) if (r <= 1250) top.set(key, { state: "known", pKnown: 0.95 });
+    for (const model of [new Map() as LearnerModel, top]) {
+      const covers = shelfCovers(shelf, model, []);
+      full.forEach((s, i) => {
+        const plans = planText(s.tokens, model, DEFAULT_PLANNER, s.content);
+        const { coverage, newTypes } = textDifficulty(plans);
+        expect(covers[i]!.coverage).toBeCloseTo(coverage, 10);
+        expect(covers[i]!.newWords).toBe(newTypes);
+        expect(storyNewWords(s, model)).toBe(newTypes);
+      });
+    }
   });
 });

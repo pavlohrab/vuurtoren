@@ -48,7 +48,7 @@ export interface LocalData {
 export async function openLocalData(path: string): Promise<LocalData> {
   if (!existsSync(path)) {
     throw new Error(
-      `No Vuurtoren data at ${path}. Install the Vuurtoren desktop app and open it once, or set VUURTOREN_DB to its data file (Settings → Your data shows where it is).`,
+      `No Vuurtoren data at ${path}. Install the Vuurtoren desktop app and open it once, or set VUURTOREN_DB to its data file (Settings → Data shows where it is).`,
     );
   }
   const problem = await versionProblem(path);

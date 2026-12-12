@@ -1,4 +1,4 @@
-/* Onboarding wizard and Settings → Language & decks. */
+/* Onboarding wizard and Settings → Your words (the decks Vuurtoren reads). */
 .ob-shell {
   min-height: 100dvh;
   background: var(--bg);
@@ -37,7 +37,7 @@
   width: fit-content;
   margin: 0 0 28px;
 }
-/* Steps: a quiet segmented line, no labels (mock MK4 A); the names are for screen readers. */
+/* Steps: a quiet segmented line, no labels; the names are for screen readers. */
 .ob-steps {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
@@ -117,7 +117,7 @@
   margin-top: 3px;
   accent-color: var(--accent);
 }
-/* OB8: a choice is a card you tap anywhere; the radio is drawn, the real one stays for
+/* A choice is a card you tap anywhere; the radio is drawn, the real one stays for
    keyboards and screen readers. */
 .ob-choice {
   position: relative;
@@ -269,7 +269,7 @@
   margin: 0 0 6px;
 }
 
-/* "Do you use Anki?": the answers are the buttons, full width (mock MK4 A). */
+/* "Do you use Anki?": the answers are the buttons, full width. */
 .ob-answers {
   display: grid;
   gap: var(--s-2);
@@ -320,7 +320,7 @@
   }
 }
 
-/* OB8: the top row: a round back button, "Step 2 of 3" and one bar that fills. */
+/* The top row: a round back button, "Step 2 of 3" and one bar that fills. */
 .ob-top {
   display: flex;
   align-items: center;
@@ -373,7 +373,7 @@
   background: var(--accent);
   transition: width var(--dur) ease;
 }
-/* OB8: on a computer the steps sit in one panel in the middle of the window, the logo at the
+/* On a computer the steps sit in one panel in the middle of the window, the logo at the
    window's top left. Phones keep the whole screen. */
 @media (min-width: 901px) {
   .ob-shell {
@@ -397,7 +397,7 @@
     background: var(--bg);
   }
 }
-/* The end of the welcome: try Practice, Check your level, what it means (mock-practice-words). */
+/* The end of the welcome: try Practice, Check your level, what it means. */
 .ob-practice {
   display: grid;
 }
@@ -475,7 +475,7 @@
   margin-top: 12px;
 }
 
-/* S7 · The first story as a card, then Start reading; lesson and level are optional. */
+/* The first story as a card, then Start reading; lesson and level are optional. */
 .ob-story {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);

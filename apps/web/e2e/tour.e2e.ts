@@ -50,7 +50,7 @@ test("a computer finishes the tour once and a reload lands on Read", async ({ pa
   }
   expect(seen).toContain("9");
   expect(seen).not.toContain("11");
-  // The tour ends back in the story it started in (R8-3); a reload there shows no tour.
+  // The tour ends back in the story it started in; a reload there shows no tour.
   const story = new URL(readerUrl).pathname;
   await card.getByRole("button", { name: "Back to the story" }).click();
   await expect(card).toHaveCount(0);

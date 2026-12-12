@@ -48,7 +48,7 @@ An adjective after a possessive always takes **-e**: _mijn nieuwe fiets_, _ons o
 
 - Dat is **mijn** jas. | That is my coat.
 - Is dit **jouw** telefoon? | Is this your phone?
-- **Onze** buren hebben een hond. | Our neighbours have a dog.
+- **Onze** buren hebben een hond. | Our neighbors have a dog.
 - Wij verkopen **ons** huis. | We are selling our house.
 - De kinderen spelen met **hun** vrienden. | The children are playing with their friends.
 - Deze tas is niet van mij, maar van **mijn** zus. | This bag is not mine but my sister's.

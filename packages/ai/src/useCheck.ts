@@ -1,6 +1,6 @@
 /**
  * Practice, step 6 "Use it": the learner writes a Dutch sentence with a word, and the AI says if
- * it is right (algorithms.md 4.7). It judges the sentence; which word is which is not its job.
+ * it is right (algorithms.md 5.7.3). It judges the sentence; which word is which is not its job.
  */
 import { extractJson } from "./json.js";
 import type { AIProvider } from "./types.js";

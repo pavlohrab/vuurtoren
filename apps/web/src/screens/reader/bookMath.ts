@@ -1,5 +1,5 @@
 /**
- * The arithmetic of book mode (BookPages.tsx, algorithms.md 3): how a reader page is cut into
+ * The arithmetic of book mode (BookPages.tsx, algorithms.md 4.9): how a reader page is cut into
  * screens, which screen holds a word, and how long the rest will take. No DOM here, so it can
  * be tested on its own.
  *
@@ -134,9 +134,9 @@ export function timeLeftLine(pageWords: number, textWords: number, wpm: number):
   return `About ${page} min left on this page, ${text} in the text`;
 }
 
-/** A spread's page holds at least this many ems of text: a full line at the chosen size (R3). */
+/** A spread's page holds at least this many ems of text: a full line at the chosen size. */
 const SPREAD_LINE_EM = 22;
-/** Below this height (a phone on its side) the book is one page, however wide (R3). */
+/** Below this height (a phone on its side) the book is one page, however wide. */
 export const SPREAD_MIN_HEIGHT = 560;
 
 /**
@@ -154,4 +154,14 @@ export function spreadFits(i: {
   if (i.height < SPREAD_MIN_HEIGHT) return false;
   const page = Math.max(i.minPage, SPREAD_LINE_EM * i.fontPx);
   return fitsSpread(i.stage, page, i.fold, i.margin);
+}
+
+/** The segment whose plan holds token `i`, or `fallback` when none does. */
+export function segmentOfToken(
+  plans: readonly { tokens: readonly { i: number }[] }[],
+  i: number,
+  fallback: number,
+): number {
+  const k = plans.findIndex((p) => p.tokens.some((t) => t.i === i));
+  return k < 0 ? fallback : k;
 }

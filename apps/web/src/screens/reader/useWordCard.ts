@@ -1,11 +1,11 @@
 /**
- * The word card's state, in one place (F2, `notes/wc2-word-card.md`): the words opened from the
- * card (its base verb, a family word …). It lives in
+ * The word card's state, in one place: the words opened from the card (its base verb, a family word
+ * …). It lives in
  * the page that shows the card, not in the card, so loading the next word changes nothing, and
  * the reader can keep it when a grammar link leaves the page (readerReturn.ts).
  *
  * Back undoes one step: back one word, then the card closes (the page does that last step).
- * There is one entry (WC12): the card grows into it when pulled up, so no "full entry" state.
+ * There is one entry: the card grows into it when pulled up, so no "full entry" state.
  */
 import { useCallback, useState } from "react";
 import { useBackClose } from "../../shell/backStack.js";

@@ -38,6 +38,7 @@ import {
   type ReaderMode,
 } from "@app/ui";
 import { useServices } from "../services/context.js";
+import { cardsToday } from "../today.js";
 import { useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
@@ -120,10 +121,10 @@ export function AppShell() {
   const [header, setHeader] = useState<PageHeader | null>(null);
   const [mode, setMode] = useState<ReaderMode>("read");
   const [inspectorEl, setInspectorEl] = useState<HTMLElement | null>(null);
-  // Resizable panels on a computer (UI2): widths kept per device.
+  // Resizable panels on a computer: widths kept per device.
   const sidebarSize = usePanelWidth("vuurtoren.sidebar-w", 220, 180, 360);
   const inspectorSize = usePanelWidth("vuurtoren.inspector-w", 340, 300, 640);
-  // The full entry has its own width (F2): about 0.7 of the old fixed one, draggable too.
+  // The full entry has its own width: about 0.7 of the old fixed one, draggable too.
   const inspectorWideSize = usePanelWidth(
     "vuurtoren.inspector-wide-w",
     typeof window === "undefined" ? 620 : Math.round(Math.min(window.innerWidth * 0.44, 690)),
@@ -202,7 +203,8 @@ export function AppShell() {
     enabled: paletteOpen && wordQuery.length >= 2,
     staleTime: 30_000,
   });
-  // Native mode: cards due in Review (the badge), and tuning by itself when it is time.
+  // Native mode: today's cards (the badge, the same count as Read and Words), and tuning by
+  // itself when it is time.
   const review = useQuery({
     queryKey: ["review", "overview"],
     queryFn: () => services.reviewOverview(),
@@ -237,7 +239,7 @@ export function AppShell() {
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
   const talk = ai.data?.configured === true;
   const room = roomOf(pathname);
-  // Progress is reached from Practice (or More), so the tab bar lights Practice there (R8-36).
+  // Progress is reached from Practice (or More), so the tab bar lights Practice there.
   const onPractice = /^\/(practice|progress)(\/|$)/.test(pathname);
 
   // ⌘K / Ctrl+K opens the palette from anywhere.
@@ -278,7 +280,7 @@ export function AppShell() {
   const sheetRef = useRef<HTMLElement>(null);
   const closeSheet = useCallback(() => setInspectorOpen(false), []);
   const sheet = useBottomSheet(sheetRef, showInspector, closeSheet);
-  // The peek's "Word details" button (R9) opens the sheet all the way.
+  // The peek's "Word details" button opens the sheet all the way.
   const expandSheet = sheet.expand;
   useEffect(() => {
     const el = sheetRef.current;
@@ -402,7 +404,7 @@ export function AppShell() {
                 } as CSSProperties
               }
             >
-              {/* The first Tab stop: past the sidebar to the page (review 3 Dec, U7). */}
+              {/* The first Tab stop: past the sidebar to the page. */}
               <a className="skip-link" href="#content">
                 Skip to the page
               </a>
@@ -413,7 +415,7 @@ export function AppShell() {
                 room={room}
                 onPractice={onPractice}
                 native={native}
-                reviewDue={review.data?.due}
+                reviewDue={review.data ? cardsToday(review.data) : undefined}
                 practiceDue={practice.data?.due}
                 talk={talk}
                 moreButton={moreButton}
@@ -700,7 +702,7 @@ function MoreLink({
   return (
     <Link
       to={to}
-      // Progress remembers that it was opened from here, so its back link leads back (R8-36).
+      // Progress remembers that it was opened from here, so its back link leads back.
       {...(to === "/progress" ? { search: { from: "more" } } : {})}
       className="nav-more-item"
       role="menuitem"
@@ -718,8 +720,8 @@ function MoreLink({
 }
 
 /**
- * On a computer: grammar for texts that have none yet, now and then (OF2), so the bundles sync
- * sends a phone carry it. Quiet; stops for the round when the language server isn't up.
+ * On a computer: grammar for texts that have none yet, now and then, so the bundles sync sends a
+ * phone carry it. Quiet; stops for the round when the language server isn't up.
  */
 function GrammarFiller() {
   const services = useServices();

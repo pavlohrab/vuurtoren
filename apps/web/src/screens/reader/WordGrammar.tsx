@@ -51,7 +51,7 @@ export function wordGrammarLines(
 /**
  * "Grammar of this word" in the reader's inspector: 1–3 short lines on why the word has this
  * form, the word order of its clause for a finite verb, each with its topic page and (when the
- * topic occurs in the text) "Focus on this". Further lines and the topic rules are collapsed.
+ * topic occurs in the text) "Highlight this". Further lines and the topic rules are collapsed.
  */
 export function WordGrammar({
   tokens,
@@ -96,10 +96,10 @@ export function WordGrammar({
             <button
               type="button"
               className="word-grammar-focus"
-              aria-label={`Focus on this: ${l.topic.title}`}
+              aria-label={`Highlight this: ${l.topic.title}`}
               onClick={() => l.topic && onFocus(l.topic)}
             >
-              Focus on this
+              Highlight this
             </button>
           ) : null}
         </div>

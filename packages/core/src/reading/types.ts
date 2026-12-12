@@ -54,7 +54,7 @@ export interface SyntaxParse {
  * - introduce: unknown word chosen for this text (pre-taught, glossed on first use, offered to Anki)
  * - gloss: unknown rare word, glossed inline, never pushed to Anki
  * - cloze: known/learning word hidden for active recall
- * - ignored: proper noun, number, or user-ignored word (never counted)
+ * - ignored: proper noun (counted as known), number, or user-ignored word (not counted)
  * - nonword: punctuation, whitespace, symbols
  */
 export type TokenLabel =
@@ -65,8 +65,13 @@ export interface PlannedToken {
   label: TokenLabel;
   /** Learner-model key this token matched, else its normalised lemma; null for nonwords. */
   key: string | null;
-  /** Probability the learner knows the word (0 for unknown, 1 for ignored). */
+  /**
+   * Probability the learner knows the word (0 for unknown, 1 for ignored and for a closed-class
+   * word with no evidence; for another word with no evidence, the guess from its frequency).
+   */
   pKnown: number;
+  /** pKnown is the guess from frequency (A1, prior.ts), not evidence. */
+  guess?: true;
 }
 
 /** A reading unit of ~150 word tokens, aligned to sentence boundaries. */
@@ -85,7 +90,7 @@ export interface SegmentPlan {
   tokens: PlannedToken[];
   /** Σ p_known / counted word tokens (ignored and nonwords excluded), in [0, 1]. */
   coverage: number;
-  /** Distinct keys with p_known < 0.5. */
+  /** Distinct keys of the page's new words (`isNewWord`). */
   newTypes: string[];
   /** Keys chosen to introduce (≤ budget), most useful first. */
   introduce: string[];
@@ -110,17 +115,40 @@ export interface PlannerOptions {
    * (labels, glossing, coverage) changes.
    */
   assumedFamiliar?: ReadonlySet<string>;
+  /**
+   * Lowest recall of a word that may be blanked (the blank cut the reader sets from the blank
+   * answers, `StaircaseState.blankCut`); default 0.6.
+   */
+  clozeMinRecall?: number;
 }
 
-/** Adaptive difficulty (staircase controller). */
+/**
+ * The reader's adaptive state, one per language: two values the screens read (T and B), the
+ * look-ups gathered since the reader last decided on them, and the blank cut. Stored whole in
+ * `StaircaseUpdated`; every field after the first two is optional, so older events still replay
+ * (their `lean` is ignored).
+ */
 export interface StaircaseState {
   targetCoverage: number;
   newWordBudget: number;
-  /**
-   * The last page's verdict while waiting for a second to agree (AL1): 1 harder, -1 easier,
-   * absent or 0 none. A step is taken only when two pages in a row agree.
-   */
-  lean?: number;
+  /** Look-ups per 100 words, summed over the pages since the last decision on T and B. */
+  lookups?: number;
+  /** Expected unknown words per 100 words, summed over the same pages. */
+  expected?: number;
+  /** Pages in that sum (pages with something to count). */
+  pages?: number;
+  /** A page in that sum had the English on screen: the sum cannot say easy. */
+  shown?: boolean;
+  /** Direction of the last step of T and B: 1 harder, -1 easier. */
+  lastStep?: number;
+  /** T's step: 0.01 until the first reversal, then 0.005. */
+  coverageStep?: number;
+  /** Lowest recall of a word that may be blanked; absent means 0.6. Higher is easier. */
+  blankCut?: number;
+  /** Direction of the last blank-cut move: 1 easier, -1 harder. */
+  blankDir?: number;
+  /** Reversals of the blank cut so far, counted up to 3 (then its step is halved). */
+  blankReversals?: number;
 }
 
 export interface ReadingOutcome {
@@ -128,6 +156,15 @@ export interface ReadingOutcome {
   clozeAccuracy: number | null;
   /** Word lookups per 100 word tokens read. */
   lookupsPer100: number;
+  /** The English was on screen (Gloss, Side by side). Not stored with the page. */
+  englishShown?: boolean;
+  /**
+   * Look-ups and expected unknown words (`expectedUnknown`) per 100 words, both over the words
+   * without their English on screen. Absent: no signal for T and B.
+   */
+  signal?: { lookupsPer100: number; expectedPer100: number };
+  /** Credit of each blank shown, in page order (1 right, 0.5 and 0.25 with hints, 0 missed). */
+  blankCredits?: number[];
 }
 
 /** A Dutch word group and the English words it became (side-by-side reader). */

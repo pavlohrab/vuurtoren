@@ -44,8 +44,8 @@ export function applyUpdate(): void {
 }
 
 /**
- * IOS7: Safari on an iPhone or iPad, not opened from the Home Screen. Safari has no install
- * prompt (Share → Add to Home Screen), and it may clear a site's data after seven days without
+ * Safari on an iPhone or iPad, not opened from the Home Screen. Safari has no install prompt (Share
+ * → Add to Home Screen), and it may clear a site's data after seven days without
  * a visit unless the site is on the Home Screen.
  */
 export function iosBrowser(): boolean {

@@ -47,13 +47,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Settings → Sync", { timeout: 20_000 }, () => {
-  it("begins with Set up sync; Android Back goes one step back (JR8)", async () => {
+describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
+  it("begins with Set up sync; Android Back goes one step back", async () => {
     const { user } = setup();
     expect(await screen.findByRole("heading", { name: "Set up sync" })).toBeVisible();
     // The pairing code is there, folded under it.
     expect(screen.getByText("Connect with a pairing code")).toBeInTheDocument();
-    await user.click(screen.getByRole("radio", { name: /Start new sync data/ }));
+    await user.click(screen.getByRole("radio", { name: /Start syncing from this device/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText(/Step 2 of 3/)).toBeVisible();
     expect(closeTopmost()).toBe(true);
@@ -65,13 +65,13 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     expect(await screen.findByRole("heading", { name: "Set up sync" })).toBeVisible();
     // Folders need the desktop app.
     expect(screen.queryByRole("radio", { name: /folder you already sync/ })).toBeNull();
-    // One step at a time (SY8): Next says what is missing, under the field.
+    // One step at a time: Next says what is missing, under the field.
     expect(screen.getByText(/Step 1 of 3/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(
       screen.getByText(/Choose one: join existing sync data, or start new sync data/),
     ).toBeVisible();
-    await user.click(screen.getByRole("radio", { name: /Start new sync data/ }));
+    await user.click(screen.getByRole("radio", { name: /Start syncing from this device/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByLabelText("Server address")).toHaveAttribute("aria-invalid", "true");
@@ -134,7 +134,7 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
 
   it("joins data another device started: no recovery key, its passphrase", async () => {
     const { user } = setup();
-    await user.click(await screen.findByRole("radio", { name: /Join existing sync data/ }));
+    await user.click(await screen.findByRole("radio", { name: /Join your synced data/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.type(screen.getByLabelText("Server address"), "https://vuurtoren.example.org");
     await user.type(screen.getByLabelText("Sync token"), "ksync_abc");
@@ -165,16 +165,16 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("radio", { name: /WebDAV/ }));
     expect(screen.getByRole("radio", { name: /folder you already sync/ })).toBeVisible();
-    await user.click(screen.getByRole("radio", { name: /Start new sync data/ }));
+    await user.click(screen.getByRole("radio", { name: /Start syncing from this device/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByLabelText("App password")).toBeVisible();
     expect(screen.queryByText(/GitHub/)).toBeNull();
   });
 
-  it("Start on a place that already has sync data shows its own screen: Join or change it (S2)", async () => {
+  it("Start on a place that already has sync data shows its own screen: Join or change it", async () => {
     const setUpSync = vi.fn(async () => {
       throw new Error(
-        "This place already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
+        "This server already holds Vuurtoren sync data. Choose Join your synced data and type its passphrase.",
       );
     });
     const { user } = setup(
@@ -184,23 +184,45 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
       },
       anna,
     );
-    await user.click(await screen.findByRole("radio", { name: /Start new sync data/ }));
+    await user.click(await screen.findByRole("radio", { name: /Start syncing from this device/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.type(screen.getByLabelText("Passphrase"), "lange zinnen lezen");
     await user.click(screen.getByRole("button", { name: "Start syncing" }));
     expect(
       await screen.findByRole("heading", { name: "This server already has synced data." }),
     ).toBeVisible();
-    // Replacing the data waits behind a flag (SY-R).
+    // Replacing the data waits behind a flag.
     expect(screen.queryByRole("button", { name: /Replace it/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Join this data" }));
     expect(screen.getByLabelText("Passphrase or recovery key")).toHaveValue("");
     expect(screen.getByRole("button", { name: "Join and sync" })).toBeVisible();
   });
+  it("Two devices that start at once: the second gets the same screen", async () => {
+    const setUpSync = vi.fn(async () => {
+      throw new Error(
+        "Another device started sync data on this server at the same moment. Choose Join your synced data instead.",
+      );
+    });
+    const { user } = setup(
+      {
+        syncStatus: async () => ({ ...OFF, thisServer: "https://vuurtoren.example.org" }),
+        setUpSync,
+      },
+      anna,
+    );
+    await user.click(await screen.findByRole("radio", { name: /Start syncing from this device/ }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.type(screen.getByLabelText("Passphrase"), "lange zinnen lezen");
+    await user.click(screen.getByRole("button", { name: "Start syncing" }));
+    expect(
+      await screen.findByRole("heading", { name: "This server already has synced data." }),
+    ).toBeVisible();
+    expect(screen.getByText(/or choose another sync option\./)).toBeVisible();
+  });
   it("Replace it with this device's library: only with the flag, after a confirm (SY-R)", async () => {
     const setUpSync = vi.fn(async () => {
       throw new Error(
-        "This place already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
+        "This server already holds Vuurtoren sync data. Choose Join your synced data and type its passphrase.",
       );
     });
     const replaceSyncData = vi.fn(async () => ({
@@ -218,7 +240,7 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
       } as never,
       anna,
     );
-    await user.click(await screen.findByRole("radio", { name: /Start new sync data/ }));
+    await user.click(await screen.findByRole("radio", { name: /Start syncing from this device/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.type(screen.getByLabelText("Passphrase"), "lange zinnen lezen");
     await user.click(screen.getByRole("button", { name: "Start syncing" }));
@@ -257,7 +279,7 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     expect(here).toBeChecked();
     // No address or token to type: the page makes its own token.
     expect(screen.queryByLabelText("Sync token")).toBeNull();
-    await user.click(screen.getByRole("radio", { name: /Start new sync data/ }));
+    await user.click(screen.getByRole("radio", { name: /Start syncing from this device/ }));
     // Nothing to fill in for this server: straight to the passphrase.
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText(/Step 2 of 2/)).toBeVisible();
@@ -272,7 +294,7 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     );
 
     // Sync tokens for the phone, which may change the passphrase.
-    await user.click(screen.getByRole("checkbox", { name: /May change the passphrase/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Can change the passphrase/ }));
     await user.click(screen.getByRole("button", { name: "Make a sync token" }));
     expect(await screen.findByText("ksync_new")).toBeVisible();
     expect(posted).toEqual([{ label: "Phone", vault: true }]);
@@ -305,7 +327,7 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     });
     const paired = await screen.findByRole("radio", { name: /connected with a pairing code/ });
     expect(paired).toBeChecked();
-    expect(screen.getByRole("radio", { name: /Join existing sync data/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Join your synced data/ })).toBeChecked();
     expect(screen.queryByLabelText("Link or server address")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.type(screen.getByLabelText("Passphrase or recovery key"), "lange zinnen lezen");
@@ -367,7 +389,7 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
     expect(within(manual).getByLabelText("Pairing code")).toBeInTheDocument();
     await user.click(screen.getByText("Connect manually"));
     await user.click(within(manual).getByRole("button", { name: "Use a sync token…" }));
-    await user.click(screen.getByRole("radio", { name: /Start new sync data/ }));
+    await user.click(screen.getByRole("radio", { name: /Start syncing from this device/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByLabelText("Sync token")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Scan the QR code instead" }));
@@ -401,7 +423,8 @@ describe("Settings → Sync", { timeout: 20_000 }, () => {
       { syncStatus: async () => ({ ...OFF, thisServer: "https://vuurtoren.example.org" }) },
       anna,
     );
-    await user.click(await screen.findByRole("button", { name: "Show a QR code" }));
+    expect(await screen.findByRole("heading", { name: "Connect a phone" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Show the QR code" }));
     expect(await screen.findByRole("img", { name: "QR code to connect a phone" })).toBeVisible();
     expect(screen.getByText("ABCDE-FGHJK")).toBeVisible();
     expect(
@@ -443,7 +466,7 @@ function phoneWindow() {
   );
 }
 
-describe("Settings → Sync on a phone-sized window (R8-42)", { timeout: 20_000 }, () => {
+describe("Settings → Your devices → Sync on a phone-sized window", { timeout: 20_000 }, () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("starts with the pairing code, open, above Set up sync", async () => {
@@ -461,7 +484,7 @@ describe("Settings → Sync on a phone-sized window (R8-42)", { timeout: 20_000 
     const { user } = setup();
     const next = await screen.findByRole("button", { name: "Next" });
     expect(next).toBeDisabled();
-    await user.click(screen.getByRole("radio", { name: /Start new sync data/ }));
+    await user.click(screen.getByRole("radio", { name: /Start syncing from this device/ }));
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
 

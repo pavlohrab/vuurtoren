@@ -2,9 +2,13 @@
  * Where synced files live: a folder you already sync, WebDAV or a Vuurtoren server. Paths are `/`-separated and relative to the place's root. Each device only writes its
  * own files (and blobs, named by content), so no two devices ever write the same path.
  */
+import type { PlaceKind } from "./place.js";
+
 export interface SyncStore {
   /** A short description for Settings, e.g. "WebDAV · cloud.example.org". */
   readonly label: string;
+  /** Which sync option this place is: messages name it ("Cannot reach your server"). */
+  readonly kind: PlaceKind;
   /** Names (files and folders) directly in `dir`; empty when `dir` does not exist. */
   list(dir: string): Promise<string[]>;
   /** A file's bytes, or null when it does not exist. */
@@ -19,14 +23,14 @@ export interface SyncStore {
   /** Remove a file; nothing happens when it does not exist. */
   remove(path: string): Promise<void>;
   /**
-   * SY-R: move the place's Vuurtoren data aside (kept as a backup, never deleted), so sync can
-   * start again there. The backup's name, or null when there was nothing. Places that can't
+   * Move the place's Vuurtoren data aside (kept as a backup, never deleted), so sync can start
+   * again there. The backup's name, or null when there was nothing. Places that can't
    * leave it out.
    */
   archive?(): Promise<string | null>;
   /**
-   * RC5: put the backup `name` back as the place's Vuurtoren data (what is there now is moved
-   * aside first, never deleted). For a replace that failed halfway.
+   * Put the backup `name` back as the place's Vuurtoren data (what is there now is moved aside
+   * first, never deleted). For a replace that failed halfway.
    */
   restore?(name: string): Promise<void>;
 }

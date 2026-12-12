@@ -50,7 +50,7 @@ describe("Today helpers", () => {
     const b = text({ id: "b", coverage: 0.95 });
     const c = text({ id: "c", lastSegment: 1, pages: 3 });
     const done = text({ id: "done", lastSegment: 3, pages: 3 });
-    // Two books in turn, stopped on the first page of the second: that one (R7).
+    // Two books in turn, stopped on the first page of the second: that one.
     const onPage1 = text({ id: "p", place: { segment: 0, char: 420 } });
     expect(readingState(onPage1).kind).toBe("reading");
     expect(pickContinue([c, onPage1], "p")).toEqual({ text: onPage1, started: true });
@@ -61,7 +61,7 @@ describe("Today helpers", () => {
     expect(pickContinue([done], "done")).toBeNull();
   });
 
-  it("the book read last on another device comes next, unless this one opened a text since (B7)", () => {
+  it("the book read last on another device comes next, unless this one opened a text since", () => {
     const here = text({ id: "here", lastSegment: 1, pages: 4, readAt: 1_000 });
     const there = text({ id: "there", lastSegment: 1, pages: 4, readAt: 5_000 });
     expect(pickContinue([here, there], "here", 2_000)).toEqual({ text: there, started: true });
@@ -126,7 +126,7 @@ describe("Read: the Today strip", () => {
     });
     const today = await screen.findByRole("region", { name: "Today" });
     expect(await within(today).findByText("Continue reading")).toBeVisible();
-    expect(within(today).getByText(/^Page 3 of 5/)).toBeVisible();
+    expect(within(today).getByText("2 min left")).toBeVisible();
   });
 
   it("shows the text opened last, not started yet, before the reading plans are made", async () => {
@@ -138,7 +138,7 @@ describe("Read: the Today strip", () => {
     });
     const today = await screen.findByRole("region", { name: "Today" });
     expect(await within(today).findByText("Next to read")).toBeVisible();
-    expect(within(today).getByText("2 pages")).toBeVisible();
+    expect(within(today).getByText("3 min")).toBeVisible();
   });
 
   it("waits for the plans when the text to start is the one the learner knows best", async () => {
@@ -158,7 +158,7 @@ describe("Read: the Today strip", () => {
     expect(within(today).getByRole("link", { name: "Tekst B" })).toBeVisible();
   });
 
-  it("on an iPhone in Safari: add it to the Home Screen, once (IOS7)", async () => {
+  it("on an iPhone in Safari: add it to the Home Screen, once", async () => {
     const ua = vi
       .spyOn(navigator, "userAgent", "get")
       .mockReturnValue(
@@ -179,7 +179,7 @@ describe("Read: the Today strip", () => {
     expect(review).toHaveAttribute("href", "/review?from=read");
   });
 
-  it("says No cards today and No exercises today, and practice done only after a lesson (R8-4)", async () => {
+  it("says No cards today and No exercises today, and practice done only after a lesson", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
     const none = {
       reviewOverview: async () => ({

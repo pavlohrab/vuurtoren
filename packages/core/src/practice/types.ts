@@ -10,6 +10,15 @@ import type { WordState } from "../memory.js";
 /** What an exercise trains; each (key, skill) pair is scheduled separately. */
 export type Skill = "recognition" | "recall" | "form" | "gender" | "listening";
 
+/** Every skill (from a Record, so a new skill cannot be missed here). */
+export const ALL_SKILLS = Object.keys({
+  recognition: 1,
+  recall: 1,
+  form: 1,
+  gender: 1,
+  listening: 1,
+} satisfies Record<Skill, 1>) as readonly Skill[];
+
 export type ExerciseKind =
   /** Dutch word → choose its meaning (recognition). */
   | "meaning-choice"
@@ -33,7 +42,7 @@ export type ExerciseKind =
   | "scramble"
   /** Hear a word or sentence (text-to-speech), type it (listening). */
   | "dictation"
-  /** Say a sentence out loud; the language server hears it (speaking, algorithms.md 4.7). */
+  /** Say a sentence out loud; the language server hears it (speaking, algorithms.md 5.7.6). */
   | "say"
   /** Hear a short sentence and build it from tiles (listening, step 4). */
   | "listen-build"
@@ -75,14 +84,32 @@ export interface ExampleSentence {
   source: "anki" | "text" | "ai" | "tatoeba";
   /** Other words in it the learner doesn't know (set by lessons; fewer ranks first). */
   unknown?: number;
-  /** Where the learner met the word: tried first the first time (lessons, 4.7.4). */
+  /** Where the learner met the word: tried first the first time (lessons, 5.7.4). */
   first?: boolean;
   /**
-   * Sentence variety (VAR-1): a nudge to the ranking, lower first. Fresh after a right answer
-   * without help, familiar after a miss (set by lessons from what this device remembers).
+   * Sentence variety: a nudge to the ranking, lower first. Fresh after a right answer without help,
+   * familiar after a miss (set by lessons from what this device remembers).
    */
   variety?: number;
+  /**
+   * Which form of the word the sentence has, read from its analysis ("present-jij" for "jij
+   * bakt"); missing when the analysis does not say (see forms.ts tokenSlot).
+   */
+  slot?: FormSlot;
 }
+
+/** A form of a word, as in WordForms; "lemma" is the dictionary form. */
+export type FormSlot =
+  | "lemma"
+  | "participle"
+  | "past-sg"
+  | "past-pl"
+  | "plural"
+  | "diminutive"
+  | "inflected"
+  | "comparative"
+  | "superlative"
+  | `present-${"hij" | "jij" | "ik" | "wij" | "jullie" | "zij"}`;
 
 /** Morphology for form exercises (from server /forms, Wiktionary-derived). All optional. */
 export interface WordForms {
@@ -90,7 +117,7 @@ export interface WordForms {
   participle?: string;
   /** Auxiliary of the perfect tense. */
   aux?: "hebben" | "zijn" | "both";
-  /** Past tense singular / plural, e.g. ["liep", "liepen"]. */
+  /** Past tense singular / plural, e.g. ["liep", "liepen"]; "" for one not known. */
   past?: [string, string];
   /** Present tense by person: ik, jij, hij, wij, jullie, zij. */
   present?: Partial<Record<"ik" | "jij" | "hij" | "wij" | "jullie" | "zij", string>>;
@@ -145,12 +172,12 @@ export interface Exercise {
     speak?: string;
     /**
      * "Use it": the start of an example sentence, up to and with the word, offered on request
-     * as a step before writing alone (WRITE-1); taking it counts as help.
+     * as a step before writing alone; taking it counts as help.
      */
     starter?: string;
     /**
      * "Use it": a few words from an example sentence to build with, a lighter help than the
-     * starter (WRITE-1b); taking them counts as help too.
+     * starter; taking them counts as help too.
      */
     blocks?: string[];
   };
@@ -168,7 +195,7 @@ export interface Exercise {
   pairs?: { nl: string; en: string }[];
   /** The grammar page that explains this exercise (an id in @app/content), set by lessons. */
   topic?: string;
-  /** The sentence where the learner met the word, when the exercise used a simpler one (4.7.4). */
+  /** The sentence where the learner met the word, when the exercise used a simpler one (5.7.4). */
   metIn?: { text: string; translation?: string };
 }
 

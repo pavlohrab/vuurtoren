@@ -332,7 +332,7 @@ export function ImportScreen() {
       if (mounted.current) {
         // The progress lines ("Analysing the text…") are stale once the import failed.
         setProgress([]);
-        setError(e ?? new Error("This text didn't come in. Try again."));
+        setError(e ?? new Error("This text could not be added. Try again."));
         setBusy(false);
       } else toast("Could not import the text", errorText(e));
     }
@@ -483,7 +483,8 @@ export function ImportScreen() {
               {fields[kind]}
               {!ocr && kind === "pdf" ? (
                 <p className="k-hint" role="note" style={{ margin: 0 }}>
-                  This language server can't read scanned pages. A PDF with text in it works.
+                  The server that prepares texts can't read scanned pages. A PDF with text in it
+                  works.
                 </p>
               ) : null}
 
@@ -497,7 +498,7 @@ export function ImportScreen() {
               {error ? (
                 <ErrorNotice
                   error={error}
-                  title="This text didn't come in. Try again."
+                  title="This text could not be added. Try again."
                   onRetry={ready ? () => void submit() : undefined}
                 />
               ) : null}

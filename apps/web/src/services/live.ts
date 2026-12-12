@@ -23,6 +23,7 @@ import { browserSqlite } from "../native/openSqlite.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { createLivePractice } from "./livePractice.js";
 import { createLiveStories } from "./liveStories.js";
+import { loadStories } from "./stories.js";
 import { createNewsSource, newsBaseUrl } from "./news.js";
 import { createLiveProfile } from "./liveProfile.js";
 import { createLiveSettings } from "./liveSettings.js";
@@ -34,7 +35,7 @@ import { type ThisServer, createLiveSync } from "./liveSync.js";
 import { currentDevice } from "../platform/index.js";
 import { deviceDictionary } from "../dictionary/device.js";
 import type { DeviceAudio } from "../desktop/bridge.js";
-import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
+import { clearDegraded, reportDegraded, syncUnreachable } from "./degraded.js";
 import { type Platform, browserPlatform } from "./platform.js";
 import type { AppServices } from "./types.js";
 import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
@@ -78,7 +79,7 @@ export function createLiveServices(
     platform,
     changed,
     languageServer: () => sync.languageServer(),
-    // A computer with its own language server still analyses on the synced server (B6).
+    // A computer with its own language server still analyzes on the synced server.
     ...(currentDevice().languageServer === "bundled"
       ? { serverLanguageServer: () => sync.languageServer({ evenWithOwn: true }) }
       : {}),
@@ -234,7 +235,10 @@ export function createLiveServices(
     topicMaterial: grammar.topicMaterial,
     aiSentences: { ready: ai.aiReady, fill: ai.fillSentences },
     aiUse: { ready: ai.aiReady, check: ai.checkUse },
+    optimizer: workerOptimizer,
     evidence,
+    // Forms seen in the bundled stories, for blanks without the language server.
+    storyTokens: async () => (await loadStories()).map((s) => s.tokens),
   });
 
   const courses = createLiveCourses({
@@ -344,9 +348,9 @@ export function createLiveServices(
       // Sync when it is due (the caches drop on new changes, also when it failed after them).
       const r = await sync.auto(why);
       // Texts analysed here (or arrived) may still need their English: made in the background.
-      // Not on every 5 s look at the log (SPEED: it read the texts each time).
+      // Not on every 5 s look at the log (it read the texts each time).
       if (why !== "local" || r.changed) extras.fillLater();
-      if (r.error) reportDegraded("sync", DEGRADED_MESSAGES.sync, r.error);
+      if (r.error && r.place) reportDegraded("sync", syncUnreachable(r.place), r.error);
       else if (r.ran || !sync.configured()) clearDegraded("sync");
       if (r.ran && !r.error) noteSync(r.applied);
       return r.changed;

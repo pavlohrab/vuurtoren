@@ -30,7 +30,7 @@ describe("Write a story", () => {
     expect(screen.getByLabelText("Topic (optional)")).toHaveValue("de markt");
   });
 
-  it("a story that finishes after you left the form stays there, the toast opens it (RC2)", async () => {
+  it("a story that finishes after you left the form stays there, the toast opens it", async () => {
     let done!: () => void;
     const gate = new Promise<void>((r) => (done = r));
     const base = createMockServices({ latencyMs: 0 });
@@ -43,7 +43,7 @@ describe("Write a story", () => {
     await user.click(await screen.findByRole("button", { name: "Write the story" }));
     expect(await screen.findByText("Writing your story")).toBeInTheDocument();
     await history.push("/words");
-    // Back on the form while it writes: still writing, no second story (B8).
+    // Back on the form while it writes: still writing, no second story.
     await history.push("/import?tab=story");
     expect(await screen.findByRole("button", { name: /Write the story/ })).toBeDisabled();
     await history.push("/words");
@@ -67,7 +67,7 @@ describe("Write a story", () => {
     const length = within(dialog).getByRole("slider", { name: /Length/ });
     fireEvent.change(length, { target: { value: "2" } });
     expect(within(dialog).getByText("Medium · about 900 words")).toBeInTheDocument();
-    // The long stops (AI5) say they take a while.
+    // The long stops say they take a while.
     fireEvent.change(length, { target: { value: "4" } });
     expect(within(dialog).getByText(/Extended · about 2,400 words/)).toBeInTheDocument();
     expect(within(dialog).getByText(/takes a few minutes/)).toBeInTheDocument();

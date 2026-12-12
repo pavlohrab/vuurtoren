@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { WordKnowledge } from "../memory.js";
 import { learningWindow, planSegment, planText, relabelKey, zipfFloor } from "./plan.js";
+import { lemmaZipf } from "./lemmaZipf.js";
+import { frequencyPrior, priorAbility } from "./prior.js";
 import { segmentTokens } from "./segment.js";
 import { filler, known, learning, model, tokenize, type Overrides } from "./testutil.js";
 import { DEFAULT_PLANNER, type AnalyzedToken, type PlannerOptions } from "./types.js";
 
 const noClozes: PlannerOptions = { ...DEFAULT_PLANNER, clozes: false };
+/** A1: the guess for a word of Zipf 5 with no evidence (these models are below 100 words). */
+const G = frequencyPrior(5, priorAbility(model({})));
 
 /** Model marking every word of `toks` known, except those in `except` (and given overrides). */
 function knownExcept(
@@ -48,12 +52,36 @@ describe("recurrence across the text", () => {
   });
 });
 
+describe("lemmaZipf", () => {
+  it("reads the starter list's lemma ranks (median Zipf, wordfreq 3.1.1)", () => {
+    expect(lemmaZipf(1000)).toBeCloseTo(4.76, 2);
+    expect(lemmaZipf(3000)).toBeCloseTo(4.07, 2);
+    expect(lemmaZipf(4800)).toBeCloseTo(3.85, 2);
+  });
+  it("uses the refit 8.50 - 1.29*log10(rank) past the list", () => {
+    expect(lemmaZipf(10000)).toBeCloseTo(3.34, 2);
+    expect(lemmaZipf(20000)).toBeCloseTo(2.95, 2);
+  });
+  it("never rises with rank", () => {
+    for (let r = 100; r < 20000; r += 50)
+      expect(lemmaZipf(r + 50)).toBeLessThanOrEqual(lemmaZipf(r));
+  });
+});
+
 describe("zipfFloor", () => {
   it.each([
-    [300, 4.43],
-    [1000, 4.36],
-    [8000, 4.02],
+    [500, 4.07],
+    [1000, 4.0],
+    [3000, 3.63],
+    [8000, 3.37],
   ])("vocab %i -> %f", (v, f) => expect(zipfFloor(v)).toBeCloseTo(f, 2));
+  it("is the Zipf at lemma rank vocabulary + window", () => {
+    for (const v of [1, 500, 1000, 3000, 8000])
+      expect(zipfFloor(v)).toBeCloseTo(lemmaZipf(v + learningWindow(v)), 2);
+  });
+  it("reaches below the learner's own vocabulary", () => {
+    for (const v of [1000, 3000, 8000, 12000]) expect(zipfFloor(v)).toBeLessThan(lemmaZipf(v));
+  });
   it("is monotonically non-increasing and clamped", () => {
     expect(zipfFloor(1)).toBeLessThanOrEqual(5);
     expect(zipfFloor(1e12)).toBe(2.5);
@@ -80,15 +108,15 @@ describe("planSegment: unknown words", () => {
   });
 
   it("the zipf floor (from vocabEstimate) decides which words come first", () => {
-    // beta: once, zipf 4.1; gamma: twice, zipf 3.2 (higher repeats x zipf score)
+    // beta: once, zipf 3.8; gamma: twice, zipf 3.2 (higher repeats x zipf score)
     const t = `${filler(1, 6)} Beta gamma gamma ${filler(1, 4)}`;
-    const over = { beta: { zipf: 4.1 }, gamma: { zipf: 3.2 } };
+    const over = { beta: { zipf: 3.8 }, gamma: { zipf: 3.2 } };
     const opts = { ...noClozes, newWordBudget: 1 };
-    // vocab 8000 -> floor 4.02: beta is "worth learning now", preferred over gamma
+    // vocab 8000 -> floor 3.37: beta is "worth learning now", preferred over gamma
     expect(
       plan(t, ["beta", "gamma"], over, { ...opts, vocabEstimate: 8000 }).plan.introduce,
     ).toEqual(["beta"]);
-    // vocab 1000 -> floor 4.36: neither passes; the budget is filled by score -> gamma
+    // vocab 1000 -> floor 4.00: neither passes; the budget is filled by score -> gamma
     expect(
       plan(t, ["beta", "gamma"], over, { ...opts, vocabEstimate: 1000 }).plan.introduce,
     ).toEqual(["gamma"]);
@@ -110,7 +138,7 @@ describe("planSegment: unknown words", () => {
     expect(p.gloss).toEqual(["freq"]);
   });
 
-  it("budget is B per 150 words, scaled to the page both ways, at least one (AL2)", () => {
+  it("budget is B per 150 words, scaled to the page both ways, at least one", () => {
     const unknownWords = Array.from({ length: 12 }, (_, i) => `u${"abcdefghijkl"[i]}`);
     const over: Overrides = Object.fromEntries(unknownWords.map((w) => [w, { zipf: 5 }]));
     const build = (fillerSentences: number) =>
@@ -150,12 +178,36 @@ describe("planSegment: unknown words", () => {
     });
   });
 
+  it("never introduces, glosses or blanks names and small words with no card", () => {
+    const text = `Toon ziet de boom. Ik zie de boom en Toon. ${filler(4, 7)}`;
+    const toks = tokenize(text, {
+      toon: { is_propn: true, pos: "PROPN", zipf: 5 },
+      de: { pos: "DET", zipf: 7 },
+      ik: { pos: "PRON", zipf: 6.5 },
+      en: { pos: "CCONJ", zipf: 7 },
+      boom: { pos: "NOUN", zipf: 4.5 },
+    });
+    const seg = segmentTokens(toks, 100_000)[0]!;
+    const m = knownExcept(toks, ["toon", "de", "ik", "en", "boom"]);
+    const opts = { ...DEFAULT_PLANNER, newWordBudget: 5, assumedFamiliar: new Set(["de", "ik"]) };
+    const p = planSegment(toks, seg, m, opts);
+    expect(p.introduce).toEqual(["boom"]);
+    expect(p.newTypes).toEqual(["boom"]);
+    expect(p.gloss).toEqual([]);
+    const small = toks.flatMap((t, k) => (["Toon", "de", "Ik", "en"].includes(t.text) ? [k] : []));
+    for (const k of small) {
+      expect(p.clozes).not.toContain(toks[k]!.i);
+      expect(["new", "ignored"]).toContain(p.tokens[k]!.label);
+    }
+  });
+
   it("does not plan proper nouns or numbers", () => {
     const t = `Anna 42 ${filler(1, 6)}`;
     const { plan: p } = plan(t, ["anna", "42"], { anna: { is_propn: true } }, noClozes);
     expect(p.newTypes).toEqual([]);
     expect(p.tokens.filter((x) => x.label === "ignored")).toHaveLength(2);
-    expect(p.coverage).toBeCloseTo(0.99, 10);
+    // the name counts as known (A2), the number is left out: (1 + 6 * 0.99) / 7
+    expect(p.coverage).toBeCloseTo((1 + 6 * 0.99) / 7, 10);
   });
 
   it("does not count a detached particle separately and mirrors its verb", () => {
@@ -170,15 +222,15 @@ describe("planSegment: unknown words", () => {
     expect(p.newTypes).toEqual(["bel"]);
     expect(p.tokens[op]!.label).toBe("introduce");
     expect(p.tokens[op]!.key).toBe("bel");
-    // counted: ik, bel, je + 6 fillers = 9 (op excluded)
+    // counted: ik, bel, je + 6 fillers = 9 (op excluded); bel is a guess
     expect(p.countedWords).toBe(9);
-    expect(p.coverage).toBeCloseTo((8 * 0.99) / 9, 10);
+    expect(p.coverage).toBeCloseTo((8 * 0.99 + G) / 9, 10);
   });
 
   it("reports coverage of the base model, independent of labels", () => {
     const { plan: p } = plan(text, ["alpha"], { alpha: { zipf: 5 } }, noClozes);
-    // 13 counted words, 2 unknown
-    expect(p.coverage).toBeCloseTo((11 * 0.99) / 13, 10);
+    // 13 counted words, 2 unknown (a guess each)
+    expect(p.coverage).toBeCloseTo((11 * 0.99 + 2 * G) / 13, 10);
   });
 });
 
@@ -235,6 +287,55 @@ describe("planSegment: clozes", () => {
   it.each([0.6, 0.99])("includes pKnown at the boundary %f", (p) => {
     const toks = tokenize(text);
     expect(run(toks, allLearning(toks, p)).clozes).toHaveLength(3);
+  });
+
+  it("the blank cut the reader sets moves the floor of the range", () => {
+    const toks = tokenize(text);
+    const at = (cut: number) => ({ ...DEFAULT_PLANNER, clozeMinRecall: cut });
+    expect(run(toks, allLearning(toks, 0.55)).clozes).toEqual([]);
+    expect(run(toks, allLearning(toks, 0.55), at(0.5)).clozes).toHaveLength(3);
+  });
+
+  it("a higher cut picks better-known words, so the blanks get easier", () => {
+    // One long sentence per pair: the least certain word at or above the cut is blanked.
+    const toks = tokenize("aa bb cc dd ee ff gg. hh ii jj kk ll mm nn.");
+    const m = model({
+      ...Object.fromEntries(toks.filter((t) => t.is_word).map((t) => [t.lemma, known(0.995)])),
+      ii: learning(0.62),
+      jj: learning(0.74),
+      kk: learning(0.86),
+    });
+    const picked = (cut: number) =>
+      toks[run(toks, m, { ...DEFAULT_PLANNER, clozeMinRecall: cut }).clozes[0]!]!.text;
+    expect([0.6, 0.7, 0.8].map(picked)).toEqual(["ii", "jj", "kk"]);
+  });
+
+  it("with nothing at or above the cut, blanks the best-known word below it, so blanks never run out", () => {
+    const toks = tokenize("aa bb cc dd ee ff gg. hh ii jj kk ll mm nn.");
+    const m = model({
+      ...Object.fromEntries(toks.filter((t) => t.is_word).map((t) => [t.lemma, known(0.995)])),
+      ii: learning(0.62),
+      jj: learning(0.7),
+    });
+    const p = run(toks, m, { ...DEFAULT_PLANNER, clozeMinRecall: 0.9 });
+    expect(p.clozes.map((i) => toks[i]!.text)).toEqual(["jj"]);
+    // Never below the bottom of the range: an unsure word stays unblanked.
+    const low = model({
+      ...Object.fromEntries([...m].filter(([k]) => k !== "jj")),
+      ii: learning(0.55),
+    });
+    expect(run(toks, low, { ...DEFAULT_PLANNER, clozeMinRecall: 0.9 }).clozes).toEqual([]);
+  });
+
+  it("a sentence with a word at or above the cut wins over one that only has a word below", () => {
+    const toks = tokenize("aa bb cc dd ee ff gg. hh ii jj kk ll mm nn. oo pp qq rr ss tt uu.");
+    const m = model({
+      ...Object.fromEntries(toks.filter((t) => t.is_word).map((t) => [t.lemma, known(0.995)])),
+      ii: learning(0.7),
+      pp: known(0.85),
+    });
+    const p = run(toks, m, { ...DEFAULT_PLANNER, clozeMinRecall: 0.8 });
+    expect(p.clozes.map((i) => toks[i]!.text)).toEqual(["pp"]);
   });
 
   it("prefers learning words, then lower pKnown", () => {
@@ -326,6 +427,26 @@ describe("planSegment: clozes", () => {
     });
   });
 
+  describe("a guess never chooses blanks", () => {
+    it("ranks an assumed word guessed at 0.85+ as 0.6 (fallback only) at cut 0.8", () => {
+      const toks = tokenize(text, { sbwc: { zipf: 9 } });
+      const at = toks.findIndex((t) => t.text === "sbwc");
+      const other = toks.findIndex((t) => t.text === "sbwd");
+      const m = model({
+        ...Object.fromEntries(
+          toks.filter((t) => t.is_word && t.text !== "sbwc").map((t) => [t.lemma, known(0.995)]),
+        ),
+        sbwd: known(0.9),
+      });
+      const opts = { ...DEFAULT_PLANNER, newWordBudget: 0, assumedFamiliar: new Set(["sbwc"]) };
+      const guessed = run(toks, m, { ...opts, clozeMinRecall: 0.8 }).tokens[at]!;
+      expect(guessed.guess).toBe(true);
+      expect(guessed.pKnown).toBeGreaterThanOrEqual(0.85);
+      // the guess does not lift "sbwc" over the cut: the word with evidence is blanked instead
+      expect(run(toks, m, { ...opts, clozeMinRecall: 0.8 }).clozes).toEqual([other]);
+    });
+  });
+
   it("keeps a particle visible when its verb becomes a cloze", () => {
     const toks = tokenize("aa bb cc dd ee ff. gg hh ii jj bel op. kk ll mm nn oo pp.", {
       op: { particle_of: 11 },
@@ -374,7 +495,7 @@ describe("planSegment: words already in Anki", () => {
 
 describe("planSegment: budget fill", () => {
   it("fills the budget below the zipf floor, but never with rare words", () => {
-    // A full page, so the budget is B (AL2 scales it on short pages).
+    // A full page, so the budget is B (it is scaled down on short pages).
     const text = `Ik zie aa bb cc dd ee vandaag. ${filler(15, 10)}`;
     const over = {
       aa: { zipf: 5.0 }, // above floor

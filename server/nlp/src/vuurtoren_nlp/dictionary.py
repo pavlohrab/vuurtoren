@@ -16,7 +16,7 @@ Schema::
     family(stem, word)             -- separable family both ways: doen -> opendoen, dichtdoen
                                    -- index lower(stem)
 
-``extras`` and ``family`` are new in pack 2026.12 (m5, WC1); older packs lack them and
+``extras`` and ``family`` are new in pack 2026.12; older packs lack them and
 :meth:`Dictionary.entry` then answers without them.
 """
 
@@ -81,8 +81,8 @@ def default_db_path() -> Path:
 
 # Sense tags that make a meaning one most learners won't meet (shown last, in the full entry).
 _OLD_TAGS = {"archaic", "obsolete", "historical", "dated", "rare"}
-# Rude meanings, last and labelled like the old ones (WC8): doen's "to have sex with someone"
-# is not its first meaning. "informal" or "colloquial" alone stays an everyday meaning.
+# Rude meanings, last and labeled like the old ones: doen's "to have sex with someone" is not its
+# first meaning. "informal" or "colloquial" alone stays an everyday meaning.
 _RUDE_TAGS = (
     ("vulgar", {"vulgar"}),
     ("offensive", {"offensive", "derogatory", "pejorative", "ethnic", "slur"}),

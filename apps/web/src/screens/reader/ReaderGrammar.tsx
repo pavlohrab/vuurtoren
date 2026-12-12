@@ -7,7 +7,7 @@ import { inline } from "../Markdown.js";
 
 /**
  * What an open margin mark shows: the topic, this sentence's note, a one-line rule, a link to
- * the topic page and "Focus on this" (marks the topic all through the text).
+ * the topic page and "Highlight this" (marks the topic all through the text).
  */
 export function MarkCard({
   topic,
@@ -29,7 +29,7 @@ export function MarkCard({
       <p className="gmark-card-rule">{inline(topic.summary)}</p>
       <div className="gmark-card-actions">
         <button type="button" className="k-btn k-btn--sm" onClick={onFocus}>
-          Focus on this
+          Highlight this
         </button>
         <Link
           to="/grammar/$topic"
@@ -51,7 +51,7 @@ export interface PickerTopic {
 }
 
 /**
- * The grammar focus picker (shown inside the reader's "…" menu): choose one topic to mark all
+ * The Highlight grammar picker (shown inside the reader's "…" menu): choose one topic to mark all
  * through the text. Suggested topics first (at the learner's level, recently used), then every
  * topic found in the text.
  */
@@ -112,7 +112,8 @@ export function GrammarTopics({
       <div className="gpick-list" role="listbox" aria-label="Grammar topics">
         {unavailable ? (
           <p className="gpick-empty">
-            Grammar needs the language server, and it doesn&rsquo;t answer right now.
+            Grammar needs the server that prepares texts, and Vuurtoren can&rsquo;t reach it right
+            now.
           </p>
         ) : null}
         {shownSuggested.length > 0 ? (
@@ -134,7 +135,7 @@ export function GrammarTopics({
       </div>
       {value ? (
         <button type="button" className="gpick-off" onClick={() => onChange(null)}>
-          Turn the grammar focus off
+          Turn highlighting off
         </button>
       ) : null}
     </div>
@@ -142,7 +143,7 @@ export function GrammarTopics({
 }
 
 /**
- * The active grammar focus as a compact removable chip in the reader bar:
+ * The active highlighting as a compact removable chip in the reader bar:
  * "Passive · 4 ‹ › ×". The topic name reopens the picker.
  */
 export function FocusChip({
@@ -162,11 +163,11 @@ export function FocusChip({
   onChange: () => void;
 }) {
   return (
-    <div className="gfocus" role="group" aria-label="Grammar focus">
+    <div className="gfocus" role="group" aria-label="Highlight grammar">
       <button
         type="button"
         className="gfocus-topic"
-        aria-label={`Grammar focus: ${topic.title}. Change`}
+        aria-label={`Highlighting: ${topic.title}. Change`}
         onClick={onChange}
       >
         {topic.title}
@@ -206,7 +207,7 @@ export function FocusChip({
       <button
         type="button"
         className="gfocus-btn"
-        aria-label="Clear the grammar focus (Esc)"
+        aria-label="Turn highlighting off (Esc)"
         title="Clear (Esc)"
         onClick={onClear}
       >

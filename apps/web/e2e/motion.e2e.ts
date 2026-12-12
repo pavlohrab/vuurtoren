@@ -1,6 +1,6 @@
 /**
- * Motion and speed checks from the 3 Dec review: what moves, how long, and what it costs the
- * page while it moves. Each test stands alone.
+ * Motion and speed checks from a review: what moves, how long, and what it costs the page while it
+ * moves. Each test stands alone.
  */
 import { expect, test } from "@playwright/test";
 
@@ -42,9 +42,7 @@ test("phone scroll mode: the bar hides by transform only", async ({ page }) => {
   await expect(bar).toHaveCSS("transform", /matrix/);
 });
 
-test("phone scroll mode: the text doesn't move while the bar goes and comes (M7)", async ({
-  page,
-}) => {
+test("phone scroll mode: the text doesn't move while the bar goes and comes", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 340 });
   await page.addInitScript(() => {
     localStorage["vuurtoren-reader-prefs"] = '{"pages":"scroll"}';
@@ -115,7 +113,7 @@ test("a swiped toast follows the finger and comes back if let go early", async (
   await expect(toast).toHaveCSS("transform", "none");
 });
 
-test("practice: nothing loops, the tick doesn't start from nothing (M11)", async ({ page }) => {
+test("practice: nothing loops, the tick doesn't start from nothing", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.addInitScript(() =>
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true })),

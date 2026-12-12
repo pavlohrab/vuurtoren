@@ -67,7 +67,7 @@ export function splitVerbs(tokens: readonly { particle_of?: number | null }[]): 
 /**
  * The learner-model key of a token: the first matching candidate, else its lemma. A split verb
  * ("doet … open", lemma opendoen) is its joined verb only: its base verb (doen, among the
- * alternatives) is another word, so a doen card must not stand in for it (WC3).
+ * alternatives) is another word, so a doen card must not stand in for it.
  */
 export function tokenKey(t: TokenLike, keys: KeySet, split = false): string {
   return (split ? undefined : matchToken(t, keys)) ?? normalizeKey(t.lemma);

@@ -17,8 +17,8 @@ export function addUsage(a: Usage, b: Usage | undefined): Usage {
 }
 
 /**
- * How the model writes what the learner reads in English (OB7): the app's own plain voice, so an
- * answer from the AI sounds like the rest of the app.
+ * How the model writes what the learner reads in English: the app's own plain voice, so an answer
+ * from the AI sounds like the rest of the app.
  */
 export const PLAIN_VOICE =
   "Write like a patient person talking: plain everyday words and short sentences that connect " +

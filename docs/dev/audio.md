@@ -50,8 +50,9 @@ it in place of `speechSynthesis`, so the rest of the app works the same as with 
 - **Desktop app:** the built-in language server downloads it with the other packs on the first
   start and reads it from its data folder
   (`~/.local/share/app.vuurtoren.desktop/nlp-data/audio-nl` on Linux). The offline installer
-  bundles every pack `packs.json` lists, audio included, so its release (`packs-<version>` on
-  GitHub, where CI fetches the archives) must hold `audio-nl-<version>.tar.gz` and `tts-nl-<version>.tar.gz`. A local build
+  bundles the `desktop-offline` packs in `pack_policy.json`, audio included. CI fetches them from
+  the data host, so `packs-<version>/` there must hold `audio-nl-<version>.tar.gz` and
+  `tts-nl-<version>.tar.gz`. A local build
   bundles what its `--packs` folder holds.
 - **Server:** the language server downloads it with the other packs, or reads it from
   `$VUURTOREN_AUDIO_DIR`.
@@ -70,8 +71,8 @@ gcloud auth application-default login
 gcloud auth application-default set-quota-project YOUR_PROJECT_ID
 ```
 
-To compare voices first, make the same 12 words and sentences and two story excerpts in twelve
-Dutch voices:
+To compare voices first, record the same 12 clips (8 words and 4 sentences) and two story excerpts in
+each of twelve Dutch voices:
 
 ```sh
 python server/nlp/scripts/tts_google.py audition \

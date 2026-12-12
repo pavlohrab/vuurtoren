@@ -1,6 +1,6 @@
 /**
- * Library organisation: editable text details (TextMetaUpdated, TextCoverSet), cover image
- * blobs and the learner's shelves (Shelf* events).
+ * Organizing Your texts: editable text details (TextMetaUpdated, TextCoverSet), cover image blobs
+ * and the learner's shelves (Shelf* events).
  *
  * - Text details live in the `text_meta` projection, last write wins per field by HLC, so two
  *   devices editing different fields never lose each other's change.

@@ -1,6 +1,6 @@
 /**
- * A speed report (SPEED, before RL0): how long the start took, step by step, and which data calls
- * are slow. Every call of the app's services and, in the computer app, every database call is
+ * A speed report: how long the start took, step by step, and which data calls are slow. Every call
+ * of the app's services and, in the computer app, every database call is
  * timed in memory (count, total, slowest); nothing is sent anywhere. Settings → Data → Advanced
  * shows it with a Copy button, to paste into feedback.
  *

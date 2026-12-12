@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyEdits, buildEditorPrompt, parseEditorAnswer } from "./editor.js";
 
-describe("Check the Dutch (AI3)", () => {
+describe("Check the Dutch", () => {
   const draft = "Ze probeert hem te opbellen. Daarna gaat ze naar huis. Daarna eet ze.";
 
   it("applies an edit whose original is found exactly once", () => {

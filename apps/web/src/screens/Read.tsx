@@ -79,7 +79,7 @@ function writePref(key: string, value: string): void {
   }
 }
 
-/** Ids carried by a drag of Library covers, or null for anything else. */
+/** Ids carried by a drag of covers in Your texts, or null for anything else. */
 function draggedIds(e: DragEvent): string[] | null {
   try {
     const ids = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)) as unknown;
@@ -91,7 +91,7 @@ function draggedIds(e: DragEvent): string[] | null {
 
 /**
  * How a cover was dropped on a shelf: from which shelf, or a story (its slug, no text yet).
- * A drop moves it (Pavlo, F5).
+ * A drop moves it.
  */
 interface DropHow {
   from: string | null;
@@ -138,7 +138,7 @@ export function shelfDrop(
  * and shelf actions.
  */
 export function Read() {
-  // A phone without its server cannot prepare a text (A45): its texts come from the computer.
+  // A phone without its server cannot prepare a text: its texts come from the computer.
   const canAdd = useCanAddTexts();
   const alone = useBrowserAppAlone();
   const services = useServices();
@@ -429,10 +429,10 @@ export function Read() {
       </p>
     );
   } else {
-    // The picker on top (mock A, UI3): all shelves, or just one, so Read does not scroll so far.
+    // The picker on top: all shelves, or just one, so Read does not scroll so far.
     const picked = rows.some((r) => r.id === shelfPick) ? shelfPick : "all";
-    // The shelf row (F5): always there, + New shelf last. A chip shows only its shelf. The
-    // built-in stories have their own section above (S3), not a chip.
+    // The shelf row: always there, + New shelf last. A chip shows only its shelf. The built-in
+    // stories have their own section above, not a chip.
     const picker = (
       <nav className="lib-picker" aria-label="Shelves">
         <ShelfChip label="All shelves" active={picked === "all"} onPick={() => pickShelf("all")} />
@@ -521,7 +521,7 @@ export function Read() {
 
       {needsAnki ? (
         <div className="banner" role="note">
-          <span>Connect Anki and Vuurtoren can tell how much of each text you already know.</span>
+          <span>Connect Anki so Vuurtoren can adapt the text translations to your level.</span>
           <Button
             variant="secondary"
             onClick={() => void navigate({ to: "/settings", search: { section: "words" } })}
@@ -533,7 +533,7 @@ export function Read() {
 
       {/* The story of the day and the news in easy Dutch (Dutch only, unless switched off). */}
       <TodaySection />
-      {/* The built-in stories, right under Today: one entry for them (S3). */}
+      {/* The built-in stories, right under Today: one entry for them. */}
       <StoriesShelf />
 
       <section className="lib-own" aria-labelledby="lib-own-h">
@@ -541,7 +541,7 @@ export function Read() {
           Your texts
         </h2>
         {alone ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
-        {/* Search, sort and Select open from ⌕ at the end of the shelf row (F5 mock). */}
+        {/* Search, sort and Select open from ⌕ at the end of the shelf row. */}
         {texts.data && texts.data.length > 0 && toolsShown ? (
           <div className="lib-tools" id="lib-tools">
             <div className="lib-toolbar" role="group" aria-label="View of your texts">

@@ -155,7 +155,7 @@ export function useSwipe(opts: {
    */
   const fling = (dir: Direction) => {
     // A quick second answer: the card in flight lands now, so the next one is there for the
-    // next tap. Not a second answer: that one is for a card not seen yet (review 3 Dec, M12).
+    // next tap. Not a second answer: that one is for a card not seen yet.
     if (leaving) {
       land(leaving.dir);
       return;

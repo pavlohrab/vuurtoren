@@ -782,9 +782,9 @@ async function queuePlan(
     );
     fresh.push(...rows.map(toQueueRow));
   }
-  // Cards you put first (Study first, or added while reading: a negative position) come even
-  // when their deck has no new cards today: a word of a level not started yet (m5). The one
-  // limit for all decks below still holds.
+  // Cards you put first (Learn next, or added while reading: a negative position) come even
+  // when their deck has no new cards today: a word of a level not started yet. The one limit for
+  // all decks below still holds.
   const taken = new Set(fresh.map((r) => r.id));
   for (const r of await driver.exec(
     `SELECT ${QUEUE_COLUMNS}
@@ -1463,7 +1463,7 @@ export async function nativeWordEntries(
   const params = await paramsOf(driver, lang);
   const decay = paramsDecay(params?.params ?? DEFAULT_FSRS_PARAMS);
   // A few words (a word sheet, a page's glosses): only their notes and cards come back, chosen
-  // in SQL by key or alias. Reading every note and card for one word cost 70–110 ms (A9).
+  // in SQL by key or alias. Reading every note and card for one word cost 70–110 ms.
   const few = keys !== undefined && keys.size <= FEW_KEYS;
   const wanted = few ? JSON.stringify([...keys]) : "";
   const noteRows = few

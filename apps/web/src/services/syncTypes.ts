@@ -24,8 +24,8 @@ export type SyncPlace =
       pinned?: string;
     }
   /**
-   * WebDAV (the desktop app). With `kept` the password is in this device's key store, not here
-   * (security review SY11): the place keeps an empty `password`.
+   * WebDAV (the desktop app). With `kept` the password is in this device's key store, not here:
+   * the place keeps an empty `password`.
    */
   | { kind: "webdav"; url: string; user: string; password: string; kept?: boolean }
   /** A folder you already sync (the desktop app). */
@@ -45,7 +45,7 @@ export interface SyncStatus {
   desktop: boolean;
   /** The places this device can use (a phone: a server only). */
   places: SyncPlace["kind"][];
-  /** This device can scan the QR code of a server's Add a phone. */
+  /** This device can scan the QR code of a server's Connect a phone. */
   scan: boolean;
   /**
    * The server this device connected to with a pairing code, while sync is not set up yet: the

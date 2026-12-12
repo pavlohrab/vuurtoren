@@ -118,8 +118,8 @@
           class="theme-btn"
           type="button"
           id="theme-btn"
-          aria-label="Theme: as your device"
-          title="Theme: as your device"
+          aria-label="Theme: same as your device"
+          title="Theme: same as your device"
         >
           <svg
             viewBox="0 0 24 24"
@@ -227,7 +227,7 @@
       (() => {
         const root = document.documentElement,
           btn = document.getElementById("theme-btn");
-        const names = { system: "as your device", light: "light", dark: "dark" };
+        const names = { system: "same as your device", light: "light", dark: "dark" };
         const next = { system: "light", light: "dark", dark: "system" };
         let t = "system";
         try {

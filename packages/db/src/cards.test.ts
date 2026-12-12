@@ -278,7 +278,7 @@ describe("native card store", () => {
     expect((await repo.nativeQueueCounts("nl", T0, day, 2)).fresh).toBe(2);
   });
 
-  it("a card put first comes today even when its level has no new cards yet (Study first)", async () => {
+  it("a card put first comes today even when its level has no new cards yet (Learn next)", async () => {
     const { repo } = await newRepo();
     await repo.append({
       ...imported,
@@ -574,7 +574,7 @@ describe("native card store", () => {
     });
   });
 
-  it("an unreviewed word card becomes one meaning's card (MEANING-1)", async () => {
+  it("an unreviewed word card becomes one meaning's card", async () => {
     const { repo } = await newRepo();
     const deck = { name: "Vuurtoren::Nederlands", options: DEFAULT_DECK_OPTIONS };
     const VW = { ...WORD, id: "vuurtoren-word" };

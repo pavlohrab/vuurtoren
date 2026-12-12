@@ -25,7 +25,7 @@ function setup(url: string) {
   return { sent, user: userEvent.setup() };
 }
 
-describe("the feedback button (FB1)", () => {
+describe("the feedback button", () => {
   it("is not there without a key in the build", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "");
     setup("/settings?section=data");
@@ -33,7 +33,7 @@ describe("the feedback button (FB1)", () => {
     expect(screen.queryByRole("button", { name: "Send feedback" })).toBeNull();
   });
 
-  it("Settings → Send feedback opens the panel; Send goes to Pavlo after the Undo time", async () => {
+  it("Settings → Data → Feedback opens the panel; Send goes to Pavlo after the Undo time", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const { sent, user } = setup("/settings?section=data");
     const section = await screen.findByRole("region", { name: "Feedback" });
@@ -51,7 +51,7 @@ describe("the feedback button (FB1)", () => {
     expect(report.screen).toContain("/settings");
   }, 10_000);
 
-  it("a report from a text carries what the reader showed, in its log (R10)", async () => {
+  it("a report from a text carries what the reader showed, in its log", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const { sent, user } = setup("/settings?section=data");
     setReadingFacts({ text: "t1", analyzer: "3.8.0+x", highlighted: 4 });
@@ -94,7 +94,7 @@ describe("the feedback button (FB1)", () => {
     expect(sent).toHaveLength(0);
   });
 
-  it("is one conversation: what was sent, then Pavlo's answer under it (FB2)", async () => {
+  it("is one conversation: what was sent, then Pavlo's answer under it", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     localStorage.clear();
     const { sent, user } = setup("/settings?section=data");

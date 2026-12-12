@@ -61,7 +61,7 @@ describe("Converse", () => {
   });
 });
 
-describe("Talk entry points and the Library", () => {
+describe("Talk entry points and Your texts", () => {
   it("offers suggested starts and starts one in a click", async () => {
     const started: unknown[] = [];
     const base = createMockAI(() => Promise.resolve(), { configured: true });
@@ -78,7 +78,7 @@ describe("Talk entry points and the Library", () => {
     expect(started[0]).toMatchObject({ targetWords: ["gezellig", "afspraak"] });
   });
 
-  it("is seeded with words and a topic from the URL, titles the topic in sentence case and saves the chat to the Library", async () => {
+  it("is seeded with words and a topic from the URL, titles the topic in sentence case and saves the chat to Your texts", async () => {
     const imported: unknown[] = [];
     const { user } = setup("/talk?words=gracht,brug&topic=een%20dag%20in%20utrecht", true, {
       importText: async (input) => {

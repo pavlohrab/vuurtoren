@@ -37,7 +37,7 @@ function setup(saved: Record<string, unknown>, serverFetch: typeof fetch) {
   return { config, local };
 }
 
-describe("analysis on the synced server (B6)", () => {
+describe("analysis on the synced server", () => {
   it("a computer asks its server, with the sync token", async () => {
     const server = vi.fn<(u: RequestInfo | URL, i?: RequestInit) => Promise<Response>>(async () =>
       ok(),
@@ -93,7 +93,9 @@ describe("a language server that does not answer", () => {
 
   it("says there is no language server and new texts can't be added", async () => {
     const e = await fail("http://127.0.0.1:9000", false);
-    expect(e?.message).toBe("No language server. New texts can't be added.");
+    expect(e?.message).toBe(
+      "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.",
+    );
     clearDegraded("nlp");
   });
 
@@ -103,7 +105,9 @@ describe("a language server that does not answer", () => {
 
   it("is reported in the browser app once it has a server address", async () => {
     const e = await fail("https://my.server/nlp", true);
-    expect(e?.message).toBe("No language server. New texts can't be added.");
+    expect(e?.message).toBe(
+      "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.",
+    );
     clearDegraded("nlp");
   });
 
@@ -150,7 +154,7 @@ describe("a language server that does not answer", () => {
   });
 });
 
-describe("one resolved language connection (ARCH4)", () => {
+describe("one resolved language connection", () => {
   const storage = { getItem: () => null, setItem: () => undefined } as never;
   const make = (
     nlpUrl: string,
@@ -262,7 +266,7 @@ describe("one resolved language connection (ARCH4)", () => {
   });
 });
 
-describe("language health asks the server the calls use (ARCH4)", () => {
+describe("language health asks the server the calls use", () => {
   const storage = { getItem: () => null, setItem: () => undefined } as never;
   const answer = (version: string) => () =>
     new Response(JSON.stringify({ status: "ok", version }), {

@@ -7,7 +7,7 @@
     <link href="https://vuurtoren.app/privacy" rel="canonical" />
     <meta content="Privacy · Vuurtoren" property="og:title" />
     <meta
-      content="Vuurtoren is made by Pavlo, one person learning Dutch. Write to him here."
+      content="What leaves your device when you use Vuurtoren, and what doesn't."
       property="og:description"
     />
     <meta content="website" property="og:type" />
@@ -131,8 +131,8 @@
           class="theme-btn"
           type="button"
           id="theme-btn"
-          aria-label="Theme: as your device"
-          title="Theme: as your device"
+          aria-label="Theme: same as your device"
+          title="Theme: same as your device"
         >
           <svg
             viewBox="0 0 24 24"
@@ -168,8 +168,8 @@
                 <div class="hero-head"><h1>Privacy</h1></div>
                 <div>
                   <p class="lede">
-                    Your words, texts and progress stay on your device. Vuurtoren tracks nothing,
-                    however some data leaves your device, and what happens to it is described below.
+                    Your words, texts and progress stay on your device. Vuurtoren tracks nothing.
+                    Some data does leave your device, and this page says what happens to it.
                   </p>
                 </div>
               </div>
@@ -196,7 +196,7 @@
               <h2>Sync</h2>
               <p>
                 If you turn sync on, your data goes to the server or folder you chose, encrypted
-                with your passphrase. We can't read it.
+                with your passphrase or recovery key. We can't read it.
               </p>
               <h2>AI</h2>
               <p>
@@ -231,7 +231,7 @@
       (() => {
         const root = document.documentElement,
           btn = document.getElementById("theme-btn");
-        const names = { system: "as your device", light: "light", dark: "dark" };
+        const names = { system: "same as your device", light: "light", dark: "dark" };
         const next = { system: "light", light: "dark", dark: "system" };
         let t = "system";
         try {

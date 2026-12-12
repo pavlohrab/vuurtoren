@@ -44,7 +44,7 @@ const TONE = {
   comfortable: "success",
   stretch: "accent",
   challenging: "warm",
-  weave: "warm",
+  veryChallenging: "warm",
 } as const;
 
 /** A message's text with every word opening the inspector. */
@@ -92,7 +92,7 @@ function PartnerMessage({
           </Chip>
         ) : null}
         {m.rewritten ? <span>Simplified once to fit your vocabulary</span> : null}
-        {m.parseFailed ? <span>The answer came in an unexpected format</span> : null}
+        {m.parseFailed ? <span>The AI&rsquo;s reply could not be read. Try again.</span> : null}
         {glosses.map(([w, g]) => (
           <span key={w}>
             <b>{w}</b>: {g}
@@ -401,7 +401,7 @@ export function Converse() {
               </p>
             ) : null}
           </div>
-          {/* Only once there is one (S6c): an empty list said nothing useful. */}
+          {/* Only once there is one: an empty list said nothing useful. */}
           {past.data && past.data.length > 0 ? (
             <section className="page-aside" aria-labelledby="cv-past-h">
               <h2 id="cv-past-h">Earlier conversations</h2>

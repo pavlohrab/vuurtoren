@@ -2,7 +2,7 @@
  * Sync through WebDAV (Nextcloud, ownCloud, a NAS, Fastmail Files…): PROPFIND to list,
  * GET/PUT/DELETE for files, MKCOL for folders. An app password is better than the account's.
  */
-import { type SyncStore, toBase64 } from "@app/db";
+import { type SyncStore, placeName, toBase64 } from "@app/db";
 import { archiveStamp } from "./archiveName.js";
 import { SyncPlaceError, readError } from "./errors.js";
 import { placeLabel } from "./labels.js";
@@ -46,10 +46,10 @@ export function webdavStore(
         headers: { ...auth, ...init.headers },
       });
     } catch {
-      throw new SyncPlaceError(`${new URL(root).host} cannot be reached.`);
+      throw new SyncPlaceError(`Cannot reach ${placeName("webdav")}.`);
     }
     if (res.status === 401 || res.status === 403) {
-      throw new SyncPlaceError("The WebDAV server did not accept the user name or password.");
+      throw new SyncPlaceError("The WebDAV address did not accept the user name or password.");
     }
     return res;
   };
@@ -58,11 +58,12 @@ export function webdavStore(
     const parts = path.split("/").filter(Boolean).slice(0, -1);
     for (let i = 1; i <= parts.length; i++) {
       const res = await call(`${at(parts.slice(0, i).join("/"))}/`, { method: "MKCOL" });
-      if (!res.ok && res.status !== 405 && res.status !== 301) throw await readError(res);
+      if (!res.ok && res.status !== 405 && res.status !== 301) throw await readError(res, "webdav");
     }
   };
   return {
     label: placeLabel({ kind: "webdav", url: root }),
+    kind: "webdav",
     async list(dir) {
       const target = `${dir ? at(dir) : root}/`;
       const res = await call(target, {
@@ -71,13 +72,13 @@ export function webdavStore(
         body: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>',
       });
       if (res.status === 404) return [];
-      if (!res.ok) throw await readError(res);
+      if (!res.ok) throw await readError(res, "webdav");
       return propfindNames(await res.text(), target);
     },
     async get(path) {
       const res = await call(at(path), { method: "GET" });
       if (res.status === 404) return null;
-      if (!res.ok) throw await readError(res);
+      if (!res.ok) throw await readError(res, "webdav");
       return new Uint8Array(await res.arrayBuffer());
     },
     async put(path, bytes) {
@@ -92,13 +93,13 @@ export function webdavStore(
         await folders(path);
         res = await send();
       }
-      if (!res.ok) throw await readError(res);
+      if (!res.ok) throw await readError(res, "webdav");
     },
     async remove(path) {
       const res = await call(at(path), { method: "DELETE" });
-      if (!res.ok && res.status !== 404) throw await readError(res);
+      if (!res.ok && res.status !== 404) throw await readError(res, "webdav");
     },
-    // SY-R: the vuurtoren folder moves aside (WebDAV MOVE), never deleted.
+    // The vuurtoren folder moves aside (WebDAV MOVE), never deleted.
     async archive() {
       const stamp = archiveStamp(new Date());
       const name = `vuurtoren-replaced-${stamp}`;
@@ -107,22 +108,22 @@ export function webdavStore(
         headers: { destination: `${at(name)}/`, overwrite: "F" },
       });
       if (res.status === 404) return null;
-      if (!res.ok) throw await readError(res);
+      if (!res.ok) throw await readError(res, "webdav");
       return name;
     },
-    // RC5: what a failed start left moves aside too, then the backup goes back.
+    // What a failed start left moves aside too, then the backup goes back.
     async restore(name) {
       const stamp = archiveStamp(new Date());
       const aside = await call(`${at("vuurtoren")}/`, {
         method: "MOVE",
         headers: { destination: `${at(`vuurtoren-failed-${stamp}`)}/`, overwrite: "F" },
       });
-      if (!aside.ok && aside.status !== 404) throw await readError(aside);
+      if (!aside.ok && aside.status !== 404) throw await readError(aside, "webdav");
       const back = await call(`${at(name)}/`, {
         method: "MOVE",
         headers: { destination: `${at("vuurtoren")}/`, overwrite: "F" },
       });
-      if (!back.ok) throw await readError(back);
+      if (!back.ok) throw await readError(back, "webdav");
     },
   };
 }

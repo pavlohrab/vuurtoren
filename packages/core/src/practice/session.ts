@@ -52,8 +52,8 @@ function exerciseFor(
     if (ex) {
       usage.set(kind, (usage.get(kind) ?? 0) + 1);
       // A sentence used once in the lesson steps back, so the word's other exercises show
-      // another one where it has one (VAR-2).
-      // (Word order and dictation carry their sentence as the answer.)
+      // another one where it has one. (Word order and dictation carry their sentence as the
+      // answer.)
       const used = word.sentences.find(
         (s) => s.text === ex.prompt.sentence || s.text === ex.answer,
       );

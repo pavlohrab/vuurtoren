@@ -41,7 +41,7 @@ function etaText(eta: number | null | undefined): string {
   return ` · about ${Math.round(eta / 60)} min left`;
 }
 
-/** Marker in a Library text's source reference: `course:<courseId>:<unit>`. */
+/** Marker in the source reference of a text in Your texts: `course:<courseId>:<unit>`. */
 const courseRef = (courseId: string, unitN: number) => `course:${courseId}:${unitN}`;
 
 const POLL_MS = 1500;
@@ -207,7 +207,7 @@ export function createCourseImport(ctx: CourseContext) {
       if (/unknown or expired|404/i.test(String((e as Error).message ?? e))) {
         writePending(null);
         throw new OurError(
-          "The language server no longer has this reading job (it was restarted, or the job finished more than an hour ago). Choose the file again: pages it already read come from its cache.",
+          "The server that prepares texts no longer has this reading job (it was restarted, or the job finished more than an hour ago). Choose the file again: pages it already read come from its cache.",
           { cause: e },
         );
       }
@@ -350,7 +350,7 @@ export function createCourseImport(ctx: CourseContext) {
     return { matched, missing, ...texts };
   }
 
-  /** Add the reading texts and transcripts of units to the Library (skipping ones already there). */
+  /** Add the reading texts and transcripts of units to Your texts (skipping ones already there). */
   async function importUnitTexts(
     courseId: string,
     units: readonly Unit[],

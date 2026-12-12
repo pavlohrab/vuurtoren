@@ -19,7 +19,7 @@ const KNOWN_CHART_MIN = 20;
 const DAY_FMT = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 const dayOf = (iso: string) => DAY_FMT.format(new Date(`${iso}T12:00:00`));
 
-/** Coverage of the library: analysed texts weighted by length. Null when nothing is analysed. */
+/** Coverage of Your texts: analyzed texts weighted by length. Null when nothing is analyzed. */
 export function libraryCoverage(texts: readonly TextListItem[]): number | null {
   let words = 0;
   let known = 0;
@@ -45,7 +45,7 @@ export function Progress() {
     queryFn: () => services.activity(WEEKS * 7),
     staleTime: 60_000,
   });
-  // Until the first week has anything, the charts would be rows of zeros (R8-37).
+  // Until the first week has anything, the charts would be rows of zeros.
   const s = q.data;
   // Words from Anki count too: they are not on day one with no lesson in the app.
   const dayOne =
@@ -101,7 +101,7 @@ export function Progress() {
           <Stat value={fmt(s.learning)} label="Learning" state="learning" />
           <Stat value={fmt(s.unknown)} label="New words" state="unknown" />
           {coverage !== null ? (
-            <Stat value={pct(coverage)} label="Familiar words in your texts" />
+            <Stat value={pct(coverage)} label="Words you know in your texts" />
           ) : null}
         </div>
       ) : (
@@ -187,7 +187,7 @@ function ChartSection({
       {children}
       {table ? (
         // The hiding goes on a wrapper: a table never gets narrower than its cells, so hidden
-        // itself it stuck out of the panel and Progress panned sideways on a phone (JR3).
+        // itself it stuck out of the panel and Progress panned sideways on a phone.
         <div className="k-sr">
           <table>
             <caption>{title}</caption>
@@ -224,9 +224,9 @@ function KnownChart() {
   return (
     <ChartSection
       id="progress-known-h"
-      // What it counts, not a history it isn't (S6b): today's known words, by when they came.
+      // What it counts, not a history it isn't: today's known words, by when they came.
       title="Cards added in the last 12 weeks that you know today"
-      note={`The words you know today, over the last ${WEEKS} weeks, by the day each card was made.`}
+      note={`Words you know today, by the week you added them, over the last ${WEEKS} weeks.`}
       table={
         q.data
           ? {

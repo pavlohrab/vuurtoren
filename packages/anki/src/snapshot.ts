@@ -19,7 +19,7 @@ import {
   rankCandidates,
   selectCandidates,
 } from "./detect.js";
-import { type CardExtras, noteMemory } from "./memory.js";
+import { type CardExtras, noteMemory, presetDecay } from "./memory.js";
 
 /** Subset of server/nlp TermAnalysis needed here. */
 export interface TermKey {
@@ -136,6 +136,21 @@ export async function detectSources(
   return { candidates, selected: selectCandidates(candidates, deps.minShare ?? 0.5) };
 }
 
+/** FSRS-6 decay per deck of the cards that have FSRS memory; decks without one are left out. */
+async function presetDecays(
+  anki: SnapshotDeps["anki"],
+  cards: CardInfo[],
+  fsrs: Map<number, unknown>,
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const decks = new Set(cards.filter((c) => fsrs.get(c.cardId)).map((c) => c.deckName));
+  for (const deck of decks) {
+    const decay = presetDecay(await anki.deckConfig(deck));
+    if (decay !== undefined) out.set(deck, decay);
+  }
+  return out;
+}
+
 /** Build the full snapshot (optionally for already-chosen sources). */
 export async function buildSnapshot(deps: SnapshotDeps, chosen?: Candidate[]): Promise<Snapshot> {
   const now = deps.now ?? Date.now();
@@ -167,6 +182,7 @@ export async function buildSnapshot(deps: SnapshotDeps, chosen?: Candidate[]): P
   if (reviewed.length && (await deps.anki.hasV1())) {
     extras.fsrs = await deps.anki.fsrsMemory(reviewed);
     fsrsCards = [...extras.fsrs.values()].filter(Boolean).length;
+    if (fsrsCards) extras.decayByDeck = await presetDecays(deps.anki, allCards, extras.fsrs);
   }
 
   const pending = loaded.flatMap(({ source, notes, cards }) => {

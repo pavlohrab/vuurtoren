@@ -23,7 +23,7 @@ export interface ExerciseSubmit {
 /** Result shown after answering. */
 export interface ExerciseFeedback {
   correct: boolean;
-  /** Extra line from the checker, e.g. "Mind the accent." */
+  /** Extra line from the checker, e.g. "Check the accent marks: één". */
   note?: string;
   /** "Use it": the learner's sentence put right, when it wasn't. */
   better?: string;
@@ -69,7 +69,7 @@ export interface ExerciseCardProps {
   again?: boolean;
   /** After answering: one more exercise with this word, in another sentence, next. */
   onAnother?: () => void;
-  /** Right answers in a row, this one included: five or more says "On a roll". */
+  /** Right answers in a row, this one included: five or more says "5 right in a row". */
   streak?: number;
   /** "Say this sentence" with the device's own recogniser (Android): it listens itself. */
   listenLive?: { start: () => Promise<string>; stop: () => void };
@@ -183,7 +183,7 @@ export function ExerciseCard({
   const answered = feedback !== null;
   const [text, setText] = useState("");
   const [hints, setHints] = useState(0);
-  // "Use it": the building blocks shown, and Help me start taken (WRITE-1, WRITE-1b).
+  // "Use it": the building blocks shown, and Help me start taken.
   const [blocksShown, setBlocksShown] = useState(false);
   const [starterUsed, setStarterUsed] = useState(false);
   const [picked, setPicked] = useState<number[]>([]);
@@ -196,13 +196,13 @@ export function ExerciseCard({
       if (i !== undefined) setBack((b) => ({ i, n: (b?.n ?? 0) + 1 }));
       return cur.filter((_, m) => m !== n);
     });
-  /** The word for a right answer, a different one now and then (mock-practice-reward.html, B). */
+  /** The word for a right answer, a different one now and then. */
   const praise =
     streak >= 5
-      ? "On a roll"
+      ? `${streak} right in a row`
       : PRAISE[(e.id.length + e.id.charCodeAt(e.id.length - 1)) % PRAISE.length]!;
   const missed = !!feedback && !feedback.correct;
-  // A typed answer a letter or two off is "Almost" (mock-practice-miss.html).
+  // A typed answer a letter or two off is "Almost".
   const typedMiss =
     missed && (mode === "typed" || mode === "dictation") && !!submitted && e.kind !== "use";
   const off = typedMiss ? editDistance(norm(submitted), norm(e.answer)) : 99;
@@ -229,7 +229,7 @@ export function ExerciseCard({
   const choices = mode === "gender" ? (e.choices ?? ["de", "het"]) : (e.choices ?? []);
   const pieces = e.pieces ?? [];
   // A missed sentence: the tiles in the wrong place flash, then glide into the right order
-  // (mock-practice-miss.html). The same buttons move, so it reads as one motion.
+  //. The same buttons move, so it reads as one motion.
   const builtRef = useRef<HTMLDivElement | null>(null);
   const flipFrom = useRef<Map<number, DOMRect> | null>(null);
   useEffect(() => {
@@ -328,7 +328,7 @@ export function ExerciseCard({
   // the button always works).
   useEffect(() => {
     if (mode === "dictation" || e.kind === "listen-build") say(e.prompt.speak ?? e.answer);
-    // A Dutch word on its own is said as it appears (Settings → Practice).
+    // A Dutch word on its own is said as it appears (Settings → Your words → Practice).
     else if (
       sayDutch &&
       (e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "meet" || e.kind === "say")
@@ -461,12 +461,12 @@ export function ExerciseCard({
   const resultSpeech = e.kind === "word-choice" ? (e.prompt.speak ?? resultDutch) : resultDutch;
   // "Use it" with something to put right: the word was right, the sentence almost.
   const betterSentence = e.kind === "use" && !!feedback?.better;
-  // After answering, the right Dutch is said (Settings → Practice).
+  // After answering, the right Dutch is said (Settings → Your words → Practice).
   useEffect(() => {
     if (!(feedback && sayDutch && resultSpeech && e.kind !== "pairs")) return;
     // A missed sentence is said once, as its tiles glide into order (below).
     if (!feedback.correct && mode === "scramble") return;
-    // After the right/not-quite notes, not over them (M6).
+    // After the right/not-quite notes, not over them.
     const t = window.setTimeout(() => say(resultSpeech), 550);
     return () => window.clearTimeout(t);
   }, [feedback !== null]);
@@ -797,7 +797,7 @@ export function ExerciseCard({
               {hintLabel} <kbd className="ex-key">?</kbd>
             </Button>
           ) : e.prompt.blocks && !blocksShown && !starterUsed ? (
-            // The lighter help first (WRITE-1b): a few words to build with. It counts as help.
+            // The lighter help first: a few words to build with. It counts as help.
             <Button
               variant="secondary"
               className="ex-hint-btn"
@@ -810,8 +810,8 @@ export function ExerciseCard({
               Give me some words
             </Button>
           ) : e.prompt.starter && !starterUsed ? (
-            // A step before writing alone (WRITE-1): the start of a sentence to finish. Taking
-            // it counts as help, so the answer counts less than one written alone.
+            // A step before writing alone: the start of a sentence to finish. Taking it counts as
+            // help, so the answer counts less than one written alone.
             <Button
               variant="secondary"
               className="ex-hint-btn"
@@ -826,7 +826,7 @@ export function ExerciseCard({
             </Button>
           ) : null}
           {mode === "scramble" ? (
-            // On a computer the band says how the tiles work (mock-practice-desktop.html).
+            // On a computer the band says how the tiles work.
             <p className="ex-foot-keys k-keyhint">
               Click a tile or press its number. <kbd className="ex-key">⌫</kbd> takes one back.
             </p>
@@ -869,13 +869,13 @@ export function ExerciseCard({
         >
           <p className="ex-verdict">
             {feedback.correct ? (
-              // A tick that pops and draws itself (mock-practice-reward.html, B).
+              // A tick that pops and draws itself.
               <svg className="ex-tick" viewBox="0 0 40 40" aria-hidden>
                 <circle cx="20" cy="20" r="20" />
                 <path d="M12 21 l6 6 l11 -13" />
               </svg>
             ) : (
-              // A soft × that wobbles in, never a buzzer (mock-practice-miss.html).
+              // A soft × that wobbles in, never a buzzer.
               <svg className="ex-x" viewBox="0 0 28 28" aria-hidden>
                 <circle cx="14" cy="14" r="12.5" />
                 <path d="M10 10 l8 8 M18 10 l-8 8" />
@@ -1192,7 +1192,8 @@ function SayIt({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  if (!onHear && !live) return <p className="ex-hint">Speaking needs the language server.</p>;
+  if (!onHear && !live)
+    return <p className="ex-hint">Speaking needs the server that prepares texts.</p>;
   /** The phone listens itself and stops after a pause, or on the second tap. */
   const startLive = async (l: NonNullable<typeof live>) => {
     setState("on");

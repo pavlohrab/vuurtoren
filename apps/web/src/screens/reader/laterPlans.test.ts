@@ -15,7 +15,7 @@ const plan = (i: number, budget: number, start = i * 10): SegmentPlan =>
   }) as unknown as SegmentPlan;
 const view = (plans: SegmentPlan[]) => ({ plans }) as unknown as ReadingView;
 
-describe("the next pages get the new amount of help at the turn (AL2)", () => {
+describe("the next pages get the new amount of help at the turn", () => {
   it("keeps this page and the ones before, takes the fresh plans after it", () => {
     const old = view([plan(0, 3), plan(1, 3), plan(2, 3)]);
     const fresh = view([plan(0, 1), plan(1, 1), plan(2, 1)]);

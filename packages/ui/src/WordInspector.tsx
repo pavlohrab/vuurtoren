@@ -45,18 +45,18 @@ export interface WordInspectorProps {
   headerAction?: ReactNode;
   /**
    * The card shows a word opened from another word's card (its base verb, a family word): "←
-   * opendoen" above the head goes back one word (notes/wc2-word-card.md).
+   * opendoen" above the head goes back one word.
    */
   backTo?: { label: string; onBack: () => void } | undefined;
   /**
    * The word as the page has it and what kind of form it is ("moet", "now, hij/zij/het"): the
-   * head is then the dictionary word, with this under it (RD2). Without it the line shows just
-   * the page's word.
+   * head is then the dictionary word, with this under it. Without it the line shows just the page's
+   * word.
    */
   form?: { said: string; what?: string } | null | undefined;
   /**
-   * The reader's word card as the mock (F2): with it, the tabs sit on top, the forms beside the
-   * head, the meaning lines and related words before the actions, and the word's state and decks
+   * The reader's word card: with it, the tabs sit on top, the forms beside the head, the meaning
+   * lines and related words before the actions, and the word's state and decks
    * become one quiet line at the bottom. Other screens leave it out and keep their layout.
    */
   card?: CardSlots | undefined;
@@ -109,8 +109,8 @@ const POS_NAME: Record<string, string> = {
 };
 
 /**
- * R8-22: the card's line when the word already has a card. A card never studied has state
- * "unknown" on the live path, so it is told by the card's own status.
+ * The card's line when the word already has a card. A card never studied has state "unknown" on the
+ * live path, so it is told by the card's own status.
  */
 export function inYourWords(entry: InspectorEntry): string | null {
   if (entry.inAnki && (entry.state === "learning" || entry.state === "known"))
@@ -207,7 +207,7 @@ export function WordInspector({
   const pos = posName(entry.pos);
 
   const short = entry.glosses[0] ?? entry.sentenceGloss ?? null;
-  // The head is the dictionary word; the page's form goes under it (RD2).
+  // The head is the dictionary word; the page's form goes under it.
   const lemmaHead = !!form || entry.surface.toLocaleLowerCase() !== entry.lemma.toLocaleLowerCase();
   const actions = ankiActions({
     entry,
@@ -392,8 +392,8 @@ export function WordInspector({
           </div>
         ) : null}
         {card?.related ? <div className="k-card-related">{card.related}</div> : null}
-        {/* The phone's peek: a quiet way to the whole entry for people who don't drag sheets
-            (R9). The sheet hears the event and opens; elsewhere the button stays hidden. */}
+        {/* The phone's peek: a quiet way to the whole entry for people who don't drag sheets.
+            The sheet hears the event and opens; elsewhere the button stays hidden. */}
         <button
           type="button"
           className="k-inspector-expand"
@@ -431,6 +431,7 @@ export function WordInspector({
                 <WordStateChip
                   state={entry.state}
                   inVuurtoren={entry.appLearning}
+                  noCard={entry.anki.noteIds.length === 0}
                   changed={stateChanged}
                   onAnimationEnd={clearChanged}
                 />
@@ -487,6 +488,7 @@ export function WordInspector({
               <WordStateChip
                 state={entry.state}
                 inVuurtoren={entry.appLearning}
+                noCard={entry.anki.noteIds.length === 0}
                 changed={stateChanged}
                 onAnimationEnd={clearChanged}
               />
@@ -555,7 +557,7 @@ const NATIVE_STATUS_TEXT: Record<InspectorAnki["status"], string> = {
 /**
  * The action buttons for the word's state in Anki (or its own card), in two parts: `quick`
  * (the main button and I know it, in the peek) and `details` (the card's status, its reviews
- * and Use Anki's state, or Stop ignoring for a word ignored earlier).
+ * and Follow your Anki card, or Stop ignoring for a word ignored earlier).
  */
 function ankiActions({
   entry,
@@ -584,12 +586,12 @@ function ankiActions({
   const { status } = anki;
   // Native mode: Vuurtoren's own cards, worded without Anki.
   const native = anki.native === true;
-  // Your own cards: the button names the meaning its card teaches (8 Dec), else as before.
+  // Your own cards: the button names the meaning its card teaches, else as before.
   const named = native && entry.studyGloss ? oneMeaning(entry.studyGloss) : null;
   const ADD = named
-    ? `Study “${named}”`
+    ? `Learn “${named}”`
     : entry.meaning
-      ? `Study “${entry.meaning.gloss}”`
+      ? `Learn “${entry.meaning.gloss}”`
       : native
         ? "Add to my words"
         : "Add to Anki";
@@ -607,7 +609,7 @@ function ankiActions({
 
   let primary: { label: string; onClick?: (() => void) | undefined; add?: boolean } | null = null;
   if (status === "absent" && entry.studiedMeanings?.length) {
-    // Studied as meanings (MEANING-1): no second card for the word as a whole.
+    // Studied as meanings: no second card for the word as a whole.
     primary = null;
   } else if (status === "absent") {
     primary = { label: ADD, onClick: onAddToAnki, add: true };
@@ -615,14 +617,12 @@ function ankiActions({
     primary = {
       label:
         status === "suspended"
-          ? "Unsuspend & study first"
+          ? "Unsuspend & learn next"
           : named
-            ? `Study “${named}”`
+            ? `Learn “${named}”`
             : entry.meaning
-              ? `Study “${entry.meaning.gloss}”`
-              : native
-                ? "Study first"
-                : "Study first in Anki",
+              ? `Learn “${entry.meaning.gloss}”`
+              : `Learn ${entry.lemma}`,
       onClick: onLearnNext,
     };
   } else if (unavailable) {
@@ -696,14 +696,14 @@ function ankiActions({
       ) : null}
       {anki.reviews?.length ? <ReviewList reviews={anki.reviews} /> : null}
       <div className="k-inspector-actions k-inspector-rest">
-        {/* No Ignore button (m5): words ignored earlier can still be brought back here. */}
+        {/* No Ignore button: words ignored earlier can still be brought back here. */}
         {entry.state === "ignored" ? (
           <Button variant="ghost" disabled={busy} onClick={() => onReset?.()}>
             Stop ignoring
           </Button>
         ) : anki.overridden && !markedKnown ? (
           <Button variant="ghost" disabled={busy} onClick={() => onReset?.()}>
-            {native ? "Use the card’s state" : "Use Anki’s state"}
+            {native ? "Follow your practice here" : "Follow your Anki card"}
           </Button>
         ) : null}
       </div>

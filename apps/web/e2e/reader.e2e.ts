@@ -103,7 +103,7 @@ test("a word opened from the card replaces it, and Back goes back one word", asy
   await word.click();
   const panel = page.locator(".inspector-panel");
   const head = panel.locator(".k-inspector-surface");
-  // The dictionary word on top, the page's form and what it is under it (RD2).
+  // The dictionary word on top, the page's form and what it is under it.
   await expect(head).toHaveText("staan");
   await expect(panel.locator(".k-inspector-lemma")).toHaveText(/^staat · present, /);
   await panel.getByRole("button", { name: "opstaan" }).click();
@@ -132,12 +132,12 @@ test("Words on a computer: the Inbox (folders, the words, the chosen word)", asy
   await expect(rail.getByRole("link", { name: "Start" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "All words" })).toBeVisible();
   const pane = page.getByRole("complementary", { name: "The chosen word" });
-  await expect(pane.getByRole("button", { name: "Open word card" })).toBeVisible();
+  await expect(pane.getByRole("button", { name: "Open word details" })).toBeVisible();
   // The three columns fit: nothing wider than the window.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });
 
-test("one entry (WC12): every meaning on the card, words open inside it, Esc steps back, grammar comes back to it", async ({
+test("one entry: every meaning on the card, words open inside it, Esc steps back, grammar comes back to it", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -197,7 +197,7 @@ test("on a phone, a word tapped in the card opens its card in the same sheet", a
   await expect(panel.locator(".k-inspector-surface")).toHaveText("staan");
 });
 
-test("only new words are underlined in Read mode; Gloss words keep their dotted line in Gloss mode (R8-2)", async ({
+test("only new words are underlined in Read mode; Gloss words keep their dotted line in Gloss mode", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1400, height: 900 });

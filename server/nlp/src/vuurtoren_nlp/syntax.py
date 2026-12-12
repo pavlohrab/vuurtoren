@@ -1,4 +1,4 @@
-"""The sentence-structure parse (SX1): SyntaxDot on spaCy's own words and sentences.
+"""The sentence-structure parse: SyntaxDot on spaCy's own words and sentences.
 
 SyntaxDot (nl-l6-h384, CPU) parses better than spaCy's model for the Sentence tab's clauses, so
 each token gets ``syn``: SyntaxDot's part of speech, morphology, dependency and head, and the
@@ -156,7 +156,7 @@ def add_syntax(docs: list[Doc], analyses: list[TextAnalysis], originals: list[st
     if len(sents) != len(where):
         return  # SyntaxDot split differently: keep spaCy's parse rather than guess
     parse = [[(t.pos_, str(t.morph), t.dep_, t.head.i) for t in doc] for doc in docs]
-    # SyntaxDot's own lemma per word (CoNLL-U column 3), for SX2's extra candidate.
+    # SyntaxDot's own lemma per word (CoNLL-U column 3), for the extra lemma candidate.
     theirs: list[list[str | None]] = [[None] * len(doc) for doc in docs]
     for (di, idx), cols in zip(where, sents, strict=True):
         if len(cols) != len(idx):

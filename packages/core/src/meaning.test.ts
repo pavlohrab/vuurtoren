@@ -14,7 +14,7 @@ import {
   senseEntry,
 } from "./inspector.js";
 
-describe("meaning keys (MEANING-1)", () => {
+describe("meaning keys", () => {
   it("names a meaning by its English", () => {
     expect(senseSlug("bench")).toBe("bench");
     expect(senseSlug("bank (money)")).toBe("bank-money");
@@ -44,7 +44,7 @@ describe("englishFitsSense", () => {
   });
 });
 
-describe("studying one meaning of the word card (MEANING-1)", () => {
+describe("studying one meaning of the word card", () => {
   const anki = (status: InspectorAnki["status"], noteIds: number[] = []): InspectorAnki => ({
     status,
     noteIds,
@@ -94,7 +94,7 @@ describe("studying one meaning of the word card (MEANING-1)", () => {
   });
 });
 
-describe("a meaning met while reading (MEANING-1)", () => {
+describe("a meaning met while reading", () => {
   const word = {
     key: "bank~bench",
     lemma: "bank",

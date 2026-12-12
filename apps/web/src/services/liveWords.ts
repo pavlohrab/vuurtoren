@@ -1,6 +1,6 @@
 /**
  * Words: the inspector entry of a word (with its live Anki state), the words of a text, the
- * Words list, word actions (Add to Anki, study first, mark known, word state), the Anki sync
+ * Words list, word actions (Add to Anki, learn next, mark known, word state), the Anki sync
  * and Claude's suggested words.
  */
 import {
@@ -85,8 +85,8 @@ function sentenceSpans(tokens: AnalyzedToken[]): Map<number, [number, number]> {
 }
 
 /**
- * The keys of the meanings a word's own card holds (MEANING-1): every dictionary sense that a
- * part of the card's English says, or of the starter word's (held or not yet), by the same match
+ * The keys of the meanings a word's own card holds: every dictionary sense that a part of the
+ * card's English says, or of the starter word's (held or not yet), by the same match
  * the reader uses. With neither, or when none matches, the dictionary's first sense.
  */
 function mainKeys(
@@ -136,8 +136,8 @@ function addMetTokens(into: Map<string, MetToken[]>, v: ReadingView): void {
 }
 
 /**
- * The meaning a word's own card is for (MEANING-1): its English can hold two meanings ("to keep,
- * to hold"), the first of which that is a meaning of the dictionary's; a card with no English is
+ * The meaning a word's own card is for: its English can hold two meanings ("to keep, to hold"), the
+ * first of which that is a meaning of the dictionary's; a card with no English is
  * the first meaning. Null: the card's English is none of the dictionary's.
  */
 function cardSense(info: WordInfo, senses: readonly string[]): string | null {
@@ -223,7 +223,7 @@ export interface LiveWordsDeps {
    * time each came due, earliest first (Words → Due).
    */
   todayWords: () => Promise<{ key: string; due: number }[]>;
-  /** The starter word list, for the second meanings it gives a card of their own (MEANING-1). */
+  /** The starter word list, for the second meanings it gives a card of their own. */
   starterWords?: () => Promise<StarterWord[]>;
   /** A bundled story's English per sentence (empty for other texts): works offline. */
   storyLines?: (
@@ -237,8 +237,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
   const record = (e: Parameters<typeof repo.append>[0]) => repo.append(e);
 
   /**
-   * A starter word's second meaning not held yet (MEANING-1): the starter's own note, so its
-   * level, added later, skips it.
+   * A starter word's second meaning not held yet: the starter's own note, so its level, added
+   * later, skips it.
    */
   async function starterSecondOf(entry: InspectorEntry, tags: readonly string[]) {
     if (!entry.meaning || !deps.starterWords) return undefined;
@@ -377,8 +377,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
   }
 
   /**
-   * The English of the card the main button studies, for its label (8 Dec): the meaning's when
-   * the entry is one, else the word card's own, else the first meaning shown (a new card).
+   * The English of the card the main button studies, for its label: the meaning's when the entry is
+   * one, else the word card's own, else the first meaning shown (a new card).
    */
   function studyGloss(
     entry: InspectorEntry,
@@ -390,8 +390,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
   }
 
   /**
-   * MEANING-1, your own cards: each meaning of a word with two or more, its key and its card, so
-   * any meaning can be studied from the card. The meaning the word's card is for (its English
+   * Your own cards: each meaning of a word with two or more, its key and its card, so any meaning
+   * can be studied from the card. The meaning the word's card is for (its English
    * says it; a card with no English is the first meaning) keeps the word's key and card.
    */
   async function addSenseCards(
@@ -422,8 +422,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
   }
 
   /**
-   * MEANING-1, met while reading: each other meaning of a word with two or more that a sentence
-   * read says reliably (its English, matched with `senseInSentence`), listed under its word,
+   * Met while reading: each other meaning of a word with two or more that a sentence read says
+   * reliably (its English, matched with `senseInSentence`), listed under its word,
    * with the sentence it was met in. A meaning that is the word's main one (its card's, else the
    * dictionary's first), or that already has a state or card, is not listed. The English comes
    * only for a word with two or more meanings.
@@ -520,7 +520,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
 
   async function inspectWord(key: string): Promise<InspectorEntry> {
     const info = await repo.word(await lang(), key);
-    // A meaning key (`bank~bench`, MEANING-1): the word's dictionary, the meaning's own card.
+    // A meaning key (`bank~bench`): the word's dictionary, the meaning's own card.
     const word = splitMeaningKey(key).lemma;
     const [dict, ankiState] = await Promise.all([dictionary.dictionaryFor([word]), liveAnki(info)]);
     const pos = info?.article ? "NOUN" : (dict[word]?.[0]?.pos ?? "");
@@ -633,7 +633,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const v = await texts.view(textId);
       if (!v) throw new Error("Text not found");
       const clicked = v.tokens[tokenIndex];
-      if (!clicked) throw new Error("Token not found");
+      if (!clicked) throw new Error("This word is no longer in the text.");
       // A detached particle ("op" in "Ik bel je op") stands for its verb.
       const t = clicked.particle_of !== null ? (v.tokens[clicked.particle_of] ?? clicked) : clicked;
       const l = await lang();
@@ -663,7 +663,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       // A separable verb: the verb alone ("gives") does not tell its meaning, only its pair.
       const separable = hasDetachedParticle(v.tokens, t);
       const here = contextGloss(t, v.tokens);
-      // The English this sentence gives the word, for its meaning (MEANING-1).
+      // The English this sentence gives the word, for its meaning.
       let hereText: string | null = null;
       if (here.fixed) {
         entry.glosses = [here.fixed, ...entry.glosses.filter((g) => g !== here.fixed)];
@@ -705,11 +705,11 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const tr =
         storyEnglish ?? (await dictionary.translateSentences([entry.sentence])).get(entry.sentence);
       if (tr) entry.sentenceTranslation = tr;
-      // MEANING-1: the dictionary's own meanings (not the card's text, which may hold two), and
-      // the one this sentence uses. With your own cards, that meaning gets a card of its own
+      // The dictionary's own meanings (not the card's text, which may hold two), and the one this
+      // sentence uses. With your own cards, that meaning gets a card of its own
       // when the word has none yet, or when the word's card is for another meaning. The word's
-      // card never changes its meaning (7 Dec): when its English says the sentence's, studying
-      // it here is studying that card. A card with no English counts as the sentence's meaning.
+      // card never changes its meaning: when its English says the sentence's, studying it here is
+      // studying that card. A card with no English counts as the sentence's meaning.
       const senses = composeGlosses(null, dict[t.lemma], t.pos).glosses;
       const senseHere = hereText && senses.length >= 2 ? senseInSentence(hereText, senses) : null;
       const noCard =
@@ -774,7 +774,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const l = await lang();
       const picked = pickTextWords(v, new Set(await repo.lookedUpKeys(l, textId)));
       if (picked.length === 0) return [];
-      // One read of the picked words only (SP3), one dictionary request, one Anki request.
+      // One read of the picked words only, one dictionary request, one Anki request.
       const infoByKey = new Map(
         (await repo.wordsByKeys(l, [...new Set(picked.map((c) => c.key))])).map((w) => [w.key, w]),
       );
@@ -806,7 +806,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
           entry,
         };
       });
-      // The rows first, the English after (SP3): the screen asks for it separately.
+      // The rows first, the English after: the screen asks for it separately.
       if (opts.translate === false) return rows;
       // One translation request for all row sentences.
       const translations = await dictionary.translateSentences(rows.map((r) => r.sentence));
@@ -1047,8 +1047,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
     async words(opts = {}) {
       const l = await lang();
       if (!opts.keys) return repo.words(l, opts);
-      // Read only these words, not the whole table (review 3 Dec, P5: Words' level progress
-      // asked for ~5,000 starter keys this way), then the same filters as `repo.words`.
+      // Read only these words, not the whole table (Words' level progress asked for ~5,000 starter
+      // keys this way), then the same filters as `repo.words`.
       const { keys, limit, offset = 0, state, query } = opts;
       const prefix = query?.toLowerCase();
       const found = await repo.wordsByKeys(l, keys);
@@ -1066,8 +1066,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const due = (await deps.todayWords()).slice(0, opts.limit ?? 200);
       if (due.length === 0) return [];
       const when = new Map(due.map((d) => [d.key, d.due]));
-      // Only the due words, not every word filtered after (SP2: 9,860 rows → 400, the same
-      // loader with a key filter, so the rows are the same).
+      // Only the due words, not every word filtered after (9,860 rows → 400, the same loader with a
+      // key filter, so the rows are the same).
       const infos = await repo.wordsByKeys(l, [...when.keys()]);
       return infos
         .map((w) => ({ ...w, due: when.get(w.key)! }))

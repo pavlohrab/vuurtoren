@@ -1,6 +1,6 @@
 /**
- * P4 (review 3 Dec): every start of the app loaded the whole grammar content (404 KB) for one
- * fact, each topic's level, and the demo data for every learner. The levels are a small table
+ * Every start of the app loaded the whole grammar content (404 KB) for one fact, each topic's
+ * level, and the demo data for every learner. The levels are a small table
  * of their own, kept equal to the content here; the start-up code doesn't import either.
  */
 import { readFileSync } from "node:fs";

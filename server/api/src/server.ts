@@ -89,7 +89,7 @@ export function createApiServer(opts: ApiOptions): Server {
           // yet, also when two devices press Start at the same moment.
           if (makesVault || req.headers["if-none-match"] === "*") {
             if (!sync.create(parts, bytes)) {
-              throw new HttpFail(409, "This place already holds Vuurtoren sync data.");
+              throw new HttpFail(409, "This server already holds Vuurtoren sync data.");
             }
           } else sync.put(parts, bytes);
         } else sync.remove(parts);
@@ -97,7 +97,7 @@ export function createApiServer(opts: ApiOptions): Server {
         return json(res, 200, { ok: true }, headers);
       }
     }
-    // Start again on this server (SY-R): the old data moves aside, never deleted.
+    // Start again on this server: the old data moves aside, never deleted.
     if (path === "/api/sync/archives" && method === "GET") {
       mayReplace(who);
       return json(res, 200, { ok: true, archives: sync.archives() }, headers);

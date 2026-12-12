@@ -10,6 +10,7 @@ import {
   nextWpm,
   screenAt,
   screenCount,
+  segmentOfToken,
   timeLeftLine,
 } from "./bookMath.js";
 
@@ -115,5 +116,16 @@ describe("time left", () => {
     expect(at(1100, 900, 25)).toBe(false);
     // A phone on its side, wide enough but 412 px tall: one page.
     expect(at(1100, 412, 16)).toBe(false);
+  });
+});
+
+describe("segmentOfToken", () => {
+  const plans = [{ tokens: [{ i: 0 }, { i: 1 }] }, { tokens: [{ i: 2 }, { i: 3 }] }];
+  it("finds the segment a token belongs to", () => {
+    expect(segmentOfToken(plans, 3, 0)).toBe(1);
+    expect(segmentOfToken(plans, 1, 1)).toBe(0);
+  });
+  it("falls back when no plan holds it", () => {
+    expect(segmentOfToken(plans, 9, 1)).toBe(1);
   });
 });

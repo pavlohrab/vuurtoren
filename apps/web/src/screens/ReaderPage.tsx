@@ -15,11 +15,12 @@ import { ModeMenu } from "./reader/ModeMenu.js";
 import { useSwipePages } from "./reader/useSwipePages.js";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
 import { BookScrub } from "./reader/BookScrub.js";
-import { DEFAULT_WPM, minutesFor, nextWpm } from "./reader/bookMath.js";
+import { DEFAULT_WPM, minutesFor, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import {
   contextGloss,
+  expectedUnknown,
   formLine,
   glossTargets,
   type HelpLevel,
@@ -101,7 +102,7 @@ const HARD_SEEN = "vuurtoren-hard-seen:";
 const WPM_KEY = "vuurtoren-reading-wpm";
 /** How long the place waits before it is saved, so quick turns make one event. */
 const PLACE_DELAY = 1500;
-/** On a phone the reading controls go again after this long without a touch on them (R2). */
+/** On a phone the reading controls go again after this long without a touch on them. */
 const CONTROLS_IDLE_MS = 4000;
 /** On a computer the bar's reading tools fade after this long without the mouse or a key. */
 const TOOLS_IDLE_MS = 3000;
@@ -124,7 +125,7 @@ const isWord = (t: { label: string }) => t.label !== "nonword" && t.label !== "i
 const HELP_LABEL: Record<HelpLevel, string> = {
   off: "Off",
   new: "New words",
-  shaky: "New + shaky words",
+  shaky: "New words and words you're learning",
   most: "Most words",
 };
 /** Gloss mode translates at least this many words on a page (unless the dial is off). */
@@ -174,8 +175,8 @@ function belowHits(tokens: readonly number[]): DOMRect {
  * and counters of the previous text never carry over.
  */
 /**
- * The view with `fresh`'s plans for the pages after `seg` (AL2). Only when the pages are the same
- * pages (same count, same text ranges); otherwise the view stays as it is.
+ * The view with `fresh`'s plans for the pages after `seg`. Only when the pages are the same pages
+ * (same count, same text ranges); otherwise the view stays as it is.
  */
 export function withLaterPlans(view: ReadingView, fresh: ReadingView, seg: number): ReadingView {
   const a = view.plans;
@@ -239,14 +240,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const waitingForComputer =
     !canAdd && listed.data?.some((t) => t.id === textId && !t.analyzed) === true;
 
-  // Back from a grammar topic this reader opened: the same page, the same word (RD5).
+  // Back from a grammar topic this reader opened: the same page, the same word.
   const [back] = useState(() => takeReaderReturn(textId));
   const [segment, setSegment] = useState<number | null>(back?.segment ?? null);
   const [selected, setSelected] = useState<number | null>(back?.selected ?? null);
   /**
    * Words opened from the card (its base verb, a family word): the card shows the last one,
-   * "← back" and Esc / Android Back go back one (notes/wc2-word-card.md). Cleared when another
-   * word of the text is tapped or the card closes.
+   * "← back" and Esc / Android Back go back one. Cleared when another word of the text is tapped or
+   * the card closes.
    */
   const card = useWordCard(back?.card);
   const { stack, openWord, backWord, close: closeCard } = card;
@@ -256,7 +257,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Credit per answered cloze token: 1 unaided, 0.5 with the letter hint, 0 wrong or revealed. */
   const [credits, setCredits] = useState<ReadonlyMap<number, number>>(new Map());
   const lookups = useRef(0);
-  /** The words tapped on each page, for "Practise these words" at its end (algorithms.md 4.7). */
+  /**
+   * Words tapped on this page that are not blanks and have no English on screen, by token index:
+   * the look-ups of the signal for new words, each word once, as `expectedUnknown` counts it.
+   */
+  const plainLookups = useRef(new Set<number>());
+  /** The words tapped on each page, for "Practise these words" at its end (algorithms.md 5.7.7). */
   const [pageTaps, setPageTaps] = useState<Map<number, string[]>>(new Map());
   /** Segments finished in this visit; going back and forward again must not re-submit them. */
   const finished = useRef(new Set<number>());
@@ -301,7 +307,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     );
   }
   const current = segment ?? resume;
-  /** Save where we are before a grammar link leaves the reader (Back returns here, RD5). */
+  /** Save where we are before a grammar link leaves the reader (Back returns here). */
   const leaveFor = (topic: string) =>
     rememberReader({
       textId,
@@ -360,6 +366,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setRevealed(new Set());
     setCredits(new Map());
     lookups.current = 0;
+    plainLookups.current = new Set();
   }, []);
 
   // Reading comforts (per device) and reading focus mode.
@@ -369,7 +376,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   useSoundUnlock();
   const [readingFocus, setReadingFocus] = useState(false);
   // Book mode: pages turn instead of scrolling (BookPages.tsx). Side by side stays in the book
-  // too, with the English under each sentence (R6).
+  // too, with the English under each sentence.
   const book = prefs.pages === "turn" && !data?.analysisPending;
   // Book mode is one flow: every segment's plan, the current one held as it was frozen.
   const flowPlans = useMemo(
@@ -396,7 +403,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     [plans, plan],
   );
   // Where the reader is in the text and the time left, from the first word on the screen and
-  // the reader's own speed: one line, the only counter in book mode (M6).
+  // the reader's own speed: one line, the only counter in book mode.
   const timeLeft = useMemo(() => {
     if (!book || !data) return null;
     const anchor = bookAt.anchor ?? -1;
@@ -411,8 +418,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   }, [book, data, flowPlans, bookAt.anchor, bookAt.screen, bookAt.screens, wpm]);
   /**
    * The reading controls: hidden by a tap in the middle of the page, and on a phone hidden when
-   * the reader opens and again after a page turn or a few seconds (R2). What stays is the paper's
-   * margin rows: the title with Reading controls (⋯), and the page with the time left.
+   * the reader opens and again after a page turn or a few seconds. What stays is the paper's margin
+   * rows: the title with Reading controls (⋯), and the page with the time left.
    */
   const [bare, setBare] = useState(phoneWide);
   /** How far the text is lifted so the tapped word shows above the word sheet. */
@@ -452,7 +459,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     };
   }, [book, bare]);
   // Scroll mode on a phone: the bars go while you scroll down and come back when you scroll up
-  // (R2c), the usual mobile pattern; the top bar gives its height back to the text.
+  //, the usual mobile pattern; the top bar gives its height back to the text.
   useEffect(() => {
     if (book || !phoneWide()) return;
     const root = document.documentElement;
@@ -473,7 +480,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     };
   }, [book]);
   // On a computer the bar's reading tools fade after a few seconds of reading and come back on
-  // a mouse move near the top or any key; Back to library stays (R2).
+  // a mouse move near the top or any key; Back to library stays.
   useEffect(() => {
     if (phoneWide()) return;
     const root = document.documentElement;
@@ -533,7 +540,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   }, [readingFocus]);
   // A book on the Android phone fills the screen while it's open: no status or navigation bar
   // (a swipe from the edge shows them for a moment). Not tied to the controls: bars coming and
-  // going would move the text (Pavlo, 29 Nov: "still some room on the top").
+  // going would move the text.
   useEffect(() => {
     if (!book || !window.VuurtorenScreen || !phoneWide()) return;
     phoneBook.current = true;
@@ -546,7 +553,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // Android's back gesture leaves focus mode first.
   useBackClose(readingFocus, () => setReadingFocus(false));
 
-  // Esc steps back one layer: the selected word, then the grammar focus, then focus mode.
+  // Esc steps back one layer: the selected word, then the highlighting, then focus mode.
   // j/k/arrows from nowhere move focus into the text; Ctrl/Cmd +/− change the text size; F
   // toggles focus mode. Keys that belong to a control (slider, tabs, select, buttons, dialogs)
   // are left alone.
@@ -681,7 +688,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [helpDraft, setHelpDraft] = useState<number | null>(null);
   const help = helpDraft ?? settingsQ.data?.help ?? 0.25;
   // The English is asked for where the slider rests, not at each step on the way: each new set
-  // of words is a request to the language server, seconds each (review 3 Dec, P3).
+  // of words is a request to the language server, seconds each.
   const glossHelp = useDebounced(help, 300);
   const saveSettings = useMutation({
     mutationFn: (patch: Parameters<typeof services.saveSettings>[0]) =>
@@ -712,7 +719,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     staleTime: Infinity,
     retry: 1,
   });
-  // For a report sent from here (R10): what this device shows, to compare with another's.
+  // For a report sent from here: what this device shows, to compare with another's.
   useEffect(() => {
     if (!data || !plan) return;
     setReadingFacts({
@@ -733,7 +740,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   }, [data, plan, current, mode, prefs, grammarQ.data, textId]);
   useEffect(() => () => setReadingFacts(null), []);
   const hits = useMemo(() => grammarQ.data ?? [], [grammarQ.data]);
-  // The text's levels, apart (LV8): its words (frequency bands) and its grammar.
+  // The text's levels, apart: its words (frequency bands) and its grammar.
   const ranksQ = useQuery({
     queryKey: ["starter-ranks"],
     queryFn: () => starterRanks(),
@@ -786,11 +793,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const blanks = mode === "cloze" || (mode === "gloss" && (settingsQ.data?.glossClozes ?? false));
   // The words that get help, per segment: the current one, and in one flow (book mode) also the
   // next, so help is there when the reader is. One query per segment, so moving on fetches
-  // only the new one (SPEED: the pair used to be fetched again as a new set).
+  // only the new one (the pair used to be fetched again as a new set).
   const glossSets = useMemo(() => {
     if (!plan) return [];
-    // A spread can show three or four segments: one back and three ahead (M6: the left page
-    // after a turn had no English).
+    // A spread can show three or four segments: one back and three ahead (the left page after a
+    // turn had no English).
     const near: [number, SegmentPlan][] = !book
       ? [[current, plan]]
       : [current - 1, current, current + 1, current + 2, current + 3]
@@ -815,6 +822,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // The segment on screen first; the others once it is in (SPEED: the language server takes
   // seconds per request, and five at once kept the one on screen waiting).
   const glossHere = glossSets.find((g) => g.seg === current);
+  /**
+   * The token indices of page `seg` whose English is on screen, or null when every word's is
+   * (Side by side). A tapped particle is looked up as its verb, so its verb's index counts.
+   */
+  const englishOnScreen = (seg: number): ReadonlySet<number> | null =>
+    mode === "side" ? null : new Set(glossSets.find((g) => g.seg === seg)?.idx ?? []);
   const glossHereKey = glossHere ? ["glosses", textId, current, glossHere.idx.join(",")] : null;
   const hereReady = !glossHereKey || qc.getQueryState(glossHereKey)?.status === "success";
   const glossData = useQueries({
@@ -896,7 +909,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     () => new Map(pairData.flatMap((d) => d ?? []).map((x) => [x.sent, x])),
     [pairData],
   );
-  // The Sentence tab's word pairs (F3): the English lights up with the Dutch.
+  // The Sentence tab's word pairs: the English lights up with the Dutch.
   const tabSent = entry && !opened ? data?.tokens[entry.tokenIndex]?.sent : undefined;
   const tabPairsQ = useQuery({
     queryKey: ["pairs", textId, "tab", tabSent, englishAI],
@@ -967,7 +980,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       setRecent(readRecentTopics());
     }
   };
-  /** "Focus on this" from the Sentence tab (WC4): the phone has no margin marks. */
+  /** "Highlight this" from the Sentence tab: the phone has no margin marks. */
   const focusTopicById = (id: string) => {
     const t = pickerTopics.find((p) => p.topic.id === id)?.topic;
     if (!t) return;
@@ -1021,7 +1034,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   /** The Sentence tab asked for (Side by side's English, Ctrl-click). */
   const [sentenceFor, setSentenceFor] = useState<{ n: number; token: number }>();
-  // Stable for the memo'd Reader: a tap draws the text once, not again per lookup (P1).
+  // Stable for the memo'd Reader: a tap draws the text once, not again per lookup.
   const onTokenClick = useStableHandler((i: number) => {
     setSelected(i);
     card.restart();
@@ -1029,13 +1042,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // On a phone the inspector is a bottom sheet: keep the word visible above it. A book page
     // can't scroll: its text lifts instead (the effect below) and stays on its screen.
     if (!book) revealAboveSheet(document.querySelector(`.k-tok[data-i="${i}"]`));
-    // The tour opening a word's card is not the learner looking it up (R8-17).
+    // The tour opening a word's card is not the learner looking it up.
     if (isTourTap()) return;
     const key = plan?.tokens.find((t) => t.i === i)?.key;
     const tok = data?.tokens[i];
     const t = tok && tok.particle_of !== null ? (data?.tokens[tok.particle_of] ?? tok) : tok;
     // A word that is another word here ("zijn hond" is not the verb "zijn"; a name; a
     // diminutive) counts as help on this page, but must not bring the lemma's card back.
+    // In book mode the tap may be on the next segment of a spread: check it against its own.
+    const seg = book && plans ? segmentOfToken(plans, i, current) : current;
+    const segPlan = seg === current ? plan : plans?.[seg];
+    const shown = englishOnScreen(seg);
+    const blank = segPlan?.clozes.includes(i) || (t && segPlan?.clozes.includes(t.i));
+    if (key && t && shown && !shown.has(t.i) && !blank) plainLookups.current.add(t.i);
     if (key && t && contextGloss(t).notTheCard) lookups.current += 1;
     else if (key) {
       lookups.current += 1;
@@ -1108,12 +1127,28 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // Blanks shown in Cloze mode count as answered even if left empty or revealed (0 credit).
     const tested = Math.max(mine.length, blanks ? p.clozes.length : 0);
     const credit = mine.reduce((a, [, c]) => a + c, 0);
+    // Each answered or revealed blank's credit, in page order (revealed is 0). A blank skipped
+    // without an answer says nothing about the blank cut.
+    const blankCredits = p.clozes
+      .filter((i) => credits.has(i) || revealed.has(i))
+      .map((i) => credits.get(i) ?? 0);
+    const shown = englishOnScreen(seg);
+    const per100 = (n: number) => (words > 0 ? (n / words) * 100 : 0);
     await services.finishSegment(textId, seg, {
       clozeAccuracy: tested > 0 ? credit / tested : null,
-      lookupsPer100: words > 0 ? (lookups.current / words) * 100 : 0,
+      lookupsPer100: per100(lookups.current),
+      englishShown: mode === "gloss" || mode === "side",
+      // Look-ups against the unknown words the model expects, both over the words without
+      // their English on screen; Side by side shows every word's English.
+      signal: {
+        lookupsPer100: per100(plainLookups.current.size),
+        expectedPer100: shown ? per100(expectedUnknown(p, data.tokens, shown)) : 0,
+      },
+      blankCredits,
     });
     finished.current.add(seg);
     lookups.current = 0;
+    plainLookups.current = new Set();
     // The reader's speed, for the time left: this page's words over the time it was open.
     const faster = nextWpm(wpm, words, Date.now() - pageStart.current);
     writeLocal(WPM_KEY, String(faster));
@@ -1123,8 +1158,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
       d ? { ...d, text: { ...d.text, lastSegment: Math.max(d.text.lastSegment, seg + 1) } } : d,
     );
-    // AL2: the page moved the amount of help; the pages after it get plans with the new amount
-    // now, so it shows at the turn. This page and the ones before keep theirs (nothing moves).
+    // The page moved the amount of help; the pages after it get plans with the new amount now, so
+    // it shows at the turn. This page and the ones before keep theirs (nothing moves).
     void services
       .getReading(textId)
       .then((fresh) => {
@@ -1151,8 +1186,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   };
 
   /**
-   * Book mode is one flow (M6): the whole text in the book, its segments one after another.
-   * When the first word on the screen is in a later segment, the ones before are recorded as
+   * Book mode is one flow: the whole text in the book, its segments one after another. When the
+   * first word on the screen is in a later segment, the ones before are recorded as
    * read (as Next did); going back just moves the place. The text stays on screen throughout.
    */
   const passing = useRef(false);
@@ -1430,7 +1465,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       !hardSeen &&
       !data.text.sourceRef?.startsWith("story:") ? (
         <div className="reader-hard" role="note">
-          {/* Help right where it's needed (R6): the English under each sentence, in the book. */}
+          {/* Help right where it's needed: the English under each sentence, in the book. */}
           <span>Want some help with this text?</span>
           <Button
             size="sm"
@@ -1457,7 +1492,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           </Button>
         </div>
       ) : null}
-      {mode === "cloze" && plan.clozes.length === 0 ? (
+      {/* The book shows every page as one flow, so the notice is for the whole text there. */}
+      {mode === "cloze" && (book ? flowPlans : [plan]).every((p) => p.clozes.length === 0) ? (
         <p className="reader-cloze-empty" role="status">
           Cloze hides only words you know well, and this page has none yet.
         </p>
@@ -1524,7 +1560,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         />
       ) : null}
       {(endTaps?.length ?? 0) >= PRACTISE_FROM ? (
-        <section className="page-end" aria-label="Practise this page's words">
+        <section className="page-end" aria-label="Practice this page's words">
           <div className="page-end-chips" lang="nl">
             {/* The same list as the count and the link: in one flow a page with no taps of its
                 own still shows the text's words (it read pageTaps.get(current)! and crashed). */}
@@ -1562,7 +1598,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {toolbarEl
           ? createPortal(
               <>
-                {/* Book mode on a phone has no tab bar: the way back to Read (mock). */}
+                {/* Book mode on a phone has no tab bar: the way back to Read. */}
                 {book ? (
                   <Link
                     to="/"
@@ -1602,7 +1638,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                 </span>
                 <ModeMenu modes={MODES} value={mode} onChange={(v) => setMode(v as ReaderMode)} />
                 <span className="rbar-tools">
-                  {/* Focus mode (full screen), easy to find (M6). */}
+                  {/* Focus mode (full screen), easy to find. */}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -1693,7 +1729,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     onShortcuts={() => setShortcutsOpen(true)}
                   />
                 </span>
-                {/* On a computer the way back is always in the bar (R1); the phone has ‹ or tabs. */}
+                {/* On a computer the way back is always in the bar; the phone has ‹ or tabs. */}
                 <Link to="/" className="rbar-home">
                   Back to library
                 </Link>
@@ -1753,7 +1789,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           pageBody
         )}
         {/* In book mode the easier version opens over the page, not in its flow: in the flow
-            it made the page longer and the screens re-measure (M6). */}
+            it made the page longer and the screens re-measure. */}
         {book && simplifyAt === current ? (
           <div className="simplify-over" role="dialog" aria-label="Simplify this page">
             <SimplifyPage
@@ -1781,7 +1817,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         </AnchoredPopover>
         {book ? (
           <div className="book-margin" aria-hidden={!bare}>
-            {/* The phone's way back while the controls are hidden (R8-7). */}
+            {/* The phone's way back while the controls are hidden. */}
             <Link to="/" className="book-margin-back" tabIndex={bare ? 0 : -1}>
               <span aria-hidden>‹</span> Library
             </Link>
@@ -1809,7 +1845,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             />
             {timeLeft ? (
               <p className="book-left" aria-live="polite">
-                {/* "2 of 11" on the left, "1 min left" on the right (the mock), read as one line;
+                {/* "2 of 11" on the left, "1 min left" on the right, read as one line;
                     "Page 2 of 11" while the controls show. */}
                 <span>
                   <span className="book-left-page">Page </span>

@@ -82,7 +82,7 @@ export function RecordingsPack({
   ask = false,
 }: {
   autoStart?: boolean;
-  /** Onboarding: one plain question, Download or Not now (m5). */
+  /** Onboarding: one plain question, Download or Not now. */
   ask?: boolean;
 }) {
   const [dismissed, setDismissed] = useState(false);

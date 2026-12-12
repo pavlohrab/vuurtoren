@@ -9,7 +9,7 @@
 # The image holds code and libraries only. The data (dictionary, Tatoeba sentences, translation
 # model; ~100 MB download, ~185 MB installed) are versioned *data packs* on the /data volume:
 # at startup the server installs missing or outdated packs in the background, from
-# VUURTOREN_PACKS_DIR (bundled archives, the -full image), VUURTOREN_PACKS_URL (release assets) or, with
+# VUURTOREN_PACKS_DIR (bundled archives, the -full image), VUURTOREN_PACKS_URL (the data host) or, with
 # neither, by building them here from the pinned upstream sources with scripts/ (~10 minutes,
 # once). See vuurtoren_nlp/packs.py and docs/dev/architecture.md ("Data packs").
 #

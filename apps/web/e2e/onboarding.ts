@@ -20,8 +20,8 @@ export async function finishOnboarding(page: Page): Promise<void> {
 }
 
 /**
- * From the 500 words' screen on: the first story comes first (JR9); from there Check your
- * level, Not yet to every word, Start reading.
+ * From the 500 words' screen on: the first story comes first; from there Check your level, Not yet
+ * to every word, Start reading.
  */
 export async function checkLevel(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Check your level" }).click({ timeout: 40_000 });

@@ -16,7 +16,7 @@ import { SavedNote } from "./SavedNote.js";
 import { useAutosave } from "./useAutosave.js";
 import { errorText } from "../../services/errors.js";
 
-/** Settings → Language & decks: the language profile. */
+/** Settings → Your words: the language profile. */
 export function LanguageDecksSettings() {
   const services = useServices();
   const qc = useQueryClient();

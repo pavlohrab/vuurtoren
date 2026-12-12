@@ -55,7 +55,7 @@ const signals = [
   sig("fiets", { state: "seen", hasCard: false, pKnown: 0.2, taps: 3 }),
 ];
 
-describe("a lesson (4.7)", () => {
+describe("a lesson (5.7)", () => {
   it("reviews the exact due skills and leaves tomorrow’s items alone", () => {
     const states = [
       itemState("huis", "gender", { due: NOW - 2 }),
@@ -110,7 +110,7 @@ describe("a lesson (4.7)", () => {
     expect(a[0]!.key === "huis" || a.some((e) => e.key === "huis")).toBe(true);
   });
 
-  it("a beginner gets no perfect or past-tense exercises (P2)", () => {
+  it("a beginner gets no perfect or past-tense exercises", () => {
     const lezen = word("lezen", {
       pos: "VERB",
       state: "learning",
@@ -163,7 +163,7 @@ describe("a lesson (4.7)", () => {
     expect(back).not.toBeNull();
     expect(back!.kind).not.toBe(missed.kind);
     expect(STEP_OF[back!.kind]).toBeLessThanOrEqual(Math.max(2, STEP_OF[missed.kind] - 1));
-    // Never speaking or listening: those can be skipped, and the word must come back (P5).
+    // Never speaking or listening: those can be skipped, and the word must come back.
     for (let seed = 1; seed < 40; seed++) {
       const again = comeBack(
         missed,
@@ -372,5 +372,31 @@ describe("a lesson (4.7)", () => {
       createRng(12),
     ).map((e) => e.prompt.sentence);
     expect(kinds).not.toContain("Hij beklimt de trap.");
+  });
+
+  it("picks another exercise for a word forgotten since its last answer", () => {
+    const answers = [
+      { key: "huis", kind: "scramble" as const, result: 1, at: NOW - 40 * 86_400_000 },
+      { key: "huis", kind: "cloze-typed" as const, result: 1, at: NOW - 39 * 86_400_000 },
+    ];
+    const pick = (forgetting?: number) =>
+      buildLesson(
+        {
+          words,
+          // No card, so the easiest step is open to it.
+          signals: [
+            sig("huis", { hasCard: false, ...(forgetting === undefined ? {} : { forgetting }) }),
+          ],
+          states: [],
+          answers,
+          now: NOW,
+          only: new Set(["huis"]),
+        },
+        createRng(1),
+      ).find((e) => e.key === "huis" && !UNGRADED.has(e.kind))!;
+    // No forgetting: the same exercise as without the forgetting shift.
+    expect(pick(0).kind).toBe(pick().kind);
+    // Forgotten: the lower grip changes the pick (cloze-choice to gender, where a guess helps).
+    expect(pick(-4).kind).not.toBe(pick().kind);
   });
 });

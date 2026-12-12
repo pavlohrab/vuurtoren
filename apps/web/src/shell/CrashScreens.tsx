@@ -1,7 +1,7 @@
 /**
  * What shows instead of a black screen when drawing a screen fails: on Android an error while
- * rendering left the whole app black until it was closed (feedback, 28 Nov). A screen that
- * fails says so and offers Try again and the way back; anything outside the screens (the shell,
+ * rendering left the whole app black until it was closed (feedback). A screen that fails says so
+ * and offers Try again and the way back; anything outside the screens (the shell,
  * the feedback sheet) falls back to a page with Reload.
  */
 import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
@@ -33,7 +33,7 @@ function frames(error: unknown): string[] {
 /**
  * Where an error came from in the built app (`index-BigcXd_W.js:9:41234`), or "". With the
  * same version built with source maps this names the line of code: a crash we can't reproduce
- * still says where it is (Review → Feedback, 1 Dec).
+ * still says where it is.
  */
 export function crashPlace(error: unknown): string {
   return frames(error)[0] ?? "";

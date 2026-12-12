@@ -1,6 +1,6 @@
 /**
- * P4 · A lesson outlives a visit to a grammar page. The running lesson is kept in memory while
- * the app is open (its exercises, where you are, what you answered), so coming back to Practice
+ * A lesson outlives a visit to a grammar page. The running lesson is kept in memory while the app
+ * is open (its exercises, where you are, what you answered), so coming back to Practice
  * resumes it at the same exercise; and Back on the grammar topic opened from the lesson returns
  * to Practice, not to the Grammar list.
  */

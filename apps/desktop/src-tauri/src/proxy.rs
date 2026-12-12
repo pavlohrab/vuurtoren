@@ -90,7 +90,7 @@ pub async fn handle(app: AppHandle, req: Request<Vec<u8>>) -> Response<Vec<u8>> 
 }
 
 /// Forward one request to the language server (the page's `vuurtoren-nlp:` requests, and a
-/// connected phone's `/nlp/…` on the home network, SY1). Waits for the server to start.
+/// connected phone's `/nlp/…` on the home network). Waits for the server to start.
 pub async fn forward(
     app: &AppHandle,
     method: &str,

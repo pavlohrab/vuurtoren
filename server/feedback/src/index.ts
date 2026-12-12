@@ -1,6 +1,6 @@
 /**
- * The feedback Worker at issue.vuurtoren.app (FB1). The app sends a report (text, a voice note,
- * a screenshot, device facts); it is stored (D1; the files in R2 when a bucket is bound) and sent to Pavlo's Telegram with two
+ * The feedback Worker at issue.vuurtoren.app. The app sends a report (text, a voice note, a
+ * screenshot, device facts); it is stored (D1; the files in R2 when a bucket is bound) and sent to Pavlo's Telegram with two
  * buttons. "Make issue" turns it into a GitHub issue, "Done" closes it. Pavlo's reply to the
  * message goes back to the tester's app, when they agreed to that.
  *
@@ -199,8 +199,8 @@ async function report(req: Request, env: Env): Promise<Response> {
 }
 
 /**
- * The tester's own topic in Pavlo's Telegram group (FB2): made the first time a device writes,
- * renamed when the tester gives a name. In a chat without topics (Pavlo's private chat) there
+ * The tester's own topic in Pavlo's Telegram group: made the first time a device writes, renamed
+ * when the tester gives a name. In a chat without topics (Pavlo's private chat) there
  * is none, and everything goes there as before.
  */
 async function topicFor(env: Env, r: Report): Promise<number | null> {
@@ -409,7 +409,7 @@ async function telegram(req: Request, env: Env): Promise<Response> {
   }
 
   // Pavlo replies to a report's message: it goes to the tester's app.
-  // Pavlo writes to a tester: in their topic (FB2), or as a reply to a report's message.
+  // Pavlo writes to a tester: in their topic, or as a reply to a report's message.
   const m = u.message;
   if (m?.text && String(m.chat.id) === env.TG_CHAT_ID) {
     let device: string | null = null;

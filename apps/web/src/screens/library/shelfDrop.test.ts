@@ -20,7 +20,7 @@ function drop(data: Record<string, string>, keys: { ctrlKey?: boolean } = {}) {
 }
 
 describe("dropping a cover on a shelf", () => {
-  it("moves it, from another shelf or from none; Ctrl doesn't copy (Pavlo, F5)", () => {
+  it("moves it, from another shelf or from none; Ctrl doesn't copy", () => {
     const onDrop = vi.fn();
     const h = shelfDrop(onDrop, () => {});
     const data = { [DRAG_TYPE]: JSON.stringify(["t1"]), [FROM_SHELF_TYPE]: "s1" };

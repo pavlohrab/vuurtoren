@@ -55,19 +55,19 @@ describe("grammar margin marks", () => {
     expect(mark).toHaveFocus();
   });
 
-  it("'Focus on this' marks the topic all through the text, with a count and ‹ ›", async () => {
+  it("'Highlight this' marks the topic all through the text, with a count and ‹ ›", async () => {
     // Page by page with Next: the scroll reader (book mode is one flow).
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     setup();
     await userEvent.click(
       await screen.findByRole("button", { name: "Grammar: Separable verbs" }, SLOW),
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Focus on this" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
     expect(
-      screen.getByRole("button", { name: "Grammar focus: Separable verbs. Change" }),
+      screen.getByRole("button", { name: "Highlighting: Separable verbs. Change" }),
     ).toBeInTheDocument();
     const status = () =>
-      within(screen.getByRole("group", { name: "Grammar focus" })).getByRole("status");
+      within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status");
     expect(status()).toHaveTextContent("1 on this page");
     // In focus, margin marks step aside.
     expect(screen.queryByRole("button", { name: /^Grammar: / })).toBeNull();
@@ -90,7 +90,7 @@ describe("grammar margin marks", () => {
     act(() => document.body.focus());
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(tok("neemt")).not.toHaveClass("k-tok--spot"));
-    expect(screen.queryByRole("group", { name: "Grammar focus" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Highlight grammar" })).toBeNull();
   });
 
   it("the picker (in the … menu) suggests topics and searches the ones in the text", async () => {
@@ -100,7 +100,7 @@ describe("grammar margin marks", () => {
     await screen.findByRole("button", { name: "Grammar: Separable verbs" }, SLOW);
     await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
     await userEvent.click(
-      await screen.findByRole("menuitem", { name: "Grammar focus: off. Choose" }),
+      await screen.findByRole("menuitem", { name: "Highlight grammar: off. Choose" }),
     );
     const pop = await screen.findByRole("dialog", { name: "Choose a grammar topic" });
     expect(within(pop).getByText("Suggested")).toBeInTheDocument();
@@ -109,12 +109,12 @@ describe("grammar margin marks", () => {
     const option = within(pop).getByRole("option", { name: /Subordinate clauses/ });
     await userEvent.click(option);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const focus = screen.getByRole("group", { name: "Grammar focus" });
+    const focus = screen.getByRole("group", { name: "Highlight grammar" });
     expect(within(focus).getByRole("status")).toHaveTextContent("None on this page");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() =>
       expect(
-        within(screen.getByRole("group", { name: "Grammar focus" })).getByRole("status"),
+        within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status"),
       ).toHaveTextContent("1 on this page"),
     );
     expect(tok("omdat")).toHaveClass("k-tok--spot");

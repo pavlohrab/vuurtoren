@@ -1,9 +1,17 @@
-/** Sync through a Vuurtoren server's `/api/sync`, with a sync token made on that server. */
-import type { SyncStore } from "@app/db";
+/**
+ * Sync through a Vuurtoren server's `/api/sync`, with a sync token made on that server. The
+ * user's own computer (Connect a phone) answers the same way: `kind` "computer" names it so.
+ */
+import { type SyncStore, placeName } from "@app/db";
 import { SyncPlaceError, readError } from "./errors.js";
 import { placeLabel } from "./labels.js";
 
-export function serverStore(url: string, token: string, fetch: typeof globalThis.fetch): SyncStore {
+export function serverStore(
+  url: string,
+  token: string,
+  fetch: typeof globalThis.fetch,
+  kind: "server" | "computer" = "server",
+): SyncStore {
   const base = url.replace(/\/+$/, "");
   // X-Vuurtoren: a server with sign-in off has no token to check, and asks for it on writes.
   const auth = { authorization: `Bearer ${token}`, "x-vuurtoren": "1" };
@@ -16,30 +24,34 @@ export function serverStore(url: string, token: string, fetch: typeof globalThis
         headers: { ...auth, ...init.headers },
       });
     } catch {
-      throw new SyncPlaceError(`Vuurtoren at ${new URL(base).host} cannot be reached.`);
+      throw new SyncPlaceError(`Cannot reach ${placeName(kind)}.`);
     }
     if (res.status === 401) {
-      throw new SyncPlaceError("The server did not accept the sync token.");
+      throw new SyncPlaceError(`${placeName(kind, "The")} did not accept the sync token.`);
     }
-    // The user's computer moved to another place (SY5): it says where to go now.
+    // The user's computer moved to another place: it says where to go now.
     if (res.status === 410) {
       const said = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new SyncPlaceError(said.error ?? "Your computer syncs through another place now.");
+      throw new SyncPlaceError(
+        said.error ??
+          "Your computer syncs through another sync option now. On your phone, scan its new code, or choose that sync option in Settings → Your devices.",
+      );
     }
     return res;
   };
   const file = (path: string) => `/api/sync/file?path=${encodeURIComponent(path)}`;
   return {
     label: placeLabel({ kind: "server", url: base }),
+    kind,
     async list(dir) {
       const res = await call(`/api/sync/list?dir=${encodeURIComponent(dir)}`);
-      if (!res.ok) throw await readError(res);
+      if (!res.ok) throw await readError(res, kind);
       return ((await res.json()) as { names: string[] }).names;
     },
     async get(path) {
       const res = await call(file(path));
       if (res.status === 404) return null;
-      if (!res.ok) throw await readError(res);
+      if (!res.ok) throw await readError(res, kind);
       return new Uint8Array(await res.arrayBuffer());
     },
     async put(path, bytes) {
@@ -48,7 +60,7 @@ export function serverStore(url: string, token: string, fetch: typeof globalThis
         headers: { "content-type": "application/octet-stream" },
         body: bytes as BodyInit,
       });
-      if (!res.ok) throw await readError(res);
+      if (!res.ok) throw await readError(res, kind);
     },
     async create(path, bytes) {
       const res = await call(file(path), {
@@ -57,25 +69,25 @@ export function serverStore(url: string, token: string, fetch: typeof globalThis
         body: bytes as BodyInit,
       });
       if (res.status === 409) return false;
-      if (!res.ok) throw await readError(res);
+      if (!res.ok) throw await readError(res, kind);
       return true;
     },
     async remove(path) {
       const res = await call(file(path), { method: "DELETE" });
-      if (!res.ok && res.status !== 404) throw await readError(res);
+      if (!res.ok && res.status !== 404) throw await readError(res, kind);
     },
     async archive() {
       const res = await call("/api/sync/archive", { method: "POST" });
       if (res.status === 403)
         throw new SyncPlaceError("Only the server's owner can start sync again there.");
-      if (!res.ok) throw await readError(res);
+      if (!res.ok) throw await readError(res, kind);
       return ((await res.json()) as { archive: string | null }).archive;
     },
     async restore(name) {
       const res = await call(`/api/sync/restore?name=${encodeURIComponent(name)}&replace=1`, {
         method: "POST",
       });
-      if (!res.ok) throw await readError(res);
+      if (!res.ok) throw await readError(res, kind);
     },
   };
 }

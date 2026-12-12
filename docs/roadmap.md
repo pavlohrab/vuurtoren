@@ -5,7 +5,7 @@ What we plan to add to Vuurtoren next.
 ## Next
 
 - **Review reminders.** If you turn them on, the app reminds you when you have cards to review, at
-  most once a day. You can snooze it, and hide how many cards are waiting.
+  most once a day. You can snooze a reminder, and hide how many cards are waiting.
 - **Optional gamification.** A weekly goal, like reviewing on 3 days, without points or a streak
   you can lose.
 
@@ -17,10 +17,9 @@ What we plan to add to Vuurtoren next.
 
 ## Later
 
-- **Weave reading.** An English text with Dutch islands that grow as you learn.
+- **English with Dutch words.** An English text where more and more words are in Dutch as you
+  learn.
 - **Vuurtoren Sync.** Sign in on each device and they sync, with nothing to set up.
-- **Screen-sized pages.** In paged mode, one swipe moves one screen, also when you turn the phone
-  or change the text size.
 
 ## Known issues
 
@@ -29,7 +28,7 @@ We're working on these:
 - The Windows and macOS installers are built but not yet tested on a real machine.
 - When you import a course book, a page can join the page before it, and the outline then says
   "No text on this page".
-- A text added on a phone without a language server waits until your computer has prepared it.
+- A text added on a phone with no server to prepare it waits until your computer has prepared it.
   See [On your phone](phones.md).
 
 Hard to fix, because they come from the tools Vuurtoren builds on:

@@ -15,7 +15,7 @@ const TYPE_LABEL: Record<BookExerciseView["type"], string> = {
   "sentence-building": "Build sentences",
   choice: "Choose",
   matching: "Match",
-  "open-task": "Open task",
+  "open-task": "Free writing",
   listening: "Listening",
   unknown: "Text",
 };

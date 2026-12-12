@@ -6,7 +6,7 @@
  *
  * Only the first start plays the whole drawing. Every later start leaves as soon as the app is
  * ready (about 0.6 s), with a short fade: the drawing used to hold a ready app for 3.5–5.5 s
- * on every launch (A9).
+ * on every launch.
  */
 
 /** The drawing ends at about this time after the page starts (index.html's delays: the last

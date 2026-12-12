@@ -130,7 +130,7 @@ async function openBrowser(lock: HeldLock, server: PageServer | null): Promise<B
     await Promise.all([import("@app/db"), import("@app/db/web"), import("./services/live.js")]);
   mark("code loaded");
   const driver = await createWebDriver("vuurtoren");
-  // Another tab may ask for the database ("Use here instead"): let go of OPFS at once.
+  // Another tab may ask for the database ("Use Vuurtoren in this tab"): let go of OPFS at once.
   lock.onTakenOver(() => {
     driver.terminate();
     void show({ kind: "elsewhere" });
@@ -170,7 +170,7 @@ async function openBrowser(lock: HeldLock, server: PageServer | null): Promise<B
   });
   // Ask the browser not to evict the data under storage pressure. Not waited for long: Firefox
   // asks the user first (a prompt in the address bar), and the page stayed empty until they
-  // answered (Pavlo, 28 Nov). The answer still comes; the app opens in the meantime.
+  // answered. The answer still comes; the app opens in the meantime.
   const persisted: boolean | null = await Promise.race([
     Promise.resolve(navigator.storage?.persist?.()).then(
       (granted) => granted ?? null,
@@ -232,7 +232,7 @@ async function boot(): Promise<Boot> {
   if (desktop?.home) return bootDesktop(desktop);
   const demo = isDemo();
   // The demo looks like a set-up app: a recent sync, so no "Connect Anki" prompts.
-  // The demo data loads only for the demo (or the fallback below), not on every start (P4).
+  // The demo data loads only for the demo (or the fallback below), not on every start.
   if (demo) {
     const { createMockServices } = await import("./services/mock.js");
     return { kind: "app", services: createMockServices({ synced: true, demoLibrary: true }) };
@@ -260,7 +260,7 @@ const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 const reactRoot = createRoot(root);
 
-/** Render a boot result (also used again after "Use here instead" or a login). */
+/** Render a boot result (also used again after "Use Vuurtoren in this tab" or a login). */
 function show(b: Boot): Promise<void> {
   let node: ReactNode;
   switch (b.kind) {

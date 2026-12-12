@@ -83,7 +83,9 @@ describe("the desktop app's database", () => {
   });
 
   it("refuses a missing file, and a file of another version", async () => {
-    await expect(openLocalData(join(dir, "none.sqlite"))).rejects.toThrow(/desktop app/);
+    await expect(openLocalData(join(dir, "none.sqlite"))).rejects.toThrow(
+      /Settings → Data shows where it is/,
+    );
     const app = await createRepository(await createNodeDriver(file));
     await app.close();
     const raw = await createNodeDriver(file);

@@ -37,9 +37,9 @@ export function ClaudeCodeSettings() {
     <section className="stack" aria-label="Use with Claude">
       <h3 style={{ margin: 0 }}>Use with Claude</h3>
       <p style={{ margin: 0, color: "var(--ink-muted)" }}>
-        No API key? Claude Code and Claude Desktop can use Vuurtoren with your Claude subscription.
-        Claude then reads your known words, words to learn, courses and grammar pages, saves the
-        stories it writes to Your texts and suggests words, which you confirm under Words.
+        Without an API key, Claude Code and Claude Desktop can use Vuurtoren with your Claude
+        subscription. Claude then reads your known words, words to learn, courses and grammar pages,
+        saves the stories it writes to Your texts and suggests words, which you confirm under Words.
       </p>
       {dbPath ? (
         <>

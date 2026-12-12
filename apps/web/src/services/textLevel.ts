@@ -1,6 +1,6 @@
 /**
- * A text's rough level (m5, LV7; .plan/notes/levels.md): the first band of the starter list
- * that holds 95% of the text's running words. A1 is the first 1000 words, A2 2000, B1 3500, B2
+ * A text's rough level: the first band of the starter list that holds 95% of the text's running
+ * words. A1 is the first 1000 words, A2 2000, B1 3500, B2
  * the whole list: the same bands the bundled stories are written to. Names, numbers and the
  * detached half of a split verb don't count. Checked on the 35 stories: 18 on their own level,
  * 34 within one. NT2Lex was tried too and was too coarse for texts (every story came out A2).
@@ -60,8 +60,8 @@ const MIN_HITS = 3;
 const LEVELS: RoughLevel[] = ["A1", "A2", "B1", "B2", "C1"];
 
 /**
- * A text's grammar level (LV8, notes/levels.md): the first level that holds 80% of its grammar
- * hits, by their topics' levels. On the 35 stories 33 come out within one level of the one they
+ * A text's grammar level: the first level that holds 80% of its grammar hits, by their topics'
+ * levels. On the 35 stories 33 come out within one level of the one they
  * were written to; A1 stories come out A2 (they use the perfect tense and split verbs, A2
  * topics), which is true of them. Null with fewer than three hits.
  */

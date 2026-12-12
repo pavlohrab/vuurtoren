@@ -1,6 +1,6 @@
 /**
- * How Practice reacts (mock-practice-polish.html): Dutch said by itself, small sounds, movement,
- * the word said when a word card opens, a buzz on a miss. Remembered per device (localStorage),
+ * How Practice reacts: Dutch said by itself, small sounds, movement, the word said when a word card
+ * opens, a buzz on a miss. Remembered per device (localStorage),
  * all on except the buzz. Movement also stops when the system asks for less motion.
  */
 import { useEffect, useState } from "react";
@@ -81,7 +81,7 @@ let ctx: AudioContext | null = null;
 let out: AudioNode | null = null;
 /** A silent sample was played once inside a tap (WebKit starts audio only that way). */
 let primed = false;
-// Louder than the first round (M6: hard to hear on a phone next to the voice).
+// Louder than the first round (hard to hear on a phone next to the voice).
 const VOLUME = 1;
 const LOUDER = 3;
 /** Sounds start this far ahead (s): a context that just woke up drops its first few ms. */
@@ -178,7 +178,7 @@ export type Sound = "tick" | "right" | "wrong" | "done";
 const SOUNDS: Record<Sound, (c: AudioContext, t: number) => void> = {
   // Soft pop: a tile placed, a pair matched.
   tick: (c, t) => note(c, t, [520, 260], 0.06, 0.06, "sine"),
-  // Three bright notes, quick and rising (mock-practice-reward.html, B; Pavlo 26 Nov).
+  // Three bright notes, quick and rising.
   right: (c, t) => [659, 784, 1047].forEach((f, i) => note(c, t + i * 0.07, f, 0.2, 0.04)),
   // Two notes down, the mirror of "right" (high enough for phone speakers).
   wrong: (c, t) => {

@@ -106,7 +106,7 @@
   width: 100%;
 }
 /* A long meaning (or a long compound) wraps in its cell: it never pushes the State and Level
-   columns away or makes the page wider than the phone (feedback 28 Nov). */
+   columns away or makes the page wider than the phone. */
 .words-table td {
   overflow-wrap: anywhere;
 }
@@ -283,7 +283,7 @@
   }
 }
 
-/* Desktop Words (mock A, UI1): Today and the lists on the left, the list in the middle, the word
+/* Desktop Words: Today and the lists on the left, the list in the middle, the word
    panel on the right. Below 1100px (and on phones) the left column is not shown: Words home has
    the same things. */
 .words-aside {
@@ -313,7 +313,7 @@
     min-width: 0;
   }
   /* Words home is this page here: no "‹ Words" that would only come back, and the levels are
-     in the column (UI5), so the strip on top goes. */
+     in the column, so the strip on top goes. */
   .words-desk .words-room {
     display: none;
   }
@@ -326,7 +326,7 @@
   }
 }
 
-/* The column's Levels and From your texts (mock MK2 A). */
+/* The column's Levels and From your texts. */
 .words-levels,
 .words-from-texts {
   display: grid;
@@ -417,7 +417,7 @@
   }
 }
 
-/* Words that came from Anki in the level bars (mock anki-to-vuurtoren.html): from Anki the full
+/* Words that came from Anki in the level bars: from Anki the full
    colour, learned in Vuurtoren lighter. */
 .words-levels ul[data-anki] .words-level-bar > span:not(.words-level-bar-learning) {
   background: color-mix(in srgb, var(--known, #4f7a4f) 50%, var(--surface));
@@ -454,7 +454,7 @@
   background: color-mix(in srgb, var(--known, #4f7a4f) 50%, var(--surface));
 }
 
-/* S4 · Words on a phone (mock journey 04): the search with Filters and ⋯ beside it, then the
+/* Words on a phone: the search with Filters and ⋯ beside it, then the
    states, then the words. Source and Level wait behind Filters; the list's tools are in ⋯. */
 .words-phone-tools {
   display: none;
@@ -536,7 +536,7 @@
   text-decoration: none;
 }
 
-/* MEANING-1: a meaning under its word, indented. */
+/* A meaning under its word, indented. */
 .words-row[data-meaning] .words-open {
   padding-inline-start: 18px;
   color: var(--ink-muted);

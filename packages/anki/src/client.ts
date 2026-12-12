@@ -212,6 +212,11 @@ export class AnkiConnectClient {
     return out;
   }
 
+  /** A deck's preset as Anki's legacy JSON (getDeckConfig), or null when the call fails. */
+  async deckConfig(deck: string): Promise<unknown> {
+    return this.invoke<unknown>("getDeckConfig", { deck }).catch(() => null);
+  }
+
   /** Send up to 100 v1 calls in one JSON-RPC batch request. */
   async rpcBatch<T>(calls: { method: string; params: unknown }[]): Promise<(T | null)[]> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };

@@ -181,7 +181,7 @@ describe("text extras", () => {
     const extras = createLiveExtras({ repo, bundledFor: none, nlp: down, dictionary });
     const text = (await repo.getText("t1"))!;
     const here = await extras.seed(text, TOKENS);
-    // Each word's English in its sentence, for the reader's per-sentence meanings (MEANING-1).
+    // Each word's English in its sentence, for the reader's per-sentence meanings.
     const kat = TOKENS.find((t) => t.text === "kat")!;
     expect(here?.get(kat.i)).toBe("w3");
     expect(

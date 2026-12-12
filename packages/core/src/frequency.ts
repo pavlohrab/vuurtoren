@@ -1,7 +1,7 @@
 /**
- * How common a word is, in words (LV9): from its Zipf frequency (wordfreq, frozen data, so the
- * same word always gets the same label). Shown beside NT2Lex's level, never mixed with it:
- * frequency can't predict that level (notes/levels.md, 25 Nov).
+ * How common a word is, in words: from its Zipf frequency (wordfreq, frozen data, so the same word
+ * always gets the same label). Shown beside NT2Lex's level, never mixed with it:
+ * frequency can't predict that level.
  *
  * Zipf 5 is about once in 100,000 words, 3 once in a million.
  */

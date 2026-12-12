@@ -8,6 +8,7 @@ import {
   resetDegraded,
   retryDegraded,
   subscribeDegraded,
+  syncUnreachable,
   watchClient,
 } from "./degraded.js";
 import { freshnessHeld, holdFreshness, onFreshnessReleased } from "./freshness.js";
@@ -77,5 +78,16 @@ describe("freshness holds", () => {
     expect(freshnessHeld()).toBe(false);
     expect(released).toHaveBeenCalledOnce();
     off();
+  });
+});
+
+describe("sync that stopped answering", () => {
+  it("names the place you chose", () => {
+    expect(syncUnreachable("server")).toBe(
+      "Sync can't reach your server. Your changes stay here until it does.",
+    );
+    expect(syncUnreachable("computer")).toMatch(/^Sync can't reach your computer\./);
+    expect(syncUnreachable("folder")).toMatch(/^Sync can't reach the folder\./);
+    expect(syncUnreachable("webdav")).toMatch(/^Sync can't reach the WebDAV address\./);
   });
 });

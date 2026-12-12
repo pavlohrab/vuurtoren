@@ -1,5 +1,5 @@
 /**
- * Settings > Advanced > Server status: what a self-hoster checks first when something is off.
+ * Settings → Data → Advanced → Server status: what a self-hoster checks first when something is off.
  * Everything is asked from this browser (so Anki's row is the real answer for this device):
  * the open health endpoints of the api (`/api/health`) and the language server (`<nlp>/health`),
  * the data counters, the AnkiConnect status. scripts/doctor.sh does the same from a shell.
@@ -125,7 +125,7 @@ export function ServerStatus() {
     else if (api.error) {
       rows.push({ label: "Server", tone: "error", value: `No answer (${why(api.error)})` });
     } else if (api.data) {
-      rows.push({ label: "Server", tone: "ok", value: "Sync place and language server" });
+      rows.push({ label: "Server", tone: "ok", value: "Sync and language server" });
       rows.push(
         api.data.authRequired
           ? {
@@ -138,7 +138,7 @@ export function ServerStatus() {
           : {
               label: "Sign-in",
               tone: "warn",
-              value: "Off: anyone who can open this address can use its sync place",
+              value: "Off: anyone who can open this address can sync through this server",
             },
       );
     }
@@ -190,7 +190,7 @@ export function ServerStatus() {
           rows.push({
             label: "Texts are analyzed",
             tone: "ok",
-            value: `At ${hostOf(h.url)} · this computer when it can't be reached`,
+            value: `At ${hostOf(h.url)}, or on this computer when the server can't be reached`,
           });
       }
       const offline =
@@ -377,8 +377,8 @@ interface SyntaxDotStatus {
 }
 
 /**
- * SX4: on a Linux computer, SyntaxDot (the better sentence structure) comes from here instead
- * of four commands in the install guide. Elsewhere it can't run, and this says nothing.
+ * On a Linux computer, SyntaxDot (the better sentence structure) comes from here instead of four
+ * commands in the install guide. Elsewhere it can't run, and this says nothing.
  */
 export function SyntaxDotDownload({ nlp, onDone }: { nlp: string; onDone: () => void }) {
   const qc = useQueryClient();

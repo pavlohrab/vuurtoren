@@ -289,7 +289,7 @@ async fn dictionary_entry(
     state: tauri::State<'_, State>,
 ) -> Result<Option<serde_json::Value>, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    // The levels pack (OF4): fetched quietly the first time a card needs it in this run.
+    // The levels pack: fetched quietly the first time a card needs it in this run.
     if !levels::path_in(&dir).is_file() && levels::wanted().is_some() && levels::first_try() {
         let (client, dir) = (state.client.clone(), dir.clone());
         tauri::async_runtime::spawn(async move {
@@ -328,7 +328,7 @@ async fn dictionary_install(
     app: AppHandle,
     state: tauri::State<'_, State>,
 ) -> Result<&'static str, String> {
-    let pack = dictionary::Pack::wanted().ok_or("This build names no dictionary pack.")?;
+    let pack = dictionary::Pack::wanted().ok_or("This version has no dictionary to download.")?;
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     // The data host first: Cloudflare keeps a copy close by, so it is fast. The connected server
     // only when that fails (a home server sends it through the home upload, much slower).
@@ -431,7 +431,7 @@ async fn audio_install(
     app: AppHandle,
     state: tauri::State<'_, State>,
 ) -> Result<&'static str, String> {
-    let pack = audio::Pack::wanted().ok_or("This build names no recordings pack.")?;
+    let pack = audio::Pack::wanted().ok_or("This version has no recordings to download.")?;
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     // The data host first: Cloudflare keeps a copy close by, so it is fast. The connected server
     // only when that fails (a home server sends it through the home upload, much slower).
@@ -545,7 +545,7 @@ async fn db_close(state: tauri::State<'_, State>) -> Result<(), String> {
     Ok(())
 }
 
-/// The whole database as a SQLite file (raw bytes; Settings > Data > Download backup).
+/// The whole database as a SQLite file (raw bytes; Settings → Data → Download backup).
 #[tauri::command]
 async fn db_export(
     app: AppHandle,
@@ -686,7 +686,7 @@ async fn sync_allow_host(
     let dialog = app
         .dialog()
         .message(format!(
-            "Vuurtoren will send your encrypted sync files to {origin}.{plain}\n\nAllow this only for a sync place you set up yourself."
+            "Vuurtoren will send your encrypted sync files to {origin}.{plain}\n\nAllow this only if you set up sync with this address yourself."
         ))
         .title(format!("Sync with {host}?"))
         .buttons(MessageDialogButtons::OkCancelCustom(
@@ -726,7 +726,7 @@ async fn sync_fetch(
         .contains(&sync::origin(&url))
     {
         return Err(format!(
-            "Sync with {} is not allowed yet. Set up the sync place again in Settings.",
+            "Sync with {} is not allowed yet. Set up sync again in Settings.",
             url.host_str().unwrap_or_default()
         ));
     }
@@ -735,6 +735,8 @@ async fn sync_fetch(
         Some(sha256) => pinned::client(sha256)?,
         None => state.sync_client.clone(),
     };
+    // The page wraps these errors in the name of the place the user chose ("Cannot reach your server").
+    let host = url.host_str().unwrap_or_default().to_string();
     let mut builder = client
         .request(method, url)
         .timeout(Duration::from_secs(120));
@@ -752,9 +754,9 @@ async fn sync_fetch(
     }
     let res = builder.send().await.map_err(|e| {
         if e.is_timeout() {
-            "The sync place did not answer in time.".to_string()
+            format!("{host} did not answer in time.")
         } else {
-            format!("Cannot reach the sync place: {e}")
+            format!("Cannot reach {host}: {e}")
         }
     })?;
     let status = res.status().as_u16();
@@ -773,8 +775,8 @@ struct Probed {
     proof: String,
 }
 
-/// The typed code's first step (SY9): ask the computer at `base` (a home-network address) to
-/// prove it knows the code. Returns the certificate it showed and its proof; the page checks the
+/// The typed code's first step: ask the computer at `base` (a home-network address) to prove it
+/// knows the code. Returns the certificate it showed and its proof; the page checks the
 /// proof and only then pairs, pinned to that certificate.
 #[tauri::command]
 async fn sync_probe(base: String, nonce: String) -> Result<Probed, String> {
@@ -1085,7 +1087,7 @@ pub fn run() {
             });
             #[cfg(desktop)]
             desktop::before_window(&handle);
-            // Connected phones sync with this computer from the start (SY1).
+            // Connected phones sync with this computer from the start.
             #[cfg(desktop)]
             lan_cmd::resume(&handle);
 

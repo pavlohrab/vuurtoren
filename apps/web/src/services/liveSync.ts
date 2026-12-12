@@ -11,6 +11,7 @@
 import type { KeyValueStorage } from "@app/ai";
 import {
   type Argon2Cost,
+  type PlaceKind,
   type SyncKey,
   type SyncProblem,
   type SyncStore,
@@ -25,6 +26,7 @@ import {
   seedSyncData,
   toBase64,
   newRecoveryKey,
+  placeName,
   readVault,
   syncOnce,
   unlockVault,
@@ -127,7 +129,7 @@ export interface LiveSyncDeps {
   changed: () => void;
   /**
    * A computer that shares its folder with phones (Connect a phone): it left that folder, so
-   * its phones must be told (SY5: one sync place per device).
+   * its phones must be told (one sync place per device).
    */
   lanMoved?: (() => Promise<void>) | undefined;
   now?: () => number;
@@ -168,6 +170,10 @@ const sameOrigin = (a: string, b: string): boolean => {
     return false;
   }
 };
+
+/** The sync option a place is: a server place pinned to its certificate is the user's computer. */
+const placeKind = (p: SyncPlace): PlaceKind =>
+  p.kind === "server" && p.pinned ? "computer" : p.kind;
 
 export function createLiveSync(deps: LiveSyncDeps) {
   const now = deps.now ?? Date.now;
@@ -251,8 +257,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
 
   /**
    * The place with its secret (a typed server token, a WebDAV password) moved to the key store,
-   * where the paired token already is (SY11): the app's storage is plain JSON on disk. A device
-   * has one place (SY5), so one slot is enough. A key store that can't save leaves it as it was.
+   * where the paired token already is: the app's storage is plain JSON on disk. A device has one
+   * place, so one slot is enough. A key store that can't save leaves it as it was.
    */
   async function keepSecret(place: SyncPlace): Promise<SyncPlace> {
     const secret =
@@ -297,12 +303,15 @@ export function createLiveSync(deps: LiveSyncDeps) {
     if (built?.id === id) return built.store;
     // In the desktop app requests go through the app: WebDAV servers rarely allow CORS.
     const pinned = place.kind === "server" ? place.pinned : undefined;
-    if (pinned && !deps.desktop) throw new Error("Your computer can be reached from the app only.");
+    if (pinned && !deps.desktop)
+      throw new Error(
+        "Syncing with your computer works only in the Vuurtoren desktop app, not in a browser.",
+      );
     const fetch = deps.desktop ? desktopFetch(deps.desktop, pinned) : deps.fetch;
     let store: SyncStore;
     switch (place.kind) {
       case "server":
-        store = serverStore(place.url, place.token, fetch);
+        store = serverStore(place.url, place.token, fetch, pinned ? "computer" : "server");
         break;
       case "webdav":
         if (!deps.desktop || !places.includes("webdav"))
@@ -428,7 +437,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
   async function once(onProgress?: (m: string) => void) {
     let saved = read();
     if (!saved) throw new Error("Sync is not set up on this device.");
-    // A place saved before SY11 with its secret in plain storage: moved to the key store now.
+    // A place saved by an older version with its secret in plain storage: moved to the key store now.
     const place = await keepSecret(saved.place);
     if (place !== saved.place) {
       saved = { ...saved, place };
@@ -443,7 +452,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
     if (!saved) throw new Error("Sync is not set up on this device.");
     const store = await storeOf(saved.place);
     const vault = await readVault(store);
-    if (!vault) throw new Error("The sync place no longer holds your Vuurtoren data.");
+    if (!vault)
+      throw new Error(`${placeName(store.kind, "The")} no longer holds your Vuurtoren data.`);
     const key = await unlockVault(vault, secret);
     return { saved, store, vault, key };
   }
@@ -454,10 +464,15 @@ export function createLiveSync(deps: LiveSyncDeps) {
    */
   async function connect(store: SyncStore, how: SetUpHow, passphrase: string | null) {
     const vault = await readVault(store);
+    const here = placeName(store.kind, "this");
     if (how === "join") {
       if (!vault) {
+        const slow =
+          store.kind === "folder"
+            ? " A synced folder can take a few minutes to bring the files."
+            : "";
         throw new OurError(
-          "There is no Vuurtoren sync data in this place yet. If another device started it, check that this is the same place (folder or address); a synced folder can take a few minutes to bring the files. To begin here instead, choose Start new sync data.",
+          `There is no Vuurtoren sync data ${placeName(store.kind, "in")} yet. If another device started it, check that it uses ${here} too.${slow} To begin here instead, choose Start syncing from this device.`,
         );
       }
       if (passphrase === null) throw new Error("Type the passphrase of your synced data.");
@@ -467,12 +482,12 @@ export function createLiveSync(deps: LiveSyncDeps) {
     }
     if (vault) {
       throw new Error(
-        "This place already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
+        `${placeName(store.kind, "This")} already holds Vuurtoren sync data. Choose Join your synced data and type its passphrase.`,
       );
     }
     if (await holdsVuurtorenData(store)) {
       throw new Error(
-        "This place already holds files from other devices, but not yet the file that opens them. If they sync here, wait until everything has arrived and choose Join existing sync data. To start over, remove the vuurtoren folder there first.",
+        `${placeName(store.kind, "This")} already holds files from other devices, but not yet the file that opens them. If they sync here, wait until everything has arrived and choose Join your synced data. To start over, remove the vuurtoren folder there first.`,
       );
     }
     const made = await createVault(passphrase, deps.cost);
@@ -497,10 +512,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
         const name = deviceName.trim().slice(0, 60) || defaultName();
         const kept = await keepSecret(await keptPlace(place, name));
         const store = await storeOf(kept);
-        onProgress?.(how === "join" ? "Opening your synced data" : "Starting your sync data");
+        onProgress?.(how === "join" ? "Opening your synced data" : "Setting up sync");
         const { key, recoveryKey } = await connect(store, how, passphrase);
-        // One place per device (SY5): a computer leaving the folder it shares with its phones
-        // tells them so.
+        // One place per device: a computer leaving the folder it shares with its phones tells them
+        // so.
         if (read()?.place.kind === "folder" && kept.kind !== "folder")
           await deps.lanMoved?.().catch(() => undefined);
         const saved: Saved = {
@@ -530,11 +545,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
         const kept = await keepSecret(await keptPlace(place, name));
         const store = await storeOf(kept);
         if (!store.archive)
-          throw new Error("Starting sync again needs a Vuurtoren server, WebDAV or a sync folder.");
+          throw new Error(`Sync cannot start again ${placeName(store.kind, "in")}.`);
         // The other devices' names, when this device can still read the old data.
         let names: Record<string, string> = {};
         const before = read();
-        // The key this device has now: back in place if starting again fails (RC5).
+        // The key this device has now: back in place if starting again fails.
         let oldKey: SyncKey | null = null;
         if (before) oldKey = await loadKey(before).catch(() => null);
         if (before && placeLabel(before.place) === placeLabel(kept)) {
@@ -549,7 +564,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         }
         onProgress?.("Keeping the old sync data as a backup");
         const backup = await store.archive();
-        onProgress?.("Starting your sync data");
+        onProgress?.("Setting up sync");
         let started: Awaited<ReturnType<typeof connect>>;
         try {
           started = await connect(store, "start", passphrase);
@@ -558,7 +573,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             ...(onProgress ? { onProgress } : {}),
           });
         } catch (e) {
-          // RC5: halfway is worse than not at all. The old data and this device's key go back.
+          // Halfway is worse than not at all. The old data and this device's key go back.
           let back = false;
           if (backup && store.restore) {
             try {
@@ -651,7 +666,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       const forget = async () => {
         await keys.forget();
         const place = read()?.place;
-        // Its phones are told it stopped (SY5), not left with a folder nobody updates.
+        // Its phones are told it stopped, not left with a folder nobody updates.
         if (place?.kind === "folder") await deps.lanMoved?.().catch(() => undefined);
         if (((place?.kind === "server" || place?.kind === "webdav") && place.kept) || readPaired())
           await tokens.forget();
@@ -686,7 +701,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           if (now.place.kind === "folder")
             return { ...status(now), recoveryKey: null, folder: now.place.path };
           throw new OurError(
-            "This computer syncs through another place. On your phone, choose that same place in Settings → Your devices.",
+            `This computer syncs through ${placeName(placeKind(now.place))}. On your phone, choose ${placeName(placeKind(now.place))} too in Settings → Your devices.`,
           );
         }
         const place: SyncPlace = { kind: "folder", path: folder };
@@ -712,8 +727,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
     async connectServer(typed, deviceName, onProgress) {
       return exclusive(async () => {
         let link = typed;
-        // The typed code (SY9): the user's computer typed by its home address, no QR code. It
-        // proves it knows the code before anything is sent, then is trusted like a scanned one.
+        // The typed code: the user's computer typed by its home address, no QR code. It proves it
+        // knows the code before anything is sent, then is trusted like a scanned one.
         const home =
           "code" in link && !("pinned" in link && link.pinned) ? typedComputer(link.server) : null;
         if (home && "code" in link && deps.desktop?.probe) {
@@ -722,7 +737,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           if (pinned) link = { server: home, code: link.code, pinned };
         }
         let now = read();
-        const there = "pinned" in link && link.pinned ? "your computer" : "the server";
+        const there = placeName("pinned" in link && link.pinned ? "computer" : "server");
         onProgress?.(`Reaching ${there}…`);
         // The same computer at a new address (its certificate is the same): only the address
         // changes, the phone stays paired.
@@ -753,8 +768,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
           write(null);
           now = null;
         }
-        // One place per device (SY5): a phone linked to its computer that connects to a server
-        // (or another computer) leaves that link, once the new pairing worked; its data stays.
+        // One place per device: a phone linked to its computer that connects to a server (or
+        // another computer) leaves that link, once the new pairing worked; its data stays.
         const leaving = now?.place.kind === "server" && !!now.place.pinned;
         if (now && !leaving) throw new Error("Stop syncing first, then connect to another server.");
         // In the app the request goes through it (no CORS setup on the server).
@@ -877,27 +892,33 @@ export function createLiveSync(deps: LiveSyncDeps) {
    * Sync by itself when `why` makes it due. `ran`: a sync ran; `changed`: changes came in (also
    * when the sync failed after them); `error`: why it failed, or null.
    */
-  async function auto(
-    why: AutoSync,
-  ): Promise<{ ran: boolean; changed: boolean; applied: number; error: unknown }> {
+  async function auto(why: AutoSync): Promise<{
+    ran: boolean;
+    changed: boolean;
+    applied: number;
+    error: unknown;
+    /** The place this device syncs through, for the message when it failed. */
+    place: PlaceKind | null;
+  }> {
     const saved = read();
+    const place = saved ? placeKind(saved.place) : null;
     if (!saved || saved.needsKey || running || !(await due(why))) {
-      return { ran: false, changed: false, applied: 0, error: null };
+      return { ran: false, changed: false, applied: 0, error: null, place };
     }
     try {
       const r = await exclusive(() => once());
-      return { ran: true, changed: r.changed, applied: r.applied, error: null };
+      return { ran: true, changed: r.changed, applied: r.applied, error: null, place };
     } catch (e) {
       const applied = (e as { applied?: number }).applied ?? 0;
-      return { ran: true, changed: applied > 0, applied, error: e };
+      return { ran: true, changed: applied > 0, applied, error: e, place };
     }
   }
 
   /**
    * The language server of the server this device syncs with, for a device without one of its
    * own: the place's `/nlp` and its sync token. Null for other places, on the page of that
-   * same server (it reaches `/nlp` with its sign-in), and for the user's own computer (SY6: a
-   * phone linked to its computer reads what the computer sends; it adds no texts itself).
+   * same server (it reaches `/nlp` with its sign-in), and for the user's own computer (a phone
+   * linked to its computer reads what the computer sends; it adds no texts itself).
    */
   async function languageServer(opts: { evenWithOwn?: boolean } = {}): Promise<{
     url: string;

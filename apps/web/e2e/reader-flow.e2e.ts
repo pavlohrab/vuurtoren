@@ -1,5 +1,5 @@
 /**
- * Book mode as one flow (algorithms.md 3.9): the scrub bar, the end of the text, the place kept
+ * Book mode as one flow (algorithms.md 4.9): the scrub bar, the end of the text, the place kept
  * over a reload, Focus mode, and the reading modes in a spread. On the first story a new learner
  * gets, which is longer than one screen.
  */

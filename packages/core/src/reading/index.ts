@@ -7,3 +7,4 @@ export * from "./help.js";
 export * from "./grammar.js";
 export * from "./explain.js";
 export * from "./gloss.js";
+export * from "./prior.js";

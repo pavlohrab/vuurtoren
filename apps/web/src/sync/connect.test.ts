@@ -90,7 +90,7 @@ describe("pairing with a server", () => {
     expect(JSON.parse(String(init?.body))).toEqual({
       code: "ABCDE-FGHJK",
       name: "Phone (Pixel 8)",
-      // A computer answers only phones that wait for its yes (SY12); a server ignores it.
+      // A computer answers only phones that wait for its yes; a server ignores it.
       wait: true,
     });
   });
@@ -144,7 +144,7 @@ describe("the link a computer shows for its phone", () => {
   });
 });
 
-describe("pairing with your computer waits for its yes (SY12)", () => {
+describe("pairing with your computer waits for its yes", () => {
   const link = { server: "https://192.168.1.20:47120", code: "ABCDE-FGHJK", pinned: "ab" };
   const reply = (status: number, body: object) => new Response(JSON.stringify(body), { status });
   const noWait = async () => undefined;
@@ -181,7 +181,7 @@ describe("pairing with your computer waits for its yes (SY12)", () => {
   });
 });
 
-describe("the typed code (SY9)", () => {
+describe("the typed code", () => {
   it("knows the user's computer by its home address, with the phone port unless typed", async () => {
     const { typedComputer } = await import("./connect.js");
     expect(typedComputer("https://192.168.178.123")).toBe("https://192.168.178.123:47120");

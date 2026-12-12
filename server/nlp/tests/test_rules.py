@@ -1,4 +1,4 @@
-"""The Dutch word lists in rules/nl (RL0): each loads, has no doubles, and is used by the code."""
+"""The Dutch word lists in rules/nl: each loads, has no doubles, and is used by the code."""
 
 from __future__ import annotations
 

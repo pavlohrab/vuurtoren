@@ -35,8 +35,8 @@ export function createOpenAICompatible(
   // OpenAI's newer models reject `max_tokens`; every other host still expects it.
   const limitField = config.provider === "openai" ? "max_completion_tokens" : "max_tokens";
   // OpenAI's reasoning models (gpt-5 and up, o-series) think at medium by default and can spend the
-  // whole answer length on it before writing a word (AI4: gpt-5-mini on a short story). Low
-  // thinking is plenty for Vuurtoren's tasks.
+  // whole answer length on it before writing a word (gpt-5-mini on a short story). Low thinking is
+  // plenty for Vuurtoren's tasks.
   const reasoning =
     config.provider === "openai" && /^(gpt-[5-9]|o\d)/.test(config.model) ? "low" : null;
   return {
@@ -47,8 +47,8 @@ export function createOpenAICompatible(
       const body: Record<string, unknown> = {
         model: config.model,
         messages: [{ role: "system", content: system }, ...req.messages],
-        // Thinking counts against the limit too: a reasoning model gets room for both (AI4:
-        // gpt-5 ran out at 4,096 on a 400-word dialogue). Only what it uses is billed.
+        // Thinking counts against the limit too: a reasoning model gets room for both (gpt-5 ran
+        // out at 4,096 on a 400-word dialogue). Only what it uses is billed.
         [limitField]: reasoning
           ? Math.max(req.maxTokens ?? 2048, REASONING_MIN_TOKENS)
           : (req.maxTokens ?? 2048),

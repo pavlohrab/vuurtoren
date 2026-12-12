@@ -38,7 +38,7 @@ describe("native word commands", () => {
     ).rejects.toThrow("asked Anki");
   });
 
-  it("Mark known gives cards a mature interval; Study first moves them to the front", async () => {
+  it("Mark known gives cards a mature interval; Learn next moves them to the front", async () => {
     const events: { changes: { schedule?: { scheduledDays: number }; position?: number }[] }[] = [];
     const record = async (e: unknown) => events.push(e as (typeof events)[number]);
     await markNativeKnown(record, { lang: "nl", key: "huis", cardIds: [7] }, 1000);

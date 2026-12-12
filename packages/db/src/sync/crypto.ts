@@ -173,11 +173,14 @@ export function parseRecovery(text: string): Uint8Array | null {
   return out;
 }
 
-/** The vault asks for more work than any Vuurtoren sets, or is not a vault: it is not used. */
-class DamagedVaultError extends Error {
+/**
+ * The vault asks for more work than any Vuurtoren sets, or is not a vault: it is not used.
+ * `readVault` says it again with the name of the place.
+ */
+export class DamagedVaultError extends Error {
   override readonly name = "DamagedVaultError";
   constructor() {
-    super("The sync place holds a vault.json Vuurtoren cannot use. It may be damaged.");
+    super("The sync data holds a vault.json Vuurtoren cannot use. It may be damaged.");
   }
 }
 
@@ -304,8 +307,8 @@ const checkPassphrase = (p: string): string => {
 
 /**
  * A new vault: a random data key, locked by the passphrase and by a new recovery key. Without a
- * passphrase (`null`: a computer starting sync for its own phone, SY1) only the recovery key
- * locks it; the computer hands the key itself to the paired phone, and a passphrase can be added
+ * passphrase (`null`: a computer starting sync for its own phone) only the recovery key locks it;
+ * the computer hands the key itself to the paired phone, and a passphrase can be added
  * later with `changePassphrase` (needed for WebDAV or a server).
  */
 export async function createVault(

@@ -1,6 +1,6 @@
 /**
- * The word inspector's actions (Add to Anki or to my words with the deck picker, Study first,
- * Mark known, Ignore, Use Anki's state), shared by every screen that opens the inspector.
+ * The word inspector's actions (Add to Anki or to my words with the deck picker, Learn next,
+ * Mark known, Ignore, Follow your Anki card), shared by every screen that opens the inspector.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -45,7 +45,7 @@ export function useWordActions(
   const qc = useQueryClient();
   const toast = useToast();
   const native = useNativeMode();
-  // SP7: the open word card shows the new state at once, before its refetch comes back.
+  // The open word card shows the new state at once, before its refetch comes back.
   const tell = (key: string, change: WordChange) => {
     const patch = (d: InspectorEntry | null | undefined) =>
       d && d.key === key ? { ...d, state: change } : d;
@@ -62,7 +62,7 @@ export function useWordActions(
       qc.invalidateQueries({ queryKey: ["inspect"] }),
       qc.invalidateQueries({ queryKey: ["inspect-word"] }),
     ]);
-    // The reader's own `refresh` has just refetched its page: not a second time (A9).
+    // The reader's own `refresh` has just refetched its page: not a second time.
     for (const k of WORD_VIEWS) {
       if (refresh && k === "reading") continue;
       void qc.invalidateQueries({ queryKey: [k] });
@@ -98,7 +98,7 @@ export function useWordActions(
   const learnNext = useMutation({
     mutationFn: (e: InspectorEntry) => services.learnNext(e),
     onSuccess: async () => {
-      toast(native ? "Marked to study first" : "Moved to the front of the queue");
+      toast("Marked to learn next");
       await done();
     },
     onError: (e) => toast("Could not move the card", errorText(e)),
@@ -128,12 +128,12 @@ export function useWordActions(
     onSuccess: async (_r, e) => {
       toast(
         e.state === "known"
-          ? "Not marked as known any more"
+          ? "Not marked as known anymore"
           : e.state === "ignored"
-            ? "Not ignored any more"
+            ? "Not ignored anymore"
             : native
-              ? "Using the card’s state"
-              : "Using Anki’s state",
+              ? "Following your practice here"
+              : "Following your Anki card",
       );
       await done();
     },
@@ -152,7 +152,7 @@ export function useWordActions(
     mutationFn: (k: { key: string; undo: KnownUndo }) => services.undoKnown!(k.undo),
     onSuccess: async () => {
       setJustKnown(null);
-      toast("Not marked as known any more");
+      toast("Not marked as known anymore");
       await done();
     },
     onError: (e) => toast("Could not undo", errorText(e)),
@@ -178,8 +178,8 @@ export function useWordActions(
   return {
     deckChoice,
     /**
-     * Study on a meaning's row of `entry`'s card (MEANING-1, your own cards): a meaning with no
-     * card gets one, a card not studied yet is studied first.
+     * Study on a meaning's row of `entry`'s card (your own cards): a meaning with no card gets one,
+     * a card not studied yet is studied first.
      */
     senseStudy(entry: InspectorEntry | null) {
       if (!entry?.senseCards) return undefined;

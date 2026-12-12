@@ -1,6 +1,6 @@
 /**
- * The first-run walkthrough (OB9, mock C of `mock-card-onboarding-tour.html`): ten short steps,
- * each lighting up one thing with one line. In the story you opened: tap a word, its card, the
+ * The first-run walkthrough: ten short steps, each lighting up one thing with one line. In the
+ * story you opened: tap a word, its card, the
  * sentence and its grammar, Aa, the reading modes, then Gloss and Side by side, which the
  * tour switches on for you (Read comes back at the end). Then Read and Words. Steps you can do
  * yourself say "Try it" and go on when you tap. Shown once (`vuurtoren.tour`), skippable at every
@@ -87,7 +87,7 @@ export const NEW_CONTENT_WORD = [
   .join(" || ");
 
 const STEPS: Step[] = [
-  // The story you opened comes first; Read, then Words, after it (D4).
+  // The story you opened comes first; Read, then Words, after it.
   {
     // The first new noun, verb or adjective on the page (a token with the new-word line, glossed or not), whatever
     // the story is; else any new word, else the first word.
@@ -102,8 +102,8 @@ const STEPS: Step[] = [
   {
     target: ".inspector-panel .k-inspector-head, .inspector-panel",
     reader: true,
-    title: "Its card",
-    text: "It will open in a dictionary card with a sentence translation.",
+    title: "Word details",
+    text: "It will open its details with a sentence translation.",
     // Next on step 1 instead of a tap: the tour opens a word's card itself.
     enter: {
       click: [[NEW_CONTENT_WORD, NEW_WORD, ".k-reader .k-tok[data-i]"]],
@@ -122,7 +122,7 @@ const STEPS: Step[] = [
     target: "[aria-label='Reading settings']",
     reader: true,
     title: "Aa: how the page looks",
-    text: "Here you can find the reader's menu, like font, its size and background.",
+    text: "Here you can change the font, text size and background.",
     // A book on a phone hides its bars: Reading controls (⋯) brings them back for these steps.
     enter: {
       closeCard: true,
@@ -134,7 +134,7 @@ const STEPS: Step[] = [
     target: ".rbar-mode, .rbar-modes",
     reader: true,
     title: "Four ways to read",
-    text: "Choose how much help you want during reading.",
+    text: "Choose how much help you want while you read.",
   },
   {
     target: ".k-reader",
@@ -156,7 +156,7 @@ const STEPS: Step[] = [
     target: ".today-continue",
     route: "/",
     title: "Read",
-    text: "The story you're currently reading is on the top. Below, more stories and your own texts.",
+    text: "The story you're reading is at the top. Below, more stories and your own texts.",
     enter: { mode: "read", closeCard: true },
   },
   {
@@ -164,7 +164,7 @@ const STEPS: Step[] = [
     target: ".due-today, .wd-today",
     route: "/words",
     title: "Words",
-    text: "Here you can find word flashcards to study (also the approximate language levels below).",
+    text: "Here you can find word flashcards to study, and your approximate level below them.",
     ankiTitle: "Words",
     ankiText: "Your cards are in Anki.",
   },

@@ -84,7 +84,7 @@ function setup(
 afterEach(() => vi.mocked(currentDevice).mockReset());
 
 describe("Connect a phone", () => {
-  it("asks 'Is this your phone?' on any screen before the key goes; Yes lets it in (SY12)", async () => {
+  it("asks 'Is this your phone?' on any screen before the key goes; Yes lets it in", async () => {
     // No code on screen here: the user may have left Settings after showing it.
     const { lan } = setup({ asking: { id: "w1", name: "Pixel 8" } });
     const dialog = await screen.findByRole("dialog", { name: "A phone wants to connect" });
@@ -93,7 +93,7 @@ describe("Connect a phone", () => {
     expect(lan.answer).toHaveBeenCalledWith("w1", true);
   });
 
-  it("No ends the code: a new one is needed (SY12)", async () => {
+  it("No ends the code: a new one is needed", async () => {
     const { lan, ask } = setup();
     await userEvent.click(await screen.findByRole("button", { name: "Show the QR code" }));
     ask({ id: "w1", name: "Pixel 8" });
@@ -104,18 +104,18 @@ describe("Connect a phone", () => {
     expect(screen.getByRole("button", { name: "New code" })).toBeVisible();
   });
 
-  it("when firewalld keeps the phone out, it offers to let Vuurtoren through (SY9)", async () => {
+  it("when firewalld is blocking the phone, it offers to let Vuurtoren through", async () => {
     const { lan } = setup({ firewallOpen: false });
     await userEvent.click(await screen.findByRole("button", { name: "Show the QR code" }));
-    expect(await screen.findByText(/firewall keeps your phone out/)).toBeVisible();
+    expect(await screen.findByText(/firewall is blocking your phone/)).toBeVisible();
     expect(screen.getByText(/firewall-cmd --permanent --add-port=47120/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Allow Vuurtoren" }));
     expect(lan.allowFirewall).toHaveBeenCalledWith(47120);
     expect(await screen.findByText(/The firewall lets your phone in now/)).toBeVisible();
-    expect(screen.queryByText(/firewall keeps your phone out/)).toBeNull();
+    expect(screen.queryByText(/firewall is blocking your phone/)).toBeNull();
   });
 
-  it("with ufw, which can't say, it offers the same help when no phone came for a while (SY9)", async () => {
+  it("with ufw, which can't say, it offers the same help when no phone came for a while", async () => {
     const { lan } = setup({ ufw: true });
     await userEvent.click(await screen.findByRole("button", { name: "Show the QR code" }));
     await screen.findByText("ABCDE-FGHJK");
@@ -123,9 +123,7 @@ describe("Connect a phone", () => {
     // Half a minute later, still no phone.
     const later = Date.now() + 31_000;
     const spy = vi.spyOn(Date, "now").mockImplementation(() => later);
-    expect(
-      await screen.findByText(/Phone not getting through/, {}, { timeout: 3000 }),
-    ).toBeVisible();
+    expect(await screen.findByText(/Phone can't connect/, {}, { timeout: 3000 })).toBeVisible();
     expect(screen.getByText("sudo ufw allow 47120/tcp")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Allow Vuurtoren" }));
     expect(lan.allowFirewall).toHaveBeenCalledWith(47120);

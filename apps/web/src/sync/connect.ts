@@ -1,6 +1,6 @@
 /**
- * Connecting a device to a Vuurtoren server with a pairing code: the server's Settings → Sync →
- * Add a phone shows `vuurtoren://connect?server=<address>&code=<code>` as a QR code and as text;
+ * Connecting a device to a Vuurtoren server with a pairing code: the server's Settings → Your
+ * devices → Connect a phone shows `vuurtoren://connect?server=<address>&code=<code>` as a QR code and as text;
  * the device scans or pastes it (or types the address and the code), and trades the code at
  * `<server>/api/sync/pair` for a sync token of its own. The passphrase is never in the link.
  */
@@ -113,7 +113,7 @@ export async function pairWithServer(
   link: ServerAccess,
   label: string,
   fetchImpl: typeof fetch,
-  /** The computer asks "Is this your phone?" (SY12): say so on the phone meanwhile. */
+  /** The computer asks "Is this your phone?": say so on the phone meanwhile. */
   onWait?: () => void,
   wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
 ): Promise<Paired> {
@@ -142,8 +142,8 @@ export async function pairWithServer(
     handover?: { key?: string };
   };
   let answer = (await res.json().catch(() => ({}))) as Answer;
-  // The user's computer asks "Is this your phone?" before anything goes (SY12): ask again
-  // until it says yes or no.
+  // The user's computer asks "Is this your phone?" before anything goes: ask again until it says
+  // yes or no.
   if (res.status === 202 && answer.waiting) {
     onWait?.();
     const id = answer.waiting;
@@ -170,7 +170,9 @@ export async function pairWithServer(
     );
   }
   if (!res.ok || !answer.token) {
-    throw new Error(answer.error ?? `The server answered ${res.status}.`);
+    throw new Error(
+      answer.error ?? `The server returned an error (${res.status}). Try again later.`,
+    );
   }
   return {
     url: link.server,
@@ -220,8 +222,8 @@ async function hmacHex(key: string, message: string): Promise<string> {
 }
 
 /**
- * The typed code (SY9): the computer at `base` proves it knows `code`, bound to the certificate
- * the phone saw; only then is that certificate trusted. Returns its fingerprint, or null when no
+ * The typed code: the computer at `base` proves it knows `code`, bound to the certificate the phone
+ * saw; only then is that certificate trusted. Returns its fingerprint, or null when no
  * Vuurtoren computer answers there. Someone in between shows another certificate and can't make
  * the proof for it without the code.
  */

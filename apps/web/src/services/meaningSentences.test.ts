@@ -10,7 +10,7 @@ const his = s("Hij zoekt zijn sleutels.", "He is looking for his keys.");
 const be = s("Wij zijn moe.", "We are tired.");
 const plain = s("Ze zijn er.");
 
-describe("Practice sentences by meaning (MEANING-1)", () => {
+describe("Practice sentences by meaning", () => {
   it("a meaning practises its own sentences, else the card's", () => {
     expect(sentencesForMeaning("zijn~his", "his", [card, his, be], [])).toEqual([card, his]);
     expect(sentencesForMeaning("zijn~his", "his", [be], [])).toEqual([be]);

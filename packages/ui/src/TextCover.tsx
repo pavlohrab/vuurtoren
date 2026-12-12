@@ -11,7 +11,7 @@ import {
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "./cn.js";
 
-/** Where a text came from, as its Library cover shows it. */
+/** Where a text came from, as its cover shows it. */
 export type CoverKind = "paste" | "url" | "pdf" | "image" | "ai" | "course" | "talk" | "story";
 
 /** The cover kind of a text: course texts are pasted with a "course:" reference. */
@@ -73,8 +73,8 @@ export interface TextCoverProps {
   /** The cover's colour instead of its kind's (each story has its own). */
   hue?: string;
   /**
-   * A book on a shelf (F5): "deep" is a solid cover with a light title (your texts), "soft" a
-   * lighter one (stories). Both say their kind at the foot. Left out: the plain tinted cover.
+   * A book on a shelf: "deep" is a solid cover with a light title (your texts), "soft" a lighter
+   * one (stories). Both say their kind at the foot. Left out: the plain tinted cover.
    */
   tone?: "deep" | "soft";
   /** How far you've read, 0–1: a thin bar along the bottom (shelf covers only). */

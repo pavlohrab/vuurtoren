@@ -1,5 +1,5 @@
 /**
- * How many other words of a sentence the learner doesn't know (docs/dev/algorithms.md 4.7.4), so
+ * How many other words of a sentence the learner doesn't know (docs/dev/algorithms.md 5.7.4), so
  * a lesson can prefer sentences made of known words. A word counts as known when the learner
  * model knows it (recall 0.8 or more, tried as written and with common Dutch endings taken off)
  * or when it is one of the small words every sentence has. Pure.

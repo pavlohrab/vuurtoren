@@ -17,12 +17,12 @@ beforeAll(async () => {
 }, 30_000);
 vi.setConfig({ testTimeout: 20_000 });
 
-describe("ReaderPage: whole-text sums (P9)", () => {
+describe("ReaderPage: whole-text sums", () => {
   beforeEach(() => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
   });
 
-  it("reads the reading speed once, not on every tap (P9)", async () => {
+  it("reads the reading speed once, not on every tap", async () => {
     const history = createMemoryHistory({ initialEntries: ["/read/t-utrecht"] });
     render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
     await screen.findByText(/min left/);

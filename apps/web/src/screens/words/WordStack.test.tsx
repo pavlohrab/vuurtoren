@@ -89,7 +89,7 @@ describe("the word stack", () => {
   it("the search icon opens the list with its search field ready", async () => {
     const { history, user } = setup();
     await user.click(await screen.findByRole("button", { name: "Find a word" }));
-    // The phone has no list layout (Q7): Find a word opens the list as a search.
+    // The phone has no list layout: Find a word opens the list as a search.
     await waitFor(() => expect(history.location.search).toContain("layout=search"));
     expect(await screen.findByLabelText("Search")).toHaveFocus();
   });
@@ -178,7 +178,7 @@ describe("saveAnswer", () => {
     expect(s.markKnown).toHaveBeenCalledWith(entry("review"), { deck: "Mijn woorden" });
   });
 
-  it("Keep learning: Study first for a new card; add first without one; nothing while learning", async () => {
+  it("Keep learning: Learn next for a new card; add first without one; nothing while learning", async () => {
     const s = services();
     await saveAnswer(s, entry("new"), "learn", undefined);
     expect(s.learnNext).toHaveBeenCalledTimes(1);

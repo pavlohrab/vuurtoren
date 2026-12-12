@@ -83,7 +83,7 @@ describe("practice with AI sentences", () => {
     expect(needs).toHaveLength(AI_WORDS_PER_SESSION);
     // the session's other targets are passed as words to avoid
     expect(fill.mock.calls[0]![2]).toEqual(needs.map((n) => n.key));
-    // The lesson starts with the sentences on the device (PR2): the AI's come next time.
+    // The lesson starts with the sentences on the device: the AI's come next time.
     expect(report).toEqual({ requested: 8, accepted: 0, rejected: 0, reused: 0 });
     const has = (list: typeof ex) =>
       list.some(

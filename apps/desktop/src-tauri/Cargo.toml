@@ -41,7 +41,7 @@ tauri-plugin-updater = "=2.14.1"
 # The sync key in the system keychain (macOS Keychain, Windows Credential Manager, the Secret
 # Service on Linux through libdbus, which the window toolkit links already).
 keyring = { version = "=3.6.3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
-# "Connect a phone" (SY1): the computer serves its phone over HTTPS on the home network, with a
+# "Connect a phone": the computer serves its phone over HTTPS on the home network, with a
 # self-signed certificate whose SHA-256 the phone pins from the QR code.
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }

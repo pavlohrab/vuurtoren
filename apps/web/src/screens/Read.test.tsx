@@ -29,7 +29,7 @@ const text = (over: Partial<TextListItem>): TextListItem => ({
   ...over,
 });
 
-describe("Library logic", () => {
+describe("Your texts logic", () => {
   it("crops covers to 4:5 inside the photo, centred, zoomed and panned", () => {
     // Landscape 1000x500: the largest 4:5 frame is 400x500, centred.
     expect(cropFor(1000, 500, 1, 0.5, 0.5)).toEqual({ x: 300, y: 0, w: 400, h: 500 });
@@ -114,7 +114,7 @@ const openMenu = async (user: ReturnType<typeof userEvent.setup>, title: string)
   await user.click((await screen.findAllByRole("button", { name: `More for ${title}` }))[0]!);
 };
 
-describe("Library screen", () => {
+describe("Read screen", () => {
   it("shows the Stories shelf by level and opens a story once", async () => {
     const { user, history, services } = setup();
     const a1 = await screen.findByRole("region", { name: /A1 · Start here/ });
@@ -128,7 +128,7 @@ describe("Library screen", () => {
     // In book mode the credit (the retelling and its licence) waits for the end of the story.
     expect(await screen.findByRole("heading", { name: /Klaas Vaak/ })).toBeVisible();
     expect(screen.queryByText(/The Dutch folk figure Klaas Vaak/)).toBeNull();
-    // Opening it again finds the same Library text.
+    // Opening it again finds the same text in Your texts.
     const again = await services.openStory("klaas-vaak");
     expect(`/read/${again}`).toBe(first);
     expect(
@@ -234,7 +234,7 @@ describe("Library screen", () => {
     await waitFor(() => expect(history.location.pathname).toBe("/courses/demo-course/3"));
   });
 
-  it("moves a text from one shelf to another, and takes it off (F5)", async () => {
+  it("moves a text from one shelf to another, and takes it off", async () => {
     const { user, services } = setup();
     await services.createShelf("Nieuws", ["t-markt"]);
     await services.createShelf("Later", []);
@@ -470,7 +470,7 @@ describe("Today on Read", () => {
   });
 });
 
-describe("live library services", () => {
+describe("live services for Your texts", () => {
   it("edits details, stores a cover blob and keeps shelves through the repository", async () => {
     const repo = await createRepository(await createNodeDriver());
     await repo.append({

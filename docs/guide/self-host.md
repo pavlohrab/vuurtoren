@@ -1,4 +1,4 @@
-# Self-host Vuurtoren
+# Your own server
 
 Run a Vuurtoren server if you want to add new texts from your phone or sync when your computer
 is off. The server prepares texts for the phone and stores encrypted sync files. If you just
@@ -14,9 +14,9 @@ Use a NAS, a mini PC or a cloud server that stays on. Install Docker with Compos
 least 2 GB of memory for the language tools. Phones connect to the server over HTTPS. You can
 use a Cloudflare Tunnel or a reverse proxy with a certificate.
 
-The server image is about 1 GB, because it includes a better Dutch parser for the Sentence tab. That
-parser only runs on Intel or AMD processors. On an ARM server, like a Raspberry Pi, the Sentence tab
-makes a few more mistakes.
+The server image is about 1 GB, because it includes a better Dutch parser for the Sentence tab you
+see when you tap a word. That parser only runs on Intel or AMD processors. On an ARM server, like a
+Raspberry Pi, the Sentence tab makes a few more mistakes.
 
 ### Which language server
 
@@ -29,8 +29,8 @@ Set `VUURTOREN_NLP_VARIANT` in `.env` to pick one. Leave it empty for the standa
 | `-full` | The standard one with the dictionary, sentences and translation inside | The server has no internet access         |
 
 All three download what they lack on the first start (`-full` only the voices and speech
-recognition, `-slim` not the Dutch voice, which it can't use). Settings → Advanced → Server status
-on a device shows what is still missing.
+recognition, `-slim` not the Dutch voice, which it can't use). Settings → Data → Advanced → Server
+status on a device shows what is still missing.
 
 ## Start it
 
@@ -59,18 +59,23 @@ which takes a few minutes. You can watch it with `docker compose logs -f nlp`.
 ## Connect your devices
 
 1. Open your server's address in a browser and sign in. You see **Your devices**.
-2. **First device** (your computer or your phone): in the app, Settings → Your devices → Connect
-   to your server. Type the address, your user name and password. Then choose **Start new sync
-   data here** and a passphrase. Keep the recovery key it shows.
-3. **Every other device:** connect the same way, or scan the QR code from **Add a device** on the
-   server's page with the phone. Then **Join existing sync data** with the same passphrase. Your words
-   and texts download.
+2. **First device** (your computer or your phone): in the app, open Settings → Your devices. On a
+   computer or an iPhone, open **Connect with a pairing code** and choose **Server sign-in**. In the
+   Android app, choose **Connect to your server → Connect manually → Server sign-in**. Type the
+   address, your user name and password. Then choose **Start syncing from this device** and a passphrase. Keep
+   the recovery key it shows.
+3. **Every other device:** connect the same way, or scan the QR code from **Show the QR code** on the
+   server's page with the Android phone. Then **Join your synced data** with the same passphrase.
+   Your words and texts download.
+
+If a device says "This server already holds Vuurtoren sync data", another device already started
+sync here. Choose **Join your synced data** on it instead.
 
 If you lose a device, remove it on the server's page, and it can no longer sync.
 
 ## Back it up
 
-The sealed sync files are in the `api-data` volume. Copy it now and then, for example with
+The encrypted sync files are in the `api-data` volume. Copy it now and then, for example with
 `docker run --rm -v vuurtoren_api-data:/data -v "$PWD":/out alpine tar czf /out/vuurtoren-sync.tgz /data`.
 Every device also keeps a full copy of your data.
 

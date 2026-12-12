@@ -90,7 +90,7 @@ export function createLearnerCache(repo: VuurtorenRepository, lang: () => Promis
     },
     /**
      * One word changed (a lookup, a cloze answer): re-read that word alone and update it in the
-     * cached model, keeping plans. Re-reading the whole model cost 70–110 ms per tap (A9).
+     * cached model, keeping plans. Re-reading the whole model cost 70–110 ms per tap.
      */
     refreshWord: (key: string) => {
       const entry = modelCache;

@@ -7,7 +7,7 @@
  * opens the shared word inspector; in Select mode a selection goes to Anki, Practice or Talk.
  */
 import { isMeaningKey, metMeaningEntry, splitMeaningKey } from "@app/core";
-import { starterBand, starterLevelName } from "@app/anki";
+import { starterBand } from "@app/anki";
 import { pct, plural } from "../../format.js";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -108,8 +108,8 @@ export const VIEWS: { id: WordsView; label: string; native?: true }[] = [
 ];
 
 /**
- * The view of `state` in the URL; without one, All (UI5: a fresh start has 500 words with
- * cards and nothing to decide yet, and the list must not look empty). "Met while reading" asks
+ * The view of `state` in the URL; without one, All (a fresh start has 500 words with cards and
+ * nothing to decide yet, and the list must not look empty). "Met while reading" asks
  * for Met while reading.
  */
 export function parseView(raw: string | undefined): WordsView {
@@ -170,9 +170,9 @@ export interface WordRow {
   entry?: InspectorEntry;
   /** Native mode, Due view: when the word's card came due. */
   due?: number;
-  /** MEANING-1: one meaning of a word (`bank~bench`); listed under its word. */
+  /** One meaning of a word (`bank~bench`); listed under its word. */
   meaning?: boolean;
-  /** MEANING-1: the word as a whole, with its meanings listed under it. */
+  /** The word as a whole, with its meanings listed under it. */
   hasMeanings?: boolean;
   /** A meaning met while reading: the sentence it was met in, and where the word stands. */
   sentence?: string;
@@ -180,8 +180,8 @@ export interface WordRow {
 }
 
 /**
- * MEANING-1: the meanings of a word sit together, right under the word when it is listed too
- * (the mock: "de bank", then "bench" and "bank (money)" under it). Order is kept otherwise.
+ * The meanings of a word sit together, right under the word when it is listed too ("de bank", then
+ * "bench" and "bank (money)" under it). Order is kept otherwise.
  */
 export function groupMeanings(rows: WordRow[]): WordRow[] {
   const byWord = new Map<string, WordRow[]>();
@@ -193,7 +193,7 @@ export function groupMeanings(rows: WordRow[]): WordRow[] {
     else byWord.set(lemma, [{ ...r, meaning: true }]);
   }
   if (!byWord.size) return rows;
-  // A Set, not a search per row: this runs over every word in the level view (P7).
+  // A Set, not a search per row: this runs over every word in the level view.
   const keys = new Set(rows.map((x) => x.key));
   const out: WordRow[] = [];
   const placed = new Set<string>();
@@ -231,7 +231,7 @@ export function dueAgo(due: number, now = Date.now()): string {
   return days === 1 ? "due yesterday" : `due ${days} days ago`;
 }
 
-// A meaning key (`bank~bench`, MEANING-1) shows as its word; its English is the meaning.
+// A meaning key (`bank~bench`) shows as its word; its English is the meaning.
 const rowOf = (w: WordInfo): WordRow => ({
   key: w.key,
   lemma: splitMeaningKey(w.key).lemma,
@@ -354,7 +354,7 @@ export interface WordsSearch {
   word?: string;
   /**
    * "cards" (the stack) or "list" (the table); "search" is the list Find a word opens, the
-   * phone's only way to the list without a filter (Q7).
+   * phone's only way to the list without a filter.
    */
   layout?: string;
 }
@@ -362,7 +362,7 @@ export interface WordsSearch {
 /**
  * The stack unless the list is asked for: by `layout=list`, or by a list's own filters in the
  * URL (a state, source, level, grouping or search), so links into the list keep working.
- * The phone has no list layout (Q7): `layout=list` alone shows the cards there.
+ * The phone has no list layout: `layout=list` alone shows the cards there.
  */
 export function showsList(params: WordsSearch, phone = false): boolean {
   if (params.layout === "search") return true;
@@ -371,7 +371,7 @@ export function showsList(params: WordsSearch, phone = false): boolean {
   return Boolean(params.state || params.source || params.level || params.group || params.q);
 }
 
-/** The stack's first set from the URL: the level the ring or Check your level links to (Q6). */
+/** The stack's first set from the URL: the level the ring or Check your level links to. */
 function initialStackChoice(raw: string | undefined): StackChoice | undefined {
   return raw && /^\d+$/.test(raw) ? `level:${Number(raw)}` : undefined;
 }
@@ -394,8 +394,8 @@ function LayoutToggle({ list, onChange }: { list: boolean; onChange: (list: bool
 export function Words() {
   const params: WordsSearch = useSearch({ from: "/words/all" });
   const wide = useWideDesk();
-  // A computer with room: the Inbox (mock "Words, round 2" A); phones and the cards keep this page.
-  // Grouped by level is the list page's own view; the Inbox has levels as folders instead.
+  // A computer with room: the Inbox; phones and the cards keep this page. Grouped by level is the
+  // list page's own view; the Inbox has levels as folders instead.
   return wide && showsList(params) && !params.group ? <WordsDesk /> : <WordsList />;
 }
 
@@ -444,7 +444,7 @@ function WordsList() {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [columns, setColumns] = useState<WordColumns>(readColumns);
-  /** The phone: Source and Level show only after Filters (S4). */
+  /** The phone: Source and Level show only after Filters. */
   const [filtersOpen, setFiltersOpen] = useState(false);
   const toggleColumn = (k: keyof WordColumns) =>
     setColumns((c) => {
@@ -473,7 +473,7 @@ function WordsList() {
   const hasStarter = native && (starterDecks.data?.held.length ?? 0) > 0;
   const grouped = params.group === "level" || (params.group === undefined && hasStarter);
   // By level, every word is read and grouped anyway: do it once and cut to `limit` here, so
-  // "Show more" doesn't read and group the whole list again (review 3 Dec, P6).
+  // "Show more" doesn't read and group the whole list again.
   const byLevel = level !== null || grouped;
   const rows = useQuery({
     queryKey: [
@@ -501,7 +501,7 @@ function WordsList() {
     enabled: asList,
   });
   const progress = useLevelProgress(grouped);
-  // Native mode: each word's next review, for the Next column (mock MK2 A).
+  // Native mode: each word's next review, for the Next column.
   const next = useQuery({
     queryKey: ["words", "next-reviews"],
     queryFn: () => services.nextReviews(),
@@ -624,12 +624,7 @@ function WordsList() {
     })),
     { value: "other", label: "Other words" },
   ];
-  const levelName = (l: LevelFilter) =>
-    l === "other"
-      ? "Other words"
-      : index.data
-        ? levelLabel(index.data, l)
-        : starterLevelName(Number(l));
+  const levelName = (l: LevelFilter) => (l === "other" ? "Other words" : levelLabel(index.data, l));
   // Grouped: a header row per level (null: Other words); otherwise one group without a header.
   const groups: { level?: number | null; rows: WordRow[] }[] =
     grouped && index.data ? groupByLevel(list, index.data) : [{ rows: list }];
@@ -680,7 +675,7 @@ function WordsList() {
           inspectorEl,
         )
       : null;
-  // The phone is cards only (Q7); the computer has both.
+  // The phone is cards only; the computer has both.
   const layoutToggle = phone ? null : (
     <LayoutToggle
       list={asList}
@@ -715,7 +710,7 @@ function WordsList() {
 
   return (
     <div className="page page--list words-page words-desk">
-      {/* Computers with room: Today and the lists on the left (mock A, UI1); hidden on phones. */}
+      {/* Computers with room: Today and the lists on the left; hidden on phones. */}
       <aside className="words-aside" aria-label="Today">
         <WordsDeskAside
           level={level}
@@ -808,7 +803,7 @@ function WordsList() {
                 }}
               />
             </div>
-            {/* The phone (S4): Source and Level behind Filters, the list's tools in ⋯. */}
+            {/* The phone: Source and Level behind Filters, the list's tools in ⋯. */}
             <div className="words-phone-tools">
               <Button
                 variant={filtersOpen ? "secondary" : "ghost"}
@@ -968,7 +963,7 @@ function WordsList() {
         {noStarterDecks ? (
           <p className="words-levels-hint">
             <Link to="/settings" search={{ section: "words" }}>
-              Add the starter levels in Settings → Your words
+              Add the common-word levels in Settings → Your words
             </Link>
           </p>
         ) : null}
@@ -1002,7 +997,7 @@ function WordsList() {
         ) : list.length === 0 && view === "decide" && !source && !params.q ? (
           <EmptyState
             icon={<Languages size={20} />}
-            title="Nothing to decide"
+            title="No new words to sort"
             description="New words appear here as you read."
             action={
               <Link to="/" className="k-btn k-btn--secondary">
@@ -1103,7 +1098,11 @@ function WordsList() {
                             {w.gloss ?? "No meaning yet"}
                           </td>
                           <td className="words-col-state">
-                            <WordStateChip state={w.state} inVuurtoren={w.appLearning} />
+                            <WordStateChip
+                              state={w.state}
+                              inVuurtoren={w.appLearning}
+                              noCard={!w.hasCard}
+                            />
                             {w.due !== undefined ? (
                               <span className="words-due">{dueAgo(w.due)}</span>
                             ) : null}

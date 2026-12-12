@@ -1,6 +1,6 @@
 /**
- * The Quick start clips (WD9): short recordings of the real app on the demo data, made again
- * whenever the app changes. `pnpm clips` (after `vite build`) writes them to docs/clips.
+ * The Quick start clips: short recordings of the real app on the demo data, made again whenever the
+ * app changes. `pnpm clips` (after `vite build`) writes them to docs/clips.
  */
 import { defineConfig } from "@playwright/test";
 

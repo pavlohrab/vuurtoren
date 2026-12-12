@@ -30,7 +30,7 @@ function show(status: Record<string, unknown>) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("Download SyntaxDot (SX4)", () => {
+describe("Download SyntaxDot", () => {
   it("offers it on a Linux computer without it, and shows the download going", async () => {
     const fetch = show({});
     await userEvent.click(await screen.findByRole("button", { name: "Download SyntaxDot" }));

@@ -4,6 +4,7 @@
  * and records them as ExerciseAnswered events. Nothing here writes to Anki.
  */
 import {
+  ALL_SKILLS,
   splitMeaningKey,
   type AnalyzedToken,
   type Exercise,
@@ -18,6 +19,9 @@ import {
   wordKnowledge,
   splitVerbs,
   tokenKey,
+  slotReader,
+  observedForms,
+  withObserved,
   normalizeKey,
   sharesMeaning,
   nextStudyDayStart,
@@ -26,6 +30,7 @@ import {
 import type {
   GeneratedSentence,
   GeneratedSentenceSet,
+  StoredText,
   VuurtorenRepository,
   WordInfo,
 } from "@app/db";
@@ -48,6 +53,8 @@ import {
   unknownOthers,
 } from "@app/core";
 import { lessonSignals, toEloAnswers } from "./lessonSignals.js";
+import { createPracticeTuning } from "./practiceTuning.js";
+import type { RunOptimizer } from "../native/optimizer.js";
 import {
   buildSession,
   checkAnswer,
@@ -105,6 +112,13 @@ export interface LivePracticeDeps {
     fill: (lang: string, needs: SentenceNeed[], avoid: string[]) => Promise<SentenceFill>;
   };
   now?: () => number;
+  /**
+   * The bundled stories' analysis: forms seen there fill in where the language server gives none
+   * (offline), next to the forms in the learner's own texts.
+   */
+  storyTokens?: () => Promise<readonly (readonly AnalyzedToken[])[]>;
+  /** The FSRS optimizer, for tuning each skill's schedule; absent: the default schedule. */
+  optimizer?: RunOptimizer;
   /** Native mode: an answer also answers the word's due card (liveNative `evidence`). */
   evidence?: () => { exercise: (key: string, grade: Grade, ms: number) => Promise<unknown> };
 }
@@ -167,13 +181,12 @@ const TOPIC_OF_POINT: Record<GrammarPoint, string> = {
   "verb-form": "imperfect-tense",
   "word-order": "word-order-v2",
 };
-/** Recall at which another word in a sentence counts as known (algorithms.md 4.7.4). */
+/** Recall at which another word in a sentence counts as known (algorithms.md 5.7.4). */
 const KNOWN_RECALL = 0.8;
-/** Words in a lesson (algorithms.md 4.7.6). */
+/** Words in a lesson (algorithms.md 5.7.8). */
 const LESSON_WORDS = 10;
 /** Exercise kinds the engine knows (older answers of a removed kind are skipped). */
 const KNOWN_KINDS: ReadonlySet<string> = new Set(Object.keys(STEP_OF));
-const ALL_SKILLS: readonly Skill[] = ["recognition", "recall", "form", "gender", "listening"];
 /** Texts scanned for example sentences (most recent first). */
 const MAX_TEXTS = 15;
 const MIN_SENTENCE_WORDS = 4;
@@ -267,6 +280,7 @@ function sentencesFromTexts(
     spans.set(t.sent, s);
   }
   const split = splitVerbs(tokens);
+  const slotOf = slotReader(tokens);
   for (const t of tokens) {
     if (!t.is_word || t.particle_of !== null) continue;
     const key = tokenKey(t, model, split.has(t.i));
@@ -284,12 +298,32 @@ function sentencesFromTexts(
     }
     const text = content.slice(s.start, s.end);
     if (text.includes("\n") || occ.sentences.some((x) => x.text === text)) continue;
-    occ.sentences.push({ text, target: [t.start - s.start, t.end - s.start], source: "text" });
+    const sentence: ExampleSentence = {
+      text,
+      target: [t.start - s.start, t.end - s.start],
+      source: "text",
+    };
+    // Which form the word has here ("jij bakt"), so a blank's options take the same one.
+    const slot = slotOf(t.i);
+    if (slot) sentence.slot = slot;
+    occ.sentences.push(sentence);
   }
 }
 
+/** An analysed text for practice, and a version that changes when its text or analysis does. */
+interface AnalysedText {
+  tokens: AnalyzedToken[];
+  content: string;
+  version: string;
+}
+
+const textVersion = (t: StoredText): string =>
+  [t.id, t.analyzerVersion ?? "", t.analyzedAt ?? 0, t.content.length, t.tokens?.length ?? 0].join(
+    ":",
+  );
+
 /** Create the practice part of AppServices. */
-/** Below this many known words a learner is a beginner: no perfect or past tense yet (P2). */
+/** Below this many known words a learner is a beginner: no perfect or past tense yet. */
 const BEGINNER_KNOWN = 800;
 
 export function createLivePractice(deps: LivePracticeDeps) {
@@ -297,6 +331,19 @@ export function createLivePractice(deps: LivePracticeDeps) {
   let lastLesson: Omit<LessonInput, "size" | "only"> | null = null;
   const { repo } = deps;
   const clock = deps.now ?? Date.now;
+  const tuning = createPracticeTuning({
+    repo,
+    ...(deps.optimizer ? { optimizer: deps.optimizer } : {}),
+    now: clock,
+  });
+  /** Languages whose skills were checked for tuning in this session. */
+  const tuneChecked = new Set<string>();
+  /** Tune the skills that are due, once a session, in the background (never awaited). */
+  function tuneInBackground(lang: string): void {
+    if (!deps.optimizer || tuneChecked.has(lang)) return;
+    tuneChecked.add(lang);
+    void tuning.autoTune(lang).catch((e: unknown) => console.warn("Practice tuning failed:", e));
+  }
 
   /** In-memory copy of practice_items per language (avoids re-reading every answer). */
   const itemCache = new Map<string, Map<string, ItemState>>();
@@ -344,6 +391,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       repo.words(lang, { statesOnly: true }),
       repo.practiceLog(lang, 1),
     ]);
+    tuneInBackground(lang);
     // Only words that can be practised today count (ignored / reset / seen words do not).
     const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
     const live = items.filter((i) => eligible.has(i.key));
@@ -443,16 +491,42 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return [...new Map(ordered.map((w) => [w.key, w])).values()].slice(0, cap);
   }
 
+  /** The analysed texts on the device, most recent first (MAX_TEXTS). */
+  async function analysedTexts(): Promise<AnalysedText[]> {
+    const texts = (await repo.listTexts()).filter((t) => t.analyzed).slice(0, MAX_TEXTS);
+    // Batched reads: one call per ~150k words instead of one per text.
+    return (await fetchTexts(repo, texts)).flatMap((t) =>
+      t.tokens ? [{ tokens: t.tokens, content: t.content, version: textVersion(t) }] : [],
+    );
+  }
+
+  /** The seen forms of the last set of texts: kept while the texts and their analysis stay. */
+  let seenCache: { key: string; forms: Promise<Map<string, WordForms>> } | null = null;
+
+  /**
+   * Forms seen on the device, by lemma: in the learner's texts and the bundled stories. Real
+   * words from real pages, used where the language server has no forms (see withObserved).
+   * Worked out once per set of texts (the stories do not change in a session).
+   */
+  function seenForms(texts: readonly AnalysedText[]): Promise<Map<string, WordForms>> {
+    const key = texts.map((t) => t.version).join("\n");
+    if (seenCache?.key !== key) {
+      const forms = (async () => {
+        const stories = (await deps.storyTokens?.().catch(() => [])) ?? [];
+        return observedForms([...texts.map((t) => t.tokens), ...stories]);
+      })();
+      seenCache = { key, forms };
+    }
+    return seenCache.forms;
+  }
+
   async function occurrences(
     keys: Set<string>,
     model: LearnerModel,
+    texts: readonly AnalysedText[],
   ): Promise<Map<string, Occurrence>> {
     const out = new Map<string, Occurrence>();
-    const texts = (await repo.listTexts()).filter((t) => t.analyzed).slice(0, MAX_TEXTS);
-    // Batched reads: one call per ~150k words instead of one per text.
-    for (const text of await fetchTexts(repo, texts)) {
-      if (text.tokens) sentencesFromTexts(text.tokens, text.content, model, keys, out);
-    }
+    for (const text of texts) sentencesFromTexts(text.tokens, text.content, model, keys, out);
     return out;
   }
 
@@ -469,12 +543,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
     model?: LearnerModel,
   ): Promise<{ words: WordData[]; aiByKey: Map<string, GeneratedSentenceSet> }> {
     const learner = model ?? (await deps.model());
-    const occ = await occurrences(new Set(entries.map((e) => e.key)), learner);
-    // A meaning key (`bank~bench`, MEANING-1) practises its word: the word's forms, dictionary
-    // and sentences, with the meaning's own English first (the card's gloss).
+    const texts = await analysedTexts();
+    const occ = await occurrences(new Set(entries.map((e) => e.key)), learner, texts);
+    // A meaning key (`bank~bench`) practices its word: the word's forms, dictionary and sentences,
+    // with the meaning's own English first (the card's gloss).
     const wordOf = (key: string) => occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
     const dict = await deps.dictionary([...new Set(entries.map((e) => wordOf(e.key)))]);
-    // The word's other meanings with a card of their own take their sentences (MEANING-1).
+    // The word's other meanings with a card of their own take their sentences.
     const meanings = new Map<string, string[]>();
     for (const k of learner.keys()) {
       const { lemma, sense } = splitMeaningKey(k);
@@ -492,11 +567,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
       return { key, info, lemma, pos, glosses, article, o };
     });
 
-    const [forms, serverSentences, aiSets] = await Promise.all([
+    const [serverForms, seen, serverSentences, aiSets] = await Promise.all([
       deps.data.forms(
         lang,
         base.filter((b) => FORM_POS.has(b.pos)).map((b) => ({ lemma: b.lemma, pos: b.pos })),
       ),
+      seenForms(texts),
       deps.data.sentences(
         lang,
         base.filter((b) => (b.o?.sentences.length ?? 0) < 2).map((b) => b.lemma),
@@ -507,14 +583,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const aiByKey = new Map<string, GeneratedSentenceSet>(
       aiSets.filter((x) => !x.topic && x.key).map((x) => [x.key, x]),
     );
+    const formsOf = (lemma: string) =>
+      withObserved(serverForms[lemma], seen.get(lemma.toLowerCase()));
 
     const words: WordData[] = base.map(({ key, info, lemma, pos, glosses, article, o }) => {
       const sentences: ExampleSentence[] = [];
       if (info?.sentence) {
-        const target = locateWord(info.sentence, lemma, {
-          pos,
-          ...(forms[lemma] ? { forms: forms[lemma] } : {}),
-        });
+        const forms = formsOf(lemma);
+        const target = locateWord(info.sentence, lemma, { pos, ...(forms ? { forms } : {}) });
         if (target) {
           sentences.push({
             text: info.sentence,
@@ -542,7 +618,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       };
       if (article && pos === "NOUN" && (article === "de" || article === "het"))
         word.article = article;
-      const f = forms[lemma];
+      const f = formsOf(lemma);
       if (f) word.forms = f;
       return word;
     });
@@ -550,7 +626,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /**
-   * A lesson (algorithms.md 4.7): the words with the highest need × use, each at the exercise the
+   * A lesson (algorithms.md 5.7): the words with the highest need × use, each at the exercise the
    * Elo model and the guard rail choose. Used unless the learner limited the skills in Options.
    */
   async function startLesson(
@@ -560,13 +636,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ): Promise<Exercise[]> {
     const size = Math.max(1, opts.size ?? LESSON_WORDS);
     const rng = createRng(now);
-    const [infos, items, model, rows, reviewed, stair] = await Promise.all([
+    const [infos, items, model, rows, reviewed, stair, tuned] = await Promise.all([
       repo.words(lang),
       loadItems(lang),
       deps.model(),
       repo.practiceAnswers(lang),
       repo.cardReviewedKeys(lang, studyDayStart(now)).catch(() => []),
       repo.staircase(lang).catch(() => null),
+      tuning.params(lang),
     ]);
     const today = new Set(reviewed);
     const answers = toEloAnswers(rows, KNOWN_KINDS);
@@ -610,7 +687,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
     await addTranslations(words);
-    // How many other words of each sentence you don't know yet (the sentence guard rail, 4.7.4).
+    // How many other words of each sentence you don't know yet (the sentence guard rail, 5.7.4).
     const known = (form: string) => (model.get(form)?.pKnown ?? 0) >= KNOWN_RECALL;
     const practisedKeys = new Set(answers.map((a) => a.key));
     for (const w of words) {
@@ -619,7 +696,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         x.unknown = unknownOthers(x.text, x.target, known);
         delete x.first;
       }
-      // The first time, the sentence from your own reading comes first (4.7.4).
+      // The first time, the sentence from your own reading comes first (5.7.4).
       if (!practisedKeys.has(w.key)) {
         const mine = w.sentences.find((x) => x.source === "text");
         if (mine) mine.first = true;
@@ -634,11 +711,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
       (k) => zipf.get(k) ?? 0,
       focus ?? undefined,
       today,
+      items,
+      (skill) => tuned.get(skill),
     );
     const speaking = (await deps.canListen?.().catch(() => false)) ?? false;
     const writing = deps.aiUse?.ready() ?? false;
-    // P2: a beginner gets no perfect or past-tense exercises (fewer than 800 words known).
-    // A word counts once, by its strongest meaning.
+    // A beginner gets no perfect or past-tense exercises (fewer than 800 words known). A word
+    // counts once, by its strongest meaning.
     let knownCount = 0;
     for (const k of wordKnowledge(model).values()) if (k.state === "known") knownCount++;
     const beginner = knownCount < BEGINNER_KNOWN;
@@ -665,7 +744,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * The English for sentences that have none (mostly ones from your texts), from the offline
-   * translator. A sentence still without English is not used for building (algorithms.md 4.7.4).
+   * translator. A sentence still without English is not used for building (algorithms.md 5.7.4).
    */
   async function addTranslations(words: WordData[]): Promise<void> {
     if (!deps.translate) return;
@@ -834,8 +913,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       needy.map((w) => ({ key: w.key, lemma: w.lemma, existing: w.sentences.map((x) => x.text) })),
       needy.map((w) => w.key),
     );
-    // The lesson doesn't wait (PR2; it once waited 21 s, then 3): it starts with the sentences
-    // on the device, and the AI goes on and saves its sentences (SentencesGenerated), so the
+    // The lesson doesn't wait (it once waited 21 s, then 3): it starts with the sentences on the
+    // device, and the AI goes on and saves its sentences (SentencesGenerated), so the
     // next lesson has them.
     asked.catch(() => undefined);
     return { ...report, requested: needy.length };
@@ -907,7 +986,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     const entries = [...byKey.entries()];
     const none = <T>(): Record<string, T> => ({});
-    const [dict, forms, infos] = await Promise.all([
+    const [dict, forms, seen, infos] = await Promise.all([
       entries.length
         ? deps.dictionary([...new Set(entries.map(([, w]) => w.lemma))])
         : none<DictEntries>(),
@@ -919,6 +998,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
               .map(([, w]) => ({ lemma: w.lemma, pos: w.pos })),
           )
         : none<WordForms>(),
+      entries.length ? analysedTexts().then(seenForms) : new Map<string, WordForms>(),
       repo.wordsByKeys(
         lang,
         entries.map(([key]) => key),
@@ -939,7 +1019,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         sentences: w.sentences,
       };
       if (w.pos === "NOUN" && (article === "de" || article === "het")) word.article = article;
-      const f = forms[w.lemma];
+      const f = withObserved(forms[w.lemma], seen.get(w.lemma.toLowerCase()));
       if (f) word.forms = f;
       return word;
     });
@@ -1013,7 +1093,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const now = clock();
     if (!itemCache.has(lang)) await loadItems(lang);
     const prev = itemCache.get(lang)!.get(itemId(exercise.key, exercise.skill));
-    const next = review(prev, exercise.key, exercise.skill, grade, now);
+    const params = (await tuning.params(lang)).get(exercise.skill);
+    const next = review(prev, exercise.key, exercise.skill, grade, now, params);
     // "Use it": your other words in the sentence count a little (those you are learning or
     // know); the asked word is the answer itself.
     let extra: { point?: GrammarPoint; used?: string[]; misused?: string[] } = {};
@@ -1055,7 +1136,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     itemCache.get(lang)!.set(itemId(exercise.key, exercise.skill), next);
     ladderCache = null;
     // The app's own cards: building and typing also answer the word's due card; the choice
-    // exercises don't, because picking the meaning is the card's own job (algorithms.md 4.7.5).
+    // exercises don't, because picking the meaning is the card's own job (algorithms.md 5.7.5).
     if (STEP_OF[exercise.kind] >= 3)
       await deps
         .evidence?.()
@@ -1080,7 +1161,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     anotherExample,
     lessonSources,
     buildWordData,
-    /** Forget the cached practice items (another device answered). */
-    invalidate: () => itemCache.clear(),
+    /** Forget the cached practice items and parameters (another device answered or tuned). */
+    invalidate: () => {
+      itemCache.clear();
+      tuning.invalidate();
+    },
   };
 }

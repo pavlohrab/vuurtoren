@@ -37,7 +37,7 @@ function tellStatusBar(theme: ThemeChoice): void {
 /**
  * The browser's bar (and an installed web app's) takes its colour from index.html's two
  * theme-color tags, one per phone theme. With the app's own theme both get that theme's colour;
- * "As the phone" gives each its own back (review 3 Dec, M14).
+ * "As the phone" gives each its own back.
  */
 function tellBrowserBar(theme: ThemeChoice): void {
   const tags = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];

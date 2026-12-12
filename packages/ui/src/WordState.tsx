@@ -18,14 +18,19 @@ export const WORD_STATE_LABEL: Record<WordStateKind, string> = {
   ignored: "Ignored",
 };
 
-const WORD_STATE_HINT: Record<WordStateKind, string> = {
+const WORD_STATE_HINT: Partial<Record<WordStateKind, string>> = {
   known: "You know this word",
   learning: "You are learning this word",
   toLearn: "A new word worth learning now; highlighted in the reader",
   unknown: "A word you have not learned yet",
   seen: "Met while reading, not learned yet",
-  ignored: "Left out of coverage and suggestions",
 };
+
+/**
+ * A new word with no card, as Words names it: it can only have come from your reading. With a
+ * card it is "New", like the New folder.
+ */
+const MET_LABEL = "Met while reading";
 
 /** Label of a word that is "learning" only because of answers given in Vuurtoren. */
 const IN_VUURTOREN_LABEL = "Learning (in Vuurtoren)";
@@ -34,6 +39,8 @@ export interface WordStateChipProps {
   state: WordStateKind;
   /** The state comes from answers in Vuurtoren, not from Anki: "Learning (in Vuurtoren)". */
   inVuurtoren?: boolean | undefined;
+  /** The word has no card: a new word is then "Met while reading", as in Words. */
+  noCard?: boolean | undefined;
   /** Show a count instead of the bare label, e.g. "3 to learn". */
   count?: number;
   className?: string;
@@ -49,11 +56,13 @@ export function WordStateChip({
   count,
   className,
   inVuurtoren,
+  noCard,
   changed,
   onAnimationEnd,
 }: WordStateChipProps) {
   const appOnly = inVuurtoren === true && state === "learning";
-  const label = appOnly ? IN_VUURTOREN_LABEL : WORD_STATE_LABEL[state];
+  const met = noCard === true && (state === "unknown" || state === "seen");
+  const label = appOnly ? IN_VUURTOREN_LABEL : met ? MET_LABEL : WORD_STATE_LABEL[state];
   return (
     <span
       className={cn("k-chip", "k-state", `k-state--${state}`, className)}

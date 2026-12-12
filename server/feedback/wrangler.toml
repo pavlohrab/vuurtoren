@@ -1,4 +1,4 @@
-# The feedback Worker (FB1). Setup steps: README.md.
+# The feedback Worker. Setup steps: README.md.
 name = "vuurtoren-feedback"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"

@@ -16,7 +16,12 @@ function setup(
   {
     comesBack = false,
     another,
-  }: { comesBack?: boolean; another?: (shown: Exercise) => Promise<Exercise | null> } = {},
+    due,
+  }: {
+    comesBack?: boolean;
+    another?: (shown: Exercise) => Promise<Exercise | null>;
+    due?: number;
+  } = {},
 ) {
   // A fixed lesson: no missed word coming back and no extra example, unless the test asks.
   const { comeBack, ...mock } = createMockServices({ latencyMs: 0 });
@@ -28,6 +33,15 @@ function setup(
     ...(comesBack && comeBack ? { comeBack } : {}),
     ...(another ? { anotherExample: another } : {}),
     startPractice: vi.fn(async () => exercises),
+    ...(due === undefined
+      ? {}
+      : {
+          practiceOverview: async () => ({
+            ...(await base.practiceOverview()),
+            due,
+            dueBySkill: { recognition: due },
+          }),
+        }),
     answerExercise: async (exercise, attempt) => {
       answers.push({ id: exercise.id, answer: attempt.answer });
       return base.answerExercise(exercise, attempt);
@@ -107,6 +121,13 @@ describe("Practice start view", () => {
     );
   });
 
+  it("promises no more exercises than a lesson holds", async () => {
+    stubSpeech([{ lang: "nl-NL" }]);
+    setup(MOCK_EXERCISES, "/practice", { due: 25 });
+    // The lesson is 10 words long (the default), so the main card says 10, not 25.
+    expect(await screen.findByText("10 exercises")).toBeInTheDocument();
+  });
+
   it("?start=1 starts at once with the remembered options, then drops the flag", async () => {
     const { services, history } = setup(MOCK_EXERCISES, "/practice?start=1");
     await waitFor(() => expect(services.startPractice).toHaveBeenCalledTimes(1));
@@ -116,7 +137,7 @@ describe("Practice start view", () => {
     await waitFor(() => expect(history.location.search).not.toContain("start"));
   });
 
-  it("a lesson left for a grammar page goes on where it was (P4)", async () => {
+  it("a lesson left for a grammar page goes on where it was", async () => {
     const { user, history, services } = setup();
     await begin(user);
     expect(await screen.findByText(`1 of ${MOCK_EXERCISES.length}`)).toBeInTheDocument();
@@ -191,7 +212,7 @@ describe("Practice start view", () => {
     );
     expect(
       await screen.findByText(
-        "The language server doesn’t answer, so there are fewer kinds of exercise today.",
+        "Vuurtoren can’t reach the server that prepares texts, so there are fewer kinds of exercise today.",
       ),
     ).toBeInTheDocument();
   });
@@ -208,7 +229,7 @@ describe("Practice start view", () => {
 });
 
 describe("Practice session", () => {
-  it("after today's lesson, with nothing due: Done for today, new words optional under Also (P1)", async () => {
+  it("after today's lesson, with nothing due: Done for today, new words optional under Also", async () => {
     const base = createMockServices({ latencyMs: 0 });
     countLessonToday();
     const services: AppServices = {
@@ -292,7 +313,7 @@ describe("Practice session", () => {
       } else {
         await user.type(screen.getByLabelText("Your answer"), `${e.answer}{Enter}`);
       }
-      expect(await fed(/^(Nice|Good|Well done|Yes|Right|On a roll)$/)).toBeInTheDocument();
+      expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
       await user.keyboard("{Enter}");
     }
 
@@ -340,7 +361,7 @@ describe("Practice session", () => {
     expect(await screen.findByRole("button", { name: `Read ${story.title}` })).toBeInTheDocument();
   });
 
-  it("an empty Practice starts at the level the check found (R8-6)", async () => {
+  it("an empty Practice starts at the level the check found", async () => {
     const { base, services } = emptyServices(true);
     const shelf = await base.storyShelf();
     const a2 = storyToStart(shelf, "A2")!;
@@ -465,7 +486,7 @@ describe("Practice session", () => {
     expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
   });
 
-  it("a lesson from a text's words or from its end goes back there (JR2)", async () => {
+  it("a lesson from a text's words or from its end goes back there", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 1);
     const ex = list[0]!;
     for (const [from, href] of [
@@ -482,7 +503,7 @@ describe("Practice session", () => {
     }
   });
 
-  it("a lesson ended early says what was left, not Every word right (JR6)", async () => {
+  it("a lesson ended early says what was left, not Every word right", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 2);
     const { user } = setup(list);
     await begin(user);
@@ -565,10 +586,10 @@ describe("Practice session", () => {
     const { user } = setup(list);
     await begin(user);
     await user.keyboard("d"); // schuur: de
-    expect(await fed(/^(Nice|Good|Well done|Yes|Right|On a roll)$/)).toBeInTheDocument();
+    expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
     await user.keyboard("{Enter}");
     await user.keyboard("2"); // boek: het
-    expect(await fed(/^(Nice|Good|Well done|Yes|Right|On a roll)$/)).toBeInTheDocument();
+    expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
   });
 
   it("reveals letters of a typed answer with ? and undoes scramble pieces with Backspace", async () => {
@@ -581,7 +602,7 @@ describe("Practice session", () => {
     expect(input).toHaveValue("");
     expect(screen.getByText("b…")).toBeInTheDocument();
     await user.type(input, "brug{Enter}");
-    expect(await fed(/^(Nice|Good|Well done|Yes|Right|On a roll)$/)).toBeInTheDocument();
+    expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
     await user.keyboard("{Enter}");
 
     const words = await screen.findByRole("group", { name: "Words" });
@@ -659,7 +680,7 @@ describe("Practice session", () => {
     const { answers, user } = setup([say, gender]);
     await begin(user);
     // No recogniser and no language server in the test: no mic, one plain line.
-    expect(await screen.findByText("Speaking needs the language server.")).toBeVisible();
+    expect(await screen.findByText("Speaking needs the server that prepares texts.")).toBeVisible();
     expect(answers).toHaveLength(0);
   });
 
@@ -676,7 +697,7 @@ describe("Practice session", () => {
     const { user } = setup(list);
     await begin(user);
     await user.keyboard("d");
-    expect(await fed(/^(Nice|Good|Well done|Yes|Right|On a roll)$/)).toBeInTheDocument();
+    expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.getByRole("group", { name: "End the session?" })).toBeInTheDocument();
     expect(screen.queryByText("Lesson done")).not.toBeInTheDocument();
@@ -750,7 +771,7 @@ describe("Practice session", () => {
     expect(screen.queryByText("Lesson done")).not.toBeInTheDocument();
     release();
     expect(await screen.findByText("1 of 1 correct.")).toBeInTheDocument();
-    // The answer that was saving counts as done, not as left (RC4).
+    // The answer that was saving counts as done, not as left.
     const left = list.length - 1;
     if (left > 0)
       expect(
@@ -759,7 +780,7 @@ describe("Practice session", () => {
     else expect(screen.queryByText(/left in this lesson/)).toBeNull();
   });
 
-  it("Another example says it's looking, and a late one after Continue is dropped (RC4)", async () => {
+  it("Another example says it's looking, and a late one after Continue is dropped", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "cloze-choice").slice(0, 1);
     const twice = [list[0]!, { ...list[0]!, id: `${list[0]!.id}-b` }];
     const ex = twice[0]!;
@@ -792,7 +813,7 @@ describe("Practice session", () => {
     expect(screen.getByText("2 of 2")).toBeInTheDocument();
   });
 
-  it("Continue moves on after 120 ms, once, however fast it's tapped (M8)", async () => {
+  it("Continue moves on after 120 ms, once, however fast it's tapped", async () => {
     const one = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
     const list = [one, { ...one, id: `${one.id}-b` }];
     const { user } = setup(list);
@@ -882,7 +903,7 @@ describe("Practice session", () => {
   });
 
   describe("Enter", () => {
-    const RIGHT = /^(Nice|Good|Well done|Yes|Right|On a roll)$/;
+    const RIGHT = /^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/;
     const choices = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice");
 
     it("goes on after an answer picked with the mouse (focus is left on that answer)", async () => {
@@ -993,9 +1014,33 @@ describe("Practice session", () => {
     // the dictation is skipped asynchronously: wait for the gender exercise before typing
     await screen.findByText("de or het?");
     await user.keyboard("d");
-    expect(await fed(/^(Nice|Good|Well done|Yes|Right|On a roll)$/)).toBeInTheDocument();
+    expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
     await user.keyboard("{Enter}");
     expect(await screen.findByText(/1 listening exercise was skipped/)).toBeInTheDocument();
     expect(answers).toHaveLength(1);
+  });
+});
+
+describe("Practice keys list", () => {
+  it("lists D and H for de and het, as the lesson takes them", async () => {
+    // A computer window, where the keys list shows.
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((q: string) => ({
+        matches: q.includes("min-width"),
+        media: q,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        onchange: null,
+        dispatchEvent: () => false,
+      })),
+    );
+    setup();
+    const keys = (await screen.findByRole("heading", { name: "Keys in a lesson" })).parentElement!;
+    expect(within(keys).getByText("D")).toBeInTheDocument();
+    expect(within(keys).getByText("H")).toBeInTheDocument();
+    expect(within(keys).getByText(/de or het/)).toBeInTheDocument();
   });
 });

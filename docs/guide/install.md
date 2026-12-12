@@ -34,7 +34,8 @@ mv syntaxdot-v0.5.0-cpu-x86_64-linux-gnu-gcc bin && mv nl-l6-h384-20210728 nl
 
 Vuurtoren works on Android. Download `Vuurtoren-android.apk` from the
 [latest release](https://github.com/pavlohrab/Vuurtoren/releases/latest) on your phone and open it.
-Android asks once if your browser may install apps. Allow it. What the phone can do by itself is
+Android asks once if your browser may install apps. Allow it. Vuurtoren is also in testing on
+Google Play: see the [Android beta](https://vuurtoren.app/beta.html). What the phone can do by itself is
 on [On your phone](../phones.md).
 
 On an iPhone or iPad, open [app.vuurtoren.app](https://app.vuurtoren.app) in Safari, then tap
@@ -56,10 +57,10 @@ Anki next to it. To keep using Anki, keep it open with the
 [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on (code `2055492159`). This only
 works on a computer for now.
 
-On a phone, Vuurtoren also asks if you have your own server. You can say "Not now" and add it
-later.
+On a phone, Vuurtoren also asks you to connect it to your computer or your server. You can say
+"Not now" and do it later.
 
 ## Use it on more devices
 
 To have your words on every device, see [Sync](sync.md). To run your own server, see
-[Self-host](self-host.md).
+[Your own server](self-host.md).

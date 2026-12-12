@@ -45,8 +45,8 @@ export function createAnthropic(
       ];
       if (sys.extra) system.push({ type: "text", text: sys.extra });
       // Claude 5 models think by default (Sonnet 5.5 at high effort), and the thinking counts
-      // against max_tokens: a 2,400-word story came back empty (AI5). They get room for both.
-      // Lower effort wrote long stories far too short, so the model's own effort stays.
+      // against max_tokens: a 2,400-word story came back empty. They get room for both. Lower
+      // effort wrote long stories far too short, so the model's own effort stays.
       const thinks = /^claude-(sonnet|opus|haiku|fable|mythos)-[5-9]/.test(config.model);
       const body = {
         model: config.model,

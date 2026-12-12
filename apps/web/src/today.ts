@@ -23,6 +23,18 @@ export function limitNote(deferred: number | undefined): string | null {
   return `${plural(deferred, "card")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit)`;
 }
 
+/**
+ * Today's cards: the ones the review shows today, to repeat, new and to retry. The one count
+ * for the Words badge, Read, Words and the review.
+ */
+export function cardsToday(r: {
+  due: number;
+  fresh: number;
+  waiting?: number | undefined;
+}): number {
+  return r.due + r.fresh + (r.waiting ?? 0);
+}
+
 /** Today's cards and exercises, from the same queries the screens already use. */
 export function useToday() {
   const services = useServices();
@@ -40,7 +52,7 @@ export function useToday() {
     staleTime: 60_000,
   });
   const r = review.data;
-  const cards = native && r ? r.due + r.fresh + (r.waiting ?? 0) : null;
+  const cards = native && r ? cardsToday(r) : null;
   const exercises = practice.data?.due ?? 0;
   const ready = known && !!practice.data && (!native || !!r);
   return {

@@ -1,6 +1,6 @@
 /**
- * In-memory Library organisation for the demo and tests: text details, covers and shelves.
- * In `?demo` it also seeds a few more texts, three shelves and three image covers (drawn as
+ * In-memory organizing of Your texts for the demo and tests: text details, covers and shelves. In
+ * `?demo` it also seeds a few more texts, three shelves and three image covers (drawn as
  * SVG: a PDF page, a course-book page and a photo), so the bookshelf has something to show.
  */
 import type { StoredText } from "@app/db";

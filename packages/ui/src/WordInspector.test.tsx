@@ -51,9 +51,19 @@ describe("WordInspector", () => {
     expect(screen.getByText("No meaning yet")).toBeInTheDocument();
   });
 
+  it("names a word without a card Met while reading, and one with a new card New", () => {
+    const fresh = { ...entry, state: "unknown" as const };
+    const { rerender } = render(<WordInspector entry={fresh} />);
+    expect(screen.getByText("Met while reading")).toBeInTheDocument();
+    rerender(
+      <WordInspector entry={{ ...fresh, anki: { ...fresh.anki, status: "new", noteIds: [1] } }} />,
+    );
+    expect(screen.getByText("New")).toBeInTheDocument();
+  });
+
   it("renders the entry details", () => {
     const { container } = render(<WordInspector entry={entry} />);
-    // The dictionary word on top, the page's form under it (RD2).
+    // The dictionary word on top, the page's form under it.
     expect(screen.getByRole("heading", { name: "het huis" })).toBeInTheDocument();
     expect(container.querySelector(".k-inspector-lemma")).toHaveTextContent("huizen");
     expect(screen.getByText("house")).toBeInTheDocument();
@@ -81,7 +91,7 @@ describe("WordInspector", () => {
     expect(items).toEqual(["wordless · from woord + -loos", "speechless · in this sentence"]);
   });
 
-  it("a word with several meanings studies the one in this sentence, named (MEANING-1)", () => {
+  it("a word with several meanings studies the one in this sentence, named", () => {
     const onAddToAnki = vi.fn();
     render(
       <WordInspector
@@ -94,11 +104,11 @@ describe("WordInspector", () => {
         onAddToAnki={onAddToAnki}
       />,
     );
-    screen.getAllByRole("button", { name: "Study “bench”" })[0]!.click();
+    screen.getAllByRole("button", { name: "Learn “bench”" })[0]!.click();
     expect(onAddToAnki).toHaveBeenCalled();
   });
 
-  it("your own cards: the main button names the meaning it studies (8 Dec)", () => {
+  it("your own cards: the main button names the meaning it studies", () => {
     const native = (status: "new" | "absent", more: object = {}) =>
       render(
         <WordInspector
@@ -112,26 +122,26 @@ describe("WordInspector", () => {
         />,
       );
     const first = native("new");
-    expect(screen.getByRole("button", { name: "Study “to give up”" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Learn “to give up”" })).toBeInTheDocument();
     first.unmount();
     const add = native("absent");
-    expect(screen.getByRole("button", { name: "Study “to give up”" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Learn “to give up”" })).toBeInTheDocument();
     add.unmount();
     native("new", {
       key: "houden~love",
       meaning: { gloss: "to love; to like", wordKey: "houden" },
       studyGloss: "to love; to like",
     });
-    expect(screen.getByRole("button", { name: "Study “to love”" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Learn “to love”" })).toBeInTheDocument();
   });
 
-  it("your own cards with no English to name: Study first, as before", () => {
+  it("your own cards with no English to name: Learn <word>", () => {
     render(
       <WordInspector
         entry={{ ...entry, anki: { ...entry.anki, status: "new", native: true, noteIds: [1] } }}
       />,
     );
-    expect(screen.getByRole("button", { name: "Study first" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Learn huis" })).toBeInTheDocument();
   });
 
   it("lists the word's latest reviews in native mode", () => {
@@ -175,7 +185,7 @@ describe("WordInspector", () => {
     await userEvent.click(screen.getByRole("button", { name: "I know it" }));
     expect(onAdd).toHaveBeenCalledOnce();
     expect(onMark).toHaveBeenCalledOnce();
-    // No Ignore button (m5): it said nothing and confused people.
+    // No Ignore button: it said nothing and confused people.
     expect(screen.queryByRole("button", { name: "Ignore" })).toBeNull();
   });
 });
@@ -186,7 +196,7 @@ describe("WordInspector Anki states", () => {
     ...e,
     anki: { ...entry.anki, ...a },
   });
-  // The actions only: "Word details" is the phone peek's way to the whole entry (R9).
+  // The actions only: "Word details" is the phone peek's way to the whole entry.
   const names = () =>
     screen
       .getAllByRole("button")
@@ -205,7 +215,7 @@ describe("WordInspector Anki states", () => {
     expect(onReset).toHaveBeenCalledOnce();
   });
 
-  it("new: Study first in Anki with the deck hint", async () => {
+  it("new: Learn <word> with the deck hint", async () => {
     const onLearn = vi.fn();
     render(
       <WordInspector
@@ -219,19 +229,19 @@ describe("WordInspector Anki states", () => {
         onLearnNext={onLearn}
       />,
     );
-    expect(names()).toEqual(["Study first in Anki", "I know it"]);
+    expect(names()).toEqual(["Learn huis", "I know it"]);
     expect(screen.getByText("New card · in A Frequency Dictionary of Dutch")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Study first in Anki" }));
+    await userEvent.click(screen.getByRole("button", { name: "Learn huis" }));
     expect(onLearn).toHaveBeenCalledOnce();
   });
 
-  it("suspended: Unsuspend & study first", () => {
+  it("suspended: Unsuspend & learn next", () => {
     render(
       <WordInspector
         entry={withAnki({ status: "suspended", detail: "Suspended", noteIds: [1] })}
       />,
     );
-    expect(names()).toEqual(["Unsuspend & study first", "I know it"]);
+    expect(names()).toEqual(["Unsuspend & learn next", "I know it"]);
   });
 
   it("learning and young review: status line and Mark known; mature or known: no Mark known", () => {
@@ -257,7 +267,7 @@ describe("WordInspector Anki states", () => {
     expect(names()).toEqual([]);
   });
 
-  it("marked known in Anki mode: no Mark known, and a link back to Anki's state", async () => {
+  it("marked known in Anki mode: no Mark known, and Follow your Anki card to undo", async () => {
     const onReset = vi.fn();
     render(
       <WordInspector
@@ -269,8 +279,8 @@ describe("WordInspector Anki states", () => {
         onRelearn={vi.fn()}
       />,
     );
-    expect(names()).toEqual(["Use Anki\u2019s state"]);
-    await userEvent.click(screen.getByRole("button", { name: /Use Anki.s state/ }));
+    expect(names()).toEqual(["Follow your Anki card"]);
+    await userEvent.click(screen.getByRole("button", { name: /Follow your Anki card/ }));
     expect(onReset).toHaveBeenCalledOnce();
   });
 
@@ -305,7 +315,7 @@ describe("WordInspector Anki states", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Anki not reachable. cannot reach http://127.0.0.1:8765",
     );
-    expect(screen.getByRole("button", { name: "Study first in Anki" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Learn huis" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "I know it" })).toBeDisabled();
   });
 
@@ -361,7 +371,7 @@ describe("a long sentence in the phone's peek (around)", () => {
     expect(around("Kort.", 0, 4)).toEqual({ before: "", after: "." });
   });
 
-  it("the state chip is marked changed only after a change from the panel (M10)", () => {
+  it("the state chip is marked changed only after a change from the panel", () => {
     const chip = (c: HTMLElement) => c.querySelector(".k-state");
     const { container, rerender } = render(<WordInspector entry={entry} />);
     expect(chip(container)).not.toHaveAttribute("data-changed");
@@ -384,7 +394,7 @@ describe("a long sentence in the phone's peek (around)", () => {
     expect(chip(container)).not.toHaveAttribute("data-changed");
   });
 
-  describe("the card says when the word is already in your words (R8-22)", () => {
+  describe("the card says when the word is already in your words", () => {
     const card = { forms: <p>forms</p> };
     const note = (e: InspectorEntry) =>
       render(<WordInspector entry={e} card={card} />).container.querySelector(".k-card-note");

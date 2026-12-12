@@ -38,12 +38,14 @@ import {
   createVault,
   newRecoveryKey,
   hiddenName,
+  DamagedVaultError,
   parseVault,
   seal,
   unlockVault,
   unseal,
   vaultId,
 } from "./crypto.js";
+import { placeName } from "./place.js";
 import type { SyncStore } from "./store.js";
 
 const ROOT = "vuurtoren";
@@ -234,34 +236,43 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 
 export async function readVault(store: SyncStore): Promise<VaultFile | null> {
   const bytes = await store.get(VAULT_PATH);
-  return bytes ? parseVault(bytes) : null;
+  if (!bytes) return null;
+  try {
+    return parseVault(bytes);
+  } catch (e) {
+    if (!(e instanceof DamagedVaultError)) throw e;
+    throw new Error(
+      `${placeName(store.kind, "The")} holds sync data Vuurtoren cannot use. It may be damaged.`,
+      { cause: e },
+    );
+  }
 }
 
 /** Said when two devices start sync data in one place at once. */
-export const STARTED_ELSEWHERE =
-  "Another device started sync data in this place at the same moment. Choose Join existing sync data instead.";
+const startedElsewhere = (store: SyncStore) =>
+  `Another device started sync data ${placeName(store.kind, "in")} at the same moment. Choose Join your synced data instead.`;
 
 /**
  * Write vault.json, then read it back: a place that did not keep it, or another device that
  * wrote its own at the same moment, shows here and not later as a lost recovery key. `isNew`:
  * a first vault, written with `create` where the place has it, so it never overwrites one.
- * The one way the vault is written (review 3 Dec, A1).
+ * The one way the vault is written.
  */
 export async function writeVault(store: SyncStore, vault: VaultFile, isNew = false): Promise<void> {
   if (isNew && store.create) {
-    if (!(await store.create(VAULT_PATH, encode(vault)))) throw new Error(STARTED_ELSEWHERE);
+    if (!(await store.create(VAULT_PATH, encode(vault)))) throw new Error(startedElsewhere(store));
   } else await store.put(VAULT_PATH, encode(vault));
   const back = await readVault(store);
   if (!back) {
     throw new Error(
-      "The sync place did not keep the file just written. Check that Vuurtoren may write there, then try again.",
+      `${placeName(store.kind, "The")} did not keep the file just written. Check that Vuurtoren may write there, then try again.`,
     );
   }
   if (JSON.stringify(back) !== JSON.stringify(vault)) {
     throw new Error(
       vaultId(back) === vaultId(vault)
         ? "Another device changed the passphrase or recovery key at the same moment. Try again."
-        : STARTED_ELSEWHERE,
+        : startedElsewhere(store),
     );
   }
 }
@@ -494,13 +505,15 @@ export async function syncOnce(
   const limits = { ...LIMITS, ...opts.testLimits };
   const vault = await readVault(store);
   if (!vault)
-    throw new Error("The sync place no longer holds your Vuurtoren data. Set up sync again.");
+    throw new Error(
+      `${placeName(store.kind, "The")} no longer holds your Vuurtoren data. Set up sync again.`,
+    );
   const saved = (await repo.syncState()) as SyncState | null;
   const fresh = !(saved && saved.vault === vaultId(vault));
   try {
     await checkKey(vault, key);
   } catch (err) {
-    // SY-R: the place holds new sync data now, started again from another device.
+    // The place holds new sync data now, started again from another device.
     if (saved && fresh)
       throw new Error(
         "Sync was started again here from another device. Join it with the new passphrase.",
@@ -510,8 +523,8 @@ export async function syncOnce(
   }
   const state: SyncState = fresh ? { vault: vaultId(vault), received: {} } : saved;
   const me = repo.deviceId;
-  // SY-R: joining sync data started again from another device, which wrote this device's events
-  // for it: go on after its last file there, not from the start (the importers would skip the
+  // Joining sync data started again from another device, which wrote this device's events for it:
+  // go on after its last file there, not from the start (the importers would skip the
   // repeats, but they'd be sent and stored twice).
   if (fresh) {
     const mine = segments(await store.list(deviceDir(me))).at(-1);
@@ -747,7 +760,7 @@ export async function seedSyncData(
   } = {},
 ): Promise<{ devices: number; events: number }> {
   const vault = await readVault(store);
-  if (!vault) throw new Error("There is no sync data here to fill.");
+  if (!vault) throw new Error(`There is no sync data ${placeName(store.kind, "in")} to fill.`);
   await checkKey(vault, key);
   const limits = { ...LIMITS, ...opts.testLimits };
   const now = opts.now ?? Date.now;

@@ -1,4 +1,11 @@
-import { nextStudyDayStart, studyDayStart, type WordState } from "@app/core";
+import {
+  DEFAULT_FSRS_PARAMS,
+  nextStudyDayStart,
+  practiceParamsKey,
+  review,
+  studyDayStart,
+  type WordState,
+} from "@app/core";
 import { type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -158,7 +165,7 @@ describe("live practice", () => {
     expect((await services.lessonSources!(null)).page).toBeNull();
   });
 
-  it("gives a missed word a second go of another kind (algorithms.md 4.7.6)", async () => {
+  it("gives a missed word a second go of another kind (algorithms.md 5.7.8)", async () => {
     backend();
     const { services } = await setup();
     const lesson = await services.startPractice();
@@ -208,6 +215,32 @@ describe("live practice", () => {
     const { services } = await setup();
     const session = await services.startPractice({ size: 10 });
     expect(session.length).toBeGreaterThan(0);
+  });
+
+  it("schedules a pair with its skill's own parameters once the skill is tuned", async () => {
+    backend();
+    const { repo, services } = await setup();
+    const tuned = DEFAULT_FSRS_PARAMS.map((w, i) => (i === 2 ? 9 : w));
+    await repo.append({
+      type: "FsrsParamsSet",
+      lang: practiceParamsKey("nl", "gender"),
+      params: tuned,
+      reviews: 400,
+      historySize: 400,
+    });
+    const [first] = await services.startPractice({ size: 5, skills: ["gender"] });
+    const right = await services.answerExercise(first!, {
+      exerciseId: first!.id,
+      answer: first!.answer,
+      hintsUsed: 0,
+      ms: 1500,
+    });
+    const at = right.next.lastReview!;
+    expect(right.next).toEqual(review(undefined, first!.key, "gender", right.grade, at, tuned));
+    expect(right.next.stability).not.toBeCloseTo(
+      review(undefined, first!.key, "gender", right.grade, at).stability,
+      3,
+    );
   });
 
   it("is empty when no word is being learned or known", async () => {
@@ -264,8 +297,8 @@ describe("live practice: regressions", () => {
     });
     const { services } = await setup(small);
     let seen = 0;
-    // A study day keeps its lesson (TODAY-2): each try is another day, or 40 tries would be one
-    // lesson, and whether it had this exercise depended on the time the test ran.
+    // A study day keeps its lesson: each try is another day, or 40 tries would be one lesson, and
+    // whether it had this exercise depended on the time the test ran.
     let now = Date.now();
     const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
     for (let n = 0; n < 40 && seen < 3; n++, now += 86_400_000) {

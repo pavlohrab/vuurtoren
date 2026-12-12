@@ -1,6 +1,7 @@
 /**
- * Sync tokens: what a device that keeps its own data sends to `/api/sync` (Settings → Sync).
- * A token opens `/api/sync` and nothing else; it is not a sign-in for the app.
+ * Sync tokens: what a device that keeps its own data sends to `/api/sync` (Settings → Your
+ * devices). A token opens `/api/sync` and the language server (`/nlp/`), nothing else; it is not a
+ * sign-in for the app.
  *
  * Stored next to the sessions in the auth database. Only the SHA-256 of a token is kept: the
  * token is shown once, when made.

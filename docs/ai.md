@@ -1,4 +1,4 @@
-# AI (optional, your own key)
+# Add your AI
 
 You can read, review your cards and do regular Practice lessons without an AI key. Add a key
 from your provider if you want to use these features.
@@ -12,21 +12,21 @@ from your provider if you want to use these features.
 
 ## Providers
 
-Open **Settings → AI**, choose your provider and paste the API key it gave you. Choose a model,
+Open **Settings → AI (optional)**, choose your provider and paste the API key it gave you. Choose a model,
 then press **Save key** and **Test connection**.
 
-| Provider          | Address                                                   | Default model             |
-| ----------------- | --------------------------------------------------------- | ------------------------- |
-| Anthropic         | `https://api.anthropic.com`                               | `claude-sonnet-5-5`       |
-| OpenAI            | `https://api.openai.com/v1`                               | `gpt-6.2-sol`             |
-| Google Gemini     | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash`        |
-| OpenRouter        | `https://openrouter.ai/api/v1`                            | `google/gemini-2.5-flash` |
-| Groq              | `https://api.groq.com/openai/v1`                          | `llama-3.3-70b-versatile` |
-| DeepSeek          | `https://api.deepseek.com/v1`                             | `deepseek-chat`           |
-| Mistral           | `https://api.mistral.ai/v1`                               | `mistral-small-latest`    |
-| Ollama (local)    | `http://localhost:11434/v1`                               | `llama3.2`                |
-| LM Studio (local) | `http://localhost:1234/v1`                                | `local-model`             |
-| Other             | any OpenAI-compatible address                             | your model                |
+| Provider                  | Address                                                   | Default model             |
+| ------------------------- | --------------------------------------------------------- | ------------------------- |
+| Anthropic (Claude)        | `https://api.anthropic.com`                               | `claude-sonnet-5-5`       |
+| OpenAI                    | `https://api.openai.com/v1`                               | `gpt-6.2-sol`             |
+| Google Gemini             | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash`        |
+| OpenRouter                | `https://openrouter.ai/api/v1`                            | `google/gemini-2.5-flash` |
+| Groq                      | `https://api.groq.com/openai/v1`                          | `llama-3.3-70b-versatile` |
+| DeepSeek                  | `https://api.deepseek.com/v1`                             | `deepseek-chat`           |
+| Mistral                   | `https://api.mistral.ai/v1`                               | `mistral-small-latest`    |
+| Ollama (local)            | `http://localhost:11434/v1`                               | `llama3.2`                |
+| LM Studio (local)         | `http://localhost:1234/v1`                                | `local-model`             |
+| Other (OpenAI-compatible) | any OpenAI-compatible address                             | your model                |
 
 ### Which model
 
@@ -40,7 +40,7 @@ A long story (Long, about 1,500 words, or Extended, about 2,400) takes one to fi
 Ollama needs `OLLAMA_ORIGINS` set to Vuurtoren's address. LM Studio needs its local server and CORS
 on.
 
-Your provider sets the price. **Settings → AI** shows an estimate of how much you've used on
+Your provider sets the price. **Settings → AI (optional)** shows an estimate of how much you've used on
 this device. Check your provider's account for the bill.
 
 ## Privacy
@@ -50,7 +50,7 @@ key is stored on this device only, so it's never in your data, your backups or o
 you want, you can lock it with a passphrase too.
 
 What your provider receives depends on what you ask Vuurtoren to do. A story request can include
-your topic, words to practise and a sample of the words you know. If you ask it to explain a
+your topic, words to practice and a sample of the words you know. If you ask it to explain a
 sentence, it gets the sentence. Simplifying or translating a page sends that page's text.
 **Talk** sends your messages, and AI feedback in **Practice** or **Exam** sends the answer you
 want checked.
@@ -63,7 +63,7 @@ them.
 Vuurtoren checks a generated story or chat reply against the vocabulary it estimates you know.
 If too many words are unfamiliar, or a practice word is missing, it asks the provider to rewrite
 the text once. It checks that a generated example sentence contains the word you want to
-practise.
+practice.
 
 **Check the Dutch** (on by default, in Story options) sends the story to the provider once more
 to fix what reads wrong. Vuurtoren keeps those fixes unless they make the story harder than
@@ -78,7 +78,7 @@ If you use Claude Code or Claude Desktop, Claude can call Vuurtoren's tools over
 own Claude plan. You don't need an API key for this, and Vuurtoren never asks for your Claude login.
 
 The MCP server (`apps/mcp`) runs on your computer and opens the desktop app's data file, so this
-needs the desktop app. Settings → AI → **Use with Claude** shows the commands with your data file
+needs the desktop app. Settings → AI (optional) → **Use with Claude** shows the commands with your data file
 filled in.
 
 1. Build the MCP server once: `pnpm install && pnpm build` in a copy of this repository.
@@ -94,17 +94,17 @@ filled in.
 3. Ask, for example: "Write me an A2 story with my words to learn about cycling and save it to
    Vuurtoren."
 
-| Tool                       | Does                                                                |
-| -------------------------- | ------------------------------------------------------------------- |
-| `get_known_words`          | words you know, are learning or have seen                           |
-| `get_words_to_learn`       | the reader's "to learn" words of your recent texts, with a sentence |
-| `check_coverage`           | share of a text you know, and the unknown words                     |
-| `list_texts`, `get_text`   | your Library                                                        |
-| `list_courses`, `get_unit` | your courses, a unit's words, grammar and texts                     |
-| `get_grammar_topic`        | Vuurtoren's grammar pages                                           |
-| `save_text`                | saves a story or exercise to the Library                            |
-| `suggest_words_for_anki`   | queues words under **Words → Suggested by Claude**; you click Add   |
-| `add_to_anki`              | adds a card right away                                              |
+| Tool                       | Does                                                                                                 |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `get_known_words`          | words you know, are learning or have seen                                                            |
+| `get_words_to_learn`       | the reader's "to learn" words of your recent texts, with a sentence                                  |
+| `check_coverage`           | share of a text you know, and the unknown words                                                      |
+| `list_texts`, `get_text`   | Your texts                                                                                           |
+| `list_courses`, `get_unit` | your courses, a unit's words, grammar and texts                                                      |
+| `get_grammar_topic`        | Vuurtoren's grammar pages                                                                            |
+| `save_text`                | saves a story or exercise to Your texts                                                              |
+| `suggest_words_for_anki`   | puts the words in Words under **N words to add**; you press **Add to my words** (or **Add to Anki**) |
+| `add_to_anki`              | adds a card right away                                                                               |
 
 What Claude saves goes into the data file, and the desktop app shows it and syncs it to your other
 devices.
@@ -115,4 +115,5 @@ devices.
 | `VUURTOREN_NLP_URL`   | language server for `check_coverage` and `save_text`, e.g. `https://vuurtoren.example.com/nlp` |
 | `VUURTOREN_NLP_TOKEN` | a sync token of that server, sent as a bearer token                                            |
 | `VUURTOREN_ANKI_URL`  | AnkiConnect (default `http://127.0.0.1:8765`)                                                  |
+| `VUURTOREN_ANKI_KEY`  | the AnkiConnect API key, if you set one                                                        |
 | `VUURTOREN_DECK`      | deck override; by default the language profile decides                                         |

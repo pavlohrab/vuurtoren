@@ -15,7 +15,7 @@ export function UpdateBanner() {
   );
 }
 
-/** Settings → Advanced: install Vuurtoren as an app, when the browser offers it. */
+/** Settings → Data → Advanced: install Vuurtoren as an app, when the browser offers it. */
 export function InstallApp() {
   const { canInstall } = usePwa();
   if (iosBrowser()) return <IosInstall />;
@@ -31,7 +31,7 @@ export function InstallApp() {
   );
 }
 
-/** IOS7: Safari has no install button; the steps, and why it matters for your data. */
+/** Safari has no install button; the steps, and why it matters for your data. */
 export function IosInstall({ onDismiss }: { onDismiss?: () => void }) {
   return (
     <div className="settings-field ios-install">

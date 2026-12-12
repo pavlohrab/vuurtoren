@@ -1,6 +1,6 @@
 /**
- * The feedback button (FB1): what goes with a report, sending it to issue.vuurtoren.app, keeping
- * it on the device until it's sent, and Pavlo's replies. The sheet and the panel are in
+ * The feedback button: what goes with a report, sending it to issue.vuurtoren.app, keeping it on
+ * the device until it's sent, and Pavlo's replies. The sheet and the panel are in
  * FeedbackSheet.tsx; the Worker is server/feedback.
  */
 import { appVersionLabel } from "../version.js";
@@ -25,7 +25,7 @@ export interface Report {
   screen: string;
   errors: string[];
   picked?: string;
-  /** This device's conversation (FB2): Pavlo's answers come back to it. */
+  /** This device's conversation: Pavlo's answers come back to it. */
   replyTo?: string;
   /** The name the tester gave once, for their topic in Pavlo's Telegram. */
   name?: string;
@@ -122,14 +122,14 @@ export function newReport(opts: {
   };
 }
 
-// --- the conversation (FB2): one random id per device, what was sent and the answers ---
+// --- the conversation: one random id per device, what was sent and the answers ---
 
 const REPLY_ID = "vuurtoren.feedback.replyId";
 const REPLIES = "vuurtoren.feedback.replies";
 const MINE = "vuurtoren.feedback.mine";
 const NAME = "vuurtoren.feedback.name";
 
-/** The name the tester gave (Settings → Feedback), or "". */
+/** The name the tester gave (Settings → Data → Feedback), or "". */
 export function feedbackName(): string {
   try {
     return localStorage.getItem(NAME) ?? "";
@@ -288,7 +288,7 @@ export async function sendReport(
   });
   if (!res.ok) {
     const { error } = (await res.json().catch(() => ({}))) as { error?: string };
-    const why = error ?? `The feedback server answered ${res.status}.`;
+    const why = error ?? `The feedback server returned an error (${res.status}). Try again later.`;
     // Only a real no (bad report, wrong key, too big) is final; a server problem or the hourly
     // limit (5xx, 429) keeps the report for later.
     if ([400, 401, 413].includes(res.status)) throw new SendRefused(why);

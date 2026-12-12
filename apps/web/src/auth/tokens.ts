@@ -2,7 +2,7 @@
  * Sync tokens of a Vuurtoren server (server/api/src/auth/tokens.ts): what a device sends to
  * sync through the server and to use its language server. List, make (the token is returned
  * once) and revoke, on a page served by that server; its sign-in authorises the calls. A
- * pairing code (`pairCode`) lets a phone fetch a token of its own (Settings → Sync → Add a phone).
+ * pairing code (`pairCode`) lets a phone fetch a token of its own (Settings → Your devices → Connect a phone).
  */
 /** A token as listed: never the secret itself. */
 interface TokenInfo {
@@ -20,7 +20,8 @@ const HEADERS = { "content-type": "application/json", "x-vuurtoren": "1" };
 
 async function ok<T>(res: Response): Promise<T> {
   const body = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) throw new Error(body.error ?? `The server answered ${res.status}.`);
+  if (!res.ok)
+    throw new Error(body.error ?? `The server returned an error (${res.status}). Try again later.`);
   return body;
 }
 

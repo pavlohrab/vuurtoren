@@ -96,7 +96,8 @@ export function createAuthClient(
         cache: "no-store",
       });
       if (res.status === 401) return null;
-      if (!res.ok) throw new Error(`The server answered ${res.status}.`);
+      if (!res.ok)
+        throw new Error(`The server returned an error (${res.status}). Try again later.`);
       const body = (await res.json()) as Account;
       return {
         authEnabled: body.authEnabled,

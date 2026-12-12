@@ -81,7 +81,7 @@ export function liftAboveSheet(target: Element | null, room: Element | null): nu
   const bottom = r.bottom + current;
   if (bottom <= top - MARGIN) return 0;
   // At most up to the top of the book's area: a low word on a short phone needs every pixel
-  // once the card has Word details too (R9).
+  // once the card has Word details too.
   const most = Math.max(0, r.top + current - room.getBoundingClientRect().top);
   return Math.round(Math.min(most, bottom - top + MARGIN));
 }

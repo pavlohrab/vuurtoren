@@ -1,4 +1,4 @@
-/** M5 (review 3 Dec): the word sheet listens to how fast it is flicked, not only how far. */
+/** The word sheet listens to how fast it is flicked, not only how far. */
 import { describe, expect, it } from "vitest";
 import { sheetAfterDrag } from "./useBottomSheet.js";
 

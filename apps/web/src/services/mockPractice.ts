@@ -158,7 +158,12 @@ export function createMockPractice(wait: () => Promise<void>) {
         const focus = new Set(opts.keys);
         return pool.filter((e) => focus.has(e.key)).slice(0, opts.size ?? 20);
       }
-      const isDue = (e: Exercise) => (items.get(`${e.key}|${e.skill}`)?.due ?? -1) <= now;
+      // Today's exercises are only the due ones the overview counts. Without dueOnly, the words
+      // never practised fill the lesson too.
+      const isDue = (e: Exercise) => {
+        const item = items.get(`${e.key}|${e.skill}`);
+        return item ? item.due <= now : !opts.dueOnly;
+      };
       return pool.filter(isDue).slice(0, opts.size ?? 20);
     },
 

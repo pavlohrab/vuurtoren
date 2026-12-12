@@ -10,7 +10,7 @@ folk tales, retold public-domain classics and new stories about life in the Neth
 | B1    | 600–900        | 95% within the first 3500     | 20 words         |
 | B2    | 900–1400       | 95% within the whole list     | no limit         |
 
-## Licence
+## License
 
 The stories are written for Vuurtoren and licensed under CC BY-SA 4.0, like the rest of
 `content/` (see `content/LICENSE`).

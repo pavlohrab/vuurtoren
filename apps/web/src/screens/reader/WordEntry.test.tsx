@@ -132,7 +132,7 @@ describe("WordEntry", () => {
     expect(screen.getByText("perfect")).toBeVisible();
   });
 
-  it("one entry: every meaning on the card, old ones last and labelled (WC12)", () => {
+  it("one entry: every meaning on the card, old ones last and labelled", () => {
     const entry = {
       ...OPENDOEN.entries[0]!,
       extras: {
@@ -143,7 +143,7 @@ describe("WordEntry", () => {
         ],
       },
     };
-    // One entry (WC12): the card's meanings show them all, old ones last and labelled.
+    // One entry: the card's meanings show them all, old ones last and labeled.
     render(<CardSenses entry={entry} word={word({ surface: "doet", glosses: ["to open"] })} />);
     const items = screen.getAllByRole("listitem");
     expect(items).toHaveLength(3);
@@ -152,7 +152,7 @@ describe("WordEntry", () => {
     expect(items[2]).toHaveTextContent("old");
   });
 
-  it("marks the meaning the card saves, with or without an 'in this sentence' note (MEANING-1)", () => {
+  it("marks the meaning the card saves, with or without an 'in this sentence' note", () => {
     const entry = {
       word: "houden",
       pos: "verb",
@@ -186,7 +186,7 @@ describe("WordEntry", () => {
     );
   });
 
-  it("each other meaning has its own Study; studied ones show their state (MEANING-1)", async () => {
+  it("each other meaning has its own Study; studied ones show their state", async () => {
     const entry = {
       word: "houden",
       pos: "verb",
@@ -225,24 +225,24 @@ describe("WordEntry", () => {
       />,
     );
     const rows = screen.getAllByRole("listitem");
-    // The word's own card: Study first on it, not a new key.
+    // The word's own card: Learn next on it, not a new key.
     await userEvent.click(
-      within(rows[0]!).getByRole("button", { name: "Study first “to keep, preserve”" }),
+      within(rows[0]!).getByRole("button", { name: "Learn next “to keep, preserve”" }),
     );
-    expect(within(rows[0]!).getByRole("button")).toHaveTextContent(/^Study$/);
+    expect(within(rows[0]!).getByRole("button")).toHaveTextContent(/^Learn$/);
     // Studied: its state, no button.
     expect(within(rows[1]!).queryByRole("button")).toBeNull();
     expect(rows[1]).toHaveTextContent("Learning");
     // The sentence's meaning: the card's main button, none on the row.
     expect(within(rows[2]!).queryByRole("button")).toBeNull();
-    await userEvent.click(within(rows[3]!).getByRole("button", { name: "Study “to last”" }));
-    expect(within(rows[3]!).getByRole("button")).toHaveTextContent(/^Study$/);
+    await userEvent.click(within(rows[3]!).getByRole("button", { name: "Learn “to last”" }));
+    expect(within(rows[3]!).getByRole("button")).toHaveTextContent(/^Learn$/);
     // An old or specialist meaning has no Study.
     expect(within(rows[4]!).queryByRole("button")).toBeNull();
     expect(studied).toEqual(["houden", "houden~last"]);
   });
 
-  it("two meanings with the same key are one card: Study on the first only (8 Dec)", () => {
+  it("two meanings with the same key are one card: Study on the first only", () => {
     const entry = {
       word: "houden",
       pos: "verb",
@@ -275,11 +275,11 @@ describe("WordEntry", () => {
       <CardSenses word={word({ key: "houden", senseCards })} entry={entry} onStudy={() => {}} />,
     );
     const rows = screen.getAllByRole("listitem");
-    expect(within(rows[1]!).getByRole("button")).toHaveTextContent(/^Study$/);
+    expect(within(rows[1]!).getByRole("button")).toHaveTextContent(/^Learn$/);
     expect(within(rows[2]!).queryByRole("button")).toBeNull();
   });
 
-  it("no Study per meaning without your own cards (MEANING-1)", () => {
+  it("no Study per meaning without your own cards", () => {
     const entry = {
       word: "houden",
       pos: "verb",
@@ -292,7 +292,7 @@ describe("WordEntry", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("a word with one meaning marks its row as before (MEANING-1)", () => {
+  it("a word with one meaning marks its row as before", () => {
     const entry = {
       word: "tuin",
       pos: "noun",
@@ -357,7 +357,7 @@ describe("WordEntry", () => {
   });
 });
 
-describe("how common a word is, beside its level (LV9)", () => {
+describe("how common a word is, beside its level", () => {
   it("says both, either, or nothing", () => {
     expect(levelLine(6.1, "A1")).toBe("very common · about A1");
     expect(levelLine(3.4, undefined)).toBe("less common");

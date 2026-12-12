@@ -19,10 +19,10 @@ sources:
 
 Look at these, from newspapers and formal texts:
 
-- _de **door mijn oma gebakken** taart_ — the cake (that was) baked by my grandmother
-- _het **in 1900 gebouwde** huis_ — the house built in 1900
-- _een **voor kinderen geschikte** film_ — a film suitable for children
-- _de **in Gent wonende** student_ — the student who lives in Ghent
+- _de **door mijn oma gebakken** taart_: the cake (that was) baked by my grandmother
+- _het **in 1900 gebouwde** huis_: the house built in 1900
+- _een **voor kinderen geschikte** film_: a film suitable for children
+- _de **in Gent wonende** student_: the student who lives in Ghent
 
 English puts such information **after** the noun ("the cake baked by…"). Dutch, especially written Dutch, can put it **before** the noun, between the article and the noun. The last word before the noun is an adjective or a participle (past or present), with the usual -e. Everything that belongs to it comes in front of it, in the same order as in a subordinate clause.
 

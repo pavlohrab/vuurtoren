@@ -41,7 +41,8 @@ const isFamiliar = (w: WordData) => w.state === "known" || w.state === "learning
  * Candidates share the POS, are never the word itself or a synonym (any gloss shared, see sharesMeaning),
  * lie within Zipf ±1 (widened stepwise until there are enough), and prefer words the
  * learner knows so that options are recognisable. Duplicates (case-insensitive) are removed.
- * `by: "lemma"` returns lemmas, `by: "gloss"` returns each candidate's first gloss.
+ * `by: "lemma"` returns lemmas, `by: "gloss"` returns each candidate's first gloss, and a
+ * function returns its result (a candidate it gives undefined for is skipped).
  * Returns fewer than `n` if the pool is too small.
  */
 export function distractors(
@@ -49,9 +50,10 @@ export function distractors(
   pool: readonly WordData[],
   n: number,
   rng: Rng,
-  by: "lemma" | "gloss" = "lemma",
+  by: "lemma" | "gloss" | ((w: WordData) => string | undefined) = "lemma",
 ): string[] {
-  const output = (w: WordData): string | undefined => (by === "gloss" ? firstGloss(w) : w.lemma);
+  const output = (w: WordData): string | undefined =>
+    typeof by === "function" ? by(w) : by === "gloss" ? firstGloss(w) : w.lemma;
 
   // Eligible candidates with their output string, deduplicated by that string.
   const seen = new Set<string>([lc(output(word) ?? word.lemma), lc(word.lemma)]);

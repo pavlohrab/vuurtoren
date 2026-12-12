@@ -57,7 +57,7 @@ export function Review() {
   const { more: moreParam, from }: { more?: string; from?: string } = useSearch({
     from: "/review",
   });
-  // Started from Today on Read: close and the end go back there; else to Words (JR1).
+  // Started from Today on Read: close and the end go back there; else to Words.
   const home =
     from === "read"
       ? { to: "/" as const, label: "Back to Read" }
@@ -75,8 +75,8 @@ export function Review() {
   // Read when the queue is fetched, not part of its key: a key that changes with every answer
   // showed the loading placeholder between cards (the counter and Show answer blinked).
   const extraRef = useRef(extra);
-  // The cards answered this session (P3): kept while the app is open, so leaving the review
-  // (Feedback, Back) and coming back still brings the missed ones back after their short wait.
+  // The cards answered this session: kept while the app is open, so leaving the review (Feedback,
+  // Back) and coming back still brings the missed ones back after their short wait.
   const retries = useRef<Retries>(keptRetries());
   useLayoutEffect(() => {
     extraRef.current = extra;
@@ -336,7 +336,7 @@ export function Review() {
       data-answering={card && shown ? "" : undefined}
       {...swipe.handlers}
     >
-      {/* The page's heading for screen readers while cards are shown (review 3 Dec, U10). */}
+      {/* The page's heading for screen readers while cards are shown. */}
       {card ? <h1 className="k-sr">Review</h1> : null}
       <div className="review-top">
         <Link to={home.to} className="review-close" aria-label="Close the review">

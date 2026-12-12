@@ -123,10 +123,10 @@
           ><a href="about.html">About</a>
         </div>
         <button
-          aria-label="Theme: as your device"
+          aria-label="Theme: same as your device"
           class="theme-btn"
           id="theme-btn"
-          title="Theme: as your device"
+          title="Theme: same as your device"
           type="button"
         >
           <svg
@@ -196,11 +196,13 @@
                       </p>
                     </div>
                   </div>
-                  <div class="tabs"><b>Read</b><span>Words</span><span>More</span></div>
+                  <div class="tabs">
+                    <b>Read</b><span>Words</span><span>Practice</span><span>More</span>
+                  </div>
                   <div class="sheet">
                     <span class="hw">de vuurtoren</span><span class="pos">noun · lighthouse</span
                     ><span class="sen">Op het eiland staat een oude vuurtoren.</span
-                    ><span class="keep">Keep</span>
+                    ><span class="keep">+ Add to my words</span>
                   </div>
                 </div>
               </div>
@@ -250,7 +252,7 @@
         <div class="chart plate-sec">
           <div class="frame">
             <div class="title-strip plate-head">
-              <div><h2>Practise what you've seen.</h2></div>
+              <div><h2>Practice what you've seen.</h2></div>
               <div class="copy">
                 <p>
                   Put a sentence in order, or try saying it aloud if your phone has Dutch speech
@@ -262,7 +264,7 @@
               <div class="demo" data-loop="">
                 <div class="stage">
                   <div aria-label="A practice exercise: build the sentence" class="ld">
-                    <p class="ld-ask">Write this in Dutch</p>
+                    <p class="ld-ask">Put the words in order</p>
                     <p class="ld-en">I climb the stairs.</p>
                     <div class="ld-slot" lang="nl">
                       <span class="t" style="--i: 0">Ik</span>
@@ -372,8 +374,7 @@
         <div class="chart more-plate">
           <div class="frame">
             <div>
-              <h2>More than a library and a reader.</h2>
-              <p>Vuurtoren also helps you learn the words you meet.</p>
+              <h2>Learn the words you meet, too.</h2>
             </div>
             <a class="btn primary" href="how.html">How it works →</a>
           </div>
@@ -388,17 +389,17 @@
               <div><h2>What works where</h2></div>
               <div class="copy">
                 <p class="sub">
-                  You can read the bundled stories and review words on Android without connecting
-                  another device. To add a text directly on the phone, connect it to a Vuurtoren
-                  server.
+                  You can read the stories that come with the app and review words on Android
+                  without connecting another device. To add a text directly on the phone, connect it
+                  to a Vuurtoren server.
                 </p>
               </div>
             </div>
             <div class="plate-body">
-              <div aria-label="Show the column of" class="tbl-tabs" role="group">
+              <div aria-label="Show one column" class="tbl-tabs" role="group">
                 <button data-col="1" type="button">Computer</button
                 ><button data-col="2" type="button">Phone alone</button
-                ><button data-col="3" type="button">Your server</button
+                ><button data-col="3" type="button">Phone + server</button
                 ><button class="soon" data-col="4" type="button">
                   Vuurtoren Sync <span class="tag">Planned</span>
                 </button>
@@ -667,7 +668,7 @@
                           <path d="M2 7.5l3.2 3.2L12 3.5"></path>
                         </svg>
                       </td>
-                      <td class="n">—</td>
+                      <td class="t">fewer kinds</td>
                       <td class="y">
                         <span class="visually-hidden">✓</span
                         ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
@@ -892,8 +893,9 @@
               <div class="copy">
                 <p class="muted">
                   Open <a href="https://app.vuurtoren.app">app.vuurtoren.app</a> in Safari, tap
-                  Share, then Add to Home Screen. For your own texts, add your server's address
-                  instead. A native iPhone app is coming.
+                  Share, then Add to Home Screen. To add your own texts, open your Vuurtoren
+                  server's address in Safari and add that page to the Home Screen instead. A native
+                  iPhone app is coming.
                 </p>
               </div>
             </div>
@@ -939,7 +941,7 @@
       (() => {
         const root = document.documentElement,
           btn = document.getElementById("theme-btn");
-        const names = { system: "as your device", light: "light", dark: "dark" };
+        const names = { system: "same as your device", light: "light", dark: "dark" };
         const next = { system: "light", light: "dark", dark: "system" };
         let t = "system";
         try {

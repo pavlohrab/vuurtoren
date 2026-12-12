@@ -1,4 +1,4 @@
-/** An unknown URL shows a page inside the app shell, with a way back (R8-44). */
+/** An unknown URL shows a page inside the app shell, with a way back. */
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";

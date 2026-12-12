@@ -134,7 +134,7 @@ export interface AIServices {
   storyTargets(source: StoryTargetSource): Promise<string[]>;
   /**
    * Write a story with the provider, check it against your vocabulary (one rewrite at most) and
-   * save it to the Library as an AI text. `onProgress` gets short status lines.
+   * save it to Your texts as an AI text. `onProgress` gets short status lines.
    */
   createStory(input: StoryInput, onProgress?: (msg: string) => void): Promise<StoryView>;
   /**
@@ -168,7 +168,7 @@ export interface StoryInput {
   mix?: StoryMix;
   /** The learner's note for the writer. */
   notes?: string;
-  /** Check the Dutch (AI3): one more call in which an editor fixes what reads wrong. */
+  /** Check the Dutch: one more call in which an editor fixes what reads wrong. */
   checkDutch?: boolean;
 }
 

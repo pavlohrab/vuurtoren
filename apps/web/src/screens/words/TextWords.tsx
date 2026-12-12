@@ -22,7 +22,7 @@ import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import {
   type Job,
   type RowResult,
-  STUDY_FIRST_HINT,
+  LEARN_NEXT_HINT,
   type WordAction,
   actionOptions,
   applyActions,
@@ -76,7 +76,7 @@ export function TextWords({ textId }: { textId: string }) {
   const native = useNativeMode();
   /**
    * Actions the learner changed; rows not listed use the default for their Anki state. Kept
-   * for this text until applied (RC1): a trip to Practice and back doesn't lose them.
+   * for this text until applied: a trip to Practice and back doesn't lose them.
    */
   const [choices, setChoices] = useState<ReadonlyMap<string, WordAction>>(() =>
     readSaved<[string, WordAction][]>(`${CHOICES}${textId}`, []).reduce(
@@ -99,7 +99,7 @@ export function TextWords({ textId }: { textId: string }) {
   // The top bar names the text; the page heading names the review.
   usePageHeader(reading.data?.text.title ?? "Words");
   // No refetch on focus: statuses must not shift while the learner is choosing or applying.
-  // The rows first; their sentences' English comes in a second request (SP3).
+  // The rows first; their sentences' English comes in a second request.
   const later = !!services.textSentenceTranslations;
   const words = useQuery({
     queryKey: ["textWords", textId],
@@ -109,8 +109,8 @@ export function TextWords({ textId }: { textId: string }) {
     refetchOnReconnect: false,
   });
 
-  // The place in the list (RC1): the first word in view is kept when the page goes, and
-  // scrolled back to once the list is there again (from a lesson, or Android Back).
+  // The place in the list: the first word in view is kept when the page goes, and scrolled back to
+  // once the list is there again (from a lesson, or Android Back).
   const listRef = useRef<HTMLUListElement>(null);
   const restored = useRef(false);
   useLayoutEffect(() => {
@@ -206,7 +206,7 @@ export function TextWords({ textId }: { textId: string }) {
   };
 
   const title = reading.data?.text.title;
-  // Each row's sentence with its English once that has come (SP3).
+  // Each row's sentence with its English once that has come.
   const list = words.data?.map((w) => {
     const en = english.data?.[w.sentence];
     return en && !w.entry.sentenceTranslation
@@ -227,7 +227,9 @@ export function TextWords({ textId }: { textId: string }) {
           <>
             {title ? `From “${title}”. ` : ""}
             Choose what to do with each word, then apply.{" "}
-            {native ? "Nothing changes until you do." : "Nothing changes in Anki until you do."}
+            {native
+              ? "Nothing changes until you press Apply."
+              : "Nothing changes in Anki until you press Apply."}
           </>
         }
         actions={
@@ -376,16 +378,7 @@ function WordRow({ item, action, result, done, disabled, onAction }: WordRowProp
           {item.entry.sentenceTranslation}
         </p>
       ) : null}
-      <div
-        className="tw-action"
-        title={
-          action === "learn"
-            ? native
-              ? "Prioritizes this card when the next daily plan is made."
-              : STUDY_FIRST_HINT
-            : undefined
-        }
-      >
+      <div className="tw-action" title={action === "learn" ? LEARN_NEXT_HINT : undefined}>
         <Select
           label={`Action for ${item.lemma}`}
           value={unavailable ? "skip" : action}

@@ -30,10 +30,10 @@ After many verbs (_proberen, beginnen, besluiten, vergeten_) _om_ is optional: _
 
 Similar phrases work the same way. They all need the same subject as the main clause:
 
-- **zonder … te** — without …-ing: _Hij ging weg zonder iets te zeggen._
-- **door … te** — by …-ing: _Je leert veel door veel te lezen._
-- **in plaats van … te** — instead of …-ing: _In plaats van te werken, keek hij tv._
-- **na … te hebben** — after …-ing (formal): _Na gegeten te hebben, gingen we wandelen._ (In speech: _Nadat we gegeten hadden, …_)
+- **zonder … te**: without …-ing. _Hij ging weg zonder iets te zeggen._
+- **door … te**: by …-ing. _Je leert veel door veel te lezen._
+- **in plaats van … te**: instead of …-ing. _In plaats van te werken, keek hij tv._
+- **na … te hebben**: after …-ing (formal). _Na gegeten te hebben, gingen we wandelen._ (In speech: _Nadat we gegeten hadden, …_)
 
 ### Pattern
 

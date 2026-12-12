@@ -4,6 +4,7 @@
  */
 import type { LearnerModel } from "../learner.js";
 import { classifyTokens, coverageOf, isCounted } from "./classify.js";
+import { lemmaZipf } from "./lemmaZipf.js";
 import { segmentTokens } from "./segment.js";
 import type { WeightedSegmentPlan } from "./staircase.js";
 import type {
@@ -17,8 +18,29 @@ import type {
 
 /** Words with pKnown below this are "unknown" for planning. */
 export const UNKNOWN_THRESHOLD = 0.5;
-/** Recall range of words chosen as clozes (shakier words preferred within it). */
+/**
+ * A word with no evidence whose guess from frequency (A1) is this or more is not a new word on
+ * the page: it is not introduced or glossed. A lower guess leaves it a new word, since the guess
+ * is weaker than evidence. Chosen, not fitted.
+ */
+export const GUESS_KNOWN = 0.9;
+
+/**
+ * Is this token a new word of the page (one to introduce or gloss)? A counted word not yet
+ * studied, with pKnown below UNKNOWN_THRESHOLD, or below GUESS_KNOWN when pKnown is a guess.
+ * The one rule behind a plan's `newTypes` and a text's "N new".
+ */
+export function isNewWord(t: AnalyzedToken, p: PlannedToken): p is PlannedToken & { key: string } {
+  if (!isCounted(t, p) || p.key === null || p.label !== "new") return false;
+  return p.pKnown < (p.guess ? GUESS_KNOWN : UNKNOWN_THRESHOLD);
+}
+/**
+ * Recall range of words chosen as clozes (shakier words preferred within it). The bottom is the
+ * default blank cut; the reader moves it with the blank answers (`PlannerOptions.clozeMinRecall`).
+ */
 const CLOZE_P_RANGE = [0.6, 0.99] as const;
+/** The blank cut before any blank was answered. */
+export const DEFAULT_BLANK_CUT = CLOZE_P_RANGE[0];
 /** Function words make poor clozes ("met", "de", "hij"): only content words are blanked. */
 const CLOZE_EXCLUDED_POS: ReadonlySet<string> = new Set([
   "ADP",
@@ -41,7 +63,7 @@ const BUDGET_WORDS = 150;
 export function pageBudget(newWordBudget: number, wordCount: number): number {
   return Math.max(1, Math.round((newWordBudget * wordCount) / BUDGET_WORDS));
 }
-/** Words rarer than this (Zipf < 3, about rank 20,000+) are never introduced, only glossed. */
+/** Words rarer than this (Zipf < 3, about lemma rank 13,500 and up) are only glossed, never taught. */
 const ABSOLUTE_MIN_ZIPF = 3.0;
 
 /**
@@ -56,14 +78,14 @@ export function learningWindow(vocabEstimate: number): number {
 
 /**
  * Lowest Zipf frequency worth introducing for a learner with `vocabEstimate` known words:
- * words within the next `learningWindow` frequency ranks are worth learning now. Zipf ≈ 7.6 −
- * 0.9·log10(rank) approximates Dutch wordfreq (rank 1000 → 4.9, 3000 → 4.5, 10000 → 4.0),
- * clamped to [2.5, 5.0]. Examples: vocab 300 → 4.43, 1000 → 4.36, 8000 → 4.02. Rarer words are
- * glossed, not taught.
+ * words within the next `learningWindow` frequency ranks are worth learning now. The floor is
+ * the Zipf at lemma rank vocabulary + window (`lemmaZipf`), clamped to [2.5, 5.0]. Examples:
+ * vocab 500 -> 4.07, 1000 -> 4.00, 3000 -> 3.63, 8000 -> 3.37. Rarer words are glossed, not
+ * taught.
  */
 export function zipfFloor(vocabEstimate: number): number {
   const rank = Math.max(1, vocabEstimate) + learningWindow(vocabEstimate);
-  const floor = 7.6 - 0.9 * Math.log10(rank);
+  const floor = lemmaZipf(rank);
   return Math.min(5.0, Math.max(2.5, Math.round(floor * 100) / 100));
 }
 
@@ -86,7 +108,8 @@ interface ClozePick {
 
 /**
  * Label and recall a token has as a cloze candidate: its own, or, for a new word the learner is
- * assumed to know (and not being introduced on this page), "learning" at ASSUMED_P_KNOWN.
+ * assumed to know (and not being introduced on this page), "learning" at ASSUMED_P_KNOWN. A
+ * frequency guess never chooses blanks, so it is not used here.
  */
 function clozeView(
   p: PlannedToken,
@@ -94,7 +117,10 @@ function clozeView(
   introduced: ReadonlySet<string>,
 ): { label: PlannedToken["label"]; pKnown: number } {
   if (p.label === "new" && p.key !== null && assumed?.has(p.key) && !introduced.has(p.key))
-    return { label: "learning", pKnown: Math.max(p.pKnown, ASSUMED_P_KNOWN) };
+    return {
+      label: "learning",
+      pKnown: p.guess ? ASSUMED_P_KNOWN : Math.max(p.pKnown, ASSUMED_P_KNOWN),
+    };
   return p;
 }
 
@@ -104,6 +130,7 @@ function pickClozes(
   base: readonly PlannedToken[],
   assumed: ReadonlySet<string> | undefined,
   introduced: ReadonlySet<string>,
+  minRecall: number,
 ): number[] {
   // group token positions by sentence
   const sentences: number[][] = [];
@@ -130,11 +157,15 @@ function pickClozes(
         !t.is_num &&
         !CLOZE_EXCLUDED_POS.has(t.pos) &&
         t.text.length >= CLOZE_MIN_CHARS &&
-        p.pKnown >= CLOZE_P_RANGE[0] &&
+        p.pKnown >= Math.min(minRecall, CLOZE_P_RANGE[0]) &&
         p.pKnown <= CLOZE_P_RANGE[1];
       if (!eligible) continue;
-      // prefer learning words, then the least certain recall; earlier token wins ties
-      const score = (p.label === "learning" ? 1 : 0) + (1 - p.pKnown);
+      // At or above the cut: prefer learning words, then the least certain recall. Below it (in
+      // [0.6, cut)), only when the sentence has nothing above: the best-known word, ranked after
+      // every word above the cut. So blanks never run out, and right answers bring the cut down.
+      // Earlier token wins ties.
+      const score =
+        p.pKnown >= minRecall ? (p.label === "learning" ? 1 : 0) + (1 - p.pKnown) : p.pKnown - 2;
       if (!top || score > top.score) top = { score, k, sentence: si };
     }
     if (top) best.push(top);
@@ -149,8 +180,9 @@ const ELSEWHERE_WEIGHT = 0.5;
 
 /**
  * How often each unknown key occurs in the whole text (counted tokens). A word that comes back
- * on later pages is a better word to learn: one meeting rarely teaches a word, about ten do
- * (Webb 2007; Uchihara, Webb & Yanagisawa 2019).
+ * on later pages is a better word to learn: readers of a novel recalled the meaning of 55% of the
+ * words they met ten times or more, and 7% of those they met fewer times (Pellicer-Sánchez &
+ * Schmitt 2010).
  */
 function textRepeats(
   tokens: readonly AnalyzedToken[],
@@ -183,8 +215,7 @@ function planFromClassified(
   toks.forEach((t, k) => {
     const p = base[k]!;
     // Only words not yet studied: an overdue Anki "learning" word stays "learning".
-    if (!isCounted(t, p) || p.key === null || p.label !== "new" || p.pKnown >= UNKNOWN_THRESHOLD)
-      return;
+    if (!isNewWord(t, p)) return;
     const u = unknown.get(p.key);
     if (u) {
       u.repeats++;
@@ -205,8 +236,8 @@ function planFromClassified(
   const preferred = ranked.filter((u) => u.zipf >= floor);
   const fill = ranked.filter((u) => u.zipf < floor && u.zipf >= ABSOLUTE_MIN_ZIPF);
   const candidates = [...preferred, ...fill];
-  // B words per BUDGET_WORDS, scaled to the page both ways (AL2): a short page gets fewer, so
-  // its share of new words stays the same; at least one.
+  // B words per BUDGET_WORDS, scaled to the page both ways: a short page gets fewer, so its share
+  // of new words stays the same; at least one.
   const budget =
     candidates.length && opts.newWordBudget > 0 ? pageBudget(opts.newWordBudget, wordCount) : 0;
   const introduce = candidates.slice(0, budget).map((u) => u.key);
@@ -221,7 +252,15 @@ function planFromClassified(
   });
 
   // 2. clozes
-  const clozes = opts.clozes ? pickClozes(toks, base, opts.assumedFamiliar, introSet) : [];
+  const clozes = opts.clozes
+    ? pickClozes(
+        toks,
+        base,
+        opts.assumedFamiliar,
+        introSet,
+        opts.clozeMinRecall ?? DEFAULT_BLANK_CUT,
+      )
+    : [];
   const clozeSet = new Set(clozes);
   planned.forEach((p) => {
     if (clozeSet.has(p.i)) p.label = "cloze";
@@ -272,7 +311,7 @@ export function planText(
   model: LearnerModel,
   opts: PlannerOptions,
   text?: string,
-  /** A word's English in its sentence, by token index: which meaning it is (MEANING-1). */
+  /** A word's English in its sentence, by token index: which meaning it is. */
   englishHere?: ReadonlyMap<number, string>,
 ): WeightedSegmentPlan[] {
   const classified = classifyTokens(tokens, model, englishHere);
@@ -295,8 +334,9 @@ export function relabelKey<P extends SegmentPlan>(plan: P, key: string, change: 
   const cloze = new Set(plan.clozes);
   const label: TokenLabel = change;
   const pKnown = change === "learning" ? 0.2 : 1;
+  // The word's new state is the learner's word, no longer a guess.
   const tokens = plan.tokens.map((t) =>
-    t.key === key && !cloze.has(t.i) ? { ...t, label, pKnown } : t,
+    t.key === key && !cloze.has(t.i) ? { i: t.i, key: t.key, label, pKnown } : t,
   );
   const drop = (keys: string[]) => keys.filter((k) => k !== key);
   return {

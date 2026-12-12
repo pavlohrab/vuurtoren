@@ -11,15 +11,15 @@ Vuurtoren estimates how likely you are to remember a word using your answers in 
 reviews on your flashcards. It can read your reviews from Anki if you use it. Vuurtoren's own
 cards use FSRS, a method that uses your review history to decide when a card should come back.
 
-While you read, the app marks a few words worth learning. It favours common words and ones that
-come up again in the text. Tap a word for help, or switch to **Gloss** to see English next to
-words you may not know. With **New words** set to **Auto**, the app uses lookups and answers to
-fill-in-the-blank exercises to adjust how many words it marks.
+While you read, the app marks a few words worth learning. It favors common words and ones that
+come up again in the text. Tap a word for help, or switch to **Gloss** to see English below
+words you may not know. With **New words to learn per page** set to **Auto**, the app uses the words you tap to
+adjust how many words it marks.
 
 ## What runs on your device
 
-On a computer, Vuurtoren can analyse and translate a text offline once the language data is
-installed. On Android, bundled stories and texts prepared on another device can be read offline
+On a computer, Vuurtoren can analyze and translate a text offline once the language data is
+installed. On Android, the stories that come with the app and texts prepared on another device can be read offline
 once they're on the phone. See [On your phone](phones.md) if you want to add a new text there.
 
 ## Where AI comes in

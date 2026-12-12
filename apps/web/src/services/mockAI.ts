@@ -15,7 +15,7 @@ import type { ExamItemPart, ExamServices, GeneratedExamItem } from "./examTypes.
 export interface MockAIOptions {
   /** Start with a provider configured (default true). */
   configured?: boolean;
-  /** Store a story in the (mock) library; returns its id. */
+  /** Store a story in Your texts; returns its id. */
   saveText?: (title: string, content: string) => string;
 }
 

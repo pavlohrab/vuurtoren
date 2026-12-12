@@ -61,9 +61,9 @@ function privacyCopy(mode: "server" | "browser" | "desktop" | "phone" | undefine
   if (mode === "server")
     return "It is read on your own Vuurtoren server and kept only in its storage. Nothing is shared.";
   if (mode === "browser")
-    return "Its pages are read by your language server, and the course is kept only in this browser. Nothing is shared.";
+    return "Its pages are read by the server that prepares texts, and the course is kept only in this browser. Nothing is shared.";
   if (mode === "phone")
-    return "Its pages are read by your language server, and the course is kept only in this app. Nothing is shared.";
+    return "Its pages are read by the server that prepares texts, and the course is kept only in this app. Nothing is shared.";
   return "";
 }
 
@@ -334,8 +334,8 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
           </p>
           {ocr ? null : (
             <p className="cs-note" role="note">
-              Photos and scanned PDFs need text recognition, which this language server does not
-              have.
+              Photos and scanned PDFs need text recognition, which the server that prepares texts
+              does not have.
             </p>
           )}
           <div className="cs-source" role="group" aria-label="What to import">

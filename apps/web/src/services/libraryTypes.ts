@@ -1,4 +1,4 @@
-/** Contract of the Library organisation services: text details, covers and shelves. */
+/** Contract of the services that organize Your texts: text details, covers and shelves. */
 import type { Shelf, TextMetaPatch } from "@app/db";
 
 export type { Shelf };
@@ -6,8 +6,8 @@ export type { Shelf };
 export interface LibraryServices {
   /**
    * Edit a text's details: title, author, source note, level. Absent fields stay; null or ""
-   * clears one (a cleared title shows the imported one again). Home, the reader and search
-   * read the edited title.
+   * clears one (a cleared title shows the imported one again). Read, the reader and search read the
+   * edited title.
    */
   updateTextMeta(textId: string, patch: TextMetaPatch): Promise<void>;
   /**
@@ -22,7 +22,7 @@ export interface LibraryServices {
   /** Make a shelf (optionally with texts on it); returns its id. */
   createShelf(name: string, textIds?: string[]): Promise<string>;
   renameShelf(shelfId: string, name: string): Promise<void>;
-  /** Delete a shelf. Its texts stay in the Library. */
+  /** Delete a shelf. Its texts stay in Your texts. */
   deleteShelf(shelfId: string): Promise<void>;
   addToShelf(shelfId: string, textIds: string[]): Promise<void>;
   removeFromShelf(shelfId: string, textIds: string[]): Promise<void>;

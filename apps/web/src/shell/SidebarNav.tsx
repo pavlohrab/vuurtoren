@@ -33,7 +33,7 @@ export interface SidebarNavProps {
   setMoreOpen: (open: boolean) => void;
 }
 
-/** The sidebar (the phone's tab bar). Memo'd: the word panel opening doesn't redraw it (review 3 Dec, P2). */
+/** The sidebar (the phone's tab bar). Memo'd: the word panel opening doesn't redraw it. */
 export const SidebarNav = memo(function SidebarNav({
   collapsed: sidebarCollapsed,
   size: sidebarSize,

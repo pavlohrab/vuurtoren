@@ -1,6 +1,6 @@
 /**
  * The word commands in native mode, next to their Anki versions: Add to my words, Mark known
- * and Study first act on the cards Vuurtoren holds, and record their events. `addWord`,
+ * and Learn next act on the cards Vuurtoren holds, and record their events. `addWord`,
  * `markKnown` and `studyFirst` pick the right one for the profile's mode, so every caller
  * (reader, Words, Talk, courses, MCP) goes through one command layer.
  */
@@ -203,7 +203,7 @@ export async function markNativeKnown(
   return { key: wordKey(req.lang, req.key, req.key) };
 }
 
-/** Study first in native mode: the new cards go to the front of the new queue, unsuspended. */
+/** Learn next in native mode: the new cards go to the front of the new queue, unsuspended. */
 export async function studyNativeFirst(
   record: RecordEvent<NativeCardsChangedEvent>,
   req: { lang: string; cardIds: number[] },
@@ -231,7 +231,7 @@ export async function markKnown(
   return markWordKnown(await anki(), record, req);
 }
 
-/** Study first for either mode. */
+/** Learn next for either mode. */
 export async function studyFirst(
   native: boolean,
   anki: () => Promise<AnkiConnectClient>,

@@ -1,5 +1,5 @@
 /**
- * AI stories (docs/ai.md, Stories): a short Dutch text written for the learner, kept to the
+ * AI stories (docs/ai.md, How generated text is checked): a short Dutch text written for the learner, kept to the
  * words they know and working in a few target words.
  *
  * 1. One request with level, 200-400 relevant known lemmas, the target words, an optional
@@ -27,7 +27,7 @@ export const STORY_WORDS: Record<StoryLength, number> = {
   short: 150,
   medium: 400,
   long: 900,
-  // AI5: checked on Sonnet 5.5, gpt-6.2-sol and gpt-6-luna; a long one takes a few minutes.
+  // Checked on Sonnet 5.5, gpt-6.2-sol and gpt-6-luna; a long one takes a few minutes.
   xl: 1500,
   xxl: 2400,
 };
@@ -58,7 +58,7 @@ export interface StorySetup {
   mix?: StoryMix;
   /** The learner's own note for the writer (tone, setting, …). */
   notes?: string;
-  /** Check the Dutch (AI3): one more call in which an editor fixes what reads wrong. */
+  /** Check the Dutch: one more call in which an editor fixes what reads wrong. */
   checkDutch?: boolean;
   /** Extra rules for the writer (uncached part) and the editor (under "## Also"). */
   extraRules?: string;
@@ -92,7 +92,7 @@ export interface StoryResult {
   rewritten: boolean;
   /** Edits the editor made (Check the Dutch); 0 when it passed, was off or was not kept. */
   edits: number;
-  /** Check the Dutch asked for a rewrite and it was kept (AI3b). */
+  /** Check the Dutch asked for a rewrite and it was kept. */
   revised: boolean;
   /** The model did not return valid JSON; `text` is its raw answer. */
   parseFailed: boolean;
@@ -110,8 +110,8 @@ const FORMAT_NAME: Record<StoryStyle, string> = {
 };
 
 /**
- * The writer's rules (AI2, feedback-follow-up.md "Full writer prompt"): how the Dutch should
- * read, the four formats, the learner's vocabulary, an example and a last check. The same for
+ * The writer's rules: how the Dutch should read, the four formats, the learner's vocabulary, an
+ * example and a last check. The same for
  * every request, so a provider can cache it.
  */
 const WRITER_RULES = `## What to write
@@ -244,7 +244,7 @@ Return exactly one JSON object with these fields:
   "used_targets": ["only practice words actually used in the text, listed in their supplied dictionary form"]
 }`;
 
-/** The system prompt of a story request: the request block, then the writer's rules (AI2). */
+/** The system prompt of a story request: the request block, then the writer's rules. */
 export function buildStoryPrompt(s: StorySetup): SystemPrompt {
   const shares = s.mix;
   const request = [
@@ -356,8 +356,8 @@ export async function generateStory(deps: StoryDeps, setup: StorySetup): Promise
   const missingIn = (c: { found: string[] }) => targetKeys.filter((k) => !c.found.includes(k));
   const tooHard = (c: { report: CoverageReport }) =>
     c.report.coverage < threshold && c.report.unknown.length > 0;
-  // One rewrite when the text is too hard, or when a practice word is missing (AI1): a story
-  // for practising words that leaves one out has missed its point.
+  // One rewrite when the text is too hard, or when a practice word is missing: a story for
+  // practicing words that leaves one out has missed its point.
   if (final.ok && checked && (tooHard(checked) || missingIn(checked).length > 0)) {
     rewritten = true;
     deps.onProgress?.("rewriting");
@@ -396,7 +396,7 @@ export async function generateStory(deps: StoryDeps, setup: StorySetup): Promise
     }
   }
 
-  // Check the Dutch (AI3): exact edits on the draft, kept when the local checks still hold.
+  // Check the Dutch: exact edits on the draft, kept when the local checks still hold.
   let edits = 0;
   let revised = false;
   if (setup.checkDutch && final.ok) {
@@ -413,14 +413,14 @@ export async function generateStory(deps: StoryDeps, setup: StorySetup): Promise
       }),
       messages: [{ role: "user", content: "Review the draft now." }],
       json: true,
-      // Room for many edits on a long text (AI5: 4,500 cut Sonnet's answer on 1,500 words).
+      // Room for many edits on a long text (4, 500 cut Sonnet's answer on 1, 500 words).
       maxTokens: Math.max(4096, Math.round(words * 6)),
       ...(deps.signal ? { signal: deps.signal } : {}),
     });
     usage = addUsage(usage, res.usage);
     const answer = parseEditorAnswer(res.text);
-    // AI3b: the editor says edits can't fix it: the writer rewrites once with what it found,
-    // kept on the same terms as edits (no practice word lost, the level held).
+    // The editor says edits can't fix it: the writer rewrites once with what it found, kept on the
+    // same terms as edits (no practice word lost, the level held).
     if (answer?.status === "rewrite_needed") {
       const problems = [
         ...answer.issues,

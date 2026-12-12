@@ -50,7 +50,7 @@ describe("the Sentence tab", () => {
   });
 });
 
-describe("grammar in the Sentence tab (WC4)", () => {
+describe("grammar in the Sentence tab", () => {
   it("each topic can be focused and opened, also on a phone with no margin marks", async () => {
     const onFocusTopic = vi.fn();
     const services = {
@@ -76,7 +76,7 @@ describe("grammar in the Sentence tab (WC4)", () => {
       </QueryClientProvider>,
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Focus on this" }));
+    await user.click(await screen.findByRole("button", { name: "Highlight this" }));
     expect(onFocusTopic).toHaveBeenCalledWith("separable-verbs");
     expect(screen.getByRole("link", { name: "Open the topic" })).toHaveAttribute(
       "href",

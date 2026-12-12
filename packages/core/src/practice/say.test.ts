@@ -16,7 +16,7 @@ const gracht = word("gracht", {
   ],
 });
 
-describe("saying a sentence (algorithms.md 4.7)", () => {
+describe("saying a sentence (algorithms.md 5.7.6)", () => {
   it("asks you to say a short sentence that has its English", () => {
     const ex = generate("say", gracht, [], createRng(1))!;
     expect(ex.instruction).toBe("Say this sentence");

@@ -1,6 +1,6 @@
 /**
- * Make my Anki words Vuurtoren words (mock anki-to-vuurtoren.html): what converts, one of the
- * learner's own words before and after, and Convert. Settings → Your words saves a backup
+ * Make my Anki words Vuurtoren words: what converts, one of the learner's own words before and
+ * after, and Convert. Settings → Your words saves a backup
  * first; the welcome (right after the move from Anki, which keeps Anki as it was) does not.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -173,10 +173,13 @@ export function ConvertAnki() {
           ) : null}
           <ul className="convert-list">
             <li>Your reviews and schedule stay.</li>
-            <li>Vuurtoren&rsquo;s meaning, sentence and recordings. Your pictures stay.</li>
             <li>
-              The words go into the level decks. There new words come in order of how common they
-              are, and your level counts them.
+              Each card gets Vuurtoren&rsquo;s meaning, example sentence and recordings. Your
+              pictures stay.
+            </li>
+            <li>
+              The words move to the common-word levels, where new words come in order of how common
+              they are. They count toward your level.
             </li>
             <li>A backup of your decks is saved first.</li>
           </ul>

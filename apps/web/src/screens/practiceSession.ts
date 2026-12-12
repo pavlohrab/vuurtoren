@@ -1,6 +1,6 @@
 /**
- * ARCH8 · A practice lesson's steps as one pure function. The screen sends what happened
- * (an answer saved, Continue, the slide done, Esc) and shows the state that comes back; the
+ * A practice lesson's steps as one pure function. The screen sends what happened (an answer saved,
+ * Continue, the slide done, Esc) and shows the state that comes back; the
  * service calls, the timer and the sounds live in `usePracticeSession`.
  */
 import {
@@ -21,7 +21,7 @@ import type { AnswerResult } from "../services/types.js";
 import { countLessonToday } from "./lessonToday.js";
 import { rememberLesson } from "./practiceReturn.js";
 
-/** How long the old exercise takes to leave; the card's CSS reads it too (review 3 Dec, M8). */
+/** How long the old exercise takes to leave; the card's CSS reads it too. */
 export const LEAVE_MS = 120;
 /** Answers after which leaving a lesson halfway still counts it for today. */
 const LEAVE_COUNTS = 3;
@@ -32,7 +32,7 @@ export interface Answered {
   result: AnswerResult;
 }
 
-/** A lesson coming back from a grammar page (P4). */
+/** A lesson coming back from a grammar page. */
 export interface Resume {
   index: number;
   answered: Answered[];
@@ -40,7 +40,7 @@ export interface Resume {
 }
 
 export interface SessionState {
-  /** The lesson grows by a missed word's second go at the end (algorithms.md 4.7.6). */
+  /** The lesson grows by a missed word's second go at the end (algorithms.md 5.7.8). */
   exercises: Exercise[];
   index: number;
   /** Bumped on every move or end; async results carry the step they started on. */
@@ -49,7 +49,7 @@ export interface SessionState {
   submitted: string | null;
   /** After a miss, the word comes back at the end of the lesson (comeBack). */
   comesBack: boolean;
-  /** Right answers in a row, for "On a roll". */
+  /** Right answers in a row, for "5 right in a row". */
   streak: number;
   answered: Answered[];
   skipped: number;
@@ -117,9 +117,9 @@ export function initSession(planned: Exercise[], resume?: Resume): SessionState 
 
 const isAgain = (x: Exercise) => x.id.endsWith("-again");
 
-/** The lesson ends. Ended early, `left` counts what was still open (JR6). */
+/** The lesson ends. Ended early, `left` counts what was still open. */
 function finish(s: SessionState, early: boolean): SessionState {
-  // The exercises after this one, and this one unless it was answered (RC4).
+  // The exercises after this one, and this one unless it was answered.
   const current = s.exercises[s.index];
   const done = s.answered.some((a) => a.exercise.id === current?.id);
   const left = early ? Math.max(0, s.exercises.length - s.index - (done ? 1 : 0)) : 0;
@@ -272,7 +272,7 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
     }
 
     case "another-found": {
-      // Moved on meanwhile: the late result is dropped (RC4).
+      // Moved on meanwhile: the late result is dropped.
       if (e.step !== s.step) return s;
       if (!e.more)
         // Nothing else fits: stay on the answer and say so.
@@ -320,8 +320,8 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
       return { ...s, confirmEnd: false };
 
     case "end": {
-      // The summary waits for the answer being saved, which counts as done (RC4).
-      // The question stays until then; Enter in it hides it first (end-cancelled).
+      // The summary waits for the answer being saved, which counts as done. The question stays
+      // until then; Enter in it hides it first (end-cancelled).
       if (s.busy) return { ...s, endWhenSaved: true };
       return finish(s, true);
     }
@@ -329,7 +329,7 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
 }
 
 interface SessionDeps {
-  /** The daily lesson or Practise these words: kept for coming back (P4). Others: not kept. */
+  /** The daily lesson or Practice these words: kept for coming back. Others: not kept. */
   focusKey: string | undefined;
   listening: boolean;
   feel: PracticeFeel;
@@ -380,7 +380,7 @@ export function usePracticeSession(
     shownAt.current = Date.now();
   }, [s.index]);
 
-  // The slide out, then the next exercise (M8). A newer step or the end drops it.
+  // The slide out, then the next exercise. A newer step or the end drops it.
   useEffect(() => {
     if (!s.leaving) return;
     const step = s.step;
@@ -400,8 +400,8 @@ export function usePracticeSession(
     [latest],
   );
 
-  // P4: the lesson as it is, for coming back from a grammar page. An exercise already answered
-  // (its feedback showing) counts as done: the lesson resumes at the next one.
+  // The lesson as it is, for coming back from a grammar page. An exercise already answered (its
+  // feedback showing) counts as done: the lesson resumes at the next one.
   useEffect(() => {
     if (s.ended || s.endWhenSaved || focusKey === undefined) return;
     rememberLesson({
@@ -485,7 +485,7 @@ export function usePracticeSession(
     return true;
   };
 
-  /** Continue: the old exercise slides out, then the next slides in (mock-practice-miss.html). */
+  /** Continue: the old exercise slides out, then the next slides in. */
   const goNext = () => {
     if (s.leaving || !once()) return;
     dispatch({ type: "continue", moving: moving(feel) });
@@ -493,7 +493,7 @@ export function usePracticeSession(
 
   /**
    * "Another example" (VAR): after answering a sentence exercise, one more with the same word
-   * comes next, in another sentence. Moved on or ended meanwhile: the late one is dropped (RC4).
+   * comes next, in another sentence. Moved on or ended meanwhile: the late one is dropped.
    */
   const another = async () => {
     if (!current || !services.anotherExample) return;
@@ -517,7 +517,7 @@ export function usePracticeSession(
 
   /** Esc / End button: ask first when something was answered or is saving, else end now. */
   const requestEnd = useCallback(() => dispatch({ type: "end-asked" }), []);
-  /** End now; an answer being saved is waited for, so it is part of the summary (RC4). */
+  /** End now; an answer being saved is waited for, so it is part of the summary. */
   const endSession = useCallback(() => dispatch({ type: "end" }), []);
   const cancelEnd = useCallback(() => dispatch({ type: "end-cancelled" }), []);
 

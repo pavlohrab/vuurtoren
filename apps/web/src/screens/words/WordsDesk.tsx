@@ -1,6 +1,5 @@
 /**
- * Words on a computer, as mock "Words, round 2" A (Inbox; `.plan/mocks/mock-words-desktop-2.html`):
- * like a mail app. Left, Due today on top of folders: the states, the levels with thin bars,
+ * Words on a computer, as an inbox: like a mail app. Left, Due today on top of folders: the states, the levels with thin bars,
  * the texts. Middle, the words of the chosen folder as a two-line list with a checkbox on every
  * row and a dark bar for the selected words. Right, a wide pane for the chosen word: for a new
  * word you decide (Add to my words or I know it: keys A, K) and the next one opens; for
@@ -33,6 +32,7 @@ import {
 } from "react";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
+import { cardsToday } from "../../today.js";
 import { errorText } from "../../services/errors.js";
 import type { KnownUndo } from "../../services/types.js";
 import { useDebounced } from "../../useDebounced.js";
@@ -61,7 +61,7 @@ import "./wordsDesk.css";
 const DAY_MS = 86_400_000;
 const fmt = (n: number) => n.toLocaleString("en");
 
-/** The folders of the states, in the mock's order. */
+/** The folders of the states, in this order. */
 const FOLDERS: { id: WordsView; label: string; native?: true }[] = [
   { id: "decide", label: "Met while reading" },
   { id: "due", label: "Due", native: true },
@@ -73,7 +73,7 @@ const FOLDERS: { id: WordsView; label: string; native?: true }[] = [
 ];
 
 /** A word still to decide on: met while reading, no card, no decision. */
-// A word studied as meanings (MEANING-1) has nothing left to decide: its meanings have cards.
+// A word studied as meanings has nothing left to decide: its meanings have cards.
 const toDecide = (r: {
   state: string;
   hasCard?: boolean | undefined;
@@ -197,7 +197,7 @@ export function WordsDesk() {
     enabled: Boolean(chosenKey) && !row?.entry,
   });
   const entry: InspectorEntry | null = row?.entry ?? (chosenKey ? (inspect.data ?? null) : null);
-  // The full card is the reader's dictionary card: forms, numbered meanings, examples (W1).
+  // The full card is the reader's dictionary card: forms, numbered meanings, examples.
   const dictionary = useWordEntry(entry?.lemma, entry?.pos ?? "");
   const audio = useReaderAudio();
   const actions = useWordActions("reading");
@@ -254,7 +254,7 @@ export function WordsDesk() {
       for (const u of undos) if (u.undo) await services.undoKnown!(u.undo);
     },
     onSuccess: () => {
-      toast("Not marked as known any more");
+      toast("Not marked as known anymore");
       refresh();
     },
     onError: (e) => toast("Could not undo", errorText(e)),
@@ -323,7 +323,7 @@ export function WordsDesk() {
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 6);
   const chosen = list.filter((r) => selected.has(r.key));
-  const due = today.data ? today.data.due + today.data.fresh : undefined;
+  const due = today.data ? cardsToday(today.data) : undefined;
 
   return (
     <div className="wd-a" onKeyDown={onKey}>
@@ -339,6 +339,7 @@ export function WordsDesk() {
               {today.data ? (
                 <span className="wd-muted">
                   {fmt(today.data.due)} to repeat · {fmt(today.data.fresh)} new
+                  {today.data.waiting ? ` · ${fmt(today.data.waiting)} to retry` : ""}
                   {today.data.tomorrow ? ` · ${fmt(today.data.tomorrow)} tomorrow` : ""}
                 </span>
               ) : null}
@@ -538,7 +539,7 @@ export function WordsDesk() {
         ) : list.length === 0 ? (
           <div className="wd-empty">
             {view === "decide"
-              ? "Nothing to decide. New words from your texts come here as you read."
+              ? "No new words to sort. New words from your texts come here as you read."
               : params.q
                 ? "No words match."
                 : "No words here yet."}
@@ -808,7 +809,7 @@ function WordPane({
           {entry.lemma}
           {kind ? <small>{kind}</small> : null}
         </h2>
-        {/* How common it is (from your texts) beside its level, as on the word card (LV9). */}
+        {/* How common it is (from your texts) beside its level, as on the word card. */}
         {sub ? <p className="wd-muted wd-sub">{sub}</p> : null}
       </div>
       {senses ?? <p className="wd-mean">{meaning ?? "No meaning yet"}</p>}
@@ -884,7 +885,7 @@ function WordPane({
       <div className="wd-foot">
         <span>{deciding && after ? `Then ${after} opens.` : ""}</span>
         <button type="button" className="wd-ghost" onClick={onOpen}>
-          Open word card
+          Open word details
         </button>
       </div>
     </>

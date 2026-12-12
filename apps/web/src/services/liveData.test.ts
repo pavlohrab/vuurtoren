@@ -1,5 +1,5 @@
 /**
- * The live services over a seeded local repository: batched Library results, sync while the
+ * The live services over a seeded local repository: batched results for Your texts, sync while the
  * app is open, and the analyzer version of cached analyses.
  */
 import { type AnalyzedToken, textDifficulty } from "@app/core";
@@ -138,7 +138,7 @@ function client(repo: VuurtorenRepository) {
 }
 
 describe("batched results equal the per-text results", () => {
-  it("Library coverage equals the reader's plan of each text", async () => {
+  it("coverage in Your texts equals the reader's plan of each text", async () => {
     vi.stubGlobal("fetch", nlpFetch);
     const repo = (toClose = await seed());
     const lib = client(repo).services;

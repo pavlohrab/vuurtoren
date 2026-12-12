@@ -20,7 +20,7 @@ sources:
 
 The small unstressed word **er** is everywhere in Dutch. It has four jobs.
 
-**1. "There is / there are" — something new.** When the subject is new and indefinite (_een_, no article, a number, _veel_, _iemand_), Dutch puts _er_ in front and the subject later: _Er staat een man voor de deur._ _Er zijn veel toeristen._ Also: _Er wordt gedanst_ (see impersonal passive).
+**1. "There is / there are", something new.** When the subject is new and indefinite (_een_, no article, a number, _veel_, _iemand_), Dutch puts _er_ in front and the subject later: _Er staat een man voor de deur._ _Er zijn veel toeristen._ Also: _Er wordt gedanst_ (see impersonal passive).
 
 **2. A place already mentioned** (unstressed "there"): _Ben je in Gent geweest? Ja, ik woon er._ Stressed "there" is _daar_.
 

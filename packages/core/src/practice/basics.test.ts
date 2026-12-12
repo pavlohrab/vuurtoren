@@ -53,7 +53,7 @@ describe("checkAnswer", () => {
   it("accepts missing accents with a note", () => {
     expect(checkAnswer(ex({ answer: "één" }), "een")).toEqual({
       correct: true,
-      note: "Mind the accents: één",
+      note: "Check the accent marks: één",
     });
   });
 

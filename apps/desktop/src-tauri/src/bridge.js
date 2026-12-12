@@ -144,7 +144,7 @@
             return { status: res.status, headers: res.headers, body: fromBase64(res.bodyBase64) };
           });
         },
-        // The typed code (SY9): the computer's certificate and its proof that it knows the code.
+        // The typed code: the computer's certificate and its proof that it knows the code.
         probe: function (base, nonce) {
           return invoke("sync_probe", { base: base, nonce: nonce });
         },

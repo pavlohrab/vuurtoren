@@ -5,10 +5,10 @@ of a sentence in order. A lesson usually takes a few minutes.
 
 ## Start a lesson
 
-Open **Practice**. You can choose a lesson with the words from
-the last text you read, a lesson with your new words, or a lesson with the words you got wrong this
-week. If you tapped two or more words on a page while reading, the end of the page also offers you
-a lesson with those words.
+Open **Practice**. You can choose today's exercises, a lesson with the words you tapped in the
+last text you read, a lesson with your new words, a lesson with the words you got wrong this week,
+or the grammar topic you got wrong most this week. If you tapped two or more words on a page while
+reading, the end of the page also offers you a lesson with those words.
 
 <figure class="clip-fig"><video class="clip" src="../clips/practise.webm" poster="../clips/practise.png" autoplay muted loop playsinline aria-label="Choose an answer in Practice and see if it was right."></video><figcaption>Choose an answer in Practice and see if it was right.</figcaption></figure>
 
@@ -25,11 +25,12 @@ As you get a word right, the app can offer it in a harder exercise.
 5. **Type it**: the word in the gap, the Dutch for an English word with **de** or **het**, a verb
    form, or what you hear.
 6. **Use it**: make your own sentence with the word. This step is only there if you added your own
-   AI key (see [AI](ai.md)), because the AI checks your sentence.
+   AI key (see [Add your AI](../ai.md)), because the AI checks your sentence.
 
 The first time a word comes up, Practice shows it to you with its sound and a sentence before it
-asks anything. A word's card shows how far it got, and Practice shows how many of your words reached
-each step.
+asks anything. Practice puts the steps in four stages,
+**Understand** (1 and 2), **Build** (3 and 4), **Write** (5) and **Use** (6), and shows how many of
+your words reached each stage. A word's card shows which stage it reached.
 
 ## How it chooses
 
@@ -39,7 +40,8 @@ the regular lesson leaves that word for another day.
 
 ## When you get it wrong
 
-Practice shows you the right answer and one line about why. The word comes back once at the end of
+Practice shows you the right answer. For grammar, like **de** or **het** or a verb form, it also
+gives one line about why. The word comes back once at the end of
 the lesson, in an easier exercise.
 
 ## Saying sentences
@@ -55,14 +57,14 @@ in **Settings → Your words → Practice**.
 
 ## Keys on a computer
 
-| Key       | What it does                  |
-| --------- | ----------------------------- |
-| 1–9       | choose an answer, or a tile   |
-| Enter     | check, then go on             |
-| Space     | hear the Dutch again          |
-| ?         | a hint                        |
-| Backspace | take back the last tile       |
-| M         | start and stop the microphone |
-| Esc       | stop the lesson               |
+| Key       | What it does                |
+| --------- | --------------------------- |
+| 1–9       | choose an answer, or a tile |
+| D, H      | **de** or **het**           |
+| Enter     | check, then go on           |
+| Space     | hear the Dutch again        |
+| ?         | a hint                      |
+| Backspace | take back the last tile     |
+| Esc       | stop the lesson             |
 
-Under **Options** you can make a lesson shorter or longer, and choose which exercises you want.
+Under **Practice options** you can make a lesson shorter or longer, and choose which exercises you want.

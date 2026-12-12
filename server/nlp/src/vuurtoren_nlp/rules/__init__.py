@@ -1,4 +1,4 @@
-"""The Dutch word lists the language server's rules use, as data (RL0).
+"""The Dutch word lists the language server's rules use, as data.
 
 Each list is a file in ``rules/nl/``: ``*.txt`` has one entry per line, ``*.tsv`` one pair per
 line (the Dutch, a tab, the other side). ``#`` starts a comment, also after an entry. The code

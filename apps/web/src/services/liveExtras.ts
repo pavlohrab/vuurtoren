@@ -164,7 +164,7 @@ export function createLiveExtras({
   }
 
   let running: Promise<void> | null = null;
-  /** After a failure (no language server), wait a while before trying again (SPEED). */
+  /** After a failure (no language server), wait a while before trying again. */
   let restUntil = 0;
   const REST_MS = 3 * 60_000;
   /** Make the extras of every analysed text that lacks them, in the background. */
@@ -200,7 +200,7 @@ export function createLiveExtras({
     if (x.glosses) dictionary.seedGlosses?.(x.glosses);
     const sents = bySentence(tokens);
     // A verb whose particle stands elsewhere: the English of the joined pair ("geeft … op" →
-    // "give up"), not of the verb alone ("gives"), or none (MEANING-1).
+    // "give up"), not of the verb alone ("gives"), or none.
     const split = splitVerbs(tokens);
     const joined = new Map<number, AlignedMeaning | undefined>();
     for (const s of x.sentences)
@@ -232,7 +232,7 @@ export function createLiveExtras({
       }),
     );
     // Each word's English in its sentence (sure enough to trust), by token index: which meaning
-    // the reader marks (MEANING-1).
+    // the reader marks.
     const here = new Map<number, string>();
     for (const s of x.sentences)
       for (const [i, en, confidence] of s.align) {
@@ -246,7 +246,7 @@ export function createLiveExtras({
 
   /**
    * A separable verb's English from the joined pair in the text's extras ("geeft … op" →
-   * "give up"); undefined for any other word, or a text without extras (MEANING-1).
+   * "give up"); undefined for any other word, or a text without extras.
    */
   async function joinedAlign(
     text: { id: string; content: string; analyzerVersion?: string | null | undefined },

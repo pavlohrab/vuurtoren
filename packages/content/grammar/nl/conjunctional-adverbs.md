@@ -28,16 +28,16 @@ Three kinds of linking words, three word orders. **Linking adverbs** look like c
 
 Common linking adverbs:
 
-- **daarom** — that is why; **dus** — so (also allows normal order); **daardoor** — as a result
-- **toch** — still, nevertheless: _Het was koud, toch gingen we zwemmen._
-- **bovendien** / **daarnaast** / **ook** — moreover, besides
-- **anders** — otherwise: _Schiet op, anders missen we de trein._
-- **daarna** / **toen** / **dan** — after that, then
-- **intussen** / **ondertussen** — meanwhile
-- **trouwens** — by the way
-- **immers** — after all, as you know (formal, usually not first): _Hij weet het; hij was er immers bij._
-- **echter** — however (formal, usually not first): _De prijs is echter gestegen._
-- **namelijk** — you see, namely (gives a reason, never first): _Ik kan niet komen. Ik ben namelijk ziek._
+- **daarom**: that is why; **dus**: so (also allows normal order); **daardoor**: as a result
+- **toch**: still, nevertheless. _Het was koud, toch gingen we zwemmen._
+- **bovendien** / **daarnaast** / **ook**: moreover, besides
+- **anders**: otherwise. _Schiet op, anders missen we de trein._
+- **daarna** / **toen** / **dan**: after that, then
+- **intussen** / **ondertussen**: meanwhile
+- **trouwens**: by the way
+- **immers**: after all, as you know (formal, usually not first). _Hij weet het; hij was er immers bij._
+- **echter**: however (formal, usually not first). _De prijs is echter gestegen._
+- **namelijk**: you see, namely (gives a reason, never first). _Ik kan niet komen. Ik ben namelijk ziek._
 
 ### The three groups
 

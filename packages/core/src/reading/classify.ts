@@ -4,12 +4,34 @@
 import type { LearnerModel } from "../learner.js";
 import { splitVerbs, tokenKey } from "../match.js";
 import { englishFitsSense, splitMeaningKey } from "../meaning.js";
+import { frequencyPrior, priorAbility } from "./prior.js";
 import type { AnalyzedToken, PlannedToken } from "./types.js";
 
-/** Does this token take part in coverage / planning (a real word, not ignored, not a particle)? */
+/**
+ * Does this token take part in coverage / planning (a real word, not ignored, not a particle)?
+ * A proper noun counts, as known (pKnown 1): the coverage studies count names and treat them as
+ * known (Hu & Nation 2000; Laufer & Ravenhorst-Kalovski 2010, p. 25, about 2.1% of tokens).
+ * Numbers, unlisted words and words the learner ignored stay out.
+ */
 export function isCounted(t: AnalyzedToken, p: PlannedToken): boolean {
-  return p.label !== "nonword" && p.label !== "ignored" && t.particle_of === null;
+  if (t.particle_of !== null || p.label === "nonword") return false;
+  return p.label !== "ignored" || t.is_propn;
 }
+
+/**
+ * Closed-class parts of speech (articles, pronouns, prepositions, auxiliaries, conjunctions).
+ * With no evidence the learner is taken to know them (pKnown 1), as the coverage studies do
+ * (Hu & Nation 2000; Laufer & Ravenhorst-Kalovski 2010, p. 25). So they are never unknown words
+ * to introduce or gloss; their state stays new, and they are never blanked (CLOZE_EXCLUDED_POS).
+ */
+const CLOSED_CLASS_POS: ReadonlySet<string> = new Set([
+  "DET",
+  "PRON",
+  "ADP",
+  "AUX",
+  "CCONJ",
+  "SCONJ",
+]);
 
 const indexes = new WeakMap<LearnerModel, Map<string, string[]>>();
 
@@ -30,14 +52,15 @@ function classifyOne(
   t: AnalyzedToken,
   model: LearnerModel,
   split: boolean,
+  ability: number,
   here?: { english: string | undefined; meanings: string[] | undefined },
 ): PlannedToken {
   if (!t.is_word) return { i: t.i, label: "nonword", key: null, pKnown: 0 };
   const key = tokenKey(t, model, split);
   if (t.is_propn || t.is_num || t.unlisted) return { i: t.i, label: "ignored", key, pKnown: 1 };
   let k = model.get(key);
-  // MEANING-1: the word's English here says which meaning this is. A meaning with a card of its
-  // own answers for it; another meaning answers with the word's own card, or as new when the
+  // The word's English here says which meaning this is. A meaning with a card of its own answers
+  // for it; another meaning answers with the word's own card, or as new when the
   // word has none (it only stood for its studied meaning).
   if (here?.english && here.meanings?.length) {
     const fit = here.meanings.find((m) =>
@@ -46,7 +69,11 @@ function classifyOne(
     if (fit) k = model.get(fit);
     else if (k?.fromMeaning) k = undefined;
   }
-  if (!k) return { i: t.i, label: "new", key, pKnown: 0 };
+  if (!k) {
+    if (CLOSED_CLASS_POS.has(t.pos)) return { i: t.i, label: "new", key, pKnown: 1 };
+    // A1: no evidence, so a guess from the word's frequency (prior.ts); it stays new.
+    return { i: t.i, label: "new", key, pKnown: frequencyPrior(t.zipf, ability), guess: true };
+  }
   switch (k.state) {
     case "ignored":
       return { i: t.i, label: "ignored", key, pKnown: 1 };
@@ -57,6 +84,14 @@ function classifyOne(
     default: // "unknown" | "seen": not yet reliably known
       return { i: t.i, label: "new", key, pKnown: k.pKnown };
   }
+}
+
+/**
+ * One token's label on its own, as `classifyTokens` gives it (`split`: the token is a split
+ * verb). For word lists without the text around them, like the story shelf's summary.
+ */
+export function classifyToken(t: AnalyzedToken, model: LearnerModel, split: boolean): PlannedToken {
+  return classifyOne(t, model, split, priorAbility(model));
 }
 
 /**
@@ -71,11 +106,12 @@ export function classifyTokens(
 ): PlannedToken[] {
   const split = splitVerbs(tokens);
   const index = englishHere?.size ? meaningIndex(model) : null;
+  const ability = priorAbility(model);
   const planned = tokens.map((t) => {
     const split1 = split.has(t.i);
-    if (!index) return classifyOne(t, model, split1);
+    if (!index) return classifyOne(t, model, split1, ability);
     const meanings = index.get(tokenKey(t, model, split1));
-    return classifyOne(t, model, split1, { english: englishHere!.get(t.i), meanings });
+    return classifyOne(t, model, split1, ability, { english: englishHere!.get(t.i), meanings });
   });
   tokens.forEach((t, k) => {
     if (t.particle_of === null) return;
@@ -86,8 +122,9 @@ export function classifyTokens(
 }
 
 /**
- * Σ pKnown / counted word tokens. Nonwords, ignored tokens and detached particles are not
- * counted. Returns 1 when nothing is counted. `planned` must align with `tokens`.
+ * Σ pKnown / counted word tokens. Proper nouns count as known; nonwords, numbers, unlisted and
+ * user-ignored words and detached particles are not counted (`isCounted`). Returns 1 when
+ * nothing is counted. `planned` must align with `tokens`.
  */
 export function coverageOf(
   planned: readonly PlannedToken[],

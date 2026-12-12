@@ -36,7 +36,7 @@ describe("textWordsActions", () => {
       "I know it",
       "Skip",
     ]);
-    expect(actionOptions("suspended")[0]?.label).toBe("Unsuspend & study first");
+    expect(actionOptions("suspended")[0]?.label).toBe("Unsuspend & learn next");
     expect(actionOptions("review").map((o) => o.label)).toEqual(["Skip", "I know it"]);
     // a word that was only translated starts as Skip
     expect(defaultAction("absent", "gloss")).toBe("skip");
@@ -104,8 +104,8 @@ describe("TextWords page", () => {
     expect(await screen.findByRole("heading", { name: "Words from this text" })).toBeVisible();
     await screen.findByText("vertrekken");
     expect(row("vertrekken")).toHaveTextContent("Add to Anki");
-    expect(row("meenemen")).toHaveTextContent("Study first in Anki");
-    expect(row("reis")).toHaveTextContent("Unsuspend & study first");
+    expect(row("meenemen")).toHaveTextContent("Learn next in Anki");
+    expect(row("reis")).toHaveTextContent("Unsuspend & learn next");
     expect(row("gracht")).toHaveTextContent("Skip");
     // article for nouns, meaning and the sentence with the word marked
     expect(screen.getByText("journey")).toBeVisible();
@@ -151,7 +151,7 @@ describe("TextWords page", () => {
     expect(screen.getByRole("button", { name: "Apply 3 actions" })).toBeVisible();
   });
 
-  it("shows the rows first, the sentences' English after (SP3)", async () => {
+  it("shows the rows first, the sentences' English after", async () => {
     let answer!: (m: Record<string, string>) => void;
     const translate = vi.fn<(s: string[]) => Promise<Record<string, string>>>(
       () => new Promise((r) => (answer = r)),
@@ -174,7 +174,7 @@ describe("TextWords page", () => {
     expect(await screen.findByText("THE ENGLISH")).toBeInTheDocument();
   });
 
-  it("keeps the choices not applied yet through a trip away and back (RC1)", async () => {
+  it("keeps the choices not applied yet through a trip away and back", async () => {
     sessionStorage.clear();
     const { history } = setup(URL);
     await screen.findByText("vertrekken");
@@ -285,7 +285,7 @@ describe("routing to the review", () => {
     const done = await screen.findByRole("region", { name: "Een dag in Utrecht" });
     expect(await within(done).findByText("New words")).toBeInTheDocument();
     // Reading: the next story (an unread one near the learner's level), and Back to library
-    // always (R1, R7).
+    // always.
     expect(await within(done).findByRole("button", { name: "Read next" })).toBeEnabled();
     expect(within(done).getByRole("link", { name: "Back to library" })).toHaveAttribute(
       "href",
@@ -299,7 +299,7 @@ describe("routing to the review", () => {
       "href",
       expect.stringMatching(/^\/talk\?.*topic=/),
     );
-    await userEvent.click(within(done).getByRole("link", { name: /not chosen yet/ }));
+    await userEvent.click(within(done).getByRole("link", { name: /still to sort/ }));
     expect(await screen.findByRole("heading", { name: "Words from this text" })).toBeVisible();
     expect(history.location.pathname).toBe(URL);
   });

@@ -199,8 +199,8 @@ test.describe("phone 412px", () => {
   test("words tapped on one page, then later pages: the reader keeps going (no black screen)", async ({
     page,
   }) => {
-    // Feedback 28 Nov: the app went black near the end of a sentence. In one flow the strip
-    // "Practise these words" counted the taps of the whole text but drew the chips from the
+    // From feedback: the app went black near the end of a sentence. In one flow the strip "Practice
+    // these words" counted the taps of the whole text but drew the chips from the
     // page in view, which had none: undefined.slice.
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));

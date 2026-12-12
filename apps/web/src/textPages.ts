@@ -1,4 +1,6 @@
 import type { TextListItem } from "./services/types.js";
+import { DEFAULT_WPM, minutesFor } from "./screens/reader/bookMath.js";
+import { readLocal } from "./storage/local.js";
 
 /** Words per reader page (the reader's segment target, packages/core reading/segment.ts). */
 const WORDS_PER_PAGE = 150;
@@ -20,6 +22,21 @@ export function pagesOf(t: PageFields) {
   return { pages, page, done: Math.min(1, t.lastSegment / pages) };
 }
 
+/** The reader's own speed on this device, words a minute (the reader keeps it up to date). */
+export function readingWpm(): number {
+  return Number(readLocal("vuurtoren-reading-wpm")) || DEFAULT_WPM;
+}
+
+/**
+ * Minutes of reading left: the words after the pages read, at `wpm`. The progress Read shows,
+ * because the book reader's "min left" is the same count; its page numbers are screens, which
+ * change with the device and the text size, so Read does not show plan pages.
+ */
+export function minutesLeft(t: PageFields, wpm: number): number {
+  const { done } = pagesOf(t);
+  return minutesFor(Math.round(t.wordCount * (1 - done)), wpm);
+}
+
 /** Where a text stands: not started, in progress (page to continue on) or finished. */
 export function readingState(
   t: PageFields,
@@ -32,8 +49,8 @@ export function readingState(
 }
 
 /**
- * The texts in progress (Library's Reading now shelf, Home's Continue reading): the one opened
- * last first, then the others in the given order. Finished texts are never in it.
+ * The texts in progress (the Reading now shelf, Continue reading on Read): the one opened last
+ * first, then the others in the given order. Finished texts are never in it.
  */
 export function readingNow<T extends TextListItem>(
   texts: readonly T[],
@@ -46,8 +63,8 @@ export function readingNow<T extends TextListItem>(
 
 /**
  * The text to continue: the one opened last while it is unfinished (even still on its first
- * page, R7); else the first of Reading now; else the unstarted text with the highest coverage
- * (the gentlest start). Null when every text is finished.
+ * page); else the first of Reading now; else the unstarted text with the highest coverage (the
+ * gentlest start). Null when every text is finished.
  */
 export function pickContinue(
   texts: readonly TextListItem[],
@@ -66,7 +83,7 @@ export function pickOpened(
   lastId: string | null,
   lastAt = 0,
 ): { text: TextListItem; started: boolean } | null {
-  // Read on another device since this one opened its text: that one is next (B7, synced).
+  // Read on another device since this one opened its text: that one is next (synced).
   const newest = texts
     .filter((t) => t.readAt && readingState(t).kind !== "done")
     .sort((a, b) => (b.readAt ?? 0) - (a.readAt ?? 0))[0];

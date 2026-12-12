@@ -25,7 +25,7 @@ const apiTarget = process.env["VUURTOREN_API_TARGET"];
 const rootPackage = JSON.parse(
   readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
 ) as { version: string };
-// Local builds too, so a feedback report says which code the tester had (FB1).
+// Local builds too, so a feedback report says which code the tester had.
 const commit = (process.env["VUURTOREN_COMMIT"] ?? gitCommit()).slice(0, 7);
 
 function gitCommit(): string {
@@ -37,8 +37,8 @@ function gitCommit(): string {
 }
 
 /**
- * The story shelf's summary (SP4): `virtual:story-shelf`, the stories' cards and word shapes,
- * made from content/stories/stories.json, so Read shows the covers without loading every story.
+ * The story shelf's summary: `virtual:story-shelf`, the stories' cards and word shapes, made from
+ * content/stories/stories.json, so Read shows the covers without loading every story.
  */
 function storyShelf(): Plugin {
   const id = "virtual:story-shelf";

@@ -24,7 +24,7 @@ Look at these:
 
 These verbs have an old form, the **subjunctive** (_aanvoegende wijs_): the stem + **-e** (_leve, zegene, kome, moge_), with **zij** for _zijn_ and **ware** for "were". It expresses a **wish**, a **command** in a formal tone, or something **unreal**. Modern Dutch no longer makes new subjunctives. Use _zou_ or a normal sentence instead. But the old forms live on in many fixed phrases.
 
-### Phrases to recognise
+### Phrases to recognize
 
 - _Leve …! / Lang leve …!_ — long live …! (also in jokes: _Leve de vakantie!_)
 - _Het zij zo._ — so be it.

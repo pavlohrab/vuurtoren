@@ -85,7 +85,7 @@ export interface LiveAIDeps {
   /** Called after the learner model changed (e.g. a note was added). */
   changed: () => void;
   /**
-   * Save a generated story as a Library text (and analyse it); returns its id. Defaults to a
+   * Save a generated story as a text in Your texts (and analyze it); returns its id. Defaults to a
    * plain TextImported append.
    */
   saveText?: (
@@ -441,7 +441,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     ]);
     if (unitWords.length === 0) throw new Error("This unit has no words yet.");
     onProgress?.("Looking at the unit's grammar…");
-    // Grammar focus is optional; a language-server outage shows in the degraded indicator.
+    // Highlight grammar is optional; a language-server outage shows in the degraded indicator.
     const topics = deps.unitGrammar ? await deps.unitGrammar(courseId, unitN).catch(() => []) : [];
     const topic = topics[0] ? grammarTopic(topics[0].topicId, course.lang) : undefined;
     // The kinds the book uses in this unit; gap fill and matching at least.
@@ -491,8 +491,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
           : {}),
       },
     );
-    if (r.parseFailed)
-      throw new AIError("The provider did not return exercises in the expected form.", "server");
+    if (r.parseFailed) throw new AIError("The AI's reply could not be read. Try again.", "server");
     onProgress?.("Saving…");
     const start = Math.max(1000, ...earlier.map((e) => e.number)) + 1;
     const exercises = r.exercises.map((e, i) => ({ ...e, number: start + i, page: unit.pages[0] }));
@@ -583,7 +582,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
           analyze: async (text) => {
             const analysis = await deps.analyzeText(text);
             if (!analysis.tokens.some((t) => t.is_word))
-              throw new Error("The language server returned no words for the story.");
+              throw new Error("The server that prepares texts returned no words for the story.");
             checked.set(text, analysis);
             return analysis.tokens;
           },

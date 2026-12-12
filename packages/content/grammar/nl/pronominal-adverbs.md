@@ -23,14 +23,14 @@ Look at these:
 
 - _Ik wacht op de bus._ → _Ik wacht **erop**._ / _Ik wacht er al lang **op**._
 - _Ik schrijf met deze pen._ → _Ik schrijf **daarmee**._ / _**Daar** schrijf ik altijd **mee**._
-- _**Waar** denk je **aan**?_ — What are you thinking about?
+- _**Waar** denk je **aan**?_: What are you thinking about?
 
 When the noun after a preposition is a **thing** (not a person), Dutch does **not** use _het, dat, dit, wat_ after the preposition. It uses a special word in front:
 
-- **er** — it, them (unstressed): _erop, eraan, ermee_
-- **daar** — that, those (stressed, pointing): _daarop, daarmee_
-- **hier** — this, these: _hiermee, hierover_
-- **waar** — what, which (questions and relative clauses): _waarmee, waarover_
+- **er**: it, them (unstressed). _erop, eraan, ermee_
+- **daar**: that, those (stressed, pointing). _daarop, daarmee_
+- **hier**: this, these. _hiermee, hierover_
+- **waar**: what, which (questions and relative clauses). _waarmee, waarover_
 
 **Spelling changes**: _met_ → **mee** (_ermee, daarmee_), _tot_ → **toe** (_ertoe, waartoe_). _naar_ often becomes _naartoe_ for direction: _Ik ga erheen / ernaartoe._
 

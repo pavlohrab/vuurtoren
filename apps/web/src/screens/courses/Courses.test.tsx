@@ -63,11 +63,11 @@ describe("Courses", () => {
     expect(back.map((a) => a.getAttribute("href"))).toEqual(back.map(() => "/courses/demo-course"));
     expect(screen.getByText("33% of the words known, 1 learning, 3 new.")).toBeInTheDocument();
     // One primary in the header; Talk (and a story) in its menu; no Anki buttons up there.
-    // This unit's texts are not in the Library: the primary opens its exercises.
+    // This unit's texts are not in Your texts: the primary opens its exercises.
     await user.click(screen.getByRole("tab", { name: "Grammar" }));
     await user.click(screen.getByRole("button", { name: "Continue the unit" }));
     expect(screen.getByRole("tab", { name: /Exercises/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByRole("button", { name: /Study first in Anki/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Learn next in Anki/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "More for this unit" }));
     expect(await screen.findByRole("menuitem", { name: "Talk about this unit" })).toBeVisible();
     await user.keyboard("{Escape}");
@@ -75,7 +75,7 @@ describe("Courses", () => {
     expect(screen.queryByRole("tab", { name: "Practice" })).toBeNull();
 
     await user.click(screen.getByRole("tab", { name: /Words/ }));
-    await user.click(await screen.findByRole("button", { name: "Study first in Anki (2)" }));
+    await user.click(await screen.findByRole("button", { name: "Learn next in Anki (2)" }));
     expect(learnNextForUnit).toHaveBeenCalledWith("demo-course", 1);
     expect(await screen.findByText("2 words moved to the front in Anki")).toBeInTheDocument();
     expect(screen.getByText("Not in Anki")).toBeInTheDocument();

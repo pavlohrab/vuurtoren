@@ -1,6 +1,6 @@
 /**
- * What the reader is showing, for a report sent from a text (R10: the same text highlighted
- * differently on the phone and the computer). The reader keeps it current; the feedback sheet
+ * What the reader is showing, for a report sent from a text (the same text highlighted differently
+ * on the phone and the computer). The reader keeps it current; the feedback sheet
  * adds it to the report's log, so a report from each device can be compared line by line.
  */
 let facts: string | null = null;

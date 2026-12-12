@@ -1,6 +1,6 @@
 /**
- * The end of the welcome (mock-practice-words, "The end of onboarding"): three practice
- * questions with the first words, Check your level on 20 words from four frequency bands, and
+ * The end of the welcome: three practice questions with the first words, Check your level on 20
+ * words from four frequency bands, and
  * what Vuurtoren takes from it. The words come from the placement list (placementWords.ts).
  */
 import type { Exercise } from "@app/core";
@@ -75,7 +75,8 @@ export function TryPractice({
     const t = window.setTimeout(() => done.current(), RESULT_MS);
     return () => window.clearTimeout(t);
   }, [finished]);
-  // Practice's own sounds and movement (Settings → Practice), so this is a real taste of it.
+  // Practice's own sounds and movement (Settings → Your words → Practice), so this is a real
+  // taste of it.
   const feel = useFeel();
   useSoundUnlock();
   const current = questions[at];

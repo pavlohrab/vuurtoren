@@ -95,21 +95,21 @@ export function levelUp(
   const parts = pathname.split("/").filter(Boolean);
   const [area, id, sub] = parts;
   if (area === "grammar" && id) {
-    // A topic opened from the reader goes back to the text, as it was (RD5).
+    // A topic opened from the reader goes back to the text, as it was.
     const fromReader = sub ? null : readerReturnFor(id);
     if (fromReader) return { to: `/read/${fromReader.textId}` };
-    // A topic opened from a lesson goes back to the lesson (P4).
+    // A topic opened from a lesson goes back to the lesson.
     const fromPractice = sub ? null : practiceReturnFor(id);
     if (fromPractice) return { to: "/practice", search: fromPractice.search };
     return { to: sub ? `/grammar/${id}` : "/grammar" };
   }
   if (area === "exam" && id) return { to: "/exam" };
-  // Progress is opened from Practice (R8-36): Back leads there, not to Read.
+  // Progress is opened from Practice: Back leads there, not to Read.
   if (area === "progress") return { to: "/practice" };
   if (area === "courses" && id)
     return { to: sub && id !== "import" ? `/courses/${id}` : "/courses" };
   if (area === "read" && id && sub) return { to: `/read/${id}` };
-  // Practice and Review started elsewhere go back there, not to Words (JR1).
+  // Practice and Review started elsewhere go back there, not to Words.
   if ((area === "practice" || area === "review") && !id) {
     const from = typeof search.from === "string" ? search.from : "";
     if (from === "read") return { to: "/" };

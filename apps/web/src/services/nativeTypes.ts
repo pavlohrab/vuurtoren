@@ -70,7 +70,7 @@ export interface ConvertExample {
 export interface AnkiConversion {
   /** Anki word notes Vuurtoren knows: they convert. */
   words: number;
-  /** Of those, the words that go into the level decks, and the rarer ones. */
+  /** Of those, the words that go into the levels, and the rarer ones. */
   levels: number;
   rarer: number;
   /** Other Anki notes: sentences, grammar, cloze, and words Vuurtoren doesn't know. */
@@ -154,14 +154,14 @@ interface StarterAdded {
 }
 
 export interface NativeServices {
-  /** Native mode and today's counts (the sidebar badge and Home); `native` false: connected. */
+  /** Native mode and today's counts (the sidebar badge, Words and Practice); `native` false: connected. */
   reviewOverview(): Promise<{
     native: boolean;
     due: number;
     fresh: number;
     waiting?: number;
     deferred?: number;
-    /** P7: review cards due tomorrow (not counting today's), as Practice says it. */
+    /** Review cards due tomorrow (not counting today's), as Practice says it. */
     tomorrow?: number;
   }>;
   /**
@@ -188,7 +188,7 @@ export interface NativeServices {
   openPackage(file: File): Promise<{ token: string; decks: PackageDeck[] }>;
   /**
    * One card per word: merge the words held twice by themselves, and list the near matches for
-   * the learner (mock merge-and-direction.html).
+   * the learner.
    */
   mergeWords(): Promise<{ merged: number; pairs: NearPair[] }>;
   /** Merge one near match: the note with more answers stays and gets what it lacked. */
@@ -198,9 +198,9 @@ export interface NativeServices {
   /** What converting the Anki words would do, with one example. */
   ankiConversion(): Promise<AnkiConversion>;
   /**
-   * Make the Anki word notes Vuurtoren words (mock anki-to-vuurtoren.html): Vuurtoren's meaning,
-   * article, sentence and recordings, the pictures kept; the same cards, so reviews and schedule
-   * stay, moved into the level decks (or Rarer words). The starter card of the same word goes.
+   * Make the Anki word notes Vuurtoren words: Vuurtoren's meaning, article, sentence and
+   * recordings, the pictures kept; the same cards, so reviews and schedule
+   * stay, moved into the levels (or Rarer words). The starter card of the same word goes.
    * Returns how many converted.
    */
   convertAnkiWords(onProgress?: (done: number, total: number) => void): Promise<number>;

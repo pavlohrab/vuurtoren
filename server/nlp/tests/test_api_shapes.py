@@ -1,4 +1,4 @@
-"""Every route's shape (ARCH6): one table of the 32 routes, the token cases, an OpenAPI snapshot.
+"""Every route's shape: one table of the 32 routes, the token cases, an OpenAPI snapshot.
 
 The tests reach the app only through ``app`` and through modules the handlers call into
 (``packs``, ``translate``, ``extract_url``, ``CourseOcr`` ...), never through names inside
@@ -772,7 +772,7 @@ CASES: list[Case] = [
         "GET",
         "/course/ocr/nope",
         404,
-        check=detail("Unknown or expired"),
+        check=detail("no longer on the server"),
     ),
     Case("course-status-after", "GET", "/course/ocr/nope", 422, request={"params": {"after": -1}}),
     Case(

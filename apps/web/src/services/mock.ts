@@ -12,7 +12,7 @@ import type {
   TokenLabel,
   WordState,
 } from "@app/core";
-import { textDifficulty } from "@app/core";
+import { textDifficulty, updateStaircase } from "@app/core";
 import type { ActivityEntry, StoredText, SuggestedWord, WordInfo } from "@app/db";
 import { groupActivity, knownByWeek, localDate } from "./activity.js";
 import { suggestionEntry } from "./suggestions.js";
@@ -749,7 +749,7 @@ export function createMockServices(
   const sessionActivity: ActivityEntry[] = [];
   const ai = createMockAI(wait, { saveText: (title, content) => addText(title, content, "ai") });
   const profile = createMockProfile(wait, options.native ? "native" : "connected");
-  const native = createMockNative(wait, {
+  const { todayWords, ...native } = createMockNative(wait, {
     current: profile.current,
     save: (p) => profile.services.saveLanguageProfile(p),
   });
@@ -1180,12 +1180,8 @@ export function createMockServices(
       sessionActivity.push({ kind: "page", at: Date.now() });
       // Same semantic as the database projection: the NEXT segment to read.
       lastSegments.set(textId, segment + 1);
-      const struggling = outcome.lookupsPer100 > 8 || (outcome.clozeAccuracy ?? 1) < 0.7;
-      const target = staircase.targetCoverage + (struggling ? 0.005 : -0.005);
-      staircase = {
-        ...staircase,
-        targetCoverage: Math.min(0.99, Math.max(0.92, Math.round(target * 1000) / 1000)),
-      };
+      // The app's own rule; the mock's planner still ignores the blank cut.
+      staircase = updateStaircase(staircase, outcome);
       return staircase;
     },
 
@@ -1290,7 +1286,8 @@ export function createMockServices(
       if (!e) throw new Error("Unknown word");
       for (const t of texts.values()) {
         const tokens = t.tokens ?? [];
-        const tok = tokens.find((x) => x.is_word && lexicon.get(ensure(x.text).key) === e);
+        // Only looks: a token that is no word yet (a number) must not become one here.
+        const tok = tokens.find((x) => x.is_word && bySurface.get(x.text.toLowerCase()) === e.key);
         if (tok) return entryOf(t, tokens, tok, e);
       }
       const empty = {
@@ -1338,15 +1335,24 @@ export function createMockServices(
 
     async dueWords(opts = {}) {
       await wait();
-      if (!options.native) return [];
-      // Demo: the words being learned came due over the last days.
-      const now = Date.now();
-      return [...lexicon.values()]
-        .filter((e) => e.state === "learning")
-        .sort((a, b) => a.key.localeCompare(b.key))
+      // The words of the cards Due today counts, so the folder and the box agree.
+      return todayWords()
         .slice(0, opts.limit ?? 200)
-        .map((e, i) => ({ ...infoOf(e), due: now - i * 86_400_000 - 3_600_000 }))
-        .sort((a, b) => a.due - b.due);
+        .map(({ key, due }) => {
+          const e = lexicon.get(key);
+          const info: WordInfo = e
+            ? infoOf(e)
+            : {
+                key,
+                state: "learning",
+                pKnown: 0,
+                source: "app",
+                decks: [],
+                lookups: 0,
+                noteIds: [],
+              };
+          return { ...info, due };
+        });
     },
 
     async nextReviews() {

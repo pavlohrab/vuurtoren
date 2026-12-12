@@ -239,7 +239,7 @@ describe("native services", () => {
     expect(await live.lastReview()).toBeNull();
   });
 
-  it("Learn it again: a word marked known gets new cards and comes back (WC12 review)", async () => {
+  it("Learn it again: a word marked known gets new cards and comes back", async () => {
     const { live } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
     await live.moveFromAnki();
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
@@ -251,7 +251,7 @@ describe("native services", () => {
     const again = await app.inspectWord("fiets");
     expect(again.state).not.toBe("known");
     expect(again.anki.status).toBe("new");
-    // The card, not studied yet, is "unknown" in the real classification and still says so (R8-22).
+    // The card, not studied yet, is "unknown" in the real classification and still says so.
     expect(inYourWords(again)).toBe("In your words · new");
     vi.unstubAllGlobals();
   });
@@ -353,7 +353,7 @@ describe("native services", () => {
     expect(undone.cards[0]).toMatchObject({ cardId: 11, isNew: true });
   });
 
-  it("makes Anki words Vuurtoren words: same cards and reviews, into the level decks", async () => {
+  it("makes Anki words Vuurtoren words: same cards and reviews, into the levels", async () => {
     const { live } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
     await live.moveFromAnki();
     const before = await repo!.nativeCard("nl", 10);
@@ -435,7 +435,7 @@ describe("native services", () => {
     expect((await repo!.nativeCard("nl", 10))!.card.schedule!.state).toBe(3);
   });
 
-  it("reading and lookups move no review date (AL1)", async () => {
+  it("reading and lookups move no review date", async () => {
     const { evidence } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
     expect("pageRead" in evidence).toBe(false);
     expect("lookup" in evidence).toBe(false);

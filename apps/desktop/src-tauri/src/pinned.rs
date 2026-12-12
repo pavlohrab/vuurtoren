@@ -1,6 +1,6 @@
 //! An HTTPS client that trusts exactly one certificate: the one whose SHA-256 came in the QR code
-//! of "Connect a phone" (SY1). No certificate authority, no warning, and the computer's address
-//! may change: only the certificate counts. Used by the phone to reach its computer.
+//! of "Connect a phone". No certificate authority, no warning, and the computer's address may
+//! change: only the certificate counts. Used by the phone to reach its computer.
 
 use std::sync::Arc;
 
@@ -97,8 +97,8 @@ pub fn client(sha256: &str) -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Accepts any certificate and remembers which one it saw: the first step of the typed code (SY9),
-/// before the phone knows the computer's certificate. Nothing but the proof request goes over it.
+/// Accepts any certificate and remembers which one it saw: the first step of the typed code, before
+/// the phone knows the computer's certificate. Nothing but the proof request goes over it.
 #[derive(Debug)]
 struct Seen {
     seen: Arc<std::sync::Mutex<Option<String>>>,
@@ -201,7 +201,7 @@ pub async fn probe(base: &str, nonce: &str) -> Result<(String, String), String> 
         // "computer: …" is a Vuurtoren computer saying no; anything else isn't one (a server).
         let error = v["error"]
             .as_str()
-            .unwrap_or("The computer didn't take the code.");
+            .unwrap_or("The computer did not accept the code.");
         return Err(if v["computer"] == true {
             format!("computer: {error}")
         } else {

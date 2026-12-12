@@ -30,7 +30,7 @@ function show(
   return { ...render(ui), qc };
 }
 
-describe("Server status asks the connection (ARCH4)", () => {
+describe("Server status asks the connection", () => {
   it("the server down: its row says so, and this computer's row has its own answer", async () => {
     show(
       async () => ({
@@ -94,7 +94,7 @@ const here = (health: object): LanguageHealth => ({
   health: { version: "3.1.4", ...health } as never,
 });
 
-describe("Server status says where texts are analysed and what is missing (ARCH4)", () => {
+describe("Server status says where texts are analysed and what is missing", () => {
   it("the desktop app: on this computer, with the version", async () => {
     show(async () => here({ data: {} }), new QueryClient(), mode("desktop"));
     expect(await screen.findByText(/^On this computer · version 3\.1\.4/)).toBeVisible();
@@ -108,7 +108,9 @@ describe("Server status says where texts are analysed and what is missing (ARCH4
       own: { url: "http://127.0.0.1:9000", health: { version: "3.1.4", data: {} } },
     }));
     expect(
-      await screen.findByText("At srv.example · this computer when it can't be reached"),
+      await screen.findByText(
+        "At srv.example, or on this computer when the server can't be reached",
+      ),
     ).toBeVisible();
   });
 

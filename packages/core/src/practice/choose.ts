@@ -1,5 +1,5 @@
 /**
- * Which exercise a word gets (docs/dev/algorithms.md 4.7.3): among the kinds the word supports,
+ * Which exercise a word gets (docs/dev/algorithms.md 5.7.3): among the kinds the word supports,
  * the one the learner gets right about 85% of the time by the Elo model, inside a guard rail:
  * never more than one step above the hardest kind this word was answered right in. A word with a
  * card skips the step-1 kinds (its meaning is the card's job); a word marked known starts at
@@ -92,7 +92,7 @@ export interface ChooseInput {
   cap?: number;
   /** Kinds not to use (the one just missed, when a word comes back). */
   avoid?: ReadonlySet<ExerciseKind>;
-  /** Grammar points the learner often misses: their kinds win close calls (4.7.3). */
+  /** Grammar points the learner often misses: their kinds win close calls (5.7.3). */
   favour?: ReadonlySet<GrammarPoint>;
 }
 

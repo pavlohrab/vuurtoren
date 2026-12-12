@@ -1,8 +1,8 @@
 /**
- * Settings → Sync: your data on every device, through a place you choose, encrypted with a
+ * Settings → Your devices: your data on every device, through a place you choose, encrypted with a
  * passphrase before it leaves the device. On a page served by a Vuurtoren server, that server
  * is offered as the place, and this section also makes sync tokens for your other devices and
- * shows the QR code that connects a phone (Add a phone). Elsewhere, Connect to your server
+ * shows the QR code that connects a phone (Connect a phone). Elsewhere, Connect to your server
  * trades such a code (scanned, pasted as a link, or typed) for this device's own token.
  */
 import { ChevronRight, Dices } from "lucide-react";
@@ -12,6 +12,7 @@ import { ScanOverlay } from "./ScanOverlay.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button, Input, Skeleton, Spinner, useToast } from "@app/ui";
+import { placeName } from "@app/db";
 import { createSyncTokenClient } from "../../auth/tokens.js";
 import {
   type ServerAccess,
@@ -41,12 +42,12 @@ type Choice = "this" | "paired" | Kind;
 const HOWS: { how: SetUpHow; title: string; sub: string }[] = [
   {
     how: "join",
-    title: "Join existing sync data",
+    title: "Join your synced data",
     sub: "Your other device already syncs here. Type the passphrase you chose there.",
   },
   {
     how: "start",
-    title: "Start new sync data",
+    title: "Start syncing from this device",
     sub: "This is your first device to sync. You choose a passphrase and get a recovery key.",
   },
 ];
@@ -77,7 +78,7 @@ function choices(status: SyncStatus): { id: Choice; title: string; sub: string }
           {
             id: "this" as const,
             title: "This server",
-            sub: `${here}, where this page comes from. It makes its own sync token.`,
+            sub: `${here}, where this page comes from. No sync token needed.`,
           },
         ]
       : []),
@@ -236,7 +237,7 @@ function NotSyncing({
     return <ConnectServer status={status} bare={bare} onUseToken={() => setWithToken(true)} />;
   if (bare) return <ConnectServer status={status} bare />;
   // A phone-sized window joins a computer or server: the pairing code first and open, then the
-  // passphrase steps. Elsewhere (JR8): setting up sync, the code folded under it.
+  // passphrase steps. Elsewhere: setting up sync, the code folded under it.
   const code = (
     <details className="k-disclosure" open={small || undefined}>
       <summary>
@@ -475,7 +476,7 @@ function SetUp({
     }
   };
   /** The chosen place in a few words, for "Connected to …". */
-  const placeName = (): string => {
+  const placeShort = (): string => {
     const p = place();
     if (p.kind === "folder") return p.path;
     try {
@@ -495,8 +496,8 @@ function SetUp({
           ? /^https?:\/\/./.test(f("url").trim()) && !!f("user").trim()
           : !!f("path"));
 
-  // SY-R: replace the place's data with this device's library. Behind a flag until the
-  // three-device check has passed (vuurtoren.flags.replaceSync = "1" in this device's storage).
+  // Replace the place's data with this device's library. Behind a flag until the three-device check
+  // has passed (vuurtoren.flags.replaceSync = "1" in this device's storage).
   const canReplace = !!services.replaceSyncData && replaceFlag();
   const [confirmReplace, setConfirmReplace] = useState(false);
   const replace = useMutation({
@@ -526,7 +527,7 @@ function SetUp({
         r.error
           ? "Sync hasn't finished yet."
           : r.created
-            ? "Choose Join existing sync data on your other devices, with the same passphrase."
+            ? "Choose Join your synced data on your other devices, with the same passphrase."
             : "Your data from your other devices is here.",
         r.error
           ? {
@@ -544,8 +545,8 @@ function SetUp({
     mutationFn: () => services.pickSyncFolder(),
     onSuccess: (path) => path && setFields((x) => ({ ...x, path })),
   });
-  // One step at a time (SY8): this device and where, then the place's details, then the name
-  // and passphrase. Next checks the step and says what is missing, under the field.
+  // One step at a time: this device and where, then the place's details, then the name and
+  // passphrase. Next checks the step and says what is missing, under the field.
   const needsDetails = !(choice === "this" || choice === "paired");
   const steps: ("how" | "where" | "lock")[] = needsDetails
     ? ["how", "where", "lock"]
@@ -553,7 +554,7 @@ function SetUp({
   const [step, setStep] = useState<"how" | "where" | "lock">("how");
   const [tried, setTried] = useState<Record<string, boolean>>({});
   const at = Math.max(0, steps.indexOf(step));
-  // Android Back goes one step back, like the step's own Back (JR8).
+  // Android Back goes one step back, like the step's own Back.
   useBackClose(at > 0, () => setStep(steps[at - 1]!));
   const errors = {
     how: how === null ? "Choose one: join existing sync data, or start new sync data." : null,
@@ -589,12 +590,12 @@ function SetUp({
     if (ready && !start.isPending) start.mutate();
   };
 
-  // Start on a place that already has sync data: its own screen with the two ways on (S2),
-  // not an error line under the form.
+  // Start on a place that already has sync data: its own screen with the two ways on, not an error
+  // line under the form.
   const occupied =
     start.isError &&
     how === "start" &&
-    /already holds Vuurtoren sync data|started sync data in this place/.test(
+    /already holds Vuurtoren sync data|started sync data .* at the same moment/.test(
       errorText(start.error),
     );
   if (occupied && confirmReplace) {
@@ -631,10 +632,11 @@ function SetUp({
     return (
       <section className="stack" aria-labelledby="sync-occupied-h">
         <h3 className="settings-h3" id="sync-occupied-h">
-          {kind === "folder" ? "This folder" : "This server"} already has synced data.
+          {placeName(kind, "This")} already has synced data.
         </h3>
         <p className="k-hint" style={{ margin: 0 }}>
-          Another device started sync here. Join it with that passphrase, or choose another place.
+          Another device started sync here. Join it with that passphrase, or choose another sync
+          option.
         </p>
         <div className="row">
           <Button
@@ -668,7 +670,7 @@ function SetUp({
 
   return (
     <form className="stack" onSubmit={submit} aria-labelledby="sync-h" noValidate>
-      {/* One heading per step, saying what this step is (S2). */}
+      {/* One heading per step, saying what this step is. */}
       <h3 className="settings-h3" id="sync-h">
         {step === "how"
           ? "Set up sync"
@@ -676,7 +678,7 @@ function SetUp({
             ? "Where do you want to sync?"
             : how === "join"
               ? "Join your synced data"
-              : "Start new sync data"}
+              : "Start syncing from this device"}
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
         Step {at + 1} of {steps.length}
@@ -825,7 +827,7 @@ function SetUp({
         <>
           {how === "join" ? (
             <p className="k-hint" style={{ margin: 0 }}>
-              Connected to {placeName()}
+              Connected to {placeShort()}
             </p>
           ) : null}
           <Input
@@ -902,7 +904,7 @@ function SyncOn({ status }: { status: SyncStatus }) {
   const qc = useQueryClient();
   const [progress, setProgress] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
-  // A computer that shares its folder with phones: stopping (or moving) leaves them behind (D5).
+  // A computer that shares its folder with phones: stopping (or moving) leaves them behind.
   const lan = currentDevice().bridge?.lan;
   const phones = useQuery({
     queryKey: ["lan-phones"],
@@ -998,13 +1000,13 @@ function SyncOn({ status }: { status: SyncStatus }) {
         <div className="stack" style={{ gap: 8 }}>
           <p style={{ margin: 0 }}>
             Stop syncing on this device? Your data stays here and in {status.place!.label}; other
-            devices keep syncing. Then you can start a new sync here, with another place or a new
-            passphrase.
+            devices keep syncing. Then you can start a new sync here, with another sync option or a
+            new passphrase.
           </p>
           {phones.data?.length ? (
             <p role="note" style={{ margin: 0 }}>
               {phones.data.length === 1
-                ? `${phones.data[0]!.name} syncs with this computer. It will ask you to connect it again: scan the new code, or choose the place this computer moves to.`
+                ? `${phones.data[0]!.name} syncs with this computer. It will ask you to connect it again: scan the new code, or choose the sync option this computer moves to.`
                 : `${phones.data.length} phones sync with this computer. They will ask you to connect them again.`}
             </p>
           ) : null}
@@ -1287,7 +1289,7 @@ function ConnectServer({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
-            hint="The sign-in of your server. The password isn't kept."
+            hint="The user name and password of your server. The password isn't saved."
           />
         </>
       ) : (
@@ -1410,14 +1412,14 @@ function AddPhone() {
   return (
     <section className="stack" aria-labelledby="add-phone-h">
       <h3 className="settings-h3" id="add-phone-h">
-        Add a phone
+        Connect a phone
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
         In the Vuurtoren app on your phone, choose Connect to your server and scan this code.
       </p>
       {!open ? (
         <div className="row">
-          <Button onClick={() => setOpen(true)}>Show a QR code</Button>
+          <Button onClick={() => setOpen(true)}>Show the QR code</Button>
         </div>
       ) : code.isError ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>
@@ -1489,10 +1491,8 @@ function ServerTokens({ authOn }: { authOn: boolean }) {
           <label className="settings-check">
             <input type="checkbox" checked={vault} onChange={(e) => setVault(e.target.checked)} />
             <span>
-              May change the passphrase and recovery key
-              <small>
-                Without it, the device syncs but cannot replace the file that opens your data.
-              </small>
+              Can change the passphrase and recovery key
+              <small>Without this, the device syncs but cannot change the passphrase.</small>
             </span>
           </label>
         </>
@@ -1545,7 +1545,7 @@ function ServerTokens({ authOn }: { authOn: boolean }) {
 
 /** The place's host for the confirm ("vuurtoren.example"), or its address as typed. */
 function placeHost(p: SyncPlace): string {
-  if (!("url" in p)) return "this place";
+  if (!("url" in p)) return "this folder";
   try {
     return new URL(p.url).host;
   } catch {

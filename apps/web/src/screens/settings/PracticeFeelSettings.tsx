@@ -1,6 +1,6 @@
 /**
- * Settings → Your words → Practice: how Practice reacts (mock-practice-polish.html). All on by
- * default except the buzz; remembered on this device.
+ * Settings → Your words → Practice: how Practice reacts. All on by default except the buzz;
+ * remembered on this device.
  */
 import { useState } from "react";
 import { type PracticeFeel, play, readFeel, writeFeel } from "../../practice/feel.js";
@@ -23,8 +23,8 @@ const ROWS: { key: keyof PracticeFeel; label: string; hint: string }[] = [
   },
   {
     key: "sayOnCard",
-    label: "Say the word when a word card opens",
-    hint: "In the reader's word card and in Words.",
+    label: "Say the word when its details open",
+    hint: "In the reader and in Words.",
   },
   { key: "vibrate", label: "Buzz on a miss", hint: "On a phone." },
 ];

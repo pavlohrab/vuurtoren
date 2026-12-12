@@ -33,7 +33,7 @@ Spelling changes follow the spelling rules: _groot → grote_, _dik → dikke_, 
 ### Exceptions
 
 - Adjectives ending in **-en** never get -e: _een gouden ring_, _de open deur_, _gebakken eieren_.
-- Some words never change: _een plastic tas_, _een gratis kaartje_, _een prima idee_, and colours such as _roze_, _oranje_ and _lila_.
+- Some words never change: _een plastic tas_, _een gratis kaartje_, _een prima idee_, and colors such as _roze_, _oranje_ and _lila_.
 - With a few person nouns, leaving out the -e changes the meaning: _een groot man_ (a great man) but _een grote man_ (a tall man). This is a detail for later.
 - **iets / niets / veel / wat + adjective + s**: _iets lekkers_ (something tasty), _niets nieuws_.
 
@@ -53,7 +53,7 @@ With -e, an adjective can stand alone for a person (_de rijken_, the rich) or wi
 - Het is een **mooie** dag. | It is a beautiful day.
 - Zij heeft een **klein** appartement. | She has a small flat.
 - Het **kleine** appartement ligt in het centrum. | The small flat is in the centre.
-- Wij hebben **nieuwe** buren. | We have new neighbours.
+- Wij hebben **nieuwe** buren. | We have new neighbors.
 - Ik drink graag **warme** melk met **vers** brood. | I like warm milk with fresh bread.
 - Heb je iets **leuks** gedaan? | Did you do anything nice?
 

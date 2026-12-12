@@ -1,6 +1,6 @@
 /**
- * Checks that hold for every sentence (F3): each word sits in exactly one clause, a […] points at
- * a clause that sits there, and each clause has its verb. Run on every sentence of the bundled
+ * Checks that hold for every sentence: each word sits in exactly one clause, a […] points at a
+ * clause that sits there, and each clause has its verb. Run on every sentence of the bundled
  * stories, so a word can't get lost again (it did: "meneer Haddad hartelijk").
  */
 import { sentenceClauses } from "@app/core";

@@ -20,14 +20,14 @@ sources:
 
 ## Explanation
 
-**Conditional perfect — "would have".** Use _zou/zouden_ + _hebben_ or _zijn_ + participle for things that **did not happen**: _Ik zou het anders hebben gedaan._ (I would have done it differently.)
+**Conditional perfect, "would have".** Use _zou/zouden_ + _hebben_ or _zijn_ + participle for things that **did not happen**: _Ik zou het anders hebben gedaan._ (I would have done it differently.)
 
 Unreal conditions about the past usually look like this:
 
 - _Als ik het had geweten, **zou** ik **zijn gekomen**._
 - In everyday Dutch the past perfect is used in **both** halves, which is shorter and very common: _Als ik het had geweten, **was** ik **gekomen**._
 
-**Future perfect — "will have".** _zal/zullen_ + _hebben/zijn_ + participle says something will be finished by a moment in the future: _Morgen om deze tijd **zal** ik mijn examen **hebben gedaan**._ In speech the perfect often does this job: _Morgen heb ik mijn examen gedaan._
+**Future perfect, "will have".** _zal/zullen_ + _hebben/zijn_ + participle says something will be finished by a moment in the future: _Morgen om deze tijd **zal** ik mijn examen **hebben gedaan**._ In speech the perfect often does this job: _Morgen heb ik mijn examen gedaan._
 
 The future perfect also expresses a **guess about the past**, often with _wel_: _Hij **zal** de trein wel **hebben gemist**._ (He must have missed the train.)
 

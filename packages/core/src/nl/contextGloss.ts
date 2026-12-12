@@ -241,7 +241,7 @@ export function meaningInSentence(opts: {
   if (!CONTENT_POS.has(pos) || separable || !opts.aligned?.text) return null;
   const aligned = opts.aligned;
   // One of the word's meanings is what the sentence says: show it as the sentence says it
-  // ("zegt" → "says", not "to say, to tell"), so the page reads easily (m5, RD4).
+  // ("zegt" → "says", not "to say, to tell"), so the page reads easily.
   const asSaid = { text: lowerFirst(aligned.text), inSentence: false };
   if (usual && alternatives(usual).some((alt) => says(aligned.text, alt))) return asSaid;
   if (aligned.confidence >= PICK_MIN) {

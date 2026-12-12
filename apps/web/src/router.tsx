@@ -90,7 +90,7 @@ function searchScreen<P extends string, K extends string>(
 const readHomeRoute = screen("/", () => import("./screens/Read.js"), "Read");
 const homeAlias = alias("/home", "/");
 const libraryAlias = alias("/library", "/");
-/** /read/<id>?done=1 opens on the text's finish screen (a lesson from it returns there, JR2). */
+/** /read/<id>?done=1 opens on the text's finish screen (a lesson from it returns there). */
 const readRoute = searchScreen(
   "/read/$textId",
   () => import("./screens/ReaderPage.js"),
@@ -130,7 +130,7 @@ const wordsRoute = searchScreen("/words/all", () => import("./screens/words/Word
 ]);
 /**
  * /practice?words=a,b,c (practise these words) &start=1 (start at once, with the last options)
- * &from=text:<id>|read (where the lesson began: its end leads back there, PR4)
+ * &from=text:<id>|read (where the lesson began: its end leads back there)
  */
 const practiceRoute = searchScreen("/practice", () => import("./screens/Practice.js"), "Practice", [
   "words",
@@ -156,13 +156,13 @@ const topicPracticeRoute = screen(
 );
 /**
  * /review?more=new|learning: today's cards, or more of them after the day's cards are done.
- * `from=read`: started from Today on Read, so close and Back go there (JR1).
+ * `from=read`: started from Today on Read, so close and Back go there.
  */
 const reviewRoute = searchScreen("/review", () => import("./screens/review/Review.js"), "Review", [
   "more",
   "from",
 ]);
-/** /progress?from=practice|more (where it was opened from: its back link leads there, R8-36) */
+/** /progress?from=practice|more (where it was opened from: its back link leads there) */
 const progressRoute = searchScreen("/progress", () => import("./screens/Progress.js"), "Progress", [
   "from",
 ]);

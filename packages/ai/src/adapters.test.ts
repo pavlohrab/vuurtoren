@@ -43,7 +43,7 @@ describe("Anthropic adapter", () => {
       cache_control: { type: "ephemeral" },
     });
     expect(body.system[1]).toEqual({ type: "text", text: "VOLATILE" });
-    // A Claude 5 model thinks: room for thinking and text (AI5), its own effort.
+    // A Claude 5 model thinks: room for thinking and text, its own effort.
     expect(body).not.toHaveProperty("output_config");
     expect(body.max_tokens).toBe(32_000);
     expect(body).not.toHaveProperty("temperature");
@@ -120,7 +120,7 @@ describe("OpenAI-compatible adapter", () => {
     expect(bodyA).not.toHaveProperty("max_tokens");
     expect(bodyA).not.toHaveProperty("reasoning_effort");
 
-    // A reasoning model thinks briefly, or it can spend the whole answer on thinking (AI4).
+    // A reasoning model thinks briefly, or it can spend the whole answer on thinking.
     const r = stubFetch({ choices: [{ message: { content: "x" } }] });
     await createProvider(
       {

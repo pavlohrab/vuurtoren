@@ -21,30 +21,30 @@ An **adverb** tells you **how, when, where** or **how much**. English often adds
 
 ### Degree (how much)
 
-- _heel_, _erg_, _zeer_ (formal) — very: _heel mooi, erg duur_. In speech _heel_ before an adjective with -e may become _hele_: _een hele mooie dag_ (common but informal).
-- _te_ — too: _te duur_. _zo_ — so: _zo leuk_. _nogal_ — rather. _vrij_ — fairly. _een beetje_ — a bit.
-- _best_ — quite (positive): _Het was best leuk._
+- _heel_, _erg_, _zeer_ (formal): very. _heel mooi, erg duur_. In speech _heel_ before an adjective with -e may become _hele_: _een hele mooie dag_ (common but informal).
+- _te_: too. _te duur_. _zo_: so. _zo leuk_. _nogal_: rather. _vrij_: fairly. _een beetje_: a bit.
+- _best_: quite (positive). _Het was best leuk._
 
 ### Time
 
-- **al** — already, (for) … now: _Ik woon hier al tien jaar._ (I have lived here for ten years.)
-- **nog** — still; **nog niet** — not yet; **niet meer** / **geen … meer** — no longer: _Hij woont er niet meer._
-- **pas** — only just / not until: _Ik ben pas om tien uur thuis._ (not until ten); _Ik woon hier pas een week._ (only a week)
-- **net** — just (a moment ago): _Hij is net vertrokken._
-- **meteen** / **direct** — at once; **straks** — later today; **later** — later; **vroeger** — in the past, it used to; **ooit** — ever; **nooit** — never.
+- **al**: already, (for) … now. _Ik woon hier al tien jaar._ (I have lived here for ten years.)
+- **nog**: still; **nog niet**: not yet; **niet meer** / **geen … meer**: no longer. _Hij woont er niet meer._
+- **pas**: only just / not until. _Ik ben pas om tien uur thuis._ (not until ten); _Ik woon hier pas een week._ (only a week)
+- **net**: just (a moment ago). _Hij is net vertrokken._
+- **meteen** / **direct**: at once; **straks**: later today; **later**: later; **vroeger**: in the past, it used to; **ooit**: ever; **nooit**: never.
 
 ### Place and direction
 
-- **hier, daar, er** — here, there, (unstressed) there.
-- **naartoe** — to (with _waar, hier, daar_): _Waar ga je naartoe?_ _Ik ga daar morgen naartoe._
-- **vandaan** — from: _Waar kom je vandaan?_
+- **hier, daar, er**: here, there, (unstressed) there.
+- **naartoe**: to (with _waar, hier, daar_). _Waar ga je naartoe?_ _Ik ga daar morgen naartoe._
+- **vandaan**: from. _Waar kom je vandaan?_
 - **binnen / buiten**, **boven / beneden**, **thuis**, **overal**, **nergens**, **ergens**.
 
 ### Other useful ones
 
-- **graag** — gladly; with a verb it means "like to": _Ik zwem graag._ (I like swimming.) _liever_ = prefer, _het liefst_ = like most.
-- **ook** — also, too; **ook niet** — not … either: _Ik ook niet._
-- **misschien** — maybe; **zeker** — certainly; **waarschijnlijk** — probably; **helaas** — unfortunately; **gelukkig** — fortunately.
+- **graag**: gladly; with a verb it means "like to". _Ik zwem graag._ (I like swimming.) _liever_ = prefer, _het liefst_ = like most.
+- **ook**: also, too; **ook niet**: not … either. _Ik ook niet._
+- **misschien**: maybe; **zeker**: certainly; **waarschijnlijk**: probably; **helaas**: unfortunately; **gelukkig**: fortunately.
 
 ### Pattern
 

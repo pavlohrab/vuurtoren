@@ -5,7 +5,7 @@ import type { DataFile } from "../shell/AppInfo.js";
 const folderOf = (path: string): string => path.replace(/[\\/][^\\/]*$/, "") || path;
 
 /**
- * Settings > Your data in the desktop app: where the file is, "Show in folder" and "Move…"
+ * Settings → Data in the desktop app: where the file is, "Show in folder" and "Move…"
  * (copy to another folder and use it from there).
  */
 export function DesktopDataFile({ file }: { file: DataFile }) {

@@ -33,7 +33,7 @@ beforeAll(async () => {
 }, 30_000);
 vi.setConfig({ testTimeout: 20_000 });
 
-describe("ReaderPage: the Translations slider (P3)", () => {
+describe("ReaderPage: the Translations slider", () => {
   beforeEach(() => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
   });
@@ -128,7 +128,9 @@ describe("ReaderPage", () => {
         throw new Error("NLP /analyze/text: HTTP 404 Not Found");
       },
     }));
-    expect(await screen.findByText(/The language server could not process this\./)).toBeVisible();
+    expect(
+      await screen.findByText(/The server that prepares texts could not process this\./),
+    ).toBeVisible();
     expect(screen.getByText("NLP /analyze/text: HTTP 404 Not Found")).toBeVisible();
     expect(recentErrors()).toContain("NLP /analyze/text: HTTP 404 Not Found");
   });
@@ -209,6 +211,143 @@ describe("ReaderPage", () => {
     expect(finish.mock.calls[0]?.[2]).toMatchObject({ clozeAccuracy: 0 });
   });
 
+  it("tells the staircase when the English was on screen", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Gloss" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    expect(finish.mock.calls[0]?.[2]).toMatchObject({ englishShown: true });
+  });
+
+  it("sends the look-ups and expected unknown words of a Read page", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByText("zus"));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    const out = finish.mock.calls[0]?.[2];
+    expect(out.signal.lookupsPer100).toBeGreaterThan(0);
+    expect(out.signal.lookupsPer100).toBe(out.lookupsPer100);
+    expect(out.signal.expectedPer100).toBeGreaterThan(0);
+  });
+
+  it("Side by side counts nothing for the look-up signal: every word has its English", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Side by side" }));
+    await userEvent.click(await screen.findByText("zus"));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    const out = finish.mock.calls[0]?.[2];
+    expect(out.lookupsPer100).toBeGreaterThan(0);
+    expect(out.signal).toEqual({ lookupsPer100: 0, expectedPer100: 0 });
+    expect(out.englishShown).toBe(true);
+  });
+
+  it("sends each answered or revealed blank's credit, revealed at 0", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Show answers" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    const credits = finish.mock.calls[0]?.[2].blankCredits as number[];
+    expect(credits.length).toBeGreaterThan(0);
+    expect(credits.every((c) => c === 0)).toBe(true);
+  });
+
+  it("a blank skipped without an answer tells the blank cut nothing", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    expect(finish.mock.calls[0]?.[2].blankCredits).toEqual([]);
+  });
+
+  it("counts a tapped word once for the look-up signal, and a blank not at all", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    // "mooie" is a blank on this page, shown as a plain word in Read mode.
+    const word = (text: string) =>
+      [...document.querySelectorAll<HTMLElement>(".k-tok")].find((e) => e.textContent === text)!;
+    await screen.findByText("mooie");
+    await userEvent.click(word("mooie"));
+    await userEvent.click(word("zus"));
+    await userEvent.click(word("zus"));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    const out = finish.mock.calls[0]?.[2];
+    // Three taps in all; one new word without its English for the signal.
+    expect(out.signal.lookupsPer100).toBeCloseTo(out.lookupsPer100 / 3, 10);
+  });
+
+  it("sends no blank credits when the blanks were not shown", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    expect(finish.mock.calls[0]?.[2].blankCredits).toEqual([]);
+  });
+
+  it("does not mark a Read page as English shown", async () => {
+    const finish = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    expect(finish.mock.calls[0]?.[2]).toMatchObject({ englishShown: false });
+  });
+
   it("toasts the reason when saving progress fails", async () => {
     setup("/read/t-utrecht", (s) => ({
       ...s,
@@ -242,7 +381,7 @@ describe("the reader bar, footer and word panel", () => {
       "topbar-title--quiet",
     );
     expect(screen.queryByRole("button", { name: /inspector/i })).toBeNull();
-    expect(screen.queryByText("Words to learn per page")).toBeNull();
+    expect(screen.queryByText("New words to learn per page")).toBeNull();
   });
 
   it("Aa holds the mode's reading help as well as the reading comforts", async () => {
@@ -259,7 +398,7 @@ describe("the reader bar, footer and word panel", () => {
     expect(aa).toHaveAttribute("aria-expanded", "true");
     let pop = await screen.findByRole("dialog", { name: "Reading settings" });
     expect(within(pop).getByRole("region", { name: "Read mode" })).toBeInTheDocument();
-    expect(within(pop).getByText("Words to learn per page")).toBeInTheDocument();
+    expect(within(pop).getByText("New words to learn per page")).toBeInTheDocument();
     expect(within(pop).queryByRole("slider", { name: "Translations" })).toBeNull();
     await userEvent.click(within(pop).getByRole("button", { name: "Grammar marks" }));
     expect(save).toHaveBeenCalledWith({ grammarMarks: false });
@@ -377,7 +516,7 @@ describe("Anki write actions in the inspector", () => {
     await screen.findByText("Page 2 of 2");
   }
 
-  it("absent word: Mark known adds it as known, then offers Use Anki's state (Anki mode)", async () => {
+  it("absent word: Mark known adds it as known, then offers Follow your Anki card (Anki mode)", async () => {
     setup("/read/t-utrecht");
     await userEvent.click(await screen.findByText("grachten"));
     await screen.findByRole("button", { name: ADD });
@@ -391,10 +530,10 @@ describe("Anki write actions in the inspector", () => {
     expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
     // Anki mode: the card's state is Anki's; "Learn it again" is for your own cards.
     expect(screen.queryByRole("button", { name: "Learn it again" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /Use Anki.s state/ }));
-    expect(await screen.findByText(/Not marked as known any more/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Follow your Anki card/ }));
+    expect(await screen.findByText(/Not marked as known anymore/)).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /Use Anki.s state/ })).toBeNull(),
+      expect(screen.queryByRole("button", { name: /Follow your Anki card/ })).toBeNull(),
     );
   });
 
@@ -404,7 +543,7 @@ describe("Anki write actions in the inspector", () => {
     await userEvent.click(await screen.findByRole("button", { name: ADD }));
     expect(await screen.findByText("Added to Anki")).toBeInTheDocument();
     expect(await screen.findByText("Reading")).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Study first in Anki" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Learn \S+$/ })).toBeInTheDocument();
   });
 
   it("absent word: the deck picker sends the word to another deck", async () => {
@@ -417,7 +556,7 @@ describe("Anki write actions in the inspector", () => {
     expect(await screen.findByText("Core 2k")).toBeInTheDocument();
   });
 
-  it("new card: Study first in Anki moves it to the front", async () => {
+  it("new card: Learn <word> marks it to learn next", async () => {
     const learn = vi.fn();
     setup("/read/t-utrecht", (s) => ({
       ...s,
@@ -428,20 +567,20 @@ describe("Anki write actions in the inspector", () => {
     }));
     await openSecondSegment();
     await userEvent.click(await screen.findByText("neemt"));
-    await screen.findByRole("button", { name: "Study first in Anki" });
-    await userEvent.click(screen.getByRole("button", { name: "Study first in Anki" }));
-    expect(await screen.findByText("Moved to the front of the queue")).toBeInTheDocument();
+    await screen.findByRole("button", { name: /^Learn \S+$/ });
+    await userEvent.click(screen.getByRole("button", { name: /^Learn \S+$/ }));
+    expect(await screen.findByText("Marked to learn next")).toBeInTheDocument();
     expect(learn).toHaveBeenCalledWith("new");
     expect(
       await screen.findByText("New card · next in A Frequency Dictionary of Dutch"),
     ).toBeInTheDocument();
   });
 
-  it("suspended card: Unsuspend & study first", async () => {
+  it("suspended card: Unsuspend & learn next", async () => {
     setup("/read/t-utrecht");
     await openSecondSegment();
     await userEvent.click(await screen.findByText("reis"));
-    inspectorButtons("Unsuspend & study first", "I know it");
+    inspectorButtons("Unsuspend & learn next", "I know it");
     expect(screen.getByText("Suspended")).toBeInTheDocument();
   });
 
@@ -464,7 +603,7 @@ describe("Anki write actions in the inspector", () => {
     expect(screen.getByRole("button", { name: "I know it" })).toBeDisabled();
   });
 
-  it("explains a failed Study first in Anki in plain words", async () => {
+  it("explains a failed Learn next in Anki in plain words", async () => {
     setup("/read/t-utrecht", (s) => ({
       ...s,
       learnNext: async () => {
@@ -473,7 +612,7 @@ describe("Anki write actions in the inspector", () => {
     }));
     await openSecondSegment();
     await userEvent.click(await screen.findByText("neemt"));
-    await userEvent.click(await screen.findByRole("button", { name: "Study first in Anki" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Learn \S+$/ }));
     expect(
       await screen.findByText(/This needs a newer Anki and AnkiConnect\. Update Anki/),
     ).toBeInTheDocument();
@@ -505,5 +644,40 @@ describe("AppShell notices", () => {
     setup("/");
     await screen.findAllByText("Een dag in Utrecht");
     expect(screen.queryByText("Demo data")).toBeNull();
+  });
+});
+
+describe("ReaderPage: Cloze in Book mode", () => {
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+  });
+
+  it("does not say there are no blanks while the book shows one", async () => {
+    // The first page has no blank, the second has one. The book shows both as one flow.
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const view = await s.getReading(id);
+        if (!view) return view;
+        const [first, ...rest] = view.plans;
+        expect(rest.some((p) => p.clozes.length > 0)).toBe(true);
+        return { ...view, plans: [{ ...first!, clozes: [] }, ...rest] };
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await waitFor(() => expect(document.querySelector("input.k-cloze")).not.toBeNull());
+    expect(screen.queryByText(/Cloze hides only words you know well/)).not.toBeInTheDocument();
+  });
+
+  it("says so when no page of the text has a blank", async () => {
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const view = await s.getReading(id);
+        return view && { ...view, plans: view.plans.map((p) => ({ ...p, clozes: [] })) };
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    expect(await screen.findByText(/Cloze hides only words you know well/)).toBeInTheDocument();
   });
 });

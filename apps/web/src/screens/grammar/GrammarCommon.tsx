@@ -19,7 +19,7 @@ export const LEVEL_LINE: Record<CefrLevel, string> = {
   A2: "The past and the future, separable verbs, adjective endings and clauses with the verb at the end.",
   B1: "Where niet goes, relative clauses, te-infinitives, er, the passive and the little words that add tone.",
   B2: "Verb clusters, the impersonal passive, participles as adjectives and linking adverbs.",
-  C1: "Long phrases before a noun, conditions without als, register and the Dutch of Flanders.",
+  C1: "Long phrases before a noun, conditions without als, formal and informal Dutch, and the Dutch of Flanders.",
   C2: "",
 };
 

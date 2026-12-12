@@ -1,5 +1,5 @@
 /**
- * The dictionary pack in a browser (BD2, BD3): what the phone app's `bridge.dictionary` does
+ * The dictionary pack in a browser: what the phone app's `bridge.dictionary` does
  * (`dictionary.rs`), for app.vuurtoren.app and an iPhone on the Home Screen. The pack comes
  * from the data host (data.vuurtoren.app allows other sites), checked against packs.json, and
  * stays in the browser's private storage; a worker reads it.

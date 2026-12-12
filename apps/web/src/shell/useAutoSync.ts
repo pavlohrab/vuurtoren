@@ -57,7 +57,7 @@ export function useAutoSync(services: AppServices, queryClient: QueryClient): vo
       try {
         if (await autoSync(why)) await queryClient.invalidateQueries();
       } catch {
-        // A failed sync shows in the degraded indicator and Settings → Sync.
+        // A failed sync shows in the degraded indicator and Settings → Your devices.
       } finally {
         running = false;
       }

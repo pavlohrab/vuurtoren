@@ -48,7 +48,7 @@ export interface WordKnowledge {
   state: WordState;
   /** Probability the learner currently knows the word, in [0, 1]. */
   pKnown: number;
-  /** MEANING-1: the state comes from one of the word's meanings (`bank~bench`), not the word. */
+  /** The state comes from one of the word's meanings (`bank~bench`), not the word. */
   fromMeaning?: boolean;
 }
 

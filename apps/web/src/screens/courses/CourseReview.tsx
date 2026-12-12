@@ -60,7 +60,7 @@ export function CourseReview({ pages, onDone }: Props) {
     <div className="stack">
       <p className="page-lede" style={{ margin: 0 }}>
         {words === 0
-          ? "Every flagged word is checked."
+          ? "You checked every marked word."
           : `${words} ${words === 1 ? "word" : "words"} on ${pages.length} ${
               pages.length === 1 ? "page" : "pages"
             } may be misread. Check the pages that matter to you, or skip this step.`}

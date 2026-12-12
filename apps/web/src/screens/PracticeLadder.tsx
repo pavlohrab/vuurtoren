@@ -1,6 +1,6 @@
 /**
- * What you can do with your words (mocks practice-stages.html, desktop-progress.html): four
- * stages, Understand, Build, Write and Use (Use only with an AI, or once a word got there). On
+ * What you can do with your words: four stages, Understand, Build, Write and Use (Use only with an
+ * AI, or once a word got there). On
  * Practice, your words by stage; on a word's card, where it is. Both read `practiceLadder`.
  */
 import { useQuery } from "@tanstack/react-query";
@@ -69,7 +69,7 @@ export function LadderBlock() {
         Your words
       </h2>
       <p className="stages-head">
-        {/* What the answers show, no more (PR6): practised, not "can". */}
+        {/* What the answers show, no more: practiced, not "can". */}
         You&rsquo;ve practiced {PRACTISED[h.text] ?? h.text}{" "}
         <b>{h.n === 1 ? plural(1, "word") : `${h.n.toLocaleString("en")} words`}</b>.
         {h.up ? <span className="stages-up"> +{h.up.toLocaleString("en")} this week</span> : null}

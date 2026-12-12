@@ -6,7 +6,7 @@
  * Swipe right (or →, or the button) is **I know it**: the word's card gets the same known
  * schedule as the word sheet's I know it (`services.markKnown`, an Anki-compatible mature review
  * state). Swipe left (or ←) is **Keep learning**: a new card goes to the front of the new queue
- * (`services.learnNext`, Study first); a word without a card is added to your words first; a
+ * (`services.learnNext`, Learn next); a word without a card is added to your words first; a
  * word already being learned just goes by. A tap opens the word sheet with everything else.
  *
  * Each answer waits a few seconds before it is saved, with a small Undo toast; the next
@@ -23,7 +23,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { clipId, starterLevelName, wordClipText } from "@app/anki";
+import { clipId, wordClipText } from "@app/anki";
 import { isMeaningKey, metMeaningEntry } from "@app/core";
 import { Button, EmptyState, Skeleton, useNativeMode, useToast } from "@app/ui";
 import { PlayButton, useSay } from "../../audio/useSay.js";
@@ -31,7 +31,7 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import { useDeckChoice } from "../useDeckChoice.js";
-import { type StarterIndex, levelOf } from "./levels.js";
+import { type StarterIndex, levelLabel, levelOf } from "./levels.js";
 import { ALL_WORDS, loadStarterIndex, useCurrentLevel, useLevelProgress } from "./WordsRoom.js";
 import "./wordStack.css";
 
@@ -111,7 +111,7 @@ async function loadStack(
 
 /**
  * Save one answer with the word sheet's own actions: I know it is `markKnown`; Keep learning is
- * Study first for a new or suspended card, adds a word without a card first, and leaves a word
+ * Learn next for a new or suspended card, adds a word without a card first, and leaves a word
  * already being learned as it is.
  */
 export async function saveAnswer(
@@ -158,7 +158,7 @@ export function WordStack({
 }: {
   /** The starter levels to offer as chips. */
   levels: readonly number[];
-  /** The set to open on (the level ring's own level, Q6); without it, as below. */
+  /** The set to open on (the level ring's own level); without it, as below. */
   initialChoice?: StackChoice | undefined;
   /** Show a word's details in the word sheet. */
   onOpen: (key: string) => void;
@@ -380,10 +380,10 @@ export function WordStack({
     { id: "reading", label: "Met while reading" },
     { id: "learning", label: "Learning" },
     { id: "new", label: "New" },
-    ...levels.map((l) => ({ id: `level:${l}` as StackChoice, label: starterLevelName(l) })),
+    ...levels.map((l) => ({ id: `level:${l}` as StackChoice, label: levelLabel(index.data, l) })),
   ];
   // Words left in a level: the slice's size less its known words, as in the strip on top
-  // ("69 of 500 known"), so the two add up; with Anki the stack holds fewer (Q7).
+  // ("69 of 500 known"), so the two add up; with Anki the stack holds fewer.
   const stackLevel = choice.startsWith("level:") ? Number(choice.slice("level:".length)) : null;
   const inLevel = progress.data?.find((p) => p.level === stackLevel);
   const leftCount = inLevel
@@ -391,10 +391,10 @@ export function WordStack({
     : null;
   const left =
     stackLevel !== null && leftCount !== null
-      ? `${leftCount.toLocaleString("en")} ${leftCount === 1 ? "word" : "words"} left in ${starterLevelName(stackLevel)}`
+      ? `${leftCount.toLocaleString("en")} ${leftCount === 1 ? "word" : "words"} left in ${levelLabel(index.data, stackLevel)}`
       : null;
 
-  // The chosen chip in view: a level chip sits past the phone's right edge (R8-29).
+  // The chosen chip in view: a level chip sits past the phone's right edge.
   const chipsRef = useRef<HTMLDivElement>(null);
   const chipCount = chips.length;
   useEffect(() => {

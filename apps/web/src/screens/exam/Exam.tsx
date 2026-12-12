@@ -83,7 +83,7 @@ export function Exam() {
       />
 
       <section aria-labelledby="exam-parts-h">
-        {/* The parts speak for themselves (S6c); the Listening card says if it needs a voice. */}
+        {/* The parts speak for themselves; the Listening card says if it needs a voice. */}
         <h2 id="exam-parts-h" className="k-sr">
           The five parts
         </h2>

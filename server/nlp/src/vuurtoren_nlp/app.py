@@ -35,7 +35,7 @@ def warm_up() -> None:
     """Load the analysis and translation models before the first request needs them.
 
     They load on first use, which made the first analysis after a start take 1.6-2 s and the
-    first word tap about 1.2 s (A9). This runs once, in the background, after any pack install
+    first word tap about 1.2 s. This runs once, in the background, after any pack install
     has finished; a missing model is simply skipped (it loads, or fails, on first use as before).
     """
     while packs.busy():

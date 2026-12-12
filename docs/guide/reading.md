@@ -10,8 +10,8 @@ choose a PDF or a photo. From a web page Vuurtoren takes only the article. When 
 check the words the app couldn't read well before the text is added. If you add your own AI key,
 you can also press **Write with AI** to get a new story at your level about a topic you choose.
 
-**Read** also has 35 ready stories, from A1 to B2. A textbook goes in **Courses → Add a course book**,
-and you read it unit by unit.
+**Read** also has 35 stories that come with the app, from A1 to B2. A course book (your textbook)
+goes in **Courses → Add a course book**, and you read it unit by unit.
 
 To add a text on Android, connect to your Vuurtoren server. You can also add it on your computer
 and sync it to the phone. See [On your phone](../phones.md).
@@ -19,13 +19,13 @@ and sync it to the phone. See [On your phone](../phones.md).
 ## The new words
 
 The highlighted words are ones the app picked for you to learn. Try guessing the meaning from
-the sentence, then tap the word to check. With **New words** set to **Auto**, lookups and answers
-to fill-in-the-blank exercises can change how many words the app picks. To set the number
-yourself, open **Aa → New words**.
+the sentence, then tap the word to check. With **New words to learn per page** set to **Auto**, how many
+words you look up can change how many words the app picks. To set the number yourself, open
+**Aa → New words to learn per page**.
 
 Tap a word to see what it means in this sentence. **Add to my words** adds it to your review, and
 **I know it** tells Vuurtoren you already know it. For a word with more than one meaning, the
-button names the one in this sentence, like **Study “bench”** (see
+button names the one in this sentence, like **Learn “bench”** (see
 [Your words](words.md#a-word-with-more-than-one-meaning)).
 
 ## Turning pages
@@ -38,14 +38,14 @@ you prefer to scroll, choose that under **Aa → Pages**.
 
 You choose how you read at the top of the page.
 
-- **Read** shows the text with the new words marked.
-- **Gloss** shows the English next to the words you may not know, so you can read without
+- **Read** (the first mode) shows the text with the new words marked.
+- **Cloze** hides some words you already know, and you fill them in.
+- **Gloss** shows the English below the words you may not know, so you can read without
   stopping.
-- **Cloze** hides some words you are learning, and you fill them in.
-- **Side by side** shows each sentence with its English. It scrolls, also on a phone.
+- **Side by side** shows each sentence with its English under it.
 
 **Focus mode** (⤢, or the F key) shows only the text, on the whole screen. Esc takes you back.
-To replay the app tour, go to **Settings → Reading → Show the tour again**.
+To replay the app tour, go to **Settings → Reading → Show the tour**.
 
 ## Grammar
 

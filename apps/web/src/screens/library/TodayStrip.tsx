@@ -13,15 +13,13 @@ import { Button, Skeleton, TextCover } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
 import { readStartLevel, storyToStart } from "../../services/stories.js";
-import { pickContinue, pickOpened, pagesOf } from "../../textPages.js";
-import { plural } from "../../format.js";
+import { minutesLeft, pagesOf, pickContinue, pickOpened, readingWpm } from "../../textPages.js";
 import { useOpenStory, useStoryShelf } from "./StoriesShelf.js";
 import { LibraryTextCover } from "./LibraryTextCover.js";
 import { useToday } from "../../today.js";
 import { iosBrowser } from "../../pwa/pwa.js";
 import { IosInstall } from "../../pwa/PwaControls.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
-import { DEFAULT_WPM, minutesFor } from "../reader/bookMath.js";
 import "./today.css";
 
 /** About how long the reviews take: four cards a minute, at least a minute. */
@@ -30,14 +28,6 @@ export function reviewMinutes(cards: number): number {
 }
 
 const fmt = (n: number) => n.toLocaleString("en");
-/** The learner's reading speed, as the reader measures it (words a minute). */
-const readingWpm = () => {
-  try {
-    return Number(localStorage.getItem("vuurtoren-reading-wpm")) || DEFAULT_WPM;
-  } catch {
-    return DEFAULT_WPM;
-  }
-};
 export function TodayStrip() {
   const services = useServices();
   const profile = useQuery({
@@ -62,7 +52,7 @@ export function TodayStrip() {
           Today
         </h2>
         <ContinueSlot />
-        {/* The day's learning, a quiet row of its own under the book (S3). */}
+        {/* The day's learning: under the book on a phone, beside it on a wide screen. */}
         <TodayRow />
       </section>
     </>
@@ -97,7 +87,8 @@ function ContinueSlot() {
   if (!cont && texts.isPending) return <ContinueWaiting />;
   if (cont) {
     const t = cont.text;
-    const { page, pages, done } = pagesOf(t);
+    const { done } = pagesOf(t);
+    const minutes = minutesLeft(t, readingWpm());
     return (
       <div className="today-continue">
         <Link
@@ -115,9 +106,8 @@ function ContinueSlot() {
             {t.title}
           </Link>
           <span className="today-meta">
-            {cont.started
-              ? `Page ${page} of ${pages} · ${minutesFor(Math.round(t.wordCount * (1 - done)), readingWpm())} min left`
-              : plural(pages, "page")}
+            {/* Minutes, as the reader says them: its pages are screens, not the plan's pages. */}
+            {cont.started ? `${minutes} min left` : `${minutes} min`}
           </span>
           {cont.started ? (
             <span
@@ -206,9 +196,9 @@ function ContinueWaiting() {
 }
 
 /**
- * Today under the book: the cards due and the exercises due, each a link that starts
- * it, with what the daily limit keeps for tomorrow said up front. The same counts as on Words
- * and Practice (TODAY-1).
+ * Today beside or under the book: the cards due and the exercises due, each a link that starts
+ * it, with what the daily limit keeps for tomorrow under them. The same counts as on Words
+ * and Practice.
  */
 function TodayRow() {
   const today = useToday();
@@ -216,21 +206,24 @@ function TodayRow() {
   const { cards, exercises } = today;
   return (
     <div className="today-line" role="group" aria-label="Today">
-      {/* Two tiles (mock 14, A): a number each; the one with work is outlined. */}
-      <Link
-        to="/review"
-        search={{ from: "read" }}
-        className="today-tile"
-        {...(cards ? { "data-due": "" } : {})}
-      >
-        {/* No aria-label: the name is what the tile says, so voice control can say it (U5). */}
-        <span className="today-tile-n">
-          {cards ? fmt(cards) : <Check size={20} aria-hidden />}
-        </span>{" "}
-        <span className="today-tile-l">
-          {cards ? (cards === 1 ? "card today" : "cards today") : "No cards today"}
-        </span>
-      </Link>
+      {/* Two tiles: a number each; the one with work has its number in the accent. With Anki
+          the cards are reviewed there, so only the exercises tile shows. */}
+      {today.native ? (
+        <Link
+          to="/review"
+          search={{ from: "read" }}
+          className="today-tile"
+          {...(cards ? { "data-due": "" } : {})}
+        >
+          {/* No aria-label: the name is what the tile says, so voice control can say it. */}
+          <span className="today-tile-n">
+            {cards ? fmt(cards) : <Check size={20} aria-hidden />}
+          </span>{" "}
+          <span className="today-tile-l">
+            {cards ? (cards === 1 ? "card today" : "cards today") : "No cards today"}
+          </span>
+        </Link>
+      ) : null}
       <Link
         to="/practice"
         search={{ from: "read" }}
@@ -257,7 +250,7 @@ function TodayRow() {
 
 const IOS_HINT = "vuurtoren.iosHint";
 
-/** IOS7: once, on an iPhone or iPad in Safari: add it to the Home Screen (Settings has it too). */
+/** Once, on an iPhone or iPad in Safari: add it to the Home Screen (Settings has it too). */
 function IosHint() {
   const [shown, setShown] = useState(() => iosBrowser() && readLocal(IOS_HINT) !== "done");
   if (!shown) return null;

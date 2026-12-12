@@ -85,8 +85,8 @@ export function SideBySide({
   const rootRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<PairRef | null>(null);
   const [pinned, setPinned] = useState<PairRef | null>(null);
-  // S1: pairs coloured by clicking their English, as in the Sentence tab: one sentence, the
-  // pairs in the order they were marked (colour 1, 2, …).
+  // Pairs colored by clicking their English, as in the Sentence tab: one sentence, the pairs in
+  // the order they were marked (color 1, 2, …).
   const [marked, setMarked] = useState<{ sent: number; pairs: number[] } | null>(null);
   const pressTimer = useRef<number | undefined>(undefined);
   const pressed = useRef(false);

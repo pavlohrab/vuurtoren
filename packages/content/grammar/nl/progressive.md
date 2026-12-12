@@ -22,11 +22,11 @@ sources:
 
 Dutch has no "-ing" tense. The simple present usually does the job: _Ik kook_ = I cook / I am cooking. When you want to **stress** that an action is in progress, use one of these:
 
-**1. zijn + aan het + infinitive** — "be busy doing": _Ik ben aan het koken._ The object usually comes before _aan het_: _Ik ben de soep aan het koken_. In speech you hear _aan 't_.
+**1. zijn + aan het + infinitive**: "be busy doing". _Ik ben aan het koken._ The object usually comes before _aan het_: _Ik ben de soep aan het koken_. In speech you hear _aan 't_.
 
-**2. zitten / staan / liggen / lopen + te + infinitive** — the body position + the activity. This is very common and adds a picture of how you do it: _Hij zit te lezen._ (He is sitting reading.) _Ze staat te koken._ _Ik lag te slapen._ _Hij loopt te zingen._ The position verb loses much of its meaning: _zitten te_ often just means "be busy doing (for a while)", sometimes with a hint of annoyance: _Wat zit je nou te doen?_
+**2. zitten / staan / liggen / lopen + te + infinitive**: the body position + the activity. This is very common and adds a picture of how you do it. _Hij zit te lezen._ (He is sitting reading.) _Ze staat te koken._ _Ik lag te slapen._ _Hij loopt te zingen._ The position verb loses much of its meaning: _zitten te_ often just means "be busy doing (for a while)", sometimes with a hint of annoyance: _Wat zit je nou te doen?_
 
-**3. bezig zijn met / bezig zijn te** — "be busy with": _Ik ben bezig met mijn huiswerk._
+**3. bezig zijn met / bezig zijn te**: "be busy with". _Ik ben bezig met mijn huiswerk._
 
 In the perfect, _zitten/staan/liggen_ take the infinitive instead of a participle, and _te_ is usually dropped: _Ik heb de hele avond zitten (te) lezen._ (See verb clusters.)
 

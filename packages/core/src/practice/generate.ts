@@ -3,6 +3,7 @@
  * kind needs. Pure: all randomness comes from the injected rng.
  */
 import { distractors } from "./distractors.js";
+import { slotsOf } from "./forms.js";
 import { pick, shuffle, type Rng } from "./rng.js";
 import { rankSentences, targetSurface, wordCount } from "./sentences.js";
 import {
@@ -10,6 +11,7 @@ import {
   type Exercise,
   type ExampleSentence,
   type ExerciseKind,
+  type FormSlot,
   type WordData,
 } from "./types.js";
 
@@ -90,15 +92,67 @@ const wordChoice: Generator = (word, pool, rng) => {
 };
 
 /**
- * cloze-choice: choices are the sentence's surface form plus distractor lemmas
- * (naive: distractors are not inflected, so an inflected answer may stand out; the
- * distractor is capitalised when the blank starts a sentence).
+ * How a separable verb's form ("belt op") stands in a sentence: whole, split ("belt ... op",
+ * the finite verb alone in the blank) or joined ("dat hij opbelt").
+ */
+type Shape = "whole" | "split" | "joined";
+
+/** A form in a shape; undefined when the shape does not apply to it. */
+function shaped(w: WordData, form: string, shape: Shape): string | undefined {
+  const parts = form.split(/\s+/);
+  if (parts.length === 1) return form; // not split: the same in every shape
+  const particle = w.forms?.separable?.particle;
+  if (parts.length !== 2 || !particle || parts[1] !== particle) return undefined;
+  if (shape === "split") return parts[0];
+  if (shape === "joined") return particle + parts[0];
+  return undefined;
+}
+
+/** The slots that hold the answer form, in the first shape that has it; null when none does. */
+function formOf(word: WordData, surface: string): { slots: FormSlot[]; shape: Shape } | null {
+  const s = surface.toLowerCase();
+  const all = slotsOf(word);
+  for (const shape of ["whole", "split", "joined"] as const) {
+    const slots = all
+      .filter(([, form]) => form && shaped(word, form.toLowerCase(), shape) === s)
+      .map(([slot]) => slot);
+    if (slots.length > 0) return { slots, shape };
+  }
+  return null;
+}
+
+/**
+ * cloze-choice: choices are the sentence's surface form plus other words of the same part of
+ * speech in the same form ("bakt" with "loopt", "gaat"; "mooie" with "grote"), so the ending
+ * gives nothing away (Gierl et al. 2017, Table 1 rule 13, avoid clues). Forms come from the
+ * words' data only: a candidate without that form is skipped, never guessed, and with no known
+ * form for the answer there is no exercise. When the answer fills several slots ("kan" is ik
+ * and hij), the sentence's own slot decides if its analysis gave one; otherwise a candidate must
+ * have one form for all of them ("wil", not "gaat" beside "ga"). The distractor is capitalised
+ * when the blank starts a sentence.
  */
 const clozeChoice: Generator = (word, pool, rng) => {
   const s = clozeSentence(word);
   if (!s) return null;
   const surface = targetSurface(s);
-  const wrong = distractors(word, pool, 3, rng, "lemma");
+  const found = formOf(word, surface);
+  if (!found) return null;
+  // The infinitive is also the plural present: lemmas are the same form there.
+  const slots: FormSlot[] = found.slots.includes("lemma")
+    ? ["lemma"]
+    : s.slot && found.slots.includes(s.slot)
+      ? [s.slot]
+      : found.slots;
+  const formIn = (w: WordData): string | undefined => {
+    const all = slotsOf(w);
+    const forms = slots.map((slot) => {
+      const form = all.find(([x]) => x === slot)?.[1];
+      return form ? shaped(w, form, found.shape) : undefined;
+    });
+    return forms.every((f) => f !== undefined && f === forms[0]) ? forms[0] : undefined;
+  };
+  // distractors() never returns the word's own form, so the answer is not shown twice.
+  const wrong = distractors(word, pool, 3, rng, formIn);
   if (wrong.length < MIN_DISTRACTORS) return null;
   const upper = surface[0] !== surface[0]?.toLowerCase();
   const options = wrong.map((w) => (upper ? capitalize(w) : w));
@@ -135,8 +189,8 @@ const write: Generator = (word, _pool, rng) => {
 };
 
 /**
- * The start of a sentence to finish (WRITE-1): an example sentence up to and with the word, at
- * least two words; null when the word has no sentence or the start would be the whole sentence.
+ * The start of a sentence to finish: an example sentence up to and with the word, at least two
+ * words; null when the word has no sentence or the start would be the whole sentence.
  */
 function starterOf(word: WordData): string | null {
   const s = clozeSentence(word);
@@ -298,13 +352,13 @@ const perfect: Generator = (word, _pool, rng) => {
   const primary = aux === "zijn" ? "zijn" : "hebben";
   const answer = `${subj[primary]} ${participle}`;
   const prompt: Exercise["prompt"] = {
-    text: `${capitalize(subj.subject)} ${BLANK} (${word.lemma}) — perfect tense`,
+    text: `${capitalize(subj.subject)} ${BLANK} (${word.lemma}), perfect tense`,
   };
   if (word.glosses[0]) prompt.hint = word.glosses[0];
   const explanations = {
     zijn: "zijn: verbs of motion to a destination and of change of state take zijn.",
     hebben: "hebben is the default auxiliary: most verbs, and almost all with an object, use it.",
-    both: "Both hebben and zijn occur; zijn stresses motion or change, hebben the activity.",
+    both: "Both hebben and zijn are used: zijn for movement or change, hebben for the activity itself.",
   } as const;
   const ex = base("perfect", word, rng, {
     instruction: "Complete the perfect tense",
@@ -322,10 +376,9 @@ type VerbSlot = { label: string; tense: "past" | "present"; person: string; form
 function verbSlots(word: WordData): VerbSlot[] {
   const f = word.forms;
   const out: VerbSlot[] = [];
-  if (f?.past) {
-    out.push({ label: "past", tense: "past", person: "ik", form: f.past[0] });
-    out.push({ label: "past", tense: "past", person: "wij", form: f.past[1] });
-  }
+  // A past form can be "" (not known, e.g. only one of them seen in a text): no slot then.
+  if (f?.past?.[0]) out.push({ label: "past", tense: "past", person: "ik", form: f.past[0] });
+  if (f?.past?.[1]) out.push({ label: "past", tense: "past", person: "wij", form: f.past[1] });
   for (const [person, form] of Object.entries(f?.present ?? {})) {
     if (form) out.push({ label: "present", tense: "present", person, form });
   }

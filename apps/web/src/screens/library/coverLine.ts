@@ -1,6 +1,6 @@
 /**
- * The line under a cover (F5, mock MK3 A): "about A2 · 12 new words", "about A2" when nothing is
- * new, "12 new words" when there is no level, null when there is neither.
+ * The line under a cover: "about A2 · 12 new words", "about A2" when nothing is new, "12 new words"
+ * when there is no level, null when there is neither.
  */
 export function coverLine(
   level: string | null | undefined,

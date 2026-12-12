@@ -17,6 +17,7 @@ export function folderStore(
   const move = mv && ((from: string, to: string) => mv(root, from, to));
   return {
     label: placeLabel({ kind: "folder", path: root }),
+    kind: "folder",
     list: (dir) => sync.list(root, dir),
     get: (path) => sync.get(root, path),
     put: (path, bytes) => sync.put(root, path, bytes),

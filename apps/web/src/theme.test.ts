@@ -1,4 +1,4 @@
-/** M14 (review 3 Dec): the browser's bar colour follows the app's theme, not only the phone's. */
+/** The browser's bar color follows the app's theme, not only the phone's. */
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { initTheme, useTheme } from "./theme.js";

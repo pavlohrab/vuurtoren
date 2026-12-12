@@ -241,7 +241,7 @@ def test_only_on_request_packs_can_be_fetched_one_by_one() -> None:
         packs.install_on_demand("dictionary-nl")
 
 
-# ---- runtime gating (ARCH5): a pack whose library is not in this image is not fetched ----------
+# ---- runtime gating: a pack whose library is not in this image is not fetched ----------
 
 
 @pytest.fixture

@@ -1,11 +1,11 @@
 /**
- * The Dutch sentence frame of a sentence (m5, WC4; notes/wc2-word-card.md §5): first place ·
- * the conjugated verb · the middle · the verb end, worked out on the device from what every
+ * The Dutch sentence frame of a sentence: first place · the conjugated verb · the middle · the verb
+ * end, worked out on the device from what every
  * analysed token already has (part of speech, morphology, dependency label and head). No new
  * data, so it works for stories, synced texts and live analysis alike.
  *
- * Every clause gets its parts (F3, notes/wc6-sentence-structures.md): main clauses, questions,
- * commands, subordinate and relative clauses, one row each in the tab. A sentence with no
+ * Every clause gets its parts: main clauses, questions, commands, subordinate and relative clauses,
+ * one row each in the tab. A sentence with no
  * conjugated verb (a fragment) has none: the tab then shows only the kinds of words. Tested on a
  * set with answers written by hand (frames.cases.ts).
  */
@@ -611,8 +611,8 @@ export function sentenceClauses(tokens: readonly AnalyzedToken[], sent: number):
 }
 
 /**
- * Signs the parse of sentence `sent` is likely wrong (notes/f3-parser-exp.md): a phrase without
- * a verb beside a main clause, or a main word that is a participle or a noun while a conjugated verb
+ * Signs the parse of sentence `sent` is likely wrong: a phrase without a verb beside a main clause,
+ * or a main word that is a participle or a noun while a conjugated verb
  * sits elsewhere (not a quote's reporting verb: "Goed," zegt de man). A sentence without a verb is
  * left alone: stories use short phrases on purpose.
  */

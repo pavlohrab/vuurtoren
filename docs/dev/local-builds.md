@@ -31,7 +31,7 @@ $BT/apksigner verify Vuurtoren-YYYY-MM-DD-arm64.apk
 
 A test APK signed with the debug key installs over the last test APK. The release APK has
 another key, so Android won't install it over a test one: sync, uninstall, then install. The
-APK is small (about 13 MB): the dictionary, recordings and voice download inside the app. The
+APK is small (about 13 MB), because the app downloads the dictionary, recordings and voice after it is installed. The
 emulator image here is x86_64, so it can't run this APK; try it on the phone.
 
 ## AppImage and .deb (Linux)
@@ -39,13 +39,13 @@ emulator image here is x86_64, so it can't run this APK; try it on the phone.
 From the repo root:
 
 ```sh
-pnpm --filter @app/desktop sidecar   # the bundled language server; again whenever server/nlp changed
+pnpm --filter @app/desktop sidecar   # the bundled language server; run again after any change to server/nlp
 pnpm --filter @app/desktop bundle    # AppImage + .deb
 ```
 
-Output: `apps/desktop/src-tauri/target/release/bundle/appimage/Vuurtoren_0.1.0_amd64.AppImage`
-(about 440 MB) and `bundle/deb/`. This one downloads its packs on first start;
-`pnpm --filter @app/desktop bundle:offline` makes the big one with the packs inside.
+Output: `apps/desktop/src-tauri/target/release/bundle/appimage/Vuurtoren_<version>_amd64.AppImage`
+(about 440 MB, the version from `package.json`) and `bundle/deb/`. This one downloads its packs on first start;
+`pnpm --filter @app/desktop bundle:offline` builds the larger AppImage with the packs inside.
 
 ## Where builds go
 
@@ -54,8 +54,8 @@ Output: `apps/desktop/src-tauri/target/release/bundle/appimage/Vuurtoren_0.1.0_a
 
 ## Stories bundle
 
-After a change to the parser (`server/nlp`), rebuild the stories' bundled analysis, so they
-open without a fresh one (from `server/nlp`):
+After a change to the parser (`server/nlp`), rebuild the stories' bundled analysis, so the stories
+open without being analyzed again (from `server/nlp`):
 
 ```sh
 VUURTOREN_DATA_DIR=~/.local/share/app.vuurtoren.desktop/nlp-data \
@@ -75,23 +75,24 @@ VUURTOREN_DICT_PATH=~/.local/share/app.vuurtoren.desktop/nlp-data/dictionary-nl.
 
 ## A new data pack on data.vuurtoren.app
 
-data.vuurtoren.app is Caddy on the home server (`deploy/data-host/compose.yml`) serving one
+data.vuurtoren.app is Caddy on our server (`deploy/data-host/compose.yml`) serving one
 folder (`VUURTOREN_DATA_FOLDER` in its `.env`), with the archives at
 `packs-<version>/<name>-<version>.tar.gz`. For a new dictionary, for example:
 
 1. Bump `dictionary-nl`'s version in `server/nlp/src/vuurtoren_nlp/packs.json` (say `2026.11.3`).
 2. Build it; this also writes its SHA-256 and size into packs.json. Give it a sentence pack, so
-   heb or ben is decided for every verb (without it phones show the Dutch Wiktionary's alone):
+   every verb gets its auxiliary, hebben or zijn. Without it, phones only have the auxiliaries
+   listed in the Dutch Wiktionary:
    ```sh
    cd server/nlp
    VUURTOREN_AUX_EVIDENCE=~/.local/share/app.vuurtoren.desktop/nlp-data/sentences-nl.sqlite \
    uv run python scripts/build_packs.py --out dist/packs --only dictionary-nl
    ```
-3. Copy it to the home server, into a new version folder (keep the old folders: older apps
+3. Copy it to that server, into a new version folder (keep the old folders: older apps
    still download from them):
    ```sh
-   ssh truenas_admin@home "mkdir -p <data folder>/packs-2026.11.3"
-   scp dist/packs/dictionary-nl-2026.11.3.tar.gz truenas_admin@home:<data folder>/packs-2026.11.3/
+   ssh <user>@<your-server> "mkdir -p <data folder>/packs-2026.11.3"
+   scp dist/packs/dictionary-nl-2026.11.3.tar.gz <user>@<your-server>:<data folder>/packs-2026.11.3/
    ```
 4. Check it: `curl -sI https://data.vuurtoren.app/packs-2026.11.3/dictionary-nl-2026.11.3.tar.gz`
    (200, the right size).

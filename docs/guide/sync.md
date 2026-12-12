@@ -5,20 +5,20 @@ device keeps its own data, so you can keep reading while it is offline.
 
 ## Your passphrase and recovery key
 
-Vuurtoren encrypts the files it sends through sync. The place that stores those files can't read
-them. Save the **recovery key** when you set up sync. You can use it in place of the passphrase
+Vuurtoren encrypts the files it sends through sync. Your server, WebDAV or the synced folder only
+stores those files and can't read them. Save the **recovery key** when you set up sync. You can use it in place of the passphrase
 to open your synced data.
 
 ## Where your data can sync through
 
-All your devices have to use the same place. You can choose one of these.
+All your devices have to use the same sync option. You can choose one of these.
 
-| Place                     | Devices                | Good for                               |
-| ------------------------- | ---------------------- | -------------------------------------- |
-| **Your computer**         | your phone, at home    | The easiest: one QR code, no account   |
-| Your own Vuurtoren server | computer and phone     | You [self-host](self-host.md) a server |
-| WebDAV                    | computer and phone     | Nextcloud, ownCloud, a NAS             |
-| A folder you already sync | computer (desktop app) | Syncthing, Dropbox, iCloud Drive       |
+| Sync through              | Devices                     | Good for                               |
+| ------------------------- | --------------------------- | -------------------------------------- |
+| **Your computer**         | your Android phone, at home | The easiest: one QR code, no account   |
+| Your own Vuurtoren server | computer and phone          | You [self-host](self-host.md) a server |
+| WebDAV                    | computer and Android phone  | Nextcloud, ownCloud, a NAS             |
+| A folder you already sync | computer (desktop app)      | Syncthing, Dropbox, iCloud Drive       |
 
 **Vuurtoren Sync** (sync.vuurtoren.app) is planned. Then you'll just sign in, and your devices sync
 without setting anything up.
@@ -27,39 +27,40 @@ without setting anything up.
 
 Everything happens in **Settings → Your devices**.
 
-**Just your computer and your phone?** On the computer, choose Connect a phone → Show the QR code, and
+**Just your computer and an Android phone?** On the computer, choose Connect a phone → Show the QR code, and
 scan the QR code with the phone. There's no passphrase to make up. Keep the recovery key the computer shows
 you once. More on [Vuurtoren on your phone](../phones.md).
 
-For the other places:
+For the other options:
 
 On your **first device**, which is a computer or a phone (never the server):
 
-1. Choose the place and fill in its details (see below).
-2. Choose **Start new sync data** and type a passphrase. A few words you'll remember work
+1. Choose the sync option and fill in its details (see below).
+2. Choose **Start syncing from this device** and type a passphrase. A few words you'll remember work
    well.
 3. Save the **recovery key** it shows you.
 
 On **every other device**:
 
-1. Choose the same place.
-2. Choose **Join existing sync data** and type the same passphrase. Your data then downloads.
+1. Choose the same sync option.
+2. Choose **Join your synced data** and type the same passphrase. Your data then downloads.
 
-Start makes new, empty sync data. If one of your devices already syncs, always choose Join: a new
-start doesn't bring your old library with it.
+Start makes new, empty sync data. If one of your devices already syncs, always choose Join.
+Start doesn't bring over the words and texts you already have. If sync data is already there,
+Start says so, for example "This server already holds Vuurtoren sync data".
 
 ## Your own server
 
 You can connect a device by typing the server's address, your user name and your password. The
-device gets its own access, and the password itself is not kept.
+device gets its own access, and the password itself isn't saved.
 
-It's easier with a code. Open the server's address in a browser, sign in and press **Add a
-device**. On a phone you scan the QR code, and on a computer you paste the link under it. The code
-works once, for 10 minutes, and it never holds your passphrase. You can remove a device again on
-the server's **Your devices** page.
+It's easier with a code. Open the server's address in a browser, sign in and press **Show the QR
+code** under Connect a phone. On Android you scan the QR code, and on a computer or an iPhone you paste the link under
+it. The code works once, for 10 minutes, and it never holds your passphrase. You can remove a device
+again on the server's **Your devices** page.
 
-A phone that syncs with your server also uses it as its language server, so it can prepare the
-texts you add on the phone. The desktop app doesn't need that, because it has its own.
+A phone that syncs with your server also uses it as the server that prepares texts, so it can
+prepare the texts you add on the phone. The desktop app doesn't need that, because it has its own.
 
 ## WebDAV (Nextcloud)
 
@@ -75,7 +76,8 @@ texts you add on the phone. The desktop app doesn't need that, because it has it
 2. In Vuurtoren on each computer, choose **A folder you already sync** and pick that folder. Don't
    pick the folder where Vuurtoren keeps its own data.
 
-Phones can't share a folder like this, so on a phone use your server or WebDAV.
+Phones can't share a folder like this, so on Android use your server or WebDAV, and on an iPhone
+use your server.
 
 ## When two devices change the same thing
 
@@ -87,7 +89,8 @@ offline on two devices, syncing can move your progress back to an earlier page.
 
 Vuurtoren checks for changes when you open it and while it stays visible. If a change hasn't
 arrived, open **Settings → Your devices** to see when that device last synced. Press
-**Sync now** to try again when the connection is available.
+**Sync now** to try again when the connection is available. When sync fails, the message names
+the sync option you chose: your computer, your server, the folder or the WebDAV address.
 
 ## Good to know
 

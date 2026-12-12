@@ -406,8 +406,8 @@ export function FeedbackView({ feedback }: { feedback: ExamFeedback }) {
         <ul className="exam-feedback-points">
           {feedback.points.map((p) => (
             <li key={p.point} data-ok={p.ok || undefined}>
-              <span lang="nl">{p.point}</span> — {p.ok ? "done" : "missing"}
-              {p.note ? <span className="exam-muted">: {p.note}</span> : null}
+              <span lang="nl">{p.point}</span>: {p.ok ? "done" : "missing"}
+              {p.note ? <span className="exam-muted">. {p.note}</span> : null}
             </li>
           ))}
         </ul>

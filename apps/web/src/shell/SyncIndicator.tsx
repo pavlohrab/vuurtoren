@@ -9,8 +9,8 @@ const ago = (ms: number) => {
 };
 
 /**
- * B7 (mock 14, A): a quiet dot in the top bar once this device has synced, "Synced 2 min ago"
- * beside it on a wide screen; what came in from the other devices shows as a short toast.
+ * A quiet dot in the top bar once this device has synced, "Synced 2 min ago" beside it on a wide
+ * screen; what came in from the other devices shows as a short toast.
  */
 export function SyncIndicator() {
   const seen = useSyncExternalStore(subscribeSync, lastSync, lastSync);

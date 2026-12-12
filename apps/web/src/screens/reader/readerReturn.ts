@@ -1,6 +1,6 @@
 /**
- * The way back to the reader from a grammar topic it opened (m5, RD5). The reader saves where
- * you were (text, page, selected word, focus topic) when you follow one of its grammar links;
+ * The way back to the reader from a grammar topic it opened. The reader saves where you were (text,
+ * page, selected word, focus topic) when you follow one of its grammar links;
  * Back on that topic returns to the text and the reader puts you back on that page with that
  * word selected. Kept for this browser session only, and only for the topic that was opened,
  * so a later visit to Grammar from elsewhere never sends you to an old text.

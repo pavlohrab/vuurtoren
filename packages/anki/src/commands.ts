@@ -1,6 +1,6 @@
 /**
  * The word commands shared by every caller (web reader, Words from this text, course units, MCP,
- * later Tauri and the extension): Study first in Anki (learn next), Mark known, Use Anki's state
+ * later Tauri and the extension): Learn next in Anki, Mark known, Follow your Anki card
  * and app-only states, next to `addWordToAnki` (profile.ts). Each one acts on Anki only when the
  * user clicked it, and records its event with the one key rule (`wordKey`).
  * Platform-neutral: needs an AnkiConnect client and a callback that records the event.
@@ -10,7 +10,7 @@ import { cardStatus, learnNext, markKnownInAnki } from "./actions.js";
 import type { AnkiConnectClient } from "./client.js";
 import { type AddWordRequest, type NoteAddedEvent, addWordToAnki } from "./profile.js";
 
-/** "Study first in Anki" moved these cards (structurally an @app/db AppEvent). */
+/** "Learn next in Anki" moved these cards (structurally an @app/db AppEvent). */
 export interface CardsPrioritizedEvent {
   type: "CardsPrioritized";
   lang: string;
@@ -37,7 +37,7 @@ export interface WordStateSetEvent {
   state: WordState;
 }
 
-/** "Use Anki's state": drop the manual state. */
+/** "Follow your Anki card": drop the manual state. */
 export interface WordStateClearedEvent {
   type: "WordStateCleared";
   lang: string;
@@ -57,7 +57,7 @@ export type RecordEvent<E = WordCommandEvent> = (e: E) => Promise<unknown>;
 const keyOf = (lang: string, key: string): string => wordKey(lang, key, key);
 
 /**
- * Study first in Anki for one word whose card ids the caller already has (reader inspector):
+ * Learn next in Anki for one word whose card ids the caller already has (reader inspector):
  * move its new cards to the front of their deck's queue (unsuspending them).
  * @throws when none of the cards is new any more
  */
@@ -80,7 +80,7 @@ export async function studyWordFirst(
 }
 
 /**
- * Study first in Anki for several words (a course unit), in the given order so Anki introduces
+ * Learn next in Anki for several words (a course unit), in the given order so Anki introduces
  * them as the book does. Only new cards move; words without one are skipped.
  * @returns how many words had cards moved
  */
@@ -162,7 +162,7 @@ export async function markWordKnown(
   return addedToDeck ? { key, addedToDeck } : { key };
 }
 
-/** Use Anki's state: drop the manual state (app-side only; Anki is not touched). */
+/** Follow your Anki card: drop the manual state (app-side only; Anki is not touched). */
 export async function resetToAnkiState(
   record: RecordEvent<WordStateClearedEvent>,
   lang: string,

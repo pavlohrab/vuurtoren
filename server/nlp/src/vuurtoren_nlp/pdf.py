@@ -158,7 +158,7 @@ def iter_pdf_pages(
                     page.close()
         usable = [text_layer_ok(t) for t in texts]
         if usable.count(False) > max_ocr_pages:
-            raise ServiceError(413, f"Too many pages for OCR (limit {max_ocr_pages}).")
+            raise ServiceError(413, f"Too many scanned pages (limit {max_ocr_pages}).")
         for i, text in enumerate(texts):
             if usable[i] and not preview_side:
                 yield text, None

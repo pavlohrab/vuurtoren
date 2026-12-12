@@ -4,7 +4,7 @@ import { afterEach } from "vitest";
 import { clearLesson } from "./screens/practiceReturn.js";
 import { forgetRetries } from "./screens/review/reviewRetries.js";
 
-// A lesson kept for coming back (P4) is the app's memory: each test starts without one.
+// A lesson kept for coming back is the app's memory: each test starts without one.
 afterEach(() => {
   cleanup();
   clearLesson();

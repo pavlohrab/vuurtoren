@@ -7,7 +7,7 @@
     <title>Vuurtoren · Read Dutch at your level</title>
     <link href="https://vuurtoren.app/" rel="canonical" />
     <meta
-      content="Read Dutch in Vuurtoren. Tap words for their meanings and save them to practise later. Free and open source."
+      content="Read Dutch in Vuurtoren. Tap words for their meanings and save them to practice later. Free and open source."
       name="description"
     />
     <meta content="Vuurtoren" property="og:title" />
@@ -62,7 +62,7 @@
             "@type": "SoftwareApplication",
             "name": "Vuurtoren",
             "url": "https://vuurtoren.app/",
-            "description": "Read Dutch in Vuurtoren. Tap words for their meanings and save them to practise later. Free and open source.",
+            "description": "Read Dutch in Vuurtoren. Tap words for their meanings and save them to practice later. Free and open source.",
             "applicationCategory": "EducationalApplication",
             "operatingSystem": "Windows, macOS, Linux, Android, iOS",
             "image": "https://vuurtoren.app/og.png",
@@ -72,8 +72,8 @@
               "price": "0",
               "priceCurrency": "EUR"
             },
-            "license": "https://github.com/pavlohrab/vuurtoren/blob/main/LICENSE",
-            "codeRepository": "https://github.com/pavlohrab/vuurtoren",
+            "license": "https://github.com/pavlohrab/Vuurtoren/blob/main/LICENSE",
+            "codeRepository": "https://github.com/pavlohrab/Vuurtoren",
             "author": {
               "@type": "Person",
               "name": "Pavlo Hrab",
@@ -235,10 +235,10 @@
           ><a href="about.html">About</a>
         </div>
         <button
-          aria-label="Theme: as your device"
+          aria-label="Theme: same as your device"
           class="theme-btn"
           id="theme-btn"
-          title="Theme: as your device"
+          title="Theme: same as your device"
           type="button"
         >
           <svg
@@ -275,7 +275,7 @@
               <div>
                 <p class="lede">
                   Vuurtoren helps you learn Dutch by reading. Tap a word to see what it means in
-                  that sentence. You can save it to practise later and get help with the grammar as
+                  that sentence. You can save it to practice later and get help with the grammar as
                   you read.
                 </p>
                 <div class="cta">
@@ -424,8 +424,8 @@
                 <div>
                   <div aria-label="Reading modes" class="modes" role="tablist">
                     <button aria-selected="true" data-mode="read" role="tab">Read</button>
-                    <button aria-selected="false" data-mode="gloss" role="tab">Gloss</button>
                     <button aria-selected="false" data-mode="cloze" role="tab">Cloze</button>
+                    <button aria-selected="false" data-mode="gloss" role="tab">Gloss</button>
                     <button aria-selected="false" data-mode="sbs" role="tab">Side by side</button>
                   </div>
                   <div class="stage-chart panel">
@@ -686,7 +686,7 @@
                   you sync, they are locked with your passphrase before they leave.
                 </p>
                 <ul class="facts">
-                  <li>Free, MIT licence: anyone can read the code.</li>
+                  <li>Free, MIT license: anyone can read the code.</li>
                   <li>AI only if you want it, with your own key.</li>
                 </ul>
               </div>
@@ -705,7 +705,7 @@
                   ><span
                     ><b>Your own server</b
                     ><span
-                      >One small Docker stack, which also helps your phone read new texts.</span
+                      >A small Docker server that also prepares new texts for your phone.</span
                     ></span
                   >
                 </a>
@@ -872,7 +872,7 @@
                 <div class="stop next">
                   <span class="when">Next</span>
                   <h3>Reminders and gamification</h3>
-                  <p>Optional gamification for the learning process.</p>
+                  <p>Review reminders and optional gamification for the learning process.</p>
                 </div>
                 <div class="stop">
                   <span class="when">Then</span>
@@ -997,7 +997,7 @@
       (() => {
         const root = document.documentElement,
           btn = document.getElementById("theme-btn");
-        const names = { system: "as your device", light: "light", dark: "dark" };
+        const names = { system: "same as your device", light: "light", dark: "dark" };
         const next = { system: "light", light: "dark", dark: "system" };
         let t = "system";
         try {
@@ -1089,7 +1089,7 @@
         const explain = (el) => {
           if (el.classList.contains("cloze")) {
             const w = CLOZE[el.textContent.trim()];
-            return [w, EN[w], "A word you know, left blank to practise. In the app you type it."];
+            return [w, EN[w], "A word you know, left blank to practice. In the app you type it."];
           }
           const w = word(el);
           if (el.closest(".sbs")) {
@@ -1098,12 +1098,12 @@
               w,
               EN[w],
               en
-                ? "The same word in the Dutch sentence has the same colour."
-                : "The same word in the English sentence has the same colour.",
+                ? "The same word in the Dutch sentence has the same color."
+                : "The same word in the English sentence has the same color.",
             ];
           }
           if (el.classList.contains("introduce"))
-            return [w, EN[w], "A new word: highlighted the first times you meet it."];
+            return [w, EN[w], "A new word: highlighted the first few times you meet it."];
           if (el.classList.contains("learning"))
             return [w, EN[w], "A word you're learning: underlined until you know it."];
           return [w, EN[w], "A word with its translation close by."];
@@ -1157,7 +1157,7 @@
         // The section holds still while you scroll past it and the modes change with the
         // scroll, on a wide screen only (no scroll room on a phone). It stops once someone
         // picks a mode.
-        const order = ["read", "gloss", "cloze", "sbs"];
+        const order = ["read", "cloze", "gloss", "sbs"];
         const section = document.getElementById("read");
         const room = section.querySelector(".scroll-room");
         const pin = section.querySelector(".pin-wrap");

@@ -112,7 +112,9 @@ describe("stories", () => {
     // Names are not counted: "Sam slaapt" is all known.
     expect(by.easy).toMatchObject({ coverage: 1, stretch: false, textId: null });
     expect(by.mid).toMatchObject({ coverage: 1, textId: "t1" });
-    expect(by.hard).toMatchObject({ coverage: 0, stretch: true });
+    // No card for any word of "Het onweer raast": only the guess from frequency (A1).
+    expect(by.hard).toMatchObject({ stretch: true });
+    expect(by.hard!.coverage).toBeLessThan(0.5);
     expect(storyRows(covers).map((r) => [r.name, r.covers.map((c) => c.slug)])).toEqual([
       // One story is no choice: "Your level" only from two.
       ["A2", ["mid"]],
@@ -124,7 +126,7 @@ describe("stories", () => {
     const beginner = storyCovers([hard, easy, mid], known(), []);
     expect(storyRows(beginner)[0]?.name).toBe("A1 · Start here");
     expect(storyToStart(beginner)?.slug).toBe("easy");
-    // The level the check found (R8-6): its first story, and its shelf first as "Start here".
+    // The level the check found: its first story, and its shelf first as "Start here".
     expect(firstStoryFor("A2", beginner)).toBe("mid");
     expect(firstStoryFor("A1", beginner)).toBe("easy");
     expect(storyToStart(beginner, "A2")?.slug).toBe("mid");
@@ -164,7 +166,7 @@ describe("stories", () => {
 });
 
 describe("opening a story", () => {
-  it("adds it to the Library once, with its analysis, and finds the same text again", async () => {
+  it("adds it to Your texts once, with its analysis, and finds the same text again", async () => {
     const repo = await createRepository(await createNodeDriver());
     const s = story({
       slug: "klaas",

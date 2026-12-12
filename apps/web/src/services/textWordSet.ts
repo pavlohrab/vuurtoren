@@ -1,5 +1,5 @@
 /**
- * The words of a text, the one set behind a text's "N new" (Home, Library), the reader's
+ * The words of a text, the one set behind a text's "N new" (Read, Your texts), the reader's
  * highlights, the completion panel and Words from this text: its new words (`textNewKeys`),
  * each at its first occurrence, in text order. Live and demo services both build it here.
  */

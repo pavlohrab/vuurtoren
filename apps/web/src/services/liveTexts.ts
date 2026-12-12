@@ -1,5 +1,5 @@
 /**
- * Texts and reading: import, analysis by the language server, the Library list, reading plans
+ * Texts and reading: import, analysis by the language server, the list of Your texts, reading plans
  * (cached per learner-model version) and what reading records (lookups, cloze answers,
  * finished segments).
  */
@@ -123,7 +123,7 @@ export interface LiveTextsDeps {
   nlp: () => Promise<NlpClient>;
   learner: LearnerCache;
   dictionary: LiveDictionary;
-  /** After importing a PDF or a photo: make its Library cover (best effort; liveLibrary). */
+  /** After importing a PDF or a photo: make its cover (best effort; liveLibrary). */
   autoCover: (textId: string, file: Blob, filename: string, nlp: NlpClient) => Promise<void>;
   /** Native mode: reading and blanks as evidence for the word's card (liveNative). */
   evidence?: () => ReadingEvidence;
@@ -180,6 +180,7 @@ export function createLiveTexts({
       targetCoverage: st.targetCoverage,
       newWordBudget: s.newWords === "auto" ? st.newWordBudget : s.newWords,
       vocabEstimate: estimateVocabulary(m),
+      ...(st.blankCut !== undefined ? { clozeMinRecall: st.blankCut } : {}),
       ...(assumedFamiliar ? { assumedFamiliar: await assumedFamiliar() } : {}),
     };
   }
@@ -196,7 +197,7 @@ export function createLiveTexts({
       analyses.length !== chunks.length ||
       analyses.some((analysis) => !Array.isArray(analysis?.tokens))
     ) {
-      throw new Error("The language server returned an incomplete text analysis.");
+      throw new Error("The server that prepares texts returned an incomplete text analysis.");
     }
     const tokens = mergeChunkTokens(
       chunks.map((c, k) => ({ start: c.start, tokens: analyses[k]!.tokens })),
@@ -221,7 +222,7 @@ export function createLiveTexts({
     try {
       analysis = await analyzeText(text.content);
       if (text.sourceKind === "ai" && !analysis.tokens.some((t) => t.is_word))
-        throw new Error("The language server returned no words for the story.");
+        throw new Error("The server that prepares texts returned no words for the story.");
     } catch (e) {
       if (nlpOutage(e) && !text.tokens)
         throw new OurError(waitingForAnalysis(deviceKind()), { cause: e });
@@ -284,7 +285,7 @@ export function createLiveTexts({
 
   /**
    * Views of several texts, in their order: the cached ones as they are, the rest planned
-   * together with one gloss lookup instead of one per text (review 3 Dec, P8).
+   * together with one gloss lookup instead of one per text.
    */
   async function views(
     texts: readonly Pick<TextSummary, "id" | "wordCount">[],
@@ -328,8 +329,8 @@ export function createLiveTexts({
   }
 
   async function computeView(textId: string): Promise<ReadingView | null> {
-    // Only a text opened on its own is re-analysed: planning many (Library, Words) never sends
-    // a request per text.
+    // Only a text opened on its own is re-analyzed: planning many (Your texts, Words) never sends a
+    // request per text.
     const hit = cachedView(textId);
     if (hit) {
       refreshIfStale(hit.text);
@@ -343,7 +344,7 @@ export function createLiveTexts({
 
   /**
    * Plan several texts with one learner model, one planner-options read and one gloss lookup
-   * for all their clozes (the Library plans every text).
+   * for all their clozes (Your texts plans every text).
    */
   async function computeViews(texts: StoredText[]): Promise<ReadingView[]> {
     if (texts.length === 0) return [];
@@ -489,8 +490,8 @@ export function createLiveTexts({
       if (later.length) planLater(later);
       const waiting = new Set(later.map((t) => t.id));
       const rank = await starterRanks().catch(() => null);
-      // The grammar level from each analysed text's stored grammar hits (LV8).
-      // One read for all texts (SP1: 200 statements → 1), of the topics alone.
+      // The grammar level from each analyzed text's stored grammar hits. One read for all texts
+      // (200 statements → 1), of the topics alone.
       const grammarOf = new Map(
         (await repo.allTextGrammarTopics()).map(
           (g) => [g.textId, grammarLevel(g.topics.map((topic) => ({ topic })))] as const,
@@ -524,7 +525,7 @@ export function createLiveTexts({
       const recognise = async (file: File): Promise<string> => {
         const r = await client.ocr(file, "nl", file.name, { review: Boolean(opts.review) });
         if (!opts.review || !r.review || r.review.flags.length === 0) return r.text;
-        onProgress?.("Waiting for your check of the text…");
+        onProgress?.("Waiting for you to check the text…");
         const checked = await opts.review({
           text: r.text,
           flags: r.review.flags,
@@ -552,10 +553,12 @@ export function createLiveTexts({
         if (pdf.needs_ocr) {
           if ((await client.health().catch(() => null))?.ocr === false) {
             throw new OurError(
-              "This PDF is scanned: it has no text layer. Reading scanned pages needs text recognition, which this language server does not have.",
+              "This PDF is scanned. Reading scanned pages needs text recognition, which the server that prepares texts does not have.",
             );
           }
-          onProgress?.("The PDF has no text layer — running OCR (this can take a while)…");
+          onProgress?.(
+            "This PDF is scanned, so Vuurtoren is reading the text from the pages. This can take a while…",
+          );
           content = await recognise(input.file);
         } else content = pdf.text;
         title = input.title?.trim() || pdfTitle(pdf.title, content, input.file.name);
@@ -692,7 +695,7 @@ export function createLiveTexts({
     },
 
     async recordLookup(textId: string, key: string): Promise<void> {
-      // A lookup feeds suggestions and Practice, not the review schedule (AL1).
+      // A lookup feeds suggestions and Practice, not the review schedule.
       await repo.append({ type: "WordLookedUp", lang: (await settings()).lang, key, textId });
       // The word becomes "seen": update it in the model (that word only; its note's other forms
       // follow at the next full read), and keep the current page's plan stable.
@@ -725,7 +728,13 @@ export function createLiveTexts({
       const { lang } = await settings();
       const current = (await repo.staircase(lang)) ?? DEFAULT_STAIRCASE;
       const next = updateStaircase(current, outcome);
-      await repo.append({ type: "ReadingProgress", textId, segment, ...outcome });
+      await repo.append({
+        type: "ReadingProgress",
+        textId,
+        segment,
+        clozeAccuracy: outcome.clozeAccuracy,
+        lookupsPer100: outcome.lookupsPer100,
+      });
       await repo.append({ type: "StaircaseUpdated", lang, state: next });
       learner.changed();
       return next;

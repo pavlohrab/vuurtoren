@@ -6,13 +6,14 @@
  * ErrorNotice; this is only for "works, but with less".
  */
 
+import { type PlaceKind, placeName } from "@app/db";
 import { NO_LANGUAGE_SERVER_SAID } from "./errors.js";
 
 export type DegradedSource = "nlp" | "anki" | "ai" | "translate" | "sync";
 
 export interface DegradedEntry {
   source: DegradedSource;
-  /** Plain-language summary, e.g. "No language server. New texts can't be added.". */
+  /** Plain-language summary, e.g. "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.". */
   message: string;
   /** Technical detail of the last failure (shown in the details popover). */
   detail?: string;
@@ -92,11 +93,15 @@ export function resetDegraded(): void {
 /** Messages of the shared sources (one wording everywhere). */
 export const DEGRADED_MESSAGES = {
   nlp: NO_LANGUAGE_SERVER_SAID,
-  translate: "Translations unavailable — meanings and sentence translations may be missing",
-  anki: "Anki not reachable — card status and adding cards unavailable",
-  ai: "AI provider not answering — AI features limited",
-  sync: "Sync not reaching its place — your changes stay here until it does",
-} as const satisfies Record<DegradedSource, string>;
+  translate:
+    "Translations are unavailable, so some meanings and sentence translations may be missing.",
+  anki: "Anki is not reachable, so card status and adding cards don't work.",
+  ai: "The AI provider is not answering, so AI features are limited.",
+} as const satisfies Record<Exclude<DegradedSource, "sync">, string>;
+
+/** Sync's message names the place the user chose. */
+export const syncUnreachable = (kind: PlaceKind): string =>
+  `Sync can't reach ${placeName(kind)}. Your changes stay here until it does.`;
 
 /**
  * Wrap a client so that every async method reports to the degraded signal: a resolved call
@@ -105,7 +110,7 @@ export const DEGRADED_MESSAGES = {
  */
 export function watchClient<T extends object>(
   client: T,
-  source: DegradedSource,
+  source: Exclude<DegradedSource, "sync">,
   isOutage: (e: unknown) => boolean,
   message: string = DEGRADED_MESSAGES[source],
 ): T {

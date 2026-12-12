@@ -40,7 +40,7 @@ const MARGIN_LABEL: Record<ReaderPrefs["margins"], string> = {
   wide: "Wide",
 };
 const PAGES_LABEL: Record<ReaderPrefs["pages"], string> = {
-  turn: "Turn",
+  turn: "Book",
   scroll: "Scroll",
 };
 const TURN_OPTIONS = TURN_STYLES.map((value) => ({
@@ -241,7 +241,7 @@ export function ReadingSettings({
           ) : null}
           <div className="aa-select">
             <Select
-              label="Words to learn per page"
+              label="New words to learn per page"
               value={settings.newWords.value}
               onValueChange={settings.newWords.onChange}
               options={NEW_WORD_OPTIONS}
@@ -336,7 +336,7 @@ export function ReadingSettings({
             <>
               <div className="aa-select">
                 <Select
-                  label="Turn style"
+                  label="Page turn"
                   value={prefs.turn}
                   onValueChange={(v) => onChange({ turn: v as ReaderPrefs["turn"] })}
                   options={TURN_OPTIONS}

@@ -4,7 +4,7 @@ import { createRepository } from "./repository.js";
 
 const T = 1_700_000_000_000;
 
-describe("practice lessons data (algorithms.md 4.7)", () => {
+describe("practice lessons data (algorithms.md 5.7)", () => {
   it("keeps every practice answer in order, a hinted right one as half", async () => {
     const clock = { t: T };
     const repo = await createRepository(await createNodeDriver(), {

@@ -208,8 +208,8 @@ export interface DesktopSync {
     pinned?: string;
   }): Promise<{ status: number; headers: Record<string, string>; body: Uint8Array }>;
   /**
-   * The typed code (SY9): ask the computer at `base` (a home-network address) to prove it knows
-   * the code, for `nonce`. The certificate it showed and its proof; optional in older builds.
+   * The typed code: ask the computer at `base` (a home-network address) to prove it knows the code,
+   * for `nonce`. The certificate it showed and its proof; optional in older builds.
    */
   probe?(base: string, nonce: string): Promise<{ fingerprint: string; proof: string }>;
 }
@@ -238,11 +238,11 @@ interface LanBridge {
   /** Opens the port in firewalld or ufw for good; the system asks for the admin password. */
   allowFirewall?(port: number): Promise<void>;
   /**
-   * SY5: this computer left its folder (for a server or WebDAV) or stopped syncing: its phones
-   * are told so instead of syncing with a folder nobody updates. A new code clears it.
+   * This computer left its folder (for a server or WebDAV) or stopped syncing: its phones are told
+   * so instead of syncing with a folder nobody updates. A new code clears it.
    */
   moved?(): Promise<void>;
-  /** SY12: the phone that used the code and waits for "Is this your phone?", or null. */
+  /** The phone that used the code and waits for "Is this your phone?", or null. */
   asking?(): Promise<{ id: string; name: string } | null>;
   /** The answer to "Is this your phone?"; false when nothing asks with that id any more. */
   answer?(id: string, yes: boolean): Promise<boolean>;

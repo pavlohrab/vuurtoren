@@ -11,7 +11,12 @@ export {
   scheduleFromInterval,
   scheduleMemory,
 } from "./schedule.js";
-export { type TrainingSequence, trainingReviewCount, trainingSequences } from "./training.js";
+export {
+  type TrainingSequence,
+  trainingReviewCount,
+  trainingSequences,
+  tuningDue,
+} from "./training.js";
 export { renderTemplate, clozeNumbers, type RenderedCard } from "./render.js";
 export * from "./workload.js";
 export { type CardHistory, reviewHistory } from "./history.js";

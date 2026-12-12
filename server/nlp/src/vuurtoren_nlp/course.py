@@ -250,7 +250,7 @@ def html_text(html: str) -> str:
 
 
 # What one EPUB may unpack to: a book's chapter is well under a few MB of XHTML. Without a cap
-# a small upload could unpack into gigabytes and stop the server (review 3 Dec, R5).
+# a small upload could unpack into gigabytes and stop the server.
 EPUB_MAX_ENTRY_BYTES = 20 * 1024 * 1024
 EPUB_MAX_TOTAL_BYTES = 200 * 1024 * 1024
 
@@ -276,7 +276,7 @@ def epub_chapters(data: bytes) -> list[str]:
             container = read("META-INF/container.xml").decode("utf-8", "replace")
             m = re.search(r'full-path="([^"]+)"', container)
             if not m:
-                raise ServiceError(422, "The EPUB has no package document.")
+                raise ServiceError(422, "This EPUB is damaged and can't be read.")
             opf_path = m.group(1)
             opf = read(opf_path).decode("utf-8", "replace")
             base = opf_path.rsplit("/", 1)[0] + "/" if "/" in opf_path else ""
@@ -438,7 +438,7 @@ class CourseOcr:
         self._purge()
         with self.lock:
             if sum(j.status == "running" for j in self.jobs.values()) >= MAX_JOBS:
-                raise ServiceError(429, "Too many OCR jobs are running; wait for one to finish.")
+                raise ServiceError(429, "Text recognition is busy. Try again in a few minutes.")
             job = Job(id=uuid.uuid4().hex, total=total)
             self.jobs[job.id] = job
         threading.Thread(target=self._run, args=(job, files, code, missing), daemon=True).start()
@@ -449,7 +449,7 @@ class CourseOcr:
         self._purge()
         job = self.jobs.get(job_id)
         if job is None:
-            raise ServiceError(404, "Unknown or expired OCR job.")
+            raise ServiceError(404, "This import is no longer on the server. Start it again.")
         return job
 
     def preview(self, job_id: str, n: int) -> bytes:

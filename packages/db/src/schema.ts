@@ -275,7 +275,7 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
   [
     // Per text, what a language server says about each sentence (its English, word pairs, a
     // word's English in context), so a device without one can read with every help. Part of
-    // the analysis cache: kept by rebuilds, travels as a text bundle (sync/bundles.ts).
+    // the analysis cache: kept by rebuilds, travels as a text bundle (sync/engine.ts).
     `CREATE TABLE text_extras (
        text_id TEXT PRIMARY KEY,
        content_hash TEXT NOT NULL,
@@ -285,7 +285,7 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
      )`,
   ],
   [
-    // Practice lessons (algorithms.md 4.7): when a word was last tapped, and every practice
+    // Practice lessons (algorithms.md 5.7): when a word was last tapped, and every practice
     // answer in order, so the Elo model can be replayed without reading the whole log.
     `ALTER TABLE word_lookups ADD COLUMN last_at INTEGER NOT NULL DEFAULT 0`,
     `CREATE TABLE practice_answers (
@@ -299,7 +299,7 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     `CREATE INDEX practice_answers_lang ON practice_answers (lang, at)`,
   ],
   [
-    // The newest Anki review per word as of the sync (Practice leaves today's out, 4.7.2).
+    // The newest Anki review per word as of the sync (Practice leaves today's out, 5.7.2).
     `ALTER TABLE anki_words ADD COLUMN last_review INTEGER`,
   ],
   [

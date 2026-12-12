@@ -1,6 +1,6 @@
 /**
- * The browser's dictionary pack (BD2): a worker that downloads `dictionary-nl`, checks it
- * against packs.json (size and SHA-256), keeps the SQLite file in the browser's private storage
+ * The browser's dictionary pack: a worker that downloads `dictionary-nl`, checks it against
+ * packs.json (size and SHA-256), keeps the SQLite file in the browser's private storage
  * (OPFS, the opfs-sahpool VFS the library uses too) and answers lookups from it. One file, the
  * version in its name; installing a new version removes the old one.
  */
@@ -71,7 +71,8 @@ async function download(
   onProgress: (n: number) => void,
 ): Promise<Uint8Array> {
   const res = await fetch(url, { cache: "no-store" });
-  if (!res.ok || !res.body) throw new Error(`The data host answered ${res.status}.`);
+  if (!res.ok || !res.body)
+    throw new Error(`The download server returned an error (${res.status}).`);
   const out = new Uint8Array(size);
   let got = 0;
   let told = 0;

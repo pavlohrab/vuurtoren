@@ -14,7 +14,7 @@ const story = (text: string, title = "Op de markt") =>
   JSON.stringify({ title, text, used_targets: ["kraam"] });
 
 describe("story prompt and parsing", () => {
-  it("starts with the request block, then the writer's rules and the JSON contract (AI2)", () => {
+  it("starts with the request block, then the writer's rules and the JSON contract", () => {
     const p = buildStoryPrompt({
       ...setup,
       style: "dialogue",
@@ -56,7 +56,7 @@ describe("story prompt and parsing", () => {
     const s = estimateStoryTokens({ length: "short", knownLemmas: setup.knownLemmas });
     const l = estimateStoryTokens({ length: "long", knownLemmas: setup.knownLemmas });
     expect(l.output).toBeGreaterThan(s.output);
-    // Check the Dutch is one more call: it counts (JR5).
+    // Check the Dutch is one more call: it counts.
     const c = estimateStoryTokens({
       length: "short",
       knownLemmas: setup.knownLemmas,
@@ -119,7 +119,7 @@ describe("generateStory", () => {
     expect(r.unknown).toEqual(["flaneer"]);
   });
 
-  it("a missing target word alone asks for the one rewrite (AI1), and says so if it stays missing", async () => {
+  it("a missing target word alone asks for the one rewrite, and says so if it stays missing", async () => {
     const p = fakeProvider([
       story("Ik ga naar de markt en koop brood"),
       story("Ik ga naar de markt en koop een brood"),
@@ -166,7 +166,7 @@ describe("generateStory", () => {
     expect(r.missingTargets).toEqual([]);
   });
 
-  it("Check the Dutch applies the editor's exact edits and keeps them when the checks hold (AI3)", async () => {
+  it("Check the Dutch applies the editor's exact edits and keeps them when the checks hold", async () => {
     const editor = JSON.stringify({
       status: "edit",
       edits: [{ original: "koop brood", replacement: "koop een brood", reason: "article" }],
@@ -181,7 +181,7 @@ describe("generateStory", () => {
     expect(r.text).toBe("Ik ga naar de markt en koop een brood bij de kraam");
   });
 
-  it("a rewrite_needed from the editor gets one rewrite with what it found (AI3b)", async () => {
+  it("a rewrite_needed from the editor gets one rewrite with what it found", async () => {
     const editor = JSON.stringify({
       status: "rewrite_needed",
       edits: [],

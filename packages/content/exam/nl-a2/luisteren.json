@@ -417,7 +417,7 @@
           "text": "Rekenen is nog moeilijk voor haar. Thuis oefenen helpt. Ik geef u een boekje mee."
         }
       ],
-      "vocab": { "rekenen": "arithmetic", "oefenen": "to practise", "boekje": "booklet" },
+      "vocab": { "rekenen": "arithmetic", "oefenen": "to practice", "boekje": "booklet" },
       "questions": [
         {
           "id": "lu-1-11-a",
@@ -435,7 +435,7 @@
             "Een brief voor de directeur."
           ],
           "answer": 0,
-          "explain": "A booklet for practising arithmetic at home."
+          "explain": "A booklet for practicing arithmetic at home."
         }
       ]
     },
@@ -789,7 +789,7 @@
           "text": "Op zaterdag vijftien juni is er een buurtfeest op het Marktplein. Er is muziek, eten uit verschillende landen en er zijn spelletjes voor kinderen. Het feest begint om twaalf uur. De toegang is gratis. Wilt u helpen? Meld u dan aan bij het buurthuis."
         }
       ],
-      "vocab": { "buurtfeest": "neighbourhood party", "toegang": "admission", "spelletje": "game" },
+      "vocab": { "buurtfeest": "neighborhood party", "toegang": "admission", "spelletje": "game" },
       "questions": [
         {
           "id": "lu-2-09-a",

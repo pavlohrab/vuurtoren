@@ -3,7 +3,9 @@
 These pages are for anyone who wants to read or change the code. How the code is laid out is in
 [architecture](architecture.md), and how every algorithm works is in [algorithms](algorithms.md).
 The look and the UI rules are in the [design system](design-system.md), and the audio clips and
-the audio pack are in [audio](audio.md).
+the audio pack are in [audio](audio.md). How to build the APK, the AppImage and the data packs on
+your own computer is in [local builds](local-builds.md). The one name for each feature, button
+and action is in the [glossary](glossary.md), so read it before you write any text.
 
 ## Run it
 
@@ -20,7 +22,7 @@ Issues and pull requests are welcome.
 
 ## The starter words
 
-The starter words are the ready deck of about 5000 common words. To build the list again, run this
+The starter words are a ready-made deck of about 5000 common words. To build the list again, run this
 from `server/nlp`, with the `dictionary-nl` and `sentences-nl` data packs installed at the
 versions in `src/vuurtoren_nlp/packs.json`:
 
@@ -39,8 +41,8 @@ review, so don't overwrite the file with its output. Fix words directly in `nl-5
 
 The stories are in `content/stories/<level>/<slug>.md`, and the level targets are in
 [content/stories/README.md](../../content/stories/README.md). A target is the share of a story's
-words that falls within the level's part of the starter list, `content/starter/nl-5000.json`. Names
-and numbers do not count towards the share.
+words that falls within the level's part of the starter list, `content/starter/nl-5000.json`. Names,
+numbers and detached verb particles do not count toward the share.
 
 ## A story file
 
@@ -71,12 +73,12 @@ Sam ligt in bed, maar hij slaapt niet.
   `original`.
 - `credit` names the original work and its author, and a retelling needs one. Retell classics only
   from authors who died before 1955, and always in your own words.
-- `names` lists names the analysis may not recognise, so they are not counted.
+- `names` lists names the analysis may not recognize, so they are not counted.
 - `words` is filled in by the check (`--set-words`).
 - `review` stays `needs-native-review` until a native speaker has read the story.
 
-The English is a full, natural translation. Side by side shows it sentence by sentence instead of
-machine translation, so keep exactly one `> ` line per Dutch sentence.
+The English is a full, natural translation. The Side by side reading mode shows this English next to each sentence instead of
+a machine translation, so keep exactly one `> ` line per Dutch sentence.
 
 ## Checking and bundling
 
@@ -89,7 +91,7 @@ uv run python scripts/check_stories.py --set-words   # also write each story's w
 uv run python scripts/check_stories.py --write       # check, then write stories.json
 ```
 
-The check analyses each story with the app's spaCy pipeline. It reports the story's words, its
+The check analyzes each story with the app's spaCy pipeline. It reports the story's words, its
 share of words within the level's part of the list, and the words outside it, which you rewrite.
 It also reports sentences that are long for the level, and places where spaCy splits the text
 differently from the lines. That matters because the reader pairs the English with spaCy's
@@ -97,11 +99,11 @@ sentences. A colon before a quote, or a name at the start of a sentence, can mak
 line, and then you rephrase the line. The check exits with 1 while a story misses a target.
 
 `stories.json` is the bundle the app loads. It holds every story with its text, its English per
-sentence, its analysis, the word pairs between each sentence and its English, and the grammar hits. Run
+sentence, its analysis, the word pairs between each sentence and its English, and the grammar hits (where the grammar detectors found a construction). Run
 `--write` after any change to a story and commit both.
 
 The pairs and hits are what the language server would answer (`/translate/pairs` with the
-story's English given, and `/grammar`). They are worked out once at build time, so that side by
+story's English given, and `/grammar`). They are worked out once at build time, so that Side by
 side, its structure view and the grammar marks work on a phone, and on the desktop before its
 server is ready.
 `--write` computes them itself (`scripts/build_story_extras.py`), so it needs the translation

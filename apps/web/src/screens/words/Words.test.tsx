@@ -24,7 +24,7 @@ describe("parseSource", () => {
   });
 });
 
-describe("groupMeanings (MEANING-1)", () => {
+describe("groupMeanings", () => {
   const row = (key: string): WordRow => ({
     key,
     lemma: key.split("~")[0]!,
@@ -58,7 +58,7 @@ describe("nextIn", () => {
 });
 
 describe("Words", () => {
-  it("native mode: a Next column says when each started card comes back (UI5)", async () => {
+  it("native mode: a Next column says when each started card comes back", async () => {
     const native = createMockServices({ latencyMs: 0, native: true });
     const history = createMemoryHistory({ initialEntries: ["/words/all?layout=search"] });
     render(<App services={native} history={history} />);
@@ -169,10 +169,10 @@ describe("Words", () => {
     await waitFor(() => expect(level2).toHaveTextContent(/\d+ of 500 known · 3 learning/));
     expect(within(level2).getByRole("meter", { name: "A1 · 501–1000: known" })).toBeVisible();
     // no hint in connected mode: starter decks are Vuurtoren's own
-    expect(screen.queryByRole("link", { name: /Add the starter levels/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Add the common-word levels/ })).toBeNull();
   });
 
-  it("Show more in the level view shows more without reading every word again (P6)", async () => {
+  it("Show more in the level view shows more without reading every word again", async () => {
     const mock = createMockServices({ latencyMs: 0 });
     const base = await mock.words();
     const many = Array.from({ length: 120 }, (_, n) => ({
@@ -201,7 +201,7 @@ describe("Words", () => {
     const native = createMockServices({ latencyMs: 0, native: true });
     const history = createMemoryHistory({ initialEntries: ["/words/all?state=all&group=level"] });
     render(<App services={native} history={history} />);
-    expect(await screen.findByRole("link", { name: /Add the starter levels/ })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: /Add the common-word levels/ })).toHaveAttribute(
       "href",
       "/settings?section=words",
     );
@@ -222,7 +222,7 @@ describe("Words", () => {
     expect(within(panel).queryByText(/Recall/)).toBeNull();
   });
 
-  it("opens on all your words, Word · Meaning · State · Level, no optional columns (UI5)", async () => {
+  it("opens on all your words, Word · Meaning · State · Level, no optional columns", async () => {
     setup("/words/all?layout=search");
     expect(await screen.findByRole("radio", { name: "All" })).toBeChecked();
     const table = await screen.findByRole("table");
@@ -240,6 +240,15 @@ describe("Words", () => {
     const table = await screen.findByRole("table");
     expect(await within(table).findByRole("button", { name: "Open vertrekken" })).toBeVisible();
     expect(within(table).queryByRole("button", { name: "Open boek" })).toBeNull();
+  });
+
+  it("names the state of a word without a card as the word sheet does", async () => {
+    setup("/words/all?layout=list&state=decide");
+    const table = await screen.findByRole("table");
+    const row = (await within(table).findByRole("button", { name: "Open vertrekken" })).closest(
+      "tr",
+    )!;
+    expect(within(row).getByText("Met while reading")).toHaveAttribute("data-state", "unknown");
   });
 
   it("deciding a met meaning acts on its own key and sentence, not on the word", async () => {
@@ -286,7 +295,7 @@ describe("Words", () => {
     await user.click(screen.getAllByRole("button", { name: "Open bank" })[1]!);
     await waitFor(() => expect(history.location.search).toMatch(/word=bank/));
     const panel = await screen.findByRole("complementary", { name: "Inspector" });
-    await user.click(await within(panel).findByRole("button", { name: "Study “bench”" }));
+    await user.click(await within(panel).findByRole("button", { name: "Learn “bench”" }));
     await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
     expect(add.mock.calls[0]![0]).toMatchObject({ key: "bank~bench", sentence });
     await user.click(await within(panel).findByRole("button", { name: /I know it/ }));

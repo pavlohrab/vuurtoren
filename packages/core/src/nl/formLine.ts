@@ -1,6 +1,6 @@
 /**
- * The line under the card's head (RD2): the word as the page has it, and what kind of form it is,
- * in plain words. The head is the dictionary word (moeten); this line says "moet · present,
+ * The line under the card's head: the word as the page has it, and what kind of form it is, in
+ * plain words. The head is the dictionary word (moeten); this line says "moet · present,
  * hij/zij/het". A split verb shows both parts ("doet … open"). Worked out from the token's
  * morphology and its subject, no new data.
  */

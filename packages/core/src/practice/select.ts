@@ -1,16 +1,16 @@
 /**
- * Which words go into a lesson (docs/dev/algorithms.md 4.7.2): due items first, then the words
+ * Which words go into a lesson (docs/dev/algorithms.md 5.7.2): due items first, then the words
  * with the highest need × use. Need says the word is fragile (recall halfway, tapped a lot or
- * lately, missed lately); use says it is worth it now (frequent, on the page just read, on the
- * next pages). Ignored and dismissed words, words reviewed with a card today and words that are
- * safe on every side are left out (safe words keep a small score, as an occasional check).
- * Pure: the caller passes the clock.
+ * lately, missed lately); use says it is worth it now (frequent). Ignored words and words reviewed
+ * with a card today are left out, and words that are safe on every side keep a small score, as an
+ * occasional check. The page, next-pages and dismissed signals are wired here, but the app always
+ * passes them off for now (lessonSignals.ts). Pure: the caller passes the clock.
  */
 import type { WordState } from "../memory.js";
 
 const DAY_MS = 86_400_000;
 
-/** What the app knows about one word, for choosing (4.7.1). */
+/** What the app knows about one word, for choosing (5.7.1). */
 export interface WordSignals {
   key: string;
   state: WordState;
@@ -21,10 +21,12 @@ export interface WordSignals {
   /** Taps on the word, ever, and the newest one (ms). */
   taps: number;
   lastTapAt?: number;
-  /** Taps in the last 14 days (for the Elo start). */
+  /** Taps on the word, capped at 3, when the newest is in the last 14 days, else 0 (Elo start). */
   recentTaps: number;
   /** Reader clozes right minus wrong (hinted count half). */
   netClozes: number;
+  /** What the word's θ drops before this lesson for the time since its last answer (elo.ts). */
+  forgetting?: number;
   /** Newest wrong answer anywhere (reader cloze or practice), ms. */
   lastWrongAt?: number;
   /** The word's card was reviewed today (the app's own cards; unknown in Anki mode). */
@@ -40,9 +42,14 @@ export interface WordSignals {
   dismissed: boolean;
 }
 
-/** Recall band where a word is known enough to retrieve but not yet safe. */
+/**
+ * Recall band where a word is known enough to retrieve but not yet safe.
+ * The top is 0.9: in Eglington & Pavlik 2020 (one study) practice aimed at 86% and 94% recall
+ * kept memory best. Pyc & Rawson 2009 point the other way, a correct recall at higher recall
+ * gives less per trial. The bottom (0.3) is chosen, not fitted.
+ */
 const FRAGILE_LOW = 0.3;
-const FRAGILE_HIGH = 0.85;
+const FRAGILE_HIGH = 0.9;
 const SAFE_RECALL = 0.95;
 
 /** How fragile a word is (0..~2.7). */

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAuth } from "./auth/index.js";
 import { hashPassword, parsePasswordHash } from "./auth/password.js";
 import { createApiServer } from "./server.js";
-import { syncPath } from "./sync.js";
+import { syncPath, syncWriteProblem } from "./sync.js";
 import { type SyncStore, createRepository, openVault, syncOnce } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { LIGHT_ARGON2 } from "@app/db/testing";
@@ -229,6 +229,19 @@ describe("/api/sync: what a sync token may write", () => {
     expect(list.tokens.find((t) => t.id === id)?.device).toBe("aaa");
   });
 
+  it("tells a token of another device where sync tokens are made", () => {
+    const verdict = syncWriteProblem(
+      ["vuurtoren", "devices", "bbb", "01J.kev"],
+      "PUT",
+      { device: "aaa", vault: false },
+      false,
+    );
+    expect(verdict).toEqual({
+      problem:
+        "This sync token belongs to another device. Make a sync token for this device in the server's Settings → Your devices → Sync tokens.",
+    });
+  });
+
   it("creates vault.json when there is none; only its maker or a session replaces it", async () => {
     const cookie = await session();
     const first = (await syncToken(cookie)).token;
@@ -267,10 +280,18 @@ describe("/api/sync: what a sync token may write", () => {
     expect(both.sort()).toEqual([200, 409]);
     const kept = readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8");
     expect(await start("{c}")).toBe(409);
+    const again = await fetch(file("vuurtoren/vault.json"), {
+      method: "PUT",
+      headers: { cookie, "x-vuurtoren": "1", "if-none-match": "*" },
+      body: "{d}",
+    });
+    expect(((await again.json()) as { error: string }).error).toBe(
+      "This server already holds Vuurtoren sync data.",
+    );
     expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe(kept);
   });
 
-  it("moves the sync data aside and back; never deletes, and only with the right to (SY-R)", async () => {
+  it("moves the sync data aside and back; never deletes, and only with the right to", async () => {
     const cookie = await session();
     const asSession = (path: string, method = "POST") =>
       fetch(`${base}${path}`, { method, headers: { cookie, "x-vuurtoren": "1" } });
@@ -302,7 +323,11 @@ describe("/api/sync: what a sync token may write", () => {
       headers: { cookie, "x-vuurtoren": "1" },
       body: "{new}",
     });
-    expect((await asSession(`/api/sync/restore?name=${moved.archive}`)).status).toBe(409);
+    const over = await asSession(`/api/sync/restore?name=${moved.archive}`);
+    expect(over.status).toBe(409);
+    expect(((await over.json()) as { error: string }).error).toBe(
+      "This server already holds Vuurtoren sync data.",
+    );
     expect((await asSession(`/api/sync/restore?name=${moved.archive}&replace=1`)).status).toBe(200);
     expect(readFileSync(vault, "utf8")).toBe("{old}");
     const { archives } = (await (await asSession("/api/sync/archives", "GET")).json()) as {
@@ -399,6 +424,7 @@ function placeFor(token: string): SyncStore {
   };
   return {
     label: "server",
+    kind: "server",
     list: async (d) =>
       (
         (await (
