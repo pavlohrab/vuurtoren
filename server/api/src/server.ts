@@ -109,7 +109,12 @@ export function createApiServer(opts: ApiOptions): Server {
             throw new HttpFail(401, "Sign-in required.");
           }
           // Two devices took the vault at once: the first one owns it.
-          if (takesVault && auth.syncTokens.vaultHeld()) {
+          if (
+            takesVault &&
+            who.via === "sync" &&
+            !auth.syncTokens.get(who.tokenId)?.vault &&
+            auth.syncTokens.vaultHeld()
+          ) {
             throw new HttpFail(403, VAULT_NOT_YOURS);
           }
           // A new vault (If-None-Match: *, or a token's first one): only when there is none
@@ -175,10 +180,13 @@ export function createApiServer(opts: ApiOptions): Server {
     return true;
   }
 
-  /** Moving the sync data aside or back: a session, or a sync token that may replace the vault. */
+  /**
+   * Moving the sync data aside or back: a session, or a sync token that may replace the vault.
+   * When no token may (after Start new sync or Put back), any sync token may.
+   */
   function mayReplace(who: Identity): void {
     if (who.via !== "sync") return;
-    if (!auth.syncTokens.get(who.tokenId)?.vault) {
+    if (!auth.syncTokens.get(who.tokenId)?.vault && auth.syncTokens.vaultHeld()) {
       throw new HttpFail(
         403,
         "This sync token may not replace the sync data. Use the device that started it.",

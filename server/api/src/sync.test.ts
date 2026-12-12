@@ -25,11 +25,14 @@ interface Serve {
   open?: boolean;
   allowedOrigins?: string[];
   syncQuotaBytes?: number;
+  /** The server's own token (VUURTOREN_TOKEN), without a password. */
+  token?: string;
 }
 
 async function serve(opts: Serve = {}) {
   auth = createAuth({
-    ...(opts.open ? {} : { user: "anna", password: parsePasswordHash(hash) }),
+    ...(opts.open || opts.token ? {} : { user: "anna", password: parsePasswordHash(hash) }),
+    ...(opts.token ? { token: opts.token } : {}),
     sessionDb: join(dir, "auth.sqlite"),
     limiter: { freeFailures: 100 },
     ...(opts.allowedOrigins ? { allowedOrigins: opts.allowedOrigins } : {}),
@@ -309,7 +312,12 @@ describe("/api/sync: what a sync token may write", () => {
         })
       ).status,
     ).toBe(200);
-    // A token without the vault right may not.
+    // While a device holds the vault right, a token without it may not.
+    await fetch(`${base}/api/auth/sync-tokens`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ label: "Laptop", vault: true }),
+    });
     const { token } = await syncToken(cookie);
     const byToken = await fetch(`${base}/api/sync/archive`, {
       method: "POST",
@@ -659,6 +667,141 @@ describe("/api/sync: start new sync from the page", () => {
     const res = await asSession(cookie, "/api/sync/put-back?name=vuurtoren-replaced-x");
     expect(res.status).toBe(404);
     expect(((await res.json()) as { error: string }).error).toBe("No such earlier sync data.");
+  });
+
+  it("after Put back the app can start sync again", async () => {
+    const cookie = await session();
+    const archive = (token: string) =>
+      fetch(`${base}/api/sync/archive`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+      }).then((r) => r.status);
+    await writeFile(cookie, "vuurtoren/vault.json", "{old}");
+    const { moved } = (await (await asSession(cookie, "/api/sync/start-new")).json()) as {
+      moved: string;
+    };
+    const first = await syncToken(cookie);
+    await fetch(file("vuurtoren/vault.json"), {
+      method: "PUT",
+      headers: { authorization: `Bearer ${first.token}` },
+      body: "{new}",
+    });
+    await asSession(cookie, `/api/sync/put-back?name=${moved}`);
+    // No token holds the vault right now, so a device may start again.
+    const again = await syncToken(cookie);
+    const other = await syncToken(cookie);
+    expect(await archive(again.token)).toBe(200);
+    const made = await fetch(file("vuurtoren/vault.json"), {
+      method: "PUT",
+      headers: { authorization: `Bearer ${again.token}` },
+      body: "{again}",
+    });
+    expect(made.status).toBe(200);
+    // Now one does, and another device may not.
+    expect(await archive(other.token)).toBe(403);
+    expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe("{again}");
+  });
+
+  /** Half a vault.json PUT with `token`; `finish` sends the rest. */
+  const half = (token: string, body: string) => {
+    let finish = () => undefined as void;
+    const status = new Promise<number>((resolve, reject) => {
+      const req = request(
+        file("vuurtoren/vault.json"),
+        { method: "PUT", headers: { authorization: `Bearer ${token}`, "content-length": "4" } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
+      req.on("error", reject);
+      req.write(body.slice(0, 2));
+      finish = () => void req.end(body.slice(2));
+    });
+    return { status, finish: () => finish() };
+  };
+
+  /**
+   * Counts the server's vault checks. The first check of a vault write asks `vaultHeld()` before
+   * the body is read, so after `n` calls `n` writes are past it.
+   */
+  const countVaultChecks = () => {
+    const tokens = auth.syncTokens;
+    const held = tokens.vaultHeld.bind(tokens);
+    let n = 0;
+    tokens.vaultHeld = () => (n++, held());
+    return () => n;
+  };
+
+  it("two devices that take the vault at once: one owns it", async () => {
+    const cookie = await session();
+    // A vault no token holds, as after Put back.
+    await writeFile(cookie, "vuurtoren/vault.json", "{old}");
+    const a = await syncToken(cookie);
+    const b = await syncToken(cookie);
+    const checks = countVaultChecks();
+    const one = half(a.token, "{aa}");
+    const two = half(b.token, "{bb}");
+    await until(() => checks() === 2);
+    one.finish();
+    two.finish();
+    expect([await one.status, await two.status].sort()).toEqual([200, 403]);
+    const held = [a.id, b.id].filter((id) => auth.syncTokens.get(id)?.vault);
+    expect(held).toHaveLength(1);
+    // The owner may change it again.
+    const owner = held[0] === a.id ? a.token : b.token;
+    const again = await fetch(file("vuurtoren/vault.json"), {
+      method: "PUT",
+      headers: { authorization: `Bearer ${owner}` },
+      body: "{cc}",
+    });
+    expect(again.status).toBe(200);
+  });
+
+  it("one device that sends two vault writes at once has both written", async () => {
+    const cookie = await session();
+    await writeFile(cookie, "vuurtoren/vault.json", "{old}");
+    const a = await syncToken(cookie);
+    const checks = countVaultChecks();
+    const one = half(a.token, "{aa}");
+    const two = half(a.token, "{bb}");
+    await until(() => checks() === 2);
+    one.finish();
+    expect(await one.status).toBe(200);
+    two.finish();
+    expect(await two.status).toBe(200);
+    expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe("{bb}");
+  });
+
+  /** Start new, list, put back and delete with `headers`; the page actions without a session. */
+  const pageActions = async (headers: Record<string, string>) => {
+    const call = (path: string, method = "POST") =>
+      fetch(`${base}${path}`, { method, headers });
+    const list = async () =>
+      ((await (await call("/api/sync/archived", "GET")).json()) as { archives: unknown[] })
+        .archives;
+    await fetch(file("vuurtoren/vault.json"), { method: "PUT", headers, body: "{a}" });
+    const started = (await (await call("/api/sync/start-new")).json()) as {
+      moved: string;
+      loggedOut: number | null;
+    };
+    expect(await list()).toHaveLength(1);
+    expect((await call(`/api/sync/put-back?name=${started.moved}`)).status).toBe(200);
+    expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe("{a}");
+    const { moved } = (await (await call("/api/sync/start-new")).json()) as { moved: string };
+    expect((await call(`/api/sync/archived?name=${moved}`, "DELETE")).status).toBe(200);
+    expect(await list()).toHaveLength(0);
+    return started.loggedOut;
+  };
+
+  it("the server's own token may use the page actions", async () => {
+    await restart({ token: "server-token-for-scripts" });
+    expect(await pageActions({ authorization: "Bearer server-token-for-scripts" })).toBe(0);
+  });
+
+  it("with sign-in off this site may use the page actions", async () => {
+    await restart({ open: true });
+    expect(await pageActions({ "x-vuurtoren": "1" })).toBeNull();
   });
 
   it("lists archives newest first, also past -9 within one second", () => {
