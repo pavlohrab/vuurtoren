@@ -16,6 +16,7 @@ import { useSwipePages } from "./reader/useSwipePages.js";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
 import { BookScrub } from "./reader/BookScrub.js";
 import { DEFAULT_WPM, minutesFor, nextWpm, segmentOfToken } from "./reader/bookMath.js";
+import { segmentAtChar } from "./reader/flowAnchor.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import {
@@ -1217,9 +1218,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     book && bookAt.anchor !== null ? data?.tokens[bookAt.anchor]?.start : undefined;
   useEffect(() => {
     if (anchorChar === undefined || !plans) return;
-    const seg = plans.findIndex(
-      (p) => anchorChar >= p.segment.charStart && anchorChar < p.segment.charEnd,
-    );
+    const seg = segmentAtChar(plans, anchorChar);
     if (seg >= 0 && seg !== current) void Promise.resolve().then(() => passTo(seg));
     // passTo reads the latest state; this runs when the place or the segment moves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
