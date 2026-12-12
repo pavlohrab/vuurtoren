@@ -2401,3 +2401,10 @@ dl.card-meaning dd,
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* Scroll mode: the text flow in its own scroller, under the fixed margin row. */
+.scroll-flow {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

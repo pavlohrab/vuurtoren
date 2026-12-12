@@ -1,7 +1,7 @@
 /**
- * Where the reader is in a flowing text, without a DOM-wide scan: the first word on screen, and
- * the hidden page (segment) that holds a character offset. Scroll uses both; Book uses the
- * page lookup.
+ * Where the reader is in a flowing text: the first word on screen (found by walking the words
+ * in order, so ask once per settle, not per frame), and the hidden page (segment) that holds a
+ * character offset. Scroll uses both; Book uses the page lookup.
  */
 
 /** The first word whose line is at least partly between `viewTop` and `viewBottom`. */
@@ -9,8 +9,8 @@ export function firstVisibleWord(
   root: HTMLElement,
   viewTop: number,
   viewBottom: number,
-  /** The character offset of word `i`. Without it, `char` is 0. */
-  charOf?: (i: number) => number | undefined,
+  /** The character offset of word `i`. Words in the DOM carry only their index. */
+  charOf: (i: number) => number | undefined,
 ): { i: number; char: number } | null {
   const words = root.querySelectorAll<HTMLElement>(".k-tok[data-i]");
   for (const el of words) {
@@ -19,7 +19,7 @@ export function firstVisibleWord(
     if (r.top >= viewBottom) return null;
     if (r.bottom <= viewTop) continue;
     const i = Number(el.dataset["i"]);
-    return { i, char: charOf?.(i) ?? 0 };
+    return { i, char: charOf(i) ?? 0 };
   }
   return null;
 }
