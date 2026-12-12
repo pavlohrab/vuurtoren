@@ -5,12 +5,14 @@ truth; every other table is a projection that `rebuild()` can recreate by replay
 
 ## Entry points
 
-| Import           | Contents                                                                                  |
-| ---------------- | ----------------------------------------------------------------------------------------- |
-| `@app/db`        | `createRepository`, schema/migrations, ULID/HLC helpers, `contentHash`, types. No drivers |
-| `@app/db/node`   | `createNodeDriver(path = ":memory:")` on `node:sqlite` (tests, CLI)                       |
-| `@app/db/web`    | `createWebDriver(name = "vuurtoren")`: sqlite-wasm + opfs-sahpool in a dedicated worker   |
-| `@app/db/native` | `createNativeDriver(native)`: the desktop app's SQLite file via its Rust commands         |
+| Import               | Contents                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `@app/db`            | `createRepository`, schema/migrations, ULID/HLC helpers, `contentHash`, types. No drivers |
+| `@app/db/node`       | `createNodeDriver(path = ":memory:")` on `node:sqlite` (tests, CLI)                       |
+| `@app/db/web`        | `createWebDriver(name = "vuurtoren")`: sqlite-wasm + opfs-sahpool in a dedicated worker   |
+| `@app/db/native`     | `createNativeDriver(native)`: the desktop app's SQLite file via its Rust commands         |
+| `@app/db/web/worker` | the worker script behind `@app/db/web`                                                    |
+| `@app/db/testing`    | test helpers: a sync store in memory and a light Argon2id cost                            |
 
 The root export never imports `node:sqlite` or the web driver, so apps tree-shake cleanly.
 
@@ -35,6 +37,9 @@ repo.deviceId;
 ```
 
 Public calls are serialised internally (one connection, no interleaved transactions).
+
+Sync between devices lives in `src/sync/` and brings other devices' events in with
+`importEvents`; see [Sync](../../docs/dev/algorithms.md#9-sync).
 
 Helpers: `contentHash(text)` (SHA-256 hex of UTF-8, synchronous, pure) is the hash a
 `TextAnalyzed` event must carry; `createUlidGenerator`, `createHlc` (`tick`/`receive`),
@@ -78,8 +83,6 @@ Helpers: `contentHash(text)` (SHA-256 hex of UTF-8, synchronous, pure) is the ha
   `anki_words`, and Vuurtoren-added notes not yet answered count as pending (`learning`, 0.2);
   `notes_added` and `prioritized` (connected-mode Anki actions) are left aside. Without a profile,
   or with a profile saved before modes existed, the mode is connected.
-- **RPC** (`rpc.ts`): only allow-listed methods; `append` accepts known event types up to
-  `MAX_RPC_EVENT_CHARS`; `rebuild` is not remotely callable.
 - "seen" words **are included** in `learnerModel` (state `seen`, pKnown 0.1); consumers that want
   only known/learning words filter by state.
 
@@ -121,8 +124,6 @@ const repo = await createRepository(await createNodeDriver("/path/to/vuurtoren.d
 
 ## Limitations
 
-- No cross-device sync yet; `events(sinceId)` and `hlc` are the hooks for it. Remote events are
-  not yet ingested (only locally appended ones are applied).
 - Projections are computed in JS from a few small tables (`words()` loads all words of a
   language); fine for tens of thousands of words.
 - Last-write-wins by HLC is implemented only for word overrides; other projections follow log

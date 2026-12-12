@@ -15,18 +15,18 @@ from your provider if you want to use these features.
 Open **Settings → AI (optional)**, choose your provider and paste the API key it gave you. Choose a model,
 then press **Save key** and **Test connection**.
 
-| Provider          | Address                                                   | Default model             |
-| ----------------- | --------------------------------------------------------- | ------------------------- |
-| Anthropic         | `https://api.anthropic.com`                               | `claude-sonnet-5-5`       |
-| OpenAI            | `https://api.openai.com/v1`                               | `gpt-6.2-sol`             |
-| Google Gemini     | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash`        |
-| OpenRouter        | `https://openrouter.ai/api/v1`                            | `google/gemini-2.5-flash` |
-| Groq              | `https://api.groq.com/openai/v1`                          | `llama-3.3-70b-versatile` |
-| DeepSeek          | `https://api.deepseek.com/v1`                             | `deepseek-chat`           |
-| Mistral           | `https://api.mistral.ai/v1`                               | `mistral-small-latest`    |
-| Ollama (local)    | `http://localhost:11434/v1`                               | `llama3.2`                |
-| LM Studio (local) | `http://localhost:1234/v1`                                | `local-model`             |
-| Other             | any OpenAI-compatible address                             | your model                |
+| Provider                  | Address                                                   | Default model             |
+| ------------------------- | --------------------------------------------------------- | ------------------------- |
+| Anthropic (Claude)        | `https://api.anthropic.com`                               | `claude-sonnet-5-5`       |
+| OpenAI                    | `https://api.openai.com/v1`                               | `gpt-6.2-sol`             |
+| Google Gemini             | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash`        |
+| OpenRouter                | `https://openrouter.ai/api/v1`                            | `google/gemini-2.5-flash` |
+| Groq                      | `https://api.groq.com/openai/v1`                          | `llama-3.3-70b-versatile` |
+| DeepSeek                  | `https://api.deepseek.com/v1`                             | `deepseek-chat`           |
+| Mistral                   | `https://api.mistral.ai/v1`                               | `mistral-small-latest`    |
+| Ollama (local)            | `http://localhost:11434/v1`                               | `llama3.2`                |
+| LM Studio (local)         | `http://localhost:1234/v1`                                | `local-model`             |
+| Other (OpenAI-compatible) | any OpenAI-compatible address                             | your model                |
 
 ### Which model
 

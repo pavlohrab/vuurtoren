@@ -38,9 +38,9 @@ writing and speaking.
 
 ## All your words
 
-Below the review is the list of all your words. You can search it and show only new words, words
-you are learning, or words you know. Tap a word to see its meaning, its sentences and how your
-reviews went.
+On a computer, the list of all your words is next to the review. You can search it and show only
+new words, words you are learning, or words you know. Tap a word to see its meaning, its sentences
+and how your reviews went. On a phone, tap your level to go through your words one at a time.
 
 If you already know a word, press **I know it**, here or while reading, and it leaves your review.
 If you pressed it by mistake, press **Undo**, or later **Learn it again** on the word's card.

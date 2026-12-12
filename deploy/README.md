@@ -32,7 +32,7 @@ the port (a Cloudflare Tunnel or a reverse proxy) and open the address: it shows
 VUURTOREN_USER=me VUURTOREN_PASSWORD=… scripts/doctor.sh https://vuurtoren.example.org
 ```
 
-It checks the page, sign-in, the sync place and the language server with its data.
+It checks the page, sign-in, the sync folder and the language server with its data.
 
 ## Troubleshooting
 

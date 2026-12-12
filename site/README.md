@@ -1,6 +1,7 @@
 # site
 
-vuurtoren.app: one static page, no build step. Open `index.html` in a browser to see it.
+vuurtoren.app: static pages, no build step. The pages in `docs/` are made from the repository's
+`docs/` folder with `pnpm site:docs` and committed. Open `index.html` in a browser to see it.
 
 ## Publish
 

@@ -131,7 +131,7 @@ flowchart LR
   S -->|"BYOK"| AI["@app/ai -> provider"]
 ```
 
-- **Writes** are events appended to the log (`TextImported`, `NoteAdded`, `ExerciseAnswered`,
+- **Writes** are events appended to the log (`TextImported`, `NoteAddedToAnki`, `ExerciseAnswered`,
   ...). Projections in `@app/db` turn them into tables. Nothing writes a table directly, except
   the analysis cache below.
 - **Analysis cache.** Tokens and grammar hits from the language server are derived data.

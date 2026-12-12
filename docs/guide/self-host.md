@@ -60,12 +60,13 @@ which takes a few minutes. You can watch it with `docker compose logs -f nlp`.
 
 1. Open your server's address in a browser and sign in. You see **Your devices**.
 2. **First device** (your computer or your phone): in the app, open Settings → Your devices. On a
-   computer, open **Connect with a pairing code** and choose **Server sign-in**; on a phone, choose
-   **Connect to your server**. Type the address, your user name and password. Then choose **Start new sync
-   data** and a passphrase. Keep the recovery key it shows.
+   computer or an iPhone, open **Connect with a pairing code** and choose **Server sign-in**. In the
+   Android app, choose **Connect to your server → Connect manually → Server sign-in**. Type the
+   address, your user name and password. Then choose **Start new sync data** and a passphrase. Keep
+   the recovery key it shows.
 3. **Every other device:** connect the same way, or scan the QR code from **Add a device** on the
-   server's page with the phone. Then **Join existing sync data** with the same passphrase. Your words
-   and texts download.
+   server's page with the Android phone. Then **Join existing sync data** with the same passphrase.
+   Your words and texts download.
 
 If you lose a device, remove it on the server's page, and it can no longer sync.
 

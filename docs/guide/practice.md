@@ -5,10 +5,10 @@ of a sentence in order. A lesson usually takes a few minutes.
 
 ## Start a lesson
 
-Open **Practice**. You can choose a lesson with the words you tapped in
-the last text you read, a lesson with your new words, or a lesson with the words you got wrong this
-week. If you tapped two or more words on a page while reading, the end of the page also offers you
-a lesson with those words.
+Open **Practice**. You can choose today's exercises, a lesson with the words you tapped in the
+last text you read, a lesson with your new words, a lesson with the words you got wrong this week,
+or the grammar topic you got wrong most this week. If you tapped two or more words on a page while
+reading, the end of the page also offers you a lesson with those words.
 
 <figure class="clip-fig"><video class="clip" src="../clips/practise.webm" poster="../clips/practise.png" autoplay muted loop playsinline aria-label="Choose an answer in Practice and see if it was right."></video><figcaption>Choose an answer in Practice and see if it was right.</figcaption></figure>
 
@@ -28,8 +28,9 @@ As you get a word right, the app can offer it in a harder exercise.
    AI key (see [AI](../ai.md)), because the AI checks your sentence.
 
 The first time a word comes up, Practice shows it to you with its sound and a sentence before it
-asks anything. A word's card shows how far it got, and Practice shows how many of your words reached
-each step.
+asks anything. A word's card shows how far it got. Practice puts the steps in four stages,
+**Understand** (1 and 2), **Build** (3 and 4), **Write** (5) and **Use** (6), and shows how many of
+your words reached each stage.
 
 ## How it chooses
 

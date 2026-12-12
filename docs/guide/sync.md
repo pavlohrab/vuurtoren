@@ -13,12 +13,12 @@ to open your synced data.
 
 All your devices have to use the same sync folder. You can choose one of these.
 
-| Sync folder               | Devices                | Good for                               |
-| ------------------------- | ---------------------- | -------------------------------------- |
-| **Your computer**         | your phone, at home    | The easiest: one QR code, no account   |
-| Your own Vuurtoren server | computer and phone     | You [self-host](self-host.md) a server |
-| WebDAV                    | computer and phone     | Nextcloud, ownCloud, a NAS             |
-| A folder you already sync | computer (desktop app) | Syncthing, Dropbox, iCloud Drive       |
+| Sync folder               | Devices                     | Good for                               |
+| ------------------------- | --------------------------- | -------------------------------------- |
+| **Your computer**         | your Android phone, at home | The easiest: one QR code, no account   |
+| Your own Vuurtoren server | computer and phone          | You [self-host](self-host.md) a server |
+| WebDAV                    | computer and Android phone  | Nextcloud, ownCloud, a NAS             |
+| A folder you already sync | computer (desktop app)      | Syncthing, Dropbox, iCloud Drive       |
 
 **Vuurtoren Sync** (sync.vuurtoren.app) is planned. Then you'll just sign in, and your devices sync
 without setting anything up.
@@ -27,7 +27,7 @@ without setting anything up.
 
 Everything happens in **Settings → Your devices**.
 
-**Just your computer and your phone?** On the computer, choose Connect a phone → Show the QR code, and
+**Just your computer and an Android phone?** On the computer, choose Connect a phone → Show the QR code, and
 scan the QR code with the phone. There's no passphrase to make up. Keep the recovery key the computer shows
 you once. More on [Vuurtoren on your phone](../phones.md).
 
@@ -54,9 +54,9 @@ You can connect a device by typing the server's address, your user name and your
 device gets its own access, and the password itself is not kept.
 
 It's easier with a code. Open the server's address in a browser, sign in and press **Add a
-device**. On a phone you scan the QR code, and on a computer you paste the link under it. The code
-works once, for 10 minutes, and it never holds your passphrase. You can remove a device again on
-the server's **Your devices** page.
+device**. On Android you scan the QR code, and on a computer or an iPhone you paste the link under
+it. The code works once, for 10 minutes, and it never holds your passphrase. You can remove a device
+again on the server's **Your devices** page.
 
 A phone that syncs with your server also uses it as its language server, so it can prepare the
 texts you add on the phone. The desktop app doesn't need that, because it has its own.
@@ -75,7 +75,8 @@ texts you add on the phone. The desktop app doesn't need that, because it has it
 2. In Vuurtoren on each computer, choose **A folder you already sync** and pick that folder. Don't
    pick the folder where Vuurtoren keeps its own data.
 
-Phones can't share a folder like this, so on a phone use your server or WebDAV.
+Phones can't share a folder like this, so on Android use your server or WebDAV, and on an iPhone
+use your server.
 
 ## When two devices change the same thing
 

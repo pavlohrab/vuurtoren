@@ -39,10 +39,10 @@ you prefer to scroll, choose that under **Aa → Pages**.
 You choose how you read at the top of the page.
 
 - **Read** shows the text with the new words marked.
+- **Cloze** hides some words you already know, and you fill them in.
 - **Gloss** shows the English below the words you may not know, so you can read without
   stopping.
-- **Cloze** hides some words you are learning, and you fill them in.
-- **Side by side** shows each sentence with its English. It scrolls, also on a phone.
+- **Side by side** shows each sentence with its English under it.
 
 **Focus mode** (⤢, or the F key) shows only the text, on the whole screen. Esc takes you back.
 To replay the app tour, go to **Settings → Reading → Show the tour again**.
