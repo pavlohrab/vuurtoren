@@ -311,7 +311,13 @@ export function createLiveSync(deps: LiveSyncDeps) {
     let store: SyncStore;
     switch (place.kind) {
       case "server":
-        store = serverStore(place.url, place.token, fetch, pinned ? "computer" : "server");
+        store = serverStore(
+          place.url,
+          place.token,
+          fetch,
+          pinned ? "computer" : "server",
+          place.kept,
+        );
         break;
       case "webdav":
         if (!deps.desktop || !places.includes("webdav"))
