@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Reader, learningOpacity, matchAnswer } from "./Reader.js";
@@ -7,6 +7,31 @@ import { fixture } from "./test-fixtures.js";
 const TEXT = "Ik bel je morgen op.\n\nHet huis is groot.";
 
 describe("Reader", () => {
+  it("the highlighted paragraph is the one in the middle of the inner scroller, not the window", () => {
+    const f = fixture(TEXT);
+    const { container } = render(
+      <div className="scroller" style={{ overflowY: "auto" }}>
+        <Reader {...f} focusParagraphs />
+      </div>,
+    );
+    const scroller = container.querySelector<HTMLElement>(".scroller")!;
+    const paras = container.querySelectorAll<HTMLElement>(".k-reader > p");
+    const box = (top: number, bottom: number) =>
+      ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top }) as DOMRect;
+    // The scroller sits low on a tall window: its middle is 1000px, the window's is 400px.
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
+    scroller.getBoundingClientRect = () => box(900, 1100);
+    paras[0]!.getBoundingClientRect = () => box(380, 420); // at the window's middle
+    paras[1]!.getBoundingClientRect = () => box(980, 1020); // at the scroller's middle
+    act(() => {
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    return waitFor(() => {
+      expect(paras[1]).toHaveAttribute("data-current");
+      expect(paras[0]).not.toHaveAttribute("data-current");
+    });
+  });
+
   it("renders source text faithfully and splits paragraphs on blank lines", () => {
     const f = fixture(TEXT);
     const { container } = render(<Reader {...f} />);

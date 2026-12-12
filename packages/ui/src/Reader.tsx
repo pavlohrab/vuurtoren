@@ -141,8 +141,18 @@ function ReaderView({
         indexOf(document.activeElement) >= 0 ? indexOf(document.activeElement) : indexOf(sel);
       return k;
     };
+    // The middle of what is scrolled: the nearest scrolling ancestor (Scroll's inner scroller),
+    // else the window.
+    const scroller = (): HTMLElement | null => {
+      for (let el = root.parentElement; el; el = el.parentElement) {
+        const y = getComputedStyle(el).overflowY;
+        if (y === "auto" || y === "scroll") return el;
+      }
+      return null;
+    };
     const fromViewport = () => {
-      const mid = window.innerHeight / 2;
+      const box = scroller()?.getBoundingClientRect();
+      const mid = box ? (box.top + box.bottom) / 2 : window.innerHeight / 2;
       let bestK = 0;
       let bestD = Infinity;
       paras().forEach((p, k) => {

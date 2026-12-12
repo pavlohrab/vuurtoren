@@ -356,6 +356,13 @@ export function ReadingSettings({
               />
             </>
           ) : null}
+          {prefs.pages === "scroll" ? (
+            <Toggle
+              label="Highlight the paragraph I'm reading"
+              on={prefs.highlightParagraph}
+              onToggle={() => onChange({ highlightParagraph: !prefs.highlightParagraph })}
+            />
+          ) : null}
           {/* Book turns a page, Scroll scrolls a screen. */}
           {hasVolumeKeys() ? (
             <Toggle

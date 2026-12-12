@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { grammarTopic } from "@app/content";
@@ -179,31 +179,56 @@ describe("reading comforts", () => {
     }
   });
 
-  it("focus mode hides the chrome, dims other paragraphs (scrolling) and leaves on Esc", async () => {
+  it("focus mode goes full screen and dims nothing, in Scroll as in Book", async () => {
+    for (const pages of ["scroll", "turn"]) {
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages }));
+      setup();
+      await screen.findAllByText("bel");
+      act(() => document.body.focus());
+      fireEvent.keyDown(document.body, { key: "f" });
+      expect(document.documentElement).toHaveAttribute("data-reading-focus");
+      expect(document.querySelector(".k-reader--focus")).toBeNull();
+      expect(screen.getByRole("button", { name: /Leave focus mode/ })).toBeInTheDocument();
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      await waitFor(() =>
+        expect(document.documentElement).not.toHaveAttribute("data-reading-focus"),
+      );
+      cleanup();
+    }
+  });
+
+  it("highlighting the paragraph is off by default and the Aa menu turns it on and off (Scroll)", async () => {
+    expect(DEFAULT_PREFS.highlightParagraph).toBe(false);
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     setup();
     await screen.findAllByText("bel");
-    act(() => document.body.focus());
-    fireEvent.keyDown(document.body, { key: "f" });
-    expect(document.documentElement).toHaveAttribute("data-reading-focus");
+    expect(document.querySelector(".k-reader--focus")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
+    const pop = await screen.findByRole("dialog", { name: "Reading settings" });
+    const toggle = within(pop).getByRole("button", { name: "Highlight the paragraph I'm reading" });
+    await userEvent.click(toggle);
+    expect(readPrefs().highlightParagraph).toBe(true);
     const reader = document.querySelector(".k-reader")!;
     expect(reader).toHaveClass("k-reader--focus");
     expect(reader.querySelectorAll("p[data-current]")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /Leave focus mode/ })).toBeInTheDocument();
-    fireEvent.keyDown(document.body, { key: "Escape" });
-    await waitFor(() => expect(document.documentElement).not.toHaveAttribute("data-reading-focus"));
+    await userEvent.click(toggle);
+    expect(readPrefs().highlightParagraph).toBe(false);
     expect(reader).not.toHaveClass("k-reader--focus");
   });
 
-  it("focus mode on a book page dims nothing: there is no paragraph being scrolled to", async () => {
-    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+  it("the paragraph setting is offered in Scroll only, and Book never dims", async () => {
+    localStorage.setItem(
+      "vuurtoren-reader-prefs",
+      JSON.stringify({ pages: "turn", highlightParagraph: true }),
+    );
     setup();
     await screen.findAllByText("bel");
-    act(() => document.body.focus());
-    fireEvent.keyDown(document.body, { key: "f" });
-    expect(document.documentElement).toHaveAttribute("data-reading-focus");
     expect(document.querySelector(".k-reader--focus")).toBeNull();
-    fireEvent.keyDown(document.body, { key: "Escape" });
+    await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
+    const pop = await screen.findByRole("dialog", { name: "Reading settings" });
+    expect(
+      within(pop).queryByRole("button", { name: "Highlight the paragraph I'm reading" }),
+    ).toBeNull();
   });
 });
 

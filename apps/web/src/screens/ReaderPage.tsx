@@ -1528,7 +1528,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             marks={markLabels}
             openMark={openMark?.sent ?? null}
             onMarkClick={onMarkClick}
-            focusParagraphs={readingFocus && !book}
+            focusParagraphs={!book && prefs.highlightParagraph}
             onTokenClick={onTokenClick}
             onClozeAnswer={onClozeAnswer}
           />
