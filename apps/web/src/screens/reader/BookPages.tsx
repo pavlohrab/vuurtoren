@@ -692,7 +692,8 @@ export function BookPages(props: Props) {
     s.screen = 0;
     s.anchor = null;
     s.lastReport = "";
-    const start = latest.current.start;
+    // From the props: `latest` is a render behind here.
+    const start = props.start;
     if (start && start.pageKey === props.pageKey && s.usedStart !== start.pageKey) {
       s.usedStart = start.pageKey;
       s.startChar = start.char;
