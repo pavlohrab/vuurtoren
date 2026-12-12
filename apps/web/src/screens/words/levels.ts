@@ -40,9 +40,12 @@ export function levelOf(index: StarterIndex, key: string): number | null {
   return r === undefined ? null : starterLevelOfRank(r);
 }
 
-/** "A1 · 1–500" (the starter level's CEFR band and its words); null: "Other words". */
-export function levelLabel(index: StarterIndex, level: number | null): string {
-  const l = level === null ? undefined : index.levels.find((x) => x.level === level);
+/**
+ * "A1 · 1–500" (the starter level's CEFR band and its words); null: "Other words". The one
+ * name of a level on every screen: the last level ends at the list's last word.
+ */
+export function levelLabel(index: StarterIndex | undefined, level: number | null): string {
+  const l = level === null ? undefined : index?.levels.find((x) => x.level === level);
   if (!l) return level === null ? "Other words" : starterLevelName(level);
   return starterLevelName(l.level, l.to);
 }

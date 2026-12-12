@@ -23,7 +23,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { clipId, starterLevelName, wordClipText } from "@app/anki";
+import { clipId, wordClipText } from "@app/anki";
 import { isMeaningKey, metMeaningEntry } from "@app/core";
 import { Button, EmptyState, Skeleton, useNativeMode, useToast } from "@app/ui";
 import { PlayButton, useSay } from "../../audio/useSay.js";
@@ -31,7 +31,7 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import { useDeckChoice } from "../useDeckChoice.js";
-import { type StarterIndex, levelOf } from "./levels.js";
+import { type StarterIndex, levelLabel, levelOf } from "./levels.js";
 import { ALL_WORDS, loadStarterIndex, useCurrentLevel, useLevelProgress } from "./WordsRoom.js";
 import "./wordStack.css";
 
@@ -380,7 +380,7 @@ export function WordStack({
     { id: "reading", label: "Met while reading" },
     { id: "learning", label: "Learning" },
     { id: "new", label: "New" },
-    ...levels.map((l) => ({ id: `level:${l}` as StackChoice, label: starterLevelName(l) })),
+    ...levels.map((l) => ({ id: `level:${l}` as StackChoice, label: levelLabel(index.data, l) })),
   ];
   // Words left in a level: the slice's size less its known words, as in the strip on top
   // ("69 of 500 known"), so the two add up; with Anki the stack holds fewer.
@@ -391,7 +391,7 @@ export function WordStack({
     : null;
   const left =
     stackLevel !== null && leftCount !== null
-      ? `${leftCount.toLocaleString("en")} ${leftCount === 1 ? "word" : "words"} left in ${starterLevelName(stackLevel)}`
+      ? `${leftCount.toLocaleString("en")} ${leftCount === 1 ? "word" : "words"} left in ${levelLabel(index.data, stackLevel)}`
       : null;
 
   // The chosen chip in view: a level chip sits past the phone's right edge.

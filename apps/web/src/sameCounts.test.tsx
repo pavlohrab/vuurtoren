@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 import { createMockServices } from "./services/mock.js";
 import type { AppServices } from "./services/types.js";
+import { loadStarterIndex } from "./screens/words/WordsRoom.js";
+import { levelLabel, levelProgress } from "./screens/words/levels.js";
 
 function open(url: string, services: AppServices) {
   render(<App services={services} history={createMemoryHistory({ initialEntries: [url] })} />);
@@ -79,5 +81,28 @@ describe("today's cards", () => {
     expect(await within(today).findByRole("link", { name: /exercise|Practice/ })).toBeVisible();
     expect(within(today).queryByRole("link", { name: /cards? today/i })).toBeNull();
     expect(document.querySelector('a[href^="/review"]')).toBeNull();
+  });
+});
+
+describe("your level", () => {
+  it("opening a word on the Words desk does not change how many words of a level you know", async () => {
+    // Every level number (ring, desk list, strip) is levelProgress over services.words.
+    const s = createMockServices({ latencyMs: 0, synced: true });
+    const index = await loadStarterIndex();
+    const keys = [...index.rank.keys()];
+    const known = async () =>
+      levelProgress(index, await s.words({ keys, withMeanings: true, limit: 100_000 })).map(
+        (p) => p.known,
+      );
+    const before = await known();
+    for (const w of await s.words({ limit: 20 })) await s.inspectWord(w.key);
+    expect(await known()).toEqual(before);
+  });
+
+  it("the phone's level chips name each level as the computer's level list does", async () => {
+    const index = await loadStarterIndex();
+    const last = index.levels.at(-1)!;
+    open("/words/all?layout=cards", createMockServices({ latencyMs: 0, synced: true }));
+    expect(await screen.findByRole("radio", { name: levelLabel(index, last.level) })).toBeVisible();
   });
 });

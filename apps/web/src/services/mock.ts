@@ -1286,7 +1286,8 @@ export function createMockServices(
       if (!e) throw new Error("Unknown word");
       for (const t of texts.values()) {
         const tokens = t.tokens ?? [];
-        const tok = tokens.find((x) => x.is_word && lexicon.get(ensure(x.text).key) === e);
+        // Only looks: a token that is no word yet (a number) must not become one here.
+        const tok = tokens.find((x) => x.is_word && bySurface.get(x.text.toLowerCase()) === e.key);
         if (tok) return entryOf(t, tokens, tok, e);
       }
       const empty = {
