@@ -879,16 +879,16 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     return { glosses: text, glossNotes: notes };
   }, [glossSets, glossData]);
 
-  // Sentences of the current page, and what the grammar marks show on it.
-  const pageTokens = useMemo(() => new Set(plan?.tokens.map((t) => t.i) ?? []), [plan]);
-  const pageSentences = useMemo(() => {
-    const out = new Set<number>();
-    for (const i of pageTokens) {
-      const sent = data?.tokens[i]?.sent;
-      if (sent !== undefined) out.add(sent);
-    }
-    return out;
-  }, [pageTokens, data]);
+  // The pages whose grammar shows: the current one, and in Scroll the ones near it too (the same
+  // as Gloss), because several can be on screen.
+  const grammarPages = useMemo(
+    () => (book ? (plan ? [plan] : []) : flowPlans.slice(Math.max(0, current - 1), current + 4)),
+    [book, plan, flowPlans, current],
+  );
+  const pageTokens = useMemo(
+    () => new Set(grammarPages.flatMap((p) => p.tokens.map((t) => t.i))),
+    [grammarPages],
+  );
   // Side by side: the page's sentences with their English and word pairs, and a word-order
   // note per sentence for the structure view.
   const side = mode === "side";
@@ -958,13 +958,21 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     return out;
   }, [side, data, hits, sentenceList]);
 
-  const marks = useMemo(
-    () =>
-      marksOn && !focusTopic && !side
-        ? marginMarks(hits, markContext, pageSentences)
-        : new Map<number, MarginMark>(),
-    [marksOn, focusTopic, hits, markContext, pageSentences, side],
-  );
+  const marks = useMemo(() => {
+    const out = new Map<number, MarginMark>();
+    if (!marksOn || focusTopic || side) return out;
+    // Each page on its own, so a page keeps its marks while the reader scrolls.
+    for (const p of grammarPages) {
+      const sents = new Set<number>();
+      for (const t of p.tokens) {
+        const sent = data?.tokens[t.i]?.sent;
+        if (sent !== undefined) sents.add(sent);
+      }
+      for (const [sent, m] of marginMarks(hits, markContext, sents))
+        if (!out.has(sent)) out.set(sent, m);
+    }
+    return out;
+  }, [marksOn, focusTopic, hits, markContext, grammarPages, data?.tokens, side]);
   const markLabels = useMemo(
     () => new Map([...marks].map(([sent, m]) => [sent, `Grammar: ${m.topic.title}`])),
     [marks],
@@ -986,6 +994,16 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     for (const h of shown) for (const i of h.tokens) out.set(i, label);
     return out;
   }, [focusTopic, focusHits, openMarkData]);
+  // In Scroll the pages near the reader change as they move: the hit jumped to stays the same one.
+  const [hitsWere, setHitsWere] = useState(focusHits);
+  if (plan && hitsWere !== focusHits) {
+    setHitsWere(focusHits);
+    const hit = hitIndex !== null ? hitsWere[hitIndex] : undefined;
+    if (!book && hit) {
+      const k = focusHits.indexOf(hit);
+      setHitIndex(k >= 0 ? k : null);
+    }
+  }
   const currentHitTokens = useMemo(
     () => new Set(hitIndex !== null ? (focusHits[hitIndex]?.tokens ?? []) : []),
     [hitIndex, focusHits],

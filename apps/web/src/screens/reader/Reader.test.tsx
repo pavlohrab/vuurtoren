@@ -6,13 +6,14 @@ import { grammarTopic } from "@app/content";
 import type { GrammarHit } from "@app/core";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
+import type { AppServices } from "../../services/types.js";
 import { levelFromVocabulary, marginMarks, topicPriority } from "./grammarMarks.js";
 import { DEFAULT_PREFS, readPrefs, writePrefs } from "./readerPrefs.js";
 import { fakeFlowLayout, scrollToWord } from "./fakeFlowLayout.js";
 
-function setup(path = "/read/t-utrecht") {
+function setup(wrap: (s: AppServices) => AppServices = (s) => s, path = "/read/t-utrecht") {
   const history = createMemoryHistory({ initialEntries: [path] });
-  const services = createMockServices({ latencyMs: 0 });
+  const services = wrap(createMockServices({ latencyMs: 0 }));
   render(<App services={services} history={history} />);
   return { history, services };
 }
@@ -62,12 +63,12 @@ describe("grammar margin marks", () => {
   });
 
   it("'Highlight this' marks the topic all through the text, with a count and ‹ ›", async () => {
-    // The scroll reader: scrolling to the second page makes it the page the count is for.
+    // The scroll reader: the count covers the pages near the reader, here the whole text.
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();
     setup();
     await userEvent.click(
-      await screen.findByRole("button", { name: "Grammar: Separable verbs" }, SLOW),
+      (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
     await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
     expect(
@@ -75,20 +76,22 @@ describe("grammar margin marks", () => {
     ).toBeInTheDocument();
     const status = () =>
       within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status");
-    expect(status()).toHaveTextContent("1 on this page");
+    expect(status()).toHaveTextContent("3 on this page");
     // In focus, margin marks step aside.
     expect(screen.queryByRole("button", { name: /^Grammar: / })).toBeNull();
 
-    scrollToWord("Vandaag");
-    await waitFor(() => expect(status()).toHaveTextContent("2 on this page"));
+    // The second page's are marked while the first is the current one.
     expect(tok("neemt")).toHaveClass("k-tok--spot");
     expect(tok("trein")).not.toHaveClass("k-tok--spot");
 
     await userEvent.click(screen.getByRole("button", { name: "Next one" }));
-    expect(status()).toHaveTextContent("1 of 2 on this page");
+    expect(status()).toHaveTextContent("1 of 3 on this page");
+    expect(tok("bel")).toHaveClass("k-tok--spot-current");
+    await userEvent.click(screen.getByRole("button", { name: "Next one" }));
+    expect(status()).toHaveTextContent("2 of 3 on this page");
     expect(tok("staat")).toHaveClass("k-tok--spot-current");
     await userEvent.click(screen.getByRole("button", { name: "Next one" }));
-    expect(status()).toHaveTextContent("2 of 2 on this page");
+    expect(status()).toHaveTextContent("3 of 3 on this page");
     expect(tok("neemt")).toHaveClass("k-tok--spot-current");
     expect(tok("staat")).not.toHaveClass("k-tok--spot-current");
 
@@ -99,12 +102,70 @@ describe("grammar margin marks", () => {
     expect(screen.queryByRole("group", { name: "Highlight grammar" })).toBeNull();
   });
 
-  it("the picker (in the … menu) suggests topics and searches the ones in the text", async () => {
-    // The scroll reader: scrolling to the second page makes it the page the count is for.
+  it("in Scroll the next page has its marks too; in Book only the current one", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();
     setup();
-    await screen.findByRole("button", { name: "Grammar: Separable verbs" }, SLOW);
+    await screen.findAllByRole("button", { name: /^Grammar: / }, SLOW);
+    const scroll = screen.getAllByRole("button", { name: /^Grammar: / }).length;
+    expect(scroll).toBeGreaterThan(1);
+    cleanup();
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    setup();
+    await screen.findByRole("button", { name: /^Grammar: / }, SLOW);
+    expect(screen.getAllByRole("button", { name: /^Grammar: / })).toHaveLength(1);
+  });
+
+  it("in Scroll the hit jumped to stays the same one as the pages near the reader change", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    // A page per sentence: from the last page, the first one is out of reach.
+    setup((s) => ({
+      ...s,
+      getReading: async (id) => {
+        const v = await s.getReading(id);
+        if (!v) return v;
+        const starts = ["Ik", "Ze", "Vandaag", "Ze"].map((w, k) =>
+          v.text.content.indexOf(w, k === 3 ? v.text.content.indexOf("vertrekt") : 0),
+        );
+        const all = v.plans.flatMap((p) => p.tokens);
+        return {
+          ...v,
+          plans: starts.map((charStart, k) => {
+            const charEnd = starts[k + 1] ?? v.text.content.length;
+            const inPage = (i: number) =>
+              v.tokens[i]!.start >= charStart && v.tokens[i]!.start < charEnd;
+            return {
+              ...v.plans[0]!,
+              segment: { ...v.plans[0]!.segment, charStart, charEnd },
+              tokens: all.filter((t) => inPage(t.i)),
+              clozes: [],
+            };
+          }),
+        };
+      },
+    }));
+    await userEvent.click(
+      (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    const status = () =>
+      within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status");
+    expect(status()).toHaveTextContent("3 on this page");
+    for (let k = 0; k < 3; k++)
+      await userEvent.click(screen.getByRole("button", { name: "Next one" }));
+    expect(tok("neemt")).toHaveClass("k-tok--spot-current");
+    scrollToWord("neemt");
+    await waitFor(() => expect(status()).toHaveTextContent("2 of 2 on this page"));
+    expect(tok("neemt")).toHaveClass("k-tok--spot-current");
+  });
+
+  it("the picker (in the … menu) suggests topics and searches the ones in the text", async () => {
+    // The scroll reader: the next page's are marked too.
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    setup();
+    await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW);
     await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "Highlight grammar: off. Choose" }),
@@ -117,13 +178,7 @@ describe("grammar margin marks", () => {
     await userEvent.click(option);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const focus = screen.getByRole("group", { name: "Highlight grammar" });
-    expect(within(focus).getByRole("status")).toHaveTextContent("None on this page");
-    scrollToWord("Vandaag");
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status"),
-      ).toHaveTextContent("1 on this page"),
-    );
+    expect(within(focus).getByRole("status")).toHaveTextContent("1 on this page");
     expect(tok("omdat")).toHaveClass("k-tok--spot");
   });
 });
