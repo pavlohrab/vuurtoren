@@ -85,6 +85,10 @@ export function createApiServer(opts: ApiOptions): Server {
         const { done, makesVault } = mayWrite(who, parts, method);
         if (method === "PUT") {
           const bytes = new Uint8Array(await readBody(req, MAX_SYNC_FILE_BYTES));
+          // The body took time: start new sync or put back may have signed this token out since.
+          if (who.via === "sync" && !auth.syncTokens.get(who.tokenId)) {
+            throw new HttpFail(401, "Sign-in required.");
+          }
           // A new vault (If-None-Match: *, or a token's first one): only when there is none
           // yet, also when two devices press Start at the same moment.
           if (makesVault || req.headers["if-none-match"] === "*") {
@@ -111,7 +115,34 @@ export function createApiServer(opts: ApiOptions): Server {
       sync.restore(q.get("name") ?? "", q.get("replace") === "1");
       return json(res, 200, { ok: true }, headers);
     }
+    // The server's page: start new, put a copy back, delete a copy. A signed-in session only.
+    if (path === "/api/sync/copies" && method === "GET") {
+      onlyPage(who);
+      return json(res, 200, { ok: true, copies: sync.archiveList() }, headers);
+    }
+    if (path === "/api/sync/start-new" && method === "POST") {
+      onlyPage(who);
+      const moved = sync.archive();
+      return json(res, 200, { ok: true, moved, signedOut: auth.syncTokens.revokeAll() }, headers);
+    }
+    if (path === "/api/sync/put-back" && method === "POST") {
+      onlyPage(who);
+      const moved = sync.restore(q.get("name") ?? "", true);
+      return json(res, 200, { ok: true, moved, signedOut: auth.syncTokens.revokeAll() }, headers);
+    }
+    if (path === "/api/sync/copy" && method === "DELETE") {
+      onlyPage(who);
+      sync.deleteArchive(q.get("name") ?? "");
+      return json(res, 200, { ok: true }, headers);
+    }
     throw new HttpFail(404, "Not found.");
+  }
+
+  /** The page's own actions: never a sync token, not even one that may replace the vault. */
+  function onlyPage(who: Identity): void {
+    if (who.via === "sync") {
+      throw new HttpFail(403, "Only the server's page can do this. Sign in there.");
+    }
   }
 
   /** Moving the sync data aside or back: a session, or a sync token that may replace the vault. */

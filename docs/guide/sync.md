@@ -62,6 +62,22 @@ again on the server's **Your devices** page.
 A phone that syncs with your server also uses it as the server that prepares texts, so it can
 prepare the texts you add on the phone. The desktop app doesn't need that, because it has its own.
 
+## Start new sync
+
+Use this when you want to begin again with a clean server. Open the server's **Your devices** page,
+open **Start new sync** and press the button. The sync data on the server moves aside as a copy, every
+device is logged out, and pairing codes that were not used are cleared. Each device keeps its own data.
+
+Connect every device again. On each device, open Settings → Your devices and choose **Stop syncing**.
+Your data stays on the device. Then, on the server's page, choose Connect a phone and press **Show
+the QR code**. On a phone, scan the code. On a computer or an iPhone, paste the link under it. The
+server is empty now, so choose **Start syncing from this device** on one device and **Join your
+synced data** on the others.
+
+The copies are listed under **Earlier sync data** with their date and size. **Put back** makes a copy
+the sync data again. The current data moves aside first, and every device is logged out again.
+**Delete** removes a copy for good. A copy stays on the server until you delete it. Earlier copies count toward the server's sync space, so delete the ones you no longer need.
+
 ## WebDAV (Nextcloud)
 
 1. In Nextcloud Files, make a folder called `Vuurtoren`.
@@ -99,7 +115,7 @@ you lose your passphrase, type the recovery key where Vuurtoren asks for the pas
 syncing on one device, use Settings → Your devices; its data stays on it.
 
 If you lose a device, remove its access on the server's **Your devices** page. That stops future
-syncs from that device. The device may still have a local copy.
+syncs from that device. The device may still have a local copy. To log out every device at once, use **Start new sync**.
 
 When your phone connects to your computer at home (Settings → Your devices → Connect a phone), the
 computer listens on port 47120. If a firewall on the computer blocks it, the phone can't reach it,

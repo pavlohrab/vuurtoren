@@ -11,6 +11,8 @@ export function serverStore(
   token: string,
   fetch: typeof globalThis.fetch,
   kind: "server" | "computer" = "server",
+  /** This device was paired with the server (its token is kept), so a 401 means signed out. */
+  paired = false,
 ): SyncStore {
   const base = url.replace(/\/+$/, "");
   // X-Vuurtoren: a server with sign-in off has no token to check, and asks for it on writes.
@@ -27,7 +29,12 @@ export function serverStore(
       throw new SyncPlaceError(`Cannot reach ${placeName(kind)}.`);
     }
     if (res.status === 401) {
-      throw new SyncPlaceError(`${placeName(kind, "The")} did not accept the sync token.`);
+      // A server that started new sync, or put data back, signed every device out.
+      throw new SyncPlaceError(
+        kind === "server" && paired
+          ? "The server signed this device out. Stop syncing on this device (Settings → Your devices → Stop syncing), then connect it again: open the server's page, choose Connect a phone, and scan the code or paste its link."
+          : `${placeName(kind, "The")} did not accept the sync token.`,
+      );
     }
     // The user's computer moved to another place: it says where to go now.
     if (res.status === 410) {

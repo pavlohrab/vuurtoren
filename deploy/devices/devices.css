@@ -139,7 +139,45 @@ input:focus-visible {
   gap: 16px;
   align-items: start;
 }
-.code[hidden] {
+.codesummary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 19px;
+  font-weight: 600;
+}
+details[open] > summary {
+  margin-bottom: 6px;
+}
+h3 {
+  margin: 8px 0 0;
+  font-size: 16px;
+}
+.list li > .actions,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.confirm-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+[hidden] {
   display: none;
 }
 .qr svg {
