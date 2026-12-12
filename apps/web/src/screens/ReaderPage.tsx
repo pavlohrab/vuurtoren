@@ -257,16 +257,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [revealed, setRevealed] = useState<ReadonlySet<number>>(new Set());
   /** Credit per answered cloze token: 1 unaided, 0.5 with the letter hint, 0 wrong or revealed. */
   const [credits, setCredits] = useState<ReadonlyMap<number, number>>(new Map());
-  const lookups = useRef(0);
+  /** Taps on each page (by segment): the next page's words are on screen before it is read. */
+  const lookups = useRef(new Map<number, number>());
   /**
-   * Words tapped on this page that are not blanks and have no English on screen, by token index:
+   * Words tapped on each page that are not blanks and have no English on screen, by token index:
    * the look-ups of the signal for new words, each word once, as `expectedUnknown` counts it.
    */
-  const plainLookups = useRef(new Set<number>());
+  const plainLookups = useRef(new Map<number, Set<number>>());
   /** The words tapped on each page, for "Practise these words" at its end (algorithms.md 5.7.7). */
   const [pageTaps, setPageTaps] = useState<Map<number, string[]>>(new Map());
   /** Segments finished in this visit; going back and forward again must not re-submit them. */
   const finished = useRef(new Set<number>());
+  /** Segments being saved right now. */
+  const saving = useRef(new Map<number, Promise<void>>());
   const [finishing, setFinishing] = useState(false);
   /** The last page was finished: show the calm completion panel with the next steps. */
   const [complete, setComplete] = useState(startDone);
@@ -366,8 +369,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setSelected(null);
     setRevealed(new Set());
     setCredits(new Map());
-    lookups.current = 0;
-    plainLookups.current = new Set();
+    lookups.current.clear();
+    plainLookups.current.clear();
   }, []);
 
   // Reading comforts (per device) and reading focus mode.
@@ -1079,10 +1082,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // diminutive) counts as help on this page, but must not bring the lemma's card back.
     const shown = englishOnScreen(seg);
     const blank = segPlan?.clozes.includes(i) || (t && segPlan?.clozes.includes(t.i));
-    if (key && t && shown && !shown.has(t.i) && !blank) plainLookups.current.add(t.i);
-    if (key && t && contextGloss(t).notTheCard) lookups.current += 1;
-    else if (key) {
-      lookups.current += 1;
+    if (key) lookups.current.set(seg, (lookups.current.get(seg) ?? 0) + 1);
+    if (key && t && shown && !shown.has(t.i) && !blank)
+      plainLookups.current.set(seg, (plainLookups.current.get(seg) ?? new Set()).add(t.i));
+    if (key && !(t && contextGloss(t).notTheCard)) {
       setPageTaps((m) => {
         const cur = m.get(seg) ?? [];
         return cur.includes(key) ? m : new Map(m).set(seg, [...cur, key]);
@@ -1132,7 +1135,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
    * "easy" signal with no stats.
    */
   const recordSegment = async (seg: number, p: SegmentPlan) => {
+    // A pass and Finish can meet on one page: the second waits for the save that is running, and
+    // saves the page itself only when that one failed.
+    while (saving.current.has(seg)) await saving.current.get(seg)!.catch(() => {});
     if (!data || finished.current.has(seg) || seg < data.text.lastSegment) return;
+    const save = saveSegment(data, seg, p);
+    saving.current.set(seg, save);
+    try {
+      await save;
+    } finally {
+      saving.current.delete(seg);
+    }
+  };
+  const saveSegment = async (data: ReadingView, seg: number, p: SegmentPlan) => {
     const words = p.tokens.filter(isWord).length;
     // In one flow (book mode) the answers of all pages are kept: count this page's own.
     const own = new Set(p.clozes);
@@ -1149,19 +1164,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const per100 = (n: number) => (words > 0 ? (n / words) * 100 : 0);
     await services.finishSegment(textId, seg, {
       clozeAccuracy: tested > 0 ? credit / tested : null,
-      lookupsPer100: per100(lookups.current),
+      lookupsPer100: per100(lookups.current.get(seg) ?? 0),
       englishShown: mode === "gloss" || mode === "side",
       // Look-ups against the unknown words the model expects, both over the words without
       // their English on screen; Side by side shows every word's English.
       signal: {
-        lookupsPer100: per100(plainLookups.current.size),
+        lookupsPer100: per100(plainLookups.current.get(seg)?.size ?? 0),
         expectedPer100: shown ? per100(expectedUnknown(p, data.tokens, shown)) : 0,
       },
       blankCredits,
     });
     finished.current.add(seg);
-    lookups.current = 0;
-    plainLookups.current = new Set();
+    lookups.current.delete(seg);
+    plainLookups.current.delete(seg);
     // The reader's speed, for the time left: this page's words over the time it was open.
     const faster = nextWpm(wpm, words, Date.now() - pageStart.current);
     writeLocal(WPM_KEY, String(faster));

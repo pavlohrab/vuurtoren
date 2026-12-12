@@ -940,3 +940,115 @@ describe("ReaderPage: Scroll's controls", () => {
     expect(html).not.toHaveAttribute("data-book-bare");
   });
 });
+
+describe("ReaderPage: each page is recorded once, with its own taps", () => {
+  let restoreLayout = () => {};
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+  });
+  afterEach(() => restoreLayout());
+
+  type Finish = AppServices["finishSegment"];
+  /** Open the two-page text with `finishSegment` behind `gate`; returns its calls. */
+  const open = (gate: (n: number) => Promise<void> = async () => {}) => {
+    const calls: Parameters<Finish>[] = [];
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (...args) => {
+        calls.push(args);
+        await gate(calls.length);
+        return s.finishSegment(...args);
+      },
+    }));
+    return calls;
+  };
+  const gated = () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    return { gate, release: () => act(async () => release()) };
+  };
+  const finishButton = () => screen.getByRole("button", { name: "Finish" });
+  const done = () => screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 });
+
+  for (const pages of ["turn", "scroll"]) {
+    it(`a tap on the second page counts for the second page (${pages})`, async () => {
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages }));
+      const calls = open();
+      // "boek" is on the second page; the first is still the current one.
+      await userEvent.click(await screen.findByText("boek"));
+      if (pages === "scroll") await userEvent.click(finishButton());
+      else {
+        act(() => (document.activeElement as HTMLElement | null)?.blur());
+        // Without a layout the book has one screen, so a turn ends the text.
+        fireEvent.keyDown(document.body, { key: "ArrowRight" });
+      }
+      await done();
+      expect(calls.map((c) => c[1])).toEqual([0, 1]);
+      expect(calls[0]![2].lookupsPer100).toBe(0);
+      expect(calls[0]![2].signal!.lookupsPer100).toBe(0);
+      expect(calls[1]![2].lookupsPer100).toBeGreaterThan(0);
+      expect(calls[1]![2].signal!.lookupsPer100).toBeGreaterThan(0);
+    });
+  }
+
+  it("Finish during a pass waits for it and records the page once", async () => {
+    const { gate, release } = gated();
+    const calls = open((n) => (n === 1 ? gate : Promise.resolve()));
+    await screen.findByText("trein");
+    scrollToWord("trein");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await userEvent.click(finishButton());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls.map((c) => c[1])).toEqual([0]);
+    expect(screen.queryByRole("heading", { name: "Een dag in Utrecht", level: 2 })).toBeNull();
+    await release();
+    await done();
+    expect(calls.map((c) => c[1])).toEqual([0, 1]);
+  });
+
+  it("a pass during Finish does not record the page again", async () => {
+    const { gate, release } = gated();
+    const calls = open((n) => (n === 1 ? gate : Promise.resolve()));
+    await screen.findByText("trein");
+    await userEvent.click(finishButton());
+    await waitFor(() => expect(calls).toHaveLength(1));
+    scrollToWord("trein");
+    // The scroll has settled when the line at the foot moves.
+    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    await release();
+    await done();
+    expect(calls.map((c) => c[1])).toEqual([0, 1]);
+  });
+
+  it("a save that failed is tried again by Finish, with the page's taps", async () => {
+    const calls = open(async (n) => {
+      if (n === 1) throw new Error("Disk is full");
+    });
+    await userEvent.click(await screen.findByText("zus"));
+    scrollToWord("trein");
+    expect(await screen.findByText("Disk is full")).toBeInTheDocument();
+    await userEvent.click(finishButton());
+    await done();
+    expect(calls.map((c) => c[1])).toEqual([0, 0, 1]);
+    expect(calls[1]![2].lookupsPer100).toBeGreaterThan(0);
+    expect(calls[1]![2]).toEqual(calls[0]![2]);
+  });
+
+  it("Finish tries a page again when the pass it waited for fails", async () => {
+    const { gate, release } = gated();
+    const calls = open(async (n) => {
+      if (n > 1) return;
+      await gate;
+      throw new Error("Disk is full");
+    });
+    await screen.findByText("trein");
+    scrollToWord("trein");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await userEvent.click(finishButton());
+    await release();
+    await done();
+    expect(calls.map((c) => c[1])).toEqual([0, 0, 1]);
+  });
+});
