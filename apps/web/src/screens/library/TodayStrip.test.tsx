@@ -126,7 +126,7 @@ describe("Read: the Today strip", () => {
     });
     const today = await screen.findByRole("region", { name: "Today" });
     expect(await within(today).findByText("Continue reading")).toBeVisible();
-    expect(within(today).getByText(/^Page 3 of 5/)).toBeVisible();
+    expect(within(today).getByText("2 min left")).toBeVisible();
   });
 
   it("shows the text opened last, not started yet, before the reading plans are made", async () => {
@@ -138,7 +138,7 @@ describe("Read: the Today strip", () => {
     });
     const today = await screen.findByRole("region", { name: "Today" });
     expect(await within(today).findByText("Next to read")).toBeVisible();
-    expect(within(today).getByText("2 pages")).toBeVisible();
+    expect(within(today).getByText("3 min")).toBeVisible();
   });
 
   it("waits for the plans when the text to start is the one the learner knows best", async () => {

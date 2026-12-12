@@ -1,4 +1,6 @@
 import type { TextListItem } from "./services/types.js";
+import { DEFAULT_WPM, minutesFor } from "./screens/reader/bookMath.js";
+import { readLocal } from "./storage/local.js";
 
 /** Words per reader page (the reader's segment target, packages/core reading/segment.ts). */
 const WORDS_PER_PAGE = 150;
@@ -18,6 +20,21 @@ export function pagesOf(t: PageFields) {
   const pages = t.pages ?? Math.max(1, Math.ceil(t.wordCount / WORDS_PER_PAGE));
   const page = Math.min(t.lastSegment + 1, pages);
   return { pages, page, done: Math.min(1, t.lastSegment / pages) };
+}
+
+/** The reader's own speed on this device, words a minute (the reader keeps it up to date). */
+export function readingWpm(): number {
+  return Number(readLocal("vuurtoren-reading-wpm")) || DEFAULT_WPM;
+}
+
+/**
+ * Minutes of reading left: the words after the pages read, at `wpm`. The progress Read shows,
+ * because the book reader's "min left" is the same count; its page numbers are screens, which
+ * change with the device and the text size, so Read does not show plan pages.
+ */
+export function minutesLeft(t: PageFields, wpm: number): number {
+  const { done } = pagesOf(t);
+  return minutesFor(Math.round(t.wordCount * (1 - done)), wpm);
 }
 
 /** Where a text stands: not started, in progress (page to continue on) or finished. */

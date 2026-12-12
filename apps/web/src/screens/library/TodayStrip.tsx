@@ -13,15 +13,13 @@ import { Button, Skeleton, TextCover } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
 import { readStartLevel, storyToStart } from "../../services/stories.js";
-import { pickContinue, pickOpened, pagesOf } from "../../textPages.js";
-import { plural } from "../../format.js";
+import { minutesLeft, pagesOf, pickContinue, pickOpened, readingWpm } from "../../textPages.js";
 import { useOpenStory, useStoryShelf } from "./StoriesShelf.js";
 import { LibraryTextCover } from "./LibraryTextCover.js";
 import { useToday } from "../../today.js";
 import { iosBrowser } from "../../pwa/pwa.js";
 import { IosInstall } from "../../pwa/PwaControls.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
-import { DEFAULT_WPM, minutesFor } from "../reader/bookMath.js";
 import "./today.css";
 
 /** About how long the reviews take: four cards a minute, at least a minute. */
@@ -30,14 +28,6 @@ export function reviewMinutes(cards: number): number {
 }
 
 const fmt = (n: number) => n.toLocaleString("en");
-/** The learner's reading speed, as the reader measures it (words a minute). */
-const readingWpm = () => {
-  try {
-    return Number(localStorage.getItem("vuurtoren-reading-wpm")) || DEFAULT_WPM;
-  } catch {
-    return DEFAULT_WPM;
-  }
-};
 export function TodayStrip() {
   const services = useServices();
   const profile = useQuery({
@@ -97,7 +87,8 @@ function ContinueSlot() {
   if (!cont && texts.isPending) return <ContinueWaiting />;
   if (cont) {
     const t = cont.text;
-    const { page, pages, done } = pagesOf(t);
+    const { done } = pagesOf(t);
+    const minutes = minutesLeft(t, readingWpm());
     return (
       <div className="today-continue">
         <Link
@@ -115,9 +106,8 @@ function ContinueSlot() {
             {t.title}
           </Link>
           <span className="today-meta">
-            {cont.started
-              ? `Page ${page} of ${pages} · ${minutesFor(Math.round(t.wordCount * (1 - done)), readingWpm())} min left`
-              : plural(pages, "page")}
+            {/* Minutes, as the reader says them: its pages are screens, not the plan's pages. */}
+            {cont.started ? `${minutes} min left` : `${minutes} min`}
           </span>
           {cont.started ? (
             <span

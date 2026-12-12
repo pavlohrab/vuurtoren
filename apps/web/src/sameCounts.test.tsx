@@ -6,7 +6,9 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 import { createMockServices } from "./services/mock.js";
-import type { AppServices } from "./services/types.js";
+import type { AppServices, TextListItem } from "./services/types.js";
+import { minutesLeft } from "./textPages.js";
+import { minutesFor } from "./screens/reader/bookMath.js";
 import { loadStarterIndex } from "./screens/words/WordsRoom.js";
 import { levelLabel, levelProgress } from "./screens/words/levels.js";
 
@@ -104,5 +106,42 @@ describe("your level", () => {
     const last = index.levels.at(-1)!;
     open("/words/all?layout=cards", createMockServices({ latencyMs: 0, synced: true }));
     expect(await screen.findByRole("radio", { name: levelLabel(index, last.level) })).toBeVisible();
+  });
+});
+
+describe("how far you are in a text", () => {
+  // 18 plan pages of 100 words, the second one open. The book reader shows screens, not plan
+  // pages, so Read says what both share: the minutes left.
+  const book: TextListItem = {
+    id: "b",
+    title: "Het boek",
+    lang: "nl",
+    sourceKind: "paste",
+    createdAt: 0,
+    wordCount: 1800,
+    analyzed: true,
+    lastSegment: 1,
+    coverage: 0.9,
+    newTypes: 3,
+    pages: 18,
+  };
+
+  it("Read's card and the text in Your texts say the same minutes left, no plan page", async () => {
+    localStorage.setItem("vuurtoren-last-text", "b");
+    // Your texts as a grid: each text says where it stands.
+    localStorage.setItem("vuurtoren.library.view", "all");
+    const s = createMockServices({ latencyMs: 0, synced: true });
+    open("/", { ...s, listTexts: async () => [book] });
+    const today = await screen.findByRole("region", { name: "Today" });
+    expect(await within(today).findByText("17 min left")).toBeVisible();
+    const yours = await screen.findByRole("heading", { level: 2, name: "Your texts" });
+    const shelf = yours.closest("section")!;
+    expect(await within(shelf as HTMLElement).findByText("17 min left")).toBeVisible();
+    expect(screen.queryByText(/Page \d+ of 18/)).toBeNull();
+  });
+
+  it("counts the minutes left as the book reader does: the words still to read at your speed", () => {
+    expect(minutesLeft(book, 100)).toBe(minutesFor(1700, 100));
+    expect(minutesLeft({ ...book, lastSegment: 0 }, 100)).toBe(minutesFor(1800, 100));
   });
 });

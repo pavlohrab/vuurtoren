@@ -8,6 +8,7 @@ import { coverLines } from "./coverLine.js";
 import { LibraryTextCover } from "./LibraryTextCover.js";
 import { levelsLine } from "../../services/textLevel.js";
 import { readingState } from "./shelving.js";
+import { minutesLeft, readingWpm } from "../../textPages.js";
 import { useCanAddTexts } from "../../platform/canAddTexts.js";
 import { useLongPress } from "../../platform/useLongPress.js";
 
@@ -62,7 +63,7 @@ export function LibraryItem({
   const status = waiting
     ? "Waiting for your computer"
     : state.kind === "reading"
-      ? `Page ${state.page} of ${state.pages}`
+      ? `${minutesLeft(t, readingWpm())} min left`
       : state.kind === "done"
         ? "Finished"
         : `${t.wordCount.toLocaleString("en")} words`;
