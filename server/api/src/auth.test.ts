@@ -431,6 +431,21 @@ describe("bearer token", () => {
     for (let i = 0; i < 4; i++) expect((await write(undefined, h)).status).toBe(401);
     expect((await write(undefined, h)).status).toBe(429);
   });
+
+  it("a logged-out device that keeps trying does not lock the owner out of sign-in", async () => {
+    await start();
+    const ip = { "x-real-ip": "203.0.113.4" };
+    const made = auth!.syncTokens.create("Phone");
+    auth!.syncTokens.revokeAll();
+    const list = () =>
+      fetch(`${base}/api/sync/list?dir=`, {
+        headers: { authorization: `Bearer ${made.token}`, ...ip },
+      });
+    for (let i = 0; i < 4; i++) expect((await list()).status).toBe(401);
+    // The device's own tries slow down; the page's sign-in from the same address does not.
+    expect((await list()).status).toBe(429);
+    expect((await login("anna", PASSWORD, ip)).status).toBe(200);
+  });
 });
 
 describe("sessions stay out of the sync files", () => {

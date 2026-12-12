@@ -190,6 +190,9 @@ export function createAuth(opts: AuthOptions = {}): Auth {
   const limiter = new LoginLimiter({ now, ...opts.limiter });
   // Wrong pairing codes: their own limit, so guessing codes does not lock out sign-in.
   const pairLimiter = new LoginLimiter({ now, ...opts.limiter });
+  // Wrong tokens: their own limit too, so a logged-out device that keeps trying its old sync
+  // token does not lock the owner out of the page.
+  const tokenLimiter = new LoginLimiter({ now, ...opts.limiter });
   const syncTokens = new TokenStore(opts.sessionDb ?? ":memory:", now);
   const pruneTimer = setInterval(() => sessions.prune(), 3600_000);
   pruneTimer.unref();
@@ -237,7 +240,7 @@ export function createAuth(opts: AuthOptions = {}): Auth {
   };
 
   // One answer per request and scope: the CSRF check and the endpoint ask the same question,
-  // and a wrong token counts once towards the rate limit.
+  // and a wrong token counts once towards its rate limit.
   const identified = new WeakMap<IncomingMessage, Map<AuthScope, Identity | HttpFail>>();
   function identify(req: IncomingMessage, scope: AuthScope = "api"): Identity | HttpFail {
     let known = identified.get(req);
@@ -257,14 +260,14 @@ export function createAuth(opts: AuthOptions = {}): Auth {
       const given = /^Bearer\s+(\S+)\s*$/i.exec(authz)?.[1];
       if (given !== undefined && (token || scope !== "api")) {
         const ip = clientIp(req);
-        const verdict = limiter.check(ip);
+        const verdict = tokenLimiter.check(ip);
         if (!verdict.ok) return tooMany(verdict.retryAfterMs);
         if (token && safeEqual(given, token)) return { via: "token" };
         if (scope !== "api") {
           const tokenId = syncTokens.verify(given);
           if (tokenId) return { via: "sync", tokenId };
         }
-        limiter.fail(ip);
+        tokenLimiter.fail(ip);
       }
       return new HttpFail(401, "Sign-in required.");
     }
