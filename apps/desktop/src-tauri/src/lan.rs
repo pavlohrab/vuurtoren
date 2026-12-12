@@ -140,8 +140,8 @@ pub fn proof_message(nonce: &str, fingerprint: &str) -> Vec<u8> {
 }
 
 /// What a phone of a computer that moved is told (410).
-pub const MOVED: &str = "This computer syncs through another sync folder now. On your phone, scan \
-     its new code, or choose that place in Settings → Your devices.";
+pub const MOVED: &str = "Your computer syncs through another sync option now. On your phone, scan \
+     its new code, or choose that sync option in Settings → Your devices.";
 
 impl Lan {
     /// True once after the phones changed (paired, claimed a folder): time to save them.
@@ -745,7 +745,7 @@ impl Lan {
         }
         if self.is_dir(ROOT) {
             if !replace {
-                return Reply::fail(409, "This place already holds Vuurtoren sync data.");
+                return Reply::fail(409, "Your computer already holds Vuurtoren sync data.");
             }
             if let Err(e) = self.archive(now) {
                 return Reply::fail(500, &format!("Could not move the sync data: {e}"));
@@ -1245,10 +1245,12 @@ mod tests {
             200
         );
         let named = q("name", &name);
+        let over = lan.dispatch("POST", "/api/sync/restore", &named, tok, b"", 200);
+        assert_eq!(over.status, 409);
+        let v: serde_json::Value = serde_json::from_slice(&over.body).unwrap();
         assert_eq!(
-            lan.dispatch("POST", "/api/sync/restore", &named, tok, b"", 200)
-                .status,
-            409
+            v["error"],
+            "Your computer already holds Vuurtoren sync data."
         );
         let mut replace = named.clone();
         replace.insert("replace".into(), "1".into());
@@ -1324,7 +1326,10 @@ mod tests {
         );
         assert_eq!(r.status, 410);
         let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
-        assert!(v["error"].as_str().unwrap().contains("another sync folder"));
+        assert!(v["error"]
+            .as_str()
+            .unwrap()
+            .starts_with("Your computer syncs through another sync option now."));
         // Sharing again (a new code): the phone syncs as before.
         lan.set_moved(false);
         let r = lan.dispatch(

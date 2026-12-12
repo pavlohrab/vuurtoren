@@ -15,6 +15,7 @@ function under(store: SyncStore, prefix: string): SyncStore {
   const p = (path: string) => (path ? `${prefix}/${path}` : prefix);
   return {
     label: store.label,
+    kind: store.kind,
     list: (dir) => store.list(p(dir)),
     get: (path) => store.get(p(path)),
     put: (path, bytes) => store.put(p(path), bytes),

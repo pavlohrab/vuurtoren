@@ -12,6 +12,7 @@ import { ScanOverlay } from "./ScanOverlay.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button, Input, Skeleton, Spinner, useToast } from "@app/ui";
+import { placeName } from "@app/db";
 import { createSyncTokenClient } from "../../auth/tokens.js";
 import {
   type ServerAccess,
@@ -475,7 +476,7 @@ function SetUp({
     }
   };
   /** The chosen place in a few words, for "Connected to …". */
-  const placeName = (): string => {
+  const placeShort = (): string => {
     const p = place();
     if (p.kind === "folder") return p.path;
     try {
@@ -594,7 +595,7 @@ function SetUp({
   const occupied =
     start.isError &&
     how === "start" &&
-    /already holds Vuurtoren sync data|started sync data in this sync folder/.test(
+    /already holds Vuurtoren sync data|started sync data .* at the same moment/.test(
       errorText(start.error),
     );
   if (occupied && confirmReplace) {
@@ -631,11 +632,11 @@ function SetUp({
     return (
       <section className="stack" aria-labelledby="sync-occupied-h">
         <h3 className="settings-h3" id="sync-occupied-h">
-          {kind === "folder" ? "This folder" : "This server"} already has synced data.
+          {placeName(kind, "This")} already has synced data.
         </h3>
         <p className="k-hint" style={{ margin: 0 }}>
           Another device started sync here. Join it with that passphrase, or choose another sync
-          folder.
+          option.
         </p>
         <div className="row">
           <Button
@@ -826,7 +827,7 @@ function SetUp({
         <>
           {how === "join" ? (
             <p className="k-hint" style={{ margin: 0 }}>
-              Connected to {placeName()}
+              Connected to {placeShort()}
             </p>
           ) : null}
           <Input
@@ -999,13 +1000,13 @@ function SyncOn({ status }: { status: SyncStatus }) {
         <div className="stack" style={{ gap: 8 }}>
           <p style={{ margin: 0 }}>
             Stop syncing on this device? Your data stays here and in {status.place!.label}; other
-            devices keep syncing. Then you can start a new sync here, with another sync folder or a
+            devices keep syncing. Then you can start a new sync here, with another sync option or a
             new passphrase.
           </p>
           {phones.data?.length ? (
             <p role="note" style={{ margin: 0 }}>
               {phones.data.length === 1
-                ? `${phones.data[0]!.name} syncs with this computer. It will ask you to connect it again: scan the new code, or choose the sync folder this computer moves to.`
+                ? `${phones.data[0]!.name} syncs with this computer. It will ask you to connect it again: scan the new code, or choose the sync option this computer moves to.`
                 : `${phones.data.length} phones sync with this computer. They will ask you to connect them again.`}
             </p>
           ) : null}
@@ -1544,7 +1545,7 @@ function ServerTokens({ authOn }: { authOn: boolean }) {
 
 /** The place's host for the confirm ("vuurtoren.example"), or its address as typed. */
 function placeHost(p: SyncPlace): string {
-  if (!("url" in p)) return "this sync folder";
+  if (!("url" in p)) return "this folder";
   try {
     return new URL(p.url).host;
   } catch {

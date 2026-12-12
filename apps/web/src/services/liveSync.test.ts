@@ -165,8 +165,9 @@ describe("sync on a device", () => {
     clock.t += 16_000;
     const failed = await laptop.sync.auto("timer");
     expect(failed.ran).toBe(true);
-    expect(String(failed.error)).toMatch(/cannot be reached/);
-    expect((await laptop.sync.services.syncStatus()).error).toMatch(/cannot be reached/);
+    expect(String(failed.error)).toMatch(/Cannot reach your server/);
+    expect(failed.place).toBe("server");
+    expect((await laptop.sync.services.syncStatus()).error).toMatch(/Cannot reach your server/);
     // After a failure nothing runs by itself for a while.
     clock.t += 6_000;
     expect(await laptop.sync.auto("focus")).toMatchObject({ ran: false });
@@ -310,6 +311,22 @@ describe("starting sync again in a folder", () => {
       /passphrase/,
     );
   });
+
+  it("a folder: the messages name the folder", async () => {
+    const clock = { t: Date.UTC(2026, 11, 1, 9) };
+    const desktop = fakeDesktop(new Map());
+    const place: SyncPlace = { kind: "folder", path: "/sync" };
+    const never = (async () => new Response("{}", { status: 500 })) as typeof globalThis.fetch;
+    const phone = await device("bbbbbbbbbbbb", never, clock, { desktop });
+    await expect(phone.sync.services.setUpSync(place, "join", PASS, "Phone")).rejects.toThrow(
+      "There is no Vuurtoren sync data in this folder yet. If another device started it, check that it uses this folder too. A synced folder can take a few minutes to bring the files. To begin here instead, choose Start syncing from this device.",
+    );
+    const laptop = await device("aaaaaaaaaaaa", never, clock, { desktop });
+    await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    await expect(phone.sync.services.setUpSync(place, "start", PASS, "Phone")).rejects.toThrow(
+      /^This folder already holds Vuurtoren sync data\./,
+    );
+  });
 });
 
 describe("starting sync again fails halfway", () => {
@@ -348,25 +365,25 @@ describe("joining or starting", () => {
     const files = new Map<string, Uint8Array>();
     const phone = await device("bbbbbbbbbbbb", fakeServer(files, "ksync_t"), start());
     await expect(phone.sync.services.setUpSync(place, "join", PASS, "Phone")).rejects.toThrow(
-      /no Vuurtoren sync data in this sync folder yet/,
+      /^There is no Vuurtoren sync data on this server yet\. If another device started it, check that it uses this server too\./,
     );
     expect(files.size).toBe(0);
     expect(phone.sync.configured()).toBe(false);
   });
 
-  it("starting refuses a sync folder that already holds sync data or device folders", async () => {
+  it("starting refuses a place that already holds sync data or device folders", async () => {
     const files = new Map<string, Uint8Array>();
     const fetch = fakeServer(files, "ksync_t");
     const laptop = await device("aaaaaaaaaaaa", fetch, start());
     await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
     const phone = await device("bbbbbbbbbbbb", fetch, start());
     await expect(phone.sync.services.setUpSync(place, "start", PASS, "Phone")).rejects.toThrow(
-      /already holds Vuurtoren sync data/,
+      "This server already holds Vuurtoren sync data. Choose Join your synced data and type its passphrase.",
     );
     // The device folders arrived, the vault not yet (a synced folder still copying).
     files.delete("vuurtoren/vault.json");
     await expect(phone.sync.services.setUpSync(place, "start", PASS, "Phone")).rejects.toThrow(
-      /files from other devices/,
+      /^This server already holds files from other devices/,
     );
     expect(files.has("vuurtoren/vault.json")).toBe(false);
     expect(phone.sync.configured()).toBe(false);
@@ -379,7 +396,7 @@ describe("joining or starting", () => {
       init?.method === "PUT" ? Response.json({ ok: true }) : server(input, init)) as typeof fetch;
     const laptop = await device("aaaaaaaaaaaa", forgetful, start());
     await expect(laptop.sync.services.setUpSync(place, "start", PASS, "Laptop")).rejects.toThrow(
-      /did not keep/,
+      /^Your server did not keep the file just written/,
     );
     expect(laptop.sync.configured()).toBe(false);
     // The key was kept before the vault was written, and goes again with the failed vault.
@@ -395,7 +412,7 @@ describe("joining or starting", () => {
         : server(input, init)) as typeof fetch;
     const phone = await device("bbbbbbbbbbbb", raced, start());
     await expect(phone.sync.services.setUpSync(place, "start", PASS, "Phone")).rejects.toThrow(
-      /Choose Join your synced data/,
+      "Another device started sync data on this server at the same moment. Choose Join your synced data instead.",
     );
     expect(phone.sync.configured()).toBe(false);
     expect(phone.keys.raw).toBeNull();
@@ -843,9 +860,9 @@ describe("a phone and its computer at home", () => {
     expect(await phone.sync.languageServer()).toBeNull();
 
     home = NEW;
-    await expect(phone.sync.services.syncNow()).rejects.toThrow(/cannot be reached/);
+    await expect(phone.sync.services.syncNow()).rejects.toThrow(/Cannot reach your computer/);
     // Settings shows the error, and with it Scan the code again.
-    expect((await phone.sync.services.syncStatus()).error).toMatch(/cannot be reached/);
+    expect((await phone.sync.services.syncStatus()).error).toMatch(/Cannot reach your computer/);
     const moved = await phone.sync.services.connectServer(
       { server: NEW, code: "QQQQQ-QQQQQ", pinned: FP },
       "",

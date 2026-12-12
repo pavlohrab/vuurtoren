@@ -174,7 +174,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
   it("Start on a place that already has sync data shows its own screen: Join or change it", async () => {
     const setUpSync = vi.fn(async () => {
       throw new Error(
-        "This sync folder already holds Vuurtoren sync data. Choose Join your synced data and type its passphrase.",
+        "This server already holds Vuurtoren sync data. Choose Join your synced data and type its passphrase.",
       );
     });
     const { user } = setup(
@@ -197,10 +197,32 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     expect(screen.getByLabelText("Passphrase or recovery key")).toHaveValue("");
     expect(screen.getByRole("button", { name: "Join and sync" })).toBeVisible();
   });
+  it("Two devices that start at once: the second gets the same screen", async () => {
+    const setUpSync = vi.fn(async () => {
+      throw new Error(
+        "Another device started sync data on this server at the same moment. Choose Join your synced data instead.",
+      );
+    });
+    const { user } = setup(
+      {
+        syncStatus: async () => ({ ...OFF, thisServer: "https://vuurtoren.example.org" }),
+        setUpSync,
+      },
+      anna,
+    );
+    await user.click(await screen.findByRole("radio", { name: /Start syncing from this device/ }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.type(screen.getByLabelText("Passphrase"), "lange zinnen lezen");
+    await user.click(screen.getByRole("button", { name: "Start syncing" }));
+    expect(
+      await screen.findByRole("heading", { name: "This server already has synced data." }),
+    ).toBeVisible();
+    expect(screen.getByText(/or choose another sync option\./)).toBeVisible();
+  });
   it("Replace it with this device's library: only with the flag, after a confirm (SY-R)", async () => {
     const setUpSync = vi.fn(async () => {
       throw new Error(
-        "This sync folder already holds Vuurtoren sync data. Choose Join your synced data and type its passphrase.",
+        "This server already holds Vuurtoren sync data. Choose Join your synced data and type its passphrase.",
       );
     });
     const replaceSyncData = vi.fn(async () => ({

@@ -1072,25 +1072,28 @@ With a provider configured, you can ask for new text or explanations. **Use it**
 
 ## 9. Sync
 
-**In short.** Every change you make is saved as a small event. Each device writes its own events to the sync folder, locked with your passphrase before they leave, and reads the events of your other devices. If you review on two devices, the reviews are added together, so one doesn't overwrite the other.
+**In short.** Every change you make is saved as a small event. Each device writes its own events to the place you sync through, locked with your passphrase before they leave, and reads the events of your other devices. If you review on two devices, the reviews are added together, so one doesn't overwrite the other.
 
 The code is in `packages/db/src/sync/`.
 
 ### 9.1 What travels
 
-Every change is an event in the append-only log, and the events are what sync carries. A device sends **its own** events, oldest first, in segments of at most 2,000 events and 4 MiB of JSON (a larger single event goes alone). It imports the other devices' files. Images and sounds the events refer to (covers, card media) travel as blobs. Per-device bookkeeping (what was sent, what was received from each device, blobs known to be in the sync folder, files set aside) stays on the device.
+Every change is an event in the append-only log, and the events are what sync carries. A device sends **its own** events, oldest first, in segments of at most 2,000 events and 4 MiB of JSON (a larger single event goes alone). It imports the other devices' files. Images and sounds the events refer to (covers, card media) travel as blobs. Per-device bookkeeping (what was sent, what was received from each device, blobs known to be in the place, files set aside) stays on the device.
 
-### 9.2 The sync folder
+### 9.2 Where the devices meet
 
-The sync folder is where the devices meet. It can be kept in three ways:
+The devices meet in the place the user chose in the setup list (the **sync option**). It is one of four:
 
 - **A Vuurtoren server** (`/api/sync`). A sync token made on that server's Your devices page gives access to that server's sync and its language server, and nothing else. The page served by that server makes its own token with its session. A phone trades a one-time pairing code from Add a phone for its own token, which it keeps in its key store.
 - **A folder you already sync** (desktop app). Writes go to a temporary file and are renamed, and links inside the folder are not followed.
 - **WebDAV** (desktop app), with PROPFIND, PUT and MKCOL. The app sends the requests itself, so no CORS setup is needed, and it asks once before it sends to a new address.
+- **Your computer** (Connect a phone). The computer answers the phone like a Vuurtoren server, over HTTPS pinned to the certificate in its QR code, from its own folder or the one it syncs.
 
-Requests skip the browser cache. The store of a sync folder is built once and kept while the sync folder stays the same.
+Requests skip the browser cache. The store of a place is built once and kept while the place stays the same.
 
-Every sync folder holds the same files:
+**Messages name the place.** Each store carries its kind, and `placeName` (`place.ts`) gives the words a message uses: your server, your computer, the folder, the WebDAV address ("Cannot reach your server"). The "this" form points at the place being set up ("This server already holds Vuurtoren sync data", "There is no Vuurtoren sync data in this folder yet"). The server and the computer answer with "this server" and "your computer", since each is the place. A computer whose phones must move does not know where to, so it says "another sync option".
+
+Every place holds the same files:
 
 | Path                                           | What it holds                                                                            |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -1110,7 +1113,7 @@ A device writes only its own folder and blobs (named by content), so services th
 
 ### 9.3 Encryption
 
-Everything is locked on the device before it goes to the sync folder, so whoever stores the sync folder never sees any content. A random **data key** (64 bytes) seals every file. It is an AES-256-GCM key and an HMAC-SHA256 key for blob names, so the names do not reveal what a file holds. A file is `KSY2` + a random 12-byte IV + ciphertext (segments gzipped first), sealed with its path as additional data, so a file copied or renamed in the sync folder does not open. Files in the first format (`KSY1`, no path) open too. The vault holds the data key under two **locks**:
+Everything is locked on the device before it goes to the place, so whoever stores it never sees any content. A random **data key** (64 bytes) seals every file. It is an AES-256-GCM key and an HMAC-SHA256 key for blob names, so the names do not reveal what a file holds. A file is `KSY2` + a random 12-byte IV + ciphertext (segments gzipped first), sealed with its path as additional data, so a file copied or renamed there does not open. Files in the first format (`KSY1`, no path) open too. The vault holds the data key under two **locks**:
 
 | Lock         | Key from                                                         |
 | ------------ | ---------------------------------------------------------------- |
@@ -1122,7 +1125,7 @@ Everything is locked on the device before it goes to the sync folder, so whoever
 - A passphrase is locked without the spaces around it. One that reads like a recovery key is refused. To open the vault, the recovery lock is tried first, then the passphrase lock.
 - `vault.json` is checked before use: its shape, Argon2id at most 1 GiB and 10 passes, PBKDF2 at most 10 million rounds.
 - A vault in the first format (PBKDF2-SHA256, 600,000 rounds, the key derived from the passphrase) opens too. Changing its passphrase turns it into the current format with that key as its data key, so no file changes.
-- Whoever stores the sync folder can see the number of devices, file sizes and when files were written, but not any content. A changed file is refused (GCM). They can still delete files or serve older ones, so keep backups.
+- Whoever stores the place can see the number of devices, file sizes and when files were written, but not any content. A changed file is refused (GCM). They can still delete files or serve older ones, so keep backups.
 
 ### 9.4 Order and conflicts
 
@@ -1158,15 +1161,15 @@ On closing, the desktop app holds the window's close request, the page syncs (at
 
 When changes came in, the services drop their caches and every screen refetches, also when the sync failed after some files came in. A sync that fails keeps its reason for Settings and shows in the top bar's indicator, and changes stay on the device until the next sync. Files that sync is waiting for or has set aside are kept with their status and listed in Settings → Your devices.
 
-When the key store has no key for the sync folder, sync stops by itself and Settings asks for the passphrase (or recovery key), which brings the key back. Setting up, a sync, unlocking, a passphrase change and Stop run one at a time, so Stop during a setup stays stopped.
+When the key store has no key for the place, sync stops by itself and Settings asks for the passphrase (or recovery key), which brings the key back. Setting up, a sync, unlocking, a passphrase change and Stop run one at a time, so Stop during a setup stays stopped.
 
-**Setting up** asks which device this is. **Start syncing from this device** (the first device) refuses a sync folder that already holds a vault or device folders. It writes `vault.json`, reads it back, and only then shows the recovery key. **Join your synced data** never writes a vault. If the first device's files haven't arrived yet (a synced folder still copying, or this device points at another folder or address), it says so. Once the sync folder is open, sync stays set up even when the first sync does not finish, and the recovery key is shown all the same. Passphrase changes and new recovery keys read `vault.json` back too.
+**Setting up** asks which device this is. **Start syncing from this device** (the first device) refuses a place that already holds a vault or device folders. It writes `vault.json`, reads it back, and only then shows the recovery key. **Join your synced data** never writes a vault. If the first device's files haven't arrived yet (a synced folder still copying, or this device points at another folder or address), it says so. Once the place is open, sync stays set up even when the first sync does not finish, and the recovery key is shown all the same. Passphrase changes and new recovery keys read `vault.json` back too.
 
 **A restored backup** gets a new device id (two devices restored from one backup never share one). Its events not yet sent move to the new id (same event ids, so a device that has them skips them), so they still reach the other devices.
 
 **On a Vuurtoren server** a sync token belongs to one device. The first device folder it writes is its own, and it writes only there and the blobs. It may create `vault.json` when there is none. Replacing it needs a session, the server's token, the sync token that made it, or one made with `vault` allowed (**May change the passphrase and recovery key**, which the page's own token has). All sync files share a quota (`VUURTOREN_SYNC_QUOTA_MB`, 2 GB). With sign-in off the server answers this site and `VUURTOREN_ALLOWED_ORIGINS` only.
 
-**A lost device** keeps the data key. Revoking its sync token closes a Vuurtoren server to it. To be safe, start new sync data in a new sync folder with a new passphrase and join it from the other devices (a new vault starts every device's bookkeeping over).
+**A lost device** keeps the data key. Revoking its sync token closes a Vuurtoren server to it. To be safe, start new sync data in a new place with a new passphrase and join it from the other devices (a new vault starts every device's bookkeeping over).
 
 ---
 

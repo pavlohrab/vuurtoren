@@ -173,11 +173,14 @@ export function parseRecovery(text: string): Uint8Array | null {
   return out;
 }
 
-/** The vault asks for more work than any Vuurtoren sets, or is not a vault: it is not used. */
-class DamagedVaultError extends Error {
+/**
+ * The vault asks for more work than any Vuurtoren sets, or is not a vault: it is not used.
+ * `readVault` says it again with the name of the place.
+ */
+export class DamagedVaultError extends Error {
   override readonly name = "DamagedVaultError";
   constructor() {
-    super("The sync folder holds a vault.json Vuurtoren cannot use. It may be damaged.");
+    super("The sync data holds a vault.json Vuurtoren cannot use. It may be damaged.");
   }
 }
 

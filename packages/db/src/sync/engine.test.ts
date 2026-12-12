@@ -284,6 +284,7 @@ function counted(store: ReturnType<typeof memoryStore>) {
   const calls: string[] = [];
   const counting: SyncStore = {
     label: store.label,
+    kind: store.kind,
     list: (dir) => (calls.push(`list ${dir}`), store.list(dir)),
     get: (path) => (calls.push(`get ${path}`), store.get(path)),
     put: (path, bytes) => (calls.push(`put ${path}`), store.put(path, bytes)),
@@ -706,7 +707,7 @@ describe("sync vault", () => {
  */
 describe("writing the vault", () => {
   it("a new vault doesn't overwrite one another device made at the same moment", async () => {
-    const store = memoryStore();
+    const store = memoryStore("Memory", "server");
     const theirs = await createVault("their passphrase", LIGHT_ARGON2);
     const racing: SyncStore = {
       ...store,
@@ -718,12 +719,12 @@ describe("writing the vault", () => {
       },
     };
     await expect(openVault(racing, PASS, true, LIGHT_ARGON2)).rejects.toThrow(
-      /Another device started sync data/,
+      "Another device started sync data on this server at the same moment. Choose Join your synced data instead.",
     );
   });
 
   it("a place that doesn't keep the file says so", async () => {
-    const store = memoryStore();
+    const store = memoryStore("Memory", "webdav");
     // A place that takes the write and keeps nothing.
     const forgetful: SyncStore = {
       ...store,
@@ -733,7 +734,23 @@ describe("writing the vault", () => {
       },
     };
     const { vault } = await createVault(PASS, LIGHT_ARGON2);
-    await expect(writeVault(forgetful, vault)).rejects.toThrow(/did not keep the file/);
+    await expect(writeVault(forgetful, vault)).rejects.toThrow(
+      /^The WebDAV address did not keep the file just written/,
+    );
+  });
+
+  it("names the place whose data is gone or damaged", async () => {
+    const store = memoryStore("Memory", "computer");
+    const a = await device(A, T0);
+    const { key } = await openVault(store, PASS, true, LIGHT_ARGON2);
+    store.files.set(VAULT_PATH, new TextEncoder().encode("{}"));
+    await expect(syncOnce(a, store, key, { deviceName: "Laptop" })).rejects.toThrow(
+      "Your computer holds sync data Vuurtoren cannot use. It may be damaged.",
+    );
+    store.files.delete(VAULT_PATH);
+    await expect(syncOnce(a, store, key, { deviceName: "Laptop" })).rejects.toThrow(
+      "Your computer no longer holds your Vuurtoren data. Set up sync again.",
+    );
   });
 
   it("a passphrase change reads the vault back", async () => {

@@ -46,7 +46,8 @@ On **every other device**:
 2. Choose **Join your synced data** and type the same passphrase. Your data then downloads.
 
 Start makes new, empty sync data. If one of your devices already syncs, always choose Join.
-Start doesn't bring over the words and texts you already have.
+Start doesn't bring over the words and texts you already have. If sync data is already there,
+Start says so, for example "This server already holds Vuurtoren sync data".
 
 ## Your own server
 
@@ -88,7 +89,8 @@ offline on two devices, syncing can move your progress back to an earlier page.
 
 Vuurtoren checks for changes when you open it and while it stays visible. If a change hasn't
 arrived, open **Settings → Your devices** to see when that device last synced. Press
-**Sync now** to try again when the connection is available.
+**Sync now** to try again when the connection is available. When sync fails, the message names
+the sync option you chose: your computer, your server, the folder or the WebDAV address.
 
 ## Good to know
 

@@ -11,6 +11,7 @@
 import type { KeyValueStorage } from "@app/ai";
 import {
   type Argon2Cost,
+  type PlaceKind,
   type SyncKey,
   type SyncProblem,
   type SyncStore,
@@ -25,6 +26,7 @@ import {
   seedSyncData,
   toBase64,
   newRecoveryKey,
+  placeName,
   readVault,
   syncOnce,
   unlockVault,
@@ -169,6 +171,10 @@ const sameOrigin = (a: string, b: string): boolean => {
   }
 };
 
+/** The sync option a place is: a server place pinned to its certificate is the user's computer. */
+const placeKind = (p: SyncPlace): PlaceKind =>
+  p.kind === "server" && p.pinned ? "computer" : p.kind;
+
 export function createLiveSync(deps: LiveSyncDeps) {
   const now = deps.now ?? Date.now;
   const { repo } = deps;
@@ -305,7 +311,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     let store: SyncStore;
     switch (place.kind) {
       case "server":
-        store = serverStore(place.url, place.token, fetch);
+        store = serverStore(place.url, place.token, fetch, pinned ? "computer" : "server");
         break;
       case "webdav":
         if (!deps.desktop || !places.includes("webdav"))
@@ -446,7 +452,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
     if (!saved) throw new Error("Sync is not set up on this device.");
     const store = await storeOf(saved.place);
     const vault = await readVault(store);
-    if (!vault) throw new Error("The sync folder no longer holds your Vuurtoren data.");
+    if (!vault)
+      throw new Error(`${placeName(store.kind, "The")} no longer holds your Vuurtoren data.`);
     const key = await unlockVault(vault, secret);
     return { saved, store, vault, key };
   }
@@ -457,10 +464,15 @@ export function createLiveSync(deps: LiveSyncDeps) {
    */
   async function connect(store: SyncStore, how: SetUpHow, passphrase: string | null) {
     const vault = await readVault(store);
+    const here = placeName(store.kind, "this");
     if (how === "join") {
       if (!vault) {
+        const slow =
+          store.kind === "folder"
+            ? " A synced folder can take a few minutes to bring the files."
+            : "";
         throw new OurError(
-          "There is no Vuurtoren sync data in this sync folder yet. If another device started it, check that this is the same sync folder (path or address); a synced folder can take a few minutes to bring the files. To begin here instead, choose Start syncing from this device.",
+          `There is no Vuurtoren sync data ${placeName(store.kind, "in")} yet. If another device started it, check that it uses ${here} too.${slow} To begin here instead, choose Start syncing from this device.`,
         );
       }
       if (passphrase === null) throw new Error("Type the passphrase of your synced data.");
@@ -470,12 +482,12 @@ export function createLiveSync(deps: LiveSyncDeps) {
     }
     if (vault) {
       throw new Error(
-        "This sync folder already holds Vuurtoren sync data. Choose Join your synced data and type its passphrase.",
+        `${placeName(store.kind, "This")} already holds Vuurtoren sync data. Choose Join your synced data and type its passphrase.`,
       );
     }
     if (await holdsVuurtorenData(store)) {
       throw new Error(
-        "This sync folder already holds files from other devices, but not yet the file that opens them. If they sync here, wait until everything has arrived and choose Join your synced data. To start over, remove the vuurtoren folder there first.",
+        `${placeName(store.kind, "This")} already holds files from other devices, but not yet the file that opens them. If they sync here, wait until everything has arrived and choose Join your synced data. To start over, remove the vuurtoren folder there first.`,
       );
     }
     const made = await createVault(passphrase, deps.cost);
@@ -533,7 +545,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         const kept = await keepSecret(await keptPlace(place, name));
         const store = await storeOf(kept);
         if (!store.archive)
-          throw new Error("Starting sync again needs a Vuurtoren server, WebDAV or a sync folder.");
+          throw new Error(`Sync cannot start again ${placeName(store.kind, "in")}.`);
         // The other devices' names, when this device can still read the old data.
         let names: Record<string, string> = {};
         const before = read();
@@ -689,7 +701,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           if (now.place.kind === "folder")
             return { ...status(now), recoveryKey: null, folder: now.place.path };
           throw new OurError(
-            "This computer syncs through another sync folder. On your phone, choose that same sync folder in Settings → Your devices.",
+            `This computer syncs through ${placeName(placeKind(now.place))}. On your phone, choose ${placeName(placeKind(now.place))} too in Settings → Your devices.`,
           );
         }
         const place: SyncPlace = { kind: "folder", path: folder };
@@ -725,7 +737,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           if (pinned) link = { server: home, code: link.code, pinned };
         }
         let now = read();
-        const there = "pinned" in link && link.pinned ? "your computer" : "the server";
+        const there = placeName("pinned" in link && link.pinned ? "computer" : "server");
         onProgress?.(`Reaching ${there}…`);
         // The same computer at a new address (its certificate is the same): only the address
         // changes, the phone stays paired.
@@ -880,19 +892,25 @@ export function createLiveSync(deps: LiveSyncDeps) {
    * Sync by itself when `why` makes it due. `ran`: a sync ran; `changed`: changes came in (also
    * when the sync failed after them); `error`: why it failed, or null.
    */
-  async function auto(
-    why: AutoSync,
-  ): Promise<{ ran: boolean; changed: boolean; applied: number; error: unknown }> {
+  async function auto(why: AutoSync): Promise<{
+    ran: boolean;
+    changed: boolean;
+    applied: number;
+    error: unknown;
+    /** The place this device syncs through, for the message when it failed. */
+    place: PlaceKind | null;
+  }> {
     const saved = read();
+    const place = saved ? placeKind(saved.place) : null;
     if (!saved || saved.needsKey || running || !(await due(why))) {
-      return { ran: false, changed: false, applied: 0, error: null };
+      return { ran: false, changed: false, applied: 0, error: null, place };
     }
     try {
       const r = await exclusive(() => once());
-      return { ran: true, changed: r.changed, applied: r.applied, error: null };
+      return { ran: true, changed: r.changed, applied: r.applied, error: null, place };
     } catch (e) {
       const applied = (e as { applied?: number }).applied ?? 0;
-      return { ran: true, changed: applied > 0, applied, error: e };
+      return { ran: true, changed: applied > 0, applied, error: e, place };
     }
   }
 

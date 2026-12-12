@@ -36,7 +36,7 @@ fn picked_roots(app: &AppHandle) -> Vec<String> {
 fn lan_folder(folder: &str, roots: &[String]) -> Result<PathBuf, String> {
     let path = crate::sync::allowed_root(folder, roots)?;
     if !path.is_dir() {
-        return Err(format!("The sync folder {folder} is not there."));
+        return Err(format!("The folder {folder} is not there."));
     }
     Ok(path)
 }

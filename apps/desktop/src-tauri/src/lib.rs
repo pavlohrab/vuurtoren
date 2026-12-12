@@ -686,7 +686,7 @@ async fn sync_allow_host(
     let dialog = app
         .dialog()
         .message(format!(
-            "Vuurtoren will send your encrypted sync files to {origin}.{plain}\n\nAllow this only for a sync folder you set up yourself."
+            "Vuurtoren will send your encrypted sync files to {origin}.{plain}\n\nAllow this only if you set up sync with this address yourself."
         ))
         .title(format!("Sync with {host}?"))
         .buttons(MessageDialogButtons::OkCancelCustom(
@@ -726,7 +726,7 @@ async fn sync_fetch(
         .contains(&sync::origin(&url))
     {
         return Err(format!(
-            "Sync with {} is not allowed yet. Set up the sync folder again in Settings.",
+            "Sync with {} is not allowed yet. Set up sync again in Settings.",
             url.host_str().unwrap_or_default()
         ));
     }
@@ -735,6 +735,8 @@ async fn sync_fetch(
         Some(sha256) => pinned::client(sha256)?,
         None => state.sync_client.clone(),
     };
+    // The page wraps these errors in the name of the place the user chose ("Cannot reach your server").
+    let host = url.host_str().unwrap_or_default().to_string();
     let mut builder = client
         .request(method, url)
         .timeout(Duration::from_secs(120));
@@ -752,9 +754,9 @@ async fn sync_fetch(
     }
     let res = builder.send().await.map_err(|e| {
         if e.is_timeout() {
-            "The sync folder did not answer in time.".to_string()
+            format!("{host} did not answer in time.")
         } else {
-            format!("Cannot reach the sync folder: {e}")
+            format!("Cannot reach {host}: {e}")
         }
     })?;
     let status = res.status().as_u16();

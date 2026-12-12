@@ -35,7 +35,7 @@ import { type ThisServer, createLiveSync } from "./liveSync.js";
 import { currentDevice } from "../platform/index.js";
 import { deviceDictionary } from "../dictionary/device.js";
 import type { DeviceAudio } from "../desktop/bridge.js";
-import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
+import { clearDegraded, reportDegraded, syncUnreachable } from "./degraded.js";
 import { type Platform, browserPlatform } from "./platform.js";
 import type { AppServices } from "./types.js";
 import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
@@ -350,7 +350,7 @@ export function createLiveServices(
       // Texts analysed here (or arrived) may still need their English: made in the background.
       // Not on every 5 s look at the log (it read the texts each time).
       if (why !== "local" || r.changed) extras.fillLater();
-      if (r.error) reportDegraded("sync", DEGRADED_MESSAGES.sync, r.error);
+      if (r.error && r.place) reportDegraded("sync", syncUnreachable(r.place), r.error);
       else if (r.ran || !sync.configured()) clearDegraded("sync");
       if (r.ran && !r.error) noteSync(r.applied);
       return r.changed;

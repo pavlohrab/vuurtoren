@@ -68,6 +68,9 @@ which takes a few minutes. You can watch it with `docker compose logs -f nlp`.
    server's page with the Android phone. Then **Join your synced data** with the same passphrase.
    Your words and texts download.
 
+If a device says "This server already holds Vuurtoren sync data", another device already started
+sync here. Choose **Join your synced data** on it instead.
+
 If you lose a device, remove it on the server's page, and it can no longer sync.
 
 ## Back it up

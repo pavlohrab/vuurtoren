@@ -280,6 +280,14 @@ describe("/api/sync: what a sync token may write", () => {
     expect(both.sort()).toEqual([200, 409]);
     const kept = readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8");
     expect(await start("{c}")).toBe(409);
+    const again = await fetch(file("vuurtoren/vault.json"), {
+      method: "PUT",
+      headers: { cookie, "x-vuurtoren": "1", "if-none-match": "*" },
+      body: "{d}",
+    });
+    expect(((await again.json()) as { error: string }).error).toBe(
+      "This server already holds Vuurtoren sync data.",
+    );
     expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe(kept);
   });
 
@@ -315,7 +323,11 @@ describe("/api/sync: what a sync token may write", () => {
       headers: { cookie, "x-vuurtoren": "1" },
       body: "{new}",
     });
-    expect((await asSession(`/api/sync/restore?name=${moved.archive}`)).status).toBe(409);
+    const over = await asSession(`/api/sync/restore?name=${moved.archive}`);
+    expect(over.status).toBe(409);
+    expect(((await over.json()) as { error: string }).error).toBe(
+      "This server already holds Vuurtoren sync data.",
+    );
     expect((await asSession(`/api/sync/restore?name=${moved.archive}&replace=1`)).status).toBe(200);
     expect(readFileSync(vault, "utf8")).toBe("{old}");
     const { archives } = (await (await asSession("/api/sync/archives", "GET")).json()) as {
@@ -412,6 +424,7 @@ function placeFor(token: string): SyncStore {
   };
   return {
     label: "server",
+    kind: "server",
     list: async (d) =>
       (
         (await (

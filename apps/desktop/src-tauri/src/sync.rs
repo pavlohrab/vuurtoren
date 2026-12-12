@@ -69,7 +69,7 @@ pub fn relative(path: &str, allow_empty: bool) -> Result<PathBuf, String> {
     for part in path.split('/') {
         if !valid_part(part) {
             return Err(format!(
-                "\"{path}\" is not a path inside the sync folder (letters, digits, . _ - and / only)."
+                "\"{path}\" is not a path inside the folder (letters, digits, . _ - and / only)."
             ));
         }
         out.push(part);
@@ -82,7 +82,7 @@ pub fn allowed_root(root: &str, roots: &[String]) -> Result<PathBuf, String> {
     if roots.iter().any(|r| r == root) {
         Ok(PathBuf::from(root))
     } else {
-        Err("Choose the sync folder in Settings first.".into())
+        Err("Choose the folder in Settings first.".into())
     }
 }
 
@@ -94,14 +94,14 @@ pub fn inside(root: &Path, path: &str, allow_empty: bool) -> Result<PathBuf, Str
     let rel = relative(path, allow_empty)?;
     // The folder the user picked may itself be a link (a Dropbox folder kept on another disk).
     let base = std::fs::canonicalize(root)
-        .map_err(|e| format!("The sync folder {} cannot be opened: {e}", root.display()))?;
+        .map_err(|e| format!("The folder {} cannot be opened: {e}", root.display()))?;
     let mut at = base.clone();
     for part in rel.components() {
         at.push(part);
         match std::fs::symlink_metadata(&at) {
             Ok(meta) if meta.file_type().is_symlink() => {
                 return Err(format!(
-                    "{} is a link to another place. Vuurtoren only uses plain files and folders inside the sync folder.",
+                    "{} is a link to another place. Vuurtoren only uses plain files and folders inside the folder you chose.",
                     at.display()
                 ));
             }
@@ -113,7 +113,7 @@ pub fn inside(root: &Path, path: &str, allow_empty: bool) -> Result<PathBuf, Str
     let real =
         std::fs::canonicalize(&at).map_err(|e| format!("Could not read {}: {e}", at.display()))?;
     if !real.starts_with(&base) {
-        return Err(format!("{} is outside the sync folder.", at.display()));
+        return Err(format!("{} is outside the folder you chose.", at.display()));
     }
     Ok(at)
 }
@@ -209,7 +209,7 @@ pub fn move_dir(root: &Path, from: &str, to: &str) -> Result<bool, String> {
     // Between this check and the rename only an empty folder could be replaced, since rename
     // refuses a non-empty one, so nothing can be lost.
     if std::fs::symlink_metadata(&dst).is_ok() {
-        return Err(format!("{to} is already in the sync folder."));
+        return Err(format!("{to} is already in the folder."));
     }
     std::fs::rename(&src, &dst)
         .map_err(|e| format!("Could not move {} to {}: {e}", src.display(), dst.display()))?;
@@ -279,15 +279,19 @@ pub fn redirect_policy() -> reqwest::redirect::Policy {
 }
 
 /// The answer's body, read piece by piece and given up as soon as it is larger than `max`.
+/// The error names the address it came from, the place the user chose.
 pub async fn read_capped(mut res: reqwest::Response, max: usize) -> Result<Vec<u8>, String> {
-    const TOO_LARGE: &str = "The sync folder sent more than a sync file can hold.";
+    let too_large = format!(
+        "{} sent more than a sync file can hold.",
+        res.url().host_str().unwrap_or_default()
+    );
     if res.content_length().is_some_and(|n| n > max as u64) {
-        return Err(TOO_LARGE.into());
+        return Err(too_large);
     }
     let mut body = Vec::new();
     while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
         if body.len() + chunk.len() > max {
-            return Err(TOO_LARGE.into());
+            return Err(too_large);
         }
         body.extend_from_slice(&chunk);
     }
@@ -321,7 +325,10 @@ mod tests {
         let root = dir.path();
         put(root, "a/f", b"a").unwrap();
         put(root, "b/f", b"b").unwrap();
-        assert!(move_dir(root, "a", "b").is_err());
+        assert_eq!(
+            move_dir(root, "a", "b").unwrap_err(),
+            "b is already in the folder."
+        );
         assert_eq!(get(root, "a/f").unwrap(), Some(b"a".to_vec()));
         assert_eq!(get(root, "b/f").unwrap(), Some(b"b".to_vec()));
         // An empty folder would be replaced by rename(2) on Linux, and a file is no place either.
@@ -378,7 +385,10 @@ mod tests {
     fn only_a_picked_folder_is_a_root() {
         let roots = vec!["/home/me/Sync".to_string()];
         assert!(allowed_root("/home/me/Sync", &roots).is_ok());
-        assert!(allowed_root("/home/me", &roots).is_err());
+        assert_eq!(
+            allowed_root("/home/me", &roots).unwrap_err(),
+            "Choose the folder in Settings first."
+        );
         assert!(allowed_root("/home/me/Sync/..", &roots).is_err());
     }
 
@@ -587,10 +597,13 @@ mod tests {
                     .len(),
                 0x400
             );
-            // A declared length over the cap is refused before reading.
-            assert!(read_capped(get("/declared").await.unwrap(), 1000)
-                .await
-                .is_err());
+            // A declared length over the cap is refused before reading. The error names the place.
+            assert_eq!(
+                read_capped(get("/declared").await.unwrap(), 1000)
+                    .await
+                    .unwrap_err(),
+                "127.0.0.1 sent more than a sync file can hold."
+            );
             // Same address: followed. Another address: handed back as the redirect.
             let same = get("/same").await.unwrap();
             assert_eq!(same.status(), 200);

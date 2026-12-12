@@ -89,7 +89,7 @@ export function createApiServer(opts: ApiOptions): Server {
           // yet, also when two devices press Start at the same moment.
           if (makesVault || req.headers["if-none-match"] === "*") {
             if (!sync.create(parts, bytes)) {
-              throw new HttpFail(409, "This sync folder already holds Vuurtoren sync data.");
+              throw new HttpFail(409, "This server already holds Vuurtoren sync data.");
             }
           } else sync.put(parts, bytes);
         } else sync.remove(parts);

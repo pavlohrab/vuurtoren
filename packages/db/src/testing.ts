@@ -1,15 +1,20 @@
 /** Helpers for tests ("@app/db/testing"): a sync store in memory and a light Argon2id cost. */
 import type { Argon2Cost } from "./sync/crypto.js";
+import type { PlaceKind } from "./sync/place.js";
 import type { SyncStore } from "./sync/store.js";
 
 /** A light Argon2id cost, so tests that make or open a vault stay fast. */
 export const LIGHT_ARGON2: Argon2Cost = { memoryKiB: 64, iterations: 1, parallelism: 1 };
 
-/** A sync store in memory. */
-export function memoryStore(label = "Memory"): SyncStore & { files: Map<string, Uint8Array> } {
+/** A sync store in memory, named in messages as the place `kind`. */
+export function memoryStore(
+  label = "Memory",
+  kind: PlaceKind = "folder",
+): SyncStore & { files: Map<string, Uint8Array> } {
   const files = new Map<string, Uint8Array>();
   return {
     label,
+    kind,
     files,
     async list(dir) {
       const prefix = dir ? `${dir.replace(/\/$/, "")}/` : "";

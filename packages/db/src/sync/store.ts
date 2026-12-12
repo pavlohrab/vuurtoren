@@ -2,9 +2,13 @@
  * Where synced files live: a folder you already sync, WebDAV or a Vuurtoren server. Paths are `/`-separated and relative to the place's root. Each device only writes its
  * own files (and blobs, named by content), so no two devices ever write the same path.
  */
+import type { PlaceKind } from "./place.js";
+
 export interface SyncStore {
   /** A short description for Settings, e.g. "WebDAV · cloud.example.org". */
   readonly label: string;
+  /** Which sync option this place is: messages name it ("Cannot reach your server"). */
+  readonly kind: PlaceKind;
   /** Names (files and folders) directly in `dir`; empty when `dir` does not exist. */
   list(dir: string): Promise<string[]>;
   /** A file's bytes, or null when it does not exist. */

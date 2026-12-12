@@ -96,6 +96,39 @@ describe("a Vuurtoren server", () => {
   });
 });
 
+describe("messages name the place you chose", () => {
+  const offline = (async () => {
+    throw new TypeError("network");
+  }) as typeof fetch;
+  const answers = (status: number, body = "") =>
+    (async () => new Response(body, { status })) as typeof fetch;
+
+  it("your server", async () => {
+    const store = serverStore("https://vuurtoren.example", "t", offline);
+    await expect(store.list("")).rejects.toThrow("Cannot reach your server.");
+    const failing = serverStore("https://vuurtoren.example", "t", answers(500));
+    await expect(failing.list("")).rejects.toThrow(
+      "Your server returned an error (500). Try again later.",
+    );
+  });
+
+  it("your computer", async () => {
+    const store = serverStore("https://192.168.1.20:47120", "t", offline, "computer");
+    await expect(store.list("")).rejects.toThrow("Cannot reach your computer.");
+    const moved = serverStore("https://192.168.1.20:47120", "t", answers(410), "computer");
+    await expect(moved.list("")).rejects.toThrow(
+      "Your computer syncs through another sync option now.",
+    );
+  });
+
+  it("the WebDAV address", async () => {
+    const failing = webdavStore("https://dav.example/x", "a", "b", answers(500));
+    await expect(failing.get("a")).rejects.toThrow(
+      "The WebDAV address returned an error (500). Try again later.",
+    );
+  });
+});
+
 describe("credentials refused", () => {
   it("says so in plain words", async () => {
     const wrong = serverStore(
@@ -107,7 +140,7 @@ describe("credentials refused", () => {
     const offline = webdavStore("https://dav.example/x", "a", "b", (async () => {
       throw new TypeError("network");
     }) as typeof fetch);
-    await expect(offline.get("a")).rejects.toThrow(/cannot be reached/);
+    await expect(offline.get("a")).rejects.toThrow("Cannot reach the WebDAV address.");
   });
 
   it("reads Nextcloud's PROPFIND answer", () => {
