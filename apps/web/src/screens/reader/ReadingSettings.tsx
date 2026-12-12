@@ -348,14 +348,14 @@ export function ReadingSettings({
                 on={prefs.spread}
                 onToggle={() => onChange({ spread: !prefs.spread })}
               />
-              <Toggle
-                label="Justify"
-                hint="Straight edges, with hyphens."
-                on={prefs.justify}
-                onToggle={() => onChange({ justify: !prefs.justify })}
-              />
             </>
           ) : null}
+          <Toggle
+            label="Justify"
+            hint="Straight edges, with hyphens."
+            on={prefs.justify}
+            onToggle={() => onChange({ justify: !prefs.justify })}
+          />
           {prefs.pages === "scroll" ? (
             <Toggle
               label="Highlight the paragraph I'm reading"

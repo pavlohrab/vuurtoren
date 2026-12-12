@@ -54,7 +54,7 @@ export interface ReaderPrefs {
   /** Two pages side by side when the screen is wide enough. */
   spread: boolean;
   turn: (typeof TURN_STYLES)[number];
-  /** Book mode: justified text with hyphens. */
+  /** Justified text with hyphens. */
   justify: boolean;
   /** Android: the volume keys turn pages while the reader is open (on unless switched off). */
   volumeKeys: boolean;

@@ -252,6 +252,18 @@ describe("reading comforts", () => {
     }
   });
 
+  it("Justify is offered in Scroll too, and the text follows it", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    setup();
+    await screen.findAllByText("bel");
+    const flow = document.querySelector(".scroll-flow")!;
+    const before = flow.hasAttribute("data-justify");
+    await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
+    const pop = await screen.findByRole("dialog", { name: "Reading settings" });
+    await userEvent.click(within(pop).getByRole("button", { name: "Justify" }));
+    expect(flow.hasAttribute("data-justify")).toBe(!before);
+  });
+
   it("highlighting the paragraph is off by default and the Aa menu turns it on and off (Scroll)", async () => {
     expect(DEFAULT_PREFS.highlightParagraph).toBe(false);
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
