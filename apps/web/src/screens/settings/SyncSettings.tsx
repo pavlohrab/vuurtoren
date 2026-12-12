@@ -467,7 +467,7 @@ function SetUp({
         return choice === "this"
           ? { kind, url: status.thisServer!, token: "" }
           : choice === "paired"
-            ? { kind, url: status.paired!, token: "", kept: true }
+            ? { kind, url: status.paired!, token: "", kept: true, paired: true }
             : { kind, url: f("url").trim(), token: f("token").trim() };
       case "webdav":
         return { kind, url: f("url").trim(), user: f("user").trim(), password: f("password") };

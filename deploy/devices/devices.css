@@ -139,7 +139,7 @@ input:focus-visible {
   gap: 16px;
   align-items: start;
 }
-.codesummary {
+.card-summary {
   cursor: pointer;
   min-height: 44px;
   display: flex;
@@ -154,7 +154,6 @@ h3 {
   margin: 8px 0 0;
   font-size: 16px;
 }
-.list li > .actions,
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -176,9 +175,6 @@ dialog::backdrop {
   margin: 0;
   font-size: 17px;
   font-weight: 600;
-}
-[hidden] {
-  display: none;
 }
 .qr svg {
   display: block;
@@ -209,7 +205,7 @@ dialog::backdrop {
 .list li:first-child {
   border-top: 0;
 }
-.list li > div {
+.list li > :first-child {
   display: grid;
   min-width: 0;
 }

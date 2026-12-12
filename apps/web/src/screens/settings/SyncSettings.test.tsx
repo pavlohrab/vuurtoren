@@ -333,7 +333,13 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     await user.type(screen.getByLabelText("Passphrase or recovery key"), "lange zinnen lezen");
     await user.click(screen.getByRole("button", { name: "Join and sync" }));
     expect(setUpSync).toHaveBeenCalledWith(
-      { kind: "server", url: "https://vuurtoren.example.org", token: "", kept: true },
+      {
+        kind: "server",
+        url: "https://vuurtoren.example.org",
+        token: "",
+        kept: true,
+        paired: true,
+      },
       "join",
       "lange zinnen lezen",
       "Laptop",

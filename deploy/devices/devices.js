@@ -1,5 +1,6 @@
-// The server's one page: sign in, add a device (a pairing code as a QR code and a link), list
-// the devices that sync and remove one, and start a new sync. It uses the API only: /api/auth/* and /api/sync/pair-code.
+// The server's one page: sign in, connect a device (a pairing code as a QR code and a link), list
+// the devices and remove one, start new sync, and put back or delete earlier sync data. It calls
+// /api/auth/* and, for the sync actions, /api/sync/pair-code, /archived, /start-new and /put-back.
 // No data of the app is here: the devices keep it.
 "use strict";
 
@@ -30,8 +31,21 @@ function problem(el, text) {
   el.hidden = !text;
 }
 
-const when = (ms) =>
-  new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+// The date and time of a moment (ms or an ISO string), or "" when it is unknown.
+function when(at) {
+  const d = new Date(at);
+  return at && !Number.isNaN(d.getTime())
+    ? d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    : "";
+}
+
+// A 401 on any action means the session ended: go back to sign-in. Other errors stay in `el`.
+function fail(e, el = $("error")) {
+  if (e.status === 401) {
+    $("code").hidden = true;
+    show("sign-in");
+  } else problem(el, e.message);
+}
 
 async function loadDevices() {
   const { tokens } = await api("/api/auth/sync-tokens");
@@ -52,11 +66,13 @@ async function loadDevices() {
     remove.type = "button";
     remove.textContent = "Remove";
     remove.addEventListener("click", async () => {
-      if (remove.dataset.sure !== "1") {
-        remove.dataset.sure = "1";
-        remove.textContent = "Remove it?";
-        return;
-      }
+      const ok = await ask(
+        "Remove this device?",
+        "It will be logged out from the server, and it syncs again only after you connect it again.",
+        "Remove",
+      );
+      if (!ok) return;
+      problem($("error"), "");
       try {
         await api(`/api/auth/sync-tokens/${encodeURIComponent(t.id)}`, {
           method: "DELETE",
@@ -64,7 +80,7 @@ async function loadDevices() {
         });
         await loadDevices();
       } catch (e) {
-        problem($("error"), e.message);
+        fail(e);
       }
     });
     li.append(text, remove);
@@ -77,14 +93,18 @@ const KB = 1024;
 const MB = KB * 1024;
 const GB = MB * 1024;
 
-// KB under 1 MB (at least 1 KB for anything above 0), then MB, then GB with one decimal.
+// KB while it rounds to under 1024 KB (at least 1 KB for anything above 0), then MB while it
+// rounds to under 1024 MB, then GB. MB and GB have one decimal.
 function size(bytes) {
-  if (bytes < MB) return `${bytes > 0 ? Math.max(1, Math.round(bytes / KB)) : 0} KB`;
-  if (bytes < GB) return `${(bytes / MB).toFixed(1)} MB`;
+  if (!(bytes > 0)) return "0 KB";
+  const kb = Math.round(bytes / KB);
+  if (kb < 1024) return `${Math.max(1, kb)} KB`;
+  const mb = Math.round((bytes / MB) * 10) / 10;
+  if (mb < 1024) return `${mb.toFixed(1)} MB`;
   return `${(bytes / GB).toFixed(1)} GB`;
 }
 
-// One dialog for the three confirmations; resolves true on the confirm button.
+// One dialog for the four confirmations (remove, start new sync, put back, delete); resolves true on the confirm button.
 function ask(title, note, okText) {
   const dlg = $("confirm");
   $("confirm-title").textContent = title;
@@ -97,15 +117,15 @@ function ask(title, note, okText) {
   });
 }
 
-async function loadCopies() {
-  const { copies } = await api("/api/sync/copies");
-  const list = $("copies");
+async function loadArchives() {
+  const { archives } = await api("/api/sync/archived");
+  const list = $("archives");
   list.replaceChildren();
-  for (const c of copies) {
+  for (const c of archives) {
     const li = document.createElement("li");
     const text = document.createElement("div");
     const name = document.createElement("strong");
-    name.textContent = when(c.at);
+    name.textContent = when(c.at) || "Date unknown";
     const meta = document.createElement("span");
     meta.className = "hint";
     meta.textContent = size(c.bytes);
@@ -119,26 +139,29 @@ async function loadCopies() {
     const del = document.createElement("button");
     del.type = "button";
     del.textContent = "Delete";
-    del.addEventListener("click", () => deleteCopy(c));
+    del.addEventListener("click", () => deleteArchive(c));
     actions.append(put, del);
     li.append(text, actions);
     list.append(li);
   }
-  $("no-copies").hidden = copies.length > 0;
+  $("no-archives").hidden = archives.length > 0;
 }
 
-function report({ moved, signedOut }, back) {
+function report({ moved, loggedOut }, back) {
   const parts = back
-    ? ["The earlier data is back on the server."]
-    : [moved ? "The data on the server was moved aside." : "There was no data to move."];
-  if (back && moved) parts.push("The data before it was moved aside.");
-  parts.push(
-    signedOut === 0
-      ? "No device was logged out."
-      : signedOut === 1
-        ? "1 device was logged out."
-        : `${signedOut} devices were logged out.`,
-  );
+    ? ["The earlier sync data is back on the server."]
+    : [moved ? "The sync data on the server was moved aside." : "There was no sync data to move."];
+  if (back && moved) parts.push("The sync data that was there before was moved aside.");
+  // With sign-in off the server logs nobody out, so it says nothing about it.
+  if (loggedOut !== null) {
+    parts.push(
+      loggedOut === 0
+        ? "No device was logged out."
+        : loggedOut === 1
+          ? "1 device was logged out."
+          : `${loggedOut} devices were logged out.`,
+    );
+  }
   problem($("start-new-result"), parts.join(" "));
 }
 
@@ -153,9 +176,9 @@ async function change(path, init, back = false) {
       $("code").hidden = true;
       $("make-code").textContent = "Show the QR code";
     }
-    await Promise.all([loadDevices(), loadCopies()]);
+    await Promise.all([loadDevices(), loadArchives()]);
   } catch (e) {
-    problem($("error"), e.message);
+    fail(e);
   }
 }
 
@@ -170,17 +193,22 @@ async function startNew() {
 
 async function putBack(c) {
   const ok = await ask(
-    "Put this data back? Your devices will be logged out from the server, so you will need to reconnect them.",
-    "The current data will be backed up first.",
+    "Put this earlier sync data back? Your devices will be logged out from the server, so you will need to reconnect them.",
+    "The current sync data will be moved aside first.",
     "Put back",
   );
   if (ok)
     await change(`/api/sync/put-back?name=${encodeURIComponent(c.name)}`, { method: "POST" }, true);
 }
 
-async function deleteCopy(c) {
-  const ok = await ask("Delete this data for good?", "This can't be undone.", "Delete");
-  if (ok) await change(`/api/sync/copy?name=${encodeURIComponent(c.name)}`, { method: "DELETE" });
+async function deleteArchive(c) {
+  const ok = await ask(
+    "Delete this earlier sync data for good?",
+    "This can't be undone.",
+    "Delete",
+  );
+  if (ok)
+    await change(`/api/sync/archived?name=${encodeURIComponent(c.name)}`, { method: "DELETE" });
 }
 
 function drawQr(text) {
@@ -217,7 +245,7 @@ async function makeCode() {
     $("code").hidden = false;
     $("make-code").textContent = "Show a new QR code";
   } catch (e) {
-    problem($("error"), e.message);
+    fail(e);
   }
 }
 
@@ -225,7 +253,7 @@ async function start() {
   try {
     await api("/api/auth/me");
     show("devices");
-    await Promise.all([loadDevices(), loadCopies()]);
+    await Promise.all([loadDevices(), loadArchives()]);
   } catch (e) {
     if (e.status === 401) show("sign-in");
     else problem($("error"), e.message);

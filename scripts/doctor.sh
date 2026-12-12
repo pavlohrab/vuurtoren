@@ -54,7 +54,7 @@ if [ "$STATUS" != 200 ]; then
 else
   AUTH=$(field authRequired)
   ok "health: sign-in required=$AUTH"
-  [ "$AUTH" = true ] || warn "sign-in is OFF: fine on localhost only (deploy/README.md, Sign-in)"
+  [ "$AUTH" = true ] || warn "sign-in is OFF: fine on localhost only (deploy/README.md, Start)"
 fi
 
 AUTHED=1

@@ -764,7 +764,7 @@ describe("connecting to a server with a pairing code", () => {
     });
 
     const joined = await phone.sync.services.setUpSync(
-      { kind: "server", url: connected.paired!, token: "", kept: true },
+      { kind: "server", url: connected.paired!, token: "", kept: true, paired: true },
       "join",
       PASS,
       "Phone",
@@ -792,7 +792,7 @@ describe("connecting to a server with a pairing code", () => {
     const phone = await device("bbbbbbbbbbbb", server.fetch, clock, { tokens });
     await phone.sync.services.connectServer({ server: SERVER, code: "ABCDE-FGHJK" }, "Phone");
     await phone.sync.services.setUpSync(
-      { kind: "server", url: SERVER, token: "", kept: true },
+      { kind: "server", url: SERVER, token: "", kept: true, paired: true },
       "start",
       PASS,
       "Phone",
@@ -958,6 +958,43 @@ describe("secrets in the key store, not in plain storage", () => {
     expect([...laptop.storage.m.values()].join()).not.toContain("ksync_t");
     expect(tokens.token).toBe("ksync_t");
     expect((await laptop.sync.services.syncNow()).error).toBeNull();
+  });
+
+  it("a 401 says the server logged a paired device out, and not a device with a typed token", async () => {
+    const clock = { t: Date.UTC(2026, 10, 26, 9) };
+    const gone = { on: false };
+    const refusing = (inner: typeof globalThis.fetch) =>
+      (async (input: RequestInfo | URL, init?: RequestInit) =>
+        gone.on
+          ? new Response("{}", { status: 401 })
+          : inner(input, init)) as typeof globalThis.fetch;
+
+    const typed = await device("aaaaaaaaaaaa", refusing(fakeServer(new Map(), "ksync_t")), clock, {
+      tokens: memTokens(),
+    });
+    await typed.sync.services.setUpSync(
+      { kind: "server", url: SERVER, token: "ksync_t" },
+      "start",
+      PASS,
+      "Laptop",
+    );
+    gone.on = true;
+    await expect(typed.sync.services.syncNow()).rejects.toThrow(/did not accept the sync token/);
+
+    gone.on = false;
+    const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");
+    const phone = await device("bbbbbbbbbbbb", refusing(server.fetch), clock, {
+      tokens: memTokens(),
+    });
+    await phone.sync.services.connectServer({ server: SERVER, code: "ABCDE-FGHJK" }, "Phone");
+    await phone.sync.services.setUpSync(
+      { kind: "server", url: SERVER, token: "", paired: true, kept: true },
+      "start",
+      PASS,
+      "Phone",
+    );
+    gone.on = true;
+    await expect(phone.sync.services.syncNow()).rejects.toThrow(/logged this device out/);
   });
 
   it("a place saved before moves its secret on the next sync", async () => {

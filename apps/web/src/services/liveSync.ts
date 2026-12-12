@@ -316,7 +316,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           place.token,
           fetch,
           pinned ? "computer" : "server",
-          place.kept,
+          place.paired,
         );
         break;
       case "webdav":
@@ -804,6 +804,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           url: paired.url,
           token: "",
           kept: true,
+          paired: true,
           pinned,
         };
         const store = await storeOf(place);
@@ -935,7 +936,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
     const saved = read()?.place;
     const pairedUrl = saved ? null : readPaired();
     const place: SyncPlace | undefined =
-      saved ?? (pairedUrl ? { kind: "server", url: pairedUrl, token: "", kept: true } : undefined);
+      saved ??
+      (pairedUrl
+        ? { kind: "server", url: pairedUrl, token: "", kept: true, paired: true }
+        : undefined);
     if (place?.kind !== "server" || place.pinned) return null;
     const here = deps.server?.origin ?? (typeof location === "undefined" ? "" : location.origin);
     if (sameOrigin(place.url, here)) return null;

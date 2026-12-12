@@ -55,9 +55,9 @@ You can connect a device by typing the server's address, your user name and your
 device gets its own access, and the password itself isn't saved.
 
 It's easier with a code. Open the server's address in a browser, sign in and press **Show the QR
-code** under Connect a phone. On Android you scan the QR code, and on a computer or an iPhone you paste the link under
-it. The code works once, for 10 minutes, and it never holds your passphrase. You can remove a device
-again on the server's **Your devices** page.
+code** under Connect a phone. On Android you scan the QR code, and on a computer or an iPhone you
+paste the link under it. The code works once, for 10 minutes, and it never holds your passphrase.
+You can remove a device again on the server's **Your devices** page.
 
 A phone that syncs with your server also uses it as the server that prepares texts, so it can
 prepare the texts you add on the phone. The desktop app doesn't need that, because it has its own.
@@ -65,18 +65,22 @@ prepare the texts you add on the phone. The desktop app doesn't need that, becau
 ## Start new sync
 
 Use this when you want to begin again with a clean server. Open the server's **Your devices** page,
-open **Start new sync** and press the button. The sync data on the server moves aside as a copy, every
-device is logged out, and pairing codes that were not used are cleared. Each device keeps its own data.
+open **Start new sync** and press the button. The sync data on the server moves aside as earlier
+sync data, every device is logged out, and pairing codes that were not used are cleared. Each
+device keeps its own data. With sign-in off on the server, no device is logged out.
 
-Connect every device again. On each device, open Settings → Your devices and choose **Stop syncing**.
-Your data stays on the device. Then, on the server's page, choose Connect a phone and press **Show
-the QR code**. On a phone, scan the code. On a computer or an iPhone, paste the link under it. The
-server is empty now, so choose **Start syncing from this device** on one device and **Join your
-synced data** on the others.
+Connect every device again. On each device, open Settings → Your devices and choose **Stop
+syncing**. Your data stays on the device. Then, on the server's page, choose Connect a phone and
+press **Show the QR code**. On a phone, scan the code. On a computer or an iPhone, paste the link
+under it. The server is empty now, so choose **Start syncing from this device** on one device and
+**Join your synced data** on the others. **Start new sync** is the button on the server's page that
+empties the server. **Start syncing from this device** is the choice in the app that fills the
+empty server with that device's data.
 
-The copies are listed under **Earlier sync data** with their date and size. **Put back** makes a copy
-the sync data again. The current data moves aside first, and every device is logged out again.
-**Delete** removes a copy for good. A copy stays on the server until you delete it. Earlier copies count toward the server's sync space, so delete the ones you no longer need.
+The earlier sync data is listed under **Earlier sync data** with its date and size. **Put back**
+makes it the sync data again. The current sync data moves aside first, and every device is logged
+out again. **Delete** removes earlier sync data for good, and nothing else deletes it. Earlier sync
+data counts toward the server's sync space, so delete what you no longer need.
 
 ## WebDAV (Nextcloud)
 
@@ -114,8 +118,8 @@ You can change your passphrase in Settings → Your devices, and your other devi
 you lose your passphrase, type the recovery key where Vuurtoren asks for the passphrase. To stop
 syncing on one device, use Settings → Your devices; its data stays on it.
 
-If you lose a device, remove its access on the server's **Your devices** page. That stops future
-syncs from that device. The device may still have a local copy. To log out every device at once, use **Start new sync**.
+If you lose a device, press **Remove** next to it on the server's **Your devices** page. The
+server logs that device out, so it can't sync again. The device may still have a local copy.
 
 When your phone connects to your computer at home (Settings → Your devices → Connect a phone), the
 computer listens on port 47120. If a firewall on the computer blocks it, the phone can't reach it,
