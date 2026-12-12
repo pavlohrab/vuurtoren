@@ -824,18 +824,30 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // only the blanks' meanings (the hint), Gloss whatever the dial selects.
   // Blanks: always in Cloze mode; in Gloss mode only when the user turns them on.
   const blanks = mode === "cloze" || (mode === "gloss" && (settingsQ.data?.glossClozes ?? false));
-  // The words that get help, per segment: the current one, the ones before it and three ahead,
-  // so help is there when the reader is. One query per segment, so moving on fetches
-  // only the new one (the pair used to be fetched again as a new set).
+  const englishAI = prefs.englishAI && aiReady;
+  // The segments that get their English, in the order they are asked for: the current one, three
+  // ahead (a spread shows up to four), the one behind. Then the ones asked for before: a segment
+  // behind the reader keeps its English, because dropping it moved the text after a turn. One
+  // the reader was never near is not asked for: its English would move the text as it lands.
+  const near = useMemo(
+    () => [current, current + 1, current + 2, current + 3, current - 1].filter((k) => !!plans?.[k]),
+    [plans, current],
+  );
+  // What was asked for counts for one way of asking. A new plan (`epoch`), mode or help setting
+  // lays the text out again anyway, and keeping the list would ask for all of it again at once.
+  // A new text is a new page (its key). "Read again" keeps the list: those answers are here.
+  const askKey = [epoch, mode, glossHelp, blanks, prefs.clozeMeaning, englishAI].join();
+  const [asked, setAsked] = useState<{ key: string; segs: number[] }>({ key: askKey, segs: [] });
+  const helpSegs = useMemo(() => {
+    const before = asked.key === askKey ? asked.segs : [];
+    return [...near, ...before.filter((k) => !near.includes(k) && !!plans?.[k])];
+  }, [near, asked, askKey, plans]);
+  // The words that get help, per segment. One query per segment, so moving on fetches only the
+  // new one (the pair used to be fetched again as a new set).
   const glossSets = useMemo(() => {
     if (!plan) return [];
-    // Every segment from the start to three ahead (a spread shows up to four). A segment behind
-    // the reader keeps its English: dropping it changed the lines before the place, and the text
-    // moved after a turn.
-    const near: [number, SegmentPlan][] = Array.from({ length: current + 4 }, (_, k) => k)
-      .filter((k) => !!plans?.[k])
-      .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!]);
-    return near
+    return helpSegs
+      .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!])
       .map(([seg, p]) => {
         let idx: number[] = [];
         // Detached particles ("op" in "bel ... op") share their verb's translation: show it once.
@@ -850,7 +862,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         return { seg, idx: [...new Set(idx)].sort((a, b) => a - b) };
       })
       .filter((g) => g.idx.length > 0);
-  }, [plan, plans, current, glossHelp, mode, data?.tokens, blanks, prefs.clozeMeaning]);
+  }, [plan, plans, current, helpSegs, glossHelp, mode, data?.tokens, blanks, prefs.clozeMeaning]);
   // The segment on screen first; the others once it is in (SPEED: the language server takes
   // seconds per request, and five at once kept the one on screen waiting).
   const glossHere = glossSets.find((g) => g.seg === current);
@@ -900,16 +912,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const side = mode === "side";
 
   const audio = useReaderAudio();
-  const englishAI = prefs.englishAI && aiReady;
-  // The sentences that get their English: every segment from the start to three ahead (a
-  // spread shows up to four; the ones behind keep theirs, so the text before the place stays),
-  // one query per segment, so moving on fetches only the new one.
+  // The sentences that get their English, per segment (the same segments, the same order), one
+  // query per segment.
   const pairSets = useMemo(() => {
     if (!plan || !side || !data) return [];
-    const near: [number, SegmentPlan][] = Array.from({ length: current + 4 }, (_, k) => k)
-      .filter((k) => !!plans?.[k])
-      .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!]);
-    return near.map(([seg, p]) => {
+    return helpSegs.map((seg) => {
+      const p = seg === current ? plan : plans![seg]!;
       const sents = new Set<number>();
       for (const t of p.tokens) {
         const sent = data.tokens[t.i]?.sent;
@@ -917,13 +925,29 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       }
       return { seg, sents: [...sents].sort((a, b) => a - b) };
     });
-  }, [plan, plans, current, side, data]);
+  }, [plan, plans, current, helpSegs, side, data]);
   const sentenceList = useMemo(() => pairSets.flatMap((p) => p.sents), [pairSets]);
+  const pairKey = (p: (typeof pairSets)[number]) => [
+    "pairs",
+    textId,
+    p.seg,
+    englishAI,
+    p.sents.join(","),
+  ];
+  // The segment on screen first here too.
+  const pairsHere = pairSets.find((p) => p.seg === current && p.sents.length > 0);
+  const pairsReady = !pairsHere || qc.getQueryState(pairKey(pairsHere))?.status === "success";
+  // Remember what is asked for now. The ones near wait for the current one, so they count once
+  // it is in.
+  const asking = !plan ? [] : hereReady && pairsReady ? near : [current];
+  const askedSegs = asked.key === askKey ? asked.segs : [];
+  if (asked.key !== askKey || asking.some((k) => !askedSegs.includes(k)))
+    setAsked({ key: askKey, segs: [...new Set([...askedSegs, ...asking])] });
   const pairData = useQueries({
     queries: pairSets.map((p) => ({
-      queryKey: ["pairs", textId, p.seg, englishAI, p.sents.join(",")],
+      queryKey: pairKey(p),
       queryFn: () => services.sentencePairs(textId, p.sents, { ai: englishAI }),
-      enabled: p.sents.length > 0,
+      enabled: p.sents.length > 0 && (p.seg === current || pairsReady),
       staleTime: Infinity,
       // Without pairs because the language server was not ready: ask again until it answers;
       // slowly when every sentence already shows its English (a phone away from its computer).
@@ -1660,7 +1684,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       <div
         className="reader-page"
         style={prefsStyle(prefs)}
-        data-mode={mode}
         {...(prefs.theme !== "app" ? { "data-reading-theme": prefs.theme } : {})}
         {...(readingFocus ? { "data-focus": "" } : {})}
         {...(flow ? { "data-book": "" } : {})}
