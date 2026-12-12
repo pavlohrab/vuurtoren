@@ -51,6 +51,16 @@ describe("WordInspector", () => {
     expect(screen.getByText("No meaning yet")).toBeInTheDocument();
   });
 
+  it("names a word without a card Met while reading, and one with a new card New", () => {
+    const fresh = { ...entry, state: "unknown" as const };
+    const { rerender } = render(<WordInspector entry={fresh} />);
+    expect(screen.getByText("Met while reading")).toBeInTheDocument();
+    rerender(
+      <WordInspector entry={{ ...fresh, anki: { ...fresh.anki, status: "new", noteIds: [1] } }} />,
+    );
+    expect(screen.getByText("New")).toBeInTheDocument();
+  });
+
   it("renders the entry details", () => {
     const { container } = render(<WordInspector entry={entry} />);
     // The dictionary word on top, the page's form under it.

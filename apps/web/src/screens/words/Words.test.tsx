@@ -242,6 +242,15 @@ describe("Words", () => {
     expect(within(table).queryByRole("button", { name: "Open boek" })).toBeNull();
   });
 
+  it("names the state of a word without a card as the word sheet does", async () => {
+    setup("/words/all?layout=list&state=decide");
+    const table = await screen.findByRole("table");
+    const row = (await within(table).findByRole("button", { name: "Open vertrekken" })).closest(
+      "tr",
+    )!;
+    expect(within(row).getByText("Met while reading")).toHaveAttribute("data-state", "unknown");
+  });
+
   it("deciding a met meaning acts on its own key and sentence, not on the word", async () => {
     const services: AppServices = createMockServices({ latencyMs: 0, native: true });
     const info = (key: string, gloss: string, sentence?: string) => ({

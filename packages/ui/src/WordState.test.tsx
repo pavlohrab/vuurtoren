@@ -18,6 +18,19 @@ describe("WordStateChip", () => {
     expect(screen.getByText("New")).toHaveAttribute("data-state", "unknown");
   });
 
+  it("calls a new word without a card Met while reading, as Words does", () => {
+    render(
+      <>
+        <WordStateChip state="unknown" noCard />
+        <WordStateChip state="seen" noCard />
+        <WordStateChip state="seen" />
+      </>,
+    );
+    const met = screen.getAllByText("Met while reading");
+    expect(met.map((e) => e.dataset.state)).toEqual(["unknown", "seen"]);
+    expect(screen.getByText("New")).toHaveAttribute("data-state", "seen");
+  });
+
   it("names words learned only in Vuurtoren", () => {
     render(<WordStateChip state="learning" inVuurtoren />);
     expect(screen.getByText("Learning (in Vuurtoren)")).toHaveAttribute("data-state", "learning");

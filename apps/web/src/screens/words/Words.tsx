@@ -1098,7 +1098,11 @@ function WordsList() {
                             {w.gloss ?? "No meaning yet"}
                           </td>
                           <td className="words-col-state">
-                            <WordStateChip state={w.state} inVuurtoren={w.appLearning} />
+                            <WordStateChip
+                              state={w.state}
+                              inVuurtoren={w.appLearning}
+                              noCard={!w.hasCard}
+                            />
                             {w.due !== undefined ? (
                               <span className="words-due">{dueAgo(w.due)}</span>
                             ) : null}

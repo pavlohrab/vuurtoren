@@ -431,6 +431,7 @@ export function WordInspector({
                 <WordStateChip
                   state={entry.state}
                   inVuurtoren={entry.appLearning}
+                  noCard={entry.anki.noteIds.length === 0}
                   changed={stateChanged}
                   onAnimationEnd={clearChanged}
                 />
@@ -487,6 +488,7 @@ export function WordInspector({
               <WordStateChip
                 state={entry.state}
                 inVuurtoren={entry.appLearning}
+                noCard={entry.anki.noteIds.length === 0}
                 changed={stateChanged}
                 onAnimationEnd={clearChanged}
               />
