@@ -2289,6 +2289,9 @@ dl.card-meaning dd,
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* ScrollFlow keeps the first word where it was itself; the browser's own anchoring would
+     move the scroll first and the place would drift to the line above. */
+  overflow-anchor: none;
   /* A line leaving at the top fades out instead of being cut (ScrollFlow sets --scroll-fade;
      the first word on screen is the first one below it). */
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade, 12px));

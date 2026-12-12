@@ -57,6 +57,8 @@ export function ScrollFlow(props: Props) {
   // The page the reader is in; passes are counted from here.
   const at = useRef(props.start?.segment ?? -1);
   const timer = useRef(0);
+  // Where opening put the scroll: that scroll is not the reader's, so it is not read as a place.
+  const openTop = useRef<number | null>(null);
 
   /** Where the text is clear: under the fade, right below the margin row. */
   const viewTop = (root: HTMLElement) => root.getBoundingClientRect().top + FADE_PX;
@@ -103,6 +105,7 @@ export function ScrollFlow(props: Props) {
     if (!target) return;
     root.scrollTop += target.getBoundingClientRect().top - viewTop(root);
     anchor.current = { i: Number(target.dataset["i"]), offset: 0 };
+    openTop.current = root.scrollTop;
     // Only on opening.
   }, []);
 
@@ -111,6 +114,10 @@ export function ScrollFlow(props: Props) {
     const root = rootRef.current;
     if (!root) return;
     const onScroll = () => {
+      // The scroll made by opening: reading the place after a late font has moved the lines
+      // would take a different word for the saved one. The reflow below puts the word back.
+      if (openTop.current !== null && Math.abs(root.scrollTop - openTop.current) < 1) return;
+      openTop.current = null;
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(settle, SETTLE_MS);
     };
