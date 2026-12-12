@@ -73,7 +73,7 @@ export function syncWriteProblem(
     if (rights.device === null && method === "PUT") return { claim: device };
     return {
       problem:
-        "This sync token belongs to another device. Make a sync token for this device in the server's Settings → Sync.",
+        "This sync token belongs to another device. Make a sync token for this device in the server's Settings → Your devices → Sync tokens.",
     };
   }
   if (root === "vuurtoren" && area === "blobs" && parts.length === 3 && method === "PUT") return {};

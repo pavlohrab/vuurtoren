@@ -18,7 +18,7 @@ const page = (zipfOf: Record<string, number>) =>
     Object.fromEntries(Object.entries(zipfOf).map(([w, zipf]) => [w, { zipf, pos: "NOUN" }])),
   );
 
-describe("a guess from frequency for words with no evidence (A1)", () => {
+describe("a guess from frequency for words with no evidence", () => {
   // "goed" (Zipf 6.2) is common, "molenaar" (3.2) rare. The learner knows 8,000 words.
   const toks = page({ goed: 6.2, molenaar: 3.2 });
   const goed = toks.findIndex((t) => t.text === "goed");

@@ -84,7 +84,7 @@ describe("a Vuurtoren server", () => {
     expect(caches).toEqual(["no-store", "no-store", "no-store"]);
   });
 
-  it("the user's computer that moved to another place says where to go (SY5)", async () => {
+  it("the user's computer that moved to another place says where to go", async () => {
     const said = "This computer syncs through another place now. On your phone, scan its new code.";
     const store = serverStore(
       "https://192.168.1.20:47120",

@@ -58,7 +58,7 @@ def test_one_root_per_sentence():
     assert cols[2][7] == "dep"
 
 
-# --- SX2: SyntaxDot's own lemma as one more candidate (needs the Kaikki dictionary DB) ---
+# --- SyntaxDot's own lemma as one more candidate (needs the Kaikki dictionary DB) ---
 from vuurtoren_nlp.lexicon import get_lexicon  # noqa: E402
 from vuurtoren_nlp.pipeline import syntax_lemma  # noqa: E402
 

@@ -512,7 +512,7 @@ describe("live text import", () => {
 });
 
 describe("live bundled analysis", () => {
-  it("a story synced from another device opens from the Library with its bundled analysis, no server", async () => {
+  it("a story synced from another device opens from Your texts with its bundled analysis, no server", async () => {
     const backend = fakeBackend({});
     const { repo, services } = await setup(backend);
     repoToClose = repo;
@@ -1101,7 +1101,7 @@ describe("a starter card keeps its meaning", () => {
   });
 });
 
-describe("a separable verb's meaning from its joined pair (MEANING-1)", () => {
+describe("a separable verb's meaning from its joined pair", () => {
   const OPGEVEN = "Hans geeft niet op.";
   const senses = ["to give up, relinquish", "to report, state, indicate (e.g. data in a form)"];
 

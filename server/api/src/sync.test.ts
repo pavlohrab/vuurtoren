@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAuth } from "./auth/index.js";
 import { hashPassword, parsePasswordHash } from "./auth/password.js";
 import { createApiServer } from "./server.js";
-import { syncPath } from "./sync.js";
+import { syncPath, syncWriteProblem } from "./sync.js";
 import { type SyncStore, createRepository, openVault, syncOnce } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { LIGHT_ARGON2 } from "@app/db/testing";
@@ -227,6 +227,19 @@ describe("/api/sync: what a sync token may write", () => {
       await fetch(`${base}/api/auth/sync-tokens`, { headers: { cookie } })
     ).json()) as { tokens: { id: string; device: string | null }[] };
     expect(list.tokens.find((t) => t.id === id)?.device).toBe("aaa");
+  });
+
+  it("tells a token of another device where sync tokens are made", () => {
+    const verdict = syncWriteProblem(
+      ["vuurtoren", "devices", "bbb", "01J.kev"],
+      "PUT",
+      { device: "aaa", vault: false },
+      false,
+    );
+    expect(verdict).toEqual({
+      problem:
+        "This sync token belongs to another device. Make a sync token for this device in the server's Settings → Your devices → Sync tokens.",
+    });
   });
 
   it("creates vault.json when there is none; only its maker or a session replaces it", async () => {

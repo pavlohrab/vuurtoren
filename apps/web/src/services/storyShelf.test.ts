@@ -5,7 +5,7 @@ import { buildShelf } from "./storyShelfBuild.js";
 import { loadStories, shelfCovers, storyCovers, storyNewWords } from "./stories.js";
 import { starterRanks } from "./textLevel.js";
 
-describe("the story shelf's summary (SP4)", () => {
+describe("the story shelf's summary", () => {
   it("gives every story the same cover numbers as the full stories", async () => {
     const full = await loadStories();
     const shelf = buildShelf(bundle as never);

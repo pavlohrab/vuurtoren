@@ -56,7 +56,7 @@ describe("Coverage scope", () => {
     expect(screen.getByText("This page")).toBeInTheDocument();
   });
 
-  it("Library cards say whole text and never suggest weave", () => {
+  it("text cards say whole text and never suggest weave", () => {
     render(
       <TextCard title="Lang" sourceKind="paste" wordCount={900} coverage={0.761} newTypes={42} />,
     );

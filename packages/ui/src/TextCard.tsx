@@ -25,8 +25,9 @@ export interface TextCardProps {
 }
 
 /**
- * Shelf card in Your texts: a cover per source kind, the title, coverage of the whole text, new words
- * and difficulty band, and Continue for texts in progress.
+ * A text as a card: a cover per source kind, the title, coverage of the whole text, new words
+ * and difficulty band, and Continue for texts in progress. No screen shows it now; the shelves
+ * in Your texts use LibraryItem.
  */
 export function TextCard({
   title,

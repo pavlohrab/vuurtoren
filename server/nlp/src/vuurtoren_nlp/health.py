@@ -1,7 +1,8 @@
 """What ``GET /health`` reports besides "ok": versions, data presence and the data packs.
 
-Self-hosters see this in Settings > Advanced > Server status and in ``scripts/doctor.sh``, so a
-missing dictionary or model shows up as one clear line instead of failing requests later.
+Self-hosters see this in Settings → Data → Advanced → Server status and in
+``scripts/doctor.sh``, so a missing dictionary or model shows up as one clear line instead of
+failing requests later.
 Only cheap checks: no model is loaded here.
 """
 

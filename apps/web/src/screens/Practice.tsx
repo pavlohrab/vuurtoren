@@ -1167,7 +1167,6 @@ function TodayCount() {
   );
 }
 
-/** One lesson to start from, as on the mock. */
 /** Today's lesson: what it is, and one big Start. */
 function LessonHero({
   title,

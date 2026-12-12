@@ -385,7 +385,7 @@ export function BookPages(props: Props) {
     svg.setAttribute("class", "book-fold");
     leaves.append(svg);
     const paper = backgroundOf(stage);
-    // On a spread the turn stays on the book: its paper's edges and spine (M6: it began out in
+    // On a spread the turn stays on the book: its paper's edges and spine (it once began out in
     // the margin). On a phone the page is the whole screen.
     let left = 0;
     let top = 0;
@@ -807,8 +807,8 @@ export function BookPages(props: Props) {
           // Past this page's screens the turn plays on release (the next page isn't laid out).
           if (s.busy || !s.layout || to < 0 || to >= s.screens) return;
           // Always the bottom corner, held as a reader holds a book: a swipe anywhere on the
-          // page lifts it, and the corner moves with the finger (M6: a fold from the top
-          // corner, pulled to the finger, looked wrong).
+          // page lifts it, and the corner moves with the finger (a fold from the top corner,
+          // pulled to the finger, looked wrong).
           const corner = "bottom";
           // A phone going back: the previous page follows the finger in from the spine.
           const back = dir < 0 && (s.layout.perScreen ?? 1) === 1;

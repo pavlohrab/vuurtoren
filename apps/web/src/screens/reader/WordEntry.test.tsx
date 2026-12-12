@@ -152,7 +152,7 @@ describe("WordEntry", () => {
     expect(items[2]).toHaveTextContent("old");
   });
 
-  it("marks the meaning the card saves, with or without an 'in this sentence' note (MEANING-1)", () => {
+  it("marks the meaning the card saves, with or without an 'in this sentence' note", () => {
     const entry = {
       word: "houden",
       pos: "verb",

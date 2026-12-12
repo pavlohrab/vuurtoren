@@ -137,7 +137,7 @@ test("Words on a computer: the Inbox (folders, the words, the chosen word)", asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });
 
-test("one entry (WC12): every meaning on the card, words open inside it, Esc steps back, grammar comes back to it", async ({
+test("one entry: every meaning on the card, words open inside it, Esc steps back, grammar comes back to it", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

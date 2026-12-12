@@ -13,8 +13,8 @@ function open(path: string, native = false) {
   return userEvent.setup();
 }
 
-describe("3 Dec review", () => {
-  it("U7: the first Tab stop skips the sidebar to the page", async () => {
+describe("accessibility and redraws", () => {
+  it("the first Tab stop skips the sidebar to the page", async () => {
     const user = open("/");
     await screen.findByRole("heading", { level: 1, name: "Read" });
     await user.tab();
@@ -24,7 +24,7 @@ describe("3 Dec review", () => {
     expect(document.getElementById("content")?.tagName).toBe("MAIN");
   });
 
-  it("U9: a shelf under Your texts is a level-3 heading", async () => {
+  it("a shelf under Your texts is a level-3 heading", async () => {
     open("/");
     expect(await screen.findByRole("heading", { level: 2, name: "Your texts" })).toBeVisible();
     const shelves = await screen.findAllByRole("heading", { level: 3 });
@@ -32,12 +32,12 @@ describe("3 Dec review", () => {
     expect(screen.queryByRole("heading", { level: 2, name: "To read" })).toBeNull();
   });
 
-  it("U10: card review has a page heading while cards show", async () => {
+  it("card review has a page heading while cards show", async () => {
     open("/review", true);
     expect(await screen.findByRole("heading", { level: 1, name: "Review" })).toBeInTheDocument();
   });
 
-  it("P1: a stable handler keeps its identity and runs the latest code", () => {
+  it("a stable handler keeps its identity and runs the latest code", () => {
     const { result, rerender } = renderHook(({ n }) => useStableHandler(() => n), {
       initialProps: { n: 1 },
     });

@@ -28,7 +28,7 @@ beforeAll(async () => {
 vi.setConfig({ testTimeout: 20_000 });
 
 describe("AppShell: the word panel", () => {
-  it("opening the word panel doesn't redraw the sidebar (P2)", async () => {
+  it("opening the word panel doesn't redraw the sidebar", async () => {
     const history = createMemoryHistory({ initialEntries: ["/read/t-utrecht"] });
     render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
     await screen.findByRole("navigation", { name: "Main" });

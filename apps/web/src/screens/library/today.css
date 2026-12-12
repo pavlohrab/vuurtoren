@@ -1,6 +1,7 @@
-/* Today on Read (screens/library/TodayStrip.tsx): the book to continue as a
-   tinted card (cover, title, page and time left, a thin progress line, Continue), then the
-   day's learning as a quiet row of links under it. */
+/* Today on Read (screens/library/TodayStrip.tsx): the book to continue as a card (cover,
+   title, page and time left, a thin progress line, Continue), then the day's learning as a
+   row of links. siteLook.css makes the card a mounted sheet and the links a ruled band: under
+   the card on a phone, beside it from 1100px. */
 .today {
   margin-bottom: var(--s-7);
 }
@@ -24,7 +25,7 @@
   display: block;
   width: 96px;
   border-radius: 10px;
-  /* The cover runs the card's whole height, top to the foot of Start reading. */
+  /* The cover runs the card's whole height. siteLook.css keeps it at 4:5 instead. */
   align-self: stretch;
 }
 .today-cover > .k-cover {

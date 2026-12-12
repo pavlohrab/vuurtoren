@@ -151,7 +151,7 @@ describe("TextWords page", () => {
     expect(screen.getByRole("button", { name: "Apply 3 actions" })).toBeVisible();
   });
 
-  it("shows the rows first, the sentences' English after (SP3)", async () => {
+  it("shows the rows first, the sentences' English after", async () => {
     let answer!: (m: Record<string, string>) => void;
     const translate = vi.fn<(s: string[]) => Promise<Record<string, string>>>(
       () => new Promise((r) => (answer = r)),

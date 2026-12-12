@@ -29,7 +29,7 @@ const text = (over: Partial<TextListItem>): TextListItem => ({
   ...over,
 });
 
-describe("Library logic", () => {
+describe("Your texts logic", () => {
   it("crops covers to 4:5 inside the photo, centred, zoomed and panned", () => {
     // Landscape 1000x500: the largest 4:5 frame is 400x500, centred.
     expect(cropFor(1000, 500, 1, 0.5, 0.5)).toEqual({ x: 300, y: 0, w: 400, h: 500 });
@@ -114,7 +114,7 @@ const openMenu = async (user: ReturnType<typeof userEvent.setup>, title: string)
   await user.click((await screen.findAllByRole("button", { name: `More for ${title}` }))[0]!);
 };
 
-describe("Library screen", () => {
+describe("Read screen", () => {
   it("shows the Stories shelf by level and opens a story once", async () => {
     const { user, history, services } = setup();
     const a1 = await screen.findByRole("region", { name: /A1 · Start here/ });
@@ -470,7 +470,7 @@ describe("Today on Read", () => {
   });
 });
 
-describe("live library services", () => {
+describe("live services for Your texts", () => {
   it("edits details, stores a cover blob and keeps shelves through the repository", async () => {
     const repo = await createRepository(await createNodeDriver());
     await repo.append({

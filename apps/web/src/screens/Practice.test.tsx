@@ -208,7 +208,7 @@ describe("Practice start view", () => {
 });
 
 describe("Practice session", () => {
-  it("after today's lesson, with nothing due: Done for today, new words optional under Also (P1)", async () => {
+  it("after today's lesson, with nothing due: Done for today, new words optional under Also", async () => {
     const base = createMockServices({ latencyMs: 0 });
     countLessonToday();
     const services: AppServices = {
@@ -465,7 +465,7 @@ describe("Practice session", () => {
     expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
   });
 
-  it("a lesson from a text's words or from its end goes back there (JR2)", async () => {
+  it("a lesson from a text's words or from its end goes back there", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 1);
     const ex = list[0]!;
     for (const [from, href] of [
@@ -759,7 +759,7 @@ describe("Practice session", () => {
     else expect(screen.queryByText(/left in this lesson/)).toBeNull();
   });
 
-  it("Another example says it's looking, and a late one after Continue is dropped (RC4)", async () => {
+  it("Another example says it's looking, and a late one after Continue is dropped", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "cloze-choice").slice(0, 1);
     const twice = [list[0]!, { ...list[0]!, id: `${list[0]!.id}-b` }];
     const ex = twice[0]!;
@@ -792,7 +792,7 @@ describe("Practice session", () => {
     expect(screen.getByText("2 of 2")).toBeInTheDocument();
   });
 
-  it("Continue moves on after 120 ms, once, however fast it's tapped (M8)", async () => {
+  it("Continue moves on after 120 ms, once, however fast it's tapped", async () => {
     const one = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
     const list = [one, { ...one, id: `${one.id}-b` }];
     const { user } = setup(list);

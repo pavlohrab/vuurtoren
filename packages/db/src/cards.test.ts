@@ -574,7 +574,7 @@ describe("native card store", () => {
     });
   });
 
-  it("an unreviewed word card becomes one meaning's card (MEANING-1)", async () => {
+  it("an unreviewed word card becomes one meaning's card", async () => {
     const { repo } = await newRepo();
     const deck = { name: "Vuurtoren::Nederlands", options: DEFAULT_DECK_OPTIONS };
     const VW = { ...WORD, id: "vuurtoren-word" };

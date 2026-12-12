@@ -178,7 +178,7 @@ describe("planSegment: unknown words", () => {
     });
   });
 
-  it("never introduces, glosses or blanks names and small words with no card (A2)", () => {
+  it("never introduces, glosses or blanks names and small words with no card", () => {
     const text = `Toon ziet de boom. Ik zie de boom en Toon. ${filler(4, 7)}`;
     const toks = tokenize(text, {
       toon: { is_propn: true, pos: "PROPN", zipf: 5 },

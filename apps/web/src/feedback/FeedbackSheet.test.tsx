@@ -33,7 +33,7 @@ describe("the feedback button", () => {
     expect(screen.queryByRole("button", { name: "Send feedback" })).toBeNull();
   });
 
-  it("Settings → Send feedback opens the panel; Send goes to Pavlo after the Undo time", async () => {
+  it("Settings → Data → Feedback opens the panel; Send goes to Pavlo after the Undo time", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const { sent, user } = setup("/settings?section=data");
     const section = await screen.findByRole("region", { name: "Feedback" });
@@ -94,7 +94,7 @@ describe("the feedback button", () => {
     expect(sent).toHaveLength(0);
   });
 
-  it("is one conversation: what was sent, then Pavlo's answer under it (FB2)", async () => {
+  it("is one conversation: what was sent, then Pavlo's answer under it", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     localStorage.clear();
     const { sent, user } = setup("/settings?section=data");

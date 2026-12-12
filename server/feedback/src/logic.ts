@@ -22,7 +22,7 @@ export interface Report {
   picked?: string;
   /** A random id of this device: the tester's conversation, and where replies go. */
   replyTo?: string;
-  /** The name the tester gave once (Settings → Feedback), for their topic in Telegram. */
+  /** The name the tester gave once (Settings → Data → Feedback), for their topic in Telegram. */
   name?: string;
 }
 

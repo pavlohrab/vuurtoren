@@ -47,7 +47,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Settings → Sync", { timeout: 20_000 }, () => {
+describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
   it("begins with Set up sync; Android Back goes one step back", async () => {
     const { user } = setup();
     expect(await screen.findByRole("heading", { name: "Set up sync" })).toBeVisible();
@@ -443,7 +443,7 @@ function phoneWindow() {
   );
 }
 
-describe("Settings → Sync on a phone-sized window", { timeout: 20_000 }, () => {
+describe("Settings → Your devices → Sync on a phone-sized window", { timeout: 20_000 }, () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("starts with the pairing code, open, above Set up sync", async () => {

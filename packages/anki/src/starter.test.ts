@@ -153,7 +153,7 @@ describe("starter bands", () => {
   });
 });
 
-describe("a word's second meaning (MEANING-1)", () => {
+describe("a word's second meaning", () => {
   const BANK: StarterWord = {
     rank: 3,
     word: "bank",

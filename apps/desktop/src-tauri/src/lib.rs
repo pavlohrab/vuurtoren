@@ -545,7 +545,7 @@ async fn db_close(state: tauri::State<'_, State>) -> Result<(), String> {
     Ok(())
 }
 
-/// The whole database as a SQLite file (raw bytes; Settings > Data > Download backup).
+/// The whole database as a SQLite file (raw bytes; Settings → Data → Download backup).
 #[tauri::command]
 async fn db_export(
     app: AppHandle,

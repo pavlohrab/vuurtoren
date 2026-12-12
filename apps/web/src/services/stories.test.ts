@@ -166,7 +166,7 @@ describe("stories", () => {
 });
 
 describe("opening a story", () => {
-  it("adds it to the Library once, with its analysis, and finds the same text again", async () => {
+  it("adds it to Your texts once, with its analysis, and finds the same text again", async () => {
     const repo = await createRepository(await createNodeDriver());
     const s = story({
       slug: "klaas",

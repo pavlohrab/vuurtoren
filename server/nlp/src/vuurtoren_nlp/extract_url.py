@@ -115,7 +115,7 @@ def _request_pinned(
     headers = {
         "Host": host if parts.port is None else f"{host}:{port}",
         # An honest name with a way to reach us: Wikipedia refuses one that pretends to be a
-        # browser ("Mozilla/5.0 (compatible; …)" got 403 on every system, 28 Nov).
+        # browser ("Mozilla/5.0 (compatible; …)" got 403 on every system).
         "User-Agent": "VuurtorenReader/1.0 (+https://vuurtoren.app)",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.8,*/*;q=0.5",
     }

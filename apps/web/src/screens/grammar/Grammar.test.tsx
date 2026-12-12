@@ -87,7 +87,7 @@ describe("Grammar index", () => {
     expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(second!.title);
   });
 
-  it("groups topics by level with hit counts from the Library", async () => {
+  it("groups topics by level with hit counts from Your texts", async () => {
     setup("/grammar");
     const a1 = await shelf(/A1\s+Beginner/);
     // The learning path: curriculum order within the level, a line on what the level covers.

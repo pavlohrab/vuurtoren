@@ -84,7 +84,7 @@ function setup(
 afterEach(() => vi.mocked(currentDevice).mockReset());
 
 describe("Connect a phone", () => {
-  it("asks 'Is this your phone?' on any screen before the key goes; Yes lets it in (SY12)", async () => {
+  it("asks 'Is this your phone?' on any screen before the key goes; Yes lets it in", async () => {
     // No code on screen here: the user may have left Settings after showing it.
     const { lan } = setup({ asking: { id: "w1", name: "Pixel 8" } });
     const dialog = await screen.findByRole("dialog", { name: "A phone wants to connect" });
@@ -115,7 +115,7 @@ describe("Connect a phone", () => {
     expect(screen.queryByText(/firewall keeps your phone out/)).toBeNull();
   });
 
-  it("with ufw, which can't say, it offers the same help when no phone came for a while (SY9)", async () => {
+  it("with ufw, which can't say, it offers the same help when no phone came for a while", async () => {
     const { lan } = setup({ ufw: true });
     await userEvent.click(await screen.findByRole("button", { name: "Show the QR code" }));
     await screen.findByText("ABCDE-FGHJK");

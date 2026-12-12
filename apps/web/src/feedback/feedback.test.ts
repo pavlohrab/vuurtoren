@@ -17,7 +17,7 @@ afterEach(() => vi.unstubAllEnvs());
 const PIXEL =
   "Mozilla/5.0 (Linux; Android 15; Pixel 8 Build/AP4A.250105.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36";
 
-describe("the feedback button's report (FB1)", () => {
+describe("the feedback button's report", () => {
   it("is off without a key in the build", () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "");
     expect(feedbackOn()).toBe(false);
@@ -55,7 +55,7 @@ describe("the feedback button's report (FB1)", () => {
     );
   });
 
-  it("keeps the conversation: what was sent and Pavlo's answers, oldest first (FB2)", () => {
+  it("keeps the conversation: what was sent and Pavlo's answers, oldest first", () => {
     localStorage.clear();
     setFeedbackName("Sanne");
     const r = newReport({

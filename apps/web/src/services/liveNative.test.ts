@@ -239,7 +239,7 @@ describe("native services", () => {
     expect(await live.lastReview()).toBeNull();
   });
 
-  it("Learn it again: a word marked known gets new cards and comes back (WC12 review)", async () => {
+  it("Learn it again: a word marked known gets new cards and comes back", async () => {
     const { live } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
     await live.moveFromAnki();
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));

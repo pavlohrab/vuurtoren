@@ -62,7 +62,7 @@ export function TodayStrip() {
           Today
         </h2>
         <ContinueSlot />
-        {/* The day's learning, a quiet row of its own under the book. */}
+        {/* The day's learning: under the book on a phone, beside it on a wide screen. */}
         <TodayRow />
       </section>
     </>
@@ -206,8 +206,8 @@ function ContinueWaiting() {
 }
 
 /**
- * Today under the book: the cards due and the exercises due, each a link that starts
- * it, with what the daily limit keeps for tomorrow said up front. The same counts as on Words
+ * Today beside or under the book: the cards due and the exercises due, each a link that starts
+ * it, with what the daily limit keeps for tomorrow under them. The same counts as on Words
  * and Practice.
  */
 function TodayRow() {
@@ -216,7 +216,7 @@ function TodayRow() {
   const { cards, exercises } = today;
   return (
     <div className="today-line" role="group" aria-label="Today">
-      {/* Two tiles: a number each; the one with work is outlined. */}
+      {/* Two tiles: a number each; the one with work has its number in the accent. */}
       <Link
         to="/review"
         search={{ from: "read" }}

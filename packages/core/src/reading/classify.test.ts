@@ -50,7 +50,7 @@ describe("classifyTokens", () => {
     expect(op.i).toBe(toks.findIndex((t) => t.text === "op"));
   });
 
-  it("a split verb is its joined verb, never its base verb's card (WC3)", () => {
+  it("a split verb is its joined verb, never its base verb's card", () => {
     const toks = tokenize("Ze doet haar mond open.", {
       doet: { lemma: "opendoen", alt_lemmas: ["doen"] },
       open: { particle_of: 1 },
@@ -80,9 +80,9 @@ describe("coverageOf", () => {
     expect(coverageOf(p2, toks2)).toBeCloseTo((1 + G) / 2, 10);
   });
 
-  // A2: the coverage studies count names and assume function words known (Hu & Nation 2000;
+  // The coverage studies count names and assume function words known (Hu & Nation 2000;
   // Laufer & Ravenhorst-Kalovski 2010, p. 25).
-  it("counts names and small words with no card as known (A2)", () => {
+  it("counts names and small words with no card as known", () => {
     const toks = tokenize("Toon ziet de boom en ik.", {
       toon: { is_propn: true, pos: "PROPN" },
       de: { pos: "DET" },
@@ -102,7 +102,7 @@ describe("coverageOf", () => {
     expect(at("boom")).toMatchObject({ label: "new", pKnown: G });
   });
 
-  it("keeps a small word's own evidence (A2)", () => {
+  it("keeps a small word's own evidence", () => {
     const toks = tokenize("de ik", { de: { pos: "DET" }, ik: { pos: "PRON" } });
     const p = classifyTokens(
       toks,

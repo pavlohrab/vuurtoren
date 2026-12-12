@@ -92,7 +92,7 @@ describe("lesson signals (algorithms.md 5.7.1)", () => {
     expect(fiets).toMatchObject({ practiceSafe: true, netClozes: 2, hasCard: true });
   });
 
-  it("lowers a word's exercise level with the time since its last answer (A7)", () => {
+  it("lowers a word's exercise level with the time since its last answer", () => {
     // Right in the morning, the lesson in the evening of the same study day.
     const answeredAt = studyDayStart(NOW) + 3_600_000;
     const evening = studyDayStart(NOW) + 18 * 3_600_000;

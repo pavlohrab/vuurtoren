@@ -783,7 +783,8 @@ kbd {
 }
 
 /* ---------- Chip ---------- */
-/* One shape (docs/dev/design-system.md, Chips): 22px pill, Inter 12.5px, hairline edge. */
+/* One shape (docs/dev/design-system.md, Chips): 22px high, Inter 12.5px. siteLook.css makes
+   it square with a 1.5px edge. */
 .k-chip {
   display: inline-flex;
   align-items: center;

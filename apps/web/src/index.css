@@ -1979,7 +1979,7 @@
   justify-self: start;
   margin-bottom: var(--s-5);
 }
-/* Next steps: one list with hairline rows (the same idiom as Read's Today strip). */
+/* Next steps: one list with hairline rows. */
 .practice-next-link {
   display: flex;
   align-items: center;

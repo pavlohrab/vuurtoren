@@ -12,7 +12,7 @@ export function downloadBytes(bytes: Uint8Array, filename: string): void {
   saveFile(bytes, filename, "application/vnd.sqlite3");
 }
 
-/** Settings > Data: where the data lives, its size, backup and restore. */
+/** Settings → Data: where the data lives, its size, backup and restore. */
 export function DataSettings() {
   const { data } = useAppInfo();
   const toast = useToast();

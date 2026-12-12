@@ -3,7 +3,8 @@
  * palette: square, flat sheets ruled in tower brown, Bricolage for page and section titles,
  * Literata for Dutch. Loaded after everything else; rules start with :root so they win over
  * the screens' own stylesheets, which load later.
- * Step 1: the shell, the page title and Read.
+ * It covers the tokens, the shell, buttons, the page title, Read, the shelves, the reader and
+ * its modes, Cloze notes and the word sheet.
  */
 
 @font-face {
@@ -135,7 +136,7 @@
   }
 }
 
-/* ---------- Read: Continue is the one mounted sheet, today's work ruled beside it ---------- */
+/* ---------- Read: Continue is the one mounted sheet, today's work in a ruled band ---------- */
 :root .today-continue {
   max-width: 44rem;
   border: 2px solid var(--tower);

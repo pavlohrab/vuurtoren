@@ -1619,8 +1619,8 @@ dl.card-meaning dd,
   background: var(--surface);
   /* Only the look of the paper: the grammar marks in its margin take the clicks. */
   pointer-events: none;
-  /* A bound book: the edges of the other pages on both sides, the
-     cover under them, and the book's shadow on the desk. */
+  /* The edges of other pages, a cover and a shadow. siteLook.css replaces all of it with a
+     square tower rule, so none of this is drawn. */
   box-shadow:
     -3px 2px 0 -1px var(--surface),
     -3px 2px 0 0 var(--hairline),
@@ -1666,8 +1666,8 @@ dl.card-meaning dd,
 }
 
 /* Under the page: the scrub bar, the time left, and the footer with the screen count. */
-/* The quiet controls under the book: a floating, rounded panel with
-   a slim scrub bar and one line. */
+/* The quiet controls under the book: a slim scrub bar and one line. siteLook.css draws them
+   on a ruled line, not as a floating panel. */
 .book-chrome {
   flex: none;
   display: grid;
@@ -1894,9 +1894,9 @@ dl.card-meaning dd,
   background: none;
 }
 
-/* The reader's bars in book mode: no flat bar with
-   a hard line, but a floating, rounded, blurred bar over the paper; the mode menu as quiet text;
-   on a phone no tab bar (the ‹ goes back to Read). */
+/* The reader's bars in book mode. On a computer siteLook.css makes a plain square bar with the
+   modes as one ruled row of cells. On a phone it is a flat row (below) with the mode menu as
+   quiet text, and no tab bar (the ‹ goes back to Read). */
 .rbar-back {
   display: none;
 }
