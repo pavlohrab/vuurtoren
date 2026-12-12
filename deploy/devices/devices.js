@@ -73,7 +73,16 @@ async function loadDevices() {
   $("empty").hidden = tokens.length > 0;
 }
 
-const MB = 1024 * 1024;
+const KB = 1024;
+const MB = KB * 1024;
+const GB = MB * 1024;
+
+// KB under 1 MB (at least 1 KB for anything above 0), then MB, then GB with one decimal.
+function size(bytes) {
+  if (bytes < MB) return `${bytes > 0 ? Math.max(1, Math.round(bytes / KB)) : 0} KB`;
+  if (bytes < GB) return `${(bytes / MB).toFixed(1)} MB`;
+  return `${(bytes / GB).toFixed(1)} GB`;
+}
 
 // One dialog for the three confirmations; resolves true on the confirm button.
 function ask(title, note, okText) {
@@ -99,7 +108,7 @@ async function loadCopies() {
     name.textContent = when(c.at);
     const meta = document.createElement("span");
     meta.className = "hint";
-    meta.textContent = `${(c.bytes / MB).toFixed(1)} MB`;
+    meta.textContent = size(c.bytes);
     text.append(name, meta);
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -138,7 +147,12 @@ async function change(path, init, back = false) {
   problem($("start-new-result"), "");
   try {
     const out = await api(path, { method: init.method, headers: JSON_HEADERS });
-    if (out.moved !== undefined) report(out, back);
+    if (out.moved !== undefined) {
+      report(out, back);
+      // Every pairing code was cleared: a code still on screen is dead.
+      $("code").hidden = true;
+      $("make-code").textContent = "Show the QR code";
+    }
     await Promise.all([loadDevices(), loadCopies()]);
   } catch (e) {
     problem($("error"), e.message);
