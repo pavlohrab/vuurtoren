@@ -31,10 +31,11 @@ button names the one in this sentence, like **Learn “bench”** (see
 ## Turning pages
 
 On a phone you turn pages like a book: swipe, or tap the left or right side of the page. On a
-computer you see two pages side by side. In Book, tap the middle of the page to hide the bars around
-it. In Scroll, tap the text away from a word. If you prefer to scroll, choose **Scroll** under **Aa → Pages**.
-In Scroll you can also turn on **Highlight the paragraph I'm reading** in the same place. It makes the
-paragraph you are reading stand out from the rest.
+computer you see two pages side by side. Tap the middle of the page to hide the bars around it.
+
+If you prefer to scroll, choose **Scroll** under **Aa → Pages**. In Scroll, tap the text away from a
+word to hide the bars. You can also turn on **Highlight the paragraph I'm reading** in the same place,
+so the paragraph you are reading stands out.
 
 ## Four ways to read
 
