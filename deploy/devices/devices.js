@@ -118,8 +118,11 @@ async function loadCopies() {
   $("no-copies").hidden = copies.length > 0;
 }
 
-function report({ moved, signedOut }) {
-  const parts = [moved ? "The data on the server was moved aside." : "There was no data to move."];
+function report({ moved, signedOut }, back) {
+  const parts = back
+    ? ["The earlier data is back on the server."]
+    : [moved ? "The data on the server was moved aside." : "There was no data to move."];
+  if (back && moved) parts.push("The data before it was moved aside.");
   parts.push(
     signedOut === 0
       ? "No device was logged out."
@@ -130,12 +133,12 @@ function report({ moved, signedOut }) {
   problem($("start-new-result"), parts.join(" "));
 }
 
-async function change(path, init) {
+async function change(path, init, back = false) {
   problem($("error"), "");
   problem($("start-new-result"), "");
   try {
     const out = await api(path, { method: init.method, headers: JSON_HEADERS });
-    if (out.moved !== undefined) report(out);
+    if (out.moved !== undefined) report(out, back);
     await Promise.all([loadDevices(), loadCopies()]);
   } catch (e) {
     problem($("error"), e.message);
@@ -157,7 +160,8 @@ async function putBack(c) {
     "The current data will be backed up first.",
     "Put back",
   );
-  if (ok) await change(`/api/sync/put-back?name=${encodeURIComponent(c.name)}`, { method: "POST" });
+  if (ok)
+    await change(`/api/sync/put-back?name=${encodeURIComponent(c.name)}`, { method: "POST" }, true);
 }
 
 async function deleteCopy(c) {
