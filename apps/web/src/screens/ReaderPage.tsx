@@ -1492,7 +1492,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           </Button>
         </div>
       ) : null}
-      {mode === "cloze" && plan.clozes.length === 0 ? (
+      {/* The book shows every page as one flow, so the notice is for the whole text there. */}
+      {mode === "cloze" && (book ? flowPlans : [plan]).every((p) => p.clozes.length === 0) ? (
         <p className="reader-cloze-empty" role="status">
           Cloze hides only words you know well, and this page has none yet.
         </p>

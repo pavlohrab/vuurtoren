@@ -644,3 +644,38 @@ describe("AppShell notices", () => {
     expect(screen.queryByText("Demo data")).toBeNull();
   });
 });
+
+describe("ReaderPage: Cloze in Book mode", () => {
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+  });
+
+  it("does not say there are no blanks while the book shows one", async () => {
+    // The first page has no blank, the second has one. The book shows both as one flow.
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const view = await s.getReading(id);
+        if (!view) return view;
+        const [first, ...rest] = view.plans;
+        expect(rest.some((p) => p.clozes.length > 0)).toBe(true);
+        return { ...view, plans: [{ ...first!, clozes: [] }, ...rest] };
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await waitFor(() => expect(document.querySelector("input.k-cloze")).not.toBeNull());
+    expect(screen.queryByText(/Cloze hides only words you know well/)).not.toBeInTheDocument();
+  });
+
+  it("says so when no page of the text has a blank", async () => {
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const view = await s.getReading(id);
+        return view && { ...view, plans: view.plans.map((p) => ({ ...p, clozes: [] })) };
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    expect(await screen.findByText(/Cloze hides only words you know well/)).toBeInTheDocument();
+  });
+});
