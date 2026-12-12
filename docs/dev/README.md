@@ -4,7 +4,8 @@ These pages are for anyone who wants to read or change the code. How the code is
 [architecture](architecture.md), and how every algorithm works is in [algorithms](algorithms.md).
 The look and the UI rules are in the [design system](design-system.md), and the audio clips and
 the audio pack are in [audio](audio.md). How to build the APK, the AppImage and the data packs on
-your own computer is in [local builds](local-builds.md).
+your own computer is in [local builds](local-builds.md). The one name for each feature, button
+and action is in the [glossary](glossary.md), so read it before you write any text.
 
 ## Run it
 
