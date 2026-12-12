@@ -65,9 +65,9 @@ prepare the texts you add on the phone. The desktop app doesn't need that, becau
 ## Start new sync
 
 Use this when you want to begin again with a clean server. Open the server's **Your devices** page,
-open **Start new sync** and press the button. The sync data on the server is moved aside and listed
-as earlier sync data, every device is logged out, and pairing codes that were not used are cleared. Each
-device keeps its own data. With sign-in off on the server, no device is logged out.
+open **Start new sync** and press the button. The sync data on the server is moved aside and
+listed as earlier sync data, every device is logged out, and pairing codes that were not used are
+cleared. Each device keeps its own data. With sign-in off on the server, no device is logged out.
 
 Connect every device again. On each device, open Settings → Your devices and choose **Stop
 syncing**. Your data stays on the device. Then, on the server's page, choose Connect a phone and
