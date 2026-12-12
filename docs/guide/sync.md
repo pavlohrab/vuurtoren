@@ -76,7 +76,7 @@ synced data** on the others.
 
 The copies are listed under **Earlier sync data** with their date and size. **Put back** makes a copy
 the sync data again. The current data moves aside first, and every device is logged out again.
-**Delete** removes a copy for good. A copy stays on the server until you delete it.
+**Delete** removes a copy for good. A copy stays on the server until you delete it. Earlier copies count toward the server's sync space, so delete the ones you no longer need.
 
 ## WebDAV (Nextcloud)
 
