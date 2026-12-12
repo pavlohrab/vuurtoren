@@ -13,7 +13,7 @@ export interface ModeOption {
 
 const DESCRIPTION: Record<string, string> = {
   read: "The text, with new words marked.",
-  cloze: "Fill in the words you are learning.",
+  cloze: "Fill in words you know well.",
   gloss: "English below the words you may not know.",
   side: "Dutch and English, sentence by sentence.",
 };

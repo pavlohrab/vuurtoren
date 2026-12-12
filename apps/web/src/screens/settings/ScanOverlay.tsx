@@ -30,7 +30,7 @@ export function ScanOverlay({ onCancel }: { onCancel: () => void }) {
         <span className="scan-corner scan-corner--br" />
       </div>
       <p className="scan-hint">
-        Open your server&apos;s Your devices page, and fit the code under Add a device in the
+        Open your server&apos;s Your devices page, and fill the code under Add a device in the
         square.
       </p>
       <Button className="scan-cancel" onClick={onCancel}>
