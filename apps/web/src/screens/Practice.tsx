@@ -666,7 +666,8 @@ function StartView({
                   loading
                     ? "Preparing…"
                     : startReviews
-                      ? plural(due, "exercise")
+                      ? // A lesson holds at most `size` of them (algorithms.md 5.7.8).
+                        plural(Math.min(due, size), "exercise")
                       : `${plural(o.newAvailable, "word")} you haven’t practiced yet`
                 }
                 label={startLabel}

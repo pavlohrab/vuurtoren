@@ -16,7 +16,12 @@ function setup(
   {
     comesBack = false,
     another,
-  }: { comesBack?: boolean; another?: (shown: Exercise) => Promise<Exercise | null> } = {},
+    due,
+  }: {
+    comesBack?: boolean;
+    another?: (shown: Exercise) => Promise<Exercise | null>;
+    due?: number;
+  } = {},
 ) {
   // A fixed lesson: no missed word coming back and no extra example, unless the test asks.
   const { comeBack, ...mock } = createMockServices({ latencyMs: 0 });
@@ -28,6 +33,15 @@ function setup(
     ...(comesBack && comeBack ? { comeBack } : {}),
     ...(another ? { anotherExample: another } : {}),
     startPractice: vi.fn(async () => exercises),
+    ...(due === undefined
+      ? {}
+      : {
+          practiceOverview: async () => ({
+            ...(await base.practiceOverview()),
+            due,
+            dueBySkill: { recognition: due },
+          }),
+        }),
     answerExercise: async (exercise, attempt) => {
       answers.push({ id: exercise.id, answer: attempt.answer });
       return base.answerExercise(exercise, attempt);
@@ -105,6 +119,13 @@ describe("Practice start view", () => {
         dueOnly: true,
       }),
     );
+  });
+
+  it("promises no more exercises than a lesson holds", async () => {
+    stubSpeech([{ lang: "nl-NL" }]);
+    setup(MOCK_EXERCISES, "/practice", { due: 25 });
+    // The lesson is 10 words long (the default), so the main card says 10, not 25.
+    expect(await screen.findByText("10 exercises")).toBeInTheDocument();
   });
 
   it("?start=1 starts at once with the remembered options, then drops the flag", async () => {
