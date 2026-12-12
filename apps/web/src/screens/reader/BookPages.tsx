@@ -29,6 +29,7 @@ import {
   itemAtChar,
   screenAt,
   screenCount,
+  PHONE_WIDTH,
   SPREAD_MIN_HEIGHT,
   spreadFits,
 } from "./bookMath.js";
@@ -48,7 +49,7 @@ const FOLD = 72;
 /** A spread needs two pages at least this wide. */
 const MIN_SPREAD_PAGE = 300;
 /** Below this the stage is a phone: side margins from the setting. */
-const PHONE = 700;
+const PHONE = PHONE_WIDTH;
 /** Swipes that start this close to the screen's edge belong to Android's back gesture. */
 const EDGE = 20;
 const EASE = "cubic-bezier(.2,.8,.2,1)";

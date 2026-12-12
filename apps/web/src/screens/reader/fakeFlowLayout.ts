@@ -1,8 +1,9 @@
 /**
  * For tests only. jsdom has no layout: here each word of the Scroll flow sits LINE px below the
- * one before it (by token index) and the scroller shows VIEW px, so a scroll moves the place.
+ * one before it (by token index), the first one FADE_PX down (the text's top padding), and the scroller shows VIEW px, so a scroll moves the place.
  */
 import { fireEvent } from "@testing-library/react";
+import { FADE_PX } from "./ScrollFlow.js";
 
 export const LINE = 20;
 export const VIEW = 200;
@@ -27,7 +28,7 @@ export function fakeFlowLayout(): () => void {
     if (this.classList.contains("scroll-flow")) return box(0, VIEW);
     const scroller = this.closest<HTMLElement>(".scroll-flow");
     if (!scroller || this.dataset["i"] === undefined) return rect.call(this);
-    return box(Number(this.dataset["i"]) * LINE - scroller.scrollTop, LINE);
+    return box(FADE_PX + Number(this.dataset["i"]) * LINE - scroller.scrollTop, LINE);
   };
   return () => {
     Element.prototype.getBoundingClientRect = rect;

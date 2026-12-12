@@ -5,10 +5,14 @@
  */
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { takeVolumeKeys } from "../../platform/volumeKeys.js";
+import { PHONE_WIDTH, SPREAD_MIN_HEIGHT } from "./bookMath.js";
+import { type Margins, SIDE_MARGINS } from "./readerPrefs.js";
 import { firstVisibleWord, segmentAtChar } from "./flowAnchor.js";
 
 /** Quiet time after the last scroll event before the place is read. */
 const SETTLE_MS = 120;
+/** The soft edge at the top of the scroller, in px: a line leaving there fades out. */
+export const FADE_PX = 12;
 
 export interface FlowAnchor {
   /** Token index of the first word on screen. */
@@ -30,6 +34,12 @@ interface Props {
   onPass: (segment: number) => void;
   /** Android: the volume keys scroll by a screen. */
   volumeKeys: boolean;
+  /** The margin setting: the side space on a phone, as in the book. */
+  margins?: Margins;
+  /** Justified text, as in the book. */
+  justify?: boolean;
+  /** The text's language, for hyphenation. */
+  lang?: string;
   children: ReactNode;
 }
 
@@ -48,7 +58,8 @@ export function ScrollFlow(props: Props) {
   const at = useRef(props.start?.segment ?? -1);
   const timer = useRef(0);
 
-  const viewTop = (root: HTMLElement) => root.getBoundingClientRect().top;
+  /** Where the text is clear: under the fade, right below the margin row. */
+  const viewTop = (root: HTMLElement) => root.getBoundingClientRect().top + FADE_PX;
 
   /** Read the first word on screen (once per settle: it walks the words) and tell the reader. */
   const settle = () => {
@@ -58,13 +69,14 @@ export function ScrollFlow(props: Props) {
     if (!root) return;
     const { plans, charOf, onAnchor, onPass } = latest.current;
     const r = root.getBoundingClientRect();
-    const hit = firstVisibleWord(root, r.top, r.bottom, charOf);
+    const top = viewTop(root);
+    const hit = firstVisibleWord(root, top, r.bottom, charOf);
     if (!hit) return;
     const list = root.querySelectorAll<HTMLElement>(WORD);
     let before = 0;
     for (const el of list) {
       if (Number(el.dataset["i"]) === hit.i) {
-        anchor.current = { i: hit.i, offset: el.getBoundingClientRect().top - r.top };
+        anchor.current = { i: hit.i, offset: el.getBoundingClientRect().top - top };
         break;
       }
       before++;
@@ -110,12 +122,24 @@ export function ScrollFlow(props: Props) {
     // settle reads everything from refs.
   }, []);
 
+  /** The space at each side of the text: the book's, so a line is as long in both. */
+  const setSide = (root: HTMLElement) => {
+    const phone = root.clientWidth < PHONE_WIDTH || window.innerHeight < SPREAD_MIN_HEIGHT;
+    const px = phone ? SIDE_MARGINS[latest.current.margins ?? "normal"] : 32;
+    root.style.setProperty("--scroll-side", `${px}px`);
+    root.style.setProperty("--scroll-fade", `${FADE_PX}px`);
+  };
+  useLayoutEffect(() => {
+    if (rootRef.current) setSide(rootRef.current);
+  }, [props.margins]);
+
   // A resize (text size, rotation) moves the words: put the first word back where it was.
   useEffect(() => {
     const root = rootRef.current;
     const inner = innerRef.current;
     if (!root || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
+      setSide(root);
       // A scroll still unread counts: read it before the words move.
       if (timer.current) settle();
       const a = anchor.current;
@@ -146,7 +170,12 @@ export function ScrollFlow(props: Props) {
   }, [props.volumeKeys]);
 
   return (
-    <div ref={rootRef} className="scroll-flow">
+    <div
+      ref={rootRef}
+      className="scroll-flow"
+      lang={props.lang}
+      {...(props.justify ? { "data-justify": "" } : {})}
+    >
       <div ref={innerRef} className="scroll-flow-inner">
         {props.children}
       </div>

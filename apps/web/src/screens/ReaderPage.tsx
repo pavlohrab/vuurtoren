@@ -1785,6 +1785,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             // The place records the pages passed (passTo, as in the book): nothing to do here.
             onPass={() => {}}
             volumeKeys={prefs.volumeKeys && !complete}
+            margins={prefs.margins}
+            justify={prefs.justify}
+            lang={data.text.lang}
           >
             <div
               className="scroll-lift"

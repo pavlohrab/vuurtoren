@@ -1,6 +1,6 @@
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ScrollFlow } from "./ScrollFlow.js";
+import { FADE_PX, ScrollFlow } from "./ScrollFlow.js";
 
 const VIEW = 200;
 const WORDS = 40;
@@ -78,7 +78,8 @@ beforeEach(() => {
     const scroller = this.closest<HTMLElement>(".scroll-flow");
     const st = scroller ? scroller.scrollTop : 0;
     const i = Number(this.dataset["i"] ?? 0);
-    const top = i * lineH - st;
+    // The text starts FADE_PX down (the top padding); the first clear line is under the fade.
+    const top = FADE_PX + i * lineH - st;
     return { top, bottom: top + lineH, left: 0, right: 10, width: 10, height: lineH } as DOMRect;
   };
   vi.stubGlobal(
