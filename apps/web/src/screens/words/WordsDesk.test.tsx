@@ -56,7 +56,7 @@ describe("Words on a computer: the Inbox", () => {
     // Click once the pane has finished loading its word (the reviews block is the last to
     // arrive): a click while it still re-renders can land on a node that is replaced.
     await waitFor(() => expect(pane.querySelector(".wd-review")).not.toBeEmptyDOMElement());
-    await user.click(within(pane).getByRole("button", { name: "Open word card" }));
+    await user.click(within(pane).getByRole("button", { name: "Open word details" }));
     expect(await within(pane).findByText("In your words · known")).toBeVisible();
   });
 
@@ -90,7 +90,7 @@ describe("Words on a computer: the Inbox", () => {
     expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(services.undoKnown).toHaveBeenCalledWith({ cards: [] }));
-    expect(await screen.findByText("Not marked as known any more")).toBeInTheDocument();
+    expect(await screen.findByText("Not marked as known anymore")).toBeInTheDocument();
   });
 
   it("a ticked word gets the dark bar: Add, I know them, Clear", async () => {

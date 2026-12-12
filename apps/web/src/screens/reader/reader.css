@@ -144,7 +144,7 @@
   .rbar-mode {
     display: inline-flex;
   }
-  /* No room in the phone's bar: the grammar focus chip floats just under it. */
+  /* No room in the phone's bar: the highlighting chip floats just under it. */
   .topbar {
     position: relative;
   }
@@ -328,7 +328,7 @@
   letter-spacing: -0.02em;
 }
 
-/* Grammar focus chip in the bar: "Passive · 4 ‹ › ×" */
+/* Highlight grammar chip in the bar: "Passive · 4 ‹ › ×" */
 .gfocus {
   display: inline-flex;
   align-items: center;
@@ -425,7 +425,7 @@
   margin-top: var(--s-1);
 }
 
-/* Grammar focus picker */
+/* Highlight grammar picker */
 .gpick {
   padding: 0 var(--s-1) var(--s-1);
 }
@@ -1494,7 +1494,7 @@ dl.card-meaning dd,
     font-size: 14px;
   }
 }
-/* "Focus on this" and "Open the topic" after a grammar note in the Sentence tab. */
+/* "Highlight this" and "Open the topic" after a grammar note in the Sentence tab. */
 .sentence-grammar-actions {
   display: flex;
   flex-wrap: wrap;

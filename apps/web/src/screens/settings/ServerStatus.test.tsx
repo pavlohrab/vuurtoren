@@ -108,7 +108,9 @@ describe("Server status says where texts are analysed and what is missing", () =
       own: { url: "http://127.0.0.1:9000", health: { version: "3.1.4", data: {} } },
     }));
     expect(
-      await screen.findByText("At srv.example · this computer when it can't be reached"),
+      await screen.findByText(
+        "At srv.example, or on this computer when the server can't be reached",
+      ),
     ).toBeVisible();
   });
 

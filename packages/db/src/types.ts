@@ -419,7 +419,7 @@ export type AppEvent =
   /**
    * Native mode: Anki word notes made Vuurtoren word notes (Settings → Your words). Each note
    * keeps its id, so its cards and their reviews stay; the note's type and fields are replaced,
-   * and its cards move to `deck` (a level deck, or Rarer words) at `position` in the new queue
+   * and its cards move to `deck` (a level, or Rarer words) at `position` in the new queue
    * (the word's rank, so new words come in order of how common they are).
    */
   | {

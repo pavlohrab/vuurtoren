@@ -391,10 +391,12 @@ export function createLiveNative(deps: LiveNativeDeps) {
     const reviews = await repo.nativeReviews(lang);
     const offset = -new Date().getTimezoneOffset();
     const seqs = trainingSequences(reviews, offset);
-    onProgress?.("Training on your reviews");
+    onProgress?.("Learning from your reviews…");
     const current = await params(lang);
     const r = await deps.optimizer(seqs, current, (done, total) =>
-      onProgress?.(`Training on your reviews (${Math.round((100 * done) / Math.max(1, total))}%)`),
+      onProgress?.(
+        `Learning from your reviews… (${Math.round((100 * done) / Math.max(1, total))}%)`,
+      ),
     );
     await repo.append({
       type: "FsrsParamsSet",
@@ -408,7 +410,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       previousRmse: r.previousRmse,
     });
     if (r.improved) {
-      onProgress?.("Updating your cards' memory");
+      onProgress?.("Updating your schedule…");
       await recomputeMemory(lang, r.params, reviews);
     }
     deps.changed();

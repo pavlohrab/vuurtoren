@@ -169,7 +169,7 @@ describe("Words", () => {
     await waitFor(() => expect(level2).toHaveTextContent(/\d+ of 500 known · 3 learning/));
     expect(within(level2).getByRole("meter", { name: "A1 · 501–1000: known" })).toBeVisible();
     // no hint in connected mode: starter decks are Vuurtoren's own
-    expect(screen.queryByRole("link", { name: /Add the starter levels/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Add the common-word levels/ })).toBeNull();
   });
 
   it("Show more in the level view shows more without reading every word again", async () => {
@@ -201,7 +201,7 @@ describe("Words", () => {
     const native = createMockServices({ latencyMs: 0, native: true });
     const history = createMemoryHistory({ initialEntries: ["/words/all?state=all&group=level"] });
     render(<App services={native} history={history} />);
-    expect(await screen.findByRole("link", { name: /Add the starter levels/ })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: /Add the common-word levels/ })).toHaveAttribute(
       "href",
       "/settings?section=words",
     );
@@ -295,7 +295,7 @@ describe("Words", () => {
     await user.click(screen.getAllByRole("button", { name: "Open bank" })[1]!);
     await waitFor(() => expect(history.location.search).toMatch(/word=bank/));
     const panel = await screen.findByRole("complementary", { name: "Inspector" });
-    await user.click(await within(panel).findByRole("button", { name: "Study “bench”" }));
+    await user.click(await within(panel).findByRole("button", { name: "Learn “bench”" }));
     await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
     expect(add.mock.calls[0]![0]).toMatchObject({ key: "bank~bench", sentence });
     await user.click(await within(panel).findByRole("button", { name: /I know it/ }));

@@ -36,7 +36,7 @@ describe("textWordsActions", () => {
       "I know it",
       "Skip",
     ]);
-    expect(actionOptions("suspended")[0]?.label).toBe("Unsuspend & study first");
+    expect(actionOptions("suspended")[0]?.label).toBe("Unsuspend & learn next");
     expect(actionOptions("review").map((o) => o.label)).toEqual(["Skip", "I know it"]);
     // a word that was only translated starts as Skip
     expect(defaultAction("absent", "gloss")).toBe("skip");
@@ -104,8 +104,8 @@ describe("TextWords page", () => {
     expect(await screen.findByRole("heading", { name: "Words from this text" })).toBeVisible();
     await screen.findByText("vertrekken");
     expect(row("vertrekken")).toHaveTextContent("Add to Anki");
-    expect(row("meenemen")).toHaveTextContent("Study first in Anki");
-    expect(row("reis")).toHaveTextContent("Unsuspend & study first");
+    expect(row("meenemen")).toHaveTextContent("Learn next in Anki");
+    expect(row("reis")).toHaveTextContent("Unsuspend & learn next");
     expect(row("gracht")).toHaveTextContent("Skip");
     // article for nouns, meaning and the sentence with the word marked
     expect(screen.getByText("journey")).toBeVisible();
@@ -299,7 +299,7 @@ describe("routing to the review", () => {
       "href",
       expect.stringMatching(/^\/talk\?.*topic=/),
     );
-    await userEvent.click(within(done).getByRole("link", { name: /not chosen yet/ }));
+    await userEvent.click(within(done).getByRole("link", { name: /still to sort/ }));
     expect(await screen.findByRole("heading", { name: "Words from this text" })).toBeVisible();
     expect(history.location.pathname).toBe(URL);
   });

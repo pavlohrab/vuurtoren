@@ -21,8 +21,8 @@ export interface RowResult {
   deck?: string;
 }
 
-/** Tooltip for "Study first" (the service calls it `learnNext`). */
-export const STUDY_FIRST_HINT = "Moves the new card to the front of the queue, so it comes next.";
+/** Tooltip for "Learn next" (the service calls it `learnNext`). */
+export const LEARN_NEXT_HINT = "Puts this word first among your new cards.";
 
 /**
  * The action a row starts with, by the word's card state. A word that was only translated (a
@@ -36,7 +36,7 @@ export function defaultAction(status: AnkiStatus, source?: TextWordItem["source"
 
 const LABEL: Record<WordAction, string> = {
   add: "Add to Anki",
-  learn: "Study first in Anki",
+  learn: "Learn next in Anki",
   known: "I know it",
   skip: "Skip",
 };
@@ -44,7 +44,7 @@ const LABEL: Record<WordAction, string> = {
 const NATIVE_LABEL: Record<WordAction, string> = {
   ...LABEL,
   add: "Add to my words",
-  learn: "Study first",
+  learn: "Learn next",
 };
 
 /** Actions offered for a state, the default first. Every row can be marked known or skipped. */
@@ -63,7 +63,7 @@ export function actionOptions(
   const labels = native ? NATIVE_LABEL : LABEL;
   return order.map((value) => ({
     value,
-    label: value === "learn" && status === "suspended" ? "Unsuspend & study first" : labels[value],
+    label: value === "learn" && status === "suspended" ? "Unsuspend & learn next" : labels[value],
   }));
 }
 
@@ -73,7 +73,7 @@ export interface Job {
 }
 
 const messageOf = (e: unknown): string =>
-  e instanceof Error && e.message ? e.message : "Something went wrong";
+  e instanceof Error && e.message ? e.message : "Could not update the words.";
 
 /** Run one action through the services; never throws, a failure becomes a failed result. */
 async function runOne(services: Writes, { item, action }: Job): Promise<RowResult> {

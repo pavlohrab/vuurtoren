@@ -254,7 +254,7 @@ export function WordsDesk() {
       for (const u of undos) if (u.undo) await services.undoKnown!(u.undo);
     },
     onSuccess: () => {
-      toast("Not marked as known any more");
+      toast("Not marked as known anymore");
       refresh();
     },
     onError: (e) => toast("Could not undo", errorText(e)),
@@ -539,7 +539,7 @@ export function WordsDesk() {
         ) : list.length === 0 ? (
           <div className="wd-empty">
             {view === "decide"
-              ? "Nothing to decide. New words from your texts come here as you read."
+              ? "No new words to sort. New words from your texts come here as you read."
               : params.q
                 ? "No words match."
                 : "No words here yet."}
@@ -885,7 +885,7 @@ function WordPane({
       <div className="wd-foot">
         <span>{deciding && after ? `Then ${after} opens.` : ""}</span>
         <button type="button" className="wd-ghost" onClick={onOpen}>
-          Open word card
+          Open word details
         </button>
       </div>
     </>

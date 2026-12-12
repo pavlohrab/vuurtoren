@@ -47,7 +47,7 @@ describe("the walkthrough", () => {
     expect(
       await screen.findByRole(
         "dialog",
-        { name: /Its card|The sentence|Aa|Four ways|Read|Words/ },
+        { name: /Word details|The sentence|Aa|Four ways|Read|Words/ },
         { timeout: 9000 },
       ),
     ).toBeVisible();
@@ -69,7 +69,7 @@ describe("the walkthrough", () => {
     await userEvent.setup().click(within(first).getByRole("button", { name: "Next" }));
     const plain = await screen.findByRole(
       "dialog",
-      { name: /Its card|The sentence|Aa|Four ways|Read/ },
+      { name: /Word details|The sentence|Aa|Four ways|Read/ },
       { timeout: 9000 },
     );
     const name = document.getElementById("tour-title")?.textContent ?? "";
@@ -135,7 +135,7 @@ describe("the walkthrough", () => {
     expect(story).toMatch(/^\/read\//);
     const words = await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
     expect(history.location.pathname).toBe("/words");
-    expect(words).toHaveTextContent(/also the approximate language levels below/);
+    expect(words).toHaveTextContent(/and your approximate level below them/);
     await user.click(within(words).getByRole("button", { name: "Next" }));
     const practice = await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
     expect(practice).toHaveTextContent(
@@ -167,7 +167,7 @@ describe("the walkthrough", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
     }
     expect(await screen.findByRole("dialog", { name: "Four ways to read" })).toHaveTextContent(
-      "Choose how much help you want during reading.",
+      "Choose how much help you want while you read.",
     );
   }, 60_000);
 
@@ -205,7 +205,7 @@ describe("the walkthrough", () => {
     // "Review" leaves the screens: the cards are Today's, and Anki's when it holds them.
     const step = screen.getByRole("dialog", { name: "Words" });
     expect(step).toHaveTextContent(
-      "Here you can find word flashcards to study (also the approximate language levels below).",
+      "Here you can find word flashcards to study, and your approximate level below them.",
     );
     expect(step).not.toHaveTextContent(/Review/);
     // The spot is on the computer's due box, not passed over: still Words after 4 s.
@@ -255,7 +255,7 @@ describe("the walkthrough", () => {
     await user.click(within(first).getByRole("button", { name: "Next" }));
     // The tour opened the word's card itself.
     expect(
-      await screen.findByRole("dialog", { name: "Its card" }, { timeout: 9000 }),
+      await screen.findByRole("dialog", { name: "Word details" }, { timeout: 9000 }),
     ).toBeVisible();
     await waitFor(() =>
       expect(document.querySelector('.shell[data-inspector="open"]')).not.toBeNull(),

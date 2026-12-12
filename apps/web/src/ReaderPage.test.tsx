@@ -128,7 +128,9 @@ describe("ReaderPage", () => {
         throw new Error("NLP /analyze/text: HTTP 404 Not Found");
       },
     }));
-    expect(await screen.findByText(/The language server could not process this\./)).toBeVisible();
+    expect(
+      await screen.findByText(/The server that prepares texts could not process this\./),
+    ).toBeVisible();
     expect(screen.getByText("NLP /analyze/text: HTTP 404 Not Found")).toBeVisible();
     expect(recentErrors()).toContain("NLP /analyze/text: HTTP 404 Not Found");
   });
@@ -514,7 +516,7 @@ describe("Anki write actions in the inspector", () => {
     await screen.findByText("Page 2 of 2");
   }
 
-  it("absent word: Mark known adds it as known, then offers Use Anki's state (Anki mode)", async () => {
+  it("absent word: Mark known adds it as known, then offers Follow your Anki card (Anki mode)", async () => {
     setup("/read/t-utrecht");
     await userEvent.click(await screen.findByText("grachten"));
     await screen.findByRole("button", { name: ADD });
@@ -528,10 +530,10 @@ describe("Anki write actions in the inspector", () => {
     expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
     // Anki mode: the card's state is Anki's; "Learn it again" is for your own cards.
     expect(screen.queryByRole("button", { name: "Learn it again" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /Use Anki.s state/ }));
-    expect(await screen.findByText(/Not marked as known any more/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Follow your Anki card/ }));
+    expect(await screen.findByText(/Not marked as known anymore/)).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /Use Anki.s state/ })).toBeNull(),
+      expect(screen.queryByRole("button", { name: /Follow your Anki card/ })).toBeNull(),
     );
   });
 
@@ -541,7 +543,7 @@ describe("Anki write actions in the inspector", () => {
     await userEvent.click(await screen.findByRole("button", { name: ADD }));
     expect(await screen.findByText("Added to Anki")).toBeInTheDocument();
     expect(await screen.findByText("Reading")).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Study first in Anki" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Learn \S+$/ })).toBeInTheDocument();
   });
 
   it("absent word: the deck picker sends the word to another deck", async () => {
@@ -554,7 +556,7 @@ describe("Anki write actions in the inspector", () => {
     expect(await screen.findByText("Core 2k")).toBeInTheDocument();
   });
 
-  it("new card: Study first in Anki moves it to the front", async () => {
+  it("new card: Learn <word> marks it to learn next", async () => {
     const learn = vi.fn();
     setup("/read/t-utrecht", (s) => ({
       ...s,
@@ -565,20 +567,20 @@ describe("Anki write actions in the inspector", () => {
     }));
     await openSecondSegment();
     await userEvent.click(await screen.findByText("neemt"));
-    await screen.findByRole("button", { name: "Study first in Anki" });
-    await userEvent.click(screen.getByRole("button", { name: "Study first in Anki" }));
-    expect(await screen.findByText("Moved to the front of the queue")).toBeInTheDocument();
+    await screen.findByRole("button", { name: /^Learn \S+$/ });
+    await userEvent.click(screen.getByRole("button", { name: /^Learn \S+$/ }));
+    expect(await screen.findByText("Marked to learn next")).toBeInTheDocument();
     expect(learn).toHaveBeenCalledWith("new");
     expect(
       await screen.findByText("New card · next in A Frequency Dictionary of Dutch"),
     ).toBeInTheDocument();
   });
 
-  it("suspended card: Unsuspend & study first", async () => {
+  it("suspended card: Unsuspend & learn next", async () => {
     setup("/read/t-utrecht");
     await openSecondSegment();
     await userEvent.click(await screen.findByText("reis"));
-    inspectorButtons("Unsuspend & study first", "I know it");
+    inspectorButtons("Unsuspend & learn next", "I know it");
     expect(screen.getByText("Suspended")).toBeInTheDocument();
   });
 
@@ -601,7 +603,7 @@ describe("Anki write actions in the inspector", () => {
     expect(screen.getByRole("button", { name: "I know it" })).toBeDisabled();
   });
 
-  it("explains a failed Study first in Anki in plain words", async () => {
+  it("explains a failed Learn next in Anki in plain words", async () => {
     setup("/read/t-utrecht", (s) => ({
       ...s,
       learnNext: async () => {
@@ -610,7 +612,7 @@ describe("Anki write actions in the inspector", () => {
     }));
     await openSecondSegment();
     await userEvent.click(await screen.findByText("neemt"));
-    await userEvent.click(await screen.findByRole("button", { name: "Study first in Anki" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Learn \S+$/ }));
     expect(
       await screen.findByText(/This needs a newer Anki and AnkiConnect\. Update Anki/),
     ).toBeInTheDocument();

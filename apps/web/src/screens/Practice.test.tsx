@@ -212,7 +212,7 @@ describe("Practice start view", () => {
     );
     expect(
       await screen.findByText(
-        "The language server doesn’t answer, so there are fewer kinds of exercise today.",
+        "Vuurtoren can’t reach the server that prepares texts, so there are fewer kinds of exercise today.",
       ),
     ).toBeInTheDocument();
   });
@@ -313,7 +313,7 @@ describe("Practice session", () => {
       } else {
         await user.type(screen.getByLabelText("Your answer"), `${e.answer}{Enter}`);
       }
-      expect(await fed(/^(Nice|Good|Well done|Yes|Right|On a roll)$/)).toBeInTheDocument();
+      expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
       await user.keyboard("{Enter}");
     }
 
@@ -586,10 +586,10 @@ describe("Practice session", () => {
     const { user } = setup(list);
     await begin(user);
     await user.keyboard("d"); // schuur: de
-    expect(await fed(/^(Nice|Good|Well done|Yes|Right|On a roll)$/)).toBeInTheDocument();
+    expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
     await user.keyboard("{Enter}");
     await user.keyboard("2"); // boek: het
-    expect(await fed(/^(Nice|Good|Well done|Yes|Right|On a roll)$/)).toBeInTheDocument();
+    expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
   });
 
   it("reveals letters of a typed answer with ? and undoes scramble pieces with Backspace", async () => {
@@ -602,7 +602,7 @@ describe("Practice session", () => {
     expect(input).toHaveValue("");
     expect(screen.getByText("b…")).toBeInTheDocument();
     await user.type(input, "brug{Enter}");
-    expect(await fed(/^(Nice|Good|Well done|Yes|Right|On a roll)$/)).toBeInTheDocument();
+    expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
     await user.keyboard("{Enter}");
 
     const words = await screen.findByRole("group", { name: "Words" });
@@ -680,7 +680,7 @@ describe("Practice session", () => {
     const { answers, user } = setup([say, gender]);
     await begin(user);
     // No recogniser and no language server in the test: no mic, one plain line.
-    expect(await screen.findByText("Speaking needs the language server.")).toBeVisible();
+    expect(await screen.findByText("Speaking needs the server that prepares texts.")).toBeVisible();
     expect(answers).toHaveLength(0);
   });
 
@@ -697,7 +697,7 @@ describe("Practice session", () => {
     const { user } = setup(list);
     await begin(user);
     await user.keyboard("d");
-    expect(await fed(/^(Nice|Good|Well done|Yes|Right|On a roll)$/)).toBeInTheDocument();
+    expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.getByRole("group", { name: "End the session?" })).toBeInTheDocument();
     expect(screen.queryByText("Lesson done")).not.toBeInTheDocument();
@@ -903,7 +903,7 @@ describe("Practice session", () => {
   });
 
   describe("Enter", () => {
-    const RIGHT = /^(Nice|Good|Well done|Yes|Right|On a roll)$/;
+    const RIGHT = /^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/;
     const choices = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice");
 
     it("goes on after an answer picked with the mouse (focus is left on that answer)", async () => {
@@ -1014,7 +1014,7 @@ describe("Practice session", () => {
     // the dictation is skipped asynchronously: wait for the gender exercise before typing
     await screen.findByText("de or het?");
     await user.keyboard("d");
-    expect(await fed(/^(Nice|Good|Well done|Yes|Right|On a roll)$/)).toBeInTheDocument();
+    expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
     await user.keyboard("{Enter}");
     expect(await screen.findByText(/1 listening exercise was skipped/)).toBeInTheDocument();
     expect(answers).toHaveLength(1);

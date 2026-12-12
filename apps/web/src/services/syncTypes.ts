@@ -45,7 +45,7 @@ export interface SyncStatus {
   desktop: boolean;
   /** The places this device can use (a phone: a server only). */
   places: SyncPlace["kind"][];
-  /** This device can scan the QR code of a server's Add a phone. */
+  /** This device can scan the QR code of a server's Connect a phone. */
   scan: boolean;
   /**
    * The server this device connected to with a pairing code, while sync is not set up yet: the

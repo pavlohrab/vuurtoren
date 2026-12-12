@@ -49,7 +49,7 @@ export interface SessionState {
   submitted: string | null;
   /** After a miss, the word comes back at the end of the lesson (comeBack). */
   comesBack: boolean;
-  /** Right answers in a row, for "On a roll". */
+  /** Right answers in a row, for "5 right in a row". */
   streak: number;
   answered: Answered[];
   skipped: number;

@@ -441,7 +441,7 @@ describe("onboarding", () => {
     }));
     const { user, saveLanguageProfile } = setup({ moveFromAnki, ankiConversion });
     await user.click(await screen.findByRole("button", { name: "Yes" }));
-    expect(await screen.findByRole("radio", { name: /Bring them into Vuurtoren/ })).toBeChecked();
+    expect(await screen.findByRole("radio", { name: /Move them into Vuurtoren/ })).toBeChecked();
     await user.click(cont());
     expect(await screen.findByText(/Anki is connected/)).toBeVisible();
     await user.click(cont());
@@ -466,13 +466,13 @@ describe("onboarding", () => {
     expect(screen.getByRole("button", { name: "Start reading" })).toBeVisible();
   });
 
-  it("bring them into Vuurtoren with no Dutch decks ends in Vuurtoren's own cards", async () => {
+  it("move them into Vuurtoren with no Dutch decks ends in Vuurtoren's own cards", async () => {
     const moveFromAnki = vi.fn(async () => {
       throw new Error("nothing to move");
     });
     const { user, saveLanguageProfile } = setup({ suggestDecks: async () => [], moveFromAnki });
     await user.click(await screen.findByRole("button", { name: "Yes" }));
-    expect(await screen.findByRole("radio", { name: /Bring them into Vuurtoren/ })).toBeChecked();
+    expect(await screen.findByRole("radio", { name: /Move them into Vuurtoren/ })).toBeChecked();
     await user.click(cont());
     expect(await screen.findByText(/Anki is connected/)).toBeVisible();
     await user.click(cont());
@@ -497,7 +497,7 @@ describe("onboarding", () => {
       },
     });
     await user.click(await screen.findByRole("button", { name: "Yes" }));
-    expect(await screen.findByRole("radio", { name: /Bring them into Vuurtoren/ })).toBeChecked();
+    expect(await screen.findByRole("radio", { name: /Move them into Vuurtoren/ })).toBeChecked();
     await user.click(cont());
     expect(await screen.findByText(/Anki is connected/)).toBeVisible();
     await user.click(cont());

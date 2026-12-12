@@ -1,6 +1,6 @@
 /**
  * Connecting a device to a Vuurtoren server with a pairing code: the server's Settings → Your
- * devices → Add a phone shows `vuurtoren://connect?server=<address>&code=<code>` as a QR code and as text;
+ * devices → Connect a phone shows `vuurtoren://connect?server=<address>&code=<code>` as a QR code and as text;
  * the device scans or pastes it (or types the address and the code), and trades the code at
  * `<server>/api/sync/pair` for a sync token of its own. The passphrase is never in the link.
  */
@@ -170,7 +170,9 @@ export async function pairWithServer(
     );
   }
   if (!res.ok || !answer.token) {
-    throw new Error(answer.error ?? `The server answered ${res.status}.`);
+    throw new Error(
+      answer.error ?? `The server returned an error (${res.status}). Try again later.`,
+    );
   }
   return {
     url: link.server,

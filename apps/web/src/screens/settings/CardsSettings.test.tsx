@@ -30,13 +30,10 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
     );
   });
 
-  it("says in which order the new words of a day are taken", async () => {
+  it("has no hint under New words a day", async () => {
     setup(true);
-    expect(
-      await screen.findByText(
-        "How many new words join your reviews each day, from all your decks together: words you added while reading first, starting the next day, then your level. After your reviews you can always go on with more.",
-      ),
-    ).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "New words a day" })).toBeVisible();
+    expect(screen.queryByText(/How many new words/)).toBeNull();
   });
 
   it("merges words held twice: a near match shows what the merged card keeps", async () => {
@@ -51,7 +48,7 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
 
   it("adds the most common words, and sets the level new words start from", async () => {
     const { services, user } = setup(true);
-    expect(await screen.findByRole("heading", { name: "Starter words" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Common words" })).toBeVisible();
     expect(screen.queryByText(/extended/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Add the most common words" }));
     await waitFor(async () =>
@@ -60,7 +57,7 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
     await user.click(await screen.findByRole("combobox", { name: "Start new words from level" }));
     await user.click(await screen.findByRole("option", { name: /^A2 \(words 1001/ }));
     await waitFor(async () => expect((await services.starterLevels()).from).toBe(3));
-    const section = screen.getByRole("region", { name: "Starter words" });
+    const section = screen.getByRole("region", { name: "Common words" });
     expect(within(section).queryByText(/Anki/)).toBeNull();
   });
 
@@ -77,9 +74,14 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
     await user.click(screen.getByRole("button", { name: "Import 1 deck" }));
     expect(await screen.findByText(/Imported 50 cards from 50 notes/)).toBeVisible();
 
-    expect(screen.getByText(/Using the FSRS defaults/)).toBeVisible();
+    expect(screen.getByText(/Using the standard settings/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Optimize now" }));
     expect(await screen.findByText(/Tuned on 31,?877 reviews/)).toBeVisible();
+    // The numbers are folded under Technical details.
+    expect(
+      screen.getByRole("table", { name: "Fit before and after tuning", hidden: true }),
+    ).not.toBeVisible();
+    await user.click(screen.getByText("Technical details"));
     const table = screen.getByRole("table", { name: "Fit before and after tuning" });
     expect(within(table).getByText("0.3378")).toBeVisible();
     expect(within(table).getByText("0.3121")).toBeVisible();

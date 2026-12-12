@@ -141,12 +141,12 @@ export function TextComplete({
               <dd className="text-done-known">{fmt(inAnki)}</dd>
             </div>
             <div>
-              <dt>Not chosen yet</dt>
+              <dt>Still to sort</dt>
               <dd className="text-done-learn">
                 <Link
                   to="/read/$textId/words"
                   params={{ textId }}
-                  aria-label={`${fmt(toDecide)} not chosen yet, open the words from this text`}
+                  aria-label={`${fmt(toDecide)} ${toDecide === 1 ? "word" : "words"} still to sort. Open the words from this text.`}
                 >
                   {fmt(toDecide)}
                 </Link>

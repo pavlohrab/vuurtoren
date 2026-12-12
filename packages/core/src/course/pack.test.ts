@@ -188,7 +188,7 @@ describe("course packs", () => {
       /newer version of Vuurtoren/,
     );
     expect(() => parseCoursePack({ ...good, version: 0 })).toThrow(CoursePackError);
-    expect(() => parseCoursePack({ ...good, mode: "half" })).toThrow("mode");
+    expect(() => parseCoursePack({ ...good, mode: "half" })).toThrow("Full or Structure only");
     expect(() => parseCoursePack({ ...good, blocks: undefined })).toThrow("needs the book's text");
     expect(() => parseCoursePack({ ...good, mode: "structure" })).toThrow("must not contain");
     const units = good["units"] as Record<string, unknown>[];

@@ -772,7 +772,7 @@ CASES: list[Case] = [
         "GET",
         "/course/ocr/nope",
         404,
-        check=detail("Unknown or expired"),
+        check=detail("no longer on the server"),
     ),
     Case("course-status-after", "GET", "/course/ocr/nope", 422, request={"params": {"after": -1}}),
     Case(

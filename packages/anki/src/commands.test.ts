@@ -29,7 +29,7 @@ function setup(cards: FakeCard[]) {
 }
 
 describe("word commands", () => {
-  it("study first: one word, recorded with the normalised key", async () => {
+  it("learn next: one word, recorded with the normalised key", async () => {
     const { anki, events, record } = setup([card({ id: 11, note: 1 })]);
     await studyWordFirst(anki, record, { lang: "nl", key: "Fiets", noteId: 1, cardIds: [11] });
     expect(events).toEqual([
@@ -52,7 +52,7 @@ describe("word commands", () => {
     ).rejects.toThrow(/no longer new/);
   });
 
-  it("study first: several words in order, skipping words without new cards", async () => {
+  it("learn next: several words in order, skipping words without new cards", async () => {
     const { anki, events, record, col } = setup([
       card({ id: 21, note: 2 }),
       card({ id: 31, note: 3, type: 2, queue: 2, interval: 30 }),

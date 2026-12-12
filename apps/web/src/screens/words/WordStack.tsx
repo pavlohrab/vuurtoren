@@ -6,7 +6,7 @@
  * Swipe right (or →, or the button) is **I know it**: the word's card gets the same known
  * schedule as the word sheet's I know it (`services.markKnown`, an Anki-compatible mature review
  * state). Swipe left (or ←) is **Keep learning**: a new card goes to the front of the new queue
- * (`services.learnNext`, Study first); a word without a card is added to your words first; a
+ * (`services.learnNext`, Learn next); a word without a card is added to your words first; a
  * word already being learned just goes by. A tap opens the word sheet with everything else.
  *
  * Each answer waits a few seconds before it is saved, with a small Undo toast; the next
@@ -111,7 +111,7 @@ async function loadStack(
 
 /**
  * Save one answer with the word sheet's own actions: I know it is `markKnown`; Keep learning is
- * Study first for a new or suspended card, adds a word without a card first, and leaves a word
+ * Learn next for a new or suspended card, adds a word without a card first, and leaves a word
  * already being learned as it is.
  */
 export async function saveAnswer(

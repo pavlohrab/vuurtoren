@@ -353,7 +353,7 @@ describe("native services", () => {
     expect(undone.cards[0]).toMatchObject({ cardId: 11, isNew: true });
   });
 
-  it("makes Anki words Vuurtoren words: same cards and reviews, into the level decks", async () => {
+  it("makes Anki words Vuurtoren words: same cards and reviews, into the levels", async () => {
     const { live } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
     await live.moveFromAnki();
     const before = await repo!.nativeCard("nl", 10);

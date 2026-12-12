@@ -55,7 +55,8 @@ export const ADD_TEXTS_ELSEWHERE = "To add your own texts, use the desktop app o
 export const ADD_COURSE_ELSEWHERE =
   "Adding a course book needs the desktop app or your own server.";
 /** Said where a language server was expected and does not answer. */
-export const NO_LANGUAGE_SERVER_SAID = "No language server. New texts can't be added.";
+export const NO_LANGUAGE_SERVER_SAID =
+  "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.";
 
 /**
  * Said when a text has no analysis here and no language server can make one. The words differ
@@ -116,14 +117,15 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
     if (/no answer within/.test(raw)) {
       return withDetails({
         source: "nlp",
-        message: "The language server took too long to answer.",
+        message: "The server that prepares texts took too long to answer.",
         next: "Long texts take a while; try again, or import a shorter part.",
       });
     }
     if (/unreachable|HTTP 50[234]/.test(raw)) {
       return withDetails({
         source: "nlp",
-        message: "The language server is not reachable, so the text could not be analyzed.",
+        message:
+          "Vuurtoren can't reach the server that prepares texts, so the text could not be analyzed.",
         next: "Check that it is running and its address is right (Data → Advanced), then try again.",
         go: SETTINGS_PLACES.data,
       });
@@ -132,11 +134,17 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
     // password-protected."): show that, not a general line.
     const said = /^NLP \S+: HTTP 4\d\d (.{8,200})$/s.exec(raw)?.[1]?.trim();
     if (said && /^[A-Z][^{}<>]*[.!]$/.test(said)) {
-      return withDetails({ source: "nlp", message: said, next: "Check it and try again." });
+      // "Check it" only where the learner can: their own file or link.
+      const theirs = /\b(PDF|EPUB|file|page|link|site|web address)\b/i.test(said);
+      return withDetails({
+        source: "nlp",
+        message: said,
+        next: theirs ? "Check it and try again." : "Try again.",
+      });
     }
     return withDetails({
       source: "nlp",
-      message: "The language server could not process this.",
+      message: "The server that prepares texts could not process this.",
       next: "Try again. If it keeps failing, the details below help when reporting it.",
     });
   }

@@ -190,7 +190,7 @@ export function ServerStatus() {
           rows.push({
             label: "Texts are analyzed",
             tone: "ok",
-            value: `At ${hostOf(h.url)} · this computer when it can't be reached`,
+            value: `At ${hostOf(h.url)}, or on this computer when the server can't be reached`,
           });
       }
       const offline =

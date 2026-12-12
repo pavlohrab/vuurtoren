@@ -32,9 +32,9 @@ function UnitWordState({ state }: { state: UnitWordView["state"] }) {
   return state === "absent" ? <AnkiStatusChip status="absent" /> : <WordStateChip state={state} />;
 }
 
-const STUDY_FIRST_HINT = {
-  anki: "Moves the unit's new cards to the front of Anki's queue, so Anki shows them next.",
-  native: "Moves the unit's new cards to the front of your review queue, so they come next.",
+const LEARN_NEXT_HINT = {
+  anki: "Puts the unit's new words first among your new cards in Anki.",
+  native: "Puts the unit's new words first among your new cards.",
 };
 
 function ReadTab({ unit }: { unit: UnitView }) {
@@ -220,10 +220,12 @@ function GenerateButton({
     onSuccess: (r) => {
       setProgress(null);
       toast(
-        r.added > 0 ? `${r.added} new items for this unit` : "No new items passed the checks",
+        r.added > 0
+          ? `${r.added} new items for this unit`
+          : "No new exercises were good enough to keep",
         [
           r.grammarTopic ? `With ${r.grammarTopic}.` : "",
-          r.rejected ? `${r.rejected} sentences were dropped by the checks.` : "",
+          r.rejected ? `${r.rejected} sentences were left out after checking.` : "",
         ]
           .filter(Boolean)
           .join(" ") || undefined,
@@ -256,7 +258,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
   const inspector = useWordInspector("course");
   const native = useNativeMode();
   const where = native ? "" : " in Anki";
-  const studyFirstHint = native ? STUDY_FIRST_HINT.native : STUDY_FIRST_HINT.anki;
+  const learnNextHint = native ? LEARN_NEXT_HINT.native : LEARN_NEXT_HINT.anki;
   const [tab, setTab] = useState("exercises");
   const [adding, setAdding] = useState(false);
   const key = ["unit", courseId, n];
@@ -348,14 +350,14 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
     s.total > 0 ? (
       <>
         {s.newInAnki > 0 ? (
-          <Tooltip content={studyFirstHint}>
+          <Tooltip content={learnNextHint}>
             <Button
               size="sm"
               disabled={learn.isPending}
-              title={studyFirstHint}
+              title={learnNextHint}
               onClick={() => learn.mutate()}
             >
-              {learn.isPending ? "Working…" : `Study first${where} (${s.newInAnki})`}
+              {learn.isPending ? "Working…" : `Learn next${where} (${s.newInAnki})`}
             </Button>
           </Tooltip>
         ) : null}

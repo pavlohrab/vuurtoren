@@ -141,7 +141,7 @@ export function Grammar() {
 
       <div className="grammar-tools">
         <Tabs
-          aria-label="Arrange topics"
+          aria-label="Show topics by"
           items={VIEWS}
           value={view}
           onValueChange={(v) => {

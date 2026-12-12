@@ -288,7 +288,7 @@ export async function sendReport(
   });
   if (!res.ok) {
     const { error } = (await res.json().catch(() => ({}))) as { error?: string };
-    const why = error ?? `The feedback server answered ${res.status}.`;
+    const why = error ?? `The feedback server returned an error (${res.status}). Try again later.`;
     // Only a real no (bad report, wrong key, too big) is final; a server problem or the hourly
     // limit (5xx, 429) keeps the report for later.
     if ([400, 401, 413].includes(res.status)) throw new SendRefused(why);

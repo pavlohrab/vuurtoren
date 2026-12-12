@@ -201,7 +201,7 @@ pub async fn probe(base: &str, nonce: &str) -> Result<(String, String), String> 
         // "computer: …" is a Vuurtoren computer saying no; anything else isn't one (a server).
         let error = v["error"]
             .as_str()
-            .unwrap_or("The computer didn't take the code.");
+            .unwrap_or("The computer did not accept the code.");
         return Err(if v["computer"] == true {
             format!("computer: {error}")
         } else {

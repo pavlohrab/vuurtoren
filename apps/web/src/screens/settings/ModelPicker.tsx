@@ -110,8 +110,8 @@ export function ModelPicker({ provider, baseUrl, value, onChange, keyDraft }: Mo
         {models.isLoading
           ? "Loading your provider's models…"
           : models.data?.live
-            ? `${options.length} models from your provider. Any name works.`
-            : "Suggested models. Any name works."}
+            ? `${options.length} models from your provider. You can also type a model that isn't listed.`
+            : "Suggested models. You can also type a model that isn't listed."}
       </span>
     </div>
   );

@@ -1049,7 +1049,7 @@ describe("a starter card keeps its meaning", () => {
     ]);
   });
 
-  it("Study first on the word's own row moves the word's card, no new key", async () => {
+  it("Learn next on the word's own row moves the word's card, no new key", async () => {
     const { services, at, notes } = await withHouden([1]);
     const entry = await services.inspect("h", at("hield"));
     const own = entry.senseCards!.find((r) => r.key === "houden")!;

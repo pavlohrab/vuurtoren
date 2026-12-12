@@ -44,8 +44,8 @@
       <section id="devices" hidden>
         <h1>Your devices</h1>
         <p class="lede">
-          Your words and texts live on your devices. This server only passes them between them,
-          sealed with your passphrase: it cannot read them.
+          Your words and texts live on your devices. This server only passes them from one device to
+          another, locked with your passphrase, so it cannot read them.
         </p>
 
         <div class="card">
@@ -55,10 +55,11 @@
             this code. On a computer, paste the link, or sign in there with this server's address,
             user name and password.
           </p>
-          <button type="button" id="make-code" class="primary">Show a code</button>
+          <button type="button" id="make-code" class="primary">Show the QR code</button>
           <div id="code" class="code" hidden>
             <div id="qr" class="qr" role="img" aria-label="QR code to connect a device"></div>
             <div class="stack">
+              <p class="hint">Pairing code</p>
               <p class="big" id="code-text"></p>
               <p class="hint" id="code-valid"></p>
               <label

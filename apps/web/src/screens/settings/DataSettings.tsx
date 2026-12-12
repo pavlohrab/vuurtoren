@@ -92,7 +92,7 @@ export function DataSettings() {
               ? "The browser has promised to keep this data (persistent storage granted)."
               : data.persisted === false
                 ? "The browser may clear this data when disk space runs low (persistent storage was not granted). Keep a backup."
-                : "Persistent storage is not supported by this browser."}
+                : "This browser may delete your data when it runs low on space."}
         </p>
       ) : null}
       {!data.secure ? (

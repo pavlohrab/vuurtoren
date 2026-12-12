@@ -963,7 +963,7 @@ function WordsList() {
         {noStarterDecks ? (
           <p className="words-levels-hint">
             <Link to="/settings" search={{ section: "words" }}>
-              Add the starter levels in Settings → Your words
+              Add the common-word levels in Settings → Your words
             </Link>
           </p>
         ) : null}
@@ -997,7 +997,7 @@ function WordsList() {
         ) : list.length === 0 && view === "decide" && !source && !params.q ? (
           <EmptyState
             icon={<Languages size={20} />}
-            title="Nothing to decide"
+            title="No new words to sort"
             description="New words appear here as you read."
             action={
               <Link to="/" className="k-btn k-btn--secondary">

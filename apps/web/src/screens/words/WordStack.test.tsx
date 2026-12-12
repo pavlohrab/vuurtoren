@@ -178,7 +178,7 @@ describe("saveAnswer", () => {
     expect(s.markKnown).toHaveBeenCalledWith(entry("review"), { deck: "Mijn woorden" });
   });
 
-  it("Keep learning: Study first for a new card; add first without one; nothing while learning", async () => {
+  it("Keep learning: Learn next for a new card; add first without one; nothing while learning", async () => {
     const s = services();
     await saveAnswer(s, entry("new"), "learn", undefined);
     expect(s.learnNext).toHaveBeenCalledTimes(1);

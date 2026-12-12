@@ -30,7 +30,7 @@ export function createMockSync(
       return state;
     },
     async setUpSync(place, how, passphrase, deviceName, onProgress) {
-      onProgress?.(how === "join" ? "Opening your synced data" : "Starting your sync data");
+      onProgress?.(how === "join" ? "Opening your synced data" : "Setting up sync");
       await wait();
       if (passphrase.trim().length < 8)
         throw new Error("Use a passphrase of at least 8 characters.");

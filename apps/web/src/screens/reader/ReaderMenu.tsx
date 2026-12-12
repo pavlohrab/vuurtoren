@@ -51,7 +51,7 @@ function Item({
 }
 
 /**
- * The reader's "…" menu: the grammar focus picker (a second view of the same popover), focus
+ * The reader's "…" menu: the Highlight grammar picker (a second view of the same popover), focus
  * mode, Show answers, Simplify this page, Words from this text, Edit details and the keyboard
  * shortcuts.
  */
@@ -129,7 +129,7 @@ export function ReaderMenu({
         <>
           <button type="button" className="rmenu-back" onClick={() => onViewChange("menu")}>
             <ChevronLeft size={15} aria-hidden />
-            Grammar focus
+            Highlight grammar
           </button>
           <GrammarTopics
             topics={grammar.topics}
@@ -161,12 +161,12 @@ export function ReaderMenu({
               className="rmenu-item"
               aria-label={
                 grammar.value
-                  ? `Grammar focus: ${grammar.value.title}. Change`
-                  : "Grammar focus: off. Choose"
+                  ? `Highlight grammar: ${grammar.value.title}. Change`
+                  : "Highlight grammar: off. Choose"
               }
               onClick={() => onViewChange("grammar")}
             >
-              <span className="rmenu-label">Grammar focus</span>
+              <span className="rmenu-label">Highlight grammar</span>
               <span className="rmenu-value">{grammar.value ? grammar.value.title : "Off"}</span>
             </button>
             <Item onSelect={close(onFocusMode)} kbd="F">
@@ -198,8 +198,8 @@ export function ReaderMenu({
 const SHORTCUTS: [string, string][] = [
   ["← →", "Previous / next page (from outside the text)"],
   ["j k", "Move into the text, then word by word with the arrows"],
-  ["Enter", "Open the word under the focus"],
-  ["Esc", "Close the word panel, then the grammar focus, then focus mode"],
+  ["Enter", "Open the selected word"],
+  ["Esc", "Close the word panel, then the highlighting, then focus mode"],
   ["F", "Focus mode"],
   ["?", "In a blank: a letter hint. Elsewhere: this list"],
   ["⌘/Ctrl + −", "Text size"],

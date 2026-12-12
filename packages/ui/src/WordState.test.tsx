@@ -30,6 +30,11 @@ describe("WordStateChip", () => {
     expect(screen.getByText("New")).toHaveAttribute("data-state", "seen");
   });
 
+  it("gives an ignored word no hint", () => {
+    render(<WordStateChip state="ignored" />);
+    expect(screen.getByText("Ignored")).not.toHaveAttribute("title");
+  });
+
   it("names words learned only in Vuurtoren", () => {
     render(<WordStateChip state="learning" inVuurtoren />);
     expect(screen.getByText("Learning (in Vuurtoren)")).toHaveAttribute("data-state", "learning");

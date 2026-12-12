@@ -207,7 +207,7 @@ export function createCourseImport(ctx: CourseContext) {
       if (/unknown or expired|404/i.test(String((e as Error).message ?? e))) {
         writePending(null);
         throw new OurError(
-          "The language server no longer has this reading job (it was restarted, or the job finished more than an hour ago). Choose the file again: pages it already read come from its cache.",
+          "The server that prepares texts no longer has this reading job (it was restarted, or the job finished more than an hour ago). Choose the file again: pages it already read come from its cache.",
           { cause: e },
         );
       }

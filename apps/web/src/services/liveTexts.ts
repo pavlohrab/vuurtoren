@@ -197,7 +197,7 @@ export function createLiveTexts({
       analyses.length !== chunks.length ||
       analyses.some((analysis) => !Array.isArray(analysis?.tokens))
     ) {
-      throw new Error("The language server returned an incomplete text analysis.");
+      throw new Error("The server that prepares texts returned an incomplete text analysis.");
     }
     const tokens = mergeChunkTokens(
       chunks.map((c, k) => ({ start: c.start, tokens: analyses[k]!.tokens })),
@@ -222,7 +222,7 @@ export function createLiveTexts({
     try {
       analysis = await analyzeText(text.content);
       if (text.sourceKind === "ai" && !analysis.tokens.some((t) => t.is_word))
-        throw new Error("The language server returned no words for the story.");
+        throw new Error("The server that prepares texts returned no words for the story.");
     } catch (e) {
       if (nlpOutage(e) && !text.tokens)
         throw new OurError(waitingForAnalysis(deviceKind()), { cause: e });
@@ -525,7 +525,7 @@ export function createLiveTexts({
       const recognise = async (file: File): Promise<string> => {
         const r = await client.ocr(file, "nl", file.name, { review: Boolean(opts.review) });
         if (!opts.review || !r.review || r.review.flags.length === 0) return r.text;
-        onProgress?.("Waiting for your check of the text…");
+        onProgress?.("Waiting for you to check the text…");
         const checked = await opts.review({
           text: r.text,
           flags: r.review.flags,
@@ -553,10 +553,12 @@ export function createLiveTexts({
         if (pdf.needs_ocr) {
           if ((await client.health().catch(() => null))?.ocr === false) {
             throw new OurError(
-              "This PDF is scanned: it has no text layer. Reading scanned pages needs text recognition, which this language server does not have.",
+              "This PDF is scanned. Reading scanned pages needs text recognition, which the server that prepares texts does not have.",
             );
           }
-          onProgress?.("The PDF has no text layer — running OCR (this can take a while)…");
+          onProgress?.(
+            "This PDF is scanned, so Vuurtoren is reading the text from the pages. This can take a while…",
+          );
           content = await recognise(input.file);
         } else content = pdf.text;
         title = input.title?.trim() || pdfTitle(pdf.title, content, input.file.name);

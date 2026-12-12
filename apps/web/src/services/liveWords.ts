@@ -1,6 +1,6 @@
 /**
  * Words: the inspector entry of a word (with its live Anki state), the words of a text, the
- * Words list, word actions (Add to Anki, study first, mark known, word state), the Anki sync
+ * Words list, word actions (Add to Anki, learn next, mark known, word state), the Anki sync
  * and Claude's suggested words.
  */
 import {
@@ -633,7 +633,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const v = await texts.view(textId);
       if (!v) throw new Error("Text not found");
       const clicked = v.tokens[tokenIndex];
-      if (!clicked) throw new Error("Token not found");
+      if (!clicked) throw new Error("This word is no longer in the text.");
       // A detached particle ("op" in "Ik bel je op") stands for its verb.
       const t = clicked.particle_of !== null ? (v.tokens[clicked.particle_of] ?? clicked) : clicked;
       const l = await lang();

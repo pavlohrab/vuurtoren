@@ -358,8 +358,8 @@ function PracticeNote({ native, keys = true }: { native: boolean; keys?: boolean
   return (
     <p className="k-hint practice-about">
       {native
-        ? "Practice trains what flashcards don’t: forms, gender, word order and listening."
-        : "Practice trains what Anki doesn’t: forms, gender, word order and listening. Your Anki cards stay in Anki."}{" "}
+        ? "Practice trains forms, gender, word order and listening, which flashcards don’t."
+        : "Practice trains forms, gender, word order and listening, which Anki doesn’t. Your Anki cards stay in Anki."}{" "}
       {keys ? (
         <span className="k-keyhint">
           Keys: 1–4 to choose, Enter to check and go on, Esc to end.
@@ -625,8 +625,8 @@ function StartView({
           <div className="practice-form practice-main">
             {o?.degraded && !quiet ? (
               <p className="k-hint practice-note">
-                The language server doesn&rsquo;t answer, so there are fewer kinds of exercise
-                today.
+                Vuurtoren can&rsquo;t reach the server that prepares texts, so there are fewer kinds
+                of exercise today.
               </p>
             ) : null}
             {o && o.due > due ? (
@@ -832,7 +832,8 @@ function StartView({
       <div className="practice-form">
         {o?.degraded && !quiet ? (
           <p className="k-hint practice-note">
-            The language server doesn&rsquo;t answer, so there are fewer kinds of exercise today.
+            Vuurtoren can&rsquo;t reach the server that prepares texts, so there are fewer kinds of
+            exercise today.
           </p>
         ) : null}
         {error ? (
@@ -1693,7 +1694,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           empty={phase.empty}
           onAgain={again}
           emptyTitle={`Practice: ${topic.title}`}
-          emptyText={`There are no sentences with this topic to practice yet. Read a text that uses it${quiet ? "." : ", or try again when the language server is reachable."}`}
+          emptyText={`There are no sentences with this topic to practice yet. Read a text that uses it${quiet ? "." : ", or try again when Vuurtoren can reach the server that prepares texts."}`}
           actions={back}
         />
       )}

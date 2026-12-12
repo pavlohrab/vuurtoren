@@ -23,8 +23,8 @@ const ROWS: { key: keyof PracticeFeel; label: string; hint: string }[] = [
   },
   {
     key: "sayOnCard",
-    label: "Say the word when a word card opens",
-    hint: "In the reader's word card and in Words.",
+    label: "Say the word when its details open",
+    hint: "In the reader and in Words.",
   },
   { key: "vibrate", label: "Buzz on a miss", hint: "On a phone." },
 ];

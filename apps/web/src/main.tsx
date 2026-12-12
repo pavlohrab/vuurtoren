@@ -130,7 +130,7 @@ async function openBrowser(lock: HeldLock, server: PageServer | null): Promise<B
     await Promise.all([import("@app/db"), import("@app/db/web"), import("./services/live.js")]);
   mark("code loaded");
   const driver = await createWebDriver("vuurtoren");
-  // Another tab may ask for the database ("Use here instead"): let go of OPFS at once.
+  // Another tab may ask for the database ("Use Vuurtoren in this tab"): let go of OPFS at once.
   lock.onTakenOver(() => {
     driver.terminate();
     void show({ kind: "elsewhere" });
@@ -260,7 +260,7 @@ const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 const reactRoot = createRoot(root);
 
-/** Render a boot result (also used again after "Use here instead" or a login). */
+/** Render a boot result (also used again after "Use Vuurtoren in this tab" or a login). */
 function show(b: Boot): Promise<void> {
   let node: ReactNode;
   switch (b.kind) {

@@ -84,7 +84,7 @@ const SECTIONS: { id: SectionId; label: string; hint: string; icon: ReactNode }[
   {
     id: "data",
     label: "Data",
-    hint: "Backups and your account.",
+    hint: "Backups, your account and server addresses.",
     icon: <Database size={18} />,
   },
 ];
@@ -256,7 +256,7 @@ function ReadingSettings() {
               void navigate({ to: "/" });
             }}
           >
-            Show the tour again
+            Show the tour
           </Button>
         </div>
       </div>
@@ -270,7 +270,8 @@ function ReadingSettings() {
           onValueChange={(v) => set({ help: v / 100 })}
         />
         <p className="k-hint">
-          In Gloss: left shows English only for new words, right for most words.
+          In Gloss mode (English below the words you may not know), left shows English only for new
+          words, right for most words.
         </p>
       </div>
       <div style={{ maxWidth: 320 }}>
@@ -311,7 +312,10 @@ function ReadingSettings() {
         />
         <span>
           Show the meaning above blanks
-          <small>In Cloze mode, the English of each missing word. Saved on this device.</small>
+          <small>
+            In Cloze mode (fill in words you know well), the English of each missing word. Saved on
+            this device.
+          </small>
         </span>
       </label>
       <label className="settings-check">
@@ -377,7 +381,7 @@ function ReadingSettings() {
         <span>
           Say the word when a card shows
           <small>
-            Starter words have a recording; other words use your device&rsquo;s Dutch voice.
+            Common words have a recording; other words use your device&rsquo;s Dutch voice.
           </small>
         </span>
       </label>

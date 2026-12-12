@@ -173,10 +173,13 @@ export function ConvertAnki() {
           ) : null}
           <ul className="convert-list">
             <li>Your reviews and schedule stay.</li>
-            <li>Vuurtoren&rsquo;s meaning, sentence and recordings. Your pictures stay.</li>
             <li>
-              The words go into the level decks. There new words come in order of how common they
-              are, and your level counts them.
+              Each card gets Vuurtoren&rsquo;s meaning, example sentence and recordings. Your
+              pictures stay.
+            </li>
+            <li>
+              The words move to the common-word levels, where new words come in order of how common
+              they are. They count toward your level.
             </li>
             <li>A backup of your decks is saved first.</li>
           </ul>

@@ -93,7 +93,9 @@ describe("a language server that does not answer", () => {
 
   it("says there is no language server and new texts can't be added", async () => {
     const e = await fail("http://127.0.0.1:9000", false);
-    expect(e?.message).toBe("No language server. New texts can't be added.");
+    expect(e?.message).toBe(
+      "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.",
+    );
     clearDegraded("nlp");
   });
 
@@ -103,7 +105,9 @@ describe("a language server that does not answer", () => {
 
   it("is reported in the browser app once it has a server address", async () => {
     const e = await fail("https://my.server/nlp", true);
-    expect(e?.message).toBe("No language server. New texts can't be added.");
+    expect(e?.message).toBe(
+      "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.",
+    );
     clearDegraded("nlp");
   });
 

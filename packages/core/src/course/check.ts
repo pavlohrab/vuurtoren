@@ -93,7 +93,7 @@ export function checkBookItem(
       ),
   );
   return lenient
-    ? { correct: true, note: `Mind the accents: ${lenient.join(", ")}` }
+    ? { correct: true, note: `Check the accent marks: ${lenient.join(", ")}` }
     : { correct: false };
 }
 

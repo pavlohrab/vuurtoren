@@ -57,7 +57,7 @@ export function checkAnswer(
   const accepted = [exercise.answer, ...(exercise.accept ?? [])];
   if (accepted.some((a) => norm(a) === given)) return { correct: true };
   const hit = accepted.find((a) => stripAccents(norm(a)) === stripAccents(given));
-  if (hit !== undefined) return { correct: true, note: `Mind the accents: ${hit}` };
+  if (hit !== undefined) return { correct: true, note: `Check the accent marks: ${hit}` };
   return { correct: false };
 }
 
@@ -72,7 +72,7 @@ function checkWritten(expected: string, answer: string): { correct: boolean; not
   if (!given) return { correct: false };
   if (want === given) return { correct: true };
   const withAccents = stripAccents(want) === stripAccents(given);
-  if (withAccents) return { correct: true, note: `Mind the accents: ${expected}` };
+  if (withAccents) return { correct: true, note: `Check the accent marks: ${expected}` };
   if (bare(want) !== want && stripAccents(bare(want)) === stripAccents(bare(given)))
     return { correct: true, note: `With its article: ${expected}` };
   return { correct: false };

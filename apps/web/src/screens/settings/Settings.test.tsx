@@ -57,6 +57,11 @@ describe("Settings", () => {
     expect(screen.getByRole("combobox", { name: "English under sentences" })).toBeInTheDocument();
   });
 
+  it("names the tour button as the menu does: Show the tour", async () => {
+    setup("/settings?section=reading");
+    expect(await screen.findByRole("button", { name: "Show the tour" })).toBeInTheDocument();
+  });
+
   it("switches the daily story and news off on this device, and Read shows no Today", async () => {
     const services = createMockServices({ latencyMs: 0 });
     const shelf = vi.spyOn(services, "newsShelf");

@@ -521,7 +521,7 @@ export function Read() {
 
       {needsAnki ? (
         <div className="banner" role="note">
-          <span>Connect Anki and Vuurtoren can tell how much of each text you already know.</span>
+          <span>Connect Anki so Vuurtoren can adapt the text translations to your level.</span>
           <Button
             variant="secondary"
             onClick={() => void navigate({ to: "/settings", search: { section: "words" } })}

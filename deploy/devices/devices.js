@@ -10,7 +10,9 @@ async function api(path, init = {}) {
   const res = await fetch(path, { credentials: "same-origin", cache: "no-store", ...init });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(body.error || `The server answered ${res.status}.`);
+    const err = new Error(
+      body.error || `The server returned an error (${res.status}). Try again later.`,
+    );
     err.status = res.status;
     throw err;
   }
@@ -103,7 +105,7 @@ async function makeCode() {
       `Works once, until ${new Date(expiresAt).toLocaleTimeString(undefined, { timeStyle: "short" })}.`;
     $("code-link").value = link;
     $("code").hidden = false;
-    $("make-code").textContent = "Show a new code";
+    $("make-code").textContent = "Show a new QR code";
   } catch (e) {
     problem($("error"), e.message);
   }

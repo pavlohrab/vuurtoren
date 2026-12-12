@@ -340,13 +340,13 @@ describe("Reader grammar", () => {
     ).toHaveAttribute("href", "/grammar/separable-verbs");
     // Topics without a detector hit in the text offer no focus.
     expect(
-      within(notes).queryByRole("button", { name: "Focus on this: The present tense" }),
+      within(notes).queryByRole("button", { name: "Highlight this: The present tense" }),
     ).toBeNull();
-    // Focus on this: the reader marks that topic all through the page.
+    // Highlight this: the reader marks that topic all through the page.
     await userEvent.click(
-      within(notes).getByRole("button", { name: "Focus on this: Separable verbs" }),
+      within(notes).getByRole("button", { name: "Highlight this: Separable verbs" }),
     );
-    const focus = await screen.findByRole("group", { name: "Grammar focus" });
+    const focus = await screen.findByRole("group", { name: "Highlight grammar" });
     expect(within(focus).getByRole("status")).toHaveTextContent("on this page");
   });
 

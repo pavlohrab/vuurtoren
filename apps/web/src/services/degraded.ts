@@ -12,7 +12,7 @@ export type DegradedSource = "nlp" | "anki" | "ai" | "translate" | "sync";
 
 export interface DegradedEntry {
   source: DegradedSource;
-  /** Plain-language summary, e.g. "No language server. New texts can't be added.". */
+  /** Plain-language summary, e.g. "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.". */
   message: string;
   /** Technical detail of the last failure (shown in the details popover). */
   detail?: string;
@@ -92,9 +92,10 @@ export function resetDegraded(): void {
 /** Messages of the shared sources (one wording everywhere). */
 export const DEGRADED_MESSAGES = {
   nlp: NO_LANGUAGE_SERVER_SAID,
-  translate: "Translations unavailable — meanings and sentence translations may be missing",
-  anki: "Anki not reachable — card status and adding cards unavailable",
-  ai: "AI provider not answering — AI features limited",
+  translate:
+    "Translations are unavailable, so some meanings and sentence translations may be missing.",
+  anki: "Anki is not reachable, so card status and adding cards don't work.",
+  ai: "The AI provider is not answering, so AI features are limited.",
   sync: "Sync can't reach the sync folder. Your changes stay here until it does.",
 } as const satisfies Record<DegradedSource, string>;
 

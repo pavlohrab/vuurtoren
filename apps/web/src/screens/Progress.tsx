@@ -101,7 +101,7 @@ export function Progress() {
           <Stat value={fmt(s.learning)} label="Learning" state="learning" />
           <Stat value={fmt(s.unknown)} label="New words" state="unknown" />
           {coverage !== null ? (
-            <Stat value={pct(coverage)} label="Familiar words in your texts" />
+            <Stat value={pct(coverage)} label="Words you know in your texts" />
           ) : null}
         </div>
       ) : (
@@ -226,7 +226,7 @@ function KnownChart() {
       id="progress-known-h"
       // What it counts, not a history it isn't: today's known words, by when they came.
       title="Cards added in the last 12 weeks that you know today"
-      note={`The words you know today, over the last ${WEEKS} weeks, by the day each card was made.`}
+      note={`Words you know today, by the week you added them, over the last ${WEEKS} weeks.`}
       table={
         q.data
           ? {

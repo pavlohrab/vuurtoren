@@ -328,7 +328,7 @@ async fn dictionary_install(
     app: AppHandle,
     state: tauri::State<'_, State>,
 ) -> Result<&'static str, String> {
-    let pack = dictionary::Pack::wanted().ok_or("This build names no dictionary pack.")?;
+    let pack = dictionary::Pack::wanted().ok_or("This version has no dictionary to download.")?;
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     // The data host first: Cloudflare keeps a copy close by, so it is fast. The connected server
     // only when that fails (a home server sends it through the home upload, much slower).
@@ -431,7 +431,7 @@ async fn audio_install(
     app: AppHandle,
     state: tauri::State<'_, State>,
 ) -> Result<&'static str, String> {
-    let pack = audio::Pack::wanted().ok_or("This build names no recordings pack.")?;
+    let pack = audio::Pack::wanted().ok_or("This version has no recordings to download.")?;
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     // The data host first: Cloudflare keeps a copy close by, so it is fast. The connected server
     // only when that fails (a home server sends it through the home upload, much slower).

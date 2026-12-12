@@ -18,13 +18,12 @@ export const WORD_STATE_LABEL: Record<WordStateKind, string> = {
   ignored: "Ignored",
 };
 
-const WORD_STATE_HINT: Record<WordStateKind, string> = {
+const WORD_STATE_HINT: Partial<Record<WordStateKind, string>> = {
   known: "You know this word",
   learning: "You are learning this word",
   toLearn: "A new word worth learning now; highlighted in the reader",
   unknown: "A word you have not learned yet",
   seen: "Met while reading, not learned yet",
-  ignored: "Left out of coverage and suggestions",
 };
 
 /**

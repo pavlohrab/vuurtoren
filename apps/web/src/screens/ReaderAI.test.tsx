@@ -76,7 +76,7 @@ describe("grammar in the Sentence tab", () => {
       </QueryClientProvider>,
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Focus on this" }));
+    await user.click(await screen.findByRole("button", { name: "Highlight this" }));
     expect(onFocusTopic).toHaveBeenCalledWith("separable-verbs");
     expect(screen.getByRole("link", { name: "Open the topic" })).toHaveAttribute(
       "href",

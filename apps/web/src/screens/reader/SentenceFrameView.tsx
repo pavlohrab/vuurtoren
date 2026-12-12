@@ -38,7 +38,7 @@ const KIND: Record<ClauseKind, string> = {
   main: "Main clause",
   question: "Question",
   command: "Command",
-  sub: "Clause inside",
+  sub: "Inner clause",
   rel: "Says more about a word",
   phrase: "Phrase, no verb",
 };

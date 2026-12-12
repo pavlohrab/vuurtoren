@@ -1650,7 +1650,7 @@ button.k-word-chip {
   flex-direction: column;
   gap: 8px;
 }
-/* Tertiary actions (Ignore, Use Anki's state) read as quieter rows of the same stack. */
+/* Tertiary actions (Ignore, Follow your Anki card) read as quieter rows of the same stack. */
 .k-inspector-actions .k-btn--ghost {
   color: var(--ink-muted);
 }

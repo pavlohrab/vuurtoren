@@ -22,7 +22,7 @@ import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import {
   type Job,
   type RowResult,
-  STUDY_FIRST_HINT,
+  LEARN_NEXT_HINT,
   type WordAction,
   actionOptions,
   applyActions,
@@ -227,7 +227,9 @@ export function TextWords({ textId }: { textId: string }) {
           <>
             {title ? `From “${title}”. ` : ""}
             Choose what to do with each word, then apply.{" "}
-            {native ? "Nothing changes until you do." : "Nothing changes in Anki until you do."}
+            {native
+              ? "Nothing changes until you press Apply."
+              : "Nothing changes in Anki until you press Apply."}
           </>
         }
         actions={
@@ -376,16 +378,7 @@ function WordRow({ item, action, result, done, disabled, onAction }: WordRowProp
           {item.entry.sentenceTranslation}
         </p>
       ) : null}
-      <div
-        className="tw-action"
-        title={
-          action === "learn"
-            ? native
-              ? "Prioritizes this card when the next daily plan is made."
-              : STUDY_FIRST_HINT
-            : undefined
-        }
-      >
+      <div className="tw-action" title={action === "learn" ? LEARN_NEXT_HINT : undefined}>
         <Select
           label={`Action for ${item.lemma}`}
           value={unavailable ? "skip" : action}

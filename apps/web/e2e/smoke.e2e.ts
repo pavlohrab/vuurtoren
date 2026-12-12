@@ -32,10 +32,8 @@ async function inspectWord(page: Page): Promise<void> {
   await page.locator(".k-reader .k-tok", { hasText: /^buurvrouw$/ }).click();
   const panel = page.getByRole("region", { name: "Grammar of this word" });
   await expect(panel).toContainText("de-word");
-  // Without Anki the 5000 common words have cards already: Study first instead of Add.
-  await expect(
-    page.getByRole("button", { name: /^(Add to |Study first|Study “)/ }).first(),
-  ).toBeVisible();
+  // Without Anki the 5000 common words have cards already: Learn next instead of Add.
+  await expect(page.getByRole("button", { name: /^(Add to |Learn )/ }).first()).toBeVisible();
 }
 
 async function changeTextSize(page: Page): Promise<void> {
@@ -120,10 +118,10 @@ test("browser storage mode", async ({ page }) => {
   await importAndRead(page);
   await inspectWord(page);
   await page
-    .getByRole("button", { name: /^(Add to |Study first|Study “)/ })
+    .getByRole("button", { name: /^(Add to |Learn )/ })
     .first()
     .click();
-  await expect(page.getByText(/Added to your words|Marked to study first/).first()).toBeVisible();
+  await expect(page.getByText(/Added to your words|Marked to learn next/).first()).toBeVisible();
   await expect(page.locator(".inspector-panel")).toContainText("Your card");
   await changeTextSize(page);
   // The new card is saved, and the current day's plan stays put.
@@ -168,12 +166,12 @@ test("native mode: a word added while reading waits for the next daily plan", as
   await importAndRead(page);
   await inspectWord(page);
   await page
-    .getByRole("button", { name: /^(Add to |Study first|Study “)/ })
+    .getByRole("button", { name: /^(Add to |Learn )/ })
     .first()
     .click();
   await expect(page.locator(".inspector-panel")).toContainText("Your card");
   // Saved before leaving the page.
-  await expect(page.getByText(/^(Marked to study first|Added to your words)$/)).toBeVisible();
+  await expect(page.getByText(/^(Marked to learn next|Added to your words)$/)).toBeVisible();
   await page.goto("/review");
   await expect(page.locator(".review-word")).toBeVisible();
   await expect(page.locator(".review-word")).not.toContainText("buurvrouw");

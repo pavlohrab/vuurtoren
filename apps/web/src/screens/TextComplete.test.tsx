@@ -42,18 +42,18 @@ function show(statuses = ["absent", "absent", "present"]) {
 }
 
 describe("TextComplete", () => {
-  it("says Not chosen yet, with the number as a link to the words of this text", async () => {
+  it("says Still to sort, with the number as a link to the words of this text", async () => {
     show();
-    const link = await screen.findByRole("link", { name: /2 not chosen yet/ });
+    const link = await screen.findByRole("link", { name: /2 words still to sort/ });
     expect(link).toHaveAttribute("href", "/read/t1/words");
-    expect(screen.getByText("Not chosen yet")).toBeVisible();
+    expect(screen.getByText("Still to sort")).toBeVisible();
     expect(screen.queryByText("Still to decide")).toBeNull();
     expect(screen.queryByText("Words from this text")).toBeNull();
   });
 
   it("has no NEXT, WORDS or PRACTICE labels", async () => {
     const c = show();
-    await screen.findByText("Not chosen yet");
+    await screen.findByText("Still to sort");
     expect(c.querySelectorAll(".k-overline")).toHaveLength(0);
   });
 
@@ -67,7 +67,7 @@ describe("TextComplete", () => {
 
   it("shows 0 as the link when every word is chosen", async () => {
     show(["present", "present"]);
-    const link = await screen.findByRole("link", { name: /0 not chosen yet/ });
+    const link = await screen.findByRole("link", { name: /0 words still to sort/ });
     expect(link).toHaveTextContent("0");
     expect(link).toHaveAttribute("href", "/read/t1/words");
   });

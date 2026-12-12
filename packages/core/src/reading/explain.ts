@@ -487,7 +487,7 @@ function auxRole(aux: Tok, main: Tok): WordNote | null {
     if (aux.dep === "aux:pass") {
       return {
         key: "verb.passive",
-        text: `${pair}: passive (${aux.lemma} + past participle): the subject undergoes the action.`,
+        text: `${pair}: passive (${aux.lemma} + past participle): something is done to the subject.`,
         topic: "passive",
       };
     }

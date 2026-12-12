@@ -2,7 +2,7 @@
  * Settings → Your devices: your data on every device, through a place you choose, encrypted with a
  * passphrase before it leaves the device. On a page served by a Vuurtoren server, that server
  * is offered as the place, and this section also makes sync tokens for your other devices and
- * shows the QR code that connects a phone (Add a phone). Elsewhere, Connect to your server
+ * shows the QR code that connects a phone (Connect a phone). Elsewhere, Connect to your server
  * trades such a code (scanned, pasted as a link, or typed) for this device's own token.
  */
 import { ChevronRight, Dices } from "lucide-react";
@@ -41,12 +41,12 @@ type Choice = "this" | "paired" | Kind;
 const HOWS: { how: SetUpHow; title: string; sub: string }[] = [
   {
     how: "join",
-    title: "Join existing sync data",
+    title: "Join your synced data",
     sub: "Your other device already syncs here. Type the passphrase you chose there.",
   },
   {
     how: "start",
-    title: "Start new sync data",
+    title: "Start syncing from this device",
     sub: "This is your first device to sync. You choose a passphrase and get a recovery key.",
   },
 ];
@@ -77,7 +77,7 @@ function choices(status: SyncStatus): { id: Choice; title: string; sub: string }
           {
             id: "this" as const,
             title: "This server",
-            sub: `${here}, where this page comes from. It makes its own sync token.`,
+            sub: `${here}, where this page comes from. No sync token needed.`,
           },
         ]
       : []),
@@ -526,7 +526,7 @@ function SetUp({
         r.error
           ? "Sync hasn't finished yet."
           : r.created
-            ? "Choose Join existing sync data on your other devices, with the same passphrase."
+            ? "Choose Join your synced data on your other devices, with the same passphrase."
             : "Your data from your other devices is here.",
         r.error
           ? {
@@ -677,7 +677,7 @@ function SetUp({
             ? "Where do you want to sync?"
             : how === "join"
               ? "Join your synced data"
-              : "Start new sync data"}
+              : "Start syncing from this device"}
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
         Step {at + 1} of {steps.length}
@@ -1288,7 +1288,7 @@ function ConnectServer({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
-            hint="The sign-in of your server. The password isn't kept."
+            hint="The user name and password of your server. The password isn't saved."
           />
         </>
       ) : (
@@ -1411,14 +1411,14 @@ function AddPhone() {
   return (
     <section className="stack" aria-labelledby="add-phone-h">
       <h3 className="settings-h3" id="add-phone-h">
-        Add a phone
+        Connect a phone
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
         In the Vuurtoren app on your phone, choose Connect to your server and scan this code.
       </p>
       {!open ? (
         <div className="row">
-          <Button onClick={() => setOpen(true)}>Show a QR code</Button>
+          <Button onClick={() => setOpen(true)}>Show the QR code</Button>
         </div>
       ) : code.isError ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>
@@ -1490,10 +1490,8 @@ function ServerTokens({ authOn }: { authOn: boolean }) {
           <label className="settings-check">
             <input type="checkbox" checked={vault} onChange={(e) => setVault(e.target.checked)} />
             <span>
-              May change the passphrase and recovery key
-              <small>
-                Without it, the device syncs but cannot replace the file that opens your data.
-              </small>
+              Can change the passphrase and recovery key
+              <small>Without this, the device syncs but cannot change the passphrase.</small>
             </span>
           </label>
         </>

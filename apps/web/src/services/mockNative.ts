@@ -346,7 +346,7 @@ export function createMockNative(
       return tuning;
     },
     async optimiseNow(onProgress) {
-      onProgress?.("Training on your reviews");
+      onProgress?.("Learning from your reviews…");
       await wait();
       tuning = {
         tuned: true,

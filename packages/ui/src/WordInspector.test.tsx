@@ -104,7 +104,7 @@ describe("WordInspector", () => {
         onAddToAnki={onAddToAnki}
       />,
     );
-    screen.getAllByRole("button", { name: "Study “bench”" })[0]!.click();
+    screen.getAllByRole("button", { name: "Learn “bench”" })[0]!.click();
     expect(onAddToAnki).toHaveBeenCalled();
   });
 
@@ -122,26 +122,26 @@ describe("WordInspector", () => {
         />,
       );
     const first = native("new");
-    expect(screen.getByRole("button", { name: "Study “to give up”" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Learn “to give up”" })).toBeInTheDocument();
     first.unmount();
     const add = native("absent");
-    expect(screen.getByRole("button", { name: "Study “to give up”" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Learn “to give up”" })).toBeInTheDocument();
     add.unmount();
     native("new", {
       key: "houden~love",
       meaning: { gloss: "to love; to like", wordKey: "houden" },
       studyGloss: "to love; to like",
     });
-    expect(screen.getByRole("button", { name: "Study “to love”" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Learn “to love”" })).toBeInTheDocument();
   });
 
-  it("your own cards with no English to name: Study first, as before", () => {
+  it("your own cards with no English to name: Learn <word>", () => {
     render(
       <WordInspector
         entry={{ ...entry, anki: { ...entry.anki, status: "new", native: true, noteIds: [1] } }}
       />,
     );
-    expect(screen.getByRole("button", { name: "Study first" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Learn huis" })).toBeInTheDocument();
   });
 
   it("lists the word's latest reviews in native mode", () => {
@@ -215,7 +215,7 @@ describe("WordInspector Anki states", () => {
     expect(onReset).toHaveBeenCalledOnce();
   });
 
-  it("new: Study first in Anki with the deck hint", async () => {
+  it("new: Learn <word> with the deck hint", async () => {
     const onLearn = vi.fn();
     render(
       <WordInspector
@@ -229,19 +229,19 @@ describe("WordInspector Anki states", () => {
         onLearnNext={onLearn}
       />,
     );
-    expect(names()).toEqual(["Study first in Anki", "I know it"]);
+    expect(names()).toEqual(["Learn huis", "I know it"]);
     expect(screen.getByText("New card · in A Frequency Dictionary of Dutch")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Study first in Anki" }));
+    await userEvent.click(screen.getByRole("button", { name: "Learn huis" }));
     expect(onLearn).toHaveBeenCalledOnce();
   });
 
-  it("suspended: Unsuspend & study first", () => {
+  it("suspended: Unsuspend & learn next", () => {
     render(
       <WordInspector
         entry={withAnki({ status: "suspended", detail: "Suspended", noteIds: [1] })}
       />,
     );
-    expect(names()).toEqual(["Unsuspend & study first", "I know it"]);
+    expect(names()).toEqual(["Unsuspend & learn next", "I know it"]);
   });
 
   it("learning and young review: status line and Mark known; mature or known: no Mark known", () => {
@@ -267,7 +267,7 @@ describe("WordInspector Anki states", () => {
     expect(names()).toEqual([]);
   });
 
-  it("marked known in Anki mode: no Mark known, and a link back to Anki's state", async () => {
+  it("marked known in Anki mode: no Mark known, and Follow your Anki card to undo", async () => {
     const onReset = vi.fn();
     render(
       <WordInspector
@@ -279,8 +279,8 @@ describe("WordInspector Anki states", () => {
         onRelearn={vi.fn()}
       />,
     );
-    expect(names()).toEqual(["Use Anki\u2019s state"]);
-    await userEvent.click(screen.getByRole("button", { name: /Use Anki.s state/ }));
+    expect(names()).toEqual(["Follow your Anki card"]);
+    await userEvent.click(screen.getByRole("button", { name: /Follow your Anki card/ }));
     expect(onReset).toHaveBeenCalledOnce();
   });
 
@@ -315,7 +315,7 @@ describe("WordInspector Anki states", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Anki not reachable. cannot reach http://127.0.0.1:8765",
     );
-    expect(screen.getByRole("button", { name: "Study first in Anki" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Learn huis" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "I know it" })).toBeDisabled();
   });
 

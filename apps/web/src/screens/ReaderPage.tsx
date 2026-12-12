@@ -125,7 +125,7 @@ const isWord = (t: { label: string }) => t.label !== "nonword" && t.label !== "i
 const HELP_LABEL: Record<HelpLevel, string> = {
   off: "Off",
   new: "New words",
-  shaky: "New + shaky words",
+  shaky: "New words and words you're learning",
   most: "Most words",
 };
 /** Gloss mode translates at least this many words on a page (unless the dial is off). */
@@ -553,7 +553,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // Android's back gesture leaves focus mode first.
   useBackClose(readingFocus, () => setReadingFocus(false));
 
-  // Esc steps back one layer: the selected word, then the grammar focus, then focus mode.
+  // Esc steps back one layer: the selected word, then the highlighting, then focus mode.
   // j/k/arrows from nowhere move focus into the text; Ctrl/Cmd +/− change the text size; F
   // toggles focus mode. Keys that belong to a control (slider, tabs, select, buttons, dialogs)
   // are left alone.
@@ -980,7 +980,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       setRecent(readRecentTopics());
     }
   };
-  /** "Focus on this" from the Sentence tab: the phone has no margin marks. */
+  /** "Highlight this" from the Sentence tab: the phone has no margin marks. */
   const focusTopicById = (id: string) => {
     const t = pickerTopics.find((p) => p.topic.id === id)?.topic;
     if (!t) return;
@@ -1560,7 +1560,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         />
       ) : null}
       {(endTaps?.length ?? 0) >= PRACTISE_FROM ? (
-        <section className="page-end" aria-label="Practise this page's words">
+        <section className="page-end" aria-label="Practice this page's words">
           <div className="page-end-chips" lang="nl">
             {/* The same list as the count and the link: in one flow a page with no taps of its
                 own still shows the text's words (it read pageTaps.get(current)! and crashed). */}

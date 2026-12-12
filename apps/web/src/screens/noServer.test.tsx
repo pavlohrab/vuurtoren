@@ -148,7 +148,9 @@ describe("the browser app without a server", () => {
         degraded: true,
       }),
     });
-    expect(await screen.findByText(/The language server doesn.t answer/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/can.t reach the server that prepares texts, so there are fewer/),
+    ).toBeInTheDocument();
   });
 
   it("the topic practice empty text drops the server part while alone", async () => {
@@ -161,7 +163,7 @@ describe("the browser app without a server", () => {
       "There are no sentences with this topic to practice yet. Read a text that uses it.",
     );
     expect((await run("https://my.server/nlp")).textContent).toMatch(
-      /language server is reachable/,
+      /when Vuurtoren can reach the server that prepares texts/,
     );
   });
 

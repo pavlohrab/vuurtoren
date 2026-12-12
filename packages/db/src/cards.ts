@@ -782,7 +782,7 @@ async function queuePlan(
     );
     fresh.push(...rows.map(toQueueRow));
   }
-  // Cards you put first (Study first, or added while reading: a negative position) come even
+  // Cards you put first (Learn next, or added while reading: a negative position) come even
   // when their deck has no new cards today: a word of a level not started yet. The one limit for
   // all decks below still holds.
   const taken = new Set(fresh.map((r) => r.id));

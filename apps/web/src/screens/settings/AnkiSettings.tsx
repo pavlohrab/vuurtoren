@@ -33,7 +33,8 @@ export function AnkiConnectionHelp({ status, denied }: { status: AnkiStatus; den
   if (status.state === "needs-key") {
     return (
       <p role="alert" className="error-text" style={{ margin: 0 }}>
-        This site is allowed, but AnkiConnect has an API key set. Enter it under Settings, Advanced.
+        This site is allowed, but AnkiConnect has an API key set. Enter it in Settings → Data →
+        Advanced.
       </p>
     );
   }
@@ -47,9 +48,7 @@ export function AnkiConnectionHelp({ status, denied }: { status: AnkiStatus; den
   return (
     <div role="alert" className="stack" style={{ gap: 8 }}>
       <p className="error-text" style={{ margin: 0 }}>
-        {denied
-          ? "Anki said no to this site."
-          : "Anki is running, but this site is not allowed yet."}{" "}
+        {denied ? "Anki blocked this site." : "Anki is running, but this site is not allowed yet."}{" "}
         Use Connect to Anki, or allow it by hand: in Anki open Tools, Add-ons, AnkiConnect, Config
         and make sure it contains this line, then restart Anki:
       </p>

@@ -1,6 +1,6 @@
 /**
- * The word inspector's actions (Add to Anki or to my words with the deck picker, Study first,
- * Mark known, Ignore, Use Anki's state), shared by every screen that opens the inspector.
+ * The word inspector's actions (Add to Anki or to my words with the deck picker, Learn next,
+ * Mark known, Ignore, Follow your Anki card), shared by every screen that opens the inspector.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -98,7 +98,7 @@ export function useWordActions(
   const learnNext = useMutation({
     mutationFn: (e: InspectorEntry) => services.learnNext(e),
     onSuccess: async () => {
-      toast(native ? "Marked to study first" : "Moved to the front of the queue");
+      toast("Marked to learn next");
       await done();
     },
     onError: (e) => toast("Could not move the card", errorText(e)),
@@ -128,12 +128,12 @@ export function useWordActions(
     onSuccess: async (_r, e) => {
       toast(
         e.state === "known"
-          ? "Not marked as known any more"
+          ? "Not marked as known anymore"
           : e.state === "ignored"
-            ? "Not ignored any more"
+            ? "Not ignored anymore"
             : native
-              ? "Using the card’s state"
-              : "Using Anki’s state",
+              ? "Following your practice here"
+              : "Following your Anki card",
       );
       await done();
     },
@@ -152,7 +152,7 @@ export function useWordActions(
     mutationFn: (k: { key: string; undo: KnownUndo }) => services.undoKnown!(k.undo),
     onSuccess: async () => {
       setJustKnown(null);
-      toast("Not marked as known any more");
+      toast("Not marked as known anymore");
       await done();
     },
     onError: (e) => toast("Could not undo", errorText(e)),

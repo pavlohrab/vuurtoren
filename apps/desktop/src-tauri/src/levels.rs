@@ -104,14 +104,14 @@ pub fn add_levels(app_data: &Path, answer: &mut serde_json::Value) {
 /// Check the archive (size, SHA-256) and put its one file in place.
 pub fn install(pack: &Pack, archive: &[u8], dest: &Path) -> Result<(), String> {
     if archive.len() as u64 != pack.size {
-        return Err("The levels download has the wrong size.".into());
+        return Err("The word-level download has the wrong size.".into());
     }
     let sum: String = Sha256::digest(archive)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
     if sum != pack.sha256 {
-        return Err("The levels download is damaged.".into());
+        return Err("The word-level download is damaged.".into());
     }
     let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(archive));
     for entry in tar.entries().map_err(|e| e.to_string())? {
@@ -122,7 +122,7 @@ pub fn install(pack: &Pack, archive: &[u8], dest: &Path) -> Result<(), String> {
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
         if parse(&bytes).is_none() {
-            return Err("The levels download holds no levels.".into());
+            return Err("The word-level download holds no levels.".into());
         }
         std::fs::create_dir_all(dest.parent().ok_or("No folder for the levels.")?)
             .map_err(|e| e.to_string())?;
@@ -130,7 +130,7 @@ pub fn install(pack: &Pack, archive: &[u8], dest: &Path) -> Result<(), String> {
         std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
         return std::fs::rename(&tmp, dest).map_err(|e| e.to_string());
     }
-    Err("The levels download holds no levels.".into())
+    Err("The word-level download holds no levels.".into())
 }
 
 /// True the first time it's called in this run: one background try per app start.
@@ -142,7 +142,7 @@ pub fn first_try() -> bool {
 
 /// Fetch the pack from the data host and put it in place (small: no resume worth keeping).
 pub async fn download(client: &reqwest::Client, app_data: &Path) -> Result<(), String> {
-    let pack = wanted().ok_or("This build names no levels pack.")?;
+    let pack = wanted().ok_or("This version has no word levels to download.")?;
     let part = app_data
         .join("packs")
         .join(format!("{NAME}-{}.tar.gz.part", pack.version));

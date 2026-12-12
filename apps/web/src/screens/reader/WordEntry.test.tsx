@@ -225,18 +225,18 @@ describe("WordEntry", () => {
       />,
     );
     const rows = screen.getAllByRole("listitem");
-    // The word's own card: Study first on it, not a new key.
+    // The word's own card: Learn next on it, not a new key.
     await userEvent.click(
-      within(rows[0]!).getByRole("button", { name: "Study first “to keep, preserve”" }),
+      within(rows[0]!).getByRole("button", { name: "Learn next “to keep, preserve”" }),
     );
-    expect(within(rows[0]!).getByRole("button")).toHaveTextContent(/^Study$/);
+    expect(within(rows[0]!).getByRole("button")).toHaveTextContent(/^Learn$/);
     // Studied: its state, no button.
     expect(within(rows[1]!).queryByRole("button")).toBeNull();
     expect(rows[1]).toHaveTextContent("Learning");
     // The sentence's meaning: the card's main button, none on the row.
     expect(within(rows[2]!).queryByRole("button")).toBeNull();
-    await userEvent.click(within(rows[3]!).getByRole("button", { name: "Study “to last”" }));
-    expect(within(rows[3]!).getByRole("button")).toHaveTextContent(/^Study$/);
+    await userEvent.click(within(rows[3]!).getByRole("button", { name: "Learn “to last”" }));
+    expect(within(rows[3]!).getByRole("button")).toHaveTextContent(/^Learn$/);
     // An old or specialist meaning has no Study.
     expect(within(rows[4]!).queryByRole("button")).toBeNull();
     expect(studied).toEqual(["houden", "houden~last"]);
@@ -275,7 +275,7 @@ describe("WordEntry", () => {
       <CardSenses word={word({ key: "houden", senseCards })} entry={entry} onStudy={() => {}} />,
     );
     const rows = screen.getAllByRole("listitem");
-    expect(within(rows[1]!).getByRole("button")).toHaveTextContent(/^Study$/);
+    expect(within(rows[1]!).getByRole("button")).toHaveTextContent(/^Learn$/);
     expect(within(rows[2]!).queryByRole("button")).toBeNull();
   });
 

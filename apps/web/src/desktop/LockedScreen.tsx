@@ -35,7 +35,7 @@ export function LockedScreen({
           </p>
           <p className="signin-lede">
             Close Vuurtoren on {lock.host}, wait until the sync tool has finished, and try again. If
-            Vuurtoren is not running there any more, open it here.
+            Vuurtoren is not running there anymore, open it here.
           </p>
           <p className="signin-lede" style={{ overflowWrap: "anywhere" }}>
             <code>{path}</code>

@@ -201,7 +201,7 @@ function MoveToShelfForm({
                 onClick={() => move.mutate(s)}
               >
                 <span>{s.name}</span>
-                {isOn(s) ? <Check size={16} aria-label="It is here" /> : null}
+                {isOn(s) ? <Check size={16} aria-label="On this shelf" /> : null}
               </button>
             </li>
           ))}

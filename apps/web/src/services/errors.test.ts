@@ -11,7 +11,7 @@ describe("describeError", () => {
   it("turns an NLP 502 into a plain cause with the raw text as details", () => {
     const f = describeError(new Error("NLP /analyze/text: HTTP 502, not JSON: <html>"));
     expect(f.source).toBe("nlp");
-    expect(f.message).toMatch(/language server is not reachable/);
+    expect(f.message).toMatch(/can.t reach the server that prepares texts/);
     // Where the fix is, as a button target, not "in Settings" in words.
     expect(f.next).toMatch(/address/);
     expect(f.go).toEqual({ section: "data", label: "Data" });
@@ -48,8 +48,11 @@ describe("describeError", () => {
     );
     expect(f.message).toBe("The page could not be fetched (HTTP 404).");
     expect(f.details).toMatch(/extract\/url/);
+    expect(f.next).toBe("Check it and try again.");
+    const busy = describeError(new Error("NLP /ocr: HTTP 429 Text recognition is busy."));
+    expect(busy.next).toBe("Try again.");
     const raw = describeError(new Error('NLP /analyze/text: HTTP 422 [{"loc":["body"]}]'));
-    expect(raw.message).toBe("The language server could not process this.");
+    expect(raw.message).toBe("The server that prepares texts could not process this.");
   });
 
   it("keeps plain messages as they are, without details", () => {
@@ -93,10 +96,10 @@ describe("our own messages", () => {
       "This text needs your computer or a server. Add it there, and it comes here when you sync.",
     );
     expect(waitingForAnalysis("desktop", false)).toBe(
-      "No language server. New texts can't be added.",
+      "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.",
     );
     expect(waitingForAnalysis("browser", false)).toBe(
-      "No language server. New texts can't be added.",
+      "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.",
     );
     const demo = waitingForAnalysis("browser", true);
     expect(demo).toBe("To add your own texts, use the desktop app or your own server.");
@@ -107,9 +110,12 @@ describe("our own messages", () => {
 
 describe("underlyingError", () => {
   it("gives the error under one of our messages, and nothing that only repeats the message", () => {
-    const outage = new OurError("No language server. New texts can't be added.", {
-      cause: new Error("NLP /analyze/text: HTTP 401 Sign-in required."),
-    });
+    const outage = new OurError(
+      "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.",
+      {
+        cause: new Error("NLP /analyze/text: HTTP 401 Sign-in required."),
+      },
+    );
     expect(underlyingError(outage)).toBe("NLP /analyze/text: HTTP 401 Sign-in required.");
     expect(underlyingError(new Error("NLP /analyze/text: HTTP 404 Not Found"))).toBe(
       "NLP /analyze/text: HTTP 404 Not Found",
@@ -118,11 +124,14 @@ describe("underlyingError", () => {
   });
 
   it("never gives the server's address", () => {
-    const outage = new OurError("No language server. New texts can't be added.", {
-      cause: new Error(
-        "NLP service unreachable at https://x.example/nlp (TypeError: Failed to fetch)",
-      ),
-    });
+    const outage = new OurError(
+      "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.",
+      {
+        cause: new Error(
+          "NLP service unreachable at https://x.example/nlp (TypeError: Failed to fetch)",
+        ),
+      },
+    );
     expect(underlyingError(outage)).toBe(
       "NLP service unreachable at <server> (TypeError: Failed to fetch)",
     );

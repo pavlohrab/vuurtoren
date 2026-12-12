@@ -92,7 +92,7 @@ function PartnerMessage({
           </Chip>
         ) : null}
         {m.rewritten ? <span>Simplified once to fit your vocabulary</span> : null}
-        {m.parseFailed ? <span>The answer came in an unexpected format</span> : null}
+        {m.parseFailed ? <span>The AI&rsquo;s reply could not be read. Try again.</span> : null}
         {glosses.map(([w, g]) => (
           <span key={w}>
             <b>{w}</b>: {g}

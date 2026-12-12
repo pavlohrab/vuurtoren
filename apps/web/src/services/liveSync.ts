@@ -297,7 +297,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
     if (built?.id === id) return built.store;
     // In the desktop app requests go through the app: WebDAV servers rarely allow CORS.
     const pinned = place.kind === "server" ? place.pinned : undefined;
-    if (pinned && !deps.desktop) throw new Error("Your computer can be reached from the app only.");
+    if (pinned && !deps.desktop)
+      throw new Error(
+        "Syncing with your computer works only in the Vuurtoren desktop app, not in a browser.",
+      );
     const fetch = deps.desktop ? desktopFetch(deps.desktop, pinned) : deps.fetch;
     let store: SyncStore;
     switch (place.kind) {
@@ -457,7 +460,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     if (how === "join") {
       if (!vault) {
         throw new OurError(
-          "There is no Vuurtoren sync data in this sync folder yet. If another device started it, check that this is the same sync folder (path or address); a synced folder can take a few minutes to bring the files. To begin here instead, choose Start new sync data.",
+          "There is no Vuurtoren sync data in this sync folder yet. If another device started it, check that this is the same sync folder (path or address); a synced folder can take a few minutes to bring the files. To begin here instead, choose Start syncing from this device.",
         );
       }
       if (passphrase === null) throw new Error("Type the passphrase of your synced data.");
@@ -467,12 +470,12 @@ export function createLiveSync(deps: LiveSyncDeps) {
     }
     if (vault) {
       throw new Error(
-        "This sync folder already holds Vuurtoren sync data. Choose Join existing sync data and type its passphrase.",
+        "This sync folder already holds Vuurtoren sync data. Choose Join your synced data and type its passphrase.",
       );
     }
     if (await holdsVuurtorenData(store)) {
       throw new Error(
-        "This sync folder already holds files from other devices, but not yet the file that opens them. If they sync here, wait until everything has arrived and choose Join existing sync data. To start over, remove the vuurtoren folder there first.",
+        "This sync folder already holds files from other devices, but not yet the file that opens them. If they sync here, wait until everything has arrived and choose Join your synced data. To start over, remove the vuurtoren folder there first.",
       );
     }
     const made = await createVault(passphrase, deps.cost);
@@ -497,7 +500,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         const name = deviceName.trim().slice(0, 60) || defaultName();
         const kept = await keepSecret(await keptPlace(place, name));
         const store = await storeOf(kept);
-        onProgress?.(how === "join" ? "Opening your synced data" : "Starting your sync data");
+        onProgress?.(how === "join" ? "Opening your synced data" : "Setting up sync");
         const { key, recoveryKey } = await connect(store, how, passphrase);
         // One place per device: a computer leaving the folder it shares with its phones tells them
         // so.
@@ -549,7 +552,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         }
         onProgress?.("Keeping the old sync data as a backup");
         const backup = await store.archive();
-        onProgress?.("Starting your sync data");
+        onProgress?.("Setting up sync");
         let started: Awaited<ReturnType<typeof connect>>;
         try {
           started = await connect(store, "start", passphrase);

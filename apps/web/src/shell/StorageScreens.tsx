@@ -96,12 +96,12 @@ export function BusyTabScreen({ onUseHere }: { onUseHere: () => Promise<void> })
             onUseHere().catch(() => setState("failed"));
           }}
         >
-          Use here instead
+          Use Vuurtoren in this tab
         </Button>
       </div>
       {state === "failed" ? (
         <p className="error-text" role="alert">
-          The other tab did not let go. Close it and reload this one.
+          The other tab is still using your data. Close it and reload this one.
         </p>
       ) : null}
     </Page>
@@ -114,7 +114,7 @@ export function ElsewhereScreen() {
     <Page title="Opened in another tab">
       <p style={{ margin: 0 }}>Vuurtoren is now running in another tab. You can close this one.</p>
       <div className="row">
-        <Button onClick={() => location.reload()}>Use here again</Button>
+        <Button onClick={() => location.reload()}>Use Vuurtoren in this tab</Button>
       </div>
     </Page>
   );

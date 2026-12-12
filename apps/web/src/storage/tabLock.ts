@@ -1,7 +1,7 @@
 /**
  * Single-tab guard for browser mode. OPFS access handles are exclusive, so a second tab
  * cannot open the database. The Web Locks API tells us who holds it; a BroadcastChannel lets
- * the newer tab ask the holder to let go ("Use here instead").
+ * the newer tab ask the holder to let go ("Use Vuurtoren in this tab").
  */
 
 /** The part of `navigator.locks` we use. */

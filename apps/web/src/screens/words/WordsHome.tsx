@@ -294,8 +294,8 @@ export function WordsDeskAside({
           {decide.data === undefined
             ? "…"
             : decide.data === 0
-              ? "Nothing to decide."
-              : `${decide.data >= DECIDE_CAP ? `${DECIDE_CAP}+` : fmt(decide.data)} new ${decide.data === 1 ? "word" : "words"} to decide`}
+              ? "No new words to sort."
+              : `${decide.data >= DECIDE_CAP ? `${DECIDE_CAP}+` : fmt(decide.data)} new ${decide.data === 1 ? "word" : "words"} to sort`}
         </p>
         {decide.data ? (
           <Link
@@ -303,7 +303,7 @@ export function WordsDeskAside({
             search={{ state: "decide", layout: "list" }}
             className="words-aside-link"
           >
-            Decide →
+            Sort →
           </Link>
         ) : null}
       </section>

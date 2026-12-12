@@ -310,7 +310,7 @@ export interface SenseStudy {
 }
 
 /**
- * What a meaning's row offers: Study (named "Study first" for a card not studied yet), else its
+ * What a meaning's row offers: Learn (named "Learn next" for a card not studied yet), else its
  * state. The meaning the card's main button acts on has
  * nothing of its own here.
  */
@@ -336,11 +336,11 @@ function SenseAction({
       <button
         type="button"
         className="k-link"
-        aria-label={`${first ? "Study first" : "Study"} “${row.gloss}”`}
+        aria-label={`${first ? "Learn next" : "Learn"} “${row.gloss}”`}
         disabled={busy}
         onClick={() => onStudy(row)}
       >
-        Study
+        Learn
       </button>
     </span>
   );

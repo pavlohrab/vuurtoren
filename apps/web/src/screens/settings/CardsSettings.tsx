@@ -5,6 +5,7 @@
  */
 import { starterBand } from "@app/anki";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
 import { DEFAULT_DECK_OPTIONS, type DeckOptions, defaultProfile } from "@app/core";
 import { Button, Input, Select, Skeleton, Spinner, useToast } from "@app/ui";
@@ -28,7 +29,7 @@ function summaryText(s: ImportSummary): string {
     `${plural(s.reviews, "past review")}`,
   ];
   if (s.media) parts.push(`${plural(s.media, "media file")}`);
-  let text = `Imported ${parts.join(", ")}. ${plural(s.vocabNotes, "note")} feed your word list.`;
+  let text = `Imported ${parts.join(", ")}. ${plural(s.vocabNotes, "note")} ${s.vocabNotes === 1 ? "was" : "were"} added to your word list.`;
   if (had) text += ` ${plural(had, "card")} you already had stayed as they were.`;
   if (s.merged)
     text += ` ${plural(s.merged, "word")} you had twice ${s.merged === 1 ? "is" : "are"} one card now.`;
@@ -75,7 +76,7 @@ function MoveFromAnki() {
         Reviews
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
-        Bring your decks into Vuurtoren once, with every card and its past reviews. Anki itself is
+        Move your decks into Vuurtoren once, with every card and its past reviews. Anki itself is
         not changed.
       </p>
       {move.isSuccess ? (
@@ -197,12 +198,12 @@ function StarterWords() {
   return (
     <section className="stack" aria-labelledby="starter-h">
       <h3 className="settings-h3" id="starter-h">
-        Starter words
+        Common words
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
         {held.length
-          ? `The most common Dutch words, 500 to a level. You have ${held.length} of the ${all} levels.`
-          : "The most common Dutch words, 500 to a level, each with an example sentence."}
+          ? `The most common Dutch words, 500 per level. You have ${held.length} of the ${all} levels.`
+          : "The most common Dutch words, 500 per level, each with an example sentence."}
       </p>
       {held.length ? (
         <div style={{ maxWidth: 320 }}>
@@ -266,7 +267,7 @@ function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
             <th scope="col">Deck</th>
             <th scope="col">Cards</th>
             <th scope="col">Target recall</th>
-            <th scope="col">New a day</th>
+            <th scope="col">New per day</th>
           </tr>
         </thead>
         <tbody>
@@ -299,7 +300,7 @@ function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
                   })}
                 </select>
               </td>
-              <td data-label="New a day">
+              <td data-label="New per day">
                 <input
                   className="k-input"
                   type="number"
@@ -362,11 +363,6 @@ function NewWordsPerDay() {
       <h3 className="settings-h3" id="new-words-h">
         New words a day
       </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        How many new words join your reviews each day, from all your decks together: words you added
-        while reading first, starting the next day, then your level. After your reviews you can
-        always go on with more.
-      </p>
       <Input
         type="number"
         min={0}
@@ -522,7 +518,7 @@ function MoveToAnki() {
       if (r.existing) parts.push(`${plural(r.existing, "note")} Anki already had`);
       if (r.scheduled) parts.push(`${plural(r.scheduled, "card")} given their due date`);
       if (r.reviews) parts.push(`${plural(r.reviews, "past review")} copied`);
-      if (r.skipped) parts.push(`${plural(r.skipped, "note")} without a word left out`);
+      if (r.skipped) parts.push(`${plural(r.skipped, "note")} left out because they have no word`);
       // This part of Settings is replaced by the connected one: the result goes to a toast.
       toast("Your reviews now happen in Anki", `${parts.join(", ")}.`);
       for (const k of AFFECTED) await qc.invalidateQueries({ queryKey: [k] });
@@ -766,36 +762,44 @@ function Tuning() {
         <p style={{ margin: 0 }} role="status">
           {t.tuned
             ? `Tuned on ${plural(t.reviewsUsed, "review")}${t.at ? `, ${relativeTime(t.at)}` : ""}.`
-            : "Using the FSRS defaults."}{" "}
+            : "Using the standard settings."}{" "}
           {plural(t.history, "review")} in your history.
         </p>
       ) : null}
       {t?.logLoss !== undefined ? (
-        <table className="cards-table cards-metrics" aria-label="Fit before and after tuning">
-          <thead>
-            <tr>
-              <th scope="col">Fit (lower is better)</th>
-              <th scope="col">Before</th>
-              <th scope="col">Now</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">Log loss</th>
-              <td>{fmt(t.previousLogLoss)}</td>
-              <td>{fmt(t.logLoss)}</td>
-            </tr>
-            <tr>
-              <th scope="row">RMSE</th>
-              <td>{fmt(t.previousRmse)}</td>
-              <td>{fmt(t.rmse)}</td>
-            </tr>
-          </tbody>
-        </table>
+        <details className="k-disclosure">
+          <summary>
+            <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+            Technical details
+          </summary>
+          <div className="k-disclosure-body">
+            <table className="cards-table cards-metrics" aria-label="Fit before and after tuning">
+              <thead>
+                <tr>
+                  <th scope="col">Fit (lower is better)</th>
+                  <th scope="col">Before</th>
+                  <th scope="col">Now</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Log loss</th>
+                  <td>{fmt(t.previousLogLoss)}</td>
+                  <td>{fmt(t.logLoss)}</td>
+                </tr>
+                <tr>
+                  <th scope="row">RMSE</th>
+                  <td>{fmt(t.previousRmse)}</td>
+                  <td>{fmt(t.rmse)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
       ) : null}
       {run.isSuccess && !run.data.improved ? (
         <p className="k-hint" style={{ margin: 0 }}>
-          The new parameters fit no better, so the current ones were kept.
+          The new settings were not better, so the old ones stay.
         </p>
       ) : null}
       <div className="row">

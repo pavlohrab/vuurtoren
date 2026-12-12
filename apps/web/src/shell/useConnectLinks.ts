@@ -5,7 +5,7 @@ import { currentDevice } from "../platform/index.js";
 import type { AppServices } from "../services/types.js";
 
 /**
- * A `vuurtoren://connect` link (a phone opened it from the server's Add a phone, or the app
+ * A `vuurtoren://connect` link (a phone opened it from the server's Connect a phone, or the app
  * started with it) opens Settings → Your devices, where Connect to your server uses it.
  */
 export function useConnectLinks(services: AppServices, queryClient: QueryClient): void {

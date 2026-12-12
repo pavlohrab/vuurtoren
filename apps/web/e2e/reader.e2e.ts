@@ -132,7 +132,7 @@ test("Words on a computer: the Inbox (folders, the words, the chosen word)", asy
   await expect(rail.getByRole("link", { name: "Start" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "All words" })).toBeVisible();
   const pane = page.getByRole("complementary", { name: "The chosen word" });
-  await expect(pane.getByRole("button", { name: "Open word card" })).toBeVisible();
+  await expect(pane.getByRole("button", { name: "Open word details" })).toBeVisible();
   // The three columns fit: nothing wider than the window.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });

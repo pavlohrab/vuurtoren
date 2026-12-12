@@ -117,7 +117,7 @@ for (const size of SIZES) {
         document.querySelector("#sync-h")!.getBoundingClientRect().top,
       ]);
       expect(tops[0]).toBeLessThan(tops[1]!);
-      await page.getByRole("radio", { name: /Start new sync data/ }).check();
+      await page.getByRole("radio", { name: /Start syncing from this device/ }).check();
       await expect(next).toBeEnabled();
     });
 
@@ -472,7 +472,7 @@ for (const size of SIZES) {
         .click();
       await page
         .locator(".inspector-panel")
-        .getByRole("button", { name: /^Study “/ })
+        .getByRole("button", { name: /^Learn “/ })
         .last()
         .click();
       await page.getByRole("button", { name: /Close the word panel/ }).click();

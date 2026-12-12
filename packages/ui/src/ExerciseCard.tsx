@@ -23,7 +23,7 @@ export interface ExerciseSubmit {
 /** Result shown after answering. */
 export interface ExerciseFeedback {
   correct: boolean;
-  /** Extra line from the checker, e.g. "Mind the accent." */
+  /** Extra line from the checker, e.g. "Check the accent marks: één". */
   note?: string;
   /** "Use it": the learner's sentence put right, when it wasn't. */
   better?: string;
@@ -69,7 +69,7 @@ export interface ExerciseCardProps {
   again?: boolean;
   /** After answering: one more exercise with this word, in another sentence, next. */
   onAnother?: () => void;
-  /** Right answers in a row, this one included: five or more says "On a roll". */
+  /** Right answers in a row, this one included: five or more says "5 right in a row". */
   streak?: number;
   /** "Say this sentence" with the device's own recogniser (Android): it listens itself. */
   listenLive?: { start: () => Promise<string>; stop: () => void };
@@ -199,7 +199,7 @@ export function ExerciseCard({
   /** The word for a right answer, a different one now and then. */
   const praise =
     streak >= 5
-      ? "On a roll"
+      ? `${streak} right in a row`
       : PRAISE[(e.id.length + e.id.charCodeAt(e.id.length - 1)) % PRAISE.length]!;
   const missed = !!feedback && !feedback.correct;
   // A typed answer a letter or two off is "Almost".
@@ -1192,7 +1192,8 @@ function SayIt({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  if (!onHear && !live) return <p className="ex-hint">Speaking needs the language server.</p>;
+  if (!onHear && !live)
+    return <p className="ex-hint">Speaking needs the server that prepares texts.</p>;
   /** The phone listens itself and stops after a pause, or on the second tap. */
   const startLive = async (l: NonNullable<typeof live>) => {
     setState("on");

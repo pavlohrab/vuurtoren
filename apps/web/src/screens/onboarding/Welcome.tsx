@@ -591,8 +591,8 @@ export function Welcome() {
                     name="move"
                     checked={draft.move}
                     onChange={() => setDraft({ move: true })}
-                    title="Bring them into Vuurtoren"
-                    sub="Your decks and their history come in once. Anki doesn’t change."
+                    title="Move them into Vuurtoren"
+                    sub="Your decks and their review history are copied once. Anki stays as it is."
                   />
                   <Choice
                     name="move"
@@ -820,7 +820,9 @@ export function Welcome() {
                     </p>
                     <ul className="ob-result-list">
                       <li>Your reviews stay.</li>
-                      <li>Vuurtoren&rsquo;s meaning, sentence and recordings.</li>
+                      <li>
+                        Each card gets Vuurtoren&rsquo;s meaning, example sentence and recordings.
+                      </li>
                       <li>Pictures stay.</li>
                     </ul>
                     <div className="ob-first-actions">

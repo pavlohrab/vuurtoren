@@ -160,7 +160,7 @@ export function ConnectPhone() {
               <span className="k-hint">
                 {refused
                   ? "That phone got nothing. Show a new code to try again."
-                  : "This code ran out."}
+                  : "This code expired."}
               </span>
               <Button onClick={() => again.mutate()} disabled={again.isPending}>
                 New code
@@ -177,8 +177,8 @@ export function ConnectPhone() {
             <div role="note" className="stack firewall-note" style={{ gap: 6 }}>
               <p style={{ margin: 0 }}>
                 {firewall.data.tool === "ufw"
-                  ? "Phone not getting through? This computer's firewall may keep it out. Allow Vuurtoren through it?"
-                  : "This computer's firewall keeps your phone out. Allow Vuurtoren through it?"}
+                  ? "Phone can't connect? This computer's firewall may be blocking it. Allow Vuurtoren in the firewall?"
+                  : "This computer's firewall is blocking your phone. Allow Vuurtoren in the firewall?"}
               </p>
               <div className="row">
                 <Button onClick={() => allow.mutate()} disabled={allow.isPending}>
@@ -205,7 +205,7 @@ export function ConnectPhone() {
       ) : (
         <>
           <p className="k-hint" style={{ margin: 0 }}>
-            Your phone gets your words and texts from this computer when both are home.
+            Your phone gets your words and texts from this computer when both are on the same Wi-Fi.
           </p>
           <div className="row">
             <Button onClick={() => show.mutate()} disabled={show.isPending}>

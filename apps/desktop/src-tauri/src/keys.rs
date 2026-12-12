@@ -85,7 +85,7 @@ fn file_forget(file: &Path) -> Result<(), String> {
 pub fn write_private(file: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write as _;
     let dir = file.parent().ok_or("No folder for the sync key.")?;
-    std::fs::create_dir_all(dir).map_err(|e| format!("Could not keep the sync key: {e}"))?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("Could not save the sync key: {e}"))?;
     let tmp: PathBuf = dir.join(format!(
         ".{}.writing",
         file.file_name().unwrap_or_default().to_string_lossy()
@@ -105,7 +105,7 @@ pub fn write_private(file: &Path, bytes: &[u8]) -> Result<(), String> {
     let result = written.and_then(|()| std::fs::rename(&tmp, file));
     if let Err(e) = result {
         let _ = std::fs::remove_file(&tmp);
-        return Err(format!("Could not keep the sync key: {e}"));
+        return Err(format!("Could not save the sync key: {e}"));
     }
     Ok(())
 }

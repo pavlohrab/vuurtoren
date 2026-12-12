@@ -557,7 +557,7 @@ const NATIVE_STATUS_TEXT: Record<InspectorAnki["status"], string> = {
 /**
  * The action buttons for the word's state in Anki (or its own card), in two parts: `quick`
  * (the main button and I know it, in the peek) and `details` (the card's status, its reviews
- * and Use Anki's state, or Stop ignoring for a word ignored earlier).
+ * and Follow your Anki card, or Stop ignoring for a word ignored earlier).
  */
 function ankiActions({
   entry,
@@ -589,9 +589,9 @@ function ankiActions({
   // Your own cards: the button names the meaning its card teaches, else as before.
   const named = native && entry.studyGloss ? oneMeaning(entry.studyGloss) : null;
   const ADD = named
-    ? `Study “${named}”`
+    ? `Learn “${named}”`
     : entry.meaning
-      ? `Study “${entry.meaning.gloss}”`
+      ? `Learn “${entry.meaning.gloss}”`
       : native
         ? "Add to my words"
         : "Add to Anki";
@@ -617,14 +617,12 @@ function ankiActions({
     primary = {
       label:
         status === "suspended"
-          ? "Unsuspend & study first"
+          ? "Unsuspend & learn next"
           : named
-            ? `Study “${named}”`
+            ? `Learn “${named}”`
             : entry.meaning
-              ? `Study “${entry.meaning.gloss}”`
-              : native
-                ? "Study first"
-                : "Study first in Anki",
+              ? `Learn “${entry.meaning.gloss}”`
+              : `Learn ${entry.lemma}`,
       onClick: onLearnNext,
     };
   } else if (unavailable) {
@@ -705,7 +703,7 @@ function ankiActions({
           </Button>
         ) : anki.overridden && !markedKnown ? (
           <Button variant="ghost" disabled={busy} onClick={() => onReset?.()}>
-            {native ? "Use the card’s state" : "Use Anki’s state"}
+            {native ? "Follow your practice here" : "Follow your Anki card"}
           </Button>
         ) : null}
       </div>

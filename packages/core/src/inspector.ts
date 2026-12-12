@@ -24,7 +24,7 @@ export interface InspectorAnki {
   prioritized: boolean;
   /** The word was marked known in Anki from the app. */
   markedKnown: boolean;
-  /** A manual state overrides Anki's (offer "Use Anki's state"). */
+  /** A manual state overrides Anki's (offer "Follow your Anki card"). */
   overridden: boolean;
   /** Native mode: the cards are Vuurtoren's own, not Anki's (the inspector words it that way). */
   native?: boolean;

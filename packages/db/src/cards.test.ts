@@ -278,7 +278,7 @@ describe("native card store", () => {
     expect((await repo.nativeQueueCounts("nl", T0, day, 2)).fresh).toBe(2);
   });
 
-  it("a card put first comes today even when its level has no new cards yet (Study first)", async () => {
+  it("a card put first comes today even when its level has no new cards yet (Learn next)", async () => {
     const { repo } = await newRepo();
     await repo.append({
       ...imported,

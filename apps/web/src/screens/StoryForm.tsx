@@ -325,7 +325,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
             <fieldset className="practice-group">
               <legend className="k-label">Words to practise</legend>
               <div className="practice-options">
-                {option<Focus>("learning", focus, setFocus, "My learning words")}
+                {option<Focus>("learning", focus, setFocus, "Words I'm learning")}
                 {preset.unit
                   ? option<Focus>(
                       "unit",

@@ -239,7 +239,7 @@ export async function readVault(store: SyncStore): Promise<VaultFile | null> {
 
 /** Said when two devices start sync data in one place at once. */
 export const STARTED_ELSEWHERE =
-  "Another device started sync data in this sync folder at the same moment. Choose Join existing sync data instead.";
+  "Another device started sync data in this sync folder at the same moment. Choose Join your synced data instead.";
 
 /**
  * Write vault.json, then read it back: a place that did not keep it, or another device that

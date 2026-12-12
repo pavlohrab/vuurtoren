@@ -70,7 +70,7 @@ export interface ConvertExample {
 export interface AnkiConversion {
   /** Anki word notes Vuurtoren knows: they convert. */
   words: number;
-  /** Of those, the words that go into the level decks, and the rarer ones. */
+  /** Of those, the words that go into the levels, and the rarer ones. */
   levels: number;
   rarer: number;
   /** Other Anki notes: sentences, grammar, cloze, and words Vuurtoren doesn't know. */
@@ -200,7 +200,7 @@ export interface NativeServices {
   /**
    * Make the Anki word notes Vuurtoren words: Vuurtoren's meaning, article, sentence and
    * recordings, the pictures kept; the same cards, so reviews and schedule
-   * stay, moved into the level decks (or Rarer words). The starter card of the same word goes.
+   * stay, moved into the levels (or Rarer words). The starter card of the same word goes.
    * Returns how many converted.
    */
   convertAnkiWords(onProgress?: (done: number, total: number) => void): Promise<number>;

@@ -209,8 +209,9 @@ export function ImportPackDialog({
           </p>
           {result.textsFailed ? (
             <p className="error-text">
-              {result.textsFailed} texts could not be analyzed (is the language server running?).
-              Open the course&rsquo;s outline and run the analysis again to add them.
+              {result.textsFailed} texts could not be analyzed. Check that Vuurtoren can reach the
+              server that prepares texts, then open the course&rsquo;s outline and run the analysis
+              again to add them.
             </p>
           ) : null}
           <div className="row" style={{ justifyContent: "flex-end" }}>

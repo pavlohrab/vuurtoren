@@ -403,7 +403,8 @@ export function parseCoursePack(value: unknown): CoursePack {
       `This course pack was made by a newer version of Vuurtoren (pack version ${String(version)}; this app reads version ${PACK_VERSION}). Update Vuurtoren and try again.`,
     );
   const mode = v["mode"];
-  if (mode !== "full" && mode !== "structure") fail("The pack's mode must be full or structure.");
+  if (mode !== "full" && mode !== "structure")
+    fail("This course pack must be Full or Structure only.");
   const course = v["course"];
   if (!isObj(course)) return fail("The pack has no course.");
   if (!isStr(course["title"]) || !course["title"].trim()) fail("The course has no title.");
@@ -413,7 +414,7 @@ export function parseCoursePack(value: unknown): CoursePack {
   const source = course["source"];
   if (!isObj(source) || !["pdf", "images", "text", "url"].includes(String(source["kind"])))
     fail("The course has no valid source.");
-  if (!isObj(v["fingerprint"])) fail("The pack has no page fingerprint.");
+  if (!isObj(v["fingerprint"])) fail("This course pack is damaged (no page check).");
   const units = v["units"];
   if (!Array.isArray(units) || units.length === 0) fail("The pack has no units.");
   const seen = new Set<number>();
@@ -441,7 +442,7 @@ export function parseCoursePack(value: unknown): CoursePack {
     if (!Array.isArray(words)) return fail(`${at} has no word list.`);
     for (const w of words) {
       if (!isObj(w) || !isStr(w["lemma"]) || !w["lemma"].trim())
-        fail(`${at} has a word without a lemma.`);
+        fail(`${at} has a word without its base form.`);
     }
     const exercises = u["exercises"];
     if (!Array.isArray(exercises)) return fail(`${at} has no exercise list.`);
