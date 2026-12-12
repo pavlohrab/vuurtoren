@@ -43,6 +43,15 @@ It checks the page, sign-in, the sync folder and the language server with its da
 | phones cannot add texts             | `docker compose -f deploy/compose.yml logs nlp`: its data may still be downloading  |
 | the language data does not download | that data.vuurtoren.app is reachable from the server, or set `VUURTOREN_PACKS_URL`  |
 
+## Start new sync
+
+On the **Your devices** page, **Start new sync** moves the sync data aside as a copy and logs out
+every device. Unused pairing codes are cleared too. Connect the devices again with **Show the QR
+code**. The copies are listed under **Earlier sync data** with their date and size. **Put back**
+makes a copy the sync data again, after moving the current data aside, and logs out every device.
+**Delete** removes a copy for good. The copies are folders called `vuurtoren-replaced-<time>` next
+to the sync data in the `api-data` volume, so they are part of your backup.
+
 ## The data host
 
 `data-host/compose.yml` serves the language packs as plain files at data.vuurtoren.app:
