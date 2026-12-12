@@ -54,7 +54,7 @@ You can connect a device by typing the server's address, your user name and your
 device gets its own access, and the password itself isn't saved.
 
 It's easier with a code. Open the server's address in a browser, sign in and press **Show the QR
-code** under Add a device. On Android you scan the QR code, and on a computer or an iPhone you paste the link under
+code** under Connect a phone. On Android you scan the QR code, and on a computer or an iPhone you paste the link under
 it. The code works once, for 10 minutes, and it never holds your passphrase. You can remove a device
 again on the server's **Your devices** page.
 
