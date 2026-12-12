@@ -30,7 +30,7 @@ export function serverStore(
       // A server that started new sync, or put data back, signed every device out.
       throw new SyncPlaceError(
         kind === "server"
-          ? "The server signed this device out. Connect it again: open the server's page, choose Connect a phone and scan the code."
+          ? "The server signed this device out. Stop syncing on this device (Settings → Your devices → Stop syncing), then connect it again: open the server's page, choose Connect a phone, and scan the code or paste its link."
           : `${placeName(kind, "The")} did not accept the sync token.`,
       );
     }

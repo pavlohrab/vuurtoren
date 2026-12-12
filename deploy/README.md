@@ -46,8 +46,9 @@ It checks the page, sign-in, the sync folder and the language server with its da
 ## Start new sync
 
 On the **Your devices** page, **Start new sync** moves the sync data aside as a copy and logs out
-every device. Unused pairing codes are cleared too. Connect the devices again with **Show the QR
-code**. The copies are listed under **Earlier sync data** with their date and size. **Put back**
+every device. Unused pairing codes are cleared too. To connect a device again, choose **Stop syncing** in its Settings → Your devices, then scan the
+code from **Show the QR code** or paste its link. One device then chooses **Start syncing from this
+device**, and the others choose **Join your synced data**. The copies are listed under **Earlier sync data** with their date and size. **Put back**
 makes a copy the sync data again, after moving the current data aside, and logs out every device.
 **Delete** removes a copy for good. The copies are folders called `vuurtoren-replaced-<time>` next
 to the sync data in the `api-data` volume, so they are part of your backup.

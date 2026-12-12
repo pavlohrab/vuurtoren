@@ -137,7 +137,7 @@ describe("credentials refused", () => {
       fakeServer(new Map(), "ksync_t"),
     );
     await expect(wrong.list("")).rejects.toThrow(
-      "The server signed this device out. Connect it again: open the server's page, choose Connect a phone and scan the code.",
+      "The server signed this device out. Stop syncing on this device (Settings → Your devices → Stop syncing), then connect it again: open the server's page, choose Connect a phone, and scan the code or paste its link.",
     );
     const offline = webdavStore("https://dav.example/x", "a", "b", (async () => {
       throw new TypeError("network");
