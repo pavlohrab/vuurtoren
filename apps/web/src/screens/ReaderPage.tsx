@@ -200,7 +200,7 @@ export function ReaderRoute() {
 }
 
 /**
- * Reader page: one segment at a time. Its controls live in the shell's top bar (one slim reader
+ * Reader page: the whole text as one flow, in Book or in Scroll. Its controls live in the shell's top bar (one slim reader
  * bar: title, "82% known", Read | Cloze | Gloss | Side by side, Aa, …); the word inspector
  * slides in from the right when a word is chosen.
  */
@@ -404,18 +404,20 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [bookAt, setBookAt] = useState<BookScreen>({ screen: 0, screens: 1, anchor: null });
   /** Scroll mode: the first word on screen, once the reader has scrolled. */
   const [scrollAt, setScrollAt] = useState<{ i: number; char: number } | null>(null);
-  // Book and Scroll switched mid-text: the other one opens on the same word.
-  const [shownBook, setShownBook] = useState(book);
-  if (shownBook !== book) {
-    setShownBook(book);
-    const char = book
-      ? scrollAt?.char
-      : bookAt.anchor !== null
+  // Book and Scroll switched mid-text, or the text planned again: the flow opens on the same word.
+  const [shownFlow, setShownFlow] = useState({ book, epoch });
+  if (shownFlow.book !== book || shownFlow.epoch !== epoch) {
+    setShownFlow({ book, epoch });
+    const char = shownFlow.book
+      ? bookAt.anchor !== null
         ? data?.tokens[bookAt.anchor]?.start
-        : undefined;
+        : undefined
+      : scrollAt?.char;
     if (char !== undefined) setStartPlace({ segment: current, char });
-    setScrollAt(null);
-    setBookAt((b) => ({ ...b, anchor: null }));
+    if (shownFlow.book !== book) {
+      setScrollAt(null);
+      setBookAt((b) => ({ ...b, anchor: null }));
+    }
   }
   /** Where the flow opens: the saved word, else the start of the resume segment. */
   const flowStart = plan
@@ -842,7 +844,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         return { seg, idx: [...new Set(idx)].sort((a, b) => a - b) };
       })
       .filter((g) => g.idx.length > 0);
-  }, [plan, plans, current, glossHelp, mode, data, blanks, prefs.clozeMeaning]);
+  }, [plan, plans, current, glossHelp, mode, data?.tokens, blanks, prefs.clozeMeaning]);
   // The segment on screen first; the others once it is in (SPEED: the language server takes
   // seconds per request, and five at once kept the one on screen waiting).
   const glossHere = glossSets.find((g) => g.seg === current);
@@ -1295,7 +1297,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const savePlaceSoon = (char: number, opened?: string) => {
     if (!services.savePlace) return;
     const ps = placeSave.current;
-    const key = `${current}:${char}`;
+    const key = String(char);
     // The first place of a visit is where it opened: nothing new to save.
     if (!ps.key) {
       ps.key = opened ?? key;
@@ -1303,10 +1305,16 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     }
     if (key === ps.key) return;
     window.clearTimeout(ps.timer);
-    const seg = current;
+    // The page that holds the word: `current` is behind while a pass is being recorded.
+    const at = segmentAtChar(plans ?? [], char);
+    const seg = at >= 0 ? at : current;
     ps.run = () => {
       ps.run = null;
       ps.key = key;
+      // The text opened again soon comes from the cache, so the place goes there too.
+      qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
+        d ? { ...d, text: { ...d.text, place: { segment: seg, char } } } : d,
+      );
       services.savePlace?.(textId, seg, char).catch((e: unknown) => {
         console.warn("Could not save the place:", e);
       });
@@ -1329,7 +1337,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // Scrolling on puts the controls away on a phone, as a page turn does.
     if (phoneWide()) setBare(true);
     setScrollAt({ i: a.i, char: a.char });
-    savePlaceSoon(a.char, flowStart ? `${flowStart.segment}:${flowStart.char}` : undefined);
+    savePlaceSoon(a.char, flowStart ? String(flowStart.char) : undefined);
   };
 
   if (reading.isError && !reading.data && waitingForComputer) {
@@ -1446,7 +1454,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           wordCount={data.text.wordCount}
           onReadAgain={() => {
             setComplete(false);
+            // From the first word: not where this visit opened, nor where it ended.
+            setScrollAt(null);
+            setBookAt((b) => ({ ...b, anchor: null }));
+            setStartPlace(null);
             goTo(0);
+            savePlaceSoon(plans?.[0]?.segment.charStart ?? 0);
           }}
         />
         {/* In book mode the credit waits for the end: under the book it took the pages' room. */}
@@ -1891,9 +1904,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           </div>
         ) : (
           <div className="book-chrome">
-            <p className="book-left scroll-left" aria-live="polite">
-              {scrollLeft}
-            </p>
+            <p className="book-left scroll-left">{scrollLeft}</p>
           </div>
         )}
         {inspectorEl

@@ -1052,3 +1052,98 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     expect(calls.map((c) => c[1])).toEqual([0, 0, 1]);
   });
 });
+
+describe("ReaderPage: the place in Scroll", () => {
+  let restoreLayout = () => {};
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+  });
+  afterEach(() => restoreLayout());
+  const topOf = (text: string) => Number(flowWord(text).dataset["i"]) * LINE;
+
+  /** The text with a saved place at `word`. */
+  const resumedAt =
+    (word: string) =>
+    (s: AppServices): AppServices => ({
+      ...s,
+      getReading: async (id) => {
+        const v = await s.getReading(id);
+        if (!v) return v;
+        const char = v.tokens.find((t) => t.text === word)!.start;
+        const segment = v.plans.findIndex((p) => char < p.segment.charEnd);
+        return { ...v, text: { ...v.text, place: { segment, char } } };
+      },
+    });
+
+  for (const resumed of [false, true]) {
+    it(`Read again opens at the first word${resumed ? ", also after a resume" : ""}`, async () => {
+      setup("/read/t-utrecht", resumed ? resumedAt("grachten") : undefined);
+      await screen.findByText("trein");
+      if (resumed) await waitFor(() => expect(flowScroller().scrollTop).toBe(topOf("grachten")));
+      scrollToWord("trein");
+      await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+      await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Read it again" }));
+      expect(await screen.findByText(/^0% · \d+ min left$/)).toBeInTheDocument();
+      // It stays there: nothing passes back to the page the text ended on.
+      await new Promise((r) => setTimeout(r, 300));
+      expect(flowScroller().scrollTop).toBe(0);
+      expect(screen.getByText(/^0% · \d+ min left$/)).toBeInTheDocument();
+    });
+  }
+
+  it("a new number of words to learn keeps the word on screen", async () => {
+    setup("/read/t-utrecht");
+    await screen.findByText("trein");
+    scrollToWord("grachten");
+    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    const before = flowScroller();
+    await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
+    const pop = await screen.findByRole("dialog", { name: "Reading settings" });
+    await userEvent.click(
+      within(pop).getByRole("combobox", { name: "New words to learn per page" }),
+    );
+    await userEvent.click(await screen.findByRole("option", { name: "2" }));
+    // The flow is drawn again from the new plan.
+    await waitFor(() => expect(flowScroller()).not.toBe(before));
+    expect(flowScroller().scrollTop).toBe(topOf("grachten"));
+  });
+
+  it("leaving and coming back at once opens the same word", async () => {
+    const { history } = setup("/read/t-utrecht");
+    await screen.findByText("trein");
+    scrollToWord("grachten");
+    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await act(async () => history.push("/"));
+    await waitFor(() => expect(flowScroller()).toBeNull());
+    await act(async () => history.push("/read/t-utrecht"));
+    await screen.findByText("trein");
+    await waitFor(() => expect(flowScroller().scrollTop).toBe(topOf("grachten")));
+  });
+
+  it("saves the place with the page that holds the word", async () => {
+    const save = vi.fn();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      savePlace: async (...args) => void save(...args),
+      // The pass is still being recorded when the place is saved.
+      finishSegment: async (...args) => {
+        await gate;
+        return s.finishSegment(...args);
+      },
+    }));
+    await screen.findByText("trein");
+    scrollToWord("trein");
+    await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 4000 });
+    expect(save.mock.calls[0]![1]).toBe(1);
+    await act(async () => release());
+  });
+
+  it("does not announce the line at the foot after each scroll", async () => {
+    setup("/read/t-utrecht");
+    expect(await screen.findByText(/^0% · \d+ min left$/)).not.toHaveAttribute("aria-live");
+  });
+});
