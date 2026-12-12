@@ -1361,3 +1361,69 @@ describe("ReaderPage: the place in Scroll", () => {
     expect(await screen.findByText(/^0% · \d+ min left$/)).not.toHaveAttribute("aria-live");
   });
 });
+
+describe("ReaderPage: nothing before the reader's place changes after a turn", () => {
+  let restoreLayout = () => {};
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+  });
+  afterEach(() => restoreLayout());
+
+  it("the English stays for pages behind the reader", async () => {
+    const asked: number[][] = [];
+    const base = createMockServices({ latencyMs: 0 });
+    // Five pages, one per paragraph.
+    const para = "Ik bel mijn zus op. Ze woont in Utrecht, een mooie stad met veel grachten.";
+    const id = await base.importText({ kind: "paste", content: Array(5).fill(para).join("\n\n") });
+    const reading = (await base.getReading(id))!;
+    const segOf = (i: number) => reading.plans.findIndex((p) => p.tokens.some((t) => t.i === i));
+    const history = createMemoryHistory({ initialEntries: [`/read/${id}`] });
+    render(
+      <App
+        services={{
+          ...base,
+          async glosses(textId: string, tokenIdx: number[]) {
+            asked.push(tokenIdx);
+            return base.glosses(textId, tokenIdx);
+          },
+        }}
+        history={history}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("tab", { name: "Gloss" }));
+    const marked = (seg: number) =>
+      reading.plans[seg]!.tokens.some(
+        (t) => document.querySelector(`.k-tok[data-i="${t.i}"] .k-gloss-mark`) !== null,
+      );
+    await waitFor(() => expect(marked(0)).toBe(true));
+    // Into page 4 (segment 3).
+    const into = reading.plans[3]!.tokens.find((t) => t.label !== "nonword")!.i;
+    flowScroller().scrollTop = into * LINE;
+    fireEvent.scroll(flowScroller());
+    await waitFor(() => {
+      const segs = new Set(asked.flat().map(segOf));
+      for (const s of [0, 1, 2, 3]) expect(segs).toContain(s);
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(marked(0)).toBe(true);
+  });
+
+  it("the help note is not in the text", async () => {
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      // Many new words on the first page: it needs help.
+      getReading: async (id) => {
+        const view = await s.getReading(id);
+        if (!view) return view;
+        const [first, ...rest] = view.plans;
+        const many = Array.from({ length: 40 }, (_, k) => `nieuw${k}`);
+        return { ...view, plans: [{ ...first!, newTypes: many }, ...rest] };
+      },
+    }));
+    const note = await screen.findByRole("note");
+    expect(note).toHaveClass("reader-hard");
+    expect(note.closest(".scroll-flow, .book-flow")).toBeNull();
+    expect(within(note).getByRole("button", { name: "Show English" })).toBeInTheDocument();
+  });
+});

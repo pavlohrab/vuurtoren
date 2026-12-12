@@ -281,6 +281,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [complete, setComplete] = useState(startDone);
   /** The "this text is hard for you" note was closed for this text. */
   const [hardSeen, setHardSeen] = useState(() => readLocal(`${HARD_SEEN}${textId}`) === "1");
+  /** The help note was offered on the first page: it stays until it is dismissed. */
+  const [hardOffered, setHardOffered] = useState(false);
   /** The reader's speed (words a minute), read once and kept current as pages are finished. */
   const [wpm, setWpm] = useState(() => Number(readLocal(WPM_KEY)) || DEFAULT_WPM);
   /** Bumped when the plan is deliberately recomputed (new-word budget changed). */
@@ -822,21 +824,16 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // only the blanks' meanings (the hint), Gloss whatever the dial selects.
   // Blanks: always in Cloze mode; in Gloss mode only when the user turns them on.
   const blanks = mode === "cloze" || (mode === "gloss" && (settingsQ.data?.glossClozes ?? false));
-  // The words that get help, per segment: the current one and the ones near it in the flow, so
-  // help is there when the reader is. One query per segment, so moving on fetches
+  // The words that get help, per segment: the current one, the ones before it and three ahead,
+  // so help is there when the reader is. One query per segment, so moving on fetches
   // only the new one (the pair used to be fetched again as a new set).
   const glossSets = useMemo(() => {
     if (!plan) return [];
-    // A spread can show three or four segments: one back and three ahead (the left page after a
-    // turn had no English).
-    const near: [number, SegmentPlan][] = [
-      current - 1,
-      current,
-      current + 1,
-      current + 2,
-      current + 3,
-    ]
-      .filter((k) => k >= 0 && !!plans?.[k])
+    // Every segment from the start to three ahead (a spread shows up to four). A segment behind
+    // the reader keeps its English: dropping it changed the lines before the place, and the text
+    // moved after a turn.
+    const near: [number, SegmentPlan][] = Array.from({ length: current + 4 }, (_, k) => k)
+      .filter((k) => !!plans?.[k])
       .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!]);
     return near
       .map(([seg, p]) => {
@@ -904,18 +901,13 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   const audio = useReaderAudio();
   const englishAI = prefs.englishAI && aiReady;
-  // The sentences that get their English: the page's, one segment back and three ahead (what a
-  // spread can show), one query per segment, so moving on fetches only the new one.
+  // The sentences that get their English: every segment from the start to three ahead (a
+  // spread shows up to four; the ones behind keep theirs, so the text before the place stays),
+  // one query per segment, so moving on fetches only the new one.
   const pairSets = useMemo(() => {
     if (!plan || !side || !data) return [];
-    const near: [number, SegmentPlan][] = [
-      current - 1,
-      current,
-      current + 1,
-      current + 2,
-      current + 3,
-    ]
-      .filter((k) => k >= 0 && !!plans?.[k])
+    const near: [number, SegmentPlan][] = Array.from({ length: current + 4 }, (_, k) => k)
+      .filter((k) => !!plans?.[k])
       .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!]);
     return near.map(([seg, p]) => {
       const sents = new Set<number>();
@@ -1525,48 +1517,55 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     );
   }
 
+  // The help note sits above the text, outside the flow. Offered on the first page of a text
+  // opened at its start, it stays until it is dismissed: leaving after a turn, it moved the text.
+  if (
+    !hardOffered &&
+    current === 0 &&
+    resume === 0 &&
+    pageNeedsHelp(
+      plan.newTypes.length,
+      settingsQ.data?.newWords ?? "auto",
+      data.staircase.newWordBudget,
+      plan.tokens.filter((t) => t.label !== "nonword").length,
+    ) &&
+    !data.text.sourceRef?.startsWith("story:")
+  )
+    setHardOffered(true);
+  const helpNote =
+    hardOffered && mode !== "gloss" && !hardSeen ? (
+      <div className="reader-hard" role="note">
+        {/* Help with the text: the English under each sentence, or the words' meanings. */}
+        <span>Want some help with this text?</span>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            closeHard();
+            setMode("side");
+          }}
+        >
+          Show English
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            closeHard();
+            setMode("gloss");
+          }}
+        >
+          Show word meanings
+        </Button>
+        <Button size="sm" variant="ghost" onClick={closeHard}>
+          Dismiss
+        </Button>
+      </div>
+    ) : null;
   // The words to practise at the end: all of the text's taps.
   const endTaps = [...new Set([...pageTaps.values()].flat())];
   const pageBody = (
     <>
-      {current === 0 &&
-      pageNeedsHelp(
-        plan.newTypes.length,
-        settingsQ.data?.newWords ?? "auto",
-        data.staircase.newWordBudget,
-        plan.tokens.filter((t) => t.label !== "nonword").length,
-      ) &&
-      mode !== "gloss" &&
-      !hardSeen &&
-      !data.text.sourceRef?.startsWith("story:") ? (
-        <div className="reader-hard" role="note">
-          {/* Help right where it's needed: the English under each sentence, in the book. */}
-          <span>Want some help with this text?</span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              closeHard();
-              setMode("side");
-            }}
-          >
-            Show English
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              closeHard();
-              setMode("gloss");
-            }}
-          >
-            Show word meanings
-          </Button>
-          <Button size="sm" variant="ghost" onClick={closeHard}>
-            Dismiss
-          </Button>
-        </div>
-      ) : null}
       {/* Every page shows as one flow, so the notice is for the whole text. */}
       {mode === "cloze" && flowPlans.every((p) => p.clozes.length === 0) ? (
         <p className="reader-cloze-empty" role="status">
@@ -1661,6 +1660,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       <div
         className="reader-page"
         style={prefsStyle(prefs)}
+        data-mode={mode}
         {...(prefs.theme !== "app" ? { "data-reading-theme": prefs.theme } : {})}
         {...(readingFocus ? { "data-focus": "" } : {})}
         {...(flow ? { "data-book": "" } : {})}
@@ -1828,6 +1828,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             </button>
           </div>
         ) : null}
+        {book || flowStart ? helpNote : null}
         {book ? (
           <BookPages
             pageKey={`flow-${epoch}`}

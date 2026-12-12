@@ -26,7 +26,10 @@ export async function slowGlosses(page: Page, ms: number): Promise<void> {
 }
 
 /** A long text of our own in the reader, in Gloss mode, glosses answered late. */
-async function openInGloss(page: Page): Promise<void> {
+const openInGloss = (page: Page) => openIn(page, /^Gloss/);
+
+/** The same text in the reading mode `mode` (the mode menu's radio name). */
+async function openIn(page: Page, mode: RegExp): Promise<void> {
   await page.addInitScript(() => {
     // The Android app's volume keys, so `__vuurtorenVolumeKey` is set up.
     (window as unknown as { VuurtorenKeys: object }).VuurtorenKeys = { setVolumeKeys: () => {} };
@@ -50,12 +53,7 @@ async function openInGloss(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Add text" }).click();
   await page.waitForURL(/\/read\//);
   await expect(page.locator(".book .k-reader .k-tok").first()).toBeVisible();
-  const mode = page.getByRole("button", { name: /^Reading mode:/ });
-  if (!(await mode.isVisible()))
-    await page.getByRole("button", { name: "Reading controls" }).click();
-  await mode.click();
-  await page.getByRole("radio", { name: /^Gloss/ }).click();
-  await expect(page.getByRole("button", { name: /^Reading mode: Gloss/ })).toBeAttached();
+  await chooseMode(page, mode);
   await page.waitForTimeout(2500);
   // Every place the flow moves to, read each frame.
   await page.evaluate(() => {
@@ -70,6 +68,16 @@ async function openInGloss(page: Page): Promise<void> {
     };
     requestAnimationFrame(look);
   });
+}
+
+/** Switch the reading mode from the mode menu. */
+async function chooseMode(page: Page, mode: RegExp): Promise<void> {
+  const menu = page.getByRole("button", { name: /^Reading mode:/ });
+  if (!(await menu.isVisible()))
+    await page.getByRole("button", { name: "Reading controls" }).click();
+  await menu.click();
+  await page.getByRole("radio", { name: mode }).click();
+  await expect(page.getByRole("radiogroup", { name: "Reading mode" })).toBeHidden();
 }
 
 /** Where the book's text is moved to, in px (0 on the first screen). */
@@ -139,4 +147,75 @@ test("swipe: every swipe turns one page", async ({ page }) => {
   await openInGloss(page);
   const cdp = await page.context().newCDPSession(page);
   await threeTurns(page, () => swipe(cdp));
+});
+
+/** The gloss requests still waiting for an answer, counted from now. */
+function glossRequests(page: Page): () => number {
+  let open = 0;
+  const gloss = (url: string) => url.includes("/nlp/gloss");
+  page.on("request", (r) => {
+    if (gloss(r.url())) open++;
+  });
+  const done = (r: { url: () => string }) => {
+    if (gloss(r.url())) open--;
+  };
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  return () => open;
+}
+
+const volumeKey = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __vuurtorenVolumeKey: (d: number) => void }).__vuurtorenVolumeKey(1),
+  );
+
+/**
+ * One turn, then the text stays still: it moves once, and from the end of the turn until a
+ * second after every answer is in, the screen shows the same words.
+ */
+async function turnAndHold(page: Page, pending: () => number, k: number): Promise<void> {
+  await moves(page);
+  const before = await firstWordOnScreen(page);
+  await volumeKey(page);
+  // The turn is over.
+  await page.waitForTimeout(1000);
+  const word = await firstWordOnScreen(page);
+  const x = await flowX(page);
+  await expect.poll(pending, { timeout: 15_000 }).toBe(0);
+  await page.waitForTimeout(1000);
+  expect(word, `turn ${k}: a page on`).toBeGreaterThan(before);
+  expect(await firstWordOnScreen(page), `turn ${k}: the same first word`).toBe(word);
+  expect(await flowX(page), `turn ${k}: the text stays`).toBe(x);
+  expect(await moves(page), `turn ${k}: the text moves once`).toHaveLength(1);
+}
+
+test("gloss: the text stays still after a turn", async ({ page }) => {
+  const pending = glossRequests(page);
+  await openInGloss(page);
+  // Six turns: into the third segment, where the first one used to lose its English.
+  for (let k = 1; k <= 6; k++) await turnAndHold(page, pending, k);
+});
+
+test("gloss: an answer for the page on screen does not move it", async ({ page }) => {
+  const pending = glossRequests(page);
+  await openIn(page, /^Read/);
+  // Gloss is chosen and the page turns before the English of the page on screen is in: it
+  // lands after the turn.
+  await page.unroute("**/nlp/gloss");
+  await slowGlosses(page, 2500);
+  await chooseMode(page, /^Gloss/);
+  await turnAndHold(page, pending, 1);
+});
+
+test("read: leaving the first page does not jump back", async ({ page }) => {
+  await openIn(page, /^Read/);
+  await expect(page.locator(".reader-hard")).toBeVisible();
+  const pending = () => 0;
+  for (let k = 1; k <= 3; k++) await turnAndHold(page, pending, k);
+});
+
+test("side by side: the text stays still after a turn", async ({ page }) => {
+  await openIn(page, /^Side by side/);
+  const pending = () => 0;
+  for (let k = 1; k <= 3; k++) await turnAndHold(page, pending, k);
 });
