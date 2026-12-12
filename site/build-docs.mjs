@@ -60,7 +60,7 @@ const TASKS = [
   ["guide/install.md", "Install Vuurtoren", "On Windows, Mac, Linux or Android."],
   ["guide/reading.md", "Read a text", "Paste it, give a link, or add a PDF or a photo."],
   ["guide/words.md", "Learn new words every day", "The daily review, and how many new words."],
-  ["guide/anki.md", "Use my Anki decks", "Bring them in, or keep using Anki."],
+  ["guide/anki.md", "Use my Anki decks", "Move them in, or keep using Anki."],
   ["phones.md", "Use it on my phone too", "What works on a phone, and how to connect it."],
 ];
 

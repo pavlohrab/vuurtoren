@@ -54,7 +54,7 @@ add a web page address, a PDF or a photo. Each page has a few new words to learn
 word to see what it means.
 
 **Learn the words you meet.** A word you tap can become a card, with the sentence you found it in.
-A short review each day brings it back before you forget it. If you use Anki, you can bring your
+A short review each day brings it back before you forget it. If you use Anki, you can move your
 decks in or keep reviewing there.
 
 **Understand the grammar.** Grammar is marked in your texts and explained under each word, with 63
@@ -85,6 +85,6 @@ Vuurtoren is free and made by one person. If it helps you, you can support it on
 
 ## License
 
-The code is MIT. The starter words and the stories in `content/` are CC BY-SA 4.0, like the
+The code is MIT. The common words and the stories in `content/` are CC BY-SA 4.0, like the
 dictionaries and sentences they come from ([content/LICENSE](content/LICENSE)). Vuurtoren is an
 independent project, and it talks to Anki through the AnkiConnect add-on.

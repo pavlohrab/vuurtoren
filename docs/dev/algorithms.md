@@ -373,7 +373,7 @@ What you do in the app is stored as events in Vuurtoren's local database, never 
 | 3        | A note that Vuurtoren added or moved forward, which Anki has not reviewed yet | learning, 0.2                                                                                                          |
 | 4        | You only looked the word up in the reader                                     | seen, 0.1                                                                                                              |
 
-"Use Anki's state" removes the manual mark. It is stored as an empty mark, so the latest-wins rule still works when events sync out of order.
+"Follow your Anki card" removes the manual mark. It is stored as an empty mark, so the latest-wins rule still works when events sync out of order.
 
 **App evidence** (section 3.7) can raise rows 2–4, and words Vuurtoren only knows from your answers. It never overrides a manual mark.
 
@@ -410,7 +410,7 @@ pApp = 0.8 · c / (c + w + 1) · 0.5^(days since the newest answer / 30)     (×
 | `APP_LEARNING_MIN_CORRECT` | 3     | one lucky answer is not learning; the +1 in the formula caps a single correct answer at 0.4                                                  |
 | hinted blank weight        | 0.5   | same as the blank credit (section 4.5)                                                                                                       |
 
-So three unaided correct answers today give `pKnown = 0.6`. The word then counts as "Learning (in Vuurtoren)", counts 0.6 toward coverage (4.3) and can become a blank. Two months later, with no new answers, it is back to its card's state with `pKnown ≈ 0.15`. Nothing is written to Anki, so to make the word a card, use Add to Anki or Study first in Anki.
+So three unaided correct answers today give `pKnown = 0.6`. The word then counts as "Learning (in Vuurtoren)", counts 0.6 toward coverage (4.3) and can become a blank. Two months later, with no new answers, it is back to its card's state with `pKnown ≈ 0.15`. Nothing is written to Anki, so to make the word a card, use Add to Anki or Learn next in Anki.
 
 **Limits.** The `pApp` formula has the shape of performance factors analysis<sup>5</sup>, but its constants are chosen, not fitted. Its half-life stays 30 days however many answers a word has, while in half-life regression it grows with practice<sup>6</sup>. Reading a word without looking it up is not evidence.
 
@@ -422,12 +422,12 @@ Vuurtoren reads your Anki decks, but it only writes to Anki when you press a but
 
 The buttons are in `packages/anki/src/actions.ts` and `packages/anki/src/note.ts`.
 
-| Button                  | Shown when                          | What happens in Anki                                                                                                                                                                                        | Tag                  |
-| ----------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| **Add to Anki**         | the word is not in your decks       | A note of type **Vuurtoren Word** (fields: Word, Gloss, Sentence with the word in bold, SentenceTranslation, Source) in the target deck, `Vuurtoren::Nederlands` by default. No duplicate within that deck. | `vuurtoren` (+ `nl`) |
-| **Study first in Anki** | the card is new (even if suspended) | The card is unsuspended and moved to the front of its deck's new queue. Other cards are not shifted, which would force a full sync. Needs AnkiConnect's v1 API.                                             | `vuurtoren::reading` |
-| **Mark known**          | any state, or not in Anki           | (Adds the note first if needed.) Unsuspends the card and sets its interval to a random 21–35 days (`setDueDate "21-35!"`), so it reads back as mature, and therefore known.                                 | `vuurtoren::known`   |
-| **Use Anki's state**    | after a manual mark                 | Nothing in Anki. Only the app-side mark is removed.                                                                                                                                                         | none                 |
+| Button                    | Shown when                          | What happens in Anki                                                                                                                                                                                        | Tag                  |
+| ------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| **Add to Anki**           | the word is not in your decks       | A note of type **Vuurtoren Word** (fields: Word, Gloss, Sentence with the word in bold, SentenceTranslation, Source) in the target deck, `Vuurtoren::Nederlands` by default. No duplicate within that deck. | `vuurtoren` (+ `nl`) |
+| **Learn next in Anki**    | the card is new (even if suspended) | The card is unsuspended and moved to the front of its deck's new queue. Other cards are not shifted, which would force a full sync. Needs AnkiConnect's v1 API.                                             | `vuurtoren::reading` |
+| **Mark known**            | any state, or not in Anki           | (Adds the note first if needed.) Unsuspends the card and sets its interval to a random 21–35 days (`setDueDate "21-35!"`), so it reads back as mature, and therefore known.                                 | `vuurtoren::known`   |
+| **Follow your Anki card** | after a manual mark                 | Nothing in Anki. Only the app-side mark is removed.                                                                                                                                                         | none                 |
 
 Vuurtoren **never** answers cards, writes review history or changes FSRS parameters, and it touches cards you study only through Mark known. Practice, blank and book-exercise results stay in Vuurtoren, where they feed the learner model (section 3.7).
 
@@ -659,7 +659,7 @@ A right multiple-choice answer can be a guess, so it is never Easy, and nothing 
 An answer is checked leniently, so small slips like capitals or a period don't make it wrong (`packages/core/src/practice/check.ts`):
 
 - **Multiple choice**: exact match with the answer, after Unicode normalization and trimming.
-- **Typed words**: case-insensitive, whitespace collapsed, curly quotes normalized, punctuation at the edges ignored (`loopt.` = `loopt`). Any accepted variant counts (e.g. both auxiliaries for verbs that take `hebben` and `zijn`). A **missing accent is still correct**, with a note ("Mind the accents: één").
+- **Typed words**: case-insensitive, whitespace collapsed, curly quotes normalized, punctuation at the edges ignored (`loopt.` = `loopt`). Any accepted variant counts (e.g. both auxiliaries for verbs that take `hebben` and `zijn`). A **missing accent is still correct**, with a note ("Check the accent marks: één").
 - **Word order and dictation**: as above, but all punctuation is ignored except apostrophes and hyphens inside words.
 
 ### 5.4 Exercise generators
@@ -958,7 +958,7 @@ The scheduler decides when each card comes back, and in what order the cards of 
 | New cards a day  | per deck, default 20, and one limit for all decks together (Settings → **New words a day**, default 10), words added while reading first; counted from 4:00 local time |
 | Spread           | answers of 3 days and more land on the lightest day within ts-fsrs's fuzz range (7.3.1); replays and the intervals on the buttons use the plain interval               |
 
-Imported decks bring their own steps, limits and target retention. Words added while reading or put first with Study first come even when their deck has no new cards today, but the limit for all decks together still holds.
+Imported decks bring their own steps, limits and target retention. Words added while reading or put first with Learn next come even when their deck has no new cards today, but the limit for all decks together still holds.
 
 **Imported memory.** Each card's review log is replayed through the scheduler, oldest first, without fuzz, so stability and difficulty are what FSRS makes of the whole history. Manual changes (rescheduling, set due date) are not answers and are skipped. A manual entry followed by learning answers is a reset, and it starts the card over. A review card keeps the due date and interval Anki gave it. A reviewed card without any history gets its interval as stability and difficulty 5.
 
@@ -1001,7 +1001,7 @@ The word buttons are the same as in connected mode (section 3.8), but they act o
 | Button              | What happens to Vuurtoren's cards                                                      |
 | ------------------- | -------------------------------------------------------------------------------------- |
 | **Add to my words** | a new note and card (section 7.1), new in the queue's first place                      |
-| **Study first**     | the word's new cards move to the front of the new queue and are unsuspended            |
+| **Learn next**      | the word's new cards move to the front of the new queue and are unsuspended            |
 | **Mark known**      | the cards get a mature interval of 21–35 days (the word is added first if it has none) |
 
 #### 7.5.1 One memory per word
@@ -1130,7 +1130,7 @@ Devices change things at the same time, so every device needs to put all events 
 
 - **Latest wins** for settings, the language profile, word marks, deck options and a text's details. The last event in clock order sets them.
 - **Merge** for reviews and answers, which add up. An answer to a native card stores the card's schedule before it. When the card has changed since (answered on another device), the answer is applied to the card as it is then (FSRS, without fuzz), so both answers count.
-- **Intent** for other changes to native cards. New memory after tuning and an undo say what to do, and they are applied to the card as it is when they apply (sections 7.4 and 7.6). So neither undoes an answer from another device. Mark known and Study first set the card (a mature schedule, a place in the new queue), and the latest wins.
+- **Intent** for other changes to native cards. New memory after tuning and an undo say what to do, and they are applied to the card as it is when they apply (sections 7.4 and 7.6). So neither undoes an answer from another device. Mark known and Learn next set the card (a mature schedule, a place in the new queue), and the latest wins.
 - **Merged answers depend on the scheduler.** A merged answer is computed whenever the log is replayed, with this app's FSRS and the parameters in use then. Devices on app versions whose scheduler differs can disagree slightly on such a card until its next answer. An answer that is not merged stores its result and replays the same everywhere.
 - **Event versions.** Each event type has a payload version. An event newer than this app understands is stored and passed on, but not applied, and once the app is updated it applies it.
 
@@ -1160,7 +1160,7 @@ When changes came in, the services drop their caches and every screen refetches,
 
 When the key store has no key for the sync folder, sync stops by itself and Settings asks for the passphrase (or recovery key), which brings the key back. Setting up, a sync, unlocking, a passphrase change and Stop run one at a time, so Stop during a setup stays stopped.
 
-**Setting up** asks which device this is. **Start new sync data** (the first device) refuses a sync folder that already holds a vault or device folders. It writes `vault.json`, reads it back, and only then shows the recovery key. **Join existing sync data** never writes a vault. If the first device's files haven't arrived yet (a synced folder still copying, or this device points at another folder or address), it says so. Once the sync folder is open, sync stays set up even when the first sync does not finish, and the recovery key is shown all the same. Passphrase changes and new recovery keys read `vault.json` back too.
+**Setting up** asks which device this is. **Start syncing from this device** (the first device) refuses a sync folder that already holds a vault or device folders. It writes `vault.json`, reads it back, and only then shows the recovery key. **Join your synced data** never writes a vault. If the first device's files haven't arrived yet (a synced folder still copying, or this device points at another folder or address), it says so. Once the sync folder is open, sync stays set up even when the first sync does not finish, and the recovery key is shown all the same. Passphrase changes and new recovery keys read `vault.json` back too.
 
 **A restored backup** gets a new device id (two devices restored from one backup never share one). Its events not yet sent move to the new id (same event ids, so a device that has them skips them), so they still reach the other devices.
 

@@ -1,4 +1,4 @@
-# AI (optional, your own key)
+# Add your AI
 
 You can read, review your cards and do regular Practice lessons without an AI key. Add a key
 from your provider if you want to use these features.

@@ -20,11 +20,11 @@
 - [Reading](https://vuurtoren.app/docs/reading): Open a book in Read and tap a word to see what it means in that sentence. Vuurtoren marks a few words as you go so you have some to watch for.
 - [Your words](https://vuurtoren.app/docs/words): When you add a word to your review, it gets a flashcard. The front shows the Dutch word. Turn the card over to see its meaning and an example sentence.
 - [Practice](https://vuurtoren.app/docs/practice): Open Practice to use the Dutch words you're learning. You might fill a gap or put the words of a sentence in order. A lesson usually takes a few minutes.
-- [Anki](https://vuurtoren.app/docs/anki): If you already use Anki, you don't have to start over. You can bring your decks into Vuurtoren, or keep reviewing in Anki and read in Vuurtoren next to it.
+- [Anki](https://vuurtoren.app/docs/anki): If you already use Anki, you don't have to start over. You can move your decks into Vuurtoren, or keep reviewing in Anki and read in Vuurtoren next to it.
 - [Vuurtoren on your phone](https://vuurtoren.app/docs/phones): You can read the stories that come with the app, review your cards and open texts already on your Android phone while you're offline. To read something you added on your computer, let the two devices sync first.
 - [Sync your devices](https://vuurtoren.app/docs/sync): Sync copies changes to your words, texts, reviews and reading progress between devices. Each device keeps its own data, so you can keep reading while it is offline.
 - [Your own server](https://vuurtoren.app/docs/self-host): Run a Vuurtoren server if you want to add new texts from your phone or sync when your computer is off. The server prepares texts for the phone and stores encrypted sync files. If you just want to read on your phone what you added on your computer, you can pair the two devices instead.
-- [AI (optional, your own key)](https://vuurtoren.app/docs/ai): You can read, review your cards and do regular Practice lessons without an AI key. Add a key from your provider if you want to use these features.
+- [Add your AI](https://vuurtoren.app/docs/ai): You can read, review your cards and do regular Practice lessons without an AI key. Add a key from your provider if you want to use these features.
 - [How Vuurtoren works](https://vuurtoren.app/docs/how-it-works): When you tap a word, Vuurtoren looks up its dictionary form so it can show what the word means in that sentence. If you save a word, you can review it later. Practice can bring those words back when you build a sentence or type a word. On Android you can also say a sentence aloud if Dutch speech recognition is available.
 - [Roadmap](https://vuurtoren.app/docs/roadmap): What we plan to add to Vuurtoren next.
 

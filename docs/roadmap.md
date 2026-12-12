@@ -28,7 +28,7 @@ We're working on these:
 - The Windows and macOS installers are built but not yet tested on a real machine.
 - When you import a course book, a page can join the page before it, and the outline then says
   "No text on this page".
-- A text added on a phone without a language server waits until your computer has prepared it.
+- A text added on a phone with no server to prepare it waits until your computer has prepared it.
   See [On your phone](phones.md).
 
 Hard to fix, because they come from the tools Vuurtoren builds on:

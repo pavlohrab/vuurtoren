@@ -1,11 +1,11 @@
 # Anki
 
-If you already use Anki, you don't have to start over. You can bring your decks into Vuurtoren, or
+If you already use Anki, you don't have to start over. You can move your decks into Vuurtoren, or
 keep reviewing in Anki and read in Vuurtoren next to it.
 
-## Bring your decks in
+## Move your decks in
 
-On a computer, answer **yes** to "Do you use Anki?" at the first start and choose **Bring them into
+On a computer, answer **yes** to "Do you use Anki?" at the first start and choose **Move them into
 Vuurtoren**. Your decks come in with their review history, and from then on Vuurtoren runs the
 reviews.
 

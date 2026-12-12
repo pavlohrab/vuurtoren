@@ -5,15 +5,15 @@ device keeps its own data, so you can keep reading while it is offline.
 
 ## Your passphrase and recovery key
 
-Vuurtoren encrypts the files it sends through sync. The sync folder that stores those files can't read
-them. Save the **recovery key** when you set up sync. You can use it in place of the passphrase
+Vuurtoren encrypts the files it sends through sync. Your server, WebDAV or the synced folder only
+stores those files and can't read them. Save the **recovery key** when you set up sync. You can use it in place of the passphrase
 to open your synced data.
 
 ## Where your data can sync through
 
-All your devices have to use the same sync folder. You can choose one of these.
+All your devices have to use the same sync option. You can choose one of these.
 
-| Sync folder               | Devices                     | Good for                               |
+| Sync through              | Devices                     | Good for                               |
 | ------------------------- | --------------------------- | -------------------------------------- |
 | **Your computer**         | your Android phone, at home | The easiest: one QR code, no account   |
 | Your own Vuurtoren server | computer and phone          | You [self-host](self-host.md) a server |
@@ -31,19 +31,19 @@ Everything happens in **Settings → Your devices**.
 scan the QR code with the phone. There's no passphrase to make up. Keep the recovery key the computer shows
 you once. More on [Vuurtoren on your phone](../phones.md).
 
-For the other sync folders:
+For the other options:
 
 On your **first device**, which is a computer or a phone (never the server):
 
-1. Choose the sync folder and fill in its details (see below).
-2. Choose **Start new sync data** and type a passphrase. A few words you'll remember work
+1. Choose the sync option and fill in its details (see below).
+2. Choose **Start syncing from this device** and type a passphrase. A few words you'll remember work
    well.
 3. Save the **recovery key** it shows you.
 
 On **every other device**:
 
-1. Choose the same sync folder.
-2. Choose **Join existing sync data** and type the same passphrase. Your data then downloads.
+1. Choose the same sync option.
+2. Choose **Join your synced data** and type the same passphrase. Your data then downloads.
 
 Start makes new, empty sync data. If one of your devices already syncs, always choose Join.
 Start doesn't bring over the words and texts you already have.
@@ -51,15 +51,15 @@ Start doesn't bring over the words and texts you already have.
 ## Your own server
 
 You can connect a device by typing the server's address, your user name and your password. The
-device gets its own access, and the password itself is not kept.
+device gets its own access, and the password itself isn't saved.
 
-It's easier with a code. Open the server's address in a browser, sign in and press **Add a
-device**. On Android you scan the QR code, and on a computer or an iPhone you paste the link under
+It's easier with a code. Open the server's address in a browser, sign in and press **Show the QR
+code** under Add a device. On Android you scan the QR code, and on a computer or an iPhone you paste the link under
 it. The code works once, for 10 minutes, and it never holds your passphrase. You can remove a device
 again on the server's **Your devices** page.
 
-A phone that syncs with your server also uses it as its language server, so it can prepare the
-texts you add on the phone. The desktop app doesn't need that, because it has its own.
+A phone that syncs with your server also uses it as the server that prepares texts, so it can
+prepare the texts you add on the phone. The desktop app doesn't need that, because it has its own.
 
 ## WebDAV (Nextcloud)
 

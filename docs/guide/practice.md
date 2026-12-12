@@ -25,7 +25,7 @@ As you get a word right, the app can offer it in a harder exercise.
 5. **Type it**: the word in the gap, the Dutch for an English word with **de** or **het**, a verb
    form, or what you hear.
 6. **Use it**: make your own sentence with the word. This step is only there if you added your own
-   AI key (see [AI](../ai.md)), because the AI checks your sentence.
+   AI key (see [Add your AI](../ai.md)), because the AI checks your sentence.
 
 The first time a word comes up, Practice shows it to you with its sound and a sentence before it
 asks anything. Practice puts the steps in four stages,

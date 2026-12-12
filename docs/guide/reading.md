@@ -25,7 +25,7 @@ words you look up can change how many words the app picks. To set the number you
 
 Tap a word to see what it means in this sentence. **Add to my words** adds it to your review, and
 **I know it** tells Vuurtoren you already know it. For a word with more than one meaning, the
-button names the one in this sentence, like **Study “bench”** (see
+button names the one in this sentence, like **Learn “bench”** (see
 [Your words](words.md#a-word-with-more-than-one-meaning)).
 
 ## Turning pages
@@ -45,7 +45,7 @@ You choose how you read at the top of the page.
 - **Side by side** shows each sentence with its English under it.
 
 **Focus mode** (⤢, or the F key) shows only the text, on the whole screen. Esc takes you back.
-To replay the app tour, go to **Settings → Reading → Show the tour again**.
+To replay the app tour, go to **Settings → Reading → Show the tour**.
 
 ## Grammar
 
