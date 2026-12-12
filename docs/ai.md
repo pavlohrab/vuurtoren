@@ -50,7 +50,7 @@ key is stored on this device only, so it's never in your data, your backups or o
 you want, you can lock it with a passphrase too.
 
 What your provider receives depends on what you ask Vuurtoren to do. A story request can include
-your topic, words to practise and a sample of the words you know. If you ask it to explain a
+your topic, words to practice and a sample of the words you know. If you ask it to explain a
 sentence, it gets the sentence. Simplifying or translating a page sends that page's text.
 **Talk** sends your messages, and AI feedback in **Practice** or **Exam** sends the answer you
 want checked.
@@ -63,7 +63,7 @@ them.
 Vuurtoren checks a generated story or chat reply against the vocabulary it estimates you know.
 If too many words are unfamiliar, or a practice word is missing, it asks the provider to rewrite
 the text once. It checks that a generated example sentence contains the word you want to
-practise.
+practice.
 
 **Check the Dutch** (on by default, in Story options) sends the story to the provider once more
 to fix what reads wrong. Vuurtoren keeps those fixes unless they make the story harder than

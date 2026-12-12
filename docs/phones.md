@@ -1,8 +1,8 @@
 # Vuurtoren on your phone
 
-You can read the bundled stories, review your cards and open texts already on your Android phone
-while you're offline. To read something you added on your computer, let the two devices sync
-first.
+You can read the stories that come with the app, review your cards and open texts already on your
+Android phone while you're offline. To read something you added on your computer, let the two
+devices sync first.
 
 To add a new text directly on the phone, connect it to a Vuurtoren server. The server works out
 the words and grammar and provides translations. Pairing with your computer brings over texts
@@ -10,12 +10,12 @@ the computer has already prepared.
 
 ## What works where
 
-| What you want to do                                | Phone alone | Paired with a computer | With a Vuurtoren server        |
-| -------------------------------------------------- | ----------- | ---------------------- | ------------------------------ |
-| Read bundled stories or texts already on the phone | Yes         | Yes                    | Yes                            |
-| Review your cards or do a grammar lesson           | Yes         | Yes                    | Yes                            |
-| Get a new text from your computer                  | Needs sync  | On the same Wi-Fi      | When both can reach the server |
-| Add and prepare a new text on your phone           | No          | No                     | Yes                            |
+| What you want to do                                  | Phone alone | Paired with a computer | With a Vuurtoren server        |
+| ---------------------------------------------------- | ----------- | ---------------------- | ------------------------------ |
+| Read the app's stories or texts already on the phone | Yes         | Yes                    | Yes                            |
+| Review your cards or do a grammar lesson             | Yes         | Yes                    | Yes                            |
+| Get a new text from your computer                    | No          | On the same Wi-Fi      | When both can reach the server |
+| Add and prepare a new text on your phone             | No          | No                     | Yes                            |
 
 WebDAV can also carry your words and prepared texts between devices. See
 [Sync your devices](guide/sync.md) for the choices.
@@ -47,8 +47,8 @@ asks once if your browser may install apps. You can also join the
 [beta on Google Play](https://vuurtoren.app/beta.html).
 
 iPhone or iPad: open [app.vuurtoren.app](https://app.vuurtoren.app) in Safari, tap **Share**,
-then **Add to Home Screen**. It keeps your words on the phone. For your own texts, add your
-server's address to the Home Screen instead.
+then **Add to Home Screen**. It keeps your words on the phone. To add your own texts, open your
+Vuurtoren server's address in Safari and add that page to the Home Screen instead.
 
 Deleting the app deletes its data on the phone. If you install it again, your data comes back
 through sync or from a backup file (**Settings → Data**).

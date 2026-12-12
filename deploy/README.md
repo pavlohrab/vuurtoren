@@ -1,8 +1,8 @@
 # deploy
 
 The Vuurtoren server: sync for your devices and a language server for phones. The full guide is
-[docs/guide/self-host.md](../docs/guide/self-host.md). Which language server image (standard,
-`-slim`, `-full`): its "Which language server" section.
+[docs/guide/self-host.md](../docs/guide/self-host.md). Its "Which language server" section explains the
+three images (standard, `-slim`, `-full`).
 
 | File                                    | What it is                                                                                           |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -57,15 +57,15 @@ Dutch, and one story at A2 and B1, with an AI model. It puts them in the data ho
 
 Put the `deploy/news` folder on the server, copy `.env.example` to `.env` and fill it in: the
 provider key, a work folder, and the data host's folder (`VUURTOREN_DATA_FOLDER`). The `.env`
-holds the key, so run `chmod 600 .env`. Then add a cron job in TrueNAS (Tasks, Cron Jobs), as
-root:
+holds the key, so run `chmod 600 .env`. Then add a cron job as root (on TrueNAS:
+Tasks → Cron Jobs):
 
 ```sh
 30 6 * * * /mnt/…/deploy/news/run.sh
 ```
 
-The cron time and the day's date both use the TrueNAS system timezone, so set it to
-Europe/Amsterdam. Don't run a day again once it has published.
+The cron time and the day's date both use the server's timezone, so set it to
+Europe/Amsterdam. Don't run the job again on a day that has already published.
 
 The log is `news.log` in the work folder. A day publishes when there are three news texts
 or a story. Otherwise nothing is published and yesterday's news stays. The job runs the `vuurtoren-news` and `vuurtoren-nlp` images.

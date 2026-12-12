@@ -1,13 +1,13 @@
 # Vuurtoren
 
-> Read Dutch in Vuurtoren. Tap words for their meanings and save them to practise later. Free and open source.
+> Read Dutch in Vuurtoren. Tap words for their meanings and save them to practice later. Free and open source.
 
 ## Site
 
-- [Vuurtoren · Read Dutch at your level](https://vuurtoren.app/): Read Dutch in Vuurtoren. Tap words for their meanings and save them to practise later. Free and open source.
+- [Vuurtoren · Read Dutch at your level](https://vuurtoren.app/): Read Dutch in Vuurtoren. Tap words for their meanings and save them to practice later. Free and open source.
 - [Vuurtoren for Desktop](https://vuurtoren.app/desktop): Vuurtoren for Windows, macOS and Linux.
 - [Vuurtoren for Phone](https://vuurtoren.app/phone): Vuurtoren for Android and iPhone
-- [How Vuurtoren works](https://vuurtoren.app/how): How Vuurtoren works
+- [How Vuurtoren works](https://vuurtoren.app/how): How Vuurtoren picks the words you learn, schedules your reviews and prepares a text, with the studies behind it.
 - [About Vuurtoren](https://vuurtoren.app/about): Vuurtoren is made by Pavlo, one person learning Dutch. Write to him here.
 - [Privacy · Vuurtoren](https://vuurtoren.app/privacy): What leaves your device when you use Vuurtoren, and what doesn't.
 - [Android beta · Vuurtoren](https://vuurtoren.app/beta): Vuurtoren for Android is in testing on Google Play. You can also download the APK from GitHub.
@@ -21,7 +21,7 @@
 - [Your words](https://vuurtoren.app/docs/words): When you add a word to your review, it gets a flashcard. The front shows the Dutch word. Turn the card over to see its meaning and an example sentence.
 - [Practice](https://vuurtoren.app/docs/practice): Open Practice to use the Dutch words you're learning. You might fill a gap or put the words of a sentence in order. A lesson usually takes a few minutes.
 - [Anki](https://vuurtoren.app/docs/anki): If you already use Anki, you don't have to start over. You can bring your decks into Vuurtoren, or keep reviewing in Anki and read in Vuurtoren next to it.
-- [Vuurtoren on your phone](https://vuurtoren.app/docs/phones): You can read the bundled stories, review your cards and open texts already on your Android phone while you're offline. To read something you added on your computer, let the two devices sync first.
+- [Vuurtoren on your phone](https://vuurtoren.app/docs/phones): You can read the stories that come with the app, review your cards and open texts already on your Android phone while you're offline. To read something you added on your computer, let the two devices sync first.
 - [Sync your devices](https://vuurtoren.app/docs/sync): Sync copies changes to your words, texts, reviews and reading progress between devices. Each device keeps its own data, so you can keep reading while it is offline.
 - [Your own server](https://vuurtoren.app/docs/self-host): Run a Vuurtoren server if you want to add new texts from your phone or sync when your computer is off. The server prepares texts for the phone and stores encrypted sync files. If you just want to read on your phone what you added on your computer, you can pair the two devices instead.
 - [AI (optional, your own key)](https://vuurtoren.app/docs/ai): You can read, review your cards and do regular Practice lessons without an AI key. Add a key from your provider if you want to use these features.

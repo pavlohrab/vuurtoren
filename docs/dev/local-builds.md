@@ -31,7 +31,7 @@ $BT/apksigner verify Vuurtoren-YYYY-MM-DD-arm64.apk
 
 A test APK signed with the debug key installs over the last test APK. The release APK has
 another key, so Android won't install it over a test one: sync, uninstall, then install. The
-APK is small (about 13 MB): the dictionary, recordings and voice download inside the app. The
+APK is small (about 13 MB), because the app downloads the dictionary, recordings and voice after it is installed. The
 emulator image here is x86_64, so it can't run this APK; try it on the phone.
 
 ## AppImage and .deb (Linux)
@@ -39,13 +39,13 @@ emulator image here is x86_64, so it can't run this APK; try it on the phone.
 From the repo root:
 
 ```sh
-pnpm --filter @app/desktop sidecar   # the bundled language server; again whenever server/nlp changed
+pnpm --filter @app/desktop sidecar   # the bundled language server; run again after any change to server/nlp
 pnpm --filter @app/desktop bundle    # AppImage + .deb
 ```
 
 Output: `apps/desktop/src-tauri/target/release/bundle/appimage/Vuurtoren_<version>_amd64.AppImage`
 (about 440 MB, the version from `package.json`) and `bundle/deb/`. This one downloads its packs on first start;
-`pnpm --filter @app/desktop bundle:offline` makes the big one with the packs inside.
+`pnpm --filter @app/desktop bundle:offline` builds the larger AppImage with the packs inside.
 
 ## Where builds go
 
@@ -54,8 +54,8 @@ Output: `apps/desktop/src-tauri/target/release/bundle/appimage/Vuurtoren_<versio
 
 ## Stories bundle
 
-After a change to the parser (`server/nlp`), rebuild the stories' bundled analysis, so they
-open without a fresh one (from `server/nlp`):
+After a change to the parser (`server/nlp`), rebuild the stories' bundled analysis, so the stories
+open without being analyzed again (from `server/nlp`):
 
 ```sh
 VUURTOREN_DATA_DIR=~/.local/share/app.vuurtoren.desktop/nlp-data \
@@ -81,7 +81,8 @@ folder (`VUURTOREN_DATA_FOLDER` in its `.env`), with the archives at
 
 1. Bump `dictionary-nl`'s version in `server/nlp/src/vuurtoren_nlp/packs.json` (say `2026.11.3`).
 2. Build it; this also writes its SHA-256 and size into packs.json. Give it a sentence pack, so
-   heb or ben is decided for every verb (without it phones show the Dutch Wiktionary's alone):
+   every verb gets its auxiliary, hebben or zijn. Without it, phones only have the auxiliaries
+   listed in the Dutch Wiktionary:
    ```sh
    cd server/nlp
    VUURTOREN_AUX_EVIDENCE=~/.local/share/app.vuurtoren.desktop/nlp-data/sentences-nl.sqlite \

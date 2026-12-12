@@ -7,7 +7,7 @@
 
 <p align="center">
   Vuurtoren helps you learn Dutch by reading. Tap a word to see what it
-  means in that sentence. You can save it to practise later and get
+  means in that sentence. You can save it to practice later and get
   help with the grammar as you read.
 </p>
 
@@ -50,7 +50,7 @@ to find your way.
 ## What it does
 
 **Read at your level.** Read the stories that come with the app, or add your own: paste a text, or
-give a web page, a PDF or a photo. Each page has a few new words to learn, and you can tap any other
+add a web page address, a PDF or a photo. Each page has a few new words to learn, and you can tap any other
 word to see what it means.
 
 **Learn the words you meet.** A word you tap can become a card, with the sentence you found it in.
@@ -60,7 +60,7 @@ decks in or keep reviewing there.
 **Understand the grammar.** Grammar is marked in your texts and explained under each word, with 63
 topics from A1 to C1.
 
-**Your textbook and the A2 exam.** Add your textbook and work through it unit by unit, and practise
+**Your textbook and the A2 exam.** Add your textbook and work through it unit by unit, and practice
 for the inburgeringsexamen.
 
 **AI if you want it.** With your own key, it can explain a sentence, write a story at your level or
@@ -83,7 +83,7 @@ Vuurtoren is free and made by one person. If it helps you, you can support it on
 [bunq.me](https://bunq.me/vuurtorenapp) with iDEAL or a card, or on
 [Ko-fi](https://ko-fi.com/pavlohrab) with PayPal.
 
-## Licence
+## License
 
 The code is MIT. The starter words and the stories in `content/` are CC BY-SA 4.0, like the
 dictionaries and sentences they come from ([content/LICENSE](content/LICENSE)). Vuurtoren is an

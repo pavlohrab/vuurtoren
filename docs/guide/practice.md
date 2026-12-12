@@ -28,9 +28,9 @@ As you get a word right, the app can offer it in a harder exercise.
    AI key (see [AI](../ai.md)), because the AI checks your sentence.
 
 The first time a word comes up, Practice shows it to you with its sound and a sentence before it
-asks anything. A word's card shows how far it got. Practice puts the steps in four stages,
+asks anything. Practice puts the steps in four stages,
 **Understand** (1 and 2), **Build** (3 and 4), **Write** (5) and **Use** (6), and shows how many of
-your words reached each stage.
+your words reached each stage. A word's card shows which stage it reached.
 
 ## How it chooses
 

@@ -36,7 +36,7 @@ await repo.close();
 repo.deviceId;
 ```
 
-Public calls are serialised internally (one connection, no interleaved transactions).
+Public calls are serialized internally (one connection, no interleaved transactions).
 
 Sync between devices lives in `src/sync/` and brings other devices' events in with
 `importEvents`; see [Sync](../../docs/dev/algorithms.md#9-sync).
@@ -54,7 +54,7 @@ Helpers: `contentHash(text)` (SHA-256 hex of UTF-8, synchronous, pure) is the ha
 - **AnkiSnapshotImported** replaces all `anki_words` of that language (latest snapshot wins).
 - **WordStateSet** is last-write-wins per `(lang, key)` by HLC, independent of arrival order.
 - **Effective word state** (`word`, `words`, `learnerModel`), first match wins:
-  1. override: `known` -> pKnown `max(anki p, 0.95)`; `ignored` -> 1; `unknown` -> 0;
+  1. manual mark (override): `known` -> pKnown `max(anki p, 0.95)`; `ignored` -> 1; `unknown` -> 0;
      `learning` -> Anki p if Anki also says learning, else 0.3; `seen` -> 0.1
   2. Anki entry as imported
   3. app-created note (`NoteAddedToAnki`) -> `learning`, 0.2
@@ -110,7 +110,7 @@ export default defineConfig({
   the `new URL("sqlite3.wasm", import.meta.url)` lookup inside it.
 - `@app/db/web` creates its worker with
   `new Worker(new URL("./worker.js", import.meta.url), { type: "module" })`, the form Vite
-  recognises; the worker and the `.wasm` asset are emitted into the build automatically.
+  recognizes; the worker and the `.wasm` asset are emitted into the build automatically.
 - opfs-sahpool needs no COOP/COEP headers, but OPFS needs a secure context (https or localhost).
 - Only one tab can hold the OPFS pool at a time; a second tab (or private mode) falls back to an
   in-memory database with `persistent === false`.
@@ -126,6 +126,7 @@ const repo = await createRepository(await createNodeDriver("/path/to/vuurtoren.d
 
 - Projections are computed in JS from a few small tables (`words()` loads all words of a
   language); fine for tens of thousands of words.
-- Last-write-wins by HLC is implemented only for word overrides; other projections follow log
-  (id) order.
+- Last-write-wins by HLC is implemented for word overrides, deck options, language profiles
+  (`LanguageProfileSet`) and text metadata per field (`TextMetaUpdated`), and shelves are folded
+  in HLC order; other projections follow log (id) order.
 - `PRAGMA user_version` tracks the schema; databases from a newer version are rejected.

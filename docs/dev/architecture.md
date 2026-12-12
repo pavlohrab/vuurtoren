@@ -10,23 +10,23 @@ For the rules that pick words and schedule practice, see [Algorithms](algorithms
 The code is split into packages and apps. Dependencies point down the table, and nothing in
 `packages/` imports from `apps/`.
 
-| Package               | Owns                                                                                                                                                                                                                                                                    | Depends on                            |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `packages/core`       | Pure domain logic: learner model and evidence, token matching, reading planner and staircase, practice engine and FSRS, the native scheduler (FSRS-6, replay, card templates, training data), courses, language profile and its mode, the `InspectorEntry` DTO. No I/O. | —                                     |
-| `packages/content`    | Grammar topics and exam content (Markdown, generated and validated at build).                                                                                                                                                                                           | —                                     |
-| `packages/db`         | The append-only event log, projections (native cards included) and the `VuurtorenRepository` API; drivers for browser SQLite (OPFS worker), Node and the desktop app's file; sync (`sync/`: encryption, the sync engine, the store interface).                          | core                                  |
-| `packages/anki`       | AnkiConnect client, deck detection, snapshots, package files (.apkg, .colpkg) and decks read through AnkiConnect turned into native cards, and the one command layer for word actions in both modes (add, study first, mark known).                                     | core                                  |
-| `packages/nlp-client` | HTTP client of `server/nlp` and the cached practice-data source.                                                                                                                                                                                                        | —                                     |
-| `packages/ai`         | Bring-your-own-key providers, prompts, story / sentence / exam generators and their checks, the per-device key store.                                                                                                                                                   | core                                  |
-| `packages/ui`         | Design-system components (reader, word inspector, cards, controls). Renders DTOs from core; no services.                                                                                                                                                                | core                                  |
-| `packages/mcp-tools`  | The MCP tools of `apps/mcp`.                                                                                                                                                                                                                                            | core, content, db, ai                 |
-| `apps/web`            | The React PWA.                                                                                                                                                                                                                                                          | all of the above                      |
-| `apps/desktop`        | Tauri v2 app for computers and Android: local SQLite file, sync requests, key store; on a computer also the bundled language server, Anki bridge, sync folders, updater.                                                                                                | (loads apps/web)                      |
-| `apps/mcp`            | stdio MCP server on the desktop app's data file.                                                                                                                                                                                                                        | mcp-tools, core, db, anki, nlp-client |
-| `server/api`          | A Vuurtoren server: sign-in, sync tokens, encrypted sync files (`/api/sync`) and the sign-in check for the language server (`/nlp/`).                                                                                                                                   | —                                     |
-| `server/news`         | The daily news job: reads two RSS feeds and writes the day's easy Dutch news texts, with a numbers check (`checks.ts`) before the fact check.                                                                                                                           | core, ai                              |
-| `server/feedback`     | Cloudflare Worker behind the app's feedback button (`server/feedback/README.md`).                                                                                                                                                                                       | —                                     |
-| `server/nlp`          | Python language server: analysis (spaCy, and SyntaxDot for the sentence structure where it runs), dictionary, forms, sentences, grammar detectors, OCR (RapidOCR), translation.                                                                                         | —                                     |
+| Package               | Owns                                                                                                                                                                                                                                                                                                                       | Depends on                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `packages/core`       | Pure domain logic: learner model and evidence, token matching, reading planner and staircase (the rule that adjusts difficulty, algorithms 4.6), practice engine and FSRS, the native scheduler (FSRS-6, replay, card templates, training data), courses, language profile and its mode, the `InspectorEntry` DTO. No I/O. | —                                     |
+| `packages/content`    | Grammar topics and exam content (Markdown, generated and validated at build).                                                                                                                                                                                                                                              | —                                     |
+| `packages/db`         | The append-only event log, projections (native cards included) and the `VuurtorenRepository` API; drivers for browser SQLite (OPFS worker), Node and the desktop app's file; sync (`sync/`: encryption, the sync engine, the store interface).                                                                             | core                                  |
+| `packages/anki`       | AnkiConnect client, deck detection, snapshots, package files (.apkg, .colpkg) and decks read through AnkiConnect turned into native cards, and the one command layer for word actions in both modes (add, study first, mark known).                                                                                        | core                                  |
+| `packages/nlp-client` | HTTP client of `server/nlp` and the cached practice-data source.                                                                                                                                                                                                                                                           | —                                     |
+| `packages/ai`         | Bring-your-own-key providers, prompts, story / sentence / exam generators and their checks, the per-device key store.                                                                                                                                                                                                      | core                                  |
+| `packages/ui`         | Design-system components (reader, word inspector, cards, controls). Renders DTOs from core; no services.                                                                                                                                                                                                                   | core                                  |
+| `packages/mcp-tools`  | The MCP tools of `apps/mcp`.                                                                                                                                                                                                                                                                                               | core, content, db, ai                 |
+| `apps/web`            | The React PWA.                                                                                                                                                                                                                                                                                                             | all of the above                      |
+| `apps/desktop`        | Tauri v2 app for computers and Android: local SQLite file, sync requests, key store; on a computer also the bundled language server, Anki bridge, sync folders, updater.                                                                                                                                                   | (loads apps/web)                      |
+| `apps/mcp`            | stdio MCP server on the desktop app's data file.                                                                                                                                                                                                                                                                           | mcp-tools, core, db, anki, nlp-client |
+| `server/api`          | A Vuurtoren server: sign-in, sync tokens, encrypted sync files (`/api/sync`) and the sign-in check for the language server (`/nlp/`).                                                                                                                                                                                      | —                                     |
+| `server/news`         | The daily news job: reads two RSS feeds and writes the day's easy Dutch news texts, with a numbers check (`checks.ts`) before the fact check.                                                                                                                                                                              | core, ai                              |
+| `server/feedback`     | Cloudflare Worker behind the app's feedback button (`server/feedback/README.md`).                                                                                                                                                                                                                                          | —                                     |
+| `server/nlp`          | Python language server: analysis (spaCy, and SyntaxDot for the sentence structure where it runs), dictionary, forms, sentences, grammar detectors, OCR (RapidOCR), translation.                                                                                                                                            | —                                     |
 
 Content that is data, not code, lives in `content/` under CC BY-SA 4.0 (`content/LICENSE`). The
 first part is `content/starter/nl-5000.json`, about 5000 of the most common Dutch words (4,930),
@@ -43,7 +43,8 @@ line per sentence. With `--write` it bundles the stories, with their spaCy analy
 `content/stories/stories.json`. The web app imports the bundle as a chunk of its own
 (`apps/web/src/services/stories.ts`), precached like the starter list.
 
-Read's Stories for you shelf computes the learner's coverage of each story from the bundled
+The Stories for you shelf on Read computes how much of each story the learner knows (coverage,
+[algorithms 4.3](algorithms.md#43-coverage)) from the bundled
 analysis (`classifyTokens` and `coverageOf`, the reader's rule), and puts the learner's level
 first. Opening a story adds it to Your texts once, as a normal text (source ref `story:<slug>`)
 with that analysis, so it reads at once and offline. Side by side uses the story's English instead
@@ -59,7 +60,7 @@ src/
   shell/              app shell, PageHeader, degraded indicator, sign-in, start screens, auto sync
   screens/            one folder per area where it has several files:
     courses/ exam/ grammar/ library/ ocr/ onboarding/ reader/ review/ settings/ words/
-    Read (Today, Stories for you, Your texts), Import, ReaderPage, Practice, Progress, Converse, ...
+    Read (Today, Stories for you, Your texts), Import, ReaderPage, Practice, Progress, Converse (Talk), ...
     words/WordsHome: the Words home (the day's cards, your level)
     words/WordsRoom: the strip on the Words sub-pages (the way back, the level summary)
   services/           everything the screens call (AppServices), see below
@@ -95,26 +96,26 @@ The services are everything the screens can call. The composition root is
 `createLiveServices(repo, { remoteChanged?, platform? })` in `services/live.ts`, and each domain
 module gets only what it needs:
 
-| Module              | Domain                                                                                                                 |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `platform.ts`       | `Platform`: `fetch` and device storage; `browserPlatform()` by default.                                                |
-| `liveSettings.ts`   | Settings (secrets in device storage), the NLP and AnkiConnect clients, Anki connection status.                         |
-| `liveLearner.ts`    | Learner-model and staircase cache with a version counter (`changed()` makes plans stale).                              |
-| `liveDictionary.ts` | Glosses (card gloss, then Wiktionary), sentence translation, word meanings in the sentence, cached.                    |
-| `liveTexts.ts`      | Import, analysis, the list of your texts, reading plans, lookups, cloze answers, finished segments.                    |
-| `liveLibrary.ts`    | Your texts: details, covers and shelves (`TextMetaUpdated`, `TextCoverSet`, `Shelf*`), cover images as blobs.          |
-| `liveStories.ts`    | The bundled stories with your coverage, and opening one (or the daily news) as a text.                                 |
-| `liveExtras.ts`     | A text's extras (English, word pairs, meanings in the sentence), made once and synced in its bundle.                   |
-| `livePairs.ts`      | Side by side: each sentence's English and its word pairs (`/translate/pairs`, or the provider's English).              |
-| `liveWords.ts`      | Inspector entry, words of a text, word actions, Anki sync, Words list, suggestions.                                    |
-| `liveProfile.ts`    | Language profile, deck choices, Anki snapshot of the profile's sources.                                                |
-| `livePractice.ts`   | Practice sessions, answers, `buildWordData` (shared with courses).                                                     |
-| `liveGrammar.ts`    | Grammar hits of a text, topic overview and examples.                                                                   |
-| `liveAI.ts`         | AI config and keys, stories, conversations, AI sentences, exam items.                                                  |
-| `liveExam.ts`       | Exam attempts.                                                                                                         |
-| `liveNative.ts`     | Native mode: review queue, answers and undo, deck options, package import, the move from Anki, FSRS tuning.            |
-| `liveSync.ts`       | Sync: the sync folder, its credentials and the key on this device; pairing; one sync at a time; syncs by itself (9.6). |
-| `liveCourses.ts`    | Composition of `courses/`: `context` (shared lookups), `import`, `packs`, `views`, `anki`, `practice`, `grammar`.      |
+| Module              | Domain                                                                                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `platform.ts`       | `Platform`: `fetch` and device storage; `browserPlatform()` by default.                                                                                            |
+| `liveSettings.ts`   | Settings (secrets in device storage), the NLP and AnkiConnect clients, Anki connection status.                                                                     |
+| `liveLearner.ts`    | Learner-model and staircase cache with a version counter (`changed()` makes plans stale).                                                                          |
+| `liveDictionary.ts` | Glosses (card gloss, then Wiktionary), sentence translation, word meanings in the sentence, cached.                                                                |
+| `liveTexts.ts`      | Import, analysis, the list of your texts, reading plans, lookups, cloze answers, finished segments.                                                                |
+| `liveLibrary.ts`    | Your texts: details, covers and shelves (`TextMetaUpdated`, `TextCoverSet`, `Shelf*`), cover images as blobs.                                                      |
+| `liveStories.ts`    | The bundled stories with your coverage, and opening one (or the daily news) as a text.                                                                             |
+| `liveExtras.ts`     | A text's extras (English, word pairs, meanings in the sentence), made once and synced in its bundle.                                                               |
+| `livePairs.ts`      | Side by side: each sentence's English and its word pairs (`/translate/pairs`, or the provider's English).                                                          |
+| `liveWords.ts`      | Inspector entry, words of a text, word actions, Anki sync, Words list, suggestions.                                                                                |
+| `liveProfile.ts`    | Language profile, deck choices, Anki snapshot of the profile's sources.                                                                                            |
+| `livePractice.ts`   | Practice sessions, answers, `buildWordData` (shared with courses).                                                                                                 |
+| `liveGrammar.ts`    | Grammar hits of a text, topic overview and examples.                                                                                                               |
+| `liveAI.ts`         | AI config and keys, stories, conversations, AI sentences, exam items.                                                                                              |
+| `liveExam.ts`       | Exam attempts.                                                                                                                                                     |
+| `liveNative.ts`     | Native mode: review queue, answers and undo, deck options, package import, the move from Anki, FSRS tuning.                                                        |
+| `liveSync.ts`       | Sync: the sync folder, its credentials and the key on this device; pairing; one sync at a time; syncs by itself ([algorithms 9.6](algorithms.md#96-when-it-runs)). |
+| `liveCourses.ts`    | Composition of `courses/`: `context` (shared lookups), `import`, `packs`, `views`, `anki`, `practice`, `grammar`.                                                  |
 
 `mock*.ts` implement the same `AppServices` for `?demo` and for screen tests.
 
@@ -140,7 +141,7 @@ flowchart LR
   bundles](#a-vuurtoren-server). There is one row per text, valid for its content hash and
   analyzer version. `analyzed_at` keeps a replayed `TextAnalyzed` event from
   an older log from overwriting a newer analysis. Rebuilds keep the cache, and a text without an
-  analysis is analysed when it is opened.
+  analysis is analyzed when it is opened.
 - **Reads** go through repository queries. The services cache what is expensive (learner model,
   reading plans, glosses), and drop the caches on `changed()` or when sync brings another
   device's changes (`autoSync`).
@@ -180,23 +181,23 @@ computer has no Add text: texts are added on the computer, and their bundles com
 
 - **Pairing.** The QR code holds the computer's address, the SHA-256 of its self-signed
   certificate and a ten-minute code (`vuurtoren://connect?lan=…&cert=…&code=…`). The phone trusts
-  exactly that certificate (`pinned.rs`), and the code buys a sync token, as with a server. The
+  exactly that certificate (`pinned.rs`), and the code is exchanged for a sync token, as with a server. The
   code works once. The computer asks "Is this your phone?" first, and the phone waits for the
   answer (`/api/sync/pair` answers 202, then `/api/sync/pair/wait`), and the question shows on any
-  screen. A phone from before this is told to update. With a yes the computer hands
-  over the sync key with the token, so the phone joins at once: no passphrase. A computer that
+  screen. A phone with an older app version is told to update. With a yes the computer hands
+  over the sync key with the token, so the phone joins at once, without the passphrase. A computer that
   doesn't sync yet starts with a recovery key only.
 - **The typed code.** Without the camera the phone takes the address and the code. It connects to
   a private IPv4 address only, without trusting the certificate yet, and asks `/api/sync/prove`
   for an HMAC of a random nonce and the certificate it saw, keyed by the code. It trusts that
   certificate only when the HMAC matches, so someone in between can't show their own. Each proof
   uses one of the code's five tries. One proof is enough to guess the code offline, so
-  what keeps it safe is the code's ten minutes and the yes on the computer.
+  the code stays safe only because it expires after ten minutes and the computer must say yes.
 - **The folder.** The phones use the app's `sync-place/`, or the computer's own sync folder when
   it already syncs through one (Syncthing, Dropbox), so all devices share one folder.
 - **Restarts and moves.** The computer listens again at start when phones are paired. If its
-  address changes, the phone scans the code again: same certificate, same computer, only the
-  address is updated. A computer whose phones moved to another sync folder answers 410, and the
+  address changes, the phone scans the code again. The certificate shows it is the same
+  computer, and only the address is updated. A computer whose phones moved to another sync folder answers 410, and the
   phone says where to go. `/api/health` answers only a paired phone.
 
 ## Language server OCR
@@ -233,7 +234,7 @@ The NLP image holds code and libraries only. Its data come as versioned **data p
 Four small files ship inside the Python package, not as packs: OpenTaal's separable compound verbs
 (`compound-verbs-nl.txt.gz`, the split-verb check), NT2Lex word levels (`levels-nl.tsv.gz`,
 "about A2"), heb or ben per verb from the Dutch Wiktionary (`aux-nl.tsv.gz`) and Vuurtoren's
-added senses (`added-senses-nl.json`). Their sources and licences are in `server/nlp/DATA_LICENSES.md`. Phones get the
+added senses (`added-senses-nl.json`). Their sources and licenses are in `server/nlp/DATA_LICENSES.md`. Phones get the
 levels as their own small pack, `levels-nl`, joined with the dictionary on the device.
 
 Packs are published only on the data host, data.vuurtoren.app (one folder per pack version,
@@ -288,7 +289,7 @@ from there.
   modules, the grammar detectors, the installed dictionary pack and whether SyntaxDot is installed. The analysis cache stores it
   (`text_tokens.analyzer_version`), and the repository records when each version first appeared
   on the device (`analyzerSeen`). When a text is opened and its analysis is older than the
-  device's analyzer, the reader analyses it again once, in the background. Another device's
+  device's analyzer, the reader analyzes it again once, in the background. Another device's
   analysis from an old log is kept, and so is the analysis when an older analyzer comes back. A new analyzer version drops the
   text's grammar hits.
 

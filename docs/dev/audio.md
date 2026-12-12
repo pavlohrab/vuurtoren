@@ -71,8 +71,8 @@ gcloud auth application-default login
 gcloud auth application-default set-quota-project YOUR_PROJECT_ID
 ```
 
-To compare voices first, make the same 12 words and sentences and two story excerpts in twelve
-Dutch voices:
+To compare voices first, record the same 12 clips (8 words and 4 sentences) and two story excerpts in
+each of twelve Dutch voices:
 
 ```sh
 python server/nlp/scripts/tts_google.py audition \

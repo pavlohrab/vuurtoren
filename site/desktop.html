@@ -123,10 +123,10 @@
           ><a href="about.html">About</a>
         </div>
         <button
-          aria-label="Theme: as your device"
+          aria-label="Theme: same as your device"
           class="theme-btn"
           id="theme-btn"
-          title="Theme: as your device"
+          title="Theme: same as your device"
           type="button"
         >
           <svg
@@ -217,7 +217,7 @@
             <figure class="plate-body">
               <div class="demo" data-loop="">
                 <div class="stage">
-                  <ul aria-label="What the desktop app has on board" class="ready">
+                  <ul aria-label="What the desktop app has offline" class="ready">
                     <li>
                       <b>Reading</b><span>highlights the words and the grammar in any text</span>
                     </li>
@@ -312,7 +312,7 @@
                     ></span>
                     <div class="bcard">
                       <div class="read">
-                        You know <b>1,240</b> words. This story is <b>94%</b> words you know.
+                        You know <b>1,240</b> words, and <b>94%</b> of the words in this story.
                       </div>
                     </div>
                   </div>
@@ -328,7 +328,7 @@
         <div class="chart plate-sec">
           <div class="frame">
             <div class="title-strip plate-head">
-              <div><h2>Practise what you've seen.</h2></div>
+              <div><h2>Practice what you've seen.</h2></div>
               <div class="copy">
                 <p>Try putting a Dutch sentence in order or typing a word from the text.</p>
               </div>
@@ -366,7 +366,7 @@
         <div class="chart plate-sec">
           <div class="frame">
             <div class="title-strip plate-head">
-              <div><h2>It prepares your texts for your phone.</h2></div>
+              <div><h2>Your computer prepares texts for your phone.</h2></div>
               <div class="copy">
                 <p>
                   Vuurtoren translates the words and matches the grammar locally. Preparing a text
@@ -412,8 +412,7 @@
         <div class="chart more-plate">
           <div class="frame">
             <div>
-              <h2>More than a library and a reader.</h2>
-              <p>Vuurtoren also helps you learn the words you meet.</p>
+              <h2>Learn the words you meet, too.</h2>
             </div>
             <a class="btn primary" href="how.html">How it works →</a>
           </div>
@@ -428,17 +427,17 @@
               <div><h2>What works where</h2></div>
               <div class="copy">
                 <p class="sub">
-                  You can read the bundled stories and review words on Android without connecting
-                  another device. To add a text directly on the phone, connect it to a Vuurtoren
-                  server.
+                  You can read the stories that come with the app and review words on Android
+                  without connecting another device. To add a text directly on the phone, connect it
+                  to a Vuurtoren server.
                 </p>
               </div>
             </div>
             <div class="plate-body">
-              <div aria-label="Show the column of" class="tbl-tabs" role="group">
+              <div aria-label="Show one column" class="tbl-tabs" role="group">
                 <button data-col="1" type="button">Computer</button
                 ><button data-col="2" type="button">Phone alone</button
-                ><button data-col="3" type="button">Your server</button
+                ><button data-col="3" type="button">Phone + server</button
                 ><button class="soon" data-col="4" type="button">
                   Vuurtoren Sync <span class="tag">Planned</span>
                 </button>
@@ -991,7 +990,7 @@
       (() => {
         const root = document.documentElement,
           btn = document.getElementById("theme-btn");
-        const names = { system: "as your device", light: "light", dark: "dark" };
+        const names = { system: "same as your device", light: "light", dark: "dark" };
         const next = { system: "light", light: "dark", dark: "system" };
         let t = "system";
         try {

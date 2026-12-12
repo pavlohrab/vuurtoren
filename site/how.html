@@ -5,10 +5,16 @@
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport" />
     <title>How Vuurtoren works</title>
-    <meta content="How Vuurtoren works" name="description" />
+    <meta
+      content="How Vuurtoren picks the words you learn, schedules your reviews and prepares a text, with the studies behind it."
+      name="description"
+    />
     <link href="https://vuurtoren.app/how" rel="canonical" />
     <meta content="How Vuurtoren works" property="og:title" />
-    <meta content="How Vuurtoren works" property="og:description" />
+    <meta
+      content="How Vuurtoren picks the words you learn, schedules your reviews and prepares a text, with the studies behind it."
+      property="og:description"
+    />
     <meta content="website" property="og:type" />
     <meta content="https://vuurtoren.app/how" property="og:url" />
     <meta content="https://vuurtoren.app/og.png" property="og:image" />
@@ -123,10 +129,10 @@
           ><a href="about.html">About</a>
         </div>
         <button
-          aria-label="Theme: as your device"
+          aria-label="Theme: same as your device"
           class="theme-btn"
           id="theme-btn"
-          title="Theme: as your device"
+          title="Theme: same as your device"
           type="button"
         >
           <svg
@@ -182,7 +188,7 @@
                       kijkt naar de zee. In de verte ziet hij een klein schip.
                     </p>
                     <figcaption class="meter-keys">
-                      <span><b class="k-known"></b>words likely familiar</span
+                      <span><b class="k-known"></b>words you likely know</span
                       ><span><b class="k-new"></b>3 new words to learn</span>
                     </figcaption>
                   </figure>
@@ -225,8 +231,8 @@
                   ><a href="https://doi.org/10.1111/lang.12622">Kremmel et al. 2023</a>,
                   <a href="https://hdl.handle.net/10125/67517">Webb et al. 2025</a> · <sup>5</sup
                   ><a href="https://doi.org/10.1093/applin/aml048">Webb 2007</a>,
-                  <a href="https://doi.org/10.1111/lang.12343">Uchihara et al. 2019</a>. Mostly
-                  English; for Dutch:
+                  <a href="https://doi.org/10.1111/lang.12343">Uchihara et al. 2019</a>. Most of
+                  these studies are on English. For Dutch:
                   <a href="https://doi.org/10.1093/applin/17.2.145">Hazenberg &amp; Hulstijn 1996</a
                   >.
                 </p>
@@ -249,9 +255,9 @@
                     </div>
                     <div class="dots" data-dots=""></div>
                     <figcaption class="dots-legend">
-                      <span style="--c: var(--known)">likely familiar</span
+                      <span style="--c: var(--known)">likely known</span
                       ><span style="--c: var(--learn)">new, to learn</span
-                      ><span style="--c: var(--line-strong)">helped with</span>
+                      ><span style="--c: var(--line-strong)">shown with a translation</span>
                     </figcaption>
                   </figure>
                 </div>
@@ -338,7 +344,7 @@
                   Vuurtoren uses your answers to choose an exercise at a level you can manage<sup
                     >2–3</sup
                   >
-                  and decide when to bring it back<sup>4–5</sup>.
+                  and decide when to bring the word back<sup>4–5</sup>.
                 </p>
                 <p class="sources">
                   <sup>1</sup
@@ -400,8 +406,8 @@
                 <p>
                   When you add a text, the language tools find the dictionary forms of its words,
                   look for grammar patterns and translate the sentences. On a computer this can run
-                  offline once the language data is installed. On Android you can read the bundled
-                  stories and texts already prepared for you.
+                  offline once the language data is installed. On Android you can read the stories
+                  that come with the app and texts already prepared for you.
                 </p>
                 <p class="sources">
                   <a href="https://spacy.io/">spaCy</a> ·
@@ -515,7 +521,7 @@
       (() => {
         const root = document.documentElement,
           btn = document.getElementById("theme-btn");
-        const names = { system: "as your device", light: "light", dark: "dark" };
+        const names = { system: "same as your device", light: "light", dark: "dark" };
         const next = { system: "light", light: "dark", dark: "system" };
         let t = "system";
         try {

@@ -14,9 +14,9 @@ Use a NAS, a mini PC or a cloud server that stays on. Install Docker with Compos
 least 2 GB of memory for the language tools. Phones connect to the server over HTTPS. You can
 use a Cloudflare Tunnel or a reverse proxy with a certificate.
 
-The server image is about 1 GB, because it includes a better Dutch parser for the Sentence tab. That
-parser only runs on Intel or AMD processors. On an ARM server, like a Raspberry Pi, the Sentence tab
-makes a few more mistakes.
+The server image is about 1 GB, because it includes a better Dutch parser for the Sentence tab you
+see when you tap a word. That parser only runs on Intel or AMD processors. On an ARM server, like a
+Raspberry Pi, the Sentence tab makes a few more mistakes.
 
 ### Which language server
 
@@ -72,7 +72,7 @@ If you lose a device, remove it on the server's page, and it can no longer sync.
 
 ## Back it up
 
-The sealed sync files are in the `api-data` volume. Copy it now and then, for example with
+The encrypted sync files are in the `api-data` volume. Copy it now and then, for example with
 `docker run --rm -v vuurtoren_api-data:/data -v "$PWD":/out alpine tar czf /out/vuurtoren-sync.tgz /data`.
 Every device also keeps a full copy of your data.
 

@@ -1,6 +1,6 @@
 # Content
 
-The starter pack that ships with Vuurtoren: the words and the stories a new learner starts with.
+The content that ships with Vuurtoren: the words and the stories a new learner starts with.
 
 ```
 content/

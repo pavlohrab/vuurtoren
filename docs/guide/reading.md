@@ -10,8 +10,8 @@ choose a PDF or a photo. From a web page Vuurtoren takes only the article. When 
 check the words the app couldn't read well before the text is added. If you add your own AI key,
 you can also press **Write with AI** to get a new story at your level about a topic you choose.
 
-**Read** also has 35 ready stories, from A1 to B2. A textbook goes in **Courses → Add a course book**,
-and you read it unit by unit.
+**Read** also has 35 stories that come with the app, from A1 to B2. A course book (your textbook)
+goes in **Courses → Add a course book**, and you read it unit by unit.
 
 To add a text on Android, connect to your Vuurtoren server. You can also add it on your computer
 and sync it to the phone. See [On your phone](../phones.md).
@@ -38,7 +38,7 @@ you prefer to scroll, choose that under **Aa → Pages**.
 
 You choose how you read at the top of the page.
 
-- **Read** shows the text with the new words marked.
+- **Read** (the first mode) shows the text with the new words marked.
 - **Cloze** hides some words you already know, and you fill them in.
 - **Gloss** shows the English below the words you may not know, so you can read without
   stopping.

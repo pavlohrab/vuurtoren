@@ -5,7 +5,7 @@ What we plan to add to Vuurtoren next.
 ## Next
 
 - **Review reminders.** If you turn them on, the app reminds you when you have cards to review, at
-  most once a day. You can snooze it, and hide how many cards are waiting.
+  most once a day. You can snooze a reminder, and hide how many cards are waiting.
 - **Optional gamification.** A weekly goal, like reviewing on 3 days, without points or a streak
   you can lose.
 
@@ -17,7 +17,8 @@ What we plan to add to Vuurtoren next.
 
 ## Later
 
-- **Weave reading.** An English text with Dutch islands that grow as you learn.
+- **English with Dutch words.** An English text where more and more words are in Dutch as you
+  learn.
 - **Vuurtoren Sync.** Sign in on each device and they sync, with nothing to set up.
 
 ## Known issues

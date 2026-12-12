@@ -12,8 +12,8 @@ instead: right if you knew it, left if you didn't, and up if it was easy. On a c
 to 4 do the same.
 
 Your answer affects when the card comes back. A word you forgot usually comes back sooner.
-If you review in Vuurtoren, finishing a page can delay a review, and looking up a word can
-bring it forward. If you review in Anki, Anki keeps its own schedule.
+If you review in Vuurtoren, some Practice answers and the blanks you fill in while reading
+count as reviews too. If you review in Anki, Anki keeps its own schedule.
 
 ## New words
 
@@ -23,7 +23,7 @@ words a day**. The words you added while reading come first.
 If you don't use your own decks, Vuurtoren gives you about 5000 of the most common Dutch words, each
 with an example sentence, and starts with the most common ones.
 
-If you were away for a while, you don't come back to a mountain of cards: you get at most 200
+If you were away for a while, you don't come back to hundreds of cards: you get at most 200
 reviews a day, and the rest waits for the next days. You can change that in **Settings → Your
 words → Reviews a day**.
 
@@ -40,7 +40,8 @@ writing and speaking.
 
 On a computer, the list of all your words is next to the review. You can search it and show only
 new words, words you are learning, or words you know. Tap a word to see its meaning, its sentences
-and how your reviews went. On a phone, tap your level to go through your words one at a time.
+and how your reviews went. On a phone, tap your level (A1, A2…) in
+**Words** to go through your words one at a time.
 
 If you already know a word, press **I know it**, here or while reading, and it leaves your review.
 If you pressed it by mistake, press **Undo**, or later **Learn it again** on the word's card.

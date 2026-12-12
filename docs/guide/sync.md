@@ -45,8 +45,8 @@ On **every other device**:
 1. Choose the same sync folder.
 2. Choose **Join existing sync data** and type the same passphrase. Your data then downloads.
 
-Start makes new, empty sync data. If one of your devices already syncs, always choose Join: a new
-start doesn't bring your old library with it.
+Start makes new, empty sync data. If one of your devices already syncs, always choose Join.
+Start doesn't bring over the words and texts you already have.
 
 ## Your own server
 
