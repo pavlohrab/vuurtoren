@@ -212,7 +212,7 @@ Domain components, also in `@app/ui`:
 - `WordStateChip`, `AnkiStatusChip`, `Lemma`
 - `CoverageMeter`
 - `ExerciseCard`, `ExerciseProgress`
-- `TextCover`, `TextCard`
+- `TextCover`
 - `AddToAnki`
 - `Logo`, `LogoMark`, `ProgressRing`
 

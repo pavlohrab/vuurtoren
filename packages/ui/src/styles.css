@@ -1741,13 +1741,6 @@ button.k-word-chip {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.k-card-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink-muted);
-  font-size: 13px;
-}
 .k-card-delete {
   position: relative;
   z-index: 1;
@@ -2495,38 +2488,6 @@ svg.lucide {
   left: 0;
 }
 
-/* Shelf item in Your texts: a cover, then quiet meta. No box around it. */
-.k-shelf-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-.k-shelf-card .k-cover {
-  transition:
-    transform var(--dur) var(--ease),
-    box-shadow var(--dur) var(--ease);
-}
-@media (hover: hover) {
-  .k-shelf-card:hover .k-cover {
-    transform: translateY(-2px);
-    box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--cover-hue) 24%, transparent),
-      var(--shadow-lift);
-  }
-}
-.k-shelf-open {
-  all: unset;
-  box-sizing: border-box;
-  display: block;
-  cursor: pointer;
-  border-radius: 12px;
-}
-.k-shelf-open:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 /* Focus moved by script (a step heading, a dialog title) is for screen readers, not a ring. */
 :focus:not(:focus-visible),
 :is(h1, h2, h3)[tabindex="-1"]:focus {
@@ -2539,33 +2500,6 @@ svg.lucide {
 * {
   scrollbar-width: thin;
 }
-.k-shelf-card .k-card-meta {
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  min-height: 22px;
-}
-.k-shelf-card .k-meter {
-  font-size: 12.5px;
-}
-.k-shelf-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 28px;
-}
-.k-shelf-tools {
-  display: inline-flex;
-  gap: 2px;
-  margin-right: -6px;
-}
-.k-shelf-tools .k-btn {
-  color: var(--ink-muted);
-}
-.k-shelf-tools .k-btn:hover:not(:disabled) {
-  color: var(--ink);
-}
-
 /* Inspector actions: primary full width, then Mark known and Ignore as one even row. */
 .k-inspector-actions {
   padding-top: 4px;

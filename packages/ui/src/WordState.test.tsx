@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { AnkiStatusChip, Lemma, WORD_STATE_LABEL, WordStateChip } from "./WordState.js";
 import { CoverageMeter } from "./CoverageMeter.js";
-import { TextCard } from "./TextCard.js";
 
 describe("WordStateChip", () => {
   it("uses one sentence-case label per state", () => {
@@ -67,14 +66,5 @@ describe("Coverage scope", () => {
     render(<CoverageMeter value={0.819} label="This page" />);
     expect(screen.getByRole("meter", { name: "Coverage, this page" })).toBeInTheDocument();
     expect(screen.getByText("This page")).toBeInTheDocument();
-  });
-
-  it("text cards say whole text and never suggest weave", () => {
-    render(
-      <TextCard title="Lang" sourceKind="paste" wordCount={900} coverage={0.761} newTypes={42} />,
-    );
-    expect(screen.getByRole("meter", { name: "Coverage, whole text" })).toBeInTheDocument();
-    expect(screen.getByText("42 new")).toBeInTheDocument();
-    expect(screen.queryByText(/weave/i)).toBeNull();
   });
 });
