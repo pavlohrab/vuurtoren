@@ -136,7 +136,9 @@ describe("credentials refused", () => {
       "nope",
       fakeServer(new Map(), "ksync_t"),
     );
-    await expect(wrong.list("")).rejects.toThrow(/did not accept the sync token/);
+    await expect(wrong.list("")).rejects.toThrow(
+      "The server signed this device out. Connect it again: open the server's page, choose Connect a phone and scan the code.",
+    );
     const offline = webdavStore("https://dav.example/x", "a", "b", (async () => {
       throw new TypeError("network");
     }) as typeof fetch);

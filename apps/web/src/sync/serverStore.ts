@@ -27,7 +27,12 @@ export function serverStore(
       throw new SyncPlaceError(`Cannot reach ${placeName(kind)}.`);
     }
     if (res.status === 401) {
-      throw new SyncPlaceError(`${placeName(kind, "The")} did not accept the sync token.`);
+      // A server that started new sync, or put data back, signed every device out.
+      throw new SyncPlaceError(
+        kind === "server"
+          ? "The server signed this device out. Connect it again: open the server's page, choose Connect a phone and scan the code."
+          : `${placeName(kind, "The")} did not accept the sync token.`,
+      );
     }
     // The user's computer moved to another place: it says where to go now.
     if (res.status === 410) {
