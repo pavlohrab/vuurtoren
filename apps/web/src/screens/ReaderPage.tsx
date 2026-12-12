@@ -8,15 +8,15 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { ArrowRight, ChevronLeft, ChevronRight, Maximize2, MoreHorizontal } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, Maximize2, MoreHorizontal } from "lucide-react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ModeMenu } from "./reader/ModeMenu.js";
-import { useSwipePages } from "./reader/useSwipePages.js";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
 import { BookScrub } from "./reader/BookScrub.js";
 import { DEFAULT_WPM, minutesFor, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { segmentAtChar } from "./reader/flowAnchor.js";
+import { type FlowAnchor, ScrollFlow } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import {
@@ -81,7 +81,7 @@ import { TextComplete } from "./TextComplete.js";
 import { errorText, underlyingError } from "../services/errors.js";
 import { recordError } from "../feedback/feedback.js";
 import { usePageHeader, useShell } from "../shell/ShellContext.js";
-import { liftAboveSheet, revealAboveSheet } from "../shell/revealAboveSheet.js";
+import { liftAboveSheet } from "../shell/revealAboveSheet.js";
 import { useReaderAudio } from "../audio/ReaderAudio.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { readLocal, writeLocal } from "../storage/local.js";
@@ -376,13 +376,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // Practice does (browsers keep audio asleep until a gesture).
   useSoundUnlock();
   const [readingFocus, setReadingFocus] = useState(false);
-  // Book mode: pages turn instead of scrolling (BookPages.tsx). Side by side stays in the book
-  // too, with the English under each sentence.
-  const book = prefs.pages === "turn" && !data?.analysisPending;
-  // Book mode is one flow: every segment's plan, the current one held as it was frozen.
+  // Both page modes show the text as one flow: Book turns it (BookPages.tsx), Scroll scrolls it
+  // (ScrollFlow.tsx). While the analysis runs the text shows plain instead (below).
+  const flow = !data?.analysisPending;
+  const book = prefs.pages === "turn" && flow;
+  // The flow: every segment's plan, the current one held as it was frozen.
   const flowPlans = useMemo(
-    () => (plan ? (book && plans ? plans.map((p, i) => (i === current ? plan : p)) : [plan]) : []),
-    [book, plans, plan, current],
+    () => (plan ? (plans ? plans.map((p, i) => (i === current ? plan : p)) : [plan]) : []),
+    [plans, plan, current],
   );
   // Side by side in the book: the whole flow as one plan.
   const flowPlan = useMemo(
@@ -398,6 +399,25 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   );
   const bookRef = useRef<BookHandle | null>(null);
   const [bookAt, setBookAt] = useState<BookScreen>({ screen: 0, screens: 1, anchor: null });
+  /** Scroll mode: the first word on screen, once the reader has scrolled. */
+  const [scrollAt, setScrollAt] = useState<{ i: number; char: number } | null>(null);
+  // Book and Scroll switched mid-text: the other one opens on the same word.
+  const [shownBook, setShownBook] = useState(book);
+  if (shownBook !== book) {
+    setShownBook(book);
+    const char = book
+      ? scrollAt?.char
+      : bookAt.anchor !== null
+        ? data?.tokens[bookAt.anchor]?.start
+        : undefined;
+    if (char !== undefined) setStartPlace({ segment: current, char });
+    setScrollAt(null);
+    setBookAt((b) => ({ ...b, anchor: null }));
+  }
+  /** Where the flow opens: the saved word, else the start of the resume segment. */
+  const flowStart = plan
+    ? { segment: current, char: startPlace?.char ?? plan.segment.charStart }
+    : null;
   // The whole text's coverage: once per change of the plans, not on every render.
   const difficulty = useMemo(
     () => (plan ? textDifficulty(plans ?? [plan]) : { coverage: 0 }),
@@ -417,6 +437,22 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       left: `${minutesFor(left, wpm)} min left`,
     };
   }, [book, data, flowPlans, bookAt.anchor, bookAt.screen, bookAt.screens, wpm]);
+  // Scroll mode's one line: the share of the words before the first word on screen, and the
+  // time left.
+  const flowChar = scrollAt?.char ?? flowStart?.char;
+  const scrollLeft = useMemo(() => {
+    if (book || !data || flowChar === undefined) return null;
+    let words = 0;
+    let before = 0;
+    for (const p of flowPlans)
+      for (const t of p.tokens) {
+        if (!isWord(t)) continue;
+        words++;
+        if ((data.tokens[t.i]?.start ?? 0) < flowChar) before++;
+      }
+    const pct = words > 0 ? Math.round((before / words) * 100) : 0;
+    return `${pct}% · ${minutesFor(words - before, wpm)} min left`;
+  }, [book, data, flowPlans, flowChar, wpm]);
   /**
    * The reading controls: hidden by a tap in the middle of the page, and on a phone hidden when
    * the reader opens and again after a page turn or a few seconds. What stays is the paper's margin
@@ -426,8 +462,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** How far the text is lifted so the tapped word shows above the word sheet. */
   const [lift, setLift] = useState(0);
   // Not on the finish screen: it is a normal page that scrolls, with the credit at its end.
+  // Scroll has the book's margin row and quiet controls too.
   useEffect(() => {
-    if (!book || complete) return;
+    if (!flow || complete) return;
     const root = document.documentElement;
     root.dataset["book"] = "";
     if (bare) root.dataset["bookBare"] = "";
@@ -435,11 +472,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       delete root.dataset["book"];
       delete root.dataset["bookBare"];
     };
-  }, [book, bare, complete]);
+  }, [flow, bare, complete]);
   // On a phone the controls go again after a few seconds without a touch on them, unless a menu
   // or a sheet of theirs is open.
   useEffect(() => {
-    if (!book || bare || !phoneWide()) return;
+    if (!flow || bare || !phoneWide()) return;
     let timer = 0;
     const later = () => {
       window.clearTimeout(timer);
@@ -458,28 +495,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       window.clearTimeout(timer);
       bar?.removeEventListener("pointerdown", later);
     };
-  }, [book, bare]);
-  // Scroll mode on a phone: the bars go while you scroll down and come back when you scroll up
-  //, the usual mobile pattern; the top bar gives its height back to the text.
-  useEffect(() => {
-    if (book || !phoneWide()) return;
-    const root = document.documentElement;
-    const scroller = document.querySelector<HTMLElement>("main.content");
-    if (!scroller) return;
-    let last = scroller.scrollTop;
-    const onScroll = () => {
-      const top = scroller.scrollTop;
-      const dy = top - last;
-      last = top;
-      if (top > 60 && dy > 4) root.dataset["readerScrolled"] = "";
-      else if (dy < -4 || top <= 60) delete root.dataset["readerScrolled"];
-    };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      scroller.removeEventListener("scroll", onScroll);
-      delete root.dataset["readerScrolled"];
-    };
-  }, [book]);
+  }, [flow, bare]);
   // On a computer the bar's reading tools fade after a few seconds of reading and come back on
   // a mouse move near the top or any key; Back to library stays.
   useEffect(() => {
@@ -541,16 +557,16 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   }, [readingFocus]);
   // A book on the Android phone fills the screen while it's open: no status or navigation bar
   // (a swipe from the edge shows them for a moment). Not tied to the controls: bars coming and
-  // going would move the text.
+  // going would move the text. Scroll too, so both modes look the same.
   useEffect(() => {
-    if (!book || !window.VuurtorenScreen || !phoneWide()) return;
+    if (!flow || !window.VuurtorenScreen || !phoneWide()) return;
     phoneBook.current = true;
     setFullScreen(true);
     return () => {
       phoneBook.current = false;
       setFullScreen(false);
     };
-  }, [book]);
+  }, [flow]);
   // Android's back gesture leaves focus mode first.
   useBackClose(readingFocus, () => setReadingFocus(false));
 
@@ -792,18 +808,22 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // only the blanks' meanings (the hint), Gloss whatever the dial selects.
   // Blanks: always in Cloze mode; in Gloss mode only when the user turns them on.
   const blanks = mode === "cloze" || (mode === "gloss" && (settingsQ.data?.glossClozes ?? false));
-  // The words that get help, per segment: the current one, and in one flow (book mode) also the
-  // next, so help is there when the reader is. One query per segment, so moving on fetches
+  // The words that get help, per segment: the current one and the ones near it in the flow, so
+  // help is there when the reader is. One query per segment, so moving on fetches
   // only the new one (the pair used to be fetched again as a new set).
   const glossSets = useMemo(() => {
     if (!plan) return [];
     // A spread can show three or four segments: one back and three ahead (the left page after a
     // turn had no English).
-    const near: [number, SegmentPlan][] = !book
-      ? [[current, plan]]
-      : [current - 1, current, current + 1, current + 2, current + 3]
-          .filter((k) => k >= 0 && !!plans?.[k])
-          .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!]);
+    const near: [number, SegmentPlan][] = [
+      current - 1,
+      current,
+      current + 1,
+      current + 2,
+      current + 3,
+    ]
+      .filter((k) => k >= 0 && !!plans?.[k])
+      .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!]);
     return near
       .map(([seg, p]) => {
         let idx: number[] = [];
@@ -819,7 +839,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         return { seg, idx: [...new Set(idx)].sort((a, b) => a - b) };
       })
       .filter((g) => g.idx.length > 0);
-  }, [plan, plans, book, current, glossHelp, mode, data, blanks, prefs.clozeMeaning]);
+  }, [plan, plans, current, glossHelp, mode, data, blanks, prefs.clozeMeaning]);
   // The segment on screen first; the others once it is in (SPEED: the language server takes
   // seconds per request, and five at once kept the one on screen waiting).
   const glossHere = glossSets.find((g) => g.seg === current);
@@ -870,16 +890,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   const audio = useReaderAudio();
   const englishAI = prefs.englishAI && aiReady;
-  // The sentences that get their English: the page's; in the book also one segment back and
-  // three ahead (what a spread can show), one query per segment, so a turn fetches only the
-  // new one.
+  // The sentences that get their English: the page's, one segment back and three ahead (what a
+  // spread can show), one query per segment, so moving on fetches only the new one.
   const pairSets = useMemo(() => {
     if (!plan || !side || !data) return [];
-    const near: [number, SegmentPlan][] = !book
-      ? [[current, plan]]
-      : [current - 1, current, current + 1, current + 2, current + 3]
-          .filter((k) => k >= 0 && !!plans?.[k])
-          .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!]);
+    const near: [number, SegmentPlan][] = [
+      current - 1,
+      current,
+      current + 1,
+      current + 2,
+      current + 3,
+    ]
+      .filter((k) => k >= 0 && !!plans?.[k])
+      .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!]);
     return near.map(([seg, p]) => {
       const sents = new Set<number>();
       for (const t of p.tokens) {
@@ -888,7 +911,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       }
       return { seg, sents: [...sents].sort((a, b) => a - b) };
     });
-  }, [plan, plans, book, current, side, data]);
+  }, [plan, plans, current, side, data]);
   const sentenceList = useMemo(() => pairSets.flatMap((p) => p.sents), [pairSets]);
   const pairData = useQueries({
     queries: pairSets.map((p) => ({
@@ -1003,18 +1026,20 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     el?.focus({ preventScroll: true });
   };
 
-  // Book mode: while a word's sheet is open, lift the text so the word stays above it, as the
-  // sheet slides up, fills with the entry, or is pulled up.
+  // While a word's sheet is open, lift the text so the word stays above it, as the sheet slides
+  // up, fills with the entry, or is pulled up. Scroll lifts too: scrolling would move the place.
   useEffect(() => {
-    if (!book || selected === null || !inspectorOpen) return;
+    if (!flow || selected === null || !inspectorOpen) return;
     const sheet = document.querySelector(".inspector-panel");
     if (!sheet) return;
     let frame = 0;
     const run = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const word = document.querySelector(`.book-flow .k-tok[data-i="${selected}"]`);
-        const px = liftAboveSheet(word, document.querySelector(".book"));
+        const word = document.querySelector(
+          `.book-flow .k-tok[data-i="${selected}"], .scroll-flow .k-tok[data-i="${selected}"]`,
+        );
+        const px = liftAboveSheet(word, document.querySelector(".book, .scroll-flow"));
         if (px !== null) setLift(px);
       });
     };
@@ -1031,7 +1056,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       ro?.disconnect();
       sheet.removeEventListener("transitionend", run);
     };
-  }, [book, selected, inspectorOpen]);
+  }, [flow, selected, inspectorOpen]);
 
   /** The Sentence tab asked for (Side by side's English, Ctrl-click). */
   const [sentenceFor, setSentenceFor] = useState<{ n: number; token: number }>();
@@ -1040,9 +1065,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setSelected(i);
     card.restart();
     setInspectorOpen(true);
-    // On a phone the inspector is a bottom sheet: keep the word visible above it. A book page
-    // can't scroll: its text lifts instead (the effect below) and stays on its screen.
-    if (!book) revealAboveSheet(document.querySelector(`.k-tok[data-i="${i}"]`));
+    // On a phone the inspector is a bottom sheet: the text lifts so the word stays above it
+    // (the effect above).
     // The tour opening a word's card is not the learner looking it up.
     if (isTourTap()) return;
     const key = plan?.tokens.find((t) => t.i === i)?.key;
@@ -1050,8 +1074,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const t = tok && tok.particle_of !== null ? (data?.tokens[tok.particle_of] ?? tok) : tok;
     // A word that is another word here ("zijn hond" is not the verb "zijn"; a name; a
     // diminutive) counts as help on this page, but must not bring the lemma's card back.
-    // In book mode the tap may be on the next segment of a spread: check it against its own.
-    const seg = book && plans ? segmentOfToken(plans, i, current) : current;
+    // In the flow the tap may be on another segment: check it against its own.
+    const seg = plans ? segmentOfToken(plans, i, current) : current;
     const segPlan = seg === current ? plan : plans?.[seg];
     const shown = englishOnScreen(seg);
     const blank = segPlan?.clozes.includes(i) || (t && segPlan?.clozes.includes(t.i));
@@ -1095,23 +1119,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     (key, change) => setFrozen((f) => (f ? { ...f, plan: relabelKey(f.plan, key, change) } : f)),
   );
 
-  const isLast = plans ? current >= plans.length - 1 : true;
   const goTo = (n: number) => {
     resetSegmentState();
     setSegment(n);
-  };
-
-  /** Move on after a segment; after the last one the completion panel takes over. */
-  const advance = async () => {
-    if (isLast) {
-      resetSegmentState();
-      setInspectorOpen(false);
-      setComplete(true);
-      void qc.invalidateQueries({ queryKey: ["activity"] });
-      document.getElementById("content")?.scrollTo?.({ top: 0 });
-    } else {
-      goTo(current + 1);
-    }
   };
 
   /**
@@ -1173,23 +1183,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     void qc.invalidateQueries({ queryKey: ["texts"], refetchType: "none" });
   };
 
-  const finish = async () => {
-    if (!plan || !data) return;
-    setFinishing(true);
-    try {
-      await recordSegment(current, plan);
-      await advance();
-    } catch (e) {
-      toast("Could not save your progress", errorText(e));
-    } finally {
-      setFinishing(false);
-    }
-  };
-
   /**
-   * Book mode is one flow: the whole text in the book, its segments one after another. When the
-   * first word on the screen is in a later segment, the ones before are recorded as
-   * read (as Next did); going back just moves the place. The text stays on screen throughout.
+   * The text is one flow (Book and Scroll), its segments one after another. When the first word
+   * on the screen is in a later segment, the ones before are recorded as read (as Next did);
+   * going back just moves the place. The text stays on screen throughout.
    */
   const passing = useRef(false);
   const passTo = async (n: number): Promise<void> => {
@@ -1214,8 +1211,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   };
   // Which segment the screen starts in: the place moves with the reader. An effect, so a move
   // made while a pass was recording is caught up as soon as that pass is in (current changes).
-  const anchorChar =
-    book && bookAt.anchor !== null ? data?.tokens[bookAt.anchor]?.start : undefined;
+  const anchorChar = book
+    ? bookAt.anchor !== null
+      ? data?.tokens[bookAt.anchor]?.start
+      : undefined
+    : scrollAt?.char;
   useEffect(() => {
     if (anchorChar === undefined || !plans) return;
     const seg = segmentAtChar(plans, anchorChar);
@@ -1244,17 +1244,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     }
   };
 
-  /** ‹ › and ← →: the previous page, or the next one (finishing this one; never the text). */
-  const stepPage = (dir: 1 | -1) => {
-    if (finishing || complete || !plan) return;
-    if (dir === -1) {
-      if (current > 0) goTo(current - 1);
-    } else if (!isLast) void finish();
-  };
+  // ← → turn the book's page; Scroll leaves them to the scroller.
   useEffect(() => {
     stepRef.current = (dir) => {
       if (book && bookRef.current) bookRef.current.turn(dir);
-      else stepPage(dir);
     };
   });
   // Android: the volume keys turn pages while the reader is open, when asked for.
@@ -1264,7 +1257,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     return takeVolumeKeys((dir) => stepRef.current(dir));
   }, [volumeOn]);
 
-  // Book mode: the place to the word, saved a little after the turns stop (and on leaving).
+  // The place to the word, saved a little after the reader stops (and on leaving).
   const placeSave = useRef<{ key: string; timer: number; run: (() => void) | null }>({
     key: "",
     timer: 0,
@@ -1279,14 +1272,17 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     }
     setBookAt(s);
     const char = s.anchor !== null ? charOfToken(s.anchor) : undefined;
-
-    if (char === undefined || !services.savePlace) return;
+    if (char !== undefined) savePlaceSoon(char);
+  };
+  /** Save the place at `char` after the pause. `opened` is where this visit opened, if known. */
+  const savePlaceSoon = (char: number, opened?: string) => {
+    if (!services.savePlace) return;
     const ps = placeSave.current;
     const key = `${current}:${char}`;
     // The first place of a visit is where it opened: nothing new to save.
     if (!ps.key) {
-      ps.key = key;
-      return;
+      ps.key = opened ?? key;
+      if (ps.key === key) return;
     }
     if (key === ps.key) return;
     window.clearTimeout(ps.timer);
@@ -1308,13 +1304,16 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     },
     [],
   );
-  // Touch: swipe left or right turns the page, with a short slide of the new page.
-  const [pageEl, setPageEl] = useState<HTMLDivElement | null>(null);
-  const [turn, setTurn] = useState<"next" | "prev" | null>(null);
-  useSwipePages(book ? null : pageEl, (dir) => {
-    setTurn(dir === 1 ? "next" : "prev");
-    stepPage(dir);
-  });
+  /** Scroll mode: the first word on screen, reported once the scrolling settles. */
+  const onScrollAnchor = (a: FlowAnchor) => {
+    // The same word again (a reflow, a small scroll): nothing moved.
+    if (a.char === scrollAt?.char) return;
+    setLift(0);
+    // Scrolling on puts the controls away on a phone, as a page turn does.
+    if (phoneWide()) setBare(true);
+    setScrollAt({ i: a.i, char: a.char });
+    savePlaceSoon(a.char, flowStart ? `${flowStart.segment}:${flowStart.char}` : undefined);
+  };
 
   if (reading.isError && !reading.data && waitingForComputer) {
     return (
@@ -1444,13 +1443,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     );
   }
 
-  /** ‹ › and Next in book mode: the same move to another page, with one slide. */
-  // The scroll reader's ‹ › (book mode is one flow and turns itself).
-  const turnPage = (dir: 1 | -1) => stepPage(dir);
-  const onNext = () => void finish();
-
-  // The words to practise at the end: this page's taps, or in one flow all of the text's.
-  const endTaps = book ? [...new Set([...pageTaps.values()].flat())] : pageTaps.get(current);
+  // The words to practise at the end: all of the text's taps.
+  const endTaps = [...new Set([...pageTaps.values()].flat())];
   const pageBody = (
     <>
       {current === 0 &&
@@ -1491,26 +1485,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           </Button>
         </div>
       ) : null}
-      {/* The book shows every page as one flow, so the notice is for the whole text there. */}
-      {mode === "cloze" && (book ? flowPlans : [plan]).every((p) => p.clozes.length === 0) ? (
+      {/* Every page shows as one flow, so the notice is for the whole text. */}
+      {mode === "cloze" && flowPlans.every((p) => p.clozes.length === 0) ? (
         <p className="reader-cloze-empty" role="status">
           Cloze hides only words you know well, and this page has none yet.
         </p>
       ) : null}
-      <div
-        key={book ? "flow" : current}
-        className="reader-turn"
-        data-turn={turn ?? undefined}
-        onAnimationEnd={(e) => {
-          if (e.target === e.currentTarget) setTurn(null);
-        }}
-      >
+      <div key="flow" className="reader-turn">
         {side ? (
           <SideBySide
-            key={book ? `flow-${epoch}` : `${current}-${epoch}`}
+            key={`flow-${epoch}`}
             text={data.text.content}
             tokens={data.tokens}
-            plan={book && flowPlan ? flowPlan : plan}
+            plan={flowPlan ?? plan}
             pairs={sentencePairs}
             visibility={prefs.english}
             notes={orderNotes}
@@ -1524,7 +1511,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           />
         ) : (
           <Reader
-            key={book ? `flow-${epoch}` : `${current}-${epoch}`}
+            key={`flow-${epoch}`}
             text={data.text.content}
             tokens={data.tokens}
             plans={flowPlans}
@@ -1545,60 +1532,62 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           />
         )}
       </div>
+      {/* Scroll's end card: the credits, the words to practise, Finish. The book shows the
+          credits on the finish screen instead. */}
       {book ? null : (
         <>
           <StoryCredit sourceRef={data.text.sourceRef} />
           <NewsCredit sourceRef={data.text.sourceRef} />
         </>
       )}
-      {simplifyAt === current && !book ? (
-        <SimplifyPage
-          key={current}
-          text={data.text.content.slice(plan.segment.charStart, plan.segment.charEnd)}
-          onClose={() => setSimplifyAt(null)}
-        />
-      ) : null}
-      {(endTaps?.length ?? 0) >= PRACTISE_FROM ? (
+      {endTaps.length >= PRACTISE_FROM ? (
         <section className="page-end" aria-label="Practice this page's words">
           <div className="page-end-chips" lang="nl">
             {/* The same list as the count and the link: in one flow a page with no taps of its
                 own still shows the text's words (it read pageTaps.get(current)! and crashed). */}
-            {endTaps!.slice(0, 6).map((k) => (
+            {endTaps.slice(0, 6).map((k) => (
               <span key={k} className="page-end-chip">
                 {k}
               </span>
             ))}
-            {endTaps!.length > 6 ? (
-              <span className="page-end-chip">+{endTaps!.length - 6}</span>
+            {endTaps.length > 6 ? (
+              <span className="page-end-chip">+{endTaps.length - 6}</span>
             ) : null}
           </div>
           <Link
             to="/practice"
-            search={{ words: endTaps!.join(","), start: "1", from: `text:${textId}` }}
+            search={{ words: endTaps.join(","), start: "1", from: `text:${textId}` }}
             className="k-btn k-btn--secondary"
           >
-            Practice these {endTaps!.length} words
+            Practice these {endTaps.length} words
           </Link>
         </section>
       ) : null}
+      {book ? null : (
+        <div className="scroll-end">
+          {/* Only this ends the text: a fling to the bottom does not. */}
+          <Button variant="primary" disabled={finishing} onClick={() => void finishFlow()}>
+            Finish
+          </Button>
+        </div>
+      )}
     </>
   );
 
   return (
     <ReaderLeave.Provider value={leaveFor}>
       <div
-        ref={setPageEl}
         className="reader-page"
         style={prefsStyle(prefs)}
         {...(prefs.theme !== "app" ? { "data-reading-theme": prefs.theme } : {})}
         {...(readingFocus ? { "data-focus": "" } : {})}
-        {...(book ? { "data-book": "" } : {})}
+        {...(flow ? { "data-book": "" } : {})}
       >
         {toolbarEl
           ? createPortal(
               <>
-                {/* Book mode on a phone has no tab bar: the way back to Read. */}
-                {book ? (
+                {/* The reader on a phone has no tab bar: the way back to Read. */}
+                {flow ? (
                   <Link
                     to="/"
                     className="rbar-back"
@@ -1609,7 +1598,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     <span className="rbar-back-label">Library</span>
                   </Link>
                 ) : null}
-                {book ? <span className="rbar-title">{data.text.title}</span> : null}
+                {flow ? <span className="rbar-title">{data.text.title}</span> : null}
                 <span className="rbar-known" title={knownTitle}>
                   {known}% known
                 </span>
@@ -1784,12 +1773,28 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           >
             {pageBody}
           </BookPages>
-        ) : (
-          pageBody
-        )}
-        {/* In book mode the easier version opens over the page, not in its flow: in the flow
-            it made the page longer and the screens re-measure. */}
-        {book && simplifyAt === current ? (
+        ) : flowStart ? (
+          <ScrollFlow
+            key={`flow-${epoch}`}
+            start={flowStart}
+            plans={plans ?? [plan]}
+            charOf={charOfToken}
+            onAnchor={onScrollAnchor}
+            // The place records the pages passed (passTo, as in the book): nothing to do here.
+            onPass={() => {}}
+            volumeKeys={prefs.volumeKeys && !complete}
+          >
+            <div
+              className="scroll-lift"
+              style={{ "--book-lift": `${inspectorOpen ? lift : 0}px` } as CSSProperties}
+            >
+              {pageBody}
+            </div>
+          </ScrollFlow>
+        ) : null}
+        {/* The easier version opens over the page, not in its flow: in the flow it made the page
+            longer and the screens re-measure. */}
+        {simplifyAt === current ? (
           <div className="simplify-over" role="dialog" aria-label="Simplify this page">
             <SimplifyPage
               key={current}
@@ -1814,7 +1819,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             />
           ) : null}
         </AnchoredPopover>
-        {book ? (
+        {flow ? (
           <div className="book-margin" aria-hidden={!bare}>
             {/* The phone's way back while the controls are hidden. */}
             <Link to="/" className="book-margin-back" tabIndex={bare ? 0 : -1}>
@@ -1858,48 +1863,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             ) : null}
           </div>
         ) : (
-          <nav className="reader-footer" aria-label="Pages">
-            <div className="reader-pager">
-              <button
-                type="button"
-                className="reader-pager-btn"
-                aria-label="Previous page"
-                title="Previous page (←)"
-                disabled={current === 0 || finishing}
-                onClick={() => turnPage(-1)}
-              >
-                <ChevronLeft size={18} aria-hidden />
-              </button>
-              <span className="reader-pager-count">
-                <span aria-hidden>
-                  {current + 1} / {plans?.length}
-                </span>
-                <span className="k-sr">
-                  Page {current + 1} of {plans?.length}
-                </span>
-              </span>
-              <button
-                type="button"
-                className="reader-pager-btn"
-                aria-label="Next page"
-                title="Next page (→)"
-                disabled={isLast || finishing}
-                onClick={() => turnPage(1)}
-              >
-                <ChevronRight size={18} aria-hidden />
-              </button>
-            </div>
-            <Button variant="primary" disabled={finishing} onClick={onNext}>
-              {isLast ? (
-                "Finish"
-              ) : (
-                <>
-                  Next
-                  <ArrowRight size={16} aria-hidden />
-                </>
-              )}
-            </Button>
-          </nav>
+          <div className="book-chrome">
+            <p className="book-left scroll-left" aria-live="polite">
+              {scrollLeft}
+            </p>
+          </div>
         )}
         {inspectorEl
           ? createPortal(

@@ -66,7 +66,7 @@ export function revealAboveSheet(target: Element | null): void {
 }
 
 /**
- * Book mode: how far (px) to lift the text so `target` shows above the sheet where the sheet
+ * Book and Scroll: how far (px) to lift the text so `target` shows above the sheet where the sheet
  * is now (call it again as the sheet grows). Never so far that the word goes under the top of
  * `room` (the page's own box). 0 when it is clear; null without a sheet.
  */
@@ -75,7 +75,7 @@ export function liftAboveSheet(target: Element | null, room: Element | null): nu
   const top = sheetTop();
   if (top === null) return null;
   // The lift the text has at this moment (it may be moving), so the word's own place is known.
-  const lifted = target.closest<HTMLElement>(".book-vp");
+  const lifted = target.closest<HTMLElement>(".book-vp, .scroll-lift");
   const current = lifted ? -new DOMMatrixReadOnly(getComputedStyle(lifted).transform).m42 : 0;
   const r = target.getBoundingClientRect();
   const bottom = r.bottom + current;

@@ -12,8 +12,8 @@ async function openSideBySide() {
   const history = createMemoryHistory({ initialEntries: ["/read/t-regen"] });
   render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
   await userEvent.click(await screen.findByRole("tab", { name: "Side by side" }, SLOW));
-  // The first page holds the first paragraph: two sentences, one row each.
-  await waitFor(() => expect(document.querySelectorAll(".k-sbs-row")).toHaveLength(2));
+  // The whole text as one flow: four sentences, one row each; the first two are the first page.
+  await waitFor(() => expect(document.querySelectorAll(".k-sbs-row")).toHaveLength(4));
   return Array.from(document.querySelectorAll<HTMLElement>(".k-sbs-row"));
 }
 
@@ -22,7 +22,7 @@ const word = (side: "nl" | "en", text: string, row?: HTMLElement) =>
     (el) => el.textContent === text,
   )!;
 
-// One page at a time (the scroll reader): the book shows the whole flow, tested below.
+// The scroll reader; the book, tested below, shows the same flow.
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
@@ -94,8 +94,9 @@ describe("side by side", () => {
     expect(await within(first!).findByText("call")).toBeInTheDocument();
     await userEvent.click(within(group).getByRole("radio", { name: "Tap to show" }));
     expect(readPrefs().english).toBe("tap");
+    // One for each sentence of the flow.
     await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: "Show English" })).toHaveLength(2),
+      expect(screen.getAllByRole("button", { name: "Show English" })).toHaveLength(4),
     );
   });
 

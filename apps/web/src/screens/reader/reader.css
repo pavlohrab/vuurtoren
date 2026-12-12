@@ -282,40 +282,6 @@
   white-space: nowrap;
 }
 
-/* Footer pager: "‹ 1 / 2 ›" */
-.reader-pager {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-.reader-pager-count {
-  min-width: 4.5ch;
-  text-align: center;
-  font-size: 13px;
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-.reader-pager-btn {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ink-muted);
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .reader-pager-btn:hover:not(:disabled) {
-    background: var(--surface-2);
-    color: var(--ink);
-  }
-}
-.reader-pager-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
 .reader-simplify {
   max-width: var(--measure);
   margin: 24px auto 0;
@@ -654,18 +620,6 @@
 :root[data-reading-focus] .main {
   padding-bottom: var(--safe-bottom);
 }
-:root[data-reading-focus] .reader-footer {
-  opacity: 0.55;
-  transition: opacity var(--dur) var(--ease);
-}
-:root[data-reading-focus] .reader-footer:focus-within {
-  opacity: 1;
-}
-@media (hover: hover) {
-  :root[data-reading-focus] .reader-footer:hover {
-    opacity: 1;
-  }
-}
 .reader-focus-exits {
   position: fixed;
   top: calc(var(--s-3) + var(--safe-top));
@@ -712,7 +666,6 @@
   border-radius: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-reading-focus] .reader-footer,
   .reader-focus-exit {
     transition: none;
   }
@@ -1050,37 +1003,6 @@ dl.card-meaning dd,
   color: var(--ink);
   font-size: 0.875rem;
   line-height: 1.5;
-}
-
-/* Touch: a swipe turns the page (useSwipePages.ts); the new page slides in from that side.
-   Horizontal moves on the page are ours, vertical ones scroll. */
-@media (pointer: coarse) {
-  .reader-turn {
-    touch-action: pan-y pinch-zoom;
-  }
-}
-.reader-turn[data-turn="next"] {
-  animation: reader-turn-next var(--dur) var(--ease-out);
-}
-.reader-turn[data-turn="prev"] {
-  animation: reader-turn-prev var(--dur) var(--ease-out);
-}
-@keyframes reader-turn-next {
-  from {
-    opacity: 0;
-    transform: translateX(var(--s-6));
-  }
-}
-@keyframes reader-turn-prev {
-  from {
-    opacity: 0;
-    transform: translateX(calc(-1 * var(--s-6)));
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .reader-turn[data-turn] {
-    animation: none;
-  }
 }
 
 /* Touch targets: the reader bar's icon buttons and menu rows, sized for a finger. */
@@ -2245,48 +2167,6 @@ dl.card-meaning dd,
   margin-bottom: 1.6em;
 }
 
-/* Scroll mode on a phone: scrolling down puts the bars away, scrolling up brings them. */
-@media (max-width: 699px) {
-  :root:not([data-book]) .topbar[data-reader],
-  :root:not([data-book]) .sidebar {
-    transition: transform var(--dur) var(--ease-out);
-  }
-  /* The bar floats over the text, as in the book: it gives its row to the scroller, which
-     starts the text 52 px down, so nothing moves when the bar slides. The negative margin keeps it under the demo or sync notice. */
-  :root:not([data-book]) .topbar[data-reader] {
-    z-index: 6;
-    margin-bottom: -52px;
-    transition:
-      transform var(--dur) var(--ease-out),
-      visibility 0s linear 0s;
-  }
-  :root:not([data-book]) .main:has(> .topbar[data-reader]) .content {
-    padding-top: 52px;
-    scroll-padding-top: 52px;
-  }
-  /* Away, the bar slides under the notice and then hides, so it never shows above it. */
-  :root:not([data-book]) .main:has(> .topbar[data-reader]) > .shell-notices {
-    position: relative;
-    z-index: 7;
-  }
-  :root[data-reader-scrolled]:not([data-book]) .topbar[data-reader] {
-    visibility: hidden;
-    transform: translateY(-100%);
-    transition:
-      transform var(--dur) var(--ease-out),
-      visibility 0s linear var(--dur);
-  }
-  :root[data-reader-scrolled]:not([data-book]) .sidebar {
-    transform: translateY(100%);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-book]) .topbar[data-reader],
-  :root:not([data-book]) .sidebar {
-    transition: none;
-  }
-}
-
 /* On a phone the bars float over the page instead of keeping rows of their own: the page
    keeps only a thin title line and the page numbers, and its height still never changes, so no
    line moves when the bars come and go. */
@@ -2402,9 +2282,44 @@ dl.card-meaning dd,
   outline-offset: -2px;
 }
 
-/* Scroll mode: the text flow in its own scroller, under the fixed margin row. */
+/* Scroll mode: the text flow in its own scroller, under the fixed margin row. The reader page
+   is the book's column (data-book): the scroller takes the room the book would, so the margin
+   row, the bars and the line at the foot are the book's. */
 .scroll-flow {
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.reader-page[data-book] > .scroll-flow {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+/* The text lifts above the word sheet as in the book, so the place does not move. */
+.scroll-lift {
+  padding: 0 24px;
+  transform: translateY(calc(-1 * var(--book-lift, 0px)));
+  transition: transform var(--dur) var(--ease-out);
+}
+.scroll-end {
+  max-width: var(--measure);
+  margin: 40px auto 48px;
+  display: flex;
+  justify-content: flex-end;
+}
+.book-left.scroll-left {
+  justify-content: center;
+}
+/* On a phone the margin row and the line at the foot sit over the page: the scroller starts
+   under the one and ends above the other, as the book's text does. */
+@media (max-width: 699px), (max-height: 559px) {
+  .reader-page[data-book] > .scroll-flow {
+    margin-top: calc(max(var(--safe-top, 0px), 40px) + 4px);
+    margin-bottom: calc(22px + var(--safe-bottom, 0px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-lift {
+    transition: none;
+  }
 }

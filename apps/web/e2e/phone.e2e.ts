@@ -178,7 +178,7 @@ for (const size of SIZES) {
     });
 
     test("Read, the reader bar and the word sheet fit the screen", async ({ page }) => {
-      // Page by page (the scroll reader): book mode is one flow, tested in book.e2e.ts.
+      // The scroll reader; book mode is tested in book.e2e.ts.
       await page.addInitScript(() =>
         localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
       );
@@ -204,32 +204,6 @@ for (const size of SIZES) {
       await page.waitForTimeout(400);
       expect(await overflowing(page, ".inspector-panel, .inspector-panel button")).toEqual([]);
       await shot(page, `word-${size.width}`);
-
-      // A swipe to the left turns on (in book mode the screen, then the page; this demo page is
-      // one screen, so the page). A finger moves on the way, so the swipe moves too.
-      await page.keyboard.press("Escape");
-      const count = page.locator(".reader-pager-count [aria-hidden]");
-      const before = await count.textContent();
-      await page
-        .locator(".book, .reader-turn")
-        .first()
-        .evaluate((el) => {
-          const at = (type: string, x: number, t: number) =>
-            new PointerEvent(type, {
-              pointerType: "touch",
-              isPrimary: true,
-              pointerId: 7,
-              clientX: x,
-              clientY: 300,
-              bubbles: true,
-              timeStamp: t,
-            } as PointerEventInit);
-          el.dispatchEvent(at("pointerdown", 300, 0));
-          el.dispatchEvent(at("pointermove", 220, 40));
-          el.dispatchEvent(at("pointermove", 120, 80));
-          el.dispatchEvent(at("pointerup", 80, 100));
-        });
-      await expect(count).not.toHaveText(before ?? "");
     });
 
     test("a new learner: the welcome, the story in the reader, the word sheet", async ({
@@ -330,39 +304,6 @@ for (const size of SIZES) {
       await showControls(page);
       await page.locator(".topbar .rbar-title").click();
       await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
-    });
-
-    test("scroll mode: scrolling down puts the bars away, scrolling up brings them back", async ({
-      page,
-    }) => {
-      await page.addInitScript(() =>
-        localStorage.setItem(
-          "vuurtoren-reader-prefs",
-          JSON.stringify({ pages: "scroll", size: 4 }),
-        ),
-      );
-      await page.goto("/?demo");
-      await expect(page.getByText("Demo data")).toBeVisible();
-      await page
-        .getByRole("button", { name: /Klaas Vaak/ })
-        .first()
-        .click();
-      await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-      // A short window, so the first page (one sentence here) has something to scroll.
-      await page.setViewportSize({ width: size.width, height: 360 });
-      const html = page.locator("html");
-      const scrollBy = (dy: number) =>
-        page.evaluate((d) => {
-          const el = document.querySelector<HTMLElement>("main.content")!;
-          el.scrollTop += d;
-          el.dispatchEvent(new Event("scroll"));
-        }, dy);
-      await scrollBy(200);
-      await expect(html).toHaveAttribute("data-reader-scrolled", "");
-      await expect(page.locator(".sidebar")).not.toBeInViewport();
-      await scrollBy(-40);
-      await expect(html).not.toHaveAttribute("data-reader-scrolled", "");
-      await expect(page.locator(".sidebar")).toBeInViewport();
     });
 
     test("a long word on the card: the speaker and the close button stay off the forms", async ({
@@ -515,40 +456,6 @@ for (const size of SIZES) {
         expect(box.bottom).toBeLessThanOrEqual(size.height - 34 - 8);
       }
       await shot(page, `insets-${size.width}`);
-    });
-
-    test("a finger swipe turns the page both ways (34px gesture line)", async ({ page }) => {
-      // Page by page (the scroll reader): book mode is one flow, tested in book.e2e.ts.
-      await page.addInitScript(() =>
-        localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
-      );
-      await withInsets(page);
-      await page.goto("/?demo");
-      // A DOM click, not a tap: a tap's follow-up click could land on the reader and turn the page.
-      await page
-        .getByRole("link", { name: "Een dag in Utrecht" })
-        .first()
-        .evaluate((el) => (el as HTMLElement).click());
-      await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-      const count = page.locator(".reader-pager-count [aria-hidden]");
-      await expect(count).toHaveText(/^1 \/ \d+$/);
-      // Let the cover-to-reader transition end: during it the page itself takes every touch.
-      await page.waitForTimeout(600);
-      const box = (await page.locator(".reader-turn").boundingBox())!;
-      const y = box.y + Math.min(box.height / 2, 120);
-      const [left, right] = [size.width * 0.2, size.width * 0.8];
-      await swipe(page, [right, y], [left, y + 8]);
-      await expect(count).toHaveText(/^2 \/ \d+$/);
-      // The last page can be short: swipe back on its own text, after its slide.
-      await page.waitForTimeout(600);
-      const back = (await page.locator(".reader-turn .k-tok").first().boundingBox())!;
-      const y2 = back.y + back.height / 2;
-      await swipe(page, [left, y2], [right, y2]);
-      await expect(count).toHaveText(/^1 \/ \d+$/);
-      // A mostly vertical drag is a scroll, not a page turn.
-      await swipe(page, [size.width / 2, y + 100], [size.width / 2 + 30, y - 60]);
-      await page.waitForTimeout(300);
-      await expect(count).toHaveText(/^1 \/ \d+$/);
     });
 
     test("side by side on a bundled story: English under each sentence, pairs, structure", async ({

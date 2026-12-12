@@ -363,10 +363,9 @@ describe("Reader grammar", () => {
   });
 
   it("passes the sentence's grammar to Explain this sentence", async () => {
-    // Page by page with Next: the scroll reader (book mode is one flow).
+    // The scroll reader: the second page's sentence is in the flow from the start.
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     setup("/read/t-utrecht", (s) => ({ ...s, ...createMockAI(() => Promise.resolve()) }));
-    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
     await screen.findAllByText("staat");
     await userEvent.click(tok("staat"));
     // Explain sits in the word sheet's Sentence tab, which lists the grammar found as well.

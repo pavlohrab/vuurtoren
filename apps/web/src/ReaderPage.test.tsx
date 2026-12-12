@@ -1,10 +1,26 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, type AppProps } from "./App.js";
 import { recentErrors } from "./feedback/feedback.js";
 import { createMockServices } from "./services/mock.js";
+import {
+  LINE,
+  fakeFlowLayout,
+  flowScroller,
+  flowWord,
+  scrollToWord,
+} from "./screens/reader/fakeFlowLayout.js";
 import type { AppServices } from "./services/types.js";
 
 /** The shell's word panel (inert, i.e. closed and out of reach, until a word is chosen). */
@@ -57,28 +73,27 @@ describe("ReaderPage: the Translations slider", () => {
     slider.focus();
     for (let k = 0; k < 6; k++) await userEvent.keyboard("{PageUp}");
     await new Promise((r) => setTimeout(r, 1000));
-    // Scroll mode, one page: only the words for where the slider stopped, not the levels on the way.
+    // Only the words for where the slider stopped, not the levels on the way.
     expect(new Set(asked.slice(before)).size).toBe(1);
   });
 });
 
 describe("ReaderPage", () => {
-  // Page by page, with Next and the page counter: the scroll reader. Book mode is one flow,
-  // tested in e2e/book.e2e.ts.
+  // The scroll reader: the whole text as one flow, Finish at its end. Book mode is tested in
+  // e2e/book.e2e.ts.
   beforeEach(() => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
   });
   it("starts a different text from its own beginning, with no selection", async () => {
     const { history } = setup("/read/t-utrecht");
-    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
-    expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
     await userEvent.click(await screen.findByText("trein"));
     // Let the selected word's inspector finish loading first, so no request of the previous
     // text is still in flight when the route changes, and wait for (rather than read) the
     // state after the switch, so the test does not depend on timing.
     expect(await screen.findByRole("heading", { name: /trein/ })).toBeInTheDocument();
     await act(async () => history.push("/read/t-markt"));
-    expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
+    expect(await screen.findByText(/^0% · \d+ min left$/)).toBeInTheDocument();
+    expect(await screen.findByText("buurvrouw")).toBeInTheDocument();
     expect(await screen.findByText(/Select a word in the text/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Add to Anki" })).toBeNull());
     // The word panel of the previous text does not stay open.
@@ -118,7 +133,7 @@ describe("ReaderPage", () => {
     expect(screen.queryByText("This text was not found")).toBeNull();
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
+    expect(await screen.findByText(/^0% · \d+ min left$/)).toBeInTheDocument();
   });
 
   it("shows the language server's own error under the message, and a report carries it", async () => {
@@ -149,7 +164,7 @@ describe("ReaderPage", () => {
     expect(await screen.findByText("This text could not be opened")).toBeVisible();
     ready = true;
     await act(async () => void window.dispatchEvent(new Event("focus")));
-    expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
+    expect(await screen.findByText(/^0% · \d+ min left$/)).toBeInTheDocument();
   });
 
   it("shows the saved story while word help is unavailable and restores the reader on retry", async () => {
@@ -167,31 +182,8 @@ describe("ReaderPage", () => {
     expect(screen.getByRole("article")).toHaveTextContent(/trein/);
     valid = true;
     await userEvent.click(screen.getByRole("button", { name: "Retry word help" }));
-    expect(await screen.findByText("Page 2 of 2")).toBeVisible();
-  });
-
-  it("submits a segment once, and resumes at the next one", async () => {
-    const finish = vi.fn();
-    const { history } = setup("/read/t-utrecht", (s) => ({
-      ...s,
-      finishSegment: async (...args) => {
-        finish(...args);
-        return s.finishSegment(...args);
-      },
-    }));
-    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Previous page" }));
-    expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
-    expect(finish).toHaveBeenCalledTimes(1);
-    expect(finish.mock.calls[0]?.[1]).toBe(0);
-
-    // Leaving and coming back resumes at the segment after the finished one.
-    await act(async () => history.push("/library"));
-    await screen.findAllByText("Op de markt");
-    await act(async () => history.push("/read/t-utrecht"));
-    expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
+    // Back on the page it was on: the second, part of the way in.
+    expect(await screen.findByText(/^[1-9]\d*% · \d+ min left$/)).toBeVisible();
   });
 
   it("counts unanswered blanks as answered with no credit", async () => {
@@ -206,7 +198,7 @@ describe("ReaderPage", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
     await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Show answers" }));
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(finish).toHaveBeenCalled());
     expect(finish.mock.calls[0]?.[2]).toMatchObject({ clozeAccuracy: 0 });
   });
@@ -221,7 +213,7 @@ describe("ReaderPage", () => {
       },
     }));
     await userEvent.click(await screen.findByRole("tab", { name: "Gloss" }));
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(finish).toHaveBeenCalled());
     expect(finish.mock.calls[0]?.[2]).toMatchObject({ englishShown: true });
   });
@@ -236,7 +228,7 @@ describe("ReaderPage", () => {
       },
     }));
     await userEvent.click(await screen.findByText("zus"));
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(finish).toHaveBeenCalled());
     const out = finish.mock.calls[0]?.[2];
     expect(out.signal.lookupsPer100).toBeGreaterThan(0);
@@ -255,7 +247,7 @@ describe("ReaderPage", () => {
     }));
     await userEvent.click(await screen.findByRole("tab", { name: "Side by side" }));
     await userEvent.click(await screen.findByText("zus"));
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(finish).toHaveBeenCalled());
     const out = finish.mock.calls[0]?.[2];
     expect(out.lookupsPer100).toBeGreaterThan(0);
@@ -275,7 +267,7 @@ describe("ReaderPage", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
     await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Show answers" }));
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(finish).toHaveBeenCalled());
     const credits = finish.mock.calls[0]?.[2].blankCredits as number[];
     expect(credits.length).toBeGreaterThan(0);
@@ -292,7 +284,7 @@ describe("ReaderPage", () => {
       },
     }));
     await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(finish).toHaveBeenCalled());
     expect(finish.mock.calls[0]?.[2].blankCredits).toEqual([]);
   });
@@ -313,7 +305,7 @@ describe("ReaderPage", () => {
     await userEvent.click(word("mooie"));
     await userEvent.click(word("zus"));
     await userEvent.click(word("zus"));
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(finish).toHaveBeenCalled());
     const out = finish.mock.calls[0]?.[2];
     // Three taps in all; one new word without its English for the signal.
@@ -329,7 +321,7 @@ describe("ReaderPage", () => {
         return s.finishSegment(...args);
       },
     }));
-    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Finish" }));
     await waitFor(() => expect(finish).toHaveBeenCalled());
     expect(finish.mock.calls[0]?.[2].blankCredits).toEqual([]);
   });
@@ -343,7 +335,7 @@ describe("ReaderPage", () => {
         return s.finishSegment(...args);
       },
     }));
-    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Finish" }));
     await waitFor(() => expect(finish).toHaveBeenCalled());
     expect(finish.mock.calls[0]?.[2]).toMatchObject({ englishShown: false });
   });
@@ -355,21 +347,22 @@ describe("ReaderPage", () => {
         throw new Error("Disk is full");
       },
     }));
-    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Finish" }));
     expect(await screen.findByText("Disk is full")).toBeInTheDocument();
-    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    // The text stays open.
+    expect(screen.getByRole("button", { name: "Finish" })).toBeInTheDocument();
   });
 
   it("leaves arrow keys to focused buttons", async () => {
     setup("/read/t-utrecht");
-    const next = await screen.findByRole("button", { name: "Next" });
+    const next = await screen.findByRole("button", { name: "Finish" });
     next.focus();
     await userEvent.keyboard("{ArrowRight}");
     expect(next).toHaveFocus();
   });
 });
 
-describe("the reader bar, footer and word panel", () => {
+describe("the reader bar and word panel", () => {
   it("shows one slim bar: known share, mode switch, Aa and …, and no inspector toggle", async () => {
     setup("/read/t-utrecht");
     expect(await screen.findByText(/^\d+% known$/)).toHaveAttribute(
@@ -486,24 +479,6 @@ describe("the reader bar, footer and word panel", () => {
     await userEvent.click(screen.getByRole("button", { name: /Close the word panel/ }));
     await waitFor(() => expect(inspector()).toHaveAttribute("inert"));
   });
-
-  it("the footer turns pages with ‹ › and the arrow keys; the last page says Finish", async () => {
-    setup("/read/t-utrecht");
-    const prev = await screen.findByRole("button", { name: "Previous page" });
-    expect(prev).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
-    expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Finish" })).toBeInTheDocument();
-    act(() => document.body.focus());
-    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
-    expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
-    fireEvent.keyDown(document.body, { key: "ArrowRight" });
-    expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
-    // → on the last page does not finish the text.
-    fireEvent.keyDown(document.body, { key: "ArrowRight" });
-    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
-  });
 });
 
 describe("Anki write actions in the inspector", () => {
@@ -511,9 +486,9 @@ describe("Anki write actions in the inspector", () => {
   const inspectorButtons = (...names: string[]) =>
     names.forEach((n) => expect(screen.getByRole("button", { name: n })).toBeInTheDocument());
 
+  // One flow: the second page's words are there from the start.
   async function openSecondSegment() {
-    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
-    await screen.findByText("Page 2 of 2");
+    await screen.findByText("neemt");
   }
 
   it("absent word: Mark known adds it as known, then offers Follow your Anki card (Anki mode)", async () => {
@@ -680,4 +655,199 @@ describe("ReaderPage: Cloze in Book mode", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
     expect(await screen.findByText(/Cloze hides only words you know well/)).toBeInTheDocument();
   });
+});
+
+describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
+  let restoreLayout = () => {};
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+  });
+  afterEach(() => restoreLayout());
+
+  const scroller = flowScroller;
+  const indexOf = (text: string) => Number(flowWord(text).dataset["i"]);
+  const finishes = (s: AppServices) => {
+    const finish = vi.fn();
+    return {
+      finish,
+      wrap: (): AppServices => ({
+        ...s,
+        finishSegment: async (...args) => {
+          finish(...args);
+          return s.finishSegment(...args);
+        },
+      }),
+    };
+  };
+
+  it("shows the whole text as one flow, with no Next, ‹ › or page count", async () => {
+    setup("/read/t-utrecht");
+    expect(await screen.findByText("zus")).toBeInTheDocument();
+    // The second page's words are there too.
+    expect(screen.getByText("neemt")).toBeInTheDocument();
+    expect(document.querySelector(".scroll-flow")).not.toBeNull();
+    expect(document.querySelector(".book")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Previous page" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+    expect(screen.queryByText(/1 \/ 2|Page 1 of 2/)).toBeNull();
+    expect(screen.getByText(/^0% · \d+ min left$/)).toBeInTheDocument();
+  });
+
+  it("records each page passed once, and going back only moves the place", async () => {
+    let finish = vi.fn();
+    setup("/read/t-utrecht", (s) => {
+      const f = finishes(s);
+      finish = f.finish;
+      return f.wrap();
+    });
+    await screen.findByText("trein");
+    scrollToWord("trein");
+    await waitFor(() => expect(finish).toHaveBeenCalledTimes(1));
+    expect(finish.mock.calls[0]?.[1]).toBe(0);
+    expect(await screen.findByText(/^[1-9]\d*% · \d+ min left$/)).toBeInTheDocument();
+    scrollToWord("Ik");
+    await waitFor(() => expect(screen.getByText(/^0% · /)).toBeInTheDocument());
+    scrollToWord("trein");
+    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await new Promise((r) => setTimeout(r, 300));
+    expect(finish).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends with the credits, Practise these words and Finish; only Finish ends the text", async () => {
+    let finish = vi.fn();
+    setup("/read/t-utrecht", (s) => {
+      const f = finishes(s);
+      finish = f.finish;
+      return {
+        ...f.wrap(),
+        getReading: async (id) => {
+          const v = await s.getReading(id);
+          return v && { ...v, text: { ...v.text, sourceRef: "news:2026-12-01:een-dag" } };
+        },
+        newsItem: async () => ({ kind: "story", date: "2026-12-01" }) as never,
+      };
+    });
+    // Taps on both pages: the end offers the whole text's words.
+    await userEvent.click(await screen.findByText("zus"));
+    scrollToWord("trein");
+    await waitFor(() => expect(finish).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByText("trein"));
+    expect(await screen.findByText(/Written for Vuurtoren/)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Practice these 2 words" })).toBeInTheDocument();
+    // Scrolled to the very end, the text is not finished.
+    scroller().scrollTop = 10_000;
+    fireEvent.scroll(scroller());
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByRole("heading", { name: "Een dag in Utrecht", level: 2 })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+    expect(
+      await screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 }),
+    ).toBeInTheDocument();
+    expect(finish.mock.calls.map((c) => c[1])).toEqual([0, 1]);
+  });
+
+  it("saves the place after the pause and reopens on that word", async () => {
+    const save = vi.fn();
+    const { services } = setup("/read/t-utrecht", (s) => ({
+      ...s,
+      savePlace: async (...args) => {
+        save(...args);
+        return s.savePlace!(...args);
+      },
+    }));
+    await screen.findByText("grachten");
+    scrollToWord("grachten");
+    await new Promise((r) => setTimeout(r, 500));
+    // Not yet: the place waits for the reader to stop.
+    expect(save).not.toHaveBeenCalled();
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    const at = indexOf("grachten");
+    expect(save.mock.calls[0]).toEqual(["t-utrecht", 0, expect.any(Number)]);
+
+    // Opened again later (a new start of the app: nothing cached).
+    cleanup();
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/read/t-utrecht"] })}
+      />,
+    );
+    await screen.findByText("grachten");
+    await waitFor(() => expect(scroller().scrollTop).toBe(at * LINE));
+  });
+
+  it("saves one place for one word, also when it is reported again", async () => {
+    const save = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      savePlace: async (...args) => {
+        save(...args);
+        return s.savePlace!(...args);
+      },
+    }));
+    await screen.findByText("grachten");
+    scrollToWord("grachten");
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1), { timeout: 4000 });
+    // The same word again (a small scroll within its line).
+    scroller().scrollTop += 5;
+    fireEvent.scroll(scroller());
+    await new Promise((r) => setTimeout(r, 2000));
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens a text read before without a saved word at the start of its last page", async () => {
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const v = await s.getReading(id);
+        if (!v) return v;
+        const text = { ...v.text, lastSegment: 1 };
+        delete text.place;
+        return { ...v, text };
+      },
+    }));
+    await screen.findByText("Vandaag");
+    await waitFor(() => expect(scroller().scrollTop).toBe(indexOf("Vandaag") * LINE));
+    expect(screen.getByText(/^[1-9]\d*% · \d+ min left$/)).toBeInTheDocument();
+  });
+
+  it("opens a new text in Scroll when Scroll is set", async () => {
+    setup("/read/t-markt");
+    expect(await screen.findByText("buurvrouw")).toBeInTheDocument();
+    expect(document.querySelector(".scroll-flow")).not.toBeNull();
+    expect(scroller().scrollTop).toBe(0);
+  });
+
+  it("keeps the word when the pages are switched to Book and back", async () => {
+    setup("/read/t-utrecht");
+    await screen.findByText("trein");
+    scrollToWord("grachten");
+    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    const settings = () => screen.getByRole("button", { name: "Reading settings" });
+    await userEvent.click(settings());
+    await userEvent.click(await screen.findByRole("radio", { name: "Book" }));
+    await waitFor(() => expect(document.querySelector(".book")).not.toBeNull());
+    await userEvent.click(screen.getByRole("radio", { name: "Scroll" }));
+    await waitFor(() => expect(document.querySelector(".scroll-flow")).not.toBeNull());
+    await waitFor(() => expect(scroller().scrollTop).toBe(indexOf("grachten") * LINE));
+  });
+});
+
+describe("ReaderPage: while the analysis runs", () => {
+  for (const pages of ["turn", "scroll"]) {
+    it(`shows the text plain in ${pages === "turn" ? "Book" : "Scroll"}`, async () => {
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages }));
+      setup("/read/t-utrecht", (s) => ({
+        ...s,
+        getReading: async (id) => {
+          const v = await s.getReading(id);
+          return v && { ...v, tokens: [], plans: [], analysisPending: true };
+        },
+      }));
+      expect(await screen.findByRole("article")).toHaveTextContent(/trein/);
+      expect(document.querySelector(".book, .scroll-flow, .k-tok")).toBeNull();
+    });
+  }
 });

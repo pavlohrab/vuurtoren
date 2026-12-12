@@ -113,10 +113,10 @@ describe("AI settings and reader helpers", () => {
   });
 
   it("offers Simplify this page only with a provider, and keeps the original", async () => {
-    // Page by page with Next: the scroll reader (book mode is one flow).
+    // The scroll reader: Finish at the end of the flow shows the text is there.
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     const off = setup("/read/t-utrecht", false);
-    await screen.findByRole("button", { name: "Next" });
+    await screen.findByRole("button", { name: "Finish" });
     await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
     await screen.findByRole("menu", { name: "More reading options" });
     expect(screen.queryByRole("menuitem", { name: "Simplify this page" })).toBeNull();
