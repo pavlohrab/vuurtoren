@@ -85,6 +85,10 @@ export function createApiServer(opts: ApiOptions): Server {
         const { done, makesVault } = mayWrite(who, parts, method);
         if (method === "PUT") {
           const bytes = new Uint8Array(await readBody(req, MAX_SYNC_FILE_BYTES));
+          // The body took time: start new sync or put back may have signed this token out since.
+          if (who.via === "sync" && !auth.syncTokens.get(who.tokenId)) {
+            throw new HttpFail(401, "Sign-in required.");
+          }
           // A new vault (If-None-Match: *, or a token's first one): only when there is none
           // yet, also when two devices press Start at the same moment.
           if (makesVault || req.headers["if-none-match"] === "*") {

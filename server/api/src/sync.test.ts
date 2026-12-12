@@ -1,6 +1,7 @@
 /** `/api/sync`: sealed files of devices, opened by a session or a sync token (and nothing else). */
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -480,6 +481,32 @@ describe("/api/sync: start new sync from the page", () => {
     expect(list[0]!.bytes).toBeGreaterThan(0);
     expect(list[0]!.name).toBe(body.moved);
     expect(Number.isNaN(Date.parse(list[0]!.at))).toBe(false);
+  });
+
+  /** A write whose body is cut in two: the first half now, the rest after `between` ran. */
+  const slowWrite = (token: string, method: string, path: string, between: () => Promise<unknown>) =>
+    new Promise<number>((resolve, reject) => {
+      const req = request(
+        file(path),
+        { method, headers: { authorization: `Bearer ${token}`, "content-length": "4" } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
+      req.on("error", reject);
+      req.write("ab");
+      setTimeout(() => void between().then(() => req.end("cd"), reject), 50);
+    });
+
+  it("refuses an upload that was still arriving when start-new signed the device out", async () => {
+    const cookie = await session();
+    const a = await syncToken(cookie);
+    const status = await slowWrite(a.token, "PUT", "vuurtoren/devices/aaa/01J.kev", () =>
+      asSession(cookie, "/api/sync/start-new"),
+    );
+    expect(status).toBe(401);
+    expect(existsSync(join(dir, "sync", "vuurtoren", "devices"))).toBe(false);
   });
 
   it("start-new with nothing to move signs out and moves nothing", async () => {
