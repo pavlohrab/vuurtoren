@@ -160,7 +160,9 @@ def fetch_html(url: str) -> tuple[bytes, str]:
                     return body, current
                 location = resp.headers.get("location")
                 if not location:
-                    raise ServiceError(422, "The site sent a broken redirect, so the page could not be fetched.")
+                    raise ServiceError(
+                        422, "The site sent a broken redirect, so the page could not be fetched."
+                    )
                 current = urljoin(current, location)
             raise ServiceError(422, f"Too many redirects (more than {MAX_REDIRECTS}).")
     except httpx.TimeoutException as e:
