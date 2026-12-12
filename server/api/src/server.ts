@@ -4,14 +4,27 @@
  *
  *   GET  /api/health   open; { ok, service, authRequired, authMethods }
  *   *    /api/auth/*   sign-in, sign-out, session check, sync tokens (see auth/index.ts)
- *   GET  /api/sync/list?dir=   names in a sync folder        (see sync.ts: sealed files of
- *   GET  /api/sync/file?path=  a sync file                     your devices; also accepts a
- *   PUT  /api/sync/file?path=  write one (raw body)            sync token, which opens
- *   DELETE /api/sync/file?path=  remove one                    nothing else)
- *   POST /api/sync/pair-code   a one-time pairing code for a phone (signed in)
- *   POST /api/sync/pair        {code, name}: the code buys the phone its own sync token
+ *
+ * The sync files of your devices (see sync.ts). A session or a sync token opens these:
+ *   GET    /api/sync/list?dir=    names in a sync folder
+ *   GET    /api/sync/file?path=   a sync file
+ *   PUT    /api/sync/file?path=   write one (raw body)
+ *   DELETE /api/sync/file?path=   remove one
+ *   POST   /api/sync/archive      move the sync data aside        (a session, or a sync token
+ *   POST   /api/sync/restore?name=[&replace=1]  put it back        that may replace the vault)
  *   A sync token writes only its own device's folder and images; with auth off, /api/sync
  *   answers this site and VUURTOREN_ALLOWED_ORIGINS only.
+ *
+ * The server's page (signed in, never a sync token):
+ *   POST   /api/sync/pair-code         a one-time pairing code for a phone
+ *   GET    /api/sync/archived          the earlier sync data: { archives: {name, at, bytes}[] }
+ *   POST   /api/sync/start-new         move the sync data aside and log every device out
+ *   POST   /api/sync/put-back?name=    put earlier sync data back, the same way
+ *   DELETE /api/sync/archived?name=    delete earlier sync data for good
+ *   start-new and put-back answer { moved, loggedOut }; loggedOut is null with sign-in off.
+ *
+ * Open, because the code is the credential:
+ *   POST   /api/sync/pair              {code, name}: the code buys the phone its own sync token
  *
  * When auth is on (password and/or token) every endpoint except health and the sign-in routes
  * needs a session cookie or `Authorization: Bearer <token>`. State-changing requests are
@@ -20,7 +33,13 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { type Auth, type Identity, createAuth } from "./auth/index.js";
 import { HttpFail, json, readBody } from "./http-util.js";
-import { MAX_SYNC_FILE_BYTES, SyncFiles, syncPath, syncWriteProblem } from "./sync.js";
+import {
+  MAX_SYNC_FILE_BYTES,
+  SyncFiles,
+  VAULT_NOT_YOURS,
+  syncPath,
+  syncWriteProblem,
+} from "./sync.js";
 
 export interface ApiOptions {
   /** Folder of the sync files. */
@@ -82,12 +101,16 @@ export function createApiServer(opts: ApiOptions): Server {
         return;
       }
       if (method === "PUT" || method === "DELETE") {
-        const { done, makesVault } = mayWrite(who, parts, method);
+        const { done, makesVault, takesVault } = mayWrite(who, parts, method);
         if (method === "PUT") {
           const bytes = new Uint8Array(await readBody(req, MAX_SYNC_FILE_BYTES));
           // The body took time: start new sync or put back may have signed this token out since.
           if (who.via === "sync" && !auth.syncTokens.get(who.tokenId)) {
             throw new HttpFail(401, "Sign-in required.");
+          }
+          // Two devices took the vault at once: the first one owns it.
+          if (takesVault && auth.syncTokens.vaultHeld()) {
+            throw new HttpFail(403, VAULT_NOT_YOURS);
           }
           // A new vault (If-None-Match: *, or a token's first one): only when there is none
           // yet, also when two devices press Start at the same moment.
@@ -102,10 +125,6 @@ export function createApiServer(opts: ApiOptions): Server {
       }
     }
     // Start again on this server: the old data moves aside, never deleted.
-    if (path === "/api/sync/archives" && method === "GET") {
-      mayReplace(who);
-      return json(res, 200, { ok: true, archives: sync.archives() }, headers);
-    }
     if (path === "/api/sync/archive" && method === "POST") {
       mayReplace(who);
       return json(res, 200, { ok: true, archive: sync.archive() }, headers);
@@ -115,34 +134,45 @@ export function createApiServer(opts: ApiOptions): Server {
       sync.restore(q.get("name") ?? "", q.get("replace") === "1");
       return json(res, 200, { ok: true }, headers);
     }
-    // The server's page: start new, put a copy back, delete a copy. A signed-in session only.
-    if (path === "/api/sync/copies" && method === "GET") {
-      onlyPage(who);
-      return json(res, 200, { ok: true, copies: sync.archiveList() }, headers);
-    }
-    if (path === "/api/sync/start-new" && method === "POST") {
-      onlyPage(who);
-      const moved = sync.archive();
-      return json(res, 200, { ok: true, moved, signedOut: auth.syncTokens.revokeAll() }, headers);
-    }
-    if (path === "/api/sync/put-back" && method === "POST") {
-      onlyPage(who);
-      const moved = sync.restore(q.get("name") ?? "", true);
-      return json(res, 200, { ok: true, moved, signedOut: auth.syncTokens.revokeAll() }, headers);
-    }
-    if (path === "/api/sync/copy" && method === "DELETE") {
-      onlyPage(who);
-      sync.deleteArchive(q.get("name") ?? "");
-      return json(res, 200, { ok: true }, headers);
-    }
     throw new HttpFail(404, "Not found.");
   }
 
-  /** The page's own actions: never a sync token, not even one that may replace the vault. */
-  function onlyPage(who: Identity): void {
-    if (who.via === "sync") {
-      throw new HttpFail(403, "Only the server's page can do this. Sign in there.");
+  /**
+   * The server's page: list, start new, put back, delete. Routed like pair-code ("api" scope), so
+   * a sync token gets a 401. Returns false for any other path.
+   */
+  function pageAction(req: IncomingMessage, res: ServerResponse, path: string, method: string) {
+    const archived = path === "/api/sync/archived";
+    if (
+      !(archived && (method === "GET" || method === "DELETE")) &&
+      !((path === "/api/sync/start-new" || path === "/api/sync/put-back") && method === "POST")
+    ) {
+      return false;
     }
+    const who = auth.require(req);
+    const headers = auth.responseHeaders(who);
+    const name = new URL(req.url ?? "/", "http://x").searchParams.get("name") ?? "";
+    if (archived && method === "GET") {
+      json(res, 200, { ok: true, archives: sync.archiveList() }, headers);
+      return true;
+    }
+    if (archived) {
+      sync.deleteArchive(name);
+      console.log(`[vuurtoren-api] earlier sync data ${name} deleted`);
+      json(res, 200, { ok: true }, headers);
+      return true;
+    }
+    const putBack = path === "/api/sync/put-back";
+    const moved = putBack ? sync.restore(name, true) : sync.archive();
+    const revoked = auth.syncTokens.revokeAll();
+    console.log(
+      putBack
+        ? `[vuurtoren-api] earlier sync data ${name} put back (moved aside: ${moved ?? "nothing"}, ${revoked} sync tokens revoked)`
+        : `[vuurtoren-api] sync started new (moved aside: ${moved ?? "nothing"}, ${revoked} sync tokens revoked)`,
+    );
+    // With sign-in off no device needs a token, so nobody was logged out.
+    json(res, 200, { ok: true, moved, loggedOut: auth.enabled ? revoked : null }, headers);
+    return true;
   }
 
   /** Moving the sync data aside or back: a session, or a sync token that may replace the vault. */
@@ -165,11 +195,17 @@ export function createApiServer(opts: ApiOptions): Server {
     who: Identity,
     parts: string[],
     method: "PUT" | "DELETE",
-  ): { done: () => void; makesVault: boolean } {
-    if (who.via !== "sync") return { done: () => undefined, makesVault: false };
+  ): { done: () => void; makesVault: boolean; takesVault: boolean } {
+    if (who.via !== "sync") return { done: () => undefined, makesVault: false, takesVault: false };
     const rights = auth.syncTokens.get(who.tokenId);
     if (!rights) throw new HttpFail(401, "Sign-in required.");
-    const verdict = syncWriteProblem(parts, method, rights, sync.exists(parts));
+    const verdict = syncWriteProblem(
+      parts,
+      method,
+      rights,
+      sync.exists(parts),
+      auth.syncTokens.vaultHeld(),
+    );
     if ("problem" in verdict) throw new HttpFail(403, verdict.problem);
     if (verdict.claim) {
       // Two first writes at once to different folders: one of them wins.
@@ -180,9 +216,10 @@ export function createApiServer(opts: ApiOptions): Server {
     }
     return {
       done: () => {
-        if (verdict.madeVault) auth.syncTokens.allowVault(who.tokenId);
+        if (verdict.madeVault || verdict.takesVault) auth.syncTokens.allowVault(who.tokenId);
       },
       makesVault: verdict.madeVault === true,
+      takesVault: verdict.takesVault === true,
     };
   }
 
@@ -232,10 +269,9 @@ export function createApiServer(opts: ApiOptions): Server {
     if (csrf) throw new HttpFail(403, `Request refused (${csrf}).`);
     if (await auth.route(req, res, path)) return;
 
-    if (path === "/api/sync/pair-code" && method === "POST") {
-      // Signed in: a session or the server's token, never a sync token.
-      return auth.pairCode(req, res);
-    }
+    // Signed in: a session or the server's token, never a sync token.
+    if (path === "/api/sync/pair-code" && method === "POST") return auth.pairCode(req, res);
+    if (pageAction(req, res, path, method)) return;
     if (isSync) {
       const cors = syncCors(req, auth);
       try {

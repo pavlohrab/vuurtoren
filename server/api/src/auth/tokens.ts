@@ -8,8 +8,8 @@
  *
  * A sync token belongs to one device: the first device folder it writes to becomes its own
  * (`device`), and it may write only there and to the shared images. It may replace vault.json
- * (a passphrase change, a new recovery key) only when it made that vault or was made with
- * `vault` allowed.
+ * (a passphrase change, a new recovery key) only when it made that vault, was made with
+ * `vault` allowed, or no token may replace it (then it may from now on).
  *
  * Pairing codes connect a phone without copying a token: a signed-in page asks for a one-time
  * code (`newPairCode`, valid `PAIR_CODE_MS`, shown as a QR code), and the phone trades it for a
@@ -169,6 +169,11 @@ export class TokenStore {
   /** Let a token replace vault.json from now on (it made the vault). */
   allowVault(id: string): void {
     this.db.prepare(`UPDATE sync_tokens SET vault = 1 WHERE id = ?`).run(id);
+  }
+
+  /** True when any sync token may replace vault.json. */
+  vaultHeld(): boolean {
+    return this.db.prepare(`SELECT 1 FROM sync_tokens WHERE vault = 1 LIMIT 1`).get() !== undefined;
   }
 
   /** True when a token with this id existed. */

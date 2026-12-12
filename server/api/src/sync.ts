@@ -32,11 +32,26 @@ const TMP = ".tmp-";
 const ROOT = "vuurtoren";
 const ARCHIVE_PREFIX = "vuurtoren-replaced-";
 
-/** The ISO time in an archive's name (`vuurtoren-replaced-20261212T101500Z`, maybe `-2`). */
+/** An archive's name: `vuurtoren-replaced-20261212T101500Z`, maybe with `-2`, `-3`… */
+const ARCHIVE_NAME = /^vuurtoren-replaced-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z(?:-(\d+))?$/;
+
+/** The ISO time in an archive's name, or "". */
 function stampToIso(name: string): string {
-  const m = /^vuurtoren-replaced-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/.exec(name);
+  const m = ARCHIVE_NAME.exec(name);
   return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z` : "";
 }
+
+/** Sorts archives oldest first: by the time, then by the `-n` suffix as a number. */
+function archiveOrder(a: string, b: string): number {
+  const time = stampToIso(a).localeCompare(stampToIso(b));
+  if (time !== 0) return time;
+  const n = (name: string) => Number(ARCHIVE_NAME.exec(name)?.[7] ?? 1);
+  return n(a) - n(b) || a.localeCompare(b);
+}
+
+/** The answer when a sync token may not replace vault.json. */
+export const VAULT_NOT_YOURS =
+  "This sync token may not change the passphrase or recovery key. Use the device that started the sync data, or a sync token made for it.";
 
 /** The parts of a relative sync path, or a 400 for anything else. */
 export function syncPath(path: string | null, allowEmpty = false): string[] {
@@ -65,14 +80,15 @@ export interface SyncTokenRights {
  *    its own: `claim` is then set);
  *  - images, vuurtoren/blobs/<name> (named by content; never removed);
  *  - vuurtoren/vault.json when there is none yet (the first device; `madeVault` is then set),
- *    or when the token may replace it.
+ *    when the token may replace it, or when no token may (`takesVault` is then set).
  */
 export function syncWriteProblem(
   parts: string[],
   method: "PUT" | "DELETE",
   rights: SyncTokenRights,
   vaultExists: boolean,
-): { problem: string } | { claim?: string; madeVault?: boolean } {
+  vaultHeld: boolean,
+): { problem: string } | { claim?: string; madeVault?: boolean; takesVault?: boolean } {
   const [root, area, device] = parts;
   if (root === "vuurtoren" && area === "devices" && device && parts.length >= 4) {
     if (rights.device === device) return {};
@@ -86,10 +102,9 @@ export function syncWriteProblem(
   if (root === "vuurtoren" && area === "vault.json" && parts.length === 2 && method === "PUT") {
     if (!vaultExists) return { madeVault: true };
     if (rights.vault) return {};
-    return {
-      problem:
-        "This sync token may not change the passphrase or recovery key. Use the device that started the sync data, or a sync token made for it.",
-    };
+    // After Start new sync or Put back, the first device to write the vault owns it.
+    if (!vaultHeld) return { takesVault: true };
+    return { problem: VAULT_NOT_YOURS };
   }
   return { problem: "A sync token may not change this file." };
 }
@@ -152,7 +167,7 @@ export class SyncFiles {
     if (after > this.quotaBytes) {
       throw new HttpFail(
         507,
-        `The sync space on this server is full (${Math.round(this.quotaBytes / 1024 / 1024)} MB). Its owner can raise VUURTOREN_SYNC_QUOTA_MB.`,
+        `The sync space on this server is full (${Math.round(this.quotaBytes / 1024 / 1024)} MB). Delete earlier sync data on the server's page, or raise VUURTOREN_SYNC_QUOTA_MB.`,
       );
     }
     return after;
@@ -246,7 +261,7 @@ export class SyncFiles {
   archives(): string[] {
     return this.list([])
       .filter((n) => n.startsWith(ARCHIVE_PREFIX))
-      .sort()
+      .sort(archiveOrder)
       .reverse();
   }
 
@@ -256,7 +271,7 @@ export class SyncFiles {
    */
   restore(name: string, replace = false): string | null {
     if (!name.startsWith(ARCHIVE_PREFIX) || !PART.test(name) || !this.isDir(this.file([name]))) {
-      throw new HttpFail(404, "No such archive.");
+      throw new HttpFail(404, "No such earlier sync data.");
     }
     let moved: string | null = null;
     if (this.isDir(this.file([ROOT]))) {
@@ -279,7 +294,7 @@ export class SyncFiles {
   /** Delete one archived copy for good; 404 for anything that is not one. */
   deleteArchive(name: string): void {
     if (!name.startsWith(ARCHIVE_PREFIX) || !PART.test(name) || !this.isDir(this.file([name]))) {
-      throw new HttpFail(404, "No such archive.");
+      throw new HttpFail(404, "No such earlier sync data.");
     }
     rmSync(this.file([name]), { recursive: true, force: true });
     this.used = null;
