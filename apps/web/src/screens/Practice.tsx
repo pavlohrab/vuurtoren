@@ -765,6 +765,10 @@ function StartView({
                   </dt>
                   <dd>pick an answer or a tile</dd>
                   <dt>
+                    <kbd className="ex-key">D</kbd>, <kbd className="ex-key">H</kbd>
+                  </dt>
+                  <dd>de or het</dd>
+                  <dt>
                     <kbd className="ex-key">Enter</kbd>
                   </dt>
                   <dd>check, then go on</dd>

@@ -1020,3 +1020,27 @@ describe("Practice session", () => {
     expect(answers).toHaveLength(1);
   });
 });
+
+describe("Practice keys list", () => {
+  it("lists D and H for de and het, as the lesson takes them", async () => {
+    // A computer window, where the keys list shows.
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((q: string) => ({
+        matches: q.includes("min-width"),
+        media: q,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        onchange: null,
+        dispatchEvent: () => false,
+      })),
+    );
+    setup();
+    const keys = (await screen.findByRole("heading", { name: "Keys in a lesson" })).parentElement!;
+    expect(within(keys).getByText("D")).toBeInTheDocument();
+    expect(within(keys).getByText("H")).toBeInTheDocument();
+    expect(within(keys).getByText(/de or het/)).toBeInTheDocument();
+  });
+});
