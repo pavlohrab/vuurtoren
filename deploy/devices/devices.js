@@ -1,5 +1,5 @@
 // The server's one page: sign in, add a device (a pairing code as a QR code and a link), list
-// the devices that sync and remove one. It uses the API only: /api/auth/* and /api/sync/pair-code.
+// the devices that sync and remove one, and start a new sync. It uses the API only: /api/auth/* and /api/sync/pair-code.
 // No data of the app is here: the devices keep it.
 "use strict";
 
@@ -73,6 +73,98 @@ async function loadDevices() {
   $("empty").hidden = tokens.length > 0;
 }
 
+const MB = 1024 * 1024;
+
+// One dialog for the three confirmations; resolves true on the confirm button.
+function ask(title, note, okText) {
+  const dlg = $("confirm");
+  $("confirm-title").textContent = title;
+  $("confirm-note").textContent = note;
+  $("confirm-ok").textContent = okText;
+  return new Promise((resolve) => {
+    dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok"), { once: true });
+    dlg.returnValue = "cancel";
+    dlg.showModal();
+  });
+}
+
+async function loadCopies() {
+  const { copies } = await api("/api/sync/copies");
+  const list = $("copies");
+  list.replaceChildren();
+  for (const c of copies) {
+    const li = document.createElement("li");
+    const text = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = when(c.at);
+    const meta = document.createElement("span");
+    meta.className = "hint";
+    meta.textContent = `${(c.bytes / MB).toFixed(1)} MB`;
+    text.append(name, meta);
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const put = document.createElement("button");
+    put.type = "button";
+    put.textContent = "Put back";
+    put.addEventListener("click", () => putBack(c));
+    const del = document.createElement("button");
+    del.type = "button";
+    del.textContent = "Delete";
+    del.addEventListener("click", () => deleteCopy(c));
+    actions.append(put, del);
+    li.append(text, actions);
+    list.append(li);
+  }
+  $("no-copies").hidden = copies.length > 0;
+}
+
+function report({ moved, signedOut }) {
+  const parts = [moved ? "The data on the server was moved aside." : "There was no data to move."];
+  parts.push(
+    signedOut === 0
+      ? "No device was logged out."
+      : signedOut === 1
+        ? "1 device was logged out."
+        : `${signedOut} devices were logged out.`,
+  );
+  problem($("start-new-result"), parts.join(" "));
+}
+
+async function change(path, init) {
+  problem($("error"), "");
+  problem($("start-new-result"), "");
+  try {
+    const out = await api(path, { method: init.method, headers: JSON_HEADERS });
+    if (out.moved !== undefined) report(out);
+    await Promise.all([loadDevices(), loadCopies()]);
+  } catch (e) {
+    problem($("error"), e.message);
+  }
+}
+
+async function startNew() {
+  const ok = await ask(
+    "Are you sure? All your devices will be logged out from the server, so you will need to reconnect them.",
+    "Data will be backed up, you will need to delete it manually.",
+    "Start new sync",
+  );
+  if (ok) await change("/api/sync/start-new", { method: "POST" });
+}
+
+async function putBack(c) {
+  const ok = await ask(
+    "Put this data back? Your devices will be logged out from the server, so you will need to reconnect them.",
+    "The current data will be backed up first.",
+    "Put back",
+  );
+  if (ok) await change(`/api/sync/put-back?name=${encodeURIComponent(c.name)}`, { method: "POST" });
+}
+
+async function deleteCopy(c) {
+  const ok = await ask("Delete this data for good?", "This can't be undone.", "Delete");
+  if (ok) await change(`/api/sync/copy?name=${encodeURIComponent(c.name)}`, { method: "DELETE" });
+}
+
 function drawQr(text) {
   const qr = window.qrcode(0, "M");
   qr.addData(text, "Byte");
@@ -115,7 +207,7 @@ async function start() {
   try {
     await api("/api/auth/me");
     show("devices");
-    await loadDevices();
+    await Promise.all([loadDevices(), loadCopies()]);
   } catch (e) {
     if (e.status === 401) show("sign-in");
     else problem($("error"), e.message);
@@ -143,6 +235,7 @@ $("sign-out").addEventListener("click", async () => {
   show("sign-in");
 });
 $("make-code").addEventListener("click", makeCode);
+$("start-new-button").addEventListener("click", startNew);
 $("copy-link").addEventListener("click", () => {
   const input = $("code-link");
   input.select();
