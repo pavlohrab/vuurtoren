@@ -513,6 +513,23 @@ describe("/api/sync: start new sync from the page", () => {
     expect(readFileSync(join(dir, "sync", body.moved!, "vault.json"), "utf8")).toBe("{second}");
   });
 
+  it("start-new also drops pairing codes that were not used yet", async () => {
+    const cookie = await session();
+    const made = await fetch(`${base}/api/sync/pair-code`, {
+      method: "POST",
+      headers: { cookie, "x-vuurtoren": "1", "content-type": "application/json" },
+      body: "{}",
+    });
+    const { code } = (await made.json()) as { code: string };
+    await asSession(cookie, "/api/sync/start-new");
+    const paired = await fetch(`${base}/api/sync/pair`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-vuurtoren": "1" },
+      body: JSON.stringify({ code, name: "Phone" }),
+    });
+    expect(paired.ok).toBe(false);
+  });
+
   it("delete removes one copy for good", async () => {
     const cookie = await session();
     await writeFile(cookie, "vuurtoren/vault.json", "{x}");
