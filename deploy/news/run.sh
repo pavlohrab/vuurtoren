@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The daily news job. Run it once a day (TrueNAS cron: 30 6 * * * /mnt/.../deploy/news/run.sh).
-# Starts the language server, writes the day's news texts and story, publishes them, stops the server.
+# The daily news job. Run it once a day (TrueNAS cron: 30 6 * * * /mnt/.../stacks/vuurtoren-news/run.sh).
+# Pulls the job's images, starts the language server, writes the day's news texts and story,
+# publishes them, stops the server.
 # The log is appended to $VUURTOREN_NEWS_WORK/news.log. Exits non-zero when a step fails.
 set -euo pipefail
 
@@ -8,7 +9,7 @@ DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # NEWS_ENV: another settings file than the .env beside this script (for tests).
 ENV_FILE=${NEWS_ENV:-$DIR/.env}
 set -a
-# shellcheck disable=SC1091
+# shellcheck source=/dev/null
 . "$ENV_FILE"
 set +a
 : "${VUURTOREN_NEWS_WORK:?set VUURTOREN_NEWS_WORK in .env}"
@@ -51,10 +52,15 @@ sys.exit(0 if h['data']['dictionary'] and h['data']['translation'] and not h['pa
 }
 
 echo "== news $NEWS_DATE: start $(date -Is)"
+# New images from a release. An image that does not pull is logged, and the job runs on the one
+# it has.
+compose pull --quiet --ignore-pull-failures || echo "pull failed, running with the images on hand"
 status=0
-compose up -d nlp &&
+# The services have scale 0 in compose.yml, so nlp needs its scale here.
+compose up -d --scale nlp=1 nlp &&
   wait_for_packs &&
-  compose run --rm writer &&
+  # --no-deps: with scale 0, a run that starts its dependencies would remove the running nlp.
+  compose run --rm --no-deps writer &&
   compose run --rm build || status=$?
 compose stop nlp || true
 echo "== news $NEWS_DATE: end $(date -Is), exit $status"

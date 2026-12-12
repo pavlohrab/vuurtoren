@@ -55,20 +55,23 @@ Each morning the job reads two Dutch news feeds and writes up to five short news
 Dutch, and one story at A2 and B1, with an AI model. It puts them in the data host's folder, under
 `news/nl/`. The app shows them on Read.
 
-Put the `deploy/news` folder on the server, copy `.env.example` to `.env` and fill it in: the
-provider key, a work folder, and the data host's folder (`VUURTOREN_DATA_FOLDER`). The `.env`
+Put the `deploy/news` folder on the server. To see it in Dockge, put it in Dockge's stacks
+folder as `vuurtoren-news/`. Copy `.env.example` to `.env` and fill it in: the provider key, a
+work folder, and the data host's folder (`VUURTOREN_DATA_FOLDER`), as absolute paths. The `.env`
 holds the key, so run `chmod 600 .env`. Then add a cron job as root (on TrueNAS:
 Tasks → Cron Jobs):
 
 ```sh
-30 6 * * * /mnt/…/deploy/news/run.sh
+30 6 * * * /mnt/…/stacks/vuurtoren-news/run.sh
 ```
 
 The cron time and the day's date both use the server's timezone, so set it to
 Europe/Amsterdam. Don't run the job again on a day that has already published.
 
 The log is `news.log` in the work folder. A day publishes when there are three news texts
-or a story. Otherwise nothing is published and yesterday's news stays. The job runs the `vuurtoren-news` and `vuurtoren-nlp` images.
-The news image is not published to ghcr, so build and load it on the server with
-`deploy/push-images.sh` before the first run. The job also needs an nlp image with
-`build_news.py`, which until the next release also comes from `deploy/push-images.sh`.
+or a story. Otherwise nothing is published and yesterday's news stays.
+
+The job runs the `vuurtoren-news` and `vuurtoren-nlp` images from ghcr. `run.sh` pulls them at
+the start of each run, so a release reaches the job the next morning. When a pull fails, the job
+runs with the images it has. In Dockge you edit `.env`, and Update pulls the new images without
+starting the job. Don't press Update while the job runs, because it removes the language server.
