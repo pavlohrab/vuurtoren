@@ -4,7 +4,8 @@
  */
 import { type CDPSession, type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
-import { fakeNlp } from "./fakeNlp.js";
+import { segmentTokens } from "@app/core";
+import { analyze, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
 
 test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
@@ -307,26 +308,118 @@ test("side by side: the text stays still after a turn", async ({ page }) => {
 });
 
 const PARAGRAPHS = 28;
-/** The name of paragraph `q`, in each of its sentences: a request shows which ones it is for. */
+/** The name of paragraph `q`, in each of its sentences. */
 const parName = (q: number) =>
   `par${"bdfgklmnprst"[Math.floor(q / 12)]!}${"bdfgklmnprst"[q % 12]!}`;
-const PAR_NAMES = Array.from({ length: PARAGRAPHS }, (_, q) => parName(q));
 
-/** The first and last paragraph a request for English is for. */
-interface Asked {
-  from: number;
-  to: number;
+/** What the app writes to its store, read from its messages to the database worker. */
+interface Writes {
+  places: { segment: number; char: number; done: boolean }[];
+  progress: { segment: number; done: boolean }[];
+}
+
+/** Keep every save of the reading place and every page recorded as read, and when each is done. */
+async function watchWrites(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const writes: Writes = { places: [], progress: [] };
+    (window as unknown as { __writes: Writes }).__writes = writes;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, msg: unknown, ...rest: never[]) {
+      const m = msg as { id?: number } | null;
+      const text = m && typeof m.id === "number" ? JSON.stringify(m) : "";
+      const num = (key: string, from: number) =>
+        Number(new RegExp(`${key}\\\\*":(\\d+)`).exec(text.slice(from))?.[1] ?? -1);
+      const at = (type: string) => text.indexOf(type);
+      // Reads (the cleanup of old events asks for the places too) are not writes.
+      if (m && !text.includes('"sql":"SELECT')) {
+        let entry: { done: boolean } | null = null;
+        if (at("ReadingPlace") >= 0) {
+          const place = {
+            segment: num("segment", at("ReadingPlace")),
+            char: num("char", at("ReadingPlace")),
+            done: false,
+          };
+          writes.places.push(place);
+          entry = place;
+        } else if (at("ReadingProgress") >= 0) {
+          const read = { segment: num("segment", at("ReadingProgress")), done: false };
+          writes.progress.push(read);
+          entry = read;
+        }
+        if (entry) {
+          const id = m.id!;
+          const mine = entry;
+          this.addEventListener("message", (ev: MessageEvent<{ id?: number }>) => {
+            if (ev.data?.id === id) mine.done = true;
+          });
+        }
+      }
+      return post.call(this, msg, ...rest);
+    } as typeof Worker.prototype.postMessage;
+  });
+}
+
+const writes = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __writes: Writes }).__writes);
+
+/** The long text: 28 paragraphs of six sentences, each with two nouns of its own. */
+const DEEP_TEXT = Array.from({ length: PARAGRAPHS }, (_, q) =>
+  Array.from(
+    { length: 6 },
+    (_, k) =>
+      `De ${noun(q * 6 + k)} staat bij de ${noun(900 + q * 6 + k)} in ${parName(q)} en de buurvrouw koopt verse kaas.`,
+  ).join(" "),
+).join("\n\n");
+/** Its tokens and segments, as the app makes them (the fake analysis, the app's own cut). */
+const DEEP_TOKENS = analyze(DEEP_TEXT).tokens;
+const DEEP_SEGMENTS = segmentTokens(DEEP_TOKENS, undefined, DEEP_TEXT);
+const segmentOfToken = (i: number) =>
+  DEEP_SEGMENTS.findIndex((s) => i >= s.tokenStart && i < s.tokenEnd);
+const segmentOfChar = (c: number) =>
+  DEEP_SEGMENTS.findIndex((s) => c >= s.charStart && c < s.charEnd);
+/** The segments of the words that are in one segment only (the nouns, the paragraph names). */
+const OWN_WORDS = (() => {
+  const where = new Map<string, Set<number>>();
+  for (const t of DEEP_TOKENS)
+    if (t.is_word) {
+      const key = t.text.toLowerCase();
+      if (!where.has(key)) where.set(key, new Set());
+      where.get(key)!.add(segmentOfToken(t.i));
+    }
+  return new Map([...where].filter(([, s]) => s.size === 1).map(([w, s]) => [w, [...s][0]!]));
+})();
+/** The segments a request for English is for, from its words or sentences. */
+const segmentsOf = (body: string): number[] => {
+  const out = new Set<number>();
+  for (const m of body.matchAll(/\p{L}+/gu)) {
+    const seg = OWN_WORDS.get(m[0].toLowerCase());
+    if (seg !== undefined) out.add(seg);
+  }
+  return [...out].sort((a, b) => a - b);
+};
+
+/** The reading place saved last, once every write is done: its segment, char and word. */
+interface Place {
+  segment: number;
+  char: number;
+  word: number;
 }
 
 /**
- * A long text (14 segments, about two paragraphs each) opened again in Book at 60 %, in `mode`,
- * its English answered 350 ms a request, one at a time. Returns the requests, in order.
+ * The long text read to 60 % in Scroll, then opened again in Book in `mode`, its English
+ * answered 350 ms a request, one at a time. Returns the segments of each request, in order, and
+ * the saved place it opened at.
  */
-async function openDeep(page: Page, mode: RegExp, english: English): Promise<Asked[]> {
+async function openDeep(
+  page: Page,
+  mode: RegExp,
+  english: English,
+): Promise<{ asked: number[][]; place: Place }> {
   await page.addInitScript(() => {
     (window as unknown as { VuurtorenKeys: object }).VuurtorenKeys = { setVolumeKeys: () => {} };
     (window as unknown as { VuurtorenScreen: object }).VuurtorenScreen = { setImmersive: () => {} };
   });
+  await watchWrites(page);
   await fakeNlp(page);
   await fakeAnki(page);
   // No English stored with the text: the pages ask for theirs.
@@ -343,39 +436,50 @@ async function openDeep(page: Page, mode: RegExp, english: English): Promise<Ask
   await finishOnboarding(page);
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
   const story = page.url();
-  // Read to 60 % in Scroll, which saves the place.
+  // Read to 60 % in Scroll, which records the pages passed and saves the place.
   await prefer("scroll");
   await page.goto("/import");
-  const text = PAR_NAMES.map((name, q) =>
-    Array.from(
-      { length: 6 },
-      (_, k) =>
-        `De ${noun(q * 6 + k)} staat bij de ${noun(900 + q * 6 + k)} in ${name} en de buurvrouw koopt verse kaas.`,
-    ).join(" "),
-  ).join("\n\n");
-  await page.getByLabel("Dutch text", { exact: true }).fill(text);
+  await page.getByLabel("Dutch text", { exact: true }).fill(DEEP_TEXT);
   await page.getByRole("button", { name: "Add text" }).click();
   await page.waitForURL(/\/read\//);
   await expect(page.locator(".scroll-flow .k-tok").first()).toBeVisible();
+  // The app's tokens are the ones the test cut into segments.
+  for (const q of [0, 20])
+    await expect(
+      page.locator(
+        `.scroll-flow .k-tok[data-i="${DEEP_TOKENS.find((t) => t.text === parName(q))!.i}"]`,
+      ),
+    ).toHaveText(parName(q));
   const path = new URL(page.url()).pathname;
-  const done = page.getByText(/^\d+% · \d+ min left$/);
-  const percent = async () => Number(/^\d+/.exec((await done.textContent()) ?? "")?.[0] ?? 0);
-  for (const part of [0.2, 0.4, 0.6]) {
-    await page.evaluate((f) => {
-      const el = document.querySelector(".scroll-flow")!;
-      el.scrollTop = el.scrollHeight * f;
-    }, part);
-    // The place is read once the scroll rests.
-    await expect.poll(percent).toBeGreaterThanOrEqual(part * 100 - 10);
-    // Then the pages passed are recorded, one after another, in the local store: nothing on
-    // the page shows when that is done, so a fixed wait.
-    await page.waitForTimeout(2500);
-  }
-  // A small scroll more: the saved place has the segment of the word, not the one of before the
-  // jump. The place is saved 1.5 s after the scroll rests (PLACE_DELAY in ReaderPage.tsx), and
-  // nothing on the page shows it: a fixed wait.
-  await page.evaluate(() => document.querySelector(".scroll-flow")!.scrollBy(0, 80));
-  await page.waitForTimeout(3500);
+  await page.evaluate(() => {
+    const el = document.querySelector(".scroll-flow")!;
+    el.scrollTop = el.scrollHeight * 0.6;
+  });
+  // The pages passed are recorded one after another, and the place is saved after a pause. A
+  // place saved while pages were still being recorded has an older segment than its word: then
+  // scroll a little more, and the place is saved again.
+  let place: Place | null = null;
+  await expect
+    .poll(
+      async () => {
+        const w = await writes(page);
+        const last = w.places.at(-1);
+        const busy = [...w.places, ...w.progress].some((x) => !x.done);
+        if (!busy && last && last.segment === segmentOfChar(last.char)) {
+          const recorded = new Set(w.progress.map((x) => x.segment));
+          if (Array.from({ length: last.segment }, (_, k) => k).every((k) => recorded.has(k))) {
+            const word = DEEP_TOKENS.find((t) => t.start <= last.char && last.char < t.end)!.i;
+            place = { segment: last.segment, char: last.char, word };
+            return true;
+          }
+        }
+        if (!busy)
+          await page.evaluate(() => document.querySelector(".scroll-flow")!.scrollBy(0, 40));
+        return false;
+      },
+      { timeout: 30_000, intervals: [2000] },
+    )
+    .toBe(true);
   // The mode is chosen in another text, so the long one opens in it.
   await prefer("turn");
   await page.goto(story);
@@ -383,12 +487,12 @@ async function openDeep(page: Page, mode: RegExp, english: English): Promise<Ask
   await chooseMode(page, mode);
   await englishIn(page, english);
 
-  const asked: Asked[] = [];
+  const asked: number[][] = [];
   let line: Promise<unknown> = Promise.resolve();
   await page.route(/\/nlp\/(gloss|translate\/pairs)/, async (route) => {
     const raw = route.request().postData() ?? "{}";
-    const pars = PAR_NAMES.flatMap((name, q) => (raw.includes(name) ? [q] : []));
-    if (pars.length) asked.push({ from: pars[0]!, to: pars.at(-1)! });
+    const segs = segmentsOf(raw);
+    if (raw.includes("par")) asked.push(segs);
     line = line.then(() => new Promise((r) => setTimeout(r, 350)));
     await line;
     const body = JSON.parse(raw) as { words?: string[]; items?: { text: string }[] };
@@ -412,11 +516,9 @@ async function openDeep(page: Page, mode: RegExp, english: English): Promise<Ask
   });
   // Every change of the first word on screen or of the flow's place, from the opening on.
   await page.evaluate((name) => {
-    const w = window as unknown as { __moves: number[]; __seen: string[]; __kept: string[] | null };
+    const w = window as unknown as { __moves: number[]; __seen: string[] };
     w.__moves = [];
     w.__seen = [];
-    // The words on screen at the opening: the reader's place is among them.
-    w.__kept = null;
     let lastX: number | null = null;
     const look = () => {
       requestAnimationFrame(look);
@@ -424,17 +526,12 @@ async function openDeep(page: Page, mode: RegExp, english: English): Promise<Ask
       if (!flow?.textContent?.includes(name)) return;
       const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
       const x = new DOMMatrix(getComputedStyle(flow).transform).m41;
-      const shown = [...flow.querySelectorAll<HTMLElement>(".k-tok[data-i]")]
-        .filter((t) => {
-          const r = t.getBoundingClientRect();
-          return r.left >= vp.left && r.right <= vp.right;
-        })
-        .map((t) => t.dataset["i"]!);
-      const now = `${shown[0]} ${x}`;
-      if (now !== w.__seen.at(-1)) {
-        w.__seen.push(now);
-        w.__kept ??= shown;
-      }
+      const first = [...flow.querySelectorAll<HTMLElement>(".k-tok[data-i]")].find((t) => {
+        const r = t.getBoundingClientRect();
+        return r.left >= vp.left && r.right <= vp.right;
+      });
+      const now = `${first?.dataset["i"]} ${x}`;
+      if (now !== w.__seen.at(-1)) w.__seen.push(now);
       if (lastX !== null && x !== lastX) w.__moves.push(x);
       lastX = x;
     };
@@ -442,7 +539,7 @@ async function openDeep(page: Page, mode: RegExp, english: English): Promise<Ask
   }, parName(20));
   await page.evaluate((to) => history.pushState({}, "", to), path);
   await expect(page.locator(".book .k-tok", { hasText: parName(20) }).first()).toBeAttached();
-  return asked;
+  return { asked, place: place! };
 }
 
 for (const [name, mode] of [
@@ -453,44 +550,32 @@ for (const [name, mode] of [
     page,
   }) => {
     const english = englishRequests(page);
-    const asked = await openDeep(page, mode, english);
+    const { asked, place } = await openDeep(page, mode, english);
     await englishIn(page, english);
+    const seen = await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+    console.log(
+      `${name} far in: place segment ${place.segment}, word ${place.word}; asked ${JSON.stringify(asked)}; ${seen.length} screens seen: ${seen.join(", ")}`,
+    );
+    const current = place.segment;
+    expect(current, "opened far in").toBeGreaterThan(5);
+    // Each request is for one segment, none before the one behind the reader.
+    for (const segs of asked) expect(segs, `asked for: ${JSON.stringify(asked)}`).toHaveLength(1);
+    const order = asked.map((s) => s[0]!);
+    for (const seg of order)
+      expect(seg, `asked for: ${JSON.stringify(order)}`).toBeGreaterThanOrEqual(current - 1);
+    // The page on screen first, the one behind it last.
+    expect(order[0], `asked for: ${JSON.stringify(order)}`).toBe(current);
+    expect(order.at(-1), `asked for: ${JSON.stringify(order)}`).toBe(current - 1);
+    // Once the English is in, the saved place's own word is on screen.
+    expect(await onScreen(page, place.word), `the place's word; seen: ${seen.join(", ")}`).toBe(
+      true,
+    );
+    // Nothing moves once it is in: a window in which nothing may happen.
     const word = await firstWordOnScreen(page);
     const x = await flowX(page);
-    const seen = await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
-    // The paragraph the screen starts in.
-    const here = await page.evaluate(
-      ([i, names]) => {
-        const toks = [...document.querySelectorAll<HTMLElement>(".book > .book-inner .k-tok")];
-        const from = toks.findIndex((t) => Number(t.dataset["i"]) === i);
-        const at = toks.slice(from).find((t) => names.some((n) => t.textContent?.includes(n)))!;
-        return names.findIndex((n) => at.textContent?.includes(n));
-      },
-      [word, PAR_NAMES] as const,
-    );
-    // Once the English is in, the reader's place is on screen: a word of the opening screen
-    // (the place the book keeps is one of them) is still there.
-    const kept = await page.evaluate(() => (window as unknown as { __kept: string[] }).__kept);
-    const still = [];
-    for (const i of kept) if (await onScreen(page, Number(i))) still.push(i);
-    expect(still.length, `a word of the opening screen; seen: ${seen.join(", ")}`).toBeGreaterThan(
-      0,
-    );
-    console.log(`${name} far in: ${seen.length} screens seen: ${seen.join(", ")}`);
-    expect(here, "opened far in").toBeGreaterThan(10);
-    expect(asked.length).toBeGreaterThan(0);
-    // A segment is at most three paragraphs: its own start and the segment behind it.
-    for (const a of asked)
-      expect(a.from, `asked for: ${JSON.stringify(asked)}`).toBeGreaterThanOrEqual(here - 6);
-    // The page on screen first, the one behind it last.
-    expect(asked[0]!.from).toBeLessThanOrEqual(here);
-    expect(asked[0]!.to).toBeGreaterThanOrEqual(here);
-    expect(asked.at(-1)!.from).toBe(Math.min(...asked.map((a) => a.from)));
-    // Nothing moves once it is in: a window in which nothing may happen.
     await page.waitForTimeout(1000);
     expect(await firstWordOnScreen(page)).toBe(word);
     expect(await flowX(page)).toBe(x);
-    const turns: Turn[] = [];
-    for (let k = 1; k <= 3; k++) turns.push(await turnAndHold(page, english, k, name !== "gloss"));
-    report(`${name} far in, turns`, turns);
+    // The pages around the place are in, so each turn moves the text once, no more.
+    for (let k = 1; k <= 3; k++) await turnAndHold(page, english, k);
   });

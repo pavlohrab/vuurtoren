@@ -835,7 +835,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   );
   // What was asked for counts for one way of asking. A new plan (`epoch`), mode or help setting
   // lays the text out again anyway, and keeping the list would ask for all of it again at once.
-  // A new text is a new page (its key). "Read again" keeps the list: those answers are here.
+  // A new text is a new page (its key). "Read it again" keeps the list: those answers are here.
   const askKey = [epoch, mode, glossHelp, blanks, prefs.clozeMeaning, englishAI].join();
   const [asked, setAsked] = useState<{ key: string; segs: number[] }>({ key: askKey, segs: [] });
   const helpSegs = useMemo(() => {
