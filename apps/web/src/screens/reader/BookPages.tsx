@@ -58,8 +58,8 @@ const SLIDE_MS = 300;
 const PAPER_MS = 460;
 const PAPER_SPREAD_MS = 760;
 const FADE_MS = 180;
-/** Taps on these are the element's own (a word, a blank, a link, the practise card). */
-const OWN_TAP =
+/** Taps on these are the element's own (a word, a blank, a link, the practise card). Scroll too. */
+export const OWN_TAP =
   ".k-tok, [data-tok], a, button, input, textarea, select, label, [role=button], [role=slider], .k-gmark, .page-end, .k-popover, [contenteditable=true]";
 const NO_SWIPE = "input, textarea, select, [role=slider], .k-popover";
 

@@ -12,7 +12,7 @@ import { ChevronLeft, Maximize2, MoreHorizontal } from "lucide-react";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ModeMenu } from "./reader/ModeMenu.js";
-import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
+import { type BookHandle, BookPages, type BookScreen, OWN_TAP } from "./reader/BookPages.js";
 import { BookScrub } from "./reader/BookScrub.js";
 import { DEFAULT_WPM, minutesFor, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { segmentAtChar } from "./reader/flowAnchor.js";
@@ -1069,14 +1069,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // (the effect above).
     // The tour opening a word's card is not the learner looking it up.
     if (isTourTap()) return;
-    const key = plan?.tokens.find((t) => t.i === i)?.key;
+    // In the flow the tap may be on another segment: the word is looked up and filed there.
+    const seg = plans ? segmentOfToken(plans, i, current) : current;
+    const segPlan = seg === current ? plan : plans?.[seg];
+    const key = segPlan?.tokens.find((t) => t.i === i)?.key;
     const tok = data?.tokens[i];
     const t = tok && tok.particle_of !== null ? (data?.tokens[tok.particle_of] ?? tok) : tok;
     // A word that is another word here ("zijn hond" is not the verb "zijn"; a name; a
     // diminutive) counts as help on this page, but must not bring the lemma's card back.
-    // In the flow the tap may be on another segment: check it against its own.
-    const seg = plans ? segmentOfToken(plans, i, current) : current;
-    const segPlan = seg === current ? plan : plans?.[seg];
     const shown = englishOnScreen(seg);
     const blank = segPlan?.clozes.includes(i) || (t && segPlan?.clozes.includes(t.i));
     if (key && t && shown && !shown.has(t.i) && !blank) plainLookups.current.add(t.i);
@@ -1084,8 +1084,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     else if (key) {
       lookups.current += 1;
       setPageTaps((m) => {
-        const cur = m.get(current) ?? [];
-        return cur.includes(key) ? m : new Map(m).set(current, [...cur, key]);
+        const cur = m.get(seg) ?? [];
+        return cur.includes(key) ? m : new Map(m).set(seg, [...cur, key]);
       });
       // Fire and forget: a failed lookup count is not worth interrupting the reading.
       services.recordLookup(textId, key).catch((e: unknown) => {
@@ -1101,8 +1101,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const correct = answer !== "" && matchAnswer(answer, tok.text) !== "incorrect";
     const credit = !correct ? 0 : hints === 0 ? 1 : hints === 1 ? 0.5 : hints === 2 ? 0.25 : 0;
     setCredits((prev) => new Map(prev).set(i, credit));
-    // The first answer per blank teaches the learner model; retries do not count.
-    const key = plan?.tokens.find((t) => t.i === i)?.key;
+    // The first answer per blank teaches the learner model; retries do not count. The blank may
+    // be on another segment of the flow: its key is in that segment's plan.
+    const seg = plans ? segmentOfToken(plans, i, current) : current;
+    const key = (seg === current ? plan : plans?.[seg])?.tokens.find((t) => t.i === i)?.key;
     if (key && !credits.has(i)) {
       services.recordClozeAnswer(key, correct && hints < 3, hints > 0).catch((e: unknown) => {
         console.warn("Could not record the cloze answer:", e);
@@ -1786,6 +1788,13 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           >
             <div
               className="scroll-lift"
+              onClick={(e) => {
+                // A tap on the text away from a word hides or shows the controls (Book's middle
+                // tap; Scroll has no sides to turn).
+                if (e.defaultPrevented || !(e.target instanceof Element)) return;
+                if (e.target.closest(OWN_TAP) || window.getSelection()?.toString()) return;
+                setBare((v) => !v);
+              }}
               style={{ "--book-lift": `${inspectorOpen ? lift : 0}px` } as CSSProperties}
             >
               {pageBody}

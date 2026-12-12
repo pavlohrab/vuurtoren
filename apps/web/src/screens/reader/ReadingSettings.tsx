@@ -354,14 +354,15 @@ export function ReadingSettings({
                 on={prefs.justify}
                 onToggle={() => onChange({ justify: !prefs.justify })}
               />
-              {hasVolumeKeys() ? (
-                <Toggle
-                  label="Volume keys turn pages"
-                  on={prefs.volumeKeys}
-                  onToggle={() => onChange({ volumeKeys: !prefs.volumeKeys })}
-                />
-              ) : null}
             </>
+          ) : null}
+          {/* Book turns a page, Scroll scrolls a screen. */}
+          {hasVolumeKeys() ? (
+            <Toggle
+              label="Volume keys turn pages"
+              on={prefs.volumeKeys}
+              onToggle={() => onChange({ volumeKeys: !prefs.volumeKeys })}
+            />
           ) : null}
         </>,
       )}

@@ -851,3 +851,92 @@ describe("ReaderPage: while the analysis runs", () => {
     });
   }
 });
+
+describe("ReaderPage: every tap counts, wherever it is in the flow", () => {
+  const lookups = (s: AppServices, seen: string[]): AppServices => ({
+    ...s,
+    recordLookup: async (textId, key) => {
+      seen.push(key);
+      return s.recordLookup(textId, key);
+    },
+  });
+
+  it("Scroll: a word of the next page, tapped while the first is current, is a look-up", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    const seen: string[] = [];
+    setup("/read/t-utrecht", (s) => lookups(s, seen));
+    await userEvent.click(await screen.findByText("zus"));
+    // "trein" is on the second page; the first is still the current one.
+    await userEvent.click(screen.getByText("trein"));
+    await waitFor(() => expect(seen).toHaveLength(2));
+    expect(await screen.findByRole("link", { name: "Practice these 2 words" })).toBeInTheDocument();
+  });
+
+  it("Book: a word on the next page of the spread is a look-up", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    const seen: string[] = [];
+    setup("/read/t-utrecht", (s) => lookups(s, seen));
+    await screen.findByText("trein");
+    await userEvent.click(screen.getByText("trein"));
+    await waitFor(() => expect(seen).toHaveLength(1));
+  });
+
+  it("Scroll: a blank on the next page teaches the learner model", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    const answered = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      recordClozeAnswer: async (...args) => {
+        answered(...args);
+        return s.recordClozeAnswer(...args);
+      },
+    }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    // The last blank of the flow is on the second page; the first page is current.
+    const input = await waitFor(() => {
+      const all = document.querySelectorAll<HTMLInputElement>("input.k-cloze");
+      expect(all.length).toBeGreaterThan(1);
+      return all[all.length - 1]!;
+    });
+    await userEvent.type(input, "x{Enter}");
+    await waitFor(() => expect(answered).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("ReaderPage: Scroll's controls", () => {
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+  });
+  afterEach(() => {
+    delete (window as { VuurtorenKeys?: unknown }).VuurtorenKeys;
+    delete (window as { __vuurtorenVolumeKey?: unknown }).__vuurtorenVolumeKey;
+  });
+
+  it("offers the volume keys switch, and off gives the keys back", async () => {
+    (window as { VuurtorenKeys?: unknown }).VuurtorenKeys = { setVolumeKeys: vi.fn() };
+    setup("/read/t-utrecht");
+    await screen.findByText("zus");
+    await waitFor(() => expect(window.__vuurtorenVolumeKey).toBeDefined());
+    await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
+    const pop = await screen.findByRole("dialog", { name: "Reading settings" });
+    const keys = within(pop).getByRole("button", { name: "Volume keys turn pages" });
+    expect(keys).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(keys);
+    await waitFor(() => expect(window.__vuurtorenVolumeKey).toBeUndefined());
+  });
+
+  it("a tap on the text away from a word hides or shows the controls; a word opens its sheet", async () => {
+    setup("/read/t-utrecht");
+    await screen.findByText("zus");
+    const html = document.documentElement;
+    const text = document.querySelector<HTMLElement>(".scroll-flow .k-reader")!;
+    expect(html).not.toHaveAttribute("data-book-bare");
+    await userEvent.click(text);
+    expect(html).toHaveAttribute("data-book-bare", "");
+    await userEvent.click(text);
+    expect(html).not.toHaveAttribute("data-book-bare");
+    await userEvent.click(screen.getByText("zus"));
+    expect(await screen.findByRole("heading", { name: /zus/ })).toBeInTheDocument();
+    expect(html).not.toHaveAttribute("data-book-bare");
+  });
+});
