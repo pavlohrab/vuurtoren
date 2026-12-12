@@ -31,10 +31,10 @@ Both mean the same. In the second version the condition starts with the **conjug
 
 Common types:
 
-- **Present** — real conditions, a bit more lively than _als_: _Gaat het regenen, dan blijven we binnen._
-- **Past perfect** — things that did not happen (often with regret): _Was je eerder gekomen, dan had je hem nog gezien._
-- **mocht** — "should (you)", polite and very common in formal letters and emails: _Mocht u nog vragen hebben, dan kunt u contact met ons opnemen._
-- **zou** — a hypothetical: _Zou het misgaan, dan heb ik een plan B._
+- **Present**: real conditions, a bit more lively than _als_. _Gaat het regenen, dan blijven we binnen._
+- **Past perfect**: things that did not happen (often with regret). _Was je eerder gekomen, dan had je hem nog gezien._
+- **mocht**: "should (you)", polite and very common in formal letters and emails. _Mocht u nog vragen hebben, dan kunt u contact met ons opnemen._
+- **zou**: a hypothetical. _Zou het misgaan, dan heb ik een plan B._
 
 Do not confuse it with a **wish** using _maar_ (no dan-clause): _Had ik het maar geweten!_ (If only I had known!)
 

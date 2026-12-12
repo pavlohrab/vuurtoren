@@ -19,15 +19,15 @@ sources:
 
 You know the four jobs of _er_: something new ("there is"), a place, "it" after a preposition, and a number without its noun. Sometimes two jobs are needed in the same clause. Look:
 
-- _Hoeveel boeken liggen er op tafel? — **Er** liggen **er** drie._
+- _Hoeveel boeken liggen er op tafel? **Er** liggen **er** drie._
 - _Ik denk dat **er** drie liggen._ (not _dat er er drie_)
 - _Over dat plan wordt veel gepraat._ → _**Er** wordt veel **over** gepraat._
 
 **The rule.** Two _er_'s can only appear when the first one is at the **very start** of a main clause (the "there is" _er_), and the second one is in the middle. Everywhere else, **one _er_ does both jobs**:
 
-- "there is" + number: _Zijn er nog appels? — Ja, er zijn **er** nog vijf._ / _Ik weet dat **er** nog vijf zijn._ / _Gisteren waren **er** nog vijf._
+- "there is" + number: _Zijn er nog appels? Ja, er zijn **er** nog vijf._ / _Ik weet dat **er** nog vijf zijn._ / _Gisteren waren **er** nog vijf._
 - impersonal passive + preposition: _**Er** wordt hard **aan** gewerkt._ (Someone is working hard on it.)
-- place + preposition: _Ken je dat café? Ik heb **er** vaak koffie gedronken._ — one _er_, place; _Ik heb **er** vaak **over** gehoord._ — one _er_, "about it". If you need both, name the place: _In dat café heb ik er vaak over gepraat._
+- place + preposition: _Ken je dat café? Ik heb **er** vaak koffie gedronken._ (one _er_, place); _Ik heb **er** vaak **over** gehoord._ (one _er_, "about it"). If you need both, name the place: _In dat café heb ik er vaak over gepraat._
 
 **Hearing it.** When you see _er_ followed later by a preposition and also a number or an indefinite subject, ask yourself which jobs it is doing. This helps you read long sentences.
 

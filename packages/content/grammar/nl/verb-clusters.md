@@ -46,7 +46,7 @@ When the verbs stand together at the end (in a subordinate clause, or after a mo
 
 **conjugated verb → modal / laten / etc. → main infinitive**
 
-_…dat hij het **had moeten doen**._ — _…omdat ze niet **heeft kunnen komen**._
+_…dat hij het **had moeten doen**._, _…omdat ze niet **heeft kunnen komen**._
 
 With just a participle and _hebben/zijn_, both orders are fine: _…dat ik het **heb gezien**_ / _…dat ik het **gezien heb**_. With three verbs and a participle, several orders are possible, but the safest is to keep the finite verb first: _…dat hij het **zou hebben gedaan**._
 

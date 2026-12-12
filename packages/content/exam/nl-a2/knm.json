@@ -104,7 +104,7 @@
           "q": "Anna helpt elke week in het buurthuis. Ze krijgt geen salaris. Wat doet Anna?",
           "options": ["Zwart werk.", "Vrijwilligerswerk.", "Een stage met loon."],
           "answer": 1,
-          "explain": "Vrijwilligerswerk is unpaid work for an organisation. It is common in the Netherlands and a good way to practise Dutch."
+          "explain": "Vrijwilligerswerk is unpaid work for an organization. It is common in the Netherlands and a good way to practice Dutch."
         }
       ]
     },
@@ -202,7 +202,7 @@
             "Ze bellen de gemeente."
           ],
           "answer": 0,
-          "explain": "It is friendly to say hello and introduce yourself to new neighbours."
+          "explain": "It is friendly to say hello and introduce yourself to new neighbors."
         },
         {
           "id": "knm-omgang-10",
@@ -277,7 +277,7 @@
             "Je zet zelf ook harde muziek aan."
           ],
           "answer": 1,
-          "explain": "First talk to your neighbours calmly. If that does not help, you can ask for buurtbemiddeling (neighbour mediation)."
+          "explain": "First talk to your neighbors calmly. If that does not help, you can ask for buurtbemiddeling (neighbor mediation)."
         },
         {
           "id": "knm-wonen-07",
@@ -548,7 +548,7 @@
           "q": "Welke organisatie beslist over een verblijfsvergunning?",
           "options": ["De IND.", "De GGD.", "De woningcorporatie."],
           "answer": 0,
-          "explain": "The IND (Immigratie- en Naturalisatiedienst) decides on residence permits and naturalisation."
+          "explain": "The IND (Immigratie- en Naturalisatiedienst) decides on residence permits and naturalization."
         },
         {
           "id": "knm-instanties-04",
@@ -670,7 +670,7 @@
             "Alleen christenen mogen in de regering."
           ],
           "answer": 0,
-          "explain": "The state and religious organisations are independent of each other. Religion does not make the laws."
+          "explain": "The state and religious organizations are independent of each other. Religion does not make the laws."
         },
         {
           "id": "knm-staat-06",

@@ -27,7 +27,7 @@ Uses:
 - **Advice**: _Ik zou dat niet doen._ (I wouldn't do that.)
 - **Unreal situations** with _als_: _Als ik meer tijd had, zou ik vaker sporten._ The als-clause usually uses the simple past (_had_, _was_, _kon_), the main clause uses _zou_.
 - **The future seen from the past**: _Hij zei dat hij zou bellen._ (He said he would call.)
-- **Rumours / unconfirmed news**: _De minister zou ontslag nemen._ (The minister is said to be resigning.)
+- **Rumors / unconfirmed news**: _De minister zou ontslag nemen._ (The minister is said to be resigning.)
 - **Planned but uncertain**: _We zouden om acht uur vertrekken._ (We were supposed to leave at eight.)
 
 Instead of _zou + infinitive_, you can also use just the simple past in both halves: _Als ik meer tijd had, sportte ik vaker._ This is more informal.

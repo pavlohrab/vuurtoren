@@ -22,17 +22,17 @@ sources:
 
 English often says "is" for location: "The book is on the table." Dutch prefers a verb that shows the **position**:
 
-- **staan** — upright, on its base, or written somewhere: _De fles staat op tafel. Het staat in de krant._
-- **liggen** — lying flat, or a place on a map: _Het boek ligt op tafel. Utrecht ligt in het midden van het land._
-- **zitten** — inside something, attached, or a person sitting: _De sleutels zitten in mijn tas. Er zit een knoop aan je jas._
-- **hangen** — hanging: _De jas hangt aan de kapstok._
+- **staan**: upright, on its base, or written somewhere. _De fles staat op tafel. Het staat in de krant._
+- **liggen**: lying flat, or a place on a map. _Het boek ligt op tafel. Utrecht ligt in het midden van het land._
+- **zitten**: inside something, attached, or a person sitting. _De sleutels zitten in mijn tas. Er zit een knoop aan je jas._
+- **hangen**: hanging. _De jas hangt aan de kapstok._
 
 The same picture applies to verbs of **putting** something somewhere. These take an object:
 
-- **zetten** — put upright: _Ik zet de fles op tafel._
-- **leggen** — lay down flat: _Ik leg het boek op tafel._
-- **stoppen** / **doen** — put inside: _Ik stop de sleutels in mijn tas._ (_doen_ is the casual word.)
-- **hangen** — hang up: _Ik hang de jas aan de kapstok._
+- **zetten**: put upright. _Ik zet de fles op tafel._
+- **leggen**: lay down flat. _Ik leg het boek op tafel._
+- **stoppen** / **doen**: put inside. _Ik stop de sleutels in mijn tas._ (_doen_ is the casual word.)
+- **hangen**: hang up. _Ik hang de jas aan de kapstok._
 
 Pairs like _liggen_ (be lying) and _leggen_ (lay) are easy to mix up. One describes a state and has no object; the other is an action with an object.
 

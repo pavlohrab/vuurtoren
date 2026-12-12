@@ -20,9 +20,9 @@ sources:
 
 Look at these:
 
-- _**Roken** is slecht voor je._ — Smoking is bad for you.
-- _Ik heb een hekel aan **strijken**._ — I hate ironing.
-- _**Het lezen van** de krant kost me een uur._ — Reading the paper takes me an hour.
+- _**Roken** is slecht voor je._: Smoking is bad for you.
+- _Ik heb een hekel aan **strijken**._: I hate ironing.
+- _**Het lezen van** de krant kost me een uur._: Reading the paper takes me an hour.
 
 Any Dutch infinitive can be used as a **noun**. It is always a **het-word**, and it is the normal translation of an English "-ing" noun.
 
