@@ -16,7 +16,7 @@ import { type BookHandle, BookPages, type BookScreen, OWN_TAP } from "./reader/B
 import { BookScrub } from "./reader/BookScrub.js";
 import { DEFAULT_WPM, minutesFor, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { segmentAtChar } from "./reader/flowAnchor.js";
-import { type FlowAnchor, ScrollFlow } from "./reader/ScrollFlow.js";
+import { type FlowAnchor, ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import {
@@ -401,6 +401,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     [flowPlans, plan],
   );
   const bookRef = useRef<BookHandle | null>(null);
+  const scrollRef = useRef<ScrollHandle | null>(null);
   const [bookAt, setBookAt] = useState<BookScreen>({ screen: 0, screens: 1, anchor: null });
   /** Scroll mode: the first word on screen, once the reader has scrolled. */
   const [scrollAt, setScrollAt] = useState<{ i: number; char: number } | null>(null);
@@ -466,6 +467,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [bare, setBare] = useState(phoneWide);
   /** How far the text is lifted so the tapped word shows above the word sheet. */
   const [lift, setLift] = useState(0);
+  /** Scroll, at the end of the text: the lift that could not become scroll. It stays meanwhile. */
+  const liftRest = useRef(0);
   // Not on the finish screen: it is a normal page that scrolls, with the credit at its end.
   // Scroll has the book's margin row and quiet controls too.
   useEffect(() => {
@@ -1052,7 +1055,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // While a word's sheet is open, lift the text so the word stays above it, as the sheet slides
   // up, fills with the entry, or is pulled up. Scroll lifts too: scrolling would move the place.
   useEffect(() => {
-    if (!flow || selected === null || !inspectorOpen) return;
+    if (!flow || selected === null || !inspectorOpen) {
+      liftRest.current = 0;
+      return;
+    }
     const sheet = document.querySelector(".inspector-panel");
     if (!sheet) return;
     let frame = 0;
@@ -1063,7 +1069,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           `.book-flow .k-tok[data-i="${selected}"], .scroll-flow .k-tok[data-i="${selected}"]`,
         );
         const px = liftAboveSheet(word, document.querySelector(".book, .scroll-flow"));
-        if (px !== null) setLift(px);
+        if (px !== null) setLift(Math.max(px, liftRest.current));
       });
     };
     run();
@@ -1281,10 +1287,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     }
   };
 
-  // ← → turn the book's page; Scroll leaves them to the scroller.
+  // ← → turn the book's page, or scroll a screen.
   useEffect(() => {
     stepRef.current = (dir) => {
-      if (book && bookRef.current) bookRef.current.turn(dir);
+      if (book) bookRef.current?.turn(dir);
+      else scrollRef.current?.step(dir);
     };
   });
   // Android: the volume keys turn pages while the reader is open, when asked for.
@@ -1351,7 +1358,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const onScrollAnchor = (a: FlowAnchor) => {
     // The same word again (a reflow, a small scroll): nothing moved.
     if (a.char === scrollAt?.char) return;
-    setLift(0);
     // Scrolling on puts the controls away on a phone, as a page turn does.
     if (phoneWide()) setBare(true);
     setScrollAt({ i: a.i, char: a.char });
@@ -1831,6 +1837,13 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             // The place records the pages passed (passTo, as in the book): nothing to do here.
             onPass={() => {}}
             volumeKeys={prefs.volumeKeys && !complete}
+            lift={inspectorOpen ? lift : 0}
+            onLift={(rest) => {
+              liftRest.current = rest;
+              setLift(rest);
+            }}
+            handle={scrollRef}
+            label={data.text.title}
             margins={prefs.margins}
             justify={prefs.justify}
             lang={data.text.lang}

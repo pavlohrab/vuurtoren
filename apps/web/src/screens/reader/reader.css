@@ -2302,6 +2302,10 @@ dl.card-meaning dd,
   min-height: 0;
   height: auto;
 }
+/* The reader gives it the focus on opening, so the keys scroll it; Tab goes to the words. */
+.scroll-flow:focus {
+  outline: none;
+}
 /* The text lifts above the word sheet as in the book, so the place does not move. */
 .scroll-lift {
   /* The side space of a book page (ScrollFlow sets it from the width and the margin setting). */

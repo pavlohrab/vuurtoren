@@ -3,8 +3,16 @@
  * It tells the reader the first word on screen once the scrolling settles, and which pages
  * the reader has passed.
  */
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { takeVolumeKeys } from "../../platform/volumeKeys.js";
+import { liftedBy } from "../../shell/revealAboveSheet.js";
 import { PHONE_WIDTH, SPREAD_MIN_HEIGHT } from "./bookMath.js";
 import { type Margins, SIDE_MARGINS } from "./readerPrefs.js";
 import { firstVisibleWord, segmentAtChar } from "./flowAnchor.js";
@@ -22,6 +30,11 @@ export interface FlowAnchor {
   share: number;
 }
 
+export interface ScrollHandle {
+  /** Scroll one screen on (1) or back (-1). */
+  step: (dir: 1 | -1) => void;
+}
+
 interface Props {
   /** Open on the word at `char`; `segment` is the page it is in (nothing is passed on opening). */
   start?: { segment: number; char: number };
@@ -34,6 +47,13 @@ interface Props {
   onPass: (segment: number) => void;
   /** Android: the volume keys scroll by a screen. */
   volumeKeys: boolean;
+  /** How far the text (`.scroll-lift`) is lifted above the word sheet, in px. */
+  lift?: number;
+  /** The lift became scroll; `rest` is what had no room (the end of the text) and stays a lift. */
+  onLift?: (rest: number) => void;
+  handle?: RefObject<ScrollHandle | null>;
+  /** The name of the scroller for screen readers. */
+  label?: string;
   /** The margin setting: the side space on a phone, as in the book. */
   margins?: Margins;
   /** Justified text, as in the book. */
@@ -60,8 +80,40 @@ export function ScrollFlow(props: Props) {
   // Where opening put the scroll: that scroll is not the reader's, so it is not read as a place.
   const openTop = useRef<number | null>(null);
 
+  // Where a step is scrolling to, until the scroll settles.
+  const stepTo = useRef<number | null>(null);
+  // Part of the lift stayed when the place was read: read it again when the sheet closes.
+  const liftLeft = useRef(false);
+
   /** Where the text is clear: under the fade, right below the margin row. */
   const viewTop = (root: HTMLElement) => root.getBoundingClientRect().top + FADE_PX;
+
+  /** How far `el` is below the clear top, without the lift. */
+  const offsetOf = (root: HTMLElement, el: HTMLElement) =>
+    el.getBoundingClientRect().top - viewTop(root) + liftedBy(el.closest(".scroll-lift"));
+
+  /**
+   * Turn the lift above the word sheet into scroll, so nothing moves on the screen and the place
+   * is the word the reader sees. False while the text is still coming down (the sheet closed).
+   */
+  const landLift = (root: HTMLElement): boolean => {
+    const el = root.querySelector<HTMLElement>(".scroll-lift");
+    const px = liftedBy(el);
+    if (!el || px < 1) return true;
+    if (!latest.current.lift) return false;
+    const from = root.scrollTop;
+    root.scrollTop = from + px;
+    const left = px - (root.scrollTop - from);
+    const rest = left < 1 ? 0 : left;
+    liftLeft.current = rest > 0;
+    el.style.transition = "none";
+    el.style.setProperty("--book-lift", `${rest}px`);
+    // Laid out once without the transition, so the lift does not ease back.
+    void el.offsetHeight;
+    el.style.transition = "";
+    latest.current.onLift?.(rest);
+    return true;
+  };
 
   /** Read the first word on screen (once per settle: it walks the words) and tell the reader. */
   const settle = () => {
@@ -69,6 +121,11 @@ export function ScrollFlow(props: Props) {
     timer.current = 0;
     const root = rootRef.current;
     if (!root) return;
+    stepTo.current = null;
+    if (!landLift(root)) {
+      timer.current = window.setTimeout(settle, SETTLE_MS);
+      return;
+    }
     const { plans, charOf, onAnchor, onPass } = latest.current;
     const r = root.getBoundingClientRect();
     const top = viewTop(root);
@@ -78,7 +135,7 @@ export function ScrollFlow(props: Props) {
     let before = 0;
     for (const el of list) {
       if (Number(el.dataset["i"]) === hit.i) {
-        anchor.current = { i: hit.i, offset: el.getBoundingClientRect().top - top };
+        anchor.current = { i: hit.i, offset: offsetOf(root, el) };
         break;
       }
       before++;
@@ -103,8 +160,11 @@ export function ScrollFlow(props: Props) {
       target = el;
     }
     if (!target) return;
-    root.scrollTop += target.getBoundingClientRect().top - viewTop(root);
-    anchor.current = { i: Number(target.dataset["i"]), offset: 0 };
+    // At the first word of the text the scroll stays at the top: a note can sit above it.
+    const first = target === root.querySelector(WORD);
+    const off = offsetOf(root, target);
+    if (!first) root.scrollTop += off;
+    anchor.current = { i: Number(target.dataset["i"]), offset: first ? off : 0 };
     openTop.current = root.scrollTop;
     // Only on opening.
   }, []);
@@ -121,9 +181,17 @@ export function ScrollFlow(props: Props) {
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(settle, SETTLE_MS);
     };
+    // A finger or the wheel takes over from a step.
+    const onHand = () => {
+      stepTo.current = null;
+    };
     root.addEventListener("scroll", onScroll, { passive: true });
+    root.addEventListener("touchstart", onHand, { passive: true });
+    root.addEventListener("wheel", onHand, { passive: true });
     return () => {
       root.removeEventListener("scroll", onScroll);
+      root.removeEventListener("touchstart", onHand);
+      root.removeEventListener("wheel", onHand);
       window.clearTimeout(timer.current);
     };
     // settle reads everything from refs.
@@ -153,8 +221,10 @@ export function ScrollFlow(props: Props) {
       if (!a) return;
       const el = root.querySelector<HTMLElement>(`.k-tok[data-i="${a.i}"]`);
       if (!el) return;
-      const off = el.getBoundingClientRect().top - viewTop(root);
-      if (off !== a.offset) root.scrollTop += off - a.offset;
+      const off = offsetOf(root, el);
+      // At the top of the text it stays at the top, with what sits above the first word.
+      if (root.scrollTop < 1 && el === root.querySelector(WORD)) a.offset = off;
+      else if (off !== a.offset) root.scrollTop += off - a.offset;
     });
     ro.observe(root);
     if (inner) ro.observe(inner);
@@ -162,24 +232,56 @@ export function ScrollFlow(props: Props) {
     // settle reads everything from refs.
   }, []);
 
-  // Android: the volume keys scroll a screen, less one line so the last line stays in view.
+  // The sheet closed on a text that was still lifted: the text comes down, so the place moves.
+  useEffect(() => {
+    if (props.lift || !liftLeft.current) return;
+    liftLeft.current = false;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(settle, SETTLE_MS);
+    // settle reads everything from refs.
+  }, [props.lift]);
+
+  /** A screen on or back, less the fade and one line, so a line cut at the edge shows whole. */
+  const step = (dir: 1 | -1) => {
+    const root = rootRef.current;
+    if (!root) return;
+    // The text has its own line height, larger in Gloss.
+    const cs = getComputedStyle(root.querySelector(".k-reader, .k-sbs") ?? root);
+    const line = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 16) * 1.5;
+    const screen = Math.floor(Math.max(line, root.clientHeight - line - FADE_PX));
+    const end = root.scrollHeight - root.clientHeight;
+    // A press during a step goes on from where that step ends.
+    const from = stepTo.current ?? root.scrollTop;
+    const top = Math.max(0, Math.min(end, from + dir * screen));
+    stepTo.current = top;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (typeof root.scrollTo === "function")
+      root.scrollTo({ top, behavior: still ? "auto" : "smooth" });
+    else root.scrollTop = top;
+  };
+  useImperativeHandle(props.handle, () => ({ step }));
+
+  // Android: the volume keys scroll a screen.
   useEffect(() => {
     if (!props.volumeKeys) return;
-    return takeVolumeKeys((dir) => {
-      const root = rootRef.current;
-      if (!root) return;
-      const cs = getComputedStyle(root);
-      const line = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 16) * 1.5;
-      const top = root.scrollTop + dir * Math.max(line, root.clientHeight - line);
-      if (typeof root.scrollTo === "function") root.scrollTo({ top, behavior: "smooth" });
-      else root.scrollTop = top;
-    });
+    return takeVolumeKeys((dir) => step(dir));
+    // step reads everything from refs.
   }, [props.volumeKeys]);
+
+  // The keys that scroll (Space, Page Down, ↓) work from the start, unless a control has the focus.
+  useEffect(() => {
+    const root = rootRef.current;
+    const on = document.activeElement;
+    if (root && (!on || on.contains(root))) root.focus({ preventScroll: true });
+  }, []);
 
   return (
     <div
       ref={rootRef}
       className="scroll-flow"
+      tabIndex={-1}
+      role="region"
+      aria-label={props.label}
       lang={props.lang}
       {...(props.justify ? { "data-justify": "" } : {})}
     >

@@ -5,6 +5,8 @@ import { FADE_PX, ScrollFlow } from "./ScrollFlow.js";
 const VIEW = 200;
 const WORDS = 40;
 let lineH = 20;
+/** The height of what sits above the first word (a note), in px. */
+let above = 0;
 let observers: (() => void)[] = [];
 
 const charOf = (i: number) => i * 10;
@@ -33,7 +35,9 @@ function setup(props: Partial<React.ComponentProps<typeof ScrollFlow>> = {}) {
       volumeKeys={false}
       {...props}
     >
-      {words()}
+      <div className="k-reader" style={{ lineHeight: `${lineH}px` }}>
+        {words()}
+      </div>
     </ScrollFlow>,
   );
   const scroller = view.container.querySelector<HTMLElement>(".scroll-flow")!;
@@ -58,6 +62,7 @@ const protos = {
 beforeEach(() => {
   vi.useFakeTimers();
   lineH = 20;
+  above = 0;
   observers = [];
   Object.defineProperty(Element.prototype, "scrollTop", {
     configurable: true,
@@ -72,6 +77,10 @@ beforeEach(() => {
     configurable: true,
     get: () => VIEW,
   });
+  Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+    configurable: true,
+    get: () => FADE_PX + above + WORDS * lineH,
+  });
   Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
     if (this.classList.contains("scroll-flow"))
       return { top: 0, bottom: VIEW, left: 0, right: 300, width: 300, height: VIEW } as DOMRect;
@@ -79,7 +88,7 @@ beforeEach(() => {
     const st = scroller ? scroller.scrollTop : 0;
     const i = Number(this.dataset["i"] ?? 0);
     // The text starts FADE_PX down (the top padding); the first clear line is under the fade.
-    const top = FADE_PX + i * lineH - st;
+    const top = FADE_PX + above + i * lineH - st;
     return { top, bottom: top + lineH, left: 0, right: 10, width: 10, height: lineH } as DOMRect;
   };
   vi.stubGlobal(
@@ -100,6 +109,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   Element.prototype.getBoundingClientRect = protos.rect;
   if (protos.top) Object.defineProperty(Element.prototype, "scrollTop", protos.top);
+  delete (HTMLElement.prototype as { clientHeight?: unknown }).clientHeight;
+  delete (HTMLElement.prototype as { scrollHeight?: unknown }).scrollHeight;
   delete (window as { VuurtorenKeys?: unknown }).VuurtorenKeys;
   delete (window as { __vuurtorenVolumeKey?: unknown }).__vuurtorenVolumeKey;
 });
@@ -141,19 +152,66 @@ describe("ScrollFlow", () => {
     expect(scroller.scrollTop).toBe(800);
   });
 
+  it("opening at the first word shows what sits above it, also after a resize", () => {
+    above = 60;
+    const { scroller } = setup({ start: { segment: 0, char: 0 } });
+    expect(scroller.scrollTop).toBe(0);
+    above = 90; // a narrower window: the note has a line more
+    act(() => observers.forEach((cb) => cb()));
+    expect(scroller.scrollTop).toBe(0);
+  });
+
+  it("takes the focus on opening, with a name, and leaves a control its own", () => {
+    const first = setup({ label: "Een dag in Utrecht" });
+    expect(first.scroller).toHaveFocus();
+    expect(first.getByRole("region", { name: "Een dag in Utrecht" })).toBe(first.scroller);
+    first.unmount();
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    setup();
+    expect(field).toHaveFocus();
+    field.remove();
+  });
+
   describe("volume keys", () => {
     const bridge = () => {
       (window as { VuurtorenKeys?: unknown }).VuurtorenKeys = { setVolumeKeys: vi.fn() };
     };
 
-    it("scroll by the visible height minus one line", () => {
+    it("scroll by the clear height minus one line of the text", () => {
       bridge();
       const { scroller } = setup({ volumeKeys: true, start: { segment: 0, char: 0 } });
-      scroller.style.lineHeight = "20px";
       act(() => window.__vuurtorenVolumeKey?.(1));
-      expect(scroller.scrollTop).toBe(180);
+      expect(scroller.scrollTop).toBe(VIEW - FADE_PX - 20);
       act(() => window.__vuurtorenVolumeKey?.(-1));
       expect(scroller.scrollTop).toBe(0);
+    });
+
+    it("a second press goes on from where the first one ends, up to the end of the text", () => {
+      bridge();
+      const { scroller } = setup({ volumeKeys: true, start: { segment: 0, char: 0 } });
+      // A smooth scroll that has not moved yet.
+      const to = vi.fn();
+      scroller.scrollTo = to as never;
+      for (let k = 0; k < 5; k++) act(() => window.__vuurtorenVolumeKey?.(1));
+      const end = FADE_PX + WORDS * 20 - VIEW;
+      expect(to.mock.calls.map((c) => c[0].top)).toEqual([168, 336, 504, end, end]);
+      expect(to.mock.calls[0]![0].behavior).toBe("smooth");
+      // A finger on the text takes over: the next step starts where the text is.
+      scroller.dispatchEvent(new Event("touchstart"));
+      act(() => window.__vuurtorenVolumeKey?.(1));
+      expect(to.mock.lastCall![0].top).toBe(168);
+    });
+
+    it("jump without a movement under reduced motion", () => {
+      bridge();
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduced-motion") }));
+      const { scroller } = setup({ volumeKeys: true, start: { segment: 0, char: 0 } });
+      const to = vi.fn();
+      scroller.scrollTo = to as never;
+      act(() => window.__vuurtorenVolumeKey?.(1));
+      expect(to).toHaveBeenCalledWith({ top: 168, behavior: "auto" });
     });
 
     it("are left alone when the setting is off", () => {
