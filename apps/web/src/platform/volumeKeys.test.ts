@@ -30,6 +30,27 @@ describe("volume keys", () => {
     expect(window.__vuurtorenVolumeKey).toBeUndefined();
   });
 
+  it("a held key turns one page", () => {
+    window.VuurtorenKeys = { setVolumeKeys: vi.fn() };
+    const turns: number[] = [];
+    const give = takeVolumeKeys((d) => turns.push(d));
+    window.__vuurtorenVolumeKey?.(1, 0);
+    window.__vuurtorenVolumeKey?.(1, 1);
+    window.__vuurtorenVolumeKey?.(1, 2);
+    expect(turns).toEqual([1]);
+    give();
+  });
+
+  it("an older app without the repeat count still turns", () => {
+    window.VuurtorenKeys = { setVolumeKeys: vi.fn() };
+    const turns: number[] = [];
+    const give = takeVolumeKeys((d) => turns.push(d));
+    window.__vuurtorenVolumeKey?.(-1);
+    window.__vuurtorenVolumeKey?.(-1);
+    expect(turns).toEqual([-1, -1]);
+    give();
+  });
+
   it("go back to the volume while a word is said", async () => {
     const setVolumeKeys = vi.fn();
     window.VuurtorenKeys = { setVolumeKeys };

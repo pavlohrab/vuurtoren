@@ -262,9 +262,9 @@ class MainActivity : TauriActivity() {
       else -> 0
     }
     if (dir == 0 || !volumeKeys) return super.dispatchKeyEvent(event)
-    // One turn per press, repeats included; the key's release is swallowed with it.
+    // The page ignores repeats (repeatCount > 0), so a held key turns one page; the release is swallowed too.
     if (event.action == KeyEvent.ACTION_DOWN) {
-      js("window.__vuurtorenVolumeKey && window.__vuurtorenVolumeKey($dir)")
+      js("window.__vuurtorenVolumeKey && window.__vuurtorenVolumeKey($dir, ${event.repeatCount})")
     }
     return true
   }
