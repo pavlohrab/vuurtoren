@@ -32,6 +32,12 @@ const TMP = ".tmp-";
 const ROOT = "vuurtoren";
 const ARCHIVE_PREFIX = "vuurtoren-replaced-";
 
+/** The ISO time in an archive's name (`vuurtoren-replaced-20261212T101500Z`, maybe `-2`). */
+function stampToIso(name: string): string {
+  const m = /^vuurtoren-replaced-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/.exec(name);
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z` : "";
+}
+
 /** The parts of a relative sync path, or a 400 for anything else. */
 export function syncPath(path: string | null, allowEmpty = false): string[] {
   if (path === null || path === "") {
@@ -104,6 +110,12 @@ export class SyncFiles {
   /** Total size of the files, counted once; half-written files left by a crash go. */
   private usage(): number {
     if (this.used !== null) return this.used;
+    this.used = this.sizeUnder(this.root, true);
+    return this.used;
+  }
+
+  /** Sum of the file sizes under `root`; with `clean`, half-written files go. */
+  private sizeUnder(root: string, clean = false): number {
     let total = 0;
     const walk = (dir: string) => {
       let names: string[];
@@ -116,12 +128,12 @@ export class SyncFiles {
         const p = join(dir, n);
         const st = lstatSync(p);
         if (st.isDirectory()) walk(p);
-        else if (n.startsWith(TMP)) rmSync(p, { force: true });
-        else if (st.isFile()) total += st.size;
+        else if (n.startsWith(TMP)) {
+          if (clean) rmSync(p, { force: true });
+        } else if (st.isFile()) total += st.size;
       }
     };
-    walk(this.root);
-    this.used = total;
+    walk(root);
     return total;
   }
 
@@ -242,15 +254,35 @@ export class SyncFiles {
    * Put an archive back as the live sync data. Refused (409) when live data exists, unless
    * `replace`: then the live data is archived first, so nothing is lost either way.
    */
-  restore(name: string, replace = false): void {
+  restore(name: string, replace = false): string | null {
     if (!name.startsWith(ARCHIVE_PREFIX) || !PART.test(name) || !this.isDir(this.file([name]))) {
       throw new HttpFail(404, "No such archive.");
     }
+    let moved: string | null = null;
     if (this.isDir(this.file([ROOT]))) {
       if (!replace) throw new HttpFail(409, "This server already holds Vuurtoren sync data.");
-      this.archive();
+      moved = this.archive();
     }
     renameSync(this.file([name]), this.file([ROOT]));
+    return moved;
+  }
+
+  /** The archived copies with their time (from the name) and size, newest first. */
+  archiveList(): { name: string; at: string; bytes: number }[] {
+    return this.archives().map((name) => ({
+      name,
+      at: stampToIso(name),
+      bytes: this.sizeUnder(this.file([name])),
+    }));
+  }
+
+  /** Delete one archived copy for good; 404 for anything that is not one. */
+  deleteArchive(name: string): void {
+    if (!name.startsWith(ARCHIVE_PREFIX) || !PART.test(name) || !this.isDir(this.file([name]))) {
+      throw new HttpFail(404, "No such archive.");
+    }
+    rmSync(this.file([name]), { recursive: true, force: true });
+    this.used = null;
   }
 
   private isDir(path: string): boolean {

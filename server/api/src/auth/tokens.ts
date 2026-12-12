@@ -178,6 +178,11 @@ export class TokenStore {
     );
   }
 
+  /** Delete every sync token; returns how many there were. */
+  revokeAll(): number {
+    return Number(this.db.prepare(`DELETE FROM sync_tokens`).run().changes);
+  }
+
   /** A one-time pairing code (shown once; only its hash is kept), valid `PAIR_CODE_MS`. */
   newPairCode(): { code: string; expiresAt: number } {
     const now = this.now();
