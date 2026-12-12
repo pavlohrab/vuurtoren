@@ -6,6 +6,7 @@ import {
   underlyingError,
   waitingForAnalysis,
 } from "./errors.js";
+import { LoggedOutError, SyncPlaceError } from "../sync/errors.js";
 
 describe("describeError", () => {
   it("turns an NLP 502 into a plain cause with the raw text as details", () => {
@@ -151,5 +152,16 @@ describe("underlyingError", () => {
     expect(
       underlyingError(new Error("NLP service unreachable at myserver.local:8000 (TypeError)")),
     ).toBe("NLP service unreachable at <server> (TypeError)");
+  });
+});
+
+describe("sync errors", () => {
+  it("shows a sync place's own message whole, also a long one", () => {
+    const out = new LoggedOutError();
+    expect(out.message.length).toBeGreaterThan(160);
+    expect(errorText(out)).toBe(out.message);
+    expect(errorText(new SyncPlaceError("Cannot reach your server."))).toBe(
+      "Cannot reach your server.",
+    );
   });
 });

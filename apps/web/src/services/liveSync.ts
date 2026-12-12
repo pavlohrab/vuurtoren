@@ -50,6 +50,7 @@ import {
   saveSyncToken,
 } from "../sync/keyStore.js";
 import { placeLabel } from "../sync/labels.js";
+import { LoggedOutError } from "../sync/errors.js";
 import { serverStore } from "../sync/serverStore.js";
 import { webdavStore } from "../sync/webdavStore.js";
 import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./syncTypes.js";
@@ -78,6 +79,11 @@ interface Saved {
   problems?: SyncProblem[];
   /** Devices this one replaces (the same phone before a reinstall). */
   replaces?: string[];
+  /**
+   * The server logged this device out. It syncs by itself no more: each try would count as a
+   * failed sign-in there. Stop syncing and connecting again start over.
+   */
+  loggedOut?: boolean;
 }
 
 /** Where this device keeps the sync key (the OS keychain, or protected browser storage). */
@@ -396,8 +402,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
         ...(onProgress ? { onProgress } : {}),
       });
       received = r.received;
+      const kept: Saved = { ...saved };
+      delete kept.loggedOut;
       const next: Saved = {
-        ...saved,
+        ...kept,
         last: { at: now(), sent: r.sent, received: r.received },
         error: null,
         needsKey: false,
@@ -412,7 +420,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
       return { status: status(next), applied, changed: applied > 0 || received > 0 };
     } catch (e) {
       lastFailed = true;
-      save({ ...saved, error: messageOf(e) });
+      save({
+        ...saved,
+        error: messageOf(e),
+        ...(e instanceof LoggedOutError ? { loggedOut: true } : {}),
+      });
       throw Object.assign(e instanceof Error ? e : new Error(messageOf(e)), { applied });
     } finally {
       if (applied > 0 || received > 0) deps.changed();
@@ -909,6 +921,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
   }> {
     const saved = read();
     const place = saved ? placeKind(saved.place) : null;
+    if (saved?.loggedOut) {
+      return { ran: false, changed: false, applied: 0, error: new LoggedOutError(), place };
+    }
     if (!saved || saved.needsKey || running || !(await due(why))) {
       return { ran: false, changed: false, applied: 0, error: null, place };
     }

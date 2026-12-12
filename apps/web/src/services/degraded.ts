@@ -8,6 +8,7 @@
 
 import { type PlaceKind, placeName } from "@app/db";
 import { NO_LANGUAGE_SERVER_SAID } from "./errors.js";
+import { LoggedOutError } from "../sync/errors.js";
 
 export type DegradedSource = "nlp" | "anki" | "ai" | "translate" | "sync";
 
@@ -133,3 +134,9 @@ export function watchClient<T extends object>(
     },
   });
 }
+
+/** Sync failed: the server logged this device out, else it can't be reached. */
+export const syncFailed = (kind: PlaceKind, error: unknown): string =>
+  error instanceof LoggedOutError
+    ? "The server logged this device out, so sync stopped. Open Settings → Your devices to connect it again."
+    : syncUnreachable(kind);

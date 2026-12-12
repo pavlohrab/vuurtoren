@@ -1,8 +1,22 @@
 import { type PlaceKind, placeName } from "@app/db";
+import { OurError } from "../services/errors.js";
 
-/** Why a sync place did not answer as expected, in words Settings can show. */
-export class SyncPlaceError extends Error {
-  override readonly name = "SyncPlaceError";
+/** Why a sync place did not answer as expected, in words Settings can show (whole, also when long). */
+export class SyncPlaceError extends OurError {
+  override readonly name: string = "SyncPlaceError";
+}
+
+/**
+ * The server logged this device out: its owner removed the device, started new sync or put
+ * earlier sync data back. The token is gone for good, so the device connects again.
+ */
+export class LoggedOutError extends SyncPlaceError {
+  override readonly name = "LoggedOutError";
+  constructor() {
+    super(
+      "The server logged this device out. Stop syncing on this device (Settings → Your devices → Stop syncing), then connect it again: open the server's page, choose Connect a phone, and scan the code or paste its link.",
+    );
+  }
 }
 
 /** A readable error from a failed response (a JSON `error`/`message`, or the status). */

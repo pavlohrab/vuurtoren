@@ -8,11 +8,13 @@ import {
   resetDegraded,
   retryDegraded,
   subscribeDegraded,
+  syncFailed,
   syncUnreachable,
   watchClient,
 } from "./degraded.js";
 import { freshnessHeld, holdFreshness, onFreshnessReleased } from "./freshness.js";
 import { nlpOutage } from "./liveSettings.js";
+import { LoggedOutError, SyncPlaceError } from "../sync/errors.js";
 
 afterEach(() => resetDegraded());
 
@@ -89,5 +91,16 @@ describe("sync that stopped answering", () => {
     expect(syncUnreachable("computer")).toMatch(/^Sync can't reach your computer\./);
     expect(syncUnreachable("folder")).toMatch(/^Sync can't reach the folder\./);
     expect(syncUnreachable("webdav")).toMatch(/^Sync can't reach the WebDAV address\./);
+  });
+});
+
+describe("sync that failed", () => {
+  it("says the server logged the device out, not that it can't be reached", () => {
+    expect(syncFailed("server", new LoggedOutError())).toBe(
+      "The server logged this device out, so sync stopped. Open Settings → Your devices to connect it again.",
+    );
+    expect(syncFailed("server", new SyncPlaceError("Cannot reach your server."))).toBe(
+      syncUnreachable("server"),
+    );
   });
 });

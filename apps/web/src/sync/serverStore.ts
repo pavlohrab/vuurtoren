@@ -3,7 +3,7 @@
  * user's own computer (Connect a phone) answers the same way: `kind` "computer" names it so.
  */
 import { type SyncStore, placeName } from "@app/db";
-import { SyncPlaceError, readError } from "./errors.js";
+import { LoggedOutError, SyncPlaceError, readError } from "./errors.js";
 import { placeLabel } from "./labels.js";
 
 export function serverStore(
@@ -29,13 +29,8 @@ export function serverStore(
       throw new SyncPlaceError(`Cannot reach ${placeName(kind)}.`);
     }
     if (res.status === 401) {
-      // The server logged this device out: its owner removed the device, started new sync or put
-      // earlier sync data back.
-      throw new SyncPlaceError(
-        kind === "server" && paired
-          ? "The server logged this device out. Stop syncing on this device (Settings → Your devices → Stop syncing), then connect it again: open the server's page, choose Connect a phone, and scan the code or paste its link."
-          : `${placeName(kind, "The")} did not accept the sync token.`,
-      );
+      if (kind === "server" && paired) throw new LoggedOutError();
+      throw new SyncPlaceError(`${placeName(kind, "The")} did not accept the sync token.`);
     }
     // The user's computer moved to another place: it says where to go now.
     if (res.status === 410) {

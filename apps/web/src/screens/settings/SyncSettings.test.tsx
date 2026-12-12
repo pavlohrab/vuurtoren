@@ -8,6 +8,7 @@ import type { SyncStatus } from "../../services/syncTypes.js";
 import type { AppServices } from "../../services/types.js";
 import type { AccountControls } from "../../shell/AppInfo.js";
 import { closeTopmost } from "../../shell/backStack.js";
+import { LoggedOutError } from "../../sync/errors.js";
 
 function setup(
   over: Partial<AppServices> = {},
@@ -525,5 +526,25 @@ describe("a phone that can't reach its computer", { timeout: 20_000 }, () => {
         expect.any(Function),
       ),
     );
+  });
+});
+
+describe("a device the server logged out", { timeout: 20_000 }, () => {
+  it("Sync now says why once, never Something went wrong", async () => {
+    const out = new LoggedOutError();
+    const status: SyncStatus = {
+      ...OFF,
+      place: { kind: "server", label: "Vuurtoren server · vuurtoren.example" },
+      error: out.message,
+    };
+    const { user } = setup({
+      syncStatus: async () => status,
+      syncNow: async () => {
+        throw new LoggedOutError();
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Sync now" }));
+    await waitFor(() => expect(screen.getAllByText(/logged this device out/)).toHaveLength(1));
+    expect(screen.queryByText(/Something went wrong/)).toBeNull();
   });
 });

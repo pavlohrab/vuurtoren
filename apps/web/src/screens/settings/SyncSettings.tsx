@@ -991,7 +991,8 @@ function SyncOn({ status }: { status: SyncStatus }) {
           </Button>
         ) : null}
       </div>
-      {now.isError ? (
+      {/* Said once: the line above already gives the reason of the last sync. */}
+      {now.isError && now.error.message !== status.error ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>
           {errorText(now.error)}
         </p>

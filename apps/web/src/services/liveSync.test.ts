@@ -5,6 +5,7 @@ import { contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { LIGHT_ARGON2 } from "@app/db/testing";
 import { fakeServer } from "../sync/fake-places.test-util.js";
+import { LoggedOutError } from "../sync/errors.js";
 import { createLiveSync } from "./liveSync.js";
 import type { SyncPlace } from "./syncTypes.js";
 
@@ -995,6 +996,44 @@ describe("secrets in the key store, not in plain storage", () => {
     );
     gone.on = true;
     await expect(phone.sync.services.syncNow()).rejects.toThrow(/logged this device out/);
+  });
+
+  it("a device the server logged out stops syncing by itself until it connects again", async () => {
+    const clock = { t: Date.UTC(2026, 10, 26, 9) };
+    const gone = { on: false, calls: 0 };
+    const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!gone.on) return server.fetch(input, init);
+      gone.calls++;
+      return new Response("{}", { status: 401 });
+    }) as typeof globalThis.fetch;
+    const phone = await device("bbbbbbbbbbbb", fetch, clock, { tokens: memTokens() });
+    await phone.sync.services.connectServer({ server: SERVER, code: "ABCDE-FGHJK" }, "Phone");
+    await phone.sync.services.setUpSync(
+      { kind: "server", url: SERVER, token: "", paired: true, kept: true },
+      "start",
+      PASS,
+      "Phone",
+    );
+    gone.on = true;
+    clock.t += 60_000;
+    const first = await phone.sync.auto("timer");
+    expect(first.ran).toBe(true);
+    expect(first.error).toBeInstanceOf(LoggedOutError);
+    const tried = gone.calls;
+    expect(tried).toBeGreaterThan(0);
+    // Every later try would count as a failed sign-in on the server: none is made.
+    for (const why of ["timer", "focus", "start"] as const) {
+      clock.t += 60_000;
+      const r = await phone.sync.auto(why);
+      expect(r.ran).toBe(false);
+      expect(r.error).toBeInstanceOf(LoggedOutError);
+    }
+    expect(gone.calls).toBe(tried);
+    expect((await phone.sync.services.syncStatus()).error).toMatch(/logged this device out/);
+    // Stop syncing clears it; the device connects again from the start.
+    await phone.sync.services.stopSync();
+    expect(await phone.sync.auto("timer")).toMatchObject({ ran: false, error: null });
   });
 
   it("a place saved before moves its secret on the next sync", async () => {
