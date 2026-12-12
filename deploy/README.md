@@ -25,6 +25,8 @@ docker compose -f deploy/compose.yml up -d
 Make the password hash with
 `docker run --rm -it ghcr.io/pavlohrab/vuurtoren-api:latest hash-password`. Put HTTPS in front of
 the port (a Cloudflare Tunnel or a reverse proxy) and open the address: it shows **Your devices**.
+Sign-in is off when `.env` has no password hash and no token, so keep that for a server on
+localhost only.
 
 ## Check it
 
@@ -45,16 +47,16 @@ It checks the page, sign-in, the sync folder and the language server with its da
 
 ## Start new sync
 
-On the **Your devices** page, **Start new sync** moves the sync data aside as earlier sync data
-and logs out every device. Unused pairing codes are cleared too, and with sign-in off no device is
-logged out. To connect a device again, choose **Stop syncing** in its Settings → Your devices, then
-scan the code from **Show the QR code** or paste its link. One device then chooses **Start syncing
-from this device**, and the others choose **Join your synced data**. The earlier sync data is listed
-under **Earlier sync data** with its date and size. **Put back** makes it the sync data again,
-after moving the current data aside, and logs out every device. **Delete** removes it for good.
-Earlier sync data counts toward the server's sync space, so delete what you no longer need. It is
-kept in folders called `vuurtoren-replaced-<time>` next to the sync data in the `api-data` volume,
-so it is part of your backup.
+On the **Your devices** page, **Start new sync** moves the sync data aside, lists it as earlier
+sync data and logs out every device. Unused pairing codes are cleared too, and with sign-in off no
+device is logged out. To connect a device again, choose **Stop syncing** in its Settings → Your
+devices, then scan the code from **Show the QR code** or paste its link. One device then chooses
+**Start syncing from this device**, and the others choose **Join your synced data**. The earlier
+sync data is listed under **Earlier sync data** with its date and size. **Put back** makes it the
+sync data again, after moving the current data aside, and logs out every device. **Delete** removes
+it for good. Earlier sync data counts toward the server's sync space, so delete what you no longer
+need. It is kept in folders called `vuurtoren-replaced-<time>` next to the sync data in the
+`api-data` volume, so it is stored with the rest of that volume.
 
 ## The data host
 
