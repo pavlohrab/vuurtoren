@@ -59,7 +59,8 @@ status=0
 # The services have scale 0 in compose.yml, so nlp needs its scale here.
 compose up -d --scale nlp=1 nlp &&
   wait_for_packs &&
-  compose run --rm writer &&
+  # --no-deps: with scale 0, a run that starts its dependencies would remove the running nlp.
+  compose run --rm --no-deps writer &&
   compose run --rm build || status=$?
 compose stop nlp || true
 echo "== news $NEWS_DATE: end $(date -Is), exit $status"
