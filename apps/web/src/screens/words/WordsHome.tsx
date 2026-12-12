@@ -4,7 +4,7 @@
  * as in Anki: due cards first, then new words up to the daily limit (Settings → Your words).
  * Connected to Anki, the reviews happen in Anki and Words shows the lists.
  */
-import { limitNote, useToday } from "../../today.js";
+import { cardsToday, limitNote, useToday } from "../../today.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
@@ -335,7 +335,7 @@ function DueToday({
   const today = useToday();
   if (due === undefined || fresh === undefined)
     return <Skeleton className="due-today" style={{ height: 156 }} />;
-  const total = due + fresh + waiting;
+  const total = cardsToday({ due, fresh, waiting });
   return (
     <section className="due-today" aria-labelledby="due-today-title">
       <h2 id="due-today-title" className="due-today-label">

@@ -32,6 +32,7 @@ import {
 } from "react";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
+import { cardsToday } from "../../today.js";
 import { errorText } from "../../services/errors.js";
 import type { KnownUndo } from "../../services/types.js";
 import { useDebounced } from "../../useDebounced.js";
@@ -322,7 +323,7 @@ export function WordsDesk() {
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 6);
   const chosen = list.filter((r) => selected.has(r.key));
-  const due = today.data ? today.data.due + today.data.fresh : undefined;
+  const due = today.data ? cardsToday(today.data) : undefined;
 
   return (
     <div className="wd-a" onKeyDown={onKey}>
@@ -338,6 +339,7 @@ export function WordsDesk() {
               {today.data ? (
                 <span className="wd-muted">
                   {fmt(today.data.due)} to repeat · {fmt(today.data.fresh)} new
+                  {today.data.waiting ? ` · ${fmt(today.data.waiting)} to retry` : ""}
                   {today.data.tomorrow ? ` · ${fmt(today.data.tomorrow)} tomorrow` : ""}
                 </span>
               ) : null}

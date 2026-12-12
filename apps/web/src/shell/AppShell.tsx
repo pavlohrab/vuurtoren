@@ -38,6 +38,7 @@ import {
   type ReaderMode,
 } from "@app/ui";
 import { useServices } from "../services/context.js";
+import { cardsToday } from "../today.js";
 import { useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
@@ -202,7 +203,8 @@ export function AppShell() {
     enabled: paletteOpen && wordQuery.length >= 2,
     staleTime: 30_000,
   });
-  // Native mode: cards due in Review (the badge), and tuning by itself when it is time.
+  // Native mode: today's cards (the badge, the same count as Read and Words), and tuning by
+  // itself when it is time.
   const review = useQuery({
     queryKey: ["review", "overview"],
     queryFn: () => services.reviewOverview(),
@@ -413,7 +415,7 @@ export function AppShell() {
                 room={room}
                 onPractice={onPractice}
                 native={native}
-                reviewDue={review.data?.due}
+                reviewDue={review.data ? cardsToday(review.data) : undefined}
                 practiceDue={practice.data?.due}
                 talk={talk}
                 moreButton={moreButton}

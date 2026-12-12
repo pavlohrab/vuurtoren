@@ -13,6 +13,8 @@ import type { NativeServices, ReviewCard, TuningInfo } from "./nativeTypes.js";
 
 interface MockCard {
   card: Omit<ReviewCard, "intervals" | "isNew">;
+  /** The word of the card's note, like a note's key in the app (vocab cards: their word). */
+  key?: string;
   schedule?: CardSchedule;
 }
 
@@ -26,6 +28,7 @@ const vocab = (
   sentence: string,
   extra: Partial<ReviewCard> = {},
 ): MockCard => ({
+  key: word.replace(/^(de|het) /, ""),
   card: {
     cardId,
     deck: DECK,
@@ -67,6 +70,7 @@ function demoCards(now: number): MockCard[] {
     ),
     reviewed(vocab(2, "gezellig", "cosy, pleasant", "Het was een gezellige avond."), 2),
     {
+      key: "lopen",
       card: {
         cardId: 3,
         deck: "Opmaat",
@@ -79,6 +83,7 @@ function demoCards(now: number): MockCard[] {
       },
     },
     {
+      key: "afspraak",
       card: {
         cardId: 4,
         deck: "Opmaat",
@@ -100,7 +105,7 @@ export function createMockNative(
     save: (p: LanguageProfile) => Promise<void>;
   },
   now: () => number = Date.now,
-): NativeServices {
+): NativeServices & { todayWords(): { key: string; due: number }[] } {
   const cards = demoCards(now());
   const starter = new Set<number>();
   let starterFrom = 1;
@@ -124,6 +129,15 @@ export function createMockNative(
   };
   const native = () => profile.current().mode === "native";
   return {
+    /** The words of today's cards (Words → Due), each with when its card came due. */
+    todayWords() {
+      if (!native()) return [];
+      const start = new Date(now()).setHours(0, 0, 0, 0);
+      return cards
+        .filter((c) => isDue(c) && c.key)
+        .map((c) => ({ key: c.key!, due: c.schedule?.due ?? start }))
+        .sort((a, b) => a.due - b.due || a.key.localeCompare(b.key));
+    },
     async reviewOverview() {
       await wait();
       if (!native()) return { native: false, due: 0, fresh: 0 };

@@ -216,21 +216,24 @@ function TodayRow() {
   const { cards, exercises } = today;
   return (
     <div className="today-line" role="group" aria-label="Today">
-      {/* Two tiles: a number each; the one with work has its number in the accent. */}
-      <Link
-        to="/review"
-        search={{ from: "read" }}
-        className="today-tile"
-        {...(cards ? { "data-due": "" } : {})}
-      >
-        {/* No aria-label: the name is what the tile says, so voice control can say it. */}
-        <span className="today-tile-n">
-          {cards ? fmt(cards) : <Check size={20} aria-hidden />}
-        </span>{" "}
-        <span className="today-tile-l">
-          {cards ? (cards === 1 ? "card today" : "cards today") : "No cards today"}
-        </span>
-      </Link>
+      {/* Two tiles: a number each; the one with work has its number in the accent. With Anki
+          the cards are reviewed there, so only the exercises tile shows. */}
+      {today.native ? (
+        <Link
+          to="/review"
+          search={{ from: "read" }}
+          className="today-tile"
+          {...(cards ? { "data-due": "" } : {})}
+        >
+          {/* No aria-label: the name is what the tile says, so voice control can say it. */}
+          <span className="today-tile-n">
+            {cards ? fmt(cards) : <Check size={20} aria-hidden />}
+          </span>{" "}
+          <span className="today-tile-l">
+            {cards ? (cards === 1 ? "card today" : "cards today") : "No cards today"}
+          </span>
+        </Link>
+      ) : null}
       <Link
         to="/practice"
         search={{ from: "read" }}

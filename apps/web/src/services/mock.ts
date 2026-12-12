@@ -749,7 +749,7 @@ export function createMockServices(
   const sessionActivity: ActivityEntry[] = [];
   const ai = createMockAI(wait, { saveText: (title, content) => addText(title, content, "ai") });
   const profile = createMockProfile(wait, options.native ? "native" : "connected");
-  const native = createMockNative(wait, {
+  const { todayWords, ...native } = createMockNative(wait, {
     current: profile.current,
     save: (p) => profile.services.saveLanguageProfile(p),
   });
@@ -1334,15 +1334,24 @@ export function createMockServices(
 
     async dueWords(opts = {}) {
       await wait();
-      if (!options.native) return [];
-      // Demo: the words being learned came due over the last days.
-      const now = Date.now();
-      return [...lexicon.values()]
-        .filter((e) => e.state === "learning")
-        .sort((a, b) => a.key.localeCompare(b.key))
+      // The words of the cards Due today counts, so the folder and the box agree.
+      return todayWords()
         .slice(0, opts.limit ?? 200)
-        .map((e, i) => ({ ...infoOf(e), due: now - i * 86_400_000 - 3_600_000 }))
-        .sort((a, b) => a.due - b.due);
+        .map(({ key, due }) => {
+          const e = lexicon.get(key);
+          const info: WordInfo = e
+            ? infoOf(e)
+            : {
+                key,
+                state: "learning",
+                pKnown: 0,
+                source: "app",
+                decks: [],
+                lookups: 0,
+                noteIds: [],
+              };
+          return { ...info, due };
+        });
     },
 
     async nextReviews() {
