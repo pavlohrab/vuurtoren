@@ -447,8 +447,11 @@ function SetUp({
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
-  // A server connected with a pairing code already holds the data of another device.
-  const [how, setHow] = useState<SetUpHow | null>(status.paired ? "join" : null);
+  // A server connected with a pairing code holds the data of another device, unless it held none
+  // then (a new server, or after Start new sync).
+  const [how, setHow] = useState<SetUpHow | null>(
+    status.paired ? (status.pairedEmpty ? "start" : "join") : null,
+  );
   const options = choices(status);
   const [choice, setChoice] = useState<Choice>(options[0]!.id);
   const kind: Kind = choice === "this" || choice === "paired" ? "server" : choice;
@@ -830,11 +833,14 @@ function SetUp({
               Connected to {placeShort()}
             </p>
           ) : null}
-          <Input
-            label="This device's name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
+          {/* A paired device gave its name when it connected, and the server lists it so. */}
+          {choice === "paired" ? null : (
+            <Input
+              label="This device's name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          )}
           <div className="stack" style={{ gap: 4 }}>
             <Input
               label={how === "join" ? "Passphrase or recovery key" : "Passphrase"}
@@ -1217,9 +1223,9 @@ function ConnectServer({
   const [problem, setProblem] = useState<string | null>(null);
   const tried = useRef<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
+  const [name, setName] = useState(status.deviceName);
   const connect = useMutation({
-    mutationFn: (link: ServerAccess) =>
-      services.connectServer(link, status.deviceName, setProgress),
+    mutationFn: (link: ServerAccess) => services.connectServer(link, name, setProgress),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["sync"] }),
     onSettled: () => setProgress(null),
   });
@@ -1352,6 +1358,12 @@ function ConnectServer({
           ? "Scan the code on your computer: Settings → Your devices → Connect a phone. Or the code on your server's Your devices page."
           : "Type your server's address with its user name and password, or the pairing code from its Your devices page."}
       </p>
+      <Input
+        label="This device's name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        hint="Your server's page and your other devices show this name."
+      />
       {scan.isPending ? (
         <ScanOverlay onCancel={() => void services.cancelScan().catch(() => undefined)} />
       ) : null}

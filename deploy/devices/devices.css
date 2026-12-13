@@ -144,8 +144,33 @@ input:focus-visible {
   min-height: 44px;
   display: flex;
   align-items: center;
+  gap: 12px;
   font-size: 19px;
   font-weight: 600;
+  list-style: none;
+}
+.card-summary::-webkit-details-marker {
+  display: none;
+}
+/* A chevron like the app's disclosures: right when closed, down when open. */
+.card-summary::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: 2px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+details[open] > .card-summary::before {
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-summary::before {
+    transition: none;
+  }
 }
 details[open] > summary {
   margin-bottom: 6px;

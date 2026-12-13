@@ -52,6 +52,11 @@ export interface SyncStatus {
    * passphrase joins it. Null otherwise.
    */
   paired: string | null;
+  /**
+   * The paired server held no sync data when this device connected (a new server, or after
+   * Start new sync): Set up offers Start syncing from this device first.
+   */
+  pairedEmpty: boolean;
   /** The address of the Vuurtoren server this page comes from (it can be the place), or null. */
   thisServer: string | null;
   /** The place in use, or null when sync is off. */

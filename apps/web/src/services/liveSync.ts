@@ -58,7 +58,10 @@ import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./
 import { OurError } from "./errors.js";
 
 const STORAGE_KEY = "vuurtoren.sync";
-/** The server connected with a pairing code, until sync is set up with it. */
+/**
+ * The server connected with a pairing code, until sync is set up with it: its address, the name
+ * this device paired with, and whether the server held no sync data then.
+ */
 const PAIRED_KEY = "vuurtoren.sync.paired";
 /** The timer pulls at most this often; after a failed sync nothing runs sooner. */
 const PULL_EVERY_MS = 15_000;
@@ -239,18 +242,19 @@ export function createLiveSync(deps: LiveSyncDeps) {
   };
   const write = (s: Saved | null) =>
     s ? deps.storage.setItem(STORAGE_KEY, JSON.stringify(s)) : deps.storage.removeItem(STORAGE_KEY);
-  const readPaired = (): string | null => {
+  type Pairing = { url: string; name?: string; empty?: boolean };
+  const readPairing = (): Pairing | null => {
     try {
       const raw = deps.storage.getItem(PAIRED_KEY);
-      return raw ? ((JSON.parse(raw) as { url?: string }).url ?? null) : null;
+      const p = raw ? (JSON.parse(raw) as Partial<Pairing>) : null;
+      return p?.url ? (p as Pairing) : null;
     } catch {
       return null;
     }
   };
-  const writePaired = (url: string | null) =>
-    url
-      ? deps.storage.setItem(PAIRED_KEY, JSON.stringify({ url }))
-      : deps.storage.removeItem(PAIRED_KEY);
+  const readPaired = (): string | null => readPairing()?.url ?? null;
+  const writePaired = (p: Pairing | null) =>
+    p ? deps.storage.setItem(PAIRED_KEY, JSON.stringify(p)) : deps.storage.removeItem(PAIRED_KEY);
 
   /** The place with its secret: a kept token or WebDAV password comes from the key store. */
   async function withToken(place: SyncPlace): Promise<SyncPlace> {
@@ -355,11 +359,13 @@ export function createLiveSync(deps: LiveSyncDeps) {
   }
 
   function status(s: Saved | null): SyncStatus {
+    const pairing = s ? null : readPairing();
     return {
       desktop: places.includes("folder") || places.includes("webdav"),
       places: [...places],
       scan: !!deps.scanQr,
-      paired: s ? null : readPaired(),
+      paired: pairing?.url ?? null,
+      pairedEmpty: pairing?.empty ?? false,
       thisServer: deps.server?.origin ?? null,
       place: s
         ? {
@@ -368,7 +374,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             ...(s.place.kind === "server" && s.place.pinned ? { computer: true } : {}),
           }
         : null,
-      deviceName: s?.deviceName ?? defaultName(),
+      deviceName: s?.deviceName ?? pairing?.name ?? defaultName(),
       last: s?.last ?? null,
       error: s?.error ?? null,
       needsKey: s?.needsKey ?? false,
@@ -798,8 +804,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
         // In the app the request goes through it (no CORS setup on the server).
         const pinned = "pinned" in link ? link.pinned : undefined;
         const fetch = deps.desktop ? desktopFetch(deps.desktop, pinned) : deps.fetch;
+        // The name the app shows for this device; the server's page lists it under this name.
+        // Your computer asks "Is this your phone?" with the phone's model instead.
+        const name = (deviceName.trim() || now?.deviceName || defaultName()).slice(0, 60);
         const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
-        const label = pairedLabel(deviceName || defaultName(), ua, deps.phone ?? false);
+        const label = pinned ? pairedLabel(name, ua, deps.phone ?? false) : name;
         const paired = await pairWithServer(link, label, fetch, () =>
           onProgress?.("Say yes on your computer: it asks whether this is your phone."),
         );
@@ -812,7 +821,16 @@ export function createLiveSync(deps: LiveSyncDeps) {
         keptToken = paired.token;
         pendingLink = null;
         if (!pinned || !paired.key) {
-          writePaired(paired.url);
+          // A server that holds no sync data yet (new, or after Start new sync): this device
+          // starts it. Unknown when the check fails: joining stays the first choice.
+          let empty = false;
+          try {
+            const place: SyncPlace = { kind: "server", url: paired.url, token: "", kept: true };
+            empty = !(await readVault(await storeOf(place)));
+          } catch {
+            // Set up says what is wrong when it reads the server again.
+          }
+          writePaired({ url: paired.url, name, empty });
           return status(null);
         }
         // "Connect a phone": the computer handed over the key, so the phone joins at once.
@@ -831,7 +849,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         await keys.save(key.raw);
         const saved: Saved = {
           place,
-          deviceName: (deviceName || defaultName()).trim().slice(0, 60),
+          deviceName: name,
           last: null,
           error: null,
           devices: [],

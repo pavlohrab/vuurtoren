@@ -801,6 +801,64 @@ describe("connecting to a server with a pairing code", () => {
     await tokens.forget();
     await expect(phone.reopen().services.syncNow()).rejects.toThrow(/connect to the server again/);
   });
+
+  it("after Start new sync the first device is offered Start", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    // Start new sync emptied the server: no sync data.
+    const files = new Map<string, Uint8Array>();
+    const empty = pairingServer(files, "ksync_a", "ABCDE-FGHJK");
+    const a = await device("aaaaaaaaaaaa", empty.fetch, clock, { tokens: memTokens() });
+    const first = await a.sync.services.connectServer(
+      { server: SERVER, code: "ABCDE-FGHJK" },
+      "Computer A",
+    );
+    expect(first).toMatchObject({ paired: SERVER, pairedEmpty: true });
+    // Kept when the app opens again.
+    expect(await a.reopen().services.syncStatus()).toMatchObject({ pairedEmpty: true });
+    await a.sync.services.setUpSync(
+      { kind: "server", url: SERVER, token: "", kept: true },
+      "start",
+      PASS,
+      first.deviceName,
+    );
+
+    // The next device finds A's sync data there.
+    const held = pairingServer(files, "ksync_a", "KLMNP-QRSTV");
+    const b = await device("bbbbbbbbbbbb", held.fetch, clock, { tokens: memTokens() });
+    const second = await b.sync.services.connectServer(
+      { server: SERVER, code: "KLMNP-QRSTV" },
+      "Phone B",
+    );
+    expect(second).toMatchObject({ paired: SERVER, pairedEmpty: false });
+  });
+
+  it("the pairing sends the name the app shows", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    const files = new Map<string, Uint8Array>();
+    const server = pairingServer(files, "ksync_phone", "ABCDE-FGHJK");
+    const phone = await device("bbbbbbbbbbbb", server.fetch, clock, {
+      tokens: memTokens(),
+      phone: true,
+    });
+    const connected = await phone.sync.services.connectServer(
+      { server: SERVER, code: "ABCDE-FGHJK" },
+      "Phone B",
+    );
+    // The server's page lists the device by this name, and the app keeps it for setup.
+    expect(server.paired).toEqual([{ name: "Phone B" }]);
+    expect(connected.deviceName).toBe("Phone B");
+    expect((await phone.reopen().services.syncStatus()).deviceName).toBe("Phone B");
+    const on = await phone.sync.services.setUpSync(
+      { kind: "server", url: SERVER, token: "", kept: true },
+      "start",
+      PASS,
+      connected.deviceName,
+    );
+    expect(on.devices.map((d) => d.name)).toEqual(["Phone B"]);
+    // Stop syncing forgets the pairing and its name.
+    await phone.sync.services.stopSync();
+    expect((await phone.sync.services.syncStatus()).pairedEmpty).toBe(false);
+  });
 });
 
 describe("a phone and its computer at home", () => {

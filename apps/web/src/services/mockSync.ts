@@ -11,6 +11,7 @@ export function createMockSync(
     places: ["server"],
     scan: false,
     paired: null,
+    pairedEmpty: false,
     thisServer: null,
     place: null,
     deviceName: "This device",
@@ -88,13 +89,13 @@ export function createMockSync(
       await wait();
       state = { ...state, place: null, paired: null, last: null, devices: [] };
     },
-    async connectServer(link) {
+    async connectServer(link, deviceName) {
       await wait();
       if ("code" in link && link.code.replace("-", "").length !== 10)
         throw new Error("This pairing code does not work.");
       if ("password" in link && link.password !== "demo")
         throw new Error("Wrong username or password.");
-      state = { ...state, paired: link.server };
+      state = { ...state, paired: link.server, deviceName: deviceName || state.deviceName };
       return state;
     },
     async scanConnectLink() {

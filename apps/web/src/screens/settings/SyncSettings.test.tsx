@@ -25,6 +25,7 @@ const OFF: SyncStatus = {
   places: ["server"],
   scan: false,
   paired: null,
+  pairedEmpty: false,
   thisServer: null,
   place: null,
   deviceName: "Laptop",
@@ -344,6 +345,63 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       "join",
       "lange zinnen lezen",
       "Laptop",
+      expect.any(Function),
+    );
+  });
+
+  it("after Start new sync the first device is offered Start", async () => {
+    let status: SyncStatus = OFF;
+    const { user } = setup({
+      syncStatus: async () => status,
+      connectServer: async (link) => {
+        status = { ...OFF, paired: link.server, pairedEmpty: true };
+        return status;
+      },
+    });
+    await user.type(
+      await screen.findByLabelText("Link or server address"),
+      "vuurtoren.example.org",
+    );
+    await user.type(screen.getByLabelText("Pairing code"), "abcde fghjk");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    await screen.findByRole("radio", { name: /connected with a pairing code/ });
+    expect(screen.getByRole("radio", { name: /Start syncing from this device/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Join your synced data/ })).not.toBeChecked();
+  });
+
+  it("the pairing sends the name the app shows, and setup does not ask it again", async () => {
+    let status: SyncStatus = OFF;
+    const connectServer = vi.fn(async (link: { server: string }, name: string) => {
+      status = { ...OFF, paired: link.server, deviceName: name };
+      return status;
+    });
+    const setUpSync = vi.fn(createMockServices({ latencyMs: 0 }).setUpSync);
+    const { user } = setup({ syncStatus: async () => status, connectServer, setUpSync });
+    await user.type(
+      await screen.findByLabelText("Link or server address"),
+      "vuurtoren.example.org",
+    );
+    await user.type(screen.getByLabelText("Pairing code"), "abcde fghjk");
+    const name = screen.getByLabelText("This device's name");
+    expect(name).toHaveValue("Laptop");
+    await user.clear(name);
+    await user.type(name, "Computer A");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    expect(connectServer).toHaveBeenCalledWith(
+      { server: "https://vuurtoren.example.org", code: "ABCDE-FGHJK" },
+      "Computer A",
+      expect.any(Function),
+    );
+    await screen.findByRole("radio", { name: /connected with a pairing code/ });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.queryByLabelText("This device's name")).toBeNull();
+    await user.type(screen.getByLabelText("Passphrase or recovery key"), "lange zinnen lezen");
+    await user.click(screen.getByRole("button", { name: "Join and sync" }));
+    expect(setUpSync).toHaveBeenCalledWith(
+      expect.anything(),
+      "join",
+      "lange zinnen lezen",
+      "Computer A",
       expect.any(Function),
     );
   });

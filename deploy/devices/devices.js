@@ -7,23 +7,45 @@
 const $ = (id) => document.getElementById(id);
 const JSON_HEADERS = { "content-type": "application/json", "x-vuurtoren": "1" };
 
+// The page mirrors the app's three rules for errors: the server's own sentence as it is, a status
+// sentence for an answer that is not ours (or only makes sense to a developer), and one plain
+// sentence when the server does not answer at all (`down`: no connection, or the proxy's 502-504).
+const TECHNICAL =
+  /HTTP \d{3}|not JSON|ECONN|fetch|TypeError|Error:|\/[a-z]+\/|\bat \w+ \(|[{}[\]]/i;
+
 async function api(path, init = {}) {
-  const res = await fetch(path, { credentials: "same-origin", cache: "no-store", ...init });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(
-      body.error || `The server returned an error (${res.status}). Try again later.`,
-    );
-    err.status = res.status;
+  let res;
+  try {
+    res = await fetch(path, { credentials: "same-origin", cache: "no-store", ...init });
+  } catch {
+    const err = new Error("The server did not answer. Try again in a minute.");
+    err.down = true;
     throw err;
   }
-  return body;
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const said = typeof body?.error === "string" && !TECHNICAL.test(body.error) ? body.error : "";
+    const down = !said && res.status >= 502 && res.status <= 504;
+    const err = new Error(
+      said ||
+        (down
+          ? "The server did not answer. Try again in a minute."
+          : `The server returned an error (${res.status}). Try again later.`),
+    );
+    err.status = res.status;
+    err.down = down;
+    throw err;
+  }
+  return body ?? {};
 }
+
+// With sign-in off there is no session: Sign out stays hidden, and nobody is logged out.
+let authEnabled = true;
 
 function show(which) {
   $("sign-in").hidden = which !== "sign-in";
   $("devices").hidden = which !== "devices";
-  $("sign-out").hidden = which !== "devices";
+  $("sign-out").hidden = which !== "devices" || !authEnabled;
 }
 
 function problem(el, text) {
@@ -104,11 +126,13 @@ function size(bytes) {
   return `${(bytes / GB).toFixed(1)} GB`;
 }
 
-// One dialog for the four confirmations (remove, start new sync, put back, delete); resolves true on the confirm button.
-function ask(title, note, okText) {
+// One dialog for the four confirmations (remove, start new sync, put back, delete); resolves true
+// on the confirm button. `more` is an extra line under the note, or nothing.
+function ask(title, note, okText, more = "") {
   const dlg = $("confirm");
   $("confirm-title").textContent = title;
   $("confirm-note").textContent = note;
+  problem($("confirm-more"), more);
   $("confirm-ok").textContent = okText;
   return new Promise((resolve) => {
     dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok"), { once: true });
@@ -165,11 +189,13 @@ function report({ moved, loggedOut }, back) {
   problem($("start-new-result"), parts.join(" "));
 }
 
-async function change(path, init, back = false) {
+// `done`: the line that says what happened, for an action whose answer says nothing.
+async function change(path, init, back = false, done = "") {
   problem($("error"), "");
   problem($("start-new-result"), "");
   try {
     const out = await api(path, { method: init.method, headers: JSON_HEADERS });
+    if (done) problem($("start-new-result"), done);
     if (out.moved !== undefined) {
       report(out, back);
       // Every pairing code was cleared: a code still on screen is dead.
@@ -182,11 +208,16 @@ async function change(path, init, back = false) {
   }
 }
 
+// The dialogs say every device is logged out. With sign-in off none is, so a line says so.
+const SIGN_IN_OFF =
+  "Sign-in is off on this server, so no device is logged out. To sync again, stop syncing on each device and set it up again.";
+
 async function startNew() {
   const ok = await ask(
     "Are you sure? All your devices will be logged out from the server, so you will need to reconnect them.",
     "Data will be backed up, you will need to delete it manually.",
     "Start new sync",
+    authEnabled ? "" : SIGN_IN_OFF,
   );
   if (ok) await change("/api/sync/start-new", { method: "POST" });
 }
@@ -196,6 +227,7 @@ async function putBack(c) {
     "Put this earlier sync data back? Your devices will be logged out from the server, so you will need to reconnect them.",
     "The current sync data will be moved aside first.",
     "Put back",
+    authEnabled ? "" : SIGN_IN_OFF,
   );
   if (ok)
     await change(`/api/sync/put-back?name=${encodeURIComponent(c.name)}`, { method: "POST" }, true);
@@ -208,7 +240,12 @@ async function deleteArchive(c) {
     "Delete",
   );
   if (ok)
-    await change(`/api/sync/archived?name=${encodeURIComponent(c.name)}`, { method: "DELETE" });
+    await change(
+      `/api/sync/archived?name=${encodeURIComponent(c.name)}`,
+      { method: "DELETE" },
+      false,
+      "The earlier sync data was deleted.",
+    );
 }
 
 function drawQr(text) {
@@ -250,13 +287,25 @@ async function makeCode() {
 }
 
 async function start() {
+  problem($("error"), "");
+  let me;
   try {
-    await api("/api/auth/me");
-    show("devices");
+    me = await api("/api/auth/me");
+  } catch (e) {
+    if (e.status === 401) return show("sign-in");
+    // Nothing else is on screen: the line says how to try again.
+    show(null);
+    return problem(
+      $("error"),
+      e.down ? "The server did not answer. Reload this page in a minute." : e.message,
+    );
+  }
+  authEnabled = me.authEnabled !== false;
+  show("devices");
+  try {
     await Promise.all([loadDevices(), loadArchives()]);
   } catch (e) {
-    if (e.status === 401) show("sign-in");
-    else problem($("error"), e.message);
+    fail(e);
   }
 }
 

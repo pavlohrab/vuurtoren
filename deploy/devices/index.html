@@ -96,14 +96,16 @@
             </div>
           </details>
         </div>
-        <p id="error" class="error" role="alert" hidden></p>
       </section>
+      <!-- Outside both sections: it shows when the page could not load either. -->
+      <p id="error" class="error" role="alert" hidden></p>
     </main>
 
     <dialog id="confirm" aria-labelledby="confirm-title">
       <form method="dialog" class="stack">
         <p id="confirm-title" class="confirm-title"></p>
         <p id="confirm-note" class="hint"></p>
+        <p id="confirm-more" class="hint" hidden></p>
         <div class="actions">
           <button type="submit" value="cancel">Cancel</button>
           <button type="submit" value="ok" id="confirm-ok" class="primary"></button>
