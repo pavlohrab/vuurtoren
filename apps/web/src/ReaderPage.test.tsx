@@ -1427,3 +1427,81 @@ describe("ReaderPage: nothing before the reader's place changes after a turn", (
     expect(within(note).getByRole("button", { name: "Show English" })).toBeInTheDocument();
   });
 });
+
+describe("ReaderPage: grammar marks cover the same pages as the English", () => {
+  let restoreLayout = () => {};
+  afterEach(() => restoreLayout());
+
+  /** Open a text of five pages, one per paragraph; returns the page of each sentence. */
+  const openFive = async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const para = "Ik bel mijn zus op. Ze woont in Utrecht, een mooie stad met veel grachten.";
+    const id = await base.importText({ kind: "paste", content: Array(5).fill(para).join("\n\n") });
+    const reading = (await base.getReading(id))!;
+    const pageOfSent = (sent: number) =>
+      reading.plans.findIndex((p) => p.tokens.some((t) => reading.tokens[t.i]!.sent === sent));
+    // One «bel … op» per page.
+    const surface = (i: number) =>
+      reading.text.content.slice(reading.tokens[i]!.start, reading.tokens[i]!.end);
+    const hits = reading.tokens
+      .filter((t) => surface(t.i) === "bel")
+      .map((t) => {
+        const op = reading.tokens.find((u) => u.i > t.i && surface(u.i) === "op")!;
+        return {
+          topic: "separable-verbs",
+          tokens: [t.i, op.i],
+          sent: t.sent,
+          start: t.start,
+          end: op.end,
+          note: "«bel … op»",
+        };
+      });
+    render(
+      <App
+        services={{ ...base, textGrammar: async () => hits }}
+        history={createMemoryHistory({ initialEntries: [`/read/${id}`] })}
+      />,
+    );
+    return { reading, pageOfSent };
+  };
+  const markPages = (pageOfSent: (sent: number) => number) =>
+    new Set(
+      [...document.querySelectorAll<HTMLElement>(".k-gmark")].map((m) =>
+        pageOfSent(Number(m.dataset["sent"])),
+      ),
+    );
+  /** The marks of one topic, then the count Highlight this gives for it. */
+  const countMatches = async () => {
+    const marks = screen.getAllByRole("button", { name: "Grammar: Separable verbs" });
+    await userEvent.click(marks[0]!);
+    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    const status = within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole(
+      "status",
+    );
+    expect(status).toHaveTextContent(`${marks.length} on this page`);
+  };
+
+  it("in Scroll a page behind the reader keeps its marks", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const { reading, pageOfSent } = await openFive();
+    await waitFor(() => expect(markPages(pageOfSent)).toEqual(new Set([0, 1, 2, 3])), {
+      timeout: 4000,
+    });
+    // Into page 5 (segment 4): pages 0 to 2 are more than one behind it.
+    const into = reading.plans[4]!.tokens.find((t) => t.label !== "nonword")!.i;
+    flowScroller().scrollTop = into * LINE;
+    fireEvent.scroll(flowScroller());
+    await waitFor(() => expect(markPages(pageOfSent)).toContain(4));
+    expect(markPages(pageOfSent)).toEqual(new Set([0, 1, 2, 3, 4]));
+    await countMatches();
+  });
+
+  it("in Book the pages after the current one have their marks", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    const { pageOfSent } = await openFive();
+    await screen.findAllByRole("button", { name: /^Grammar: / }, { timeout: 4000 });
+    await waitFor(() => expect(markPages(pageOfSent)).toEqual(new Set([0, 1, 2, 3])));
+    await countMatches();
+  });
+});

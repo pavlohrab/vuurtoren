@@ -39,10 +39,12 @@ afterEach(() => {
 describe("grammar margin marks", () => {
   it("marks a sentence quietly; the mark underlines its hits and opens a popover", async () => {
     setup();
-    const mark = await screen.findByRole("button", { name: "Grammar: Separable verbs" }, SLOW);
+    // The mark of the first sentence, «bel … op».
+    const mark = (
+      await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW)
+    ).find((m) => m.dataset["sent"] === "0")!;
     // Clean text by default: nothing is underlined until the mark is opened.
     expect(tok("bel")).not.toHaveClass("k-tok--spot");
-    expect(screen.getAllByRole("button", { name: /^Grammar: / })).toHaveLength(1);
 
     await userEvent.click(mark);
     expect(mark).toHaveAttribute("aria-expanded", "true");
@@ -102,35 +104,44 @@ describe("grammar margin marks", () => {
     expect(screen.queryByRole("group", { name: "Highlight grammar" })).toBeNull();
   });
 
-  it("in Scroll the next page has its marks too; in Book only the current one", async () => {
+  it("the next page has its marks too, in Scroll and in Book", async () => {
+    const markedSentences = () =>
+      screen
+        .getAllByRole("button", { name: /^Grammar: / })
+        .map((m) => m.dataset["sent"])
+        .sort();
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();
     setup();
     await screen.findAllByRole("button", { name: /^Grammar: / }, SLOW);
-    const scroll = screen.getAllByRole("button", { name: /^Grammar: / }).length;
-    expect(scroll).toBeGreaterThan(1);
+    const scroll = markedSentences();
+    expect(scroll.length).toBeGreaterThan(1);
     cleanup();
+    restoreLayout();
+    restoreLayout = () => {};
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
     setup();
-    await screen.findByRole("button", { name: /^Grammar: / }, SLOW);
-    expect(screen.getAllByRole("button", { name: /^Grammar: / })).toHaveLength(1);
+    await screen.findAllByRole("button", { name: /^Grammar: / }, SLOW);
+    await waitFor(() => expect(markedSentences()).toEqual(scroll));
   });
 
   it("in Scroll the hit jumped to stays the same one as the pages near the reader change", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();
-    // A page per sentence: from the last page, the first one is out of reach.
+    // Six short pages, opened at the saved place «omdat» (page 4): «bel» on page 0 is out of
+    // reach, and comes near when the reader goes back to «woont» (page 1).
     setup((s) => ({
       ...s,
       getReading: async (id) => {
         const v = await s.getReading(id);
         if (!v) return v;
-        const starts = ["Ik", "Ze", "Vandaag", "Ze"].map((w, k) =>
-          v.text.content.indexOf(w, k === 3 ? v.text.content.indexOf("vertrekt") : 0),
+        const starts = ["Ik bel", "Ze woont", "een mooie", "Vandaag", "omdat", "Ze neemt"].map(
+          (w) => v.text.content.indexOf(w),
         );
         const all = v.plans.flatMap((p) => p.tokens);
         return {
           ...v,
+          text: { ...v.text, place: { segment: 4, char: starts[4]! } },
           plans: starts.map((charStart, k) => {
             const charEnd = starts[k + 1] ?? v.text.content.length;
             const inPage = (i: number) =>
@@ -151,12 +162,12 @@ describe("grammar margin marks", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
     const status = () =>
       within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status");
-    expect(status()).toHaveTextContent("3 on this page");
-    for (let k = 0; k < 3; k++)
+    expect(status()).toHaveTextContent("2 on this page");
+    for (let k = 0; k < 2; k++)
       await userEvent.click(screen.getByRole("button", { name: "Next one" }));
     expect(tok("neemt")).toHaveClass("k-tok--spot-current");
-    scrollToWord("neemt");
-    await waitFor(() => expect(status()).toHaveTextContent("2 of 2 on this page"));
+    scrollToWord("woont");
+    await waitFor(() => expect(status()).toHaveTextContent("3 of 3 on this page"));
     expect(tok("neemt")).toHaveClass("k-tok--spot-current");
   });
 

@@ -455,31 +455,28 @@ async function openDeep(
     const el = document.querySelector(".scroll-flow")!;
     el.scrollTop = el.scrollHeight * 0.6;
   });
-  // The pages passed are recorded one after another, and the place is saved after a pause. A
-  // place saved while pages were still being recorded has an older segment than its word: then
-  // scroll a little more, and the place is saved again.
+  // The pages passed are recorded one after another, and the place is saved after a pause, with
+  // the segment that holds its word.
   let place: Place | null = null;
   await expect
     .poll(
       async () => {
         const w = await writes(page);
         const last = w.places.at(-1);
-        const busy = [...w.places, ...w.progress].some((x) => !x.done);
-        if (!busy && last && last.segment === segmentOfChar(last.char)) {
-          const recorded = new Set(w.progress.map((x) => x.segment));
-          if (Array.from({ length: last.segment }, (_, k) => k).every((k) => recorded.has(k))) {
-            const word = DEEP_TOKENS.find((t) => t.start <= last.char && last.char < t.end)!.i;
-            place = { segment: last.segment, char: last.char, word };
-            return true;
-          }
-        }
-        if (!busy)
-          await page.evaluate(() => document.querySelector(".scroll-flow")!.scrollBy(0, 40));
-        return false;
+        if (!last || [...w.places, ...w.progress].some((x) => !x.done)) return false;
+        const recorded = new Set(w.progress.map((x) => x.segment));
+        if (!Array.from({ length: last.segment }, (_, k) => k).every((k) => recorded.has(k)))
+          return false;
+        const word = DEEP_TOKENS.find((t) => t.start <= last.char && last.char < t.end)!.i;
+        place = { segment: last.segment, char: last.char, word };
+        return true;
       },
-      { timeout: 30_000, intervals: [2000] },
+      { timeout: 30_000, intervals: [1000] },
     )
     .toBe(true);
+  expect(place!.segment, "the saved place's segment holds its word").toBe(
+    segmentOfChar(place!.char),
+  );
   // The mode is chosen in another text, so the long one opens in it.
   await prefer("turn");
   await page.goto(story);
