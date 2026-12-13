@@ -109,6 +109,8 @@ type Place = NonNullable<ReadingView["text"]["place"]>;
  * older place into the cache, so the save after a pass reads it from here.
  */
 const newestPlace = new Map<string, Place>();
+/** A page's save failed right after the save it waited for: the reader already has that error. */
+class SavedErrorShown extends Error {}
 /** On a phone the reading controls go again after this long without a touch on them. */
 const CONTROLS_IDLE_MS = 4000;
 /** On a computer the bar's reading tools fade after this long without the mouse or a key. */
@@ -1184,12 +1186,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const recordSegment = async (seg: number, p: SegmentPlan) => {
     // A pass and Finish can meet on one page: the second waits for the save that is running, and
     // saves the page itself only when that one failed.
-    while (saving.current.has(seg)) await saving.current.get(seg)!.catch(() => {});
+    let waitedFailed = false;
+    while (saving.current.has(seg))
+      await saving.current.get(seg)!.catch(() => {
+        waitedFailed = true;
+      });
     if (!data || finished.current.has(seg) || seg < data.text.lastSegment) return;
     const save = saveSegment(data, seg, p);
     saving.current.set(seg, save);
     try {
       await save;
+    } catch (e) {
+      // The save it waited for also failed, and that error is already on screen.
+      throw waitedFailed ? new SavedErrorShown() : e;
     } finally {
       saving.current.delete(seg);
     }
@@ -1268,7 +1277,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       }
       setSegment(n);
     } catch (e) {
-      toast("Could not save your progress", errorText(e));
+      if (!(e instanceof SavedErrorShown)) toast("Could not save your progress", errorText(e));
     } finally {
       passing.current = false;
       // A place saved during this pass is older than the pages recorded after it, so it is saved
@@ -1308,7 +1317,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       setComplete(true);
       void qc.invalidateQueries({ queryKey: ["activity"] });
     } catch (e) {
-      toast("Could not save your progress", errorText(e));
+      if (!(e instanceof SavedErrorShown)) toast("Could not save your progress", errorText(e));
     } finally {
       setFinishing(false);
     }

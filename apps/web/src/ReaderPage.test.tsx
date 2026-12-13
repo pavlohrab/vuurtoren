@@ -1051,6 +1051,44 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     await done();
     expect(calls.map((c) => c[1])).toEqual([0, 0, 1]);
   });
+
+  /** The page's save always fails: held until `gate` opens the first time. */
+  const failing = (gate: Promise<void>) =>
+    open(async (n) => {
+      if (n === 1) await gate;
+      throw new Error("Disk is full");
+    });
+  const errors = () => screen.queryAllByText("Could not save your progress");
+
+  it("a pass and Finish that share one failed save show one error (pass first)", async () => {
+    const { gate, release } = gated();
+    const calls = failing(gate);
+    await screen.findByText("trein");
+    scrollToWord("trein");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await userEvent.click(finishButton());
+    await release();
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(errors()).toHaveLength(1);
+    expect(finishButton()).toBeInTheDocument();
+  });
+
+  it("a pass and Finish that share one failed save show one error (Finish first)", async () => {
+    const { gate, release } = gated();
+    const calls = failing(gate);
+    await screen.findByText("trein");
+    await userEvent.click(finishButton());
+    await waitFor(() => expect(calls).toHaveLength(1));
+    scrollToWord("trein");
+    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    await release();
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(errors()).toHaveLength(1);
+    expect(finishButton()).toBeInTheDocument();
+  });
 });
 
 describe("ReaderPage: the place in Scroll", () => {
