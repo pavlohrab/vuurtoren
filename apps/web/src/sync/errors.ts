@@ -4,6 +4,12 @@ import { OurError, looksTechnical } from "../services/errors.js";
 /** Why a sync place did not answer as expected, in words Settings can show (whole, also when long). */
 export class SyncPlaceError extends OurError {
   override readonly name: string = "SyncPlaceError";
+  /** The place refused this device's sign-in (a 401): sync stops (`isRefused` in @app/db). */
+  readonly refused: boolean;
+  constructor(message: string, opts: { refused?: boolean } = {}) {
+    super(message);
+    this.refused = opts.refused === true;
+  }
 }
 
 /**
@@ -13,7 +19,7 @@ export class SyncPlaceError extends OurError {
 export class TokenRefusedError extends SyncPlaceError {
   override readonly name: string = "TokenRefusedError";
   constructor(kind: PlaceKind = "server", message?: string) {
-    super(message ?? `${placeName(kind, "The")} did not accept the sync token.`);
+    super(message ?? `${placeName(kind, "The")} did not accept the sync token.`, { refused: true });
   }
 }
 

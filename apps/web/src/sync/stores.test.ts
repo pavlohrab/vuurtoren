@@ -3,7 +3,7 @@
  * through each with the real engine.
  */
 import { describe, expect, it } from "vitest";
-import { type SyncStore, createRepository, openVault, syncOnce } from "@app/db";
+import { type SyncStore, createRepository, isRefused, openVault, syncOnce } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { LIGHT_ARGON2 } from "@app/db/testing";
 import { propfindNames, webdavStore } from "./webdavStore.js";
@@ -168,6 +168,9 @@ describe("credentials refused", () => {
     // The server's own page sends no token (its sign-in does): a 401 there stops nothing.
     const page = serverStore("https://vuurtoren.example", "", fakeServer(new Map(), "ksync_t"));
     await expect(page.list("")).rejects.not.toBeInstanceOf(TokenRefusedError);
+    // Each 401 stops a sync that is under way, also in the middle of downloading files.
+    for (const store of [wrong, page])
+      expect(isRefused(await store.list("").catch((e) => e))).toBe(true);
     const paired = serverStore(
       "https://vuurtoren.example",
       "nope",
@@ -178,10 +181,12 @@ describe("credentials refused", () => {
     await expect(paired.list("")).rejects.toThrow(
       "The server logged this device out. Stop syncing on this device (Settings → Your devices → Stop syncing), then connect it again: open the server's page, choose Connect a phone, and scan the code or paste its link.",
     );
+    expect(isRefused(await paired.list("").catch((e) => e))).toBe(true);
     const offline = webdavStore("https://dav.example/x", "a", "b", (async () => {
       throw new TypeError("network");
     }) as typeof fetch);
     await expect(offline.get("a")).rejects.toThrow("Cannot reach the WebDAV address.");
+    expect(isRefused(await offline.get("a").catch((e) => e))).toBe(false);
   });
 
   it("reads Nextcloud's PROPFIND answer", () => {

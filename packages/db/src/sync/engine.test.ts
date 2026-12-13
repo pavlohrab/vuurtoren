@@ -224,6 +224,38 @@ describe("sync crypto", () => {
     expect(later.received).toBeGreaterThan(0);
   });
 
+  it("a cover download the place refuses (its token was revoked) stops the sync", async () => {
+    const store = memoryStore();
+    const a = await device("aaaaaaaaaaaa", T0);
+    const b = await device("bbbbbbbbbbbb", T0 + 1000);
+    const keyA = (await openVault(store, PASS, true, LIGHT_ARGON2)).key;
+    const keyB = (await openVault(store, PASS, false)).key;
+    await a.append({
+      type: "TextImported",
+      textId: "t1",
+      title: "De verloren fiets",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: "Een oude man wijst naar de gracht.",
+    });
+    const cover = await a.putBlob(PNG, "image/png");
+    await a.append({ type: "TextCoverSet", textId: "t1", blobId: cover });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+
+    const revoked: SyncStore = {
+      ...store,
+      get: async (path) => {
+        if (path.includes("/blobs/")) {
+          throw Object.assign(new Error("The server logged this device out."), { refused: true });
+        }
+        return store.get(path);
+      },
+    };
+    await expect(syncOnce(b, revoked, keyB, { deviceName: "Phone" })).rejects.toThrow(
+      "The server logged this device out.",
+    );
+  });
+
   it("seals and opens, names blobs without revealing them, refuses other keys", async () => {
     const { key, vault } = await createVault(PASS, LIGHT_ARGON2);
     expect(vault).toMatchObject({

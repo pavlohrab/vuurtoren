@@ -34,3 +34,10 @@ export interface SyncStore {
    */
   restore?(name: string): Promise<void>;
 }
+
+/**
+ * True when a store's error says the place refused this device's sign-in (a 401, marked
+ * `refused`). Sync then stops instead of skipping the file: every later request is refused too.
+ */
+export const isRefused = (e: unknown): boolean =>
+  e instanceof Error && (e as { refused?: unknown }).refused === true;

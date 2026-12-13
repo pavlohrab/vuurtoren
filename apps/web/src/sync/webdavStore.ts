@@ -49,7 +49,9 @@ export function webdavStore(
       throw new SyncPlaceError(`Cannot reach ${placeName("webdav")}.`);
     }
     if (res.status === 401 || res.status === 403) {
-      throw new SyncPlaceError("The WebDAV address did not accept the user name or password.");
+      throw new SyncPlaceError("The WebDAV address did not accept the user name or password.", {
+        refused: res.status === 401,
+      });
     }
     return res;
   };

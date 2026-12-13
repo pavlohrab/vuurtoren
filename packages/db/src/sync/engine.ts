@@ -46,7 +46,7 @@ import {
   vaultId,
 } from "./crypto.js";
 import { placeName } from "./place.js";
-import type { SyncStore } from "./store.js";
+import { type SyncStore, isRefused } from "./store.js";
 
 const ROOT = "vuurtoren";
 export const VAULT_PATH = `${ROOT}/vault.json`;
@@ -957,7 +957,9 @@ async function fetchBundles(
         done[w.textId] = stampOf(bundle);
         took++;
       }
-    } catch {
+    } catch (err) {
+      // A refused sign-in refuses every file: sync stops.
+      if (isRefused(err)) throw err;
       // A damaged or newer file: this device analyses the text itself when it can.
     }
   }
@@ -996,7 +998,9 @@ async function fetchMissing(
     let bytes: Uint8Array | null;
     try {
       bytes = await store.get(path);
-    } catch {
+    } catch (err) {
+      // A refused sign-in refuses every file: sync stops.
+      if (isRefused(err)) throw err;
       // The place didn't answer: it stays missing and is tried on the next sync.
       continue;
     }

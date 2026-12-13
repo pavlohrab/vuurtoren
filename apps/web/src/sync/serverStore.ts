@@ -33,7 +33,9 @@ export function serverStore(
       // page sends no token: its 401 is an expired sign-in.
       if (kind === "server" && paired) throw new LoggedOutError();
       if (kind === "server" && token) throw new TokenRefusedError(kind);
-      throw new SyncPlaceError(`${placeName(kind, "The")} did not accept the sync token.`);
+      throw new SyncPlaceError(`${placeName(kind, "The")} did not accept the sync token.`, {
+        refused: true,
+      });
     }
     // The user's computer moved to another place: it says where to go now.
     if (res.status === 410) {
