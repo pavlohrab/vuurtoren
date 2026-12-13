@@ -4,8 +4,7 @@
 //! works unchanged, but it is not a copy of it. It still answers `GET /api/sync/archives`, which
 //! the server dropped, and says "No such archive." where the server says "No such earlier sync
 //! data.". When the phone that made the vault is removed, no other phone can take the vault over.
-//! It sends the raw error of a failed write in a 500, where the server sends "Server error.". The
-//! HTTPS listener (with the certificate pinned in the QR code) goes on top of [`Lan::dispatch`].
+//! The HTTPS listener (with the certificate pinned in the QR code) goes on top of [`Lan::dispatch`].
 //!
 //! Routes: `GET /api/health`, `POST /api/sync/pair` (a one-time code for a phone token),
 //! `GET /api/sync/list?dir=`, `GET|PUT|DELETE /api/sync/file?path=`, and `GET /api/sync/archives`,
@@ -87,6 +86,15 @@ impl Reply {
     }
     fn fail(status: u16, error: &str) -> Self {
         Self::json(status, json!({ "ok": false, "error": error }))
+    }
+    /// A 500 for a file system error: the details go to the computer's log, the phone gets a
+    /// sentence (as the server's).
+    fn failed(what: &str, e: &std::io::Error) -> Self {
+        eprintln!("[vuurtoren-lan] {what}: {e}");
+        Self::fail(
+            500,
+            "Your computer could not do this because of an error. Try again later.",
+        )
     }
 }
 
@@ -636,7 +644,7 @@ impl Lan {
                             }
                         };
                         if let Err(e) = done {
-                            return Reply::fail(500, &format!("Could not save the file: {e}"));
+                            return Reply::failed("could not save the file", &e);
                         }
                         let p = &mut self.phones[phone];
                         if let Some(device) = allowed.claim {
@@ -667,7 +675,7 @@ impl Lan {
             }
             ("/api/sync/archive", "POST") => match self.archive(now) {
                 Ok(name) => Reply::json(200, json!({ "ok": true, "archive": name })),
-                Err(e) => Reply::fail(500, &format!("Could not move the sync data: {e}")),
+                Err(e) => Reply::failed("could not move the sync data", &e),
             },
             ("/api/sync/restore", "POST") => {
                 let name = query.get("name").map(String::as_str).unwrap_or("");
@@ -753,12 +761,12 @@ impl Lan {
                 return Reply::fail(409, "Your computer already holds Vuurtoren sync data.");
             }
             if let Err(e) = self.archive(now) {
-                return Reply::fail(500, &format!("Could not move the sync data: {e}"));
+                return Reply::failed("could not move the sync data", &e);
             }
         }
         match fs::rename(self.root.join(name), self.root.join(ROOT)) {
             Ok(()) => Reply::json(200, json!({ "ok": true })),
-            Err(e) => Reply::fail(500, &format!("Could not restore the sync data: {e}")),
+            Err(e) => Reply::failed("could not restore the sync data", &e),
         }
     }
 }
@@ -1224,6 +1232,30 @@ mod tests {
             .path()
             .join("vuurtoren/devices/phone1/seg-1.kan")
             .is_file());
+    }
+
+    /// A failed write tells the phone in a sentence; the OS error stays on the computer.
+    #[test]
+    fn a_failed_write_answers_a_sentence_without_the_os_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lan = Lan::new(dir.path());
+        let t = paired(&mut lan);
+        let tok = Some(t.as_str());
+        let put = |lan: &mut Lan, path: &str| {
+            lan.dispatch("PUT", "/api/sync/file", &q("path", path), tok, b"x", 5)
+        };
+        assert_eq!(
+            put(&mut lan, "vuurtoren/devices/phone1/a/b.kan").status,
+            200
+        );
+        // A folder is where the file should go, so the write fails.
+        let failed = put(&mut lan, "vuurtoren/devices/phone1/a");
+        assert_eq!(failed.status, 500);
+        let v: serde_json::Value = serde_json::from_slice(&failed.body).unwrap();
+        assert_eq!(
+            v["error"],
+            "Your computer could not do this because of an error. Try again later."
+        );
     }
 
     #[test]
