@@ -20,6 +20,7 @@ import {
 } from "./crypto.js";
 import {
   NoVaultError,
+  OtherDataError,
   VAULT_PATH,
   changeVaultPassphrase,
   holdsVuurtorenData,
@@ -32,6 +33,7 @@ import {
   writeVault,
 } from "./engine.js";
 import { LIGHT_ARGON2, memoryStore } from "../testing.js";
+import type { PlaceKind } from "./place.js";
 import type { SyncStore } from "./store.js";
 
 const T0 = Date.UTC(2026, 10, 1, 12);
@@ -129,9 +131,9 @@ describe("sync engine", () => {
     store.files.clear();
     const fresh = (await openVault(store, PASS, true, LIGHT_ARGON2)).key;
     expect((await syncOnce(a, store, fresh, { deviceName: "L" })).sent).toBe(1);
-    // The old key no longer opens it.
+    // The old key no longer opens it: to a device that has it, this is other sync data.
     await expect(syncOnce(a, store, key, { deviceName: "L" })).rejects.toBeInstanceOf(
-      WrongPassphraseError,
+      OtherDataError,
     );
   });
 
@@ -783,6 +785,71 @@ describe("writing the vault", () => {
     await expect(syncOnce(a, store, key, { deviceName: "Laptop" })).rejects.toThrow(
       "Your computer no longer holds your Vuurtoren data. Set up sync again.",
     );
+  });
+
+  it("tells other sync data, or none, from a place that may still bring this device's data", async () => {
+    const synced = async (kind: PlaceKind) => {
+      const store = memoryStore("Memory", kind);
+      const repo = await device(A, T0);
+      const { key } = await openVault(store, PASS, true, LIGHT_ARGON2);
+      await syncOnce(repo, store, key, { deviceName: "Laptop" });
+      const fails = (place: SyncStore = store) =>
+        syncOnce(repo, place, key, { deviceName: "Laptop" }).catch((e: unknown) => e);
+      return { store, fails };
+    };
+    const other = await createVault("other passphrase", LIGHT_ARGON2);
+    const theirs = new TextEncoder().encode(JSON.stringify(other.vault));
+
+    for (const kind of ["server", "computer", "folder", "webdav"] as const) {
+      const { store, fails } = await synced(kind);
+      // A whole vault that this device's key does not open: other sync data, on any place.
+      const mine = store.files.get(VAULT_PATH)!;
+      store.files.set(VAULT_PATH, theirs);
+      expect(await fails(), kind).toBeInstanceOf(OtherDataError);
+      // Half a file is damaged or still being copied, not other data.
+      store.files.set(VAULT_PATH, theirs.slice(0, 40));
+      expect(await fails(), kind).not.toBeInstanceOf(OtherDataError);
+      // No vault: only a server knows that it holds none. Files are copied into a folder by
+      // another program, and WebDAV and a computer can serve such a folder.
+      store.files.delete(VAULT_PATH);
+      const gone = await fails();
+      expect(gone, kind).toBeInstanceOf(Error);
+      expect(gone instanceof OtherDataError, kind).toBe(kind === "server");
+      store.files.set(VAULT_PATH, mine);
+      expect(await fails(), kind).not.toBeInstanceOf(Error);
+    }
+
+    // "Not found" for every request comes from a proxy whose server is down, not from a server
+    // without sync data: the list fails too.
+    const { store, fails } = await synced("server");
+    const proxy: SyncStore = {
+      ...store,
+      get: async () => null,
+      list: async () => {
+        throw new Error("Your server returned an error (404). Try again later.");
+      },
+    };
+    const said = await fails(proxy);
+    expect(said).not.toBeInstanceOf(OtherDataError);
+    expect((said as Error).message).toBe("Your server returned an error (404). Try again later.");
+    // The vault came back between the two requests.
+    expect(await fails({ ...store, get: async () => null })).not.toBeInstanceOf(OtherDataError);
+  });
+
+  it("other sync data is told by this device's key, also when its first sync never finished", async () => {
+    const store = memoryStore("Memory", "server");
+    const repo = await device(A, T0);
+    const first = await openVault(store, PASS, true, LIGHT_ARGON2);
+    await syncOnce(repo, store, first.key, { deviceName: "Laptop" });
+    const mine = store.files.get(VAULT_PATH)!;
+    // Set up again with new data whose first sync did not finish, then the earlier data came back.
+    store.files.clear();
+    const second = await openVault(store, "nieuwe zinnen lezen", true, LIGHT_ARGON2);
+    store.files.set(VAULT_PATH, mine);
+    for (const r of [repo, await device("bbbbbbbbbbbb", T0)])
+      await expect(syncOnce(r, store, second.key, { deviceName: "Laptop" })).rejects.toBeInstanceOf(
+        OtherDataError,
+      );
   });
 
   it("a passphrase change reads the vault back", async () => {

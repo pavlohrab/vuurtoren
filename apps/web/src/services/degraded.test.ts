@@ -145,7 +145,14 @@ describe("sync that failed", () => {
       "The WebDAV address did not accept the user name or password, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
     );
     for (const kind of ["server", "computer", "webdav"] as const)
-      for (const stopped of ["loggedOut", "refused"] as const)
+      for (const stopped of ["loggedOut", "refused", "otherData"] as const)
         expect(syncFailed(kind, stopped)).not.toMatch(/can't reach/);
+  });
+
+  it("says a place no longer holds this device's sync data, also when it holds other data", () => {
+    expect(syncFailed("server", "otherData")).toBe(
+      "Your server no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.",
+    );
+    expect(syncFailed("folder", "otherData")).toMatch(/^The folder no longer holds /);
   });
 });

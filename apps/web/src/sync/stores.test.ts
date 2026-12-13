@@ -97,6 +97,30 @@ describe("a Vuurtoren server", () => {
     await expect(store.list("vuurtoren")).rejects.toThrow(said);
   });
 
+  it("our server's own sentence shows as it is, a foreign one with the place in front", async () => {
+    const said = async (body: object, kind: "server" | "computer" | "webdav" = "server") => {
+      const fetch = (async () => Response.json(body, { status: 507 })) as typeof globalThis.fetch;
+      const store =
+        kind === "webdav"
+          ? webdavStore("https://dav.example/x", "a", "b", fetch)
+          : serverStore("https://vuurtoren.example", "t", fetch, kind);
+      return ((await store.get("a").catch((e: unknown) => e)) as Error).message;
+    };
+    const full = "The sync space on this server is full (2048 MB).";
+    expect(await said({ ok: false, error: full })).toBe(full);
+    expect(await said({ ok: false, error: full }, "computer")).toBe(full);
+    // A proxy in front of the server, and any WebDAV server, write their own sentences.
+    expect(await said({ error: "Storage limit reached." })).toBe(
+      "Your server returned an error: Storage limit reached.",
+    );
+    expect(await said({ message: "Storage limit reached." })).toBe(
+      "Your server returned an error: Storage limit reached.",
+    );
+    expect(await said({ ok: false, error: "Storage limit reached." }, "webdav")).toBe(
+      "The WebDAV address returned an error: Storage limit reached.",
+    );
+  });
+
   it("a raw server error stays hidden", async () => {
     const crashed = serverStore(
       "https://vuurtoren.example",

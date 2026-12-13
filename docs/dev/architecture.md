@@ -171,14 +171,15 @@ pairing code as a QR code and a link, `POST /api/sync/pair-code`), the list of d
 **Remove** (`/api/auth/sync-tokens`), **Start new sync** (`POST /api/sync/start-new`) and the
 earlier sync data with **Put back** (`POST /api/sync/put-back?name=`) and **Delete** (`GET` and
 `DELETE /api/sync/archived`). Start new sync and Put back move the sync data aside, revoke every
-sync token and answer `{ moved, loggedOut }`. With sign-in off nobody holds a token, so `loggedOut`
-is null.
+sync token and answer `{ moved, loggedOut }`. With sign-in off the server checks no token, so
+`loggedOut` is null and the page shows no **Remove**.
 
 These routes need a session or the server's token and are checked for CSRF. A sync token gets a 401
 on them, so a device cannot reach the owner's actions. The page is signed out, signed in, or, when
 `/api/auth/me` does not answer, a single line that says so. Any 401 on an action returns it to
 signed out. A device whose token was revoked sees a 401 on `/api/sync`, and the app reports it as
-logged out.
+logged out. With sign-in off the device gets no 401: it finds another `vault.json`, or none, and
+sync stops on it.
 
 **Limits on wrong guesses** (`auth/ratelimit.ts`, in memory, per client address). There are four
 limiters in `auth/index.ts`: sign-in (user name and password), pairing codes, the server's token

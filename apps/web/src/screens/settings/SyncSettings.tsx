@@ -911,7 +911,7 @@ function SyncOn({ status }: { status: SyncStatus }) {
       )
     : [];
   const last = status.last;
-  // When the place refused this device, Stop syncing is the next step, and Sync now is gone.
+  // Stopped by itself (`SyncStatus.stopped`): Stop syncing is the next step, and Sync now is gone.
   const stopped = status.stopped;
   const stopButton = !stopping ? (
     <Button variant={stopped ? "primary" : "ghost"} onClick={() => setStopping(true)}>
@@ -945,7 +945,9 @@ function SyncOn({ status }: { status: SyncStatus }) {
           does.
         </p>
       ) : null}
-      {status.error && status.place?.computer && status.scan ? <ScanComputerAgain /> : null}
+      {status.error && status.place?.computer && status.scan ? (
+        <ScanComputerAgain hint={!stopped} />
+      ) : null}
       {status.devices.length ? (
         <ul className="sync-devices" aria-label="Devices">
           {status.devices.map((d) => (
@@ -994,7 +996,7 @@ function SyncOn({ status }: { status: SyncStatus }) {
               Show the QR code, and scan the code or paste its link under Connect with a pairing
               code.
             </p>
-          ) : stopped === "refused" ? (
+          ) : stopped ? (
             <p style={{ margin: 0 }}>
               Stop syncing on this device? Your data stays here. Then you can set up sync on this
               device again.
@@ -1054,9 +1056,9 @@ function MakeOne({ onMake }: { onMake: (passphrase: string) => void }) {
 /**
  * A phone that can't reach its computer: the computer's address may have changed. Scanning its
  * code again (Settings → Your devices → Connect a phone) updates the address; the phone stays
- * paired.
+ * paired. Without `hint` only the button shows: sync stopped, and the line above says why.
  */
-function ScanComputerAgain() {
+function ScanComputerAgain({ hint }: { hint: boolean }) {
   const services = useServices();
   const qc = useQueryClient();
   const [problem, setProblem] = useState<string | null>(null);
@@ -1081,9 +1083,11 @@ function ScanComputerAgain() {
   const error = problem ?? (again.error ? errorText(again.error) : null);
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <p className="k-hint" style={{ margin: 0 }}>
-        If it doesn't sync at home, scan your computer’s QR code again.
-      </p>
+      {hint ? (
+        <p className="k-hint" style={{ margin: 0 }}>
+          If it doesn't sync at home, scan your computer’s QR code again.
+        </p>
+      ) : null}
       <div className="row">
         <Button onClick={() => again.mutate()} disabled={again.isPending}>
           Scan the code again

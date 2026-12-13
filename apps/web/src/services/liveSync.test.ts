@@ -230,37 +230,37 @@ describe("starting sync again", () => {
   });
 });
 
-describe("starting sync again in a folder", () => {
-  /** A folder on this computer in memory; devices share it by root and path, as a shared folder. */
-  function fakeDesktop(files: Map<string, Uint8Array>, withMove = true) {
-    const move = async (root: string, from: string, to: string) => {
-      const keys = [...files.keys()].filter((k) => k.startsWith(`${root}/${from}/`));
-      if (keys.length === 0) return false;
-      if ([...files.keys()].some((k) => k.startsWith(`${root}/${to}/`))) throw new Error("exists");
-      for (const k of keys) {
-        files.set(`${root}/${to}/${k.slice(`${root}/${from}/`.length)}`, files.get(k)!);
-        files.delete(k);
-      }
-      return true;
-    };
-    return {
-      ...(withMove ? { move } : {}),
-      pickFolder: async () => "/sync",
-      list: async (root: string, dir: string) => [
-        ...new Set(
-          [...files.keys()]
-            .filter((k) => k.startsWith(`${root}/${dir}/`))
-            .map((k) => k.slice(`${root}/${dir}/`.length).split("/")[0]!),
-        ),
-      ],
-      get: async (root: string, path: string) => files.get(`${root}/${path}`) ?? null,
-      put: async (root: string, path: string, bytes: Uint8Array) =>
-        void files.set(`${root}/${path}`, bytes),
-      remove: async (root: string, path: string) => void files.delete(`${root}/${path}`),
-      fetch: async () => ({ status: 404, headers: {}, body: new Uint8Array() }),
-    } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
-  }
+/** A folder on this computer in memory; devices share it by root and path, as a shared folder. */
+function fakeDesktop(files: Map<string, Uint8Array>, withMove = true) {
+  const move = async (root: string, from: string, to: string) => {
+    const keys = [...files.keys()].filter((k) => k.startsWith(`${root}/${from}/`));
+    if (keys.length === 0) return false;
+    if ([...files.keys()].some((k) => k.startsWith(`${root}/${to}/`))) throw new Error("exists");
+    for (const k of keys) {
+      files.set(`${root}/${to}/${k.slice(`${root}/${from}/`.length)}`, files.get(k)!);
+      files.delete(k);
+    }
+    return true;
+  };
+  return {
+    ...(withMove ? { move } : {}),
+    pickFolder: async () => "/sync",
+    list: async (root: string, dir: string) => [
+      ...new Set(
+        [...files.keys()]
+          .filter((k) => k.startsWith(`${root}/${dir}/`))
+          .map((k) => k.slice(`${root}/${dir}/`.length).split("/")[0]!),
+      ),
+    ],
+    get: async (root: string, path: string) => files.get(`${root}/${path}`) ?? null,
+    put: async (root: string, path: string, bytes: Uint8Array) =>
+      void files.set(`${root}/${path}`, bytes),
+    remove: async (root: string, path: string) => void files.delete(`${root}/${path}`),
+    fetch: async () => ({ status: 404, headers: {}, body: new Uint8Array() }),
+  } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
+}
 
+describe("starting sync again in a folder", () => {
   it("a folder: replaced, joined with the new passphrase, the old data aside", async () => {
     const clock = { t: Date.UTC(2026, 11, 1, 9) };
     const files = new Map<string, Uint8Array>();
@@ -1022,6 +1022,188 @@ describe("one sync place per device", () => {
   });
 });
 
+/** The server's page: `what` is Start new sync, or Put back of the archive `name`. */
+const onServer = (fetch: typeof globalThis.fetch, what: string) =>
+  fetch(`${SERVER}/api/sync/${what}`, {
+    method: "POST",
+    headers: { authorization: "Bearer ksync_t" },
+  });
+
+describe("a place that holds other sync data, or none (sign-in off: nobody is logged out)", () => {
+  const place: SyncPlace = { kind: "server", url: SERVER, token: "ksync_t" };
+  const known = (key: string) =>
+    ({ type: "WordStateSet", lang: "nl", key, state: "known" }) as const;
+
+  /** A server that counts its requests, can be `down`, and a laptop that synced with it. */
+  async function synced() {
+    const clock = { t: Date.UTC(2026, 11, 13, 9) };
+    const files = new Map<string, Uint8Array>();
+    const net = { calls: 0, down: null as null | (() => Response) };
+    const server = fakeServer(files, "ksync_t");
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      net.calls++;
+      return net.down ? net.down() : server(input, init);
+    }) as typeof globalThis.fetch;
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock, { tokens: memTokens() });
+    await laptop.repo.append(known("fiets"));
+    await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    clock.t += 60_000;
+    return { clock, files, net, server, fetch, laptop };
+  }
+
+  /** Other sync data started there by another device. */
+  async function startedElsewhere({ server, fetch, clock }: Awaited<ReturnType<typeof synced>>) {
+    await onServer(server, "archive");
+    const phone = await device("bbbbbbbbbbbb", fetch, clock, { tokens: memTokens() });
+    await phone.sync.services.setUpSync(place, "start", "nieuwe zinnen lezen", "Phone");
+  }
+
+  /** Stopped: it says so, and nothing the app does by itself sends a request. */
+  async function staysStopped({ laptop, clock, net }: Awaited<ReturnType<typeof synced>>) {
+    expect(await laptop.sync.auto("timer")).toMatchObject({
+      ran: true,
+      stopped: "otherData",
+      place: "server",
+    });
+    expect((await laptop.sync.services.syncStatus()).stopped).toBe("otherData");
+    await laptop.repo.append(known("huis"));
+    const tried = net.calls;
+    for (const why of ["timer", "focus", "local", "local"] as const) {
+      clock.t += 60_000;
+      const r = await laptop.sync.auto(why);
+      expect(r).toMatchObject({ ran: false, stopped: "otherData" });
+      expect(r.error).toBeInstanceOf(Error);
+    }
+    await laptop.sync.services.syncBeforeLeaving!();
+    expect(net.calls).toBe(tried);
+  }
+
+  it("a device whose place holds other sync data stops and says so", async () => {
+    const s = await synced();
+    await startedElsewhere(s);
+    await staysStopped(s);
+    // The server still accepts this device, so a phone can go on adding texts with it.
+    expect(await s.laptop.sync.languageServer()).toMatchObject({ url: `${SERVER}/nlp` });
+  });
+
+  it("a device whose place was emptied stops and says so", async () => {
+    const s = await synced();
+    await onServer(s.server, "archive");
+    await staysStopped(s);
+    expect((await s.laptop.sync.services.syncStatus()).error).toMatch(/no longer holds/);
+  });
+
+  it("after its own data is put back, opening the app again goes on and sends what waited", async () => {
+    const s = await synced();
+    await startedElsewhere(s);
+    await staysStopped(s);
+    // Opened while the other data is still there: asked once, stopped again.
+    const still = s.laptop.reopen();
+    s.clock.t += 60_000;
+    expect(await still.auto("start")).toMatchObject({ ran: true, stopped: "otherData" });
+    s.clock.t += 60_000;
+    expect(await still.auto("timer")).toMatchObject({ ran: false, stopped: "otherData" });
+
+    await onServer(s.server, "restore?name=vuurtoren-replaced-1");
+    const app = s.laptop.reopen();
+    s.clock.t += 60_000;
+    expect(await app.auto("start")).toMatchObject({ ran: true, error: null, stopped: null });
+    expect(await app.services.syncStatus()).toMatchObject({
+      stopped: null,
+      error: null,
+      last: { sent: 1 },
+    });
+    const tablet = await device("cccccccccccc", s.fetch, s.clock, { tokens: memTokens() });
+    await tablet.sync.services.setUpSync(place, "join", PASS, "Tablet");
+    for (const word of ["fiets", "huis"])
+      expect((await tablet.repo.word("nl", word))?.state).toBe("known");
+  });
+
+  it("after its own data is put back, Stop syncing and joining goes on and loses nothing", async () => {
+    const s = await synced();
+    await startedElsewhere(s);
+    await staysStopped(s);
+    await onServer(s.server, "restore?name=vuurtoren-replaced-1");
+    await s.laptop.sync.services.stopSync();
+    expect(await s.laptop.sync.services.setUpSync(place, "join", PASS, "Laptop")).toMatchObject({
+      stopped: null,
+      error: null,
+      last: { sent: 1 },
+    });
+  });
+
+  it("Stop syncing and joining the other data brings this device's words along", async () => {
+    const s = await synced();
+    await startedElsewhere(s);
+    await staysStopped(s);
+    await s.laptop.sync.services.stopSync();
+    expect(
+      await s.laptop.sync.services.setUpSync(place, "join", "nieuwe zinnen lezen", "Laptop"),
+    ).toMatchObject({ stopped: null, error: null, last: { sent: 2 } });
+  });
+
+  it("opened again while the server can't be reached, it keeps trying until the server answers", async () => {
+    const s = await synced();
+    await startedElsewhere(s);
+    await staysStopped(s);
+    s.net.down = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const app = s.laptop.reopen();
+    s.clock.t += 60_000;
+    expect(await app.auto("start")).toMatchObject({ ran: true, stopped: null });
+    expect(await app.services.syncStatus()).toMatchObject({
+      stopped: null,
+      error: "Cannot reach your server.",
+    });
+    await onServer(s.server, "restore?name=vuurtoren-replaced-1");
+    s.net.down = null;
+    s.clock.t += 60_000;
+    expect(await app.auto("timer")).toMatchObject({ ran: true, error: null, stopped: null });
+  });
+
+  it("a proxy's 404 and a damaged file are not this state: sync keeps trying", async () => {
+    const s = await synced();
+    s.net.down = () => new Response("404 page not found", { status: 404 });
+    for (let i = 0; i < 2; i++) {
+      s.clock.t += 60_000;
+      expect(await s.laptop.sync.auto("timer")).toMatchObject({ ran: true, stopped: null });
+    }
+    s.net.down = null;
+    const vault = s.files.get("vuurtoren/vault.json")!;
+    s.files.set("vuurtoren/vault.json", vault.slice(0, 40));
+    for (let i = 0; i < 2; i++) {
+      s.clock.t += 60_000;
+      expect(await s.laptop.sync.auto("timer")).toMatchObject({ ran: true, stopped: null });
+    }
+    s.files.set("vuurtoren/vault.json", vault);
+    s.clock.t += 60_000;
+    expect(await s.laptop.sync.auto("timer")).toMatchObject({ ran: true, error: null });
+  });
+
+  it("a folder that is still copying is not this state: sync goes on when the files are there", async () => {
+    const clock = { t: Date.UTC(2026, 11, 13, 9) };
+    const files = new Map<string, Uint8Array>();
+    const never = (async () => new Response("{}", { status: 500 })) as typeof globalThis.fetch;
+    const laptop = await device("aaaaaaaaaaaa", never, clock, { desktop: fakeDesktop(files) });
+    await laptop.sync.services.setUpSync(
+      { kind: "folder", path: "/sync" },
+      "start",
+      PASS,
+      "Laptop",
+    );
+    const there = new Map(files);
+    files.clear();
+    for (let i = 0; i < 2; i++) {
+      clock.t += 60_000;
+      expect(await laptop.sync.auto("timer")).toMatchObject({ ran: true, stopped: null });
+    }
+    for (const [path, bytes] of there) files.set(path, bytes);
+    clock.t += 60_000;
+    expect(await laptop.sync.auto("timer")).toMatchObject({ ran: true, error: null });
+  });
+});
+
 describe("secrets in the key store, not in plain storage", () => {
   it("a typed server token goes to the key store, and sync still works", async () => {
     const clock = { t: Date.UTC(2026, 10, 26, 9) };
@@ -1119,6 +1301,9 @@ describe("secrets in the key store, not in plain storage", () => {
       const r = await phone.sync.auto(why);
       expect(r).toMatchObject({ ran: false, stopped: "loggedOut" });
     }
+    // Also not when the app is closed with a change that was not sent.
+    await phone.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
+    await phone.sync.services.syncBeforeLeaving!();
     expect(gone.calls).toBe(tried);
     expect(await phone.sync.services.syncStatus()).toMatchObject({
       stopped: "loggedOut",

@@ -576,4 +576,47 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
       ),
     ).toBeVisible();
   });
+
+  it("a place with other sync data says sync stopped too", async () => {
+    const error =
+      "Sync was started again here from another device. Join it with the new passphrase.";
+    const other: SyncStatus = { ...OUT, error, stopped: "otherData" };
+    const { user } = setup({ syncStatus: async () => other });
+    expect(await screen.findByRole("heading", { name: "Sync stopped" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      `${error} Your changes stay on this device.`,
+    );
+    expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
+    const stop = screen.getByRole("button", { name: "Stop syncing…" });
+    expect(stop).toHaveClass("k-btn--primary");
+    await user.click(stop);
+    expect(
+      screen.getByText(
+        "Stop syncing on this device? Your data stays here. Then you can set up sync on this device again.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("a phone its computer refused gets the button to scan again, without a line about syncing at home", async () => {
+    const LINE = /If it doesn't sync at home/;
+    const phone: SyncStatus = {
+      ...OUT,
+      scan: true,
+      place: { kind: "server", label: "Your computer", computer: true },
+      error: "Cannot reach your computer.",
+      stopped: null,
+    };
+    const away = setup({ syncStatus: async () => phone });
+    expect(await screen.findByText(LINE)).toBeVisible();
+    away.unmount();
+    setup({
+      syncStatus: async () => ({
+        ...phone,
+        error: "Your computer did not accept the sync token.",
+        stopped: "refused" as const,
+      }),
+    });
+    expect(await screen.findByRole("button", { name: "Scan the code again" })).toBeVisible();
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
 });

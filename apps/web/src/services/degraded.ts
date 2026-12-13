@@ -145,15 +145,17 @@ export function watchClient<T extends object>(
 }
 
 /**
- * The message for a failed sync. Either the place refused this device (`SyncStatus.stopped`) or
- * the place can't be reached.
+ * The message for a failed sync: why it stopped (`SyncStatus.stopped`), or that the place can't be
+ * reached. For `otherData` the line is true for a place with other sync data and for one with none.
  */
 export const syncFailed = (kind: PlaceKind, stopped: SyncStatus["stopped"]): string =>
   stopped === "loggedOut"
     ? "The server logged this device out, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again."
     : stopped === "refused"
       ? `${placeName(kind, "The")} did not accept ${kind === "webdav" ? "the user name or password" : "the sync token"}, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.`
-      : syncUnreachable(kind);
+      : stopped === "otherData"
+        ? `${placeName(kind, "The")} no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.`
+        : syncUnreachable(kind);
 
 /**
  * Report a failed sync. A sync that stopped carries no detail: its reason would repeat the

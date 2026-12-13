@@ -16,6 +16,7 @@ import {
   type SyncProblem,
   type SyncStore,
   type VuurtorenRepository,
+  OtherDataError,
   changePassphrase,
   checkKey,
   createVault,
@@ -84,11 +85,11 @@ interface Saved {
   /** Devices this one replaces (the same phone before a reinstall). */
   replaces?: string[];
   /**
-   * The place refused this device's sign-in (`SyncStatus.stopped`). This device no longer syncs by
-   * itself, because each try would count as a failed sign-in there. A Sync now that works, or Stop
-   * syncing, ends it.
+   * Why this device no longer syncs by itself (`SyncStatus.stopped`). After a refused sign-in each
+   * try would count as a failed sign-in there, so only a Sync now that works, or Stop syncing,
+   * ends it. With `otherData` the app also looks once each time it starts.
    */
-  stopped?: "loggedOut" | "refused";
+  stopped?: NonNullable<SyncStatus["stopped"]>;
 }
 
 /** Where this device keeps the sync key (the OS keychain, or protected browser storage). */
@@ -173,8 +174,11 @@ const placeKind = (p: SyncPlace): PlaceKind =>
  * Whether `error` stops sync on this device. A refused sign-in does: on a server that synced
  * with this device before, the server logged it out (its owner removed it, started new sync or
  * put earlier sync data back); anywhere else, or before a first sync, the sign-in is refused.
+ * A place without this device's sync data does too (`OtherDataError`): with sign-in off that is
+ * how a device finds out about Start new sync or Put back.
  */
 function stoppedBy(saved: Saved, error: unknown): Saved["stopped"] {
+  if (error instanceof OtherDataError) return "otherData";
   if (!isRefused(error)) return undefined;
   return placeKind(saved.place) === "server" && saved.last ? "loggedOut" : "refused";
 }
@@ -409,7 +413,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
       lastFailed = true;
       const stopped = stoppedBy(saved, caught);
       const e = stopped === "loggedOut" ? new LoggedOutError() : caught;
-      save({ ...saved, error: messageOf(e), ...(stopped ? { stopped } : {}) });
+      const next: Saved = { ...saved, error: messageOf(e), ...(stopped ? { stopped } : {}) };
+      // The place did not say again that its data is another: it is only out of reach for now.
+      if (!stopped && saved.stopped === "otherData") delete next.stopped;
+      save(next);
       throw Object.assign(e instanceof Error ? e : new Error(messageOf(e)), { applied });
     } finally {
       if (applied > 0 || received > 0) deps.changed();
@@ -875,7 +882,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
   /** Send what is not sent yet, if anything (never throws). */
   async function leave(): Promise<void> {
     const saved = read();
-    if (!saved || saved.needsKey) return;
+    if (!saved || saved.needsKey || saved.stopped) return;
     if (syncedAt !== null && (await repo.head()).seq === syncedAt) return;
     try {
       await exclusive(() => once());
@@ -926,11 +933,13 @@ export function createLiveSync(deps: LiveSyncDeps) {
   }> {
     const saved = read();
     const place = saved ? placeKind(saved.place) : null;
-    if (saved?.stopped) {
+    // Its own data may be back: one look when the app starts. A refused sign-in is not tried.
+    const again = saved?.stopped === "otherData" && why === "start" && (await due(why));
+    if (saved?.stopped && !again) {
       const error =
         saved.stopped === "loggedOut"
           ? new LoggedOutError()
-          : new SyncPlaceError(saved.error ?? "", { refused: true });
+          : new SyncPlaceError(saved.error ?? "", { refused: saved.stopped === "refused" });
       return { ran: false, changed: false, applied: 0, error, place, stopped: saved.stopped };
     }
     if (!saved || saved.needsKey || running || !(await due(why))) {
@@ -965,8 +974,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
     fetch?: typeof globalThis.fetch;
   } | null> {
     if (bundledNlp && !opts.evenWithOwn) return null;
-    // The server logged this device out or refused its token, so the token is not sent there.
-    if (read()?.stopped) return null;
+    // The server logged this device out or refused its token, so the token is not sent there. A
+    // server with other sync data still accepts it.
+    const stopped = read()?.stopped;
+    if (stopped === "loggedOut" || stopped === "refused") return null;
     const saved = read()?.place;
     const pairedUrl = saved ? null : readPaired();
     const place: SyncPlace | undefined =

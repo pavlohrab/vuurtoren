@@ -223,6 +223,14 @@ export class NoVaultError extends Error {
   }
 }
 
+/**
+ * The place answered, and this device's sync data is not there: it holds other sync data, or a
+ * server holds none. Trying again does not help until the data is put back.
+ */
+export class OtherDataError extends Error {
+  override readonly name = "OtherDataError";
+}
+
 /** A file written by a newer Vuurtoren: waited on, never left out. */
 class NewerFileError extends Error {
   override readonly name = "NewerFileError";
@@ -504,22 +512,25 @@ export async function syncOnce(
   const progress = opts.onProgress ?? (() => undefined);
   const limits = { ...LIMITS, ...opts.testLimits };
   const vault = await readVault(store);
-  if (!vault)
-    throw new Error(
-      `${placeName(store.kind, "The")} no longer holds your Vuurtoren data. Set up sync again.`,
-    );
+  if (!vault) {
+    const gone = `${placeName(store.kind, "The")} no longer holds your Vuurtoren data. Set up sync again.`;
+    // Only a Vuurtoren server knows that it holds none, and it has to say so twice: a proxy whose
+    // server is down answers 404 to everything, so its list fails. A folder may still be copying
+    // or its drive is not there, and WebDAV or a computer can serve such a folder.
+    if (store.kind === "server" && !(await store.list(ROOT)).includes("vault.json"))
+      throw new OtherDataError(gone);
+    throw new Error(gone);
+  }
   const saved = (await repo.syncState()) as SyncState | null;
   const fresh = !(saved && saved.vault === vaultId(vault));
   try {
     await checkKey(vault, key);
   } catch (err) {
-    // The place holds new sync data now, started again from another device.
-    if (saved && fresh)
-      throw new Error(
-        "Sync was started again here from another device. Join it with the new passphrase.",
-        { cause: err },
-      );
-    throw err;
+    // A whole vault that this device's key does not open: the place holds other sync data now.
+    throw new OtherDataError(
+      "Sync was started again here from another device. Join it with the new passphrase.",
+      { cause: err },
+    );
   }
   const state: SyncState = fresh ? { vault: vaultId(vault), received: {} } : saved;
   const me = repo.deviceId;

@@ -84,8 +84,9 @@ that data.
 **Delete** removes earlier sync data permanently. The server never deletes it by itself, and it
 counts toward the server's sync space, so delete what you no longer need.
 
-With sign-in off no device is logged out. A device that finds other sync data, or none, has to set
-up sync again.
+With sign-in off no device is logged out. A device that finds other sync data on the server, or
+none, stops syncing and says so. Choose **Stop syncing** on it and set up sync again. If you put its
+own data back, it goes on the next time you open Vuurtoren.
 
 ## WebDAV (Nextcloud)
 
@@ -125,7 +126,8 @@ syncing on one device, use Settings → Your devices; its data stays on it.
 
 If you lose a device, press **Remove** next to it on the server's page. The
 server logs that device out, so it can't sync until you connect it again. The words and texts on
-the device stay there.
+the device stay there. With sign-in off the page has no **Remove**, because the server can't log a
+device out.
 
 When your phone connects to your computer at home (Settings → Your devices → Connect a phone), the
 computer listens on port 47120. If a firewall on the computer blocks it, the phone can't reach it,

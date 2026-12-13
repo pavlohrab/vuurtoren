@@ -38,21 +38,28 @@ export class LoggedOutError extends TokenRefusedError {
 }
 
 /**
- * A readable error from a failed response: the server's JSON `error` or `message`, or the
- * status when there is none or it only makes sense to a developer (a crash with a file path).
+ * A readable error from a failed response. A Vuurtoren server or computer answers
+ * `{ ok: false, error }` with a sentence we wrote, so it is shown as it is. The JSON `error` or
+ * `message` of anything else (a proxy, a WebDAV server) comes with the place in front. The status
+ * is shown when there is no text, or when it only makes sense to a developer (a crash with a file
+ * path).
  */
 export async function readError(res: Response, kind: PlaceKind): Promise<SyncPlaceError> {
   let detail = "";
+  let ours = false;
   try {
     const text = await res.text();
-    const parsed = JSON.parse(text) as { error?: unknown; message?: unknown };
+    const parsed = JSON.parse(text) as { ok?: unknown; error?: unknown; message?: unknown };
     detail = String(parsed.error ?? parsed.message ?? "");
+    ours = kind !== "webdav" && parsed.ok === false && typeof parsed.error === "string";
   } catch {
     // Not JSON: the status says enough.
   }
   return new SyncPlaceError(
     detail && !looksTechnical(detail)
-      ? `${placeName(kind, "The")} returned an error: ${detail}`
+      ? ours
+        ? detail
+        : `${placeName(kind, "The")} returned an error: ${detail}`
       : `${placeName(kind, "The")} returned an error (${res.status}). Try again later.`,
   );
 }
