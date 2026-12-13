@@ -48,9 +48,10 @@ export function webdavStore(
     } catch {
       throw new SyncPlaceError(`Cannot reach ${placeName("webdav")}.`, { unreachable: true });
     }
+    // Both refuse the sign-in, and a retry counts as another failed sign-in there.
     if (res.status === 401 || res.status === 403) {
       throw new SyncPlaceError("The WebDAV address did not accept the user name or password.", {
-        refused: res.status === 401,
+        refused: true,
       });
     }
     return res;

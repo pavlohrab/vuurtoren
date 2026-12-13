@@ -216,6 +216,20 @@ describe("credentials refused", () => {
     expect(isRefused(await offline.get("a").catch((e) => e))).toBe(false);
   });
 
+  it("a WebDAV 403 is a refused sign-in too, so sync stops instead of trying every 15 s", async () => {
+    const forbidden = webdavStore(
+      "https://dav.example/x",
+      "a",
+      "b",
+      (async () => new Response("", { status: 403 })) as typeof fetch,
+    );
+    const said = await forbidden.get("a").catch((e: unknown) => e);
+    expect((said as Error).message).toBe(
+      "The WebDAV address did not accept the user name or password.",
+    );
+    expect(isRefused(said)).toBe(true);
+  });
+
   it("reads Nextcloud's PROPFIND answer", () => {
     const xml = `<d:multistatus xmlns:d="DAV:"><d:response><d:href>/remote.php/dav/files/anna/Vuurtoren/</d:href></d:response><d:response><d:href>/remote.php/dav/files/anna/Vuurtoren/vuurtoren/</d:href></d:response><d:response><d:href>/remote.php/dav/files/anna/Vuurtoren/vault%20file.json</d:href></d:response></d:multistatus>`;
     expect(
