@@ -73,10 +73,12 @@ export function waitingForAnalysis(
   return NO_LANGUAGE_SERVER_SAID;
 }
 
+/** True for words only a developer reads: a status, a path, a stack line, code. */
+export const looksTechnical = (m: string) =>
+  /HTTP \d{3}|not JSON|ECONN|fetch|TypeError|Error:|\/[a-z]+\/|\bat \w+ \(|[{}[\]]/i.test(m);
+
 /** True for messages that only make sense to a developer. */
-const technical = (m: string) =>
-  /HTTP \d{3}|not JSON|ECONN|fetch|TypeError|Error:|\/[a-z]+\/|\bat \w+ \(|[{}[\]]/i.test(m) ||
-  m.length > 160;
+const technical = (m: string) => looksTechnical(m) || m.length > 160;
 
 /**
  * The error under a plain message as the program gave it (an HTTP status, the server's words),

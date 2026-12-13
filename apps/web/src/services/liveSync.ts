@@ -948,6 +948,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
     fetch?: typeof globalThis.fetch;
   } | null> {
     if (bundledNlp && !opts.evenWithOwn) return null;
+    // The server logged this device out, so its token is no longer valid there.
+    if (read()?.loggedOut) return null;
     const saved = read()?.place;
     const pairedUrl = saved ? null : readPaired();
     const place: SyncPlace | undefined =

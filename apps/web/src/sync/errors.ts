@@ -1,5 +1,5 @@
 import { type PlaceKind, placeName } from "@app/db";
-import { OurError } from "../services/errors.js";
+import { OurError, looksTechnical } from "../services/errors.js";
 
 /** Why a sync place did not answer as expected, in words Settings can show (whole, also when long). */
 export class SyncPlaceError extends OurError {
@@ -19,7 +19,10 @@ export class LoggedOutError extends SyncPlaceError {
   }
 }
 
-/** A readable error from a failed response (a JSON `error`/`message`, or the status). */
+/**
+ * A readable error from a failed response: the server's JSON `error` or `message`, or the
+ * status when there is none or it only makes sense to a developer (a crash with a file path).
+ */
 export async function readError(res: Response, kind: PlaceKind): Promise<SyncPlaceError> {
   let detail = "";
   try {
@@ -30,7 +33,7 @@ export async function readError(res: Response, kind: PlaceKind): Promise<SyncPla
     // Not JSON: the status says enough.
   }
   return new SyncPlaceError(
-    detail
+    detail && !looksTechnical(detail)
       ? `${placeName(kind, "The")} returned an error: ${detail}`
       : `${placeName(kind, "The")} returned an error (${res.status}). Try again later.`,
   );

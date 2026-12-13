@@ -425,6 +425,17 @@ describe("bearer token", () => {
     expect((await write(sessionOf(res))).status).toBe(200);
   });
 
+  it("the admin token has one budget, also when it is sent to sign-in", async () => {
+    await start({ token: "t0ken-t0ken-t0ken-t0ken" });
+    const ip = { "x-real-ip": "203.0.113.5" };
+    const h = { authorization: "Bearer guess", ...ip };
+    for (let i = 0; i < 4; i++) expect((await write(undefined, h)).status).toBe(401);
+    // The guesses as a Bearer and at sign-in share one count.
+    expect((await post("/api/auth/login", { token: "guess" }, ip)).status).toBe(429);
+    // The user and password keep their own.
+    expect((await login("anna", PASSWORD, ip)).status).toBe(200);
+  });
+
   it("wrong tokens count towards the rate limit", async () => {
     await start({ token: "t0ken-t0ken-t0ken-t0ken" });
     const h = { authorization: "Bearer guess", "x-real-ip": "203.0.113.1" };

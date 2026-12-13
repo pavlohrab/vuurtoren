@@ -9,6 +9,8 @@ import { LIGHT_ARGON2 } from "@app/db/testing";
 import { propfindNames, webdavStore } from "./webdavStore.js";
 import { serverStore } from "./serverStore.js";
 import { fakeDav, fakeServer } from "./fake-places.test-util.js";
+import { LoggedOutError } from "./errors.js";
+import { describeError } from "../services/errors.js";
 
 const places: [string, () => SyncStore][] = [
   [
@@ -93,6 +95,31 @@ describe("a Vuurtoren server", () => {
         new Response(JSON.stringify({ ok: false, error: said }), { status: 410 })) as typeof fetch,
     );
     await expect(store.list("vuurtoren")).rejects.toThrow(said);
+  });
+
+  it("a raw server error stays hidden; our own long texts show in full", async () => {
+    const crashed = serverStore(
+      "https://vuurtoren.example",
+      "ksync_t",
+      (async () =>
+        new Response(
+          JSON.stringify({ ok: false, error: "ENOENT: no such file or directory, open '/data/x'" }),
+          { status: 500 },
+        )) as typeof fetch,
+    );
+    const raw = await crashed.list("vuurtoren").catch((e: unknown) => e);
+    expect(describeError(raw).message).toBe(
+      "Your server returned an error (500). Try again later.",
+    );
+    const loggedOut = serverStore(
+      "https://vuurtoren.example",
+      "",
+      (async () => new Response("{}", { status: 401 })) as typeof fetch,
+      "server",
+      true,
+    );
+    const gone = await loggedOut.list("vuurtoren").catch((e: unknown) => e);
+    expect(describeError(gone).message).toBe(new LoggedOutError().message);
   });
 });
 

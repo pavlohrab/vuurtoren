@@ -296,7 +296,10 @@ export function createAuth(opts: AuthOptions = {}): Auth {
       8 * 1024,
     );
     const ip = clientIp(req);
-    const verdict = limiter.check(ip);
+    // The admin token counts on the same budget as a Bearer token, so one secret has one budget.
+    const byToken = typeof body.token === "string";
+    const budget = byToken ? tokenLimiter : limiter;
+    const verdict = budget.check(ip);
     if (!verdict.ok) throw tooMany(verdict.retryAfterMs);
 
     let user: string | null = null;
@@ -321,16 +324,16 @@ export function createAuth(opts: AuthOptions = {}): Auth {
     }
 
     if (user === null || credential === null) {
-      limiter.fail(ip);
+      budget.fail(ip);
       console.warn(`[vuurtoren-api] failed sign-in from ${ip}`);
       throw new HttpFail(
         401,
-        typeof body.token === "string"
+        byToken
           ? "That access token was not accepted."
           : "Wrong username or password.",
       );
     }
-    limiter.success(ip);
+    budget.success(ip);
     const s = sessions.create(user, credential);
     json(res, 200, { ok: true, user }, { "set-cookie": sessionCookie(s.id, s.expiresAt) });
   }
