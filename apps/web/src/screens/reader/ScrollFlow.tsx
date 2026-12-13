@@ -89,9 +89,17 @@ export function ScrollFlow(props: Props) {
   /** Where the text is clear: under the fade, right below the margin row. */
   const viewTop = (root: HTMLElement) => root.getBoundingClientRect().top + FADE_PX;
 
-  /** How far `el` is below the clear top, without the lift. */
-  const offsetOf = (root: HTMLElement, el: HTMLElement) =>
-    el.getBoundingClientRect().top - viewTop(root) + liftedBy(el.closest(".scroll-lift"));
+  /**
+   * How far `el` is below the clear top, without the lift. A word broken over two lines by a
+   * hyphen is measured on its last line: that line stays when Justify is turned off.
+   */
+  const offsetOf = (root: HTMLElement, el: HTMLElement, whole = false) => {
+    const lines = el.getClientRects();
+    const box = whole
+      ? el.getBoundingClientRect()
+      : (lines[lines.length - 1] ?? el.getBoundingClientRect());
+    return box.top - viewTop(root) + liftedBy(el.closest(".scroll-lift"));
+  };
 
   /**
    * Turn the lift above the word sheet into scroll, so nothing moves on the screen and the place
@@ -163,9 +171,9 @@ export function ScrollFlow(props: Props) {
     if (!target) return;
     // At the first word of the text the scroll stays at the top: a note can sit above it.
     const first = target === root.querySelector(WORD);
-    const off = offsetOf(root, target);
-    if (!first) root.scrollTop += off;
-    anchor.current = { i: Number(target.dataset["i"]), offset: first ? off : 0 };
+    // The whole word shows, also the first half of a word broken by a hyphen.
+    if (!first) root.scrollTop += offsetOf(root, target, true);
+    anchor.current = { i: Number(target.dataset["i"]), offset: offsetOf(root, target) };
     ownTop.current = root.scrollTop;
     // Only on opening.
   }, []);
@@ -177,7 +185,7 @@ export function ScrollFlow(props: Props) {
     const onScroll = () => {
       // A scroll the flow made itself is skipped. Reading the place while the lines still move,
       // after a late font or a text size step, would take a different word for the saved one.
-      // The reflow below puts the word back.
+      // The ResizeObserver below puts the word back.
       if (ownTop.current !== null && Math.abs(root.scrollTop - ownTop.current) < 1) return;
       ownTop.current = null;
       window.clearTimeout(timer.current);
@@ -210,6 +218,31 @@ export function ScrollFlow(props: Props) {
     if (rootRef.current) setSide(rootRef.current);
   }, [props.margins]);
 
+  /** The words have moved: put the first word back where it was. */
+  const keep = (root: HTMLElement) => {
+    // A scroll still unread counts: read the place now, or the correction below would undo it.
+    if (timer.current) settle();
+    const a = anchor.current;
+    if (!a) return;
+    const el = root.querySelector<HTMLElement>(`.k-tok[data-i="${a.i}"]`);
+    if (!el) return;
+    const off = offsetOf(root, el);
+    // At the top of the text it stays at the top, with what sits above the first word.
+    if (root.scrollTop < 1 && el === root.querySelector(WORD)) a.offset = off;
+    else if (off !== a.offset) {
+      root.scrollTop += off - a.offset;
+      ownTop.current = root.scrollTop;
+    }
+  };
+
+  // Justify and the margins break the lines in other places, and no size has to change.
+  const laidOut = useRef(false);
+  useLayoutEffect(() => {
+    if (laidOut.current && rootRef.current) keep(rootRef.current);
+    laidOut.current = true;
+    // keep reads everything from refs.
+  }, [props.justify, props.margins]);
+
   // A resize (text size, rotation) moves the words: put the first word back where it was.
   useEffect(() => {
     const root = rootRef.current;
@@ -217,19 +250,7 @@ export function ScrollFlow(props: Props) {
     if (!root || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
       setSide(root);
-      // A scroll still unread counts: read it before the words move.
-      if (timer.current) settle();
-      const a = anchor.current;
-      if (!a) return;
-      const el = root.querySelector<HTMLElement>(`.k-tok[data-i="${a.i}"]`);
-      if (!el) return;
-      const off = offsetOf(root, el);
-      // At the top of the text it stays at the top, with what sits above the first word.
-      if (root.scrollTop < 1 && el === root.querySelector(WORD)) a.offset = off;
-      else if (off !== a.offset) {
-        root.scrollTop += off - a.offset;
-        ownTop.current = root.scrollTop;
-      }
+      keep(root);
     });
     ro.observe(root);
     if (inner) ro.observe(inner);

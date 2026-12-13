@@ -899,13 +899,6 @@ test.describe("the place through a reflow", () => {
         viewport: { width, height },
         hasTouch: phone,
         isMobile: phone,
-        // A cold open: the text's font is fetched when the text is first laid out.
-        serviceWorkers: "block",
-      });
-      // It comes a moment after that layout, as on a phone, so the lines move twice on opening.
-      await page.route("**/literata-*", async (route) => {
-        await new Promise((done) => setTimeout(done, 60));
-        await route.continue();
       });
       await openLong(page);
       await page
@@ -914,10 +907,33 @@ test.describe("the place through a reflow", () => {
       await placeIsSaved(page);
       const word = (await topLine(page))!.i;
       const char = (await placeSaves(page)).at(-1)!.char;
+      // On each reload the lines move twice while the text opens, as when its font comes late.
+      // The text grows on the flow's first scroll and goes back a frame after the scroll that
+      // corrects it, once the flow has seen that scroll.
+      await page.addInitScript(() => {
+        const w = window as unknown as { __reflows: number };
+        w.__reflows = 0;
+        document.addEventListener(
+          "scroll",
+          (e) => {
+            const flow = e.target;
+            if (!(flow instanceof HTMLElement) || !flow.matches(".scroll-flow")) return;
+            if (w.__reflows >= 2) return;
+            w.__reflows++;
+            if (w.__reflows === 1) flow.style.setProperty("--reader-size", "22px");
+            else requestAnimationFrame(() => flow.style.removeProperty("--reader-size"));
+          },
+          true,
+        );
+      });
       for (let k = 1; k <= 3; k++) {
         await page.reload();
         await expect(page.locator(".scroll-flow .k-tok").first()).toBeVisible();
         await settled(page);
+        expect(
+          await page.evaluate(() => (window as unknown as { __reflows: number }).__reflows),
+          `reload ${k}: the lines moved twice`,
+        ).toBe(2);
         // A place read while opening is saved this long after it.
         await page.waitForTimeout(PLACE_DELAY + 500);
         expect((await topLine(page))?.i, `reload ${k}`).toBe(word);
@@ -952,11 +968,12 @@ test.describe("the place through a reflow", () => {
   test.describe("on a computer", () => {
     test.use({ viewport: SIZES[1]! });
 
+    // It passed before the fix too, and guards Review Focus 2.
     test("the word panel opening and closing leaves the text where it was", async ({ page }) => {
       await openLong(page);
       await scrollTo(page, 2400);
       await placeIsSaved(page);
-      // A text size step there and back first, as a reader may have done.
+      // The reader first steps the text size up and back, as a reader may have done.
       for (const key of ["Control+=", "Control+0"]) await textSize(page, key);
       const top = await scrollTopOf(page);
       const word = (await topLine(page))!.i;
@@ -967,6 +984,50 @@ test.describe("the place through a reflow", () => {
       await settled(page);
       expect(await scrollTopOf(page)).toBe(top);
       expect((await topLine(page))?.i).toBe(word);
+    });
+
+    test("Justify keeps the reader's line, also when the word panel opens after it", async ({
+      page,
+    }) => {
+      await openLong(page);
+      // A word broken over two lines by a hyphen goes to the top, its second line on the edge.
+      const split = await page.locator(".scroll-flow").evaluate((el, fade) => {
+        const words = [...el.querySelectorAll<HTMLElement>(".k-tok[data-i]")];
+        const w = words.find((t) => Number(t.dataset["i"]) > 300 && t.getClientRects().length > 1);
+        if (!w) return null;
+        const last = [...w.getClientRects()].at(-1)!;
+        el.scrollTop += last.top - (el.getBoundingClientRect().top + fade) + 2;
+        return Number(w.dataset["i"]);
+      }, FADE);
+      expect(split, "a word broken over two lines").not.toBeNull();
+      await placeIsSaved(page);
+      expect((await topLine(page))?.i).toBe(split);
+      /** Where the word ends: the top of its last line, from the clear top. */
+      const line = () =>
+        page.evaluate(
+          ([i, fade]) => {
+            const el = document.querySelector(".scroll-flow")!;
+            const w = el.querySelector(`.k-tok[data-i="${i}"]`)!;
+            const top = [...w.getClientRects()].at(-1)!.top;
+            return Math.round(top - el.getBoundingClientRect().top - fade!);
+          },
+          [split, FADE] as const,
+        );
+      const was = await line();
+      await page.getByRole("button", { name: "Reading settings" }).click();
+      await page.getByRole("button", { name: /^Justify/ }).click();
+      await page.keyboard.press("Escape");
+      await settled(page);
+      expect(await line(), "after Justify").toBe(was);
+      const top = await scrollTopOf(page);
+      const first = (await topLine(page))?.i;
+      await page.locator(`.scroll-flow .k-tok[data-i="${await lowestWord(page)}"]`).click();
+      await expect(page.locator(".inspector-panel:not([inert])")).toBeVisible();
+      await settled(page);
+      await closeSheet(page);
+      await settled(page);
+      expect(await scrollTopOf(page)).toBe(top);
+      expect((await topLine(page))?.i, "after the word panel").toBe(first);
     });
   });
 });

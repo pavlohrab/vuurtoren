@@ -7,6 +7,8 @@ const WORDS = 40;
 let lineH = 20;
 /** The height of what sits above the first word (a note), in px. */
 let above = 0;
+/** A word broken over two lines by a hyphen: it starts on the line of the word before it. */
+let split: number | null = null;
 let observers: (() => void)[] = [];
 
 const charOf = (i: number) => i * 10;
@@ -26,7 +28,7 @@ function words() {
 function setup(props: Partial<React.ComponentProps<typeof ScrollFlow>> = {}) {
   const onAnchor = vi.fn();
   const onPass = vi.fn();
-  const view = render(
+  const flow = (more: typeof props) => (
     <ScrollFlow
       plans={plans}
       charOf={charOf}
@@ -34,14 +36,18 @@ function setup(props: Partial<React.ComponentProps<typeof ScrollFlow>> = {}) {
       onPass={onPass}
       volumeKeys={false}
       {...props}
+      {...more}
     >
       <div className="k-reader" style={{ lineHeight: `${lineH}px` }}>
         {words()}
       </div>
-    </ScrollFlow>,
+    </ScrollFlow>
   );
+  const view = render(flow({}));
   const scroller = view.container.querySelector<HTMLElement>(".scroll-flow")!;
-  return { onAnchor, onPass, scroller, ...view };
+  /** Render again with other props, as the reader page does when a setting changes. */
+  const change = (more: typeof props) => view.rerender(flow(more));
+  return { onAnchor, onPass, scroller, change, ...view };
 }
 
 /** Scroll like a finger: several events, then the quiet that settles. */
@@ -65,12 +71,14 @@ function reflow(scroller: HTMLElement) {
 const protos = {
   top: Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop"),
   rect: Element.prototype.getBoundingClientRect,
+  rects: Element.prototype.getClientRects,
 };
 
 beforeEach(() => {
   vi.useFakeTimers();
   lineH = 20;
   above = 0;
+  split = null;
   observers = [];
   Object.defineProperty(Element.prototype, "scrollTop", {
     configurable: true,
@@ -96,8 +104,15 @@ beforeEach(() => {
     const st = scroller ? scroller.scrollTop : 0;
     const i = Number(this.dataset["i"] ?? 0);
     // The text starts FADE_PX down (the top padding); the first clear line is under the fade.
-    const top = FADE_PX + above + i * lineH - st;
-    return { top, bottom: top + lineH, left: 0, right: 10, width: 10, height: lineH } as DOMRect;
+    const top = FADE_PX + above + (i === split ? i - 1 : i) * lineH - st;
+    const height = i === split ? 2 * lineH : lineH;
+    return { top, bottom: top + height, left: 0, right: 10, width: 10, height } as DOMRect;
+  };
+  Element.prototype.getClientRects = function (this: HTMLElement) {
+    const box = this.getBoundingClientRect();
+    if (Number(this.dataset["i"]) !== split) return [box] as unknown as DOMRectList;
+    const line = (top: number) => ({ ...box, top, bottom: top + lineH, height: lineH });
+    return [line(box.top), line(box.top + lineH)] as unknown as DOMRectList;
   };
   vi.stubGlobal(
     "ResizeObserver",
@@ -116,6 +131,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   Element.prototype.getBoundingClientRect = protos.rect;
+  Element.prototype.getClientRects = protos.rects;
   if (protos.top) Object.defineProperty(Element.prototype, "scrollTop", protos.top);
   delete (HTMLElement.prototype as { clientHeight?: unknown }).clientHeight;
   delete (HTMLElement.prototype as { scrollHeight?: unknown }).scrollHeight;
@@ -185,6 +201,31 @@ describe("ScrollFlow", () => {
     act(() => void vi.advanceTimersByTime(500));
     expect(scroller.scrollTop).toBe(415);
     expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  for (const more of [{ justify: true }, { margins: "wide" as const }]) {
+    it(`keeps the first word at the top when ${Object.keys(more)[0]} changes`, () => {
+      const { onAnchor, scroller, change } = setup({ start: { segment: 2, char: 200 } });
+      expect(scroller.scrollTop).toBe(400);
+      // The lines break in other places and the words move down, but no size changes.
+      above = 20;
+      change(more);
+      expect(scroller.scrollTop).toBe(420);
+      scroller.dispatchEvent(new Event("scroll"));
+      act(() => void vi.advanceTimersByTime(500));
+      expect(onAnchor).not.toHaveBeenCalled();
+    });
+  }
+
+  it("keeps the line of a word broken by a hyphen when Justify is turned off", () => {
+    split = 20;
+    const { scroller, change } = setup({ start: { segment: 2, char: 200 }, justify: true });
+    // Opening shows the word's first half, on the line above its second.
+    expect(scroller.scrollTop).toBe(380);
+    // Without hyphens the word moves whole to the line of its second half.
+    split = null;
+    change({ justify: false });
+    expect(scroller.scrollTop).toBe(380);
   });
 
   it("opening at the first word shows what sits above it, also after a resize", () => {
