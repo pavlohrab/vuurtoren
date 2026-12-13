@@ -195,27 +195,6 @@ describe("sync on a device", () => {
     ).rejects.toThrow(/desktop app/);
     expect(await sync.services.pickSyncFolder()).toBeNull();
   });
-
-  it("on the page of a Vuurtoren server, that server is the place with a token of its own", async () => {
-    const clock = { t: Date.UTC(2026, 10, 20, 9) };
-    const files = new Map<string, Uint8Array>();
-    const newToken = vi.fn(async () => "ksync_page");
-    const page = await device("aaaaaaaaaaaa", fakeServer(files, "ksync_page"), clock, {
-      server: { origin: "https://vuurtoren.example", newToken },
-    });
-    expect((await page.sync.services.syncStatus()).thisServer).toBe("https://vuurtoren.example");
-    const r = await page.sync.services.setUpSync(
-      { kind: "server", url: "https://vuurtoren.example", token: "" },
-      "start",
-      PASS,
-      "Laptop",
-    );
-    expect(r.error).toBeNull();
-    expect(newToken).toHaveBeenCalledWith("Laptop (this browser)");
-    expect(files.has("vuurtoren/vault.json")).toBe(true);
-    // Its own language server is reached with its sign-in, not through sync.
-    expect(await page.sync.languageServer()).toBeNull();
-  });
 });
 
 describe("starting sync again", () => {

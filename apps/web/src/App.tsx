@@ -7,7 +7,6 @@ import { AppInfoProvider, type AppInfo } from "./shell/AppInfo.js";
 import { ServicesProvider } from "./services/context.js";
 import type { AppServices } from "./services/types.js";
 import type { RouterHistory } from "@tanstack/react-router";
-import { SIGNED_IN_EVENT } from "./auth/watch.js";
 import { UpdateBanner } from "./pwa/PwaControls.js";
 import { installOwnVoice } from "./platform/ownVoice.js";
 import { installShare } from "./platform/share.js";
@@ -19,16 +18,7 @@ export interface AppProps extends AppInfo {
 }
 
 /** Root component: wires services, async state, toasts and the router. */
-export function App({
-  services,
-  history,
-  notice,
-  demo,
-  onLeaveDemo,
-  data,
-  account,
-  desktop,
-}: AppProps) {
+export function App({ services, history, notice, demo, onLeaveDemo, data, desktop }: AppProps) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -69,13 +59,7 @@ export function App({
       onReady: () => void queryClient.invalidateQueries({ queryKey: ["dutch-voice"] }),
     });
   }, [services, queryClient]);
-  // After signing in again over the app (the session had ended), refetch what failed.
-  useEffect(() => {
-    const refetch = (): void => void queryClient.invalidateQueries();
-    addEventListener(SIGNED_IN_EVENT, refetch);
-    return () => removeEventListener(SIGNED_IN_EVENT, refetch);
-  }, [queryClient]);
-  const info: AppInfo = { notice, demo, onLeaveDemo, data, account, desktop };
+  const info: AppInfo = { notice, demo, onLeaveDemo, data, desktop };
   return (
     <AppInfoProvider value={info}>
       <ServicesProvider services={services}>

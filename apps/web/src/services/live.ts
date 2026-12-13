@@ -31,7 +31,7 @@ import { chunkText, createLiveTexts } from "./liveTexts.js";
 import { assumedFamiliarKeys } from "./assumedFamiliar.js";
 import { loadStarterWords } from "./starterWords.js";
 import { createLiveWords } from "./liveWords.js";
-import { type ThisServer, createLiveSync } from "./liveSync.js";
+import { createLiveSync } from "./liveSync.js";
 import { currentDevice } from "../platform/index.js";
 import { deviceDictionary } from "../dictionary/device.js";
 import type { DeviceAudio } from "../desktop/bridge.js";
@@ -44,8 +44,6 @@ import { readPrefs } from "../screens/reader/readerPrefs.js";
 export interface LiveServicesOptions {
   /** Network and device storage; the browser's by default. */
   platform?: Platform;
-  /** The page comes from a Vuurtoren server, which can be its sync place. */
-  server?: ThisServer | undefined;
 }
 
 /** The phone's recordings as clips: an mp3 Blob, or null when the pack has none. */
@@ -313,7 +311,6 @@ export function createLiveServices(
     scanQr: device.scanQr,
     cancelScan: device.cancelScan,
     links: device.links,
-    server: options.server,
     changed: dropCaches,
     lanMoved: device.bridge?.lan?.moved ? () => device.bridge!.lan!.moved!() : undefined,
   });

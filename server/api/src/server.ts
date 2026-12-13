@@ -183,10 +183,17 @@ export function createApiServer(opts: ApiOptions): Server {
   }
 
   /**
-   * Moving the sync data aside or back: a session, or a sync token that may replace the vault.
-   * When no token may (after Start new sync or Put back), any sync token may.
+   * Moving the sync data aside or back: a sync token that may replace the vault, or any sync
+   * token when none may (after Start new sync or Put back). A signed-in browser uses the page's
+   * Start new sync and Put back instead.
    */
   function mayReplace(who: Identity): void {
+    if (who.via === "session") {
+      throw new HttpFail(
+        403,
+        "Only a device that syncs may move the sync data here. On your server's Your devices page, use Start new sync or Put back.",
+      );
+    }
     if (who.via !== "sync") return;
     if (!auth.syncTokens.get(who.tokenId)?.vault && auth.syncTokens.vaultHeld()) {
       throw new HttpFail(

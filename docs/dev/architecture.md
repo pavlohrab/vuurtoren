@@ -55,17 +55,16 @@ English shows alone. How to add a story is in `content/stories/README.md`.
 
 ```
 src/
-  main.tsx            boot: demo / desktop app / browser (signed in to the page's server) -> AppServices
+  main.tsx            boot: demo / desktop app / browser -> AppServices
   router.tsx          routes (lazy screens)
-  shell/              app shell, PageHeader, degraded indicator, sign-in, start screens, auto sync
+  shell/              app shell, PageHeader, degraded indicator, start screens, auto sync
   screens/            one folder per area where it has several files:
     courses/ exam/ grammar/ library/ ocr/ onboarding/ reader/ review/ settings/ words/
     Read (Today, Stories for you, Your texts), Import, ReaderPage, Practice, Progress, Converse (Talk), ...
     words/WordsHome: the Words home (the day's cards, your level)
     words/WordsRoom: the strip on the Words sub-pages (the way back, the level summary)
   services/           everything the screens call (AppServices), see below
-  storage/            startup mode, tab lock, local.ts (localStorage helpers)
-  auth/               sign-in client and sync tokens of a Vuurtoren server
+  storage/            tab lock, local.ts (localStorage helpers)
   desktop/            the app's bridge, setup, data file and lock screens
   platform/           what each device can do: browser, desktop, android (currentDevice())
   sync/               sync folders (server, WebDAV, folder), the key store, pairing links

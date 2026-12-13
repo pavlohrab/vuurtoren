@@ -51,7 +51,7 @@ function archiveOrder(a: string, b: string): number {
 
 /** The answer when a sync token may not replace vault.json. */
 export const VAULT_NOT_YOURS =
-  "This sync token may not change the passphrase or recovery key. Use the device that started the sync data, or a sync token made for it.";
+  "This sync token may not change the passphrase or recovery key. Use the device that started the sync data.";
 
 /** The parts of a relative sync path, or a 400 for anything else. */
 export function syncPath(path: string | null, allowEmpty = false): string[] {
@@ -95,7 +95,7 @@ export function syncWriteProblem(
     if (rights.device === null && method === "PUT") return { claim: device };
     return {
       problem:
-        "This sync token belongs to another device. Make a sync token for this device in the server's Settings → Your devices → Sync tokens.",
+        "This sync token belongs to another device. Stop syncing on this device, then connect it again with a pairing code from your server's Your devices page.",
     };
   }
   if (root === "vuurtoren" && area === "blobs" && parts.length === 3 && method === "PUT") return {};

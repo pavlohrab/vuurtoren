@@ -106,13 +106,6 @@ interface TokenKeeper {
   forget(): Promise<void>;
 }
 
-/** The Vuurtoren server this page comes from: it can be the place. */
-export interface ThisServer {
-  origin: string;
-  /** Make a sync token for this page; it may change the passphrase and recovery key. */
-  newToken(label: string): Promise<string>;
-}
-
 export interface LiveSyncDeps {
   repo: VuurtorenRepository;
   /** Where the sync key is kept (default: the key store). */
@@ -134,8 +127,6 @@ export interface LiveSyncDeps {
   links?: { take(): Promise<string[]> } | null | undefined;
   /** Where a paired server's token is kept (default: the key store). */
   tokens?: TokenKeeper;
-  /** The page comes from a Vuurtoren server, which can be the place. */
-  server?: ThisServer | undefined;
   /** Changes came in from another device: drop what is derived from the data. */
   changed: () => void;
   /**
@@ -173,14 +164,6 @@ function mergeProblems(before: SyncProblem[] = [], now: SyncProblem[]): SyncProb
   const kept = before.filter((p) => p.leftOut && !now.some((q) => q.what === p.what));
   return [...kept, ...now].slice(-PROBLEMS_KEPT);
 }
-
-const sameOrigin = (a: string, b: string): boolean => {
-  try {
-    return new URL(a).origin === new URL(b).origin;
-  } catch {
-    return false;
-  }
-};
 
 /** The sync option a place is: a server place pinned to its certificate is the user's computer. */
 const placeKind = (p: SyncPlace): PlaceKind =>
@@ -350,14 +333,6 @@ export function createLiveSync(deps: LiveSyncDeps) {
     return store;
   }
 
-  /** The place as it is kept: on the page of that same server, with a token made for it. */
-  async function keptPlace(place: SyncPlace, deviceName: string): Promise<SyncPlace> {
-    if (place.kind !== "server" || place.token || place.kept || !deps.server) return place;
-    if (!sameOrigin(place.url, deps.server.origin)) return place;
-    const token = await deps.server.newToken(`${deviceName} (this browser)`);
-    return { ...place, url: deps.server.origin, token };
-  }
-
   function status(s: Saved | null): SyncStatus {
     const pairing = s ? null : readPairing();
     return {
@@ -366,7 +341,6 @@ export function createLiveSync(deps: LiveSyncDeps) {
       scan: !!deps.scanQr,
       paired: pairing?.url ?? null,
       pairedEmpty: pairing?.empty ?? false,
-      thisServer: deps.server?.origin ?? null,
       place: s
         ? {
             kind: s.place.kind,
@@ -539,7 +513,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       setups++;
       return exclusive(async () => {
         const name = deviceName.trim().slice(0, 60) || defaultName();
-        const kept = await keepSecret(await keptPlace(place, name));
+        const kept = await keepSecret(place);
         const store = await storeOf(kept);
         onProgress?.(how === "join" ? "Opening your synced data" : "Setting up sync");
         const { key, recoveryKey } = await connect(store, how, passphrase);
@@ -571,7 +545,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       setups++;
       return exclusive(async () => {
         const name = deviceName.trim().slice(0, 60) || defaultName();
-        const kept = await keepSecret(await keptPlace(place, name));
+        const kept = await keepSecret(place);
         const store = await storeOf(kept);
         if (!store.archive)
           throw new Error(`Sync cannot start again ${placeName(store.kind, "in")}.`);
@@ -981,9 +955,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
 
   /**
    * The language server of the server this device syncs with, for a device without one of its
-   * own: the place's `/nlp` and its sync token. Null for other places, on the page of that
-   * same server (it reaches `/nlp` with its sign-in), and for the user's own computer (a phone
-   * linked to its computer reads what the computer sends; it adds no texts itself).
+   * own: the place's `/nlp` and its sync token. Null for other places and for the user's own
+   * computer (a phone linked to its computer reads what the computer sends; it adds no texts
+   * itself).
    */
   async function languageServer(opts: { evenWithOwn?: boolean } = {}): Promise<{
     url: string;
@@ -998,8 +972,6 @@ export function createLiveSync(deps: LiveSyncDeps) {
     const place: SyncPlace | undefined =
       saved ?? (pairedUrl ? { kind: "server", url: pairedUrl, token: "", kept: true } : undefined);
     if (place?.kind !== "server" || place.pinned) return null;
-    const here = deps.server?.origin ?? (typeof location === "undefined" ? "" : location.origin);
-    if (sameOrigin(place.url, here)) return null;
     let token: string;
     try {
       token = place.kept ? ((await withToken(place)) as { token: string }).token : place.token;

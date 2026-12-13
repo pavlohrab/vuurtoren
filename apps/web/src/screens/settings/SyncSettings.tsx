@@ -1,9 +1,7 @@
 /**
  * Settings → Your devices: your data on every device, through a place you choose, encrypted with a
- * passphrase before it leaves the device. On a page served by a Vuurtoren server, that server
- * is offered as the place, and this section also makes sync tokens for your other devices and
- * shows the QR code that connects a phone (Connect a phone). Elsewhere, Connect to your server
- * trades such a code (scanned, pasted as a link, or typed) for this device's own token.
+ * passphrase before it leaves the device. Connect to your server trades a pairing code (scanned,
+ * pasted as a link, or typed) for this device's own sync token.
  */
 import { ChevronRight, Dices } from "lucide-react";
 import { makePassphrase } from "../../sync/passphrase.js";
@@ -13,10 +11,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button, Input, Skeleton, Spinner, useToast } from "@app/ui";
 import { placeName } from "@app/db";
-import { createSyncTokenClient } from "../../auth/tokens.js";
 import {
   type ServerAccess,
-  connectLink,
   pairingCode,
   parseConnectLink,
   serverAddress,
@@ -24,21 +20,14 @@ import {
 import { relativeTime } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import type { SetUpHow, SyncPlace, SyncStatus } from "../../services/syncTypes.js";
-import { useAppInfo } from "../../shell/AppInfo.js";
 import { useBackClose } from "../../shell/backStack.js";
 import { usePhoneWindow } from "../../shell/revealAboveSheet.js";
-import { QrCode } from "./QrCode.js";
 import { CopyBlock } from "./shared.js";
 import { errorText } from "../../services/errors.js";
 
-const tokens = createSyncTokenClient();
-
 type Kind = SyncPlace["kind"];
-/**
- * A choice under Where: this page's own server, the server connected with a pairing code,
- * another server, a folder or WebDAV.
- */
-type Choice = "this" | "paired" | Kind;
+/** A choice under Where: the server connected with a pairing code, a server, a folder or WebDAV. */
+type Choice = "paired" | Kind;
 const HOWS: { how: SetUpHow; title: string; sub: string }[] = [
   {
     how: "join",
@@ -62,7 +51,6 @@ function replaceFlag(): boolean {
 
 /** The places this device can choose. */
 function choices(status: SyncStatus): { id: Choice; title: string; sub: string }[] {
-  const here = status.thisServer ? new URL(status.thisServer).host : null;
   return [
     ...(status.paired
       ? [
@@ -73,22 +61,13 @@ function choices(status: SyncStatus): { id: Choice; title: string; sub: string }
           },
         ]
       : []),
-    ...(here
-      ? [
-          {
-            id: "this" as const,
-            title: "This server",
-            sub: `${here}, where this page comes from. No sync token needed.`,
-          },
-        ]
-      : []),
     // A phone connected with a pairing code has its server: Change server starts over instead.
     ...(status.paired && status.scan
       ? []
       : [
           {
             id: "server" as const,
-            title: here ? "Another Vuurtoren server" : "Your Vuurtoren server",
+            title: "Your Vuurtoren server",
             sub: "A Vuurtoren server you run yourself.",
           },
         ]),
@@ -133,7 +112,6 @@ function writePending(key: string | null): void {
 
 export function SyncSettings() {
   const services = useServices();
-  const { account } = useAppInfo();
   const status = useQuery({ queryKey: ["sync", "status"], queryFn: () => services.syncStatus() });
   const [recovery, setRecoveryState] = useState<string | null>(readPending);
   const setRecovery = (key: string | null) => {
@@ -152,8 +130,6 @@ export function SyncSettings() {
       ) : (
         <NotSyncing status={status.data} onRecovery={setRecovery} />
       )}
-      {account ? <AddPhone /> : null}
-      {account ? <ServerTokens authOn={account.authEnabled} /> : null}
     </div>
   );
 }
@@ -217,8 +193,8 @@ function NotSyncing({
 }) {
   const [withToken, setWithToken] = useState(false);
   const small = usePhoneWindow();
-  const phone = status.scan && !status.thisServer;
-  if (status.paired || status.thisServer) {
+  const phone = status.scan;
+  if (status.paired) {
     return <SetUp key={status.paired ?? ""} status={status} onRecovery={onRecovery} />;
   }
   if (phone && withToken) {
@@ -454,7 +430,7 @@ function SetUp({
   );
   const options = choices(status);
   const [choice, setChoice] = useState<Choice>(options[0]!.id);
-  const kind: Kind = choice === "this" || choice === "paired" ? "server" : choice;
+  const kind: Kind = choice === "paired" ? "server" : choice;
   const [fields, setFields] = useState<Record<string, string>>({});
   const [passphrase, setPassphrase] = useState("");
   const [show, setShow] = useState(false);
@@ -467,11 +443,9 @@ function SetUp({
   const place = (): SyncPlace => {
     switch (kind) {
       case "server":
-        return choice === "this"
-          ? { kind, url: status.thisServer!, token: "" }
-          : choice === "paired"
-            ? { kind, url: status.paired!, token: "", kept: true }
-            : { kind, url: f("url").trim(), token: f("token").trim() };
+        return choice === "paired"
+          ? { kind, url: status.paired!, token: "", kept: true }
+          : { kind, url: f("url").trim(), token: f("token").trim() };
       case "webdav":
         return { kind, url: f("url").trim(), user: f("user").trim(), password: f("password") };
       case "folder":
@@ -491,7 +465,7 @@ function SetUp({
   const ready =
     how !== null &&
     passphrase.trim().length >= 8 &&
-    (choice === "this" || choice === "paired"
+    (choice === "paired"
       ? true
       : kind === "server"
         ? /^https?:\/\/./.test(f("url").trim())
@@ -550,7 +524,7 @@ function SetUp({
   });
   // One step at a time: this device and where, then the place's details, then the name and
   // passphrase. Next checks the step and says what is missing, under the field.
-  const needsDetails = !(choice === "this" || choice === "paired");
+  const needsDetails = choice !== "paired";
   const steps: ("how" | "where" | "lock")[] = needsDetails
     ? ["how", "where", "lock"]
     : ["how", "lock"];
@@ -567,7 +541,7 @@ function SetUp({
         : null,
     token:
       needsDetails && kind === "server" && !f("token").trim()
-        ? "Get a sync token from Your devices on your server."
+        ? "Type the sync token you have. Without one, connect with a pairing code from your server's Your devices page."
         : null,
     user: kind === "webdav" && !f("user").trim() ? "Your user name on that server." : null,
     password: kind === "webdav" && !f("password") ? "The app password you made there." : null,
@@ -1385,7 +1359,8 @@ function ConnectServer({
               <>
                 <h4 className="settings-h4">Use an existing sync token</h4>
                 <p className="k-hint" style={{ margin: 0 }}>
-                  A token made in the server&apos;s Settings → Your devices → Sync tokens.
+                  A sync token you already have for this device. Without one, use the pairing code
+                  above.
                 </p>
                 <div className="row">
                   <Button type="button" onClick={onUseToken}>
@@ -1411,170 +1386,6 @@ function ConnectServer({
         </p>
       ) : null}
     </form>
-  );
-}
-
-/**
- * On a page of a Vuurtoren server: a QR code that connects a phone. It holds this server's
- * address and a one-time pairing code (10 minutes, used once; a new one appears when it
- * expires), never the passphrase.
- */
-function AddPhone() {
-  const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const code = useQuery({
-    queryKey: ["pair-code"],
-    queryFn: () => tokens.pairCode(),
-    enabled: open,
-    staleTime: Infinity,
-    gcTime: 0,
-    retry: false,
-  });
-  const fetchedAt = code.dataUpdatedAt;
-  const validMs = code.data?.validMs;
-  // A new code when this one expires; the token list shows the phone once it connected.
-  useEffect(() => {
-    if (!open || !validMs) return;
-    const left = Math.max(1_000, fetchedAt + validMs - Date.now());
-    const renew = setTimeout(() => void code.refetch(), left);
-    const list = setInterval(() => void qc.invalidateQueries({ queryKey: ["sync-tokens"] }), 5_000);
-    return () => {
-      clearTimeout(renew);
-      clearInterval(list);
-    };
-  }, [open, fetchedAt, validMs, code, qc]);
-  const link = code.data ? connectLink(location.origin, code.data.code) : null;
-  return (
-    <section className="stack" aria-labelledby="add-phone-h">
-      <h3 className="settings-h3" id="add-phone-h">
-        Connect a phone
-      </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        In the Vuurtoren app on your phone, choose Connect to your server and scan this code.
-      </p>
-      {!open ? (
-        <div className="row">
-          <Button onClick={() => setOpen(true)}>Show the QR code</Button>
-        </div>
-      ) : code.isError ? (
-        <p role="alert" className="error-text" style={{ margin: 0 }}>
-          {errorText(code.error)}
-        </p>
-      ) : !link || !code.data ? (
-        <Skeleton style={{ height: 224, width: 224 }} />
-      ) : (
-        <>
-          <QrCode text={link} label="QR code to connect a phone" />
-          <p style={{ margin: 0 }}>
-            Pairing code <code>{code.data.code}</code>{" "}
-            <span className="k-hint">
-              works once, until {new Date(fetchedAt + code.data.validMs).toLocaleTimeString()}
-            </span>
-          </p>
-          <CopyBlock label="Link (to paste on another device)" text={link} />
-          <div className="row">
-            <Button variant="ghost" onClick={() => setOpen(false)}>
-              Hide the code
-            </Button>
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-
-/** On a page of a Vuurtoren server: sync tokens for your other devices. */
-function ServerTokens({ authOn }: { authOn: boolean }) {
-  const qc = useQueryClient();
-  const [label, setLabel] = useState("Phone");
-  const [vault, setVault] = useState(false);
-  const [fresh, setFresh] = useState<string | null>(null);
-  const list = useQuery({
-    queryKey: ["sync-tokens"],
-    queryFn: () => tokens.list(),
-    enabled: authOn,
-  });
-  const make = useMutation({
-    mutationFn: () => tokens.create(label, vault),
-    onSuccess: async (t) => {
-      setFresh(t.token);
-      await qc.invalidateQueries({ queryKey: ["sync-tokens"] });
-    },
-  });
-  const revoke = useMutation({
-    mutationFn: (id: string) => tokens.revoke(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sync-tokens"] }),
-  });
-  return (
-    <section className="stack" aria-labelledby="sync-tokens-h">
-      <h3 className="settings-h3" id="sync-tokens-h">
-        Sync tokens
-      </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        Your other devices sync through this server too: in their Settings → Your devices, choose
-        Your Vuurtoren server and give this address and a sync token.
-      </p>
-      <CopyBlock label="Server address" text={location.origin} />
-      {authOn ? (
-        <>
-          <div className="row" style={{ alignItems: "flex-end" }}>
-            <Input label="Device" value={label} onChange={(e) => setLabel(e.target.value)} />
-            <Button variant="primary" onClick={() => make.mutate()} disabled={make.isPending}>
-              Make a sync token
-            </Button>
-          </div>
-          <label className="settings-check">
-            <input type="checkbox" checked={vault} onChange={(e) => setVault(e.target.checked)} />
-            <span>
-              Can change the passphrase and recovery key
-              <small>Without this, the device syncs but cannot change the passphrase.</small>
-            </span>
-          </label>
-        </>
-      ) : (
-        <p className="k-hint" style={{ margin: 0 }}>
-          Sign-in is off on this server, so devices need no token. Turn sign-in on before this
-          address is reachable from the internet.
-        </p>
-      )}
-      {make.isError ? (
-        <p role="alert" className="error-text" style={{ margin: 0 }}>
-          {errorText(make.error)}
-        </p>
-      ) : null}
-      {fresh ? (
-        <>
-          <p role="status" style={{ margin: 0 }}>
-            Copy it now, because you see it only once. It opens sync and the language server,
-            nothing else.
-          </p>
-          <CopyBlock label="Sync token" text={fresh} />
-        </>
-      ) : null}
-      {list.data?.length ? (
-        <ul className="sync-devices" aria-label="Sync tokens">
-          {list.data.map((t) => (
-            <li key={t.id}>
-              <span>
-                {t.label}{" "}
-                <span className="k-hint">
-                  made {relativeTime(t.createdAt)}
-                  {t.lastUsedAt ? `, last used ${relativeTime(t.lastUsedAt)}` : ", not used yet"}
-                  {t.vault ? ", may change the passphrase" : ""}
-                </span>
-              </span>
-              <Button
-                variant="ghost"
-                onClick={() => revoke.mutate(t.id)}
-                aria-label={`Revoke ${t.label}`}
-              >
-                Revoke
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </section>
   );
 }
 

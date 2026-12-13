@@ -12,7 +12,6 @@ export function createMockSync(
     scan: false,
     paired: null,
     pairedEmpty: false,
-    thisServer: null,
     place: null,
     deviceName: "This device",
     last: null,

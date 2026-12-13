@@ -6,22 +6,11 @@ import { CrashBoundary } from "./shell/CrashScreens.js";
 import "./index.css";
 import "./siteLook.css";
 import { App } from "./App.js";
-import {
-  type Account,
-  type AuthClient,
-  type ServerHealth,
-  createAuthClient,
-  fetchServerHealth,
-} from "./auth/client.js";
-import { createSyncTokenClient } from "./auth/tokens.js";
-import { installFetchWatch } from "./auth/watch.js";
 import { desktopBridge, type DesktopBridge } from "./desktop/bridge.js";
 import { type LocalBoot, bootDesktopLocal } from "./desktop/local.js";
 import { LockedScreen } from "./desktop/LockedScreen.js";
 import type { AppServices } from "./services/types.js";
-import type { AccountControls, DataControls, DesktopLocal } from "./shell/AppInfo.js";
-import { SessionGate } from "./shell/SessionGate.js";
-import { SignInScreen } from "./shell/SignIn.js";
+import type { DataControls, DesktopLocal } from "./shell/AppInfo.js";
 import {
   BlockedScreen,
   BusyTabScreen,
@@ -29,7 +18,6 @@ import {
   StartFailedScreen,
 } from "./shell/StorageScreens.js";
 import { createBrowserAdmin } from "./storage/browserAdmin.js";
-import { decideStartup, forgetLegacyToken } from "./storage/startup.js";
 import { acquireTabLock, type HeldLock } from "./storage/tabLock.js";
 import { initTheme } from "./theme.js";
 import { initPwa } from "./pwa/pwa.js";
@@ -46,16 +34,10 @@ installAndroidSpeech();
 // Android: links out (Support, dictionaries) open the phone's browser.
 installExternalLinks();
 watchKeyboard();
-// Before any service exists (the NLP client binds fetch when created): a 401 from /api or
-// /nlp later on means the session ended, and the sign-in screen comes back.
-installFetchWatch();
-forgetLegacyToken();
-const auth: AuthClient = createAuthClient();
 
 /**
  * Real services by default; `?demo` (or a failure to open the database) uses mock data. The data
- * lives on this device: the desktop app's file, or this browser (OPFS). A page served by a
- * Vuurtoren server signs in to it first, and can sync through it.
+ * lives on this device: the desktop app's file, or this browser (OPFS).
  */
 const DEMO_KEY = "vuurtoren-demo";
 
@@ -90,22 +72,15 @@ type Boot =
       services: AppServices;
       notice?: string;
       data?: DataControls;
-      account?: AccountControls;
-      /** A page of a Vuurtoren server with sign-in: watch for the session ending. */
-      session?: { methods: ServerHealth["authMethods"]; user: string | null };
       /** The desktop app. */
       desktop?: DesktopLocal;
     }
-  | { kind: "signin"; health: ServerHealth }
   | { kind: "failed"; reason: string }
   | { kind: "blocked"; message: string; download: () => Promise<Uint8Array> }
   | { kind: "busy"; takeOver: () => Promise<void> }
   | { kind: "elsewhere" }
   /** Desktop app: the data file is open on another computer. */
   | Extract<LocalBoot, { kind: "locked" }>;
-
-/** The Vuurtoren server this page comes from, signed in (or with sign-in off). */
-type PageServer = { health: ServerHealth; account: Account };
 
 const INSECURE_NOTICE =
   "Vuurtoren needs https or http://localhost to store data (you opened it over plain http from another device). Use https (see deploy/README.md).";
@@ -114,18 +89,18 @@ const INSECURE_NOTICE =
 const LEAVE_WAIT_MS = 3_000;
 
 /** Browser mode: SQLite in OPFS, owned by exactly one tab. */
-async function bootBrowser(server: PageServer | null): Promise<Boot> {
+async function bootBrowser(): Promise<Boot> {
   const tab = await acquireTabLock();
   if (tab.status === "busy") {
     return {
       kind: "busy",
-      takeOver: async () => show(await openBrowser(await tab.busy.takeOver(), server)),
+      takeOver: async () => show(await openBrowser(await tab.busy.takeOver())),
     };
   }
-  return openBrowser(tab.lock, server);
+  return openBrowser(tab.lock);
 }
 
-async function openBrowser(lock: HeldLock, server: PageServer | null): Promise<Boot> {
+async function openBrowser(lock: HeldLock): Promise<Boot> {
   const [{ createRepository, isSchemaTooNew }, { createWebDriver }, { createLiveServices }] =
     await Promise.all([import("@app/db"), import("@app/db/web"), import("./services/live.js")]);
   mark("code loaded");
@@ -147,15 +122,7 @@ async function openBrowser(lock: HeldLock, server: PageServer | null): Promise<B
     }
     throw e;
   }
-  const tokens = createSyncTokenClient();
-  const services = createLiveServices(repo, {
-    server: server
-      ? {
-          origin: location.origin,
-          newToken: async (label) => (await tokens.create(label, true)).token,
-        }
-      : undefined,
-  });
+  const services = createLiveServices(repo);
   // OPFS access handles are exclusive. Release them when the page goes (including the
   // back/forward cache, which keeps frozen pages alive), and reopen by reloading if a frozen
   // page is restored; otherwise the next page load could not open the database. The last sync
@@ -184,7 +151,6 @@ async function openBrowser(lock: HeldLock, server: PageServer | null): Promise<B
     : driver.persistent
       ? undefined
       : "Your browser does not allow local storage here (private window), so data will not be saved.";
-  const account = server?.account;
   return {
     kind: "app",
     services: timed(services, "services"),
@@ -196,20 +162,6 @@ async function openBrowser(lock: HeldLock, server: PageServer | null): Promise<B
       secure,
       admin: createBrowserAdmin(repo, driver),
     },
-    ...(account
-      ? {
-          account: {
-            authEnabled: account.authEnabled,
-            user: account.user,
-            via: account.via,
-            signOut: () => auth.signOut(),
-            signOutAll: () => auth.signOutAll(),
-          },
-        }
-      : {}),
-    ...(server && account?.authEnabled
-      ? { session: { methods: server.health.authMethods, user: account.user } }
-      : {}),
   };
 }
 
@@ -230,21 +182,14 @@ async function bootDesktop(bridge: DesktopBridge): Promise<Boot> {
 async function boot(): Promise<Boot> {
   const desktop = desktopBridge();
   if (desktop?.home) return bootDesktop(desktop);
-  const demo = isDemo();
   // The demo looks like a set-up app: a recent sync, so no "Connect Anki" prompts.
   // The demo data loads only for the demo (or the fallback below), not on every start.
-  if (demo) {
+  if (isDemo()) {
     const { createMockServices } = await import("./services/mock.js");
     return { kind: "app", services: createMockServices({ synced: true, demoLibrary: true }) };
   }
-  const start = await decideStartup({
-    demo,
-    probe: () => fetchServerHealth(),
-    me: () => auth.me(),
-  });
-  if (start.kind === "signin") return { kind: "signin", health: start.health };
   try {
-    return await bootBrowser(start.kind === "browser" ? start.server : null);
+    return await bootBrowser();
   } catch (e) {
     console.error("Falling back to demo data:", e);
     const { createMockServices } = await import("./services/mock.js");
@@ -260,45 +205,24 @@ const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 const reactRoot = createRoot(root);
 
-/** Render a boot result (also used again after "Use Vuurtoren in this tab" or a login). */
+/** Render a boot result (also used again after "Use Vuurtoren in this tab"). */
 function show(b: Boot): Promise<void> {
   let node: ReactNode;
   switch (b.kind) {
     case "app": {
       if (b.notice) console.warn(b.notice);
-      const app = (
+      node = (
         <App
           services={b.services}
           notice={b.notice}
           demo={isDemo()}
           onLeaveDemo={leaveDemo}
           data={b.data}
-          account={b.account}
           desktop={b.desktop}
         />
       );
-      node = b.session ? (
-        <SessionGate
-          methods={b.session.methods}
-          user={b.session.user}
-          signIn={(c) => auth.signIn(c)}
-        >
-          {app}
-        </SessionGate>
-      ) : (
-        app
-      );
       break;
     }
-    case "signin":
-      node = (
-        <SignInScreen
-          methods={b.health.authMethods ?? ["token"]}
-          signIn={(c) => auth.signIn(c)}
-          onSignedIn={() => void boot().then(show)}
-        />
-      );
-      break;
     case "failed":
       node = <StartFailedScreen reason={b.reason} />;
       break;

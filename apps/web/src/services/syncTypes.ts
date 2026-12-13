@@ -57,8 +57,6 @@ export interface SyncStatus {
    * Start new sync): Set up offers Start syncing from this device first.
    */
   pairedEmpty: boolean;
-  /** The address of the Vuurtoren server this page comes from (it can be the place), or null. */
-  thisServer: string | null;
   /** The place in use, or null when sync is off. */
   place: {
     kind: SyncPlace["kind"];

@@ -7,7 +7,6 @@
  *   GET  /api/auth/check       204 signed in (or auth off) / 401; nginx auth_request target
  *   GET  /api/auth/me          { authEnabled, user, via, expiresAt } or 401
  *   GET  /api/auth/sync-tokens       list sync tokens (devices that sync; see tokens.ts)
- *   POST /api/auth/sync-tokens       {label?, vault?} -> { token, id, ... } (token shown once)
  *   DELETE /api/auth/sync-tokens/:id revoke one
  *   POST /api/sync/pair-code         a one-time pairing code (signed in; see tokens.ts)
  *   POST /api/sync/pair              {code, name} -> { token, id, label } (no sign-in: the code)
@@ -498,20 +497,6 @@ export function createAuth(opts: AuthOptions = {}): Auth {
       require(req);
       if (path === base && get) {
         json(res, 200, { ok: true, tokens: syncTokens.list() });
-        return true;
-      }
-      if (path === base && method === "POST") {
-        const body = await readJson<{ label?: unknown; vault?: unknown }>(req, 4 * 1024);
-        let made;
-        try {
-          made = syncTokens.create(typeof body.label === "string" ? body.label : "", {
-            vault: body.vault === true,
-          });
-        } catch (e) {
-          throw new HttpFail(409, e instanceof Error ? e.message : "Could not make a token.");
-        }
-        console.log(`[vuurtoren-api] sync token ${made.id} created`);
-        json(res, 200, { ok: true, ...made });
         return true;
       }
       const tokenId = path.slice(base.length + 1);
