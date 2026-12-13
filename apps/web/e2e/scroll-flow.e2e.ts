@@ -8,6 +8,8 @@ import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
 
 const SHOTS = process.env["SCROLL_SHOTS"];
+/** The reader page saves the place this long after the scroll settles (ReaderPage.tsx). */
+const PLACE_DELAY = 1500;
 
 type Mode = "turn" | "scroll";
 
@@ -150,7 +152,7 @@ for (const theme of ["light", "dark"] as const) {
  */
 async function watchPlaceSaves(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const saves: { id: number; done: boolean }[] = [];
+    const saves: { id: number; done: boolean; char: number }[] = [];
     (window as unknown as { __placeSaves: typeof saves }).__placeSaves = saves;
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (this: Worker, msg: unknown, ...rest: never[]) {
@@ -158,7 +160,7 @@ async function watchPlaceSaves(page: Page): Promise<void> {
       const text = m && typeof m.id === "number" ? JSON.stringify(m) : "";
       // The cleanup of old events also asks for the places: that is a read, not a save.
       if (m && text.includes("ReadingPlace") && !text.includes('"sql":"SELECT')) {
-        const save = { id: m.id!, done: false };
+        const save = { id: m.id!, done: false, char: Number(/\\"char\\":(\d+)/.exec(text)?.[1]) };
         saves.push(save);
         this.addEventListener("message", (ev: MessageEvent<{ id?: number }>) => {
           if (ev.data?.id === save.id) save.done = true;
@@ -171,7 +173,8 @@ async function watchPlaceSaves(page: Page): Promise<void> {
 
 const placeSaves = (page: Page) =>
   page.evaluate(
-    () => (window as unknown as { __placeSaves: { done: boolean }[] }).__placeSaves ?? [],
+    () =>
+      (window as unknown as { __placeSaves: { done: boolean; char: number }[] }).__placeSaves ?? [],
   );
 
 /** The saved place is in the database: the pause has passed and the worker has answered. */
@@ -837,6 +840,133 @@ test.describe("a long text", () => {
         const b = await box(sel);
         expect(b, sel).toEqual(text);
       }
+    });
+  });
+});
+
+/** A made-up word for paragraph sentence `n`, so no two sentences are the same. */
+const noun = (n: number) => {
+  let w = "";
+  for (let k = 0, m = n + 7; k < 4; k++, m = Math.floor(m * 1.7) + 13)
+    w += "bdfgklmnprst"[m % 12]! + "aeou"[Math.floor(m / 12) % 4]!;
+  return `${w}k`;
+};
+/** Twenty paragraphs of five sentences: long enough that the middle is far from the top. */
+const LONG = Array.from({ length: 20 }, (_, q) =>
+  Array.from(
+    { length: 5 },
+    (_, k) =>
+      `De ${noun(q * 5 + k)} staat bij de ${noun(900 + q * 5 + k)} in het dorp en de buurvrouw koopt verse kaas.`,
+  ).join(" "),
+).join("\n\n");
+
+/** A long text of one's own, in Scroll. */
+async function openLong(page: Page): Promise<void> {
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
+  );
+  await watchPlaceSaves(page);
+  await fakeNlp(page);
+  await fakeAnki(page);
+  await page.goto("/");
+  await finishOnboarding(page);
+  await page.goto("/import");
+  await page.getByLabel("Dutch text", { exact: true }).fill(LONG);
+  await page.getByRole("button", { name: "Add text" }).click();
+  await expect(page).toHaveURL(/\/read\//);
+  await expect(page.locator(".scroll-flow .k-tok").first()).toBeVisible();
+  await settled(page);
+}
+
+/** Text size by the keyboard, then the lines stand still again. */
+async function textSize(page: Page, key: string): Promise<void> {
+  await page.keyboard.press(key);
+  await settled(page);
+}
+
+test.describe("the place through a reflow", () => {
+  for (const [width, height] of [
+    [360, 780],
+    [375, 812],
+    [390, 844],
+    [412, 915],
+    [430, 932],
+    [768, 1024],
+  ] as const) {
+    test(`a reload at ${width} opens on the saved word, three times`, async ({ browser }) => {
+      const phone = width < 700;
+      const page = await browser.newPage({
+        viewport: { width, height },
+        hasTouch: phone,
+        isMobile: phone,
+        // A cold open: the text's font is fetched when the text is first laid out.
+        serviceWorkers: "block",
+      });
+      // It comes a moment after that layout, as on a phone, so the lines move twice on opening.
+      await page.route("**/literata-*", async (route) => {
+        await new Promise((done) => setTimeout(done, 60));
+        await route.continue();
+      });
+      await openLong(page);
+      await page
+        .locator(".scroll-flow")
+        .evaluate((el) => (el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.6));
+      await placeIsSaved(page);
+      const word = (await topLine(page))!.i;
+      const char = (await placeSaves(page)).at(-1)!.char;
+      for (let k = 1; k <= 3; k++) {
+        await page.reload();
+        await expect(page.locator(".scroll-flow .k-tok").first()).toBeVisible();
+        await settled(page);
+        // A place read while opening is saved this long after it.
+        await page.waitForTimeout(PLACE_DELAY + 500);
+        expect((await topLine(page))?.i, `reload ${k}`).toBe(word);
+        expect(
+          (await placeSaves(page)).map((s) => s.char).filter((c) => c !== char),
+          `reload ${k}`,
+        ).toEqual([]);
+      }
+      await page.close();
+    });
+  }
+
+  for (const size of SIZES) {
+    test.describe(`${size.width}x${size.height}`, () => {
+      test.use({ viewport: size, hasTouch: size.width < 700, isMobile: size.width < 700 });
+
+      test("text size steps there and back keep the first word", async ({ page }) => {
+        await openLong(page);
+        await scrollTo(page, 2400);
+        await placeIsSaved(page);
+        const word = (await topLine(page))!.i;
+        const char = (await placeSaves(page)).at(-1)!.char;
+        for (const key of ["Control+=", "Control+=", "Control+-", "Control+0"])
+          await textSize(page, key);
+        expect((await topLine(page))?.i).toBe(word);
+        await page.waitForTimeout(PLACE_DELAY + 500);
+        expect((await placeSaves(page)).map((s) => s.char).filter((c) => c !== char)).toEqual([]);
+      });
+    });
+  }
+
+  test.describe("on a computer", () => {
+    test.use({ viewport: SIZES[1]! });
+
+    test("the word panel opening and closing leaves the text where it was", async ({ page }) => {
+      await openLong(page);
+      await scrollTo(page, 2400);
+      await placeIsSaved(page);
+      // A text size step there and back first, as a reader may have done.
+      for (const key of ["Control+=", "Control+0"]) await textSize(page, key);
+      const top = await scrollTopOf(page);
+      const word = (await topLine(page))!.i;
+      await page.locator(`.scroll-flow .k-tok[data-i="${await lowestWord(page)}"]`).click();
+      await expect(page.locator(".inspector-panel:not([inert])")).toBeVisible();
+      await settled(page);
+      await closeSheet(page);
+      await settled(page);
+      expect(await scrollTopOf(page)).toBe(top);
+      expect((await topLine(page))?.i).toBe(word);
     });
   });
 });

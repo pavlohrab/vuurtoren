@@ -36,7 +36,7 @@ export interface ScrollHandle {
 }
 
 interface Props {
-  /** Open on the word at `char`; `segment` is the page it is in (nothing is passed on opening). */
+  /** Open on the word at `char`; `segment` is the page it is in. */
   start?: { segment: number; char: number };
   /** The pages, to tell which one a word is in. */
   plans: readonly { segment: { charStart: number; charEnd: number } }[];
@@ -77,8 +77,9 @@ export function ScrollFlow(props: Props) {
   // The page the reader is in; passes are counted from here.
   const at = useRef(props.start?.segment ?? -1);
   const timer = useRef(0);
-  // Where opening put the scroll: that scroll is not the reader's, so it is not read as a place.
-  const openTop = useRef<number | null>(null);
+  // Where the flow last put the scroll itself, on opening or after a reflow: that scroll is not
+  // the reader's, so it is not read as a place.
+  const ownTop = useRef<number | null>(null);
 
   // Where a step is scrolling to, until the scroll settles.
   const stepTo = useRef<number | null>(null);
@@ -165,7 +166,7 @@ export function ScrollFlow(props: Props) {
     const off = offsetOf(root, target);
     if (!first) root.scrollTop += off;
     anchor.current = { i: Number(target.dataset["i"]), offset: first ? off : 0 };
-    openTop.current = root.scrollTop;
+    ownTop.current = root.scrollTop;
     // Only on opening.
   }, []);
 
@@ -174,10 +175,11 @@ export function ScrollFlow(props: Props) {
     const root = rootRef.current;
     if (!root) return;
     const onScroll = () => {
-      // The scroll made by opening: reading the place after a late font has moved the lines
-      // would take a different word for the saved one. The reflow below puts the word back.
-      if (openTop.current !== null && Math.abs(root.scrollTop - openTop.current) < 1) return;
-      openTop.current = null;
+      // A scroll the flow made itself is skipped. Reading the place while the lines still move,
+      // after a late font or a text size step, would take a different word for the saved one.
+      // The reflow below puts the word back.
+      if (ownTop.current !== null && Math.abs(root.scrollTop - ownTop.current) < 1) return;
+      ownTop.current = null;
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(settle, SETTLE_MS);
     };
@@ -224,7 +226,10 @@ export function ScrollFlow(props: Props) {
       const off = offsetOf(root, el);
       // At the top of the text it stays at the top, with what sits above the first word.
       if (root.scrollTop < 1 && el === root.querySelector(WORD)) a.offset = off;
-      else if (off !== a.offset) root.scrollTop += off - a.offset;
+      else if (off !== a.offset) {
+        root.scrollTop += off - a.offset;
+        ownTop.current = root.scrollTop;
+      }
     });
     ro.observe(root);
     if (inner) ro.observe(inner);

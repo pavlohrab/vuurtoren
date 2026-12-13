@@ -54,6 +54,14 @@ function scrollTo(scroller: HTMLElement, top: number) {
   act(() => void vi.advanceTimersByTime(500));
 }
 
+/** The lines move: the observers run, and a scroll they make fires its event, as in a browser. */
+function reflow(scroller: HTMLElement) {
+  const was = scroller.scrollTop;
+  act(() => observers.forEach((cb) => cb()));
+  if (scroller.scrollTop !== was) scroller.dispatchEvent(new Event("scroll"));
+  act(() => void vi.advanceTimersByTime(16));
+}
+
 const protos = {
   top: Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop"),
   rect: Element.prototype.getBoundingClientRect,
@@ -150,6 +158,33 @@ describe("ScrollFlow", () => {
     lineH = 40; // bigger text
     act(() => observers.forEach((cb) => cb()));
     expect(scroller.scrollTop).toBe(800);
+  });
+
+  it("opens on the saved word when the lines move twice while opening", () => {
+    const { onAnchor, scroller } = setup({ start: { segment: 2, char: 200 } });
+    expect(scroller.scrollTop).toBe(400);
+    lineH = 24; // a late font
+    reflow(scroller);
+    lineH = 30; // and another change before the scroll settles
+    reflow(scroller);
+    expect(scroller.scrollTop).toBe(600);
+    act(() => void vi.advanceTimersByTime(500));
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  it("a text size step and back puts the text where it was, and reads no new place", () => {
+    const { onAnchor, scroller } = setup({ start: { segment: 0, char: 0 } });
+    scrollTo(scroller, 415); // word 20 at the top, partly above the edge
+    expect(onAnchor).toHaveBeenLastCalledWith({ i: 20, char: 200, share: 20 / WORDS });
+    onAnchor.mockClear();
+    lineH = 10; // smaller text: word 20 goes above the edge
+    reflow(scroller);
+    act(() => void vi.advanceTimersByTime(500));
+    lineH = 20;
+    reflow(scroller);
+    act(() => void vi.advanceTimersByTime(500));
+    expect(scroller.scrollTop).toBe(415);
+    expect(onAnchor).not.toHaveBeenCalled();
   });
 
   it("opening at the first word shows what sits above it, also after a resize", () => {
