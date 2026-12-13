@@ -114,6 +114,46 @@ test.describe("phone 412px", () => {
     await expect(where).toHaveText(first ?? "");
   });
 
+  test("a finger swipe near the screen's edge turns both ways (34px gesture line)", async ({
+    page,
+  }) => {
+    // The Android app's system bars: 32px on top, the 34px gesture line at the bottom.
+    await page.addInitScript(() => {
+      (window as { VuurtorenInsets?: { get(): string } }).VuurtorenInsets = {
+        get: () => '{"top":32,"right":0,"bottom":34,"left":0}',
+      };
+    });
+    await openStory(page);
+    const where = page.locator(".book-left");
+    await expect(where).toHaveText(/^(Page )?1 of \d+/);
+    const first = await where.textContent();
+    const vp = (await page.locator(".book-vp").boundingBox())!;
+    const y = vp.y + vp.height / 2;
+    const swipe = async (from: number, to: number) => {
+      const cdp = await page.context().newCDPSession(page);
+      const at = (x: number, k: number) => [{ x, y: y + k, id: 1, radiusX: 4, radiusY: 4 }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from, 0) });
+      for (let k = 1; k <= 6; k++)
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: at(from + ((to - from) * k) / 6, k),
+        });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.detach();
+    };
+    // Just inside the 20px Android keeps for its back gesture, on both sides.
+    await swipe(412 - 24, 412 * 0.3);
+    await expect(where).not.toHaveText(first ?? "");
+    await page.waitForTimeout(800);
+    await swipe(24, 412 * 0.7);
+    await expect(where).toHaveText(first ?? "");
+    // A swipe from the very edge is Android's back gesture: the page stays.
+    await page.waitForTimeout(800);
+    await swipe(412 - 8, 412 * 0.3);
+    await page.waitForTimeout(800);
+    await expect(where).toHaveText(first ?? "");
+  });
+
   test("two quick taps turn two screens: a tap during a turn is not lost", async ({ page }) => {
     await openStory(page);
     // A long story, so two turns stay within its first page.
