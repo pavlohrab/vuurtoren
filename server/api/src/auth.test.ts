@@ -485,6 +485,27 @@ describe("bearer token", () => {
     );
   });
 
+  it("an admin token shaped like a sync token keeps one budget with wrong sync-shaped tries", async () => {
+    const admin = `ksync_${"A".repeat(43)}`;
+    await start({ token: admin });
+    const ip = { "x-real-ip": "203.0.113.9" };
+    const other = { "x-real-ip": "203.0.113.10" };
+    const made = auth!.syncTokens.create("Phone");
+    const list = (t: string, h: Record<string, string>) =>
+      fetch(`${base}/api/sync/list?dir=`, { headers: { authorization: `Bearer ${t}`, ...h } });
+    // Wrong sync-shaped tries and wrong admin sign-ins share one budget.
+    const wrong = `ksync_${"B".repeat(43)}`;
+    for (let i = 0; i < 2; i++) expect((await list(wrong, ip)).status).toBe(401);
+    for (let i = 0; i < 2; i++) expect((await post("/api/auth/login", { token: wrong }, ip)).status).toBe(401);
+    expect((await list(wrong, ip)).status).toBe(429);
+    expect((await post("/api/auth/login", { token: admin }, ip)).status).toBe(429);
+    // Another address is not held back, and 3 wrong tries there leave the admin token working.
+    for (let i = 0; i < 3; i++) expect((await list(wrong, other)).status).toBe(401);
+    expect((await post("/api/auth/login", { token: admin }, other)).status).toBe(200);
+    // A valid sync token still gets in from the held-back address.
+    expect((await list(made.token, ip)).status).toBe(200);
+  });
+
   it("a valid sync token on a page action is refused without counting as a failure", async () => {
     await start({ token: "t0ken-t0ken-t0ken-t0ken" });
     const ip = { "x-real-ip": "203.0.113.8" };

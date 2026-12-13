@@ -190,11 +190,11 @@ export function createAuth(opts: AuthOptions = {}): Auth {
   const limiter = new LoginLimiter({ now, ...opts.limiter });
   // Wrong pairing codes: their own limit, so guessing codes does not lock out sign-in.
   const pairLimiter = new LoginLimiter({ now, ...opts.limiter });
-  // Wrong tokens: their own limit too, so a logged-out device that keeps trying its old sync
-  // token does not lock the owner out of the page.
+  // Wrong admin tokens, at sign-in or as a Bearer token, and wrong Bearer tokens that do not
+  // look like a sync token. Sync-shaped ones count here only when the admin token looks like one.
   const tokenLimiter = new LoginLimiter({ now, ...opts.limiter });
-  // Wrong sync tokens (a device logged out by Start new sync, say): a limit of their own, so
-  // devices behind one address do not hold back the admin token.
+  // Wrong Bearer tokens that look like a sync token (from a device logged out by Start new
+  // sync, say): a limit of their own, so they do not hold back the admin token.
   const syncTokenLimiter = new LoginLimiter({ now, ...opts.limiter });
   const syncTokens = new TokenStore(opts.sessionDb ?? ":memory:", now);
   const pruneTimer = setInterval(() => sessions.prune(), 3600_000);
