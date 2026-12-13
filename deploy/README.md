@@ -49,7 +49,8 @@ It checks the page, sign-in, the sync folder and the language server with its da
 **Start new sync** on the server's page moves the sync data aside and logs out every device. The
 earlier sync data is listed under **Earlier sync data** with its date and size. It is kept in
 folders called `vuurtoren-replaced-<time>` next to the sync data in the `api-data` volume, and it
-counts toward the server's sync space. The steps for the devices are in
+counts toward the server's sync space. That space is 2048 MB, unless you set another number of MB
+in `.env` with `VUURTOREN_SYNC_QUOTA_MB`. The steps for the devices are in
 [Start new sync](../docs/guide/sync.md#start-new-sync) in the guide.
 
 ## The data host

@@ -39,7 +39,8 @@ async function api(path, init = {}) {
   return body ?? {};
 }
 
-// With sign-in off there is no session: Sign out stays hidden, and nobody is logged out.
+// With sign-in off there is no session: Sign out stays hidden, and nobody is logged out. The devices
+// have no Remove button, because a removed device would still sync.
 let authEnabled = true;
 
 function show(which) {
@@ -88,6 +89,9 @@ async function loadDevices() {
       ? `Last connected ${when(t.lastUsedAt)}`
       : `Added ${when(t.createdAt)}, not synced yet`;
     text.append(name, meta);
+    li.append(text);
+    list.append(li);
+    if (!authEnabled) continue;
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "Remove";
@@ -109,8 +113,7 @@ async function loadDevices() {
         fail(e);
       }
     });
-    li.append(text, remove);
-    list.append(li);
+    li.append(remove);
   }
   $("empty").hidden = tokens.length > 0;
 }

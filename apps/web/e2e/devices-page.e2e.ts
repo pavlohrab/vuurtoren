@@ -192,4 +192,17 @@ test.describe("the server's Your devices page", () => {
       "The current sync data will be moved aside first.",
     );
   });
+
+  test("with sign-in off the devices are listed without Remove: it would not stop one", async ({
+    page,
+  }) => {
+    const api = await devicesPage(page);
+    await page.goto(ORIGIN);
+    const remove = page.getByRole("button", { name: "Remove" });
+    await expect(remove).toHaveCount(1);
+    api.authEnabled = false;
+    await page.reload();
+    await expect(page.getByText("Computer A")).toBeVisible();
+    await expect(remove).toHaveCount(0);
+  });
 });
