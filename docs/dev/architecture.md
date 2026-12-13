@@ -163,7 +163,8 @@ A server stores encrypted sync files and gives devices access to the language to
 `/api/` to `server/api` and `/nlp/` to `server/nlp`, asking `/api/auth/check` first
 (`auth_request`). The check accepts a session cookie or the server's `VUURTOREN_TOKEN`, and for
 `/api/sync` and `/nlp/` also a device's sync token. A phone that syncs with a server uses that
-server's `/nlp` with its sync token, and the desktop app uses its bundled one.
+server's `/nlp` with its sync token, and the desktop app uses its bundled one. A session may read
+sync files but not write them (a 403); only a sync token or the server's token writes.
 
 **The page.** The owner signs in with the user name and password and gets **Connect a phone** (a
 pairing code as a QR code and a link, `POST /api/sync/pair-code`), the list of devices with

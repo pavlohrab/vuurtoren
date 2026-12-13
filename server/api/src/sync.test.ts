@@ -1,5 +1,13 @@
-/** `/api/sync`: sealed files of devices, opened by a session or a sync token (and nothing else). */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+/** `/api/sync`: sealed files of devices, read with a session or a sync token, written with a sync token. */
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import type { AddressInfo } from "node:net";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
@@ -14,6 +22,8 @@ import { createNodeDriver } from "@app/db/node";
 import { LIGHT_ARGON2 } from "@app/db/testing";
 
 const PASSWORD = "correct horse battery";
+/** The server's own token, next to the password; a signed-in browser cannot write sync files. */
+const SERVER_TOKEN = "t0ken-t0ken-t0ken-t0ken";
 let dir: string;
 let server: ReturnType<typeof createApiServer>;
 let auth: ReturnType<typeof createAuth>;
@@ -32,7 +42,7 @@ interface Serve {
 async function serve(opts: Serve = {}) {
   auth = createAuth({
     ...(opts.open || opts.token ? {} : { user: "anna", password: parsePasswordHash(hash) }),
-    ...(opts.token ? { token: opts.token } : {}),
+    ...(opts.token || !opts.open ? { token: opts.token ?? SERVER_TOKEN } : {}),
     sessionDb: join(dir, "auth.sqlite"),
     limiter: { freeFailures: 100 },
     ...(opts.allowedOrigins ? { allowedOrigins: opts.allowedOrigins } : {}),
@@ -123,14 +133,50 @@ describe("/api/sync", () => {
     expect((await fetch(`${base}/api/sync/list?dir=`, { headers: bearer })).status).toBe(401);
   });
 
-  it("works with a session on the same site, and refuses anyone else", async () => {
+  it("a signed-in browser cannot write sync files", async () => {
+    const cookie = await session();
+    const { token } = syncToken(true);
+    const bearer = { authorization: `Bearer ${token}` };
+    const asPage = { cookie, "x-vuurtoren": "1" };
+    await fetch(file("vuurtoren/vault.json"), { method: "PUT", headers: bearer, body: "{old}" });
+    await fetch(file("vuurtoren/devices/aaa/a.kev"), { method: "PUT", headers: bearer, body: "a" });
+
+    for (const [path, method] of [
+      ["vuurtoren/vault.json", "PUT"],
+      ["vuurtoren/devices/aaa/b.kev", "PUT"],
+      ["vuurtoren/devices/aaa/a.kev", "DELETE"],
+    ] as const) {
+      const res = await fetch(file(path), {
+        method,
+        headers: asPage,
+        body: method === "PUT" ? "x" : null,
+      });
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { error: string }).error).toMatch(/sync token/);
+    }
+
+    expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe("{old}");
+    expect(readFileSync(join(dir, "sync", "vuurtoren", "devices", "aaa", "a.kev"), "utf8")).toBe(
+      "a",
+    );
+    expect(existsSync(join(dir, "sync", "vuurtoren", "devices", "aaa", "b.kev"))).toBe(false);
+    const list = await fetch(`${base}/api/sync/list?dir=vuurtoren%2Fdevices%2Faaa`, {
+      headers: asPage,
+    });
+    expect(list.status).toBe(200);
+    expect((await fetch(file("vuurtoren/vault.json"), { headers: asPage })).status).toBe(200);
+  });
+
+  it("reads with a session on the same site, and refuses anyone else", async () => {
     const cookie = await session();
     const ok = await fetch(file("vuurtoren/vault.json"), {
       method: "PUT",
-      headers: { cookie, "x-vuurtoren": "1" },
+      headers: { authorization: `Bearer ${SERVER_TOKEN}` },
       body: new TextEncoder().encode("{}"),
     });
     expect(ok.status).toBe(200);
+    const read = await fetch(file("vuurtoren/vault.json"), { headers: { cookie } });
+    expect(read.status).toBe(200);
     expect((await fetch(`${base}/api/sync/list?dir=vuurtoren`)).status).toBe(401);
     expect(
       (
@@ -246,20 +292,19 @@ describe("/api/sync: what a sync token may write", () => {
     });
   });
 
-  it("creates vault.json when there is none; only its maker or a session replaces it", async () => {
-    const cookie = await session();
+  it("creates vault.json when there is none; only its maker or the server's own token replaces it", async () => {
     const first = syncToken().token;
     const second = syncToken().token;
     expect(await put(first, "vuurtoren/vault.json", "{1}")).toBe(200);
     expect(await put(second, "vuurtoren/vault.json", "{2}")).toBe(403);
     expect(await del(second, "vuurtoren/vault.json")).toBe(403);
     expect(await put(first, "vuurtoren/vault.json", "{3}")).toBe(200);
-    const bySession = await fetch(file("vuurtoren/vault.json"), {
+    const byServer = await fetch(file("vuurtoren/vault.json"), {
       method: "PUT",
-      headers: { cookie, "x-vuurtoren": "1" },
+      headers: { authorization: `Bearer ${SERVER_TOKEN}` },
       body: "{4}",
     });
-    expect(bySession.status).toBe(200);
+    expect(byServer.status).toBe(200);
     // A token made for it may replace it too.
     const { token: allowed } = syncToken(true);
     expect(await put(allowed, "vuurtoren/vault.json", "{5}")).toBe(200);
@@ -280,12 +325,11 @@ describe("/api/sync: what a sync token may write", () => {
   });
 
   it("makes only one vault when two devices start at the same moment", async () => {
-    const cookie = await session();
-    // A new vault (If-None-Match: *) is written only when there is none, also with a session.
+    // A new vault (If-None-Match: *) is written only when there is none, also with the server's token.
     const start = (body: string) =>
       fetch(file("vuurtoren/vault.json"), {
         method: "PUT",
-        headers: { cookie, "x-vuurtoren": "1", "if-none-match": "*" },
+        headers: { authorization: `Bearer ${SERVER_TOKEN}`, "if-none-match": "*" },
         body,
       }).then((r) => r.status);
     const both = await Promise.all([start("{a}"), start("{b}")]);
@@ -294,7 +338,7 @@ describe("/api/sync: what a sync token may write", () => {
     expect(await start("{c}")).toBe(409);
     const again = await fetch(file("vuurtoren/vault.json"), {
       method: "PUT",
-      headers: { cookie, "x-vuurtoren": "1", "if-none-match": "*" },
+      headers: { authorization: `Bearer ${SERVER_TOKEN}`, "if-none-match": "*" },
       body: "{d}",
     });
     expect(((await again.json()) as { error: string }).error).toBe(
@@ -310,7 +354,7 @@ describe("/api/sync: what a sync token may write", () => {
       (
         await fetch(file("vuurtoren/vault.json"), {
           method: "PUT",
-          headers: { cookie, "x-vuurtoren": "1" },
+          headers: { authorization: `Bearer ${SERVER_TOKEN}` },
           body: "{old}",
         })
       ).status,
@@ -333,7 +377,7 @@ describe("/api/sync: what a sync token may write", () => {
     // New data starts; restoring over it asks first, and then keeps it as another archive.
     await fetch(file("vuurtoren/vault.json"), {
       method: "PUT",
-      headers: { cookie, "x-vuurtoren": "1" },
+      headers: { authorization: `Bearer ${SERVER_TOKEN}` },
       body: "{new}",
     });
     const over = await asOwner(`/api/sync/restore?name=${moved.archive}`);
@@ -369,10 +413,9 @@ describe("/api/sync: what a sync token may write", () => {
 
     // A write that fails (a folder where the file should go) leaves no temporary file.
     await restart({});
-    const cookie = await session();
     const failed = await fetch(file("vuurtoren/devices/aaa"), {
       method: "PUT",
-      headers: { cookie, "x-vuurtoren": "1" },
+      headers: { authorization: `Bearer ${SERVER_TOKEN}` },
       body: "x",
     });
     expect(failed.status).toBe(500);
@@ -460,8 +503,12 @@ function placeFor(token: string): SyncStore {
 }
 
 describe("/api/sync: start new sync from the page", () => {
-  const writeFile = (cookie: string, path: string, body: string) =>
-    fetch(file(path), { method: "PUT", headers: { cookie, "x-vuurtoren": "1" }, body });
+  const writeFile = (path: string, body: string) =>
+    fetch(file(path), {
+      method: "PUT",
+      headers: { authorization: `Bearer ${SERVER_TOKEN}` },
+      body,
+    });
   /** Status of a read with `token`. */
   const viaToken = (token: string) =>
     fetch(file("vuurtoren/devices/aaa/a.kev"), {
@@ -478,7 +525,7 @@ describe("/api/sync: start new sync from the page", () => {
     const cookie = await session();
     const a = syncToken();
     const b = syncToken();
-    await writeFile(cookie, "vuurtoren/vault.json", "{old}");
+    await writeFile("vuurtoren/vault.json", "{old}");
     const res = await asSession(cookie, "/api/sync/start-new");
     expect(res.status).toBe(200);
     const body = (await res.json()) as { moved: string; loggedOut: number };
@@ -537,11 +584,11 @@ describe("/api/sync: start new sync from the page", () => {
 
   it("put-back moves the live data aside first", async () => {
     const cookie = await session();
-    await writeFile(cookie, "vuurtoren/vault.json", "{first}");
+    await writeFile("vuurtoren/vault.json", "{first}");
     const first = (await (await asSession(cookie, "/api/sync/start-new")).json()) as {
       moved: string;
     };
-    await writeFile(cookie, "vuurtoren/vault.json", "{second}");
+    await writeFile("vuurtoren/vault.json", "{second}");
     const res = await asSession(cookie, `/api/sync/put-back?name=${first.moved}`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as { moved: string | null; loggedOut: number };
@@ -572,13 +619,17 @@ describe("/api/sync: start new sync from the page", () => {
 
   it("delete removes one archive for good", async () => {
     const cookie = await session();
-    await writeFile(cookie, "vuurtoren/vault.json", "{x}");
+    await writeFile("vuurtoren/vault.json", "{x}");
     const { moved } = (await (await asSession(cookie, "/api/sync/start-new")).json()) as {
       moved: string;
     };
-    await writeFile(cookie, "vuurtoren/vault.json", "{live}");
+    await writeFile("vuurtoren/vault.json", "{live}");
     for (const bad of ["vuurtoren", "../x", ""]) {
-      const r = await asSession(cookie, `/api/sync/archived?name=${encodeURIComponent(bad)}`, "DELETE");
+      const r = await asSession(
+        cookie,
+        `/api/sync/archived?name=${encodeURIComponent(bad)}`,
+        "DELETE",
+      );
       expect(r.status).toBe(404);
     }
     expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe("{live}");
@@ -589,9 +640,8 @@ describe("/api/sync: start new sync from the page", () => {
   });
 
   it("a sync token cannot reach the page actions", async () => {
-    const cookie = await session();
     const { token } = syncToken(true);
-    await writeFile(cookie, "vuurtoren/vault.json", "{x}");
+    await writeFile("vuurtoren/vault.json", "{x}");
     const calls: [string, string][] = [
       ["/api/sync/archived", "GET"],
       ["/api/sync/start-new", "POST"],
@@ -617,7 +667,7 @@ describe("/api/sync: start new sync from the page", () => {
         headers: { authorization: `Bearer ${token}` },
         body,
       }).then((r) => r.status);
-    await writeFile(cookie, "vuurtoren/vault.json", "{old}");
+    await writeFile("vuurtoren/vault.json", "{old}");
     const { moved } = (await (await asSession(cookie, "/api/sync/start-new")).json()) as {
       moved: string;
     };
@@ -648,7 +698,7 @@ describe("/api/sync: start new sync from the page", () => {
 
   it("a cookie from another site cannot start new sync", async () => {
     const cookie = await session();
-    await writeFile(cookie, "vuurtoren/vault.json", "{live}");
+    await writeFile("vuurtoren/vault.json", "{live}");
     const res = await fetch(`${base}/api/sync/start-new`, {
       method: "POST",
       headers: { cookie, "x-vuurtoren": "1", origin: "https://evil.example" },
@@ -660,7 +710,7 @@ describe("/api/sync: start new sync from the page", () => {
 
   it("a cookie without X-Vuurtoren or a JSON body cannot use a page action", async () => {
     const cookie = await session();
-    await writeFile(cookie, "vuurtoren/vault.json", "{live}");
+    await writeFile("vuurtoren/vault.json", "{live}");
     // What a plain form on another site could send: the cookie travels, the custom header does not.
     for (const [path, method] of [
       ["/api/sync/start-new", "POST"],
@@ -676,7 +726,7 @@ describe("/api/sync: start new sync from the page", () => {
 
   it("put back refuses names that are not earlier sync data, and moves nothing", async () => {
     const cookie = await session();
-    await writeFile(cookie, "vuurtoren/vault.json", "{live}");
+    await writeFile("vuurtoren/vault.json", "{live}");
     // A folder next to the sync folder: `../x` would reach it if the name were not checked.
     mkdirSync(join(dir, "x"));
     writeFileSync(join(dir, "x", "vault.json"), "{outside}");
@@ -722,7 +772,7 @@ describe("/api/sync: start new sync from the page", () => {
         method: "POST",
         headers: { authorization: `Bearer ${token}` },
       }).then((r) => r.status);
-    await writeFile(cookie, "vuurtoren/vault.json", "{old}");
+    await writeFile("vuurtoren/vault.json", "{old}");
     const { moved } = (await (await asSession(cookie, "/api/sync/start-new")).json()) as {
       moved: string;
     };
@@ -780,9 +830,8 @@ describe("/api/sync: start new sync from the page", () => {
   };
 
   it("two devices that take the vault at once: one owns it", async () => {
-    const cookie = await session();
     // A vault no token holds, as after Put back.
-    await writeFile(cookie, "vuurtoren/vault.json", "{old}");
+    await writeFile("vuurtoren/vault.json", "{old}");
     const a = syncToken();
     const b = syncToken();
     const checks = countVaultChecks();
@@ -805,8 +854,7 @@ describe("/api/sync: start new sync from the page", () => {
   });
 
   it("one device that sends two vault writes at once has both written", async () => {
-    const cookie = await session();
-    await writeFile(cookie, "vuurtoren/vault.json", "{old}");
+    await writeFile("vuurtoren/vault.json", "{old}");
     const a = syncToken();
     const checks = countVaultChecks();
     const one = half(a.token, "{aa}");
@@ -821,8 +869,7 @@ describe("/api/sync: start new sync from the page", () => {
 
   /** Start new, list, put back and delete with `headers`; the page actions without a session. */
   const pageActions = async (headers: Record<string, string>) => {
-    const call = (path: string, method = "POST") =>
-      fetch(`${base}${path}`, { method, headers });
+    const call = (path: string, method = "POST") => fetch(`${base}${path}`, { method, headers });
     const list = async () =>
       ((await (await call("/api/sync/archived", "GET")).json()) as { archives: unknown[] })
         .archives;
@@ -870,7 +917,7 @@ describe("/api/sync: start new sync from the page", () => {
 
   it("a session cannot archive or restore", async () => {
     const cookie = await session();
-    await writeFile(cookie, "vuurtoren/vault.json", "{x}");
+    await writeFile("vuurtoren/vault.json", "{x}");
     const archive = await asSession(cookie, "/api/sync/archive");
     expect(archive.status).toBe(403);
     expect(((await archive.json()) as { error: string }).error).toMatch(/Start new sync/);
@@ -908,9 +955,8 @@ describe("/api/sync: start new sync from the page", () => {
   });
 
   it("the app's archive call keeps its token", async () => {
-    const cookie = await session();
     const { token } = syncToken(true);
-    await writeFile(cookie, "vuurtoren/vault.json", "{x}");
+    await writeFile("vuurtoren/vault.json", "{x}");
     const res = await fetch(`${base}/api/sync/archive`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}` },

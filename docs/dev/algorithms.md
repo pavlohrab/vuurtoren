@@ -1167,7 +1167,7 @@ When the key store has no key for the place, sync stops by itself and Settings a
 
 **A restored backup** gets a new device id (two devices restored from one backup never share one). Its events not yet sent move to the new id (same event ids, so a device that has them skips them), so they still reach the other devices.
 
-**On a Vuurtoren server** a sync token belongs to one device. The first device folder it writes is its own, and it writes only there and the blobs. It may create `vault.json` when there is none. Replacing it needs a session, the server's token, or the sync token that made it. When no sync token holds that right (after Start new sync or Put back), the first sync token to write the vault takes it. All sync files share a quota (`VUURTOREN_SYNC_QUOTA_MB`, 2 GB). With sign-in off the server answers this site and `VUURTOREN_ALLOWED_ORIGINS` only.
+**On a Vuurtoren server** a sync token belongs to one device. The first device folder it writes is its own, and it writes only there and the blobs. It may create `vault.json` when there is none. Replacing it needs the server's token or the sync token that made it. When no sync token holds that right (after Start new sync or Put back), the first sync token to write the vault takes it. All sync files share a quota (`VUURTOREN_SYNC_QUOTA_MB`, 2 GB). With sign-in off the server answers this site and `VUURTOREN_ALLOWED_ORIGINS` only.
 
 **A lost device** keeps the data key. Revoking its sync token closes a Vuurtoren server to it. To be safe, start new sync data in a new place with a new passphrase and join it from the other devices (a new vault starts every device's bookkeeping over).
 

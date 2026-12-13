@@ -5,14 +5,15 @@
  *   GET  /api/health   open; { ok, service, authRequired, authMethods }
  *   *    /api/auth/*   sign-in, sign-out, session check, sync tokens (see auth/index.ts)
  *
- * The sync files of your devices (see sync.ts). A session or a sync token opens these:
+ * The sync files of your devices (see sync.ts). A session or a sync token reads these:
  *   GET    /api/sync/list?dir=    names in a sync folder
  *   GET    /api/sync/file?path=   a sync file
+ * A sync token (or the server's own token) writes them; a session is refused with 403:
  *   PUT    /api/sync/file?path=   write one (raw body)
  *   DELETE /api/sync/file?path=   remove one
  *   POST   /api/sync/archive      move the sync data aside
  *   POST   /api/sync/restore?name=[&replace=1]  put it back
- *   These two take a session, or the sync token that made vault.json. While no token holds
+ *   These two take the server's own token, or the sync token that made vault.json. While no token holds
  *   that right (after Start new sync or Put back), any sync token may, and the first to
  *   write the vault takes it.
  *   A sync token writes only its own device's folder and images; with auth off, /api/sync
@@ -205,15 +206,22 @@ export function createApiServer(opts: ApiOptions): Server {
   }
 
   /**
-   * Refuse (403) a write a sync token may not make; a session, the server's own token and an
-   * open server may write anything. A token's first device folder becomes its own here; the
-   * returned function notes, once the write went through, that the token made the vault.
+   * Refuse (403) a write a session makes, and a write a sync token may not make. The server's
+   * own token and an open server may write anything. A token's first device folder becomes its
+   * own here; the returned function notes, once the write went through, that the token made
+   * the vault.
    */
   function mayWrite(
     who: Identity,
     parts: string[],
     method: "PUT" | "DELETE",
   ): { done: () => void; makesVault: boolean; takesVault: boolean } {
+    if (who.via === "session") {
+      throw new HttpFail(
+        403,
+        "A signed-in browser cannot change sync files. Use a device's sync token.",
+      );
+    }
     if (who.via !== "sync") return { done: () => undefined, makesVault: false, takesVault: false };
     const rights = auth.syncTokens.get(who.tokenId);
     if (!rights) throw new HttpFail(401, "Sign-in required.");

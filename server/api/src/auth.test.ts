@@ -68,11 +68,19 @@ function sessionOf(res: Response): string {
   return c.split(";")[0]!;
 }
 
-/** A state-changing request a signed-in page makes: writing a sync file. */
+/** A state-changing request a signed-in page makes: asking for a pairing code. */
 const write = (cookie?: string, headers: Record<string, string> = {}, type = "application/json") =>
+  fetch(`${base}/api/sync/pair-code`, {
+    method: "POST",
+    headers: { "content-type": type, ...(cookie ? { cookie } : {}), ...headers },
+    body: "{}",
+  });
+
+/** A write of a sync file with a bearer token. */
+const put = (headers: Record<string, string>) =>
   fetch(`${base}/api/sync/file?path=vuurtoren%2Fvault.json`, {
     method: "PUT",
-    headers: { "content-type": type, ...(cookie ? { cookie } : {}), ...headers },
+    headers: { "content-type": "application/json", ...headers },
     body: "{}",
   });
 
@@ -429,7 +437,7 @@ describe("bearer token", () => {
     await start({ token: "t0ken-t0ken-t0ken-t0ken" });
     const ip = { "x-real-ip": "203.0.113.5" };
     const h = { authorization: "Bearer guess", ...ip };
-    for (let i = 0; i < 4; i++) expect((await write(undefined, h)).status).toBe(401);
+    for (let i = 0; i < 4; i++) expect((await put(h)).status).toBe(401);
     // The guesses as a Bearer and at sign-in share one count.
     expect((await post("/api/auth/login", { token: "guess" }, ip)).status).toBe(429);
     // The user and password keep their own.
@@ -439,8 +447,8 @@ describe("bearer token", () => {
   it("wrong tokens count towards the rate limit", async () => {
     await start({ token: "t0ken-t0ken-t0ken-t0ken" });
     const h = { authorization: "Bearer guess", "x-real-ip": "203.0.113.1" };
-    for (let i = 0; i < 4; i++) expect((await write(undefined, h)).status).toBe(401);
-    expect((await write(undefined, h)).status).toBe(429);
+    for (let i = 0; i < 4; i++) expect((await put(h)).status).toBe(401);
+    expect((await put(h)).status).toBe(429);
   });
 
   it("a logged-out device that keeps trying does not lock the owner out of sign-in", async () => {
@@ -496,7 +504,8 @@ describe("bearer token", () => {
     // Wrong sync-shaped tries and wrong admin sign-ins share one budget.
     const wrong = `ksync_${"B".repeat(43)}`;
     for (let i = 0; i < 2; i++) expect((await list(wrong, ip)).status).toBe(401);
-    for (let i = 0; i < 2; i++) expect((await post("/api/auth/login", { token: wrong }, ip)).status).toBe(401);
+    for (let i = 0; i < 2; i++)
+      expect((await post("/api/auth/login", { token: wrong }, ip)).status).toBe(401);
     expect((await list(wrong, ip)).status).toBe(429);
     expect((await post("/api/auth/login", { token: admin }, ip)).status).toBe(429);
     // Another address is not held back, and 3 wrong tries there leave the admin token working.
@@ -553,6 +562,13 @@ describe("sessions stay out of the sync files", () => {
     await start();
     const cookie = sessionOf(await login());
     expect((await write(cookie)).status).toBe(200);
+    await stop();
+    await start({ token: "t0ken-t0ken-t0ken-t0ken" });
+    await fetch(`${base}/api/sync/file?path=vuurtoren%2Fvault.json`, {
+      method: "PUT",
+      headers: { authorization: "Bearer t0ken-t0ken-t0ken-t0ken" },
+      body: "{}",
+    });
     expect(existsSync(join(dir, "auth.sqlite"))).toBe(true);
     expect(existsSync(join(dir, "sync", "vuurtoren", "vault.json"))).toBe(true);
     expect(readdirSync(join(dir, "sync"))).toEqual(["vuurtoren"]);
