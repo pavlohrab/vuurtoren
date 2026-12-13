@@ -65,9 +65,11 @@ prepare the texts you add on the phone. The desktop app doesn't need that, becau
 ## Start new sync
 
 Use this when you want to begin again with a clean server. Open the server's **Your devices** page,
-open **Start new sync** and press the button. The sync data on the server is moved aside and
-listed as earlier sync data, every device is logged out, and pairing codes that were not used are
-cleared. Each device keeps its own data. With sign-in off on the server, no device is logged out.
+open **Start new sync** and press the button. The sync data on the server is moved aside and listed
+as earlier sync data, every device is logged out, and pairing codes that were not used are cleared.
+Each device keeps its own data. With sign-in off on the server, no device is logged out. A browser
+that opens the app on the server's own address, and a client that uses the server's own token, are
+not logged out, and they see that the server no longer holds the sync data.
 
 Connect every device again. On each device, open Settings → Your devices and choose **Stop
 syncing**. Your data stays on the device. Then, on the server's page, choose Connect a phone and
@@ -79,8 +81,9 @@ empty server with that device's data.
 
 The earlier sync data is listed under **Earlier sync data** with its date and size. **Put back**
 makes it the sync data again. The current sync data moves aside first, and every device is logged
-out again. **Delete** removes earlier sync data for good, and nothing else deletes it. Earlier sync
-data counts toward the server's sync space, so delete what you no longer need.
+out again. Devices then join it with the passphrase it had. **Delete** removes earlier sync
+data for good, and nothing else deletes it. Earlier sync data counts toward the server's sync space,
+so delete what you no longer need.
 
 ## WebDAV (Nextcloud)
 
