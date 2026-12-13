@@ -1001,7 +1001,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     [marks],
   );
   const openMarkData = openMark ? marks.get(openMark.sent) : undefined;
-  // Focus topic: its hits on this page, in text order (for the count and ‹ ›).
+  // Focus topic: its hits on the pages near the reader (`grammarPages`), in text order (for the
+  // count and ‹ ›).
   const focusHits = useMemo(
     () =>
       focusTopic

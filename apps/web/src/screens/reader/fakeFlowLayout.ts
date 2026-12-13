@@ -49,3 +49,39 @@ export function scrollToWord(text: string): void {
   flowScroller().scrollTop = Number(flowWord(text).dataset["i"]) * LINE;
   fireEvent.scroll(flowScroller());
 }
+
+/** Book's fake: the words on one screen. */
+export const BOOK_WORDS = 4;
+
+/**
+ * For tests only. Book on a phone 412 px wide, with BOOK_WORDS words (by token index) on each
+ * screen, so a turn moves the first word on the screen. A screen starts at token `start`.
+ */
+export function fakeBookLayout(start = 0): () => void {
+  const shift = (BOOK_WORDS - (start % BOOK_WORDS)) % BOOK_WORDS;
+  const rect = Element.prototype.getBoundingClientRect;
+  const width = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth");
+  Object.defineProperty(Element.prototype, "clientWidth", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.classList.contains("book") ? 412 : 0;
+    },
+  });
+  Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const flow = this.closest<HTMLElement>(".book-flow");
+    const stage = this.closest<HTMLElement>(".book");
+    if (!flow || !stage || this === flow) return rect.call(this);
+    // The book's own step, from the layout it measured.
+    const css = (name: string) => parseFloat(stage.style.getPropertyValue(name)) || 0;
+    const step = css("--book-vw") + css("--book-gap");
+    const last = () =>
+      Math.max(...[...flow.querySelectorAll<HTMLElement>("[data-i]")].map((e) => +e.dataset["i"]!));
+    const i = this.dataset["i"] !== undefined ? Number(this.dataset["i"]) : last();
+    const left = Math.floor((i + shift) / BOOK_WORDS) * step;
+    return { ...box(0, LINE), left, right: left + 10, x: left, width: 10 } as DOMRect;
+  };
+  return () => {
+    Element.prototype.getBoundingClientRect = rect;
+    if (width) Object.defineProperty(Element.prototype, "clientWidth", width);
+  };
+}
