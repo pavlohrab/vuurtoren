@@ -5,7 +5,8 @@
  *   GET  /api/health   open; { ok, service, authRequired, authMethods }
  *   *    /api/auth/*   sign-in, sign-out, session check, sync tokens (see auth/index.ts)
  *
- * The sync files of your devices (see sync.ts). A session or a sync token reads these:
+ * The sync files of your devices (see sync.ts). A session, a sync token or the server's own
+ * token reads these:
  *   GET    /api/sync/list?dir=    names in a sync folder
  *   GET    /api/sync/file?path=   a sync file
  * A sync token (or the server's own token) writes them; a session is refused with 403:
@@ -13,11 +14,12 @@
  *   DELETE /api/sync/file?path=   remove one
  *   POST   /api/sync/archive      move the sync data aside
  *   POST   /api/sync/restore?name=[&replace=1]  put it back
- *   These two take the server's own token, or the sync token that made vault.json. While no token holds
- *   that right (after Start new sync or Put back), any sync token may, and the first to
- *   write the vault takes it.
- *   A sync token writes only its own device's folder and images; with auth off, /api/sync
- *   answers this site and VUURTOREN_ALLOWED_ORIGINS only.
+ *   These two take the server's own token, or the sync token that made vault.json. While no
+ *   token holds that right (after Start new sync or Put back), any sync token may, and the
+ *   first to write the vault takes it.
+ *   A sync token writes only its own device's folder and images. With sign-in off, anyone who
+ *   reaches the server may read and write them, but /api/sync answers this site and
+ *   VUURTOREN_ALLOWED_ORIGINS only.
  *
  * The server's page (signed in, never a sync token):
  *   POST   /api/sync/pair-code         a one-time pairing code for a phone

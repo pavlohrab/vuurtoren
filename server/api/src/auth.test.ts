@@ -393,7 +393,7 @@ describe("CSRF", () => {
     expect((await write(c2, { origin: "https://vuurtoren.example.com" })).status).toBe(200);
   });
 
-  it("guards with auth off too (a page on another site must not change sync files)", async () => {
+  it("a page on another site cannot make a state-changing request, also with sign-in off", async () => {
     await stop();
     await start({ password: undefined, user: undefined });
     expect((await write(undefined, {}, "text/plain")).status).toBe(403);
@@ -558,17 +558,16 @@ describe("a server error", () => {
 });
 
 describe("sessions stay out of the sync files", () => {
-  it("keeps sessions in their own file, never next to the synced data", async () => {
-    await start();
+  it("a session and the server's token leave auth.sqlite outside the sync folder", async () => {
+    await start({ token: "t0ken-t0ken-t0ken-t0ken" });
     const cookie = sessionOf(await login());
     expect((await write(cookie)).status).toBe(200);
-    await stop();
-    await start({ token: "t0ken-t0ken-t0ken-t0ken" });
-    await fetch(`${base}/api/sync/file?path=vuurtoren%2Fvault.json`, {
+    const put = await fetch(`${base}/api/sync/file?path=vuurtoren%2Fvault.json`, {
       method: "PUT",
       headers: { authorization: "Bearer t0ken-t0ken-t0ken-t0ken" },
       body: "{}",
     });
+    expect(put.status).toBe(200);
     expect(existsSync(join(dir, "auth.sqlite"))).toBe(true);
     expect(existsSync(join(dir, "sync", "vuurtoren", "vault.json"))).toBe(true);
     expect(readdirSync(join(dir, "sync"))).toEqual(["vuurtoren"]);

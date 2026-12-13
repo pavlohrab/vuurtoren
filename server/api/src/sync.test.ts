@@ -436,6 +436,16 @@ describe("/api/sync: what a sync token may write", () => {
       (await fetch(`${base}/api/sync/list?dir=`, { headers: { "sec-fetch-site": "cross-site" } }))
         .status,
     ).toBe(403);
+    // A page on another site cannot write or remove a sync file, even with the X-Vuurtoren header.
+    for (const method of ["PUT", "DELETE"]) {
+      const cross = await fetch(file("vuurtoren/vault.json"), {
+        method,
+        headers: { ...evil, "x-vuurtoren": "1" },
+        body: method === "PUT" ? "{}" : null,
+      });
+      expect(cross.status).toBe(403);
+    }
+    expect(existsSync(join(dir, "sync", "vuurtoren", "vault.json"))).toBe(false);
     // An Authorization header with nothing to verify does not skip the CSRF check.
     const forged = await fetch(file("vuurtoren/vault.json"), {
       method: "PUT",
