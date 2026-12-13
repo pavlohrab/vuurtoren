@@ -457,6 +457,47 @@ describe("bearer token", () => {
     expect((await list()).status).toBe(429);
     expect((await login("anna", PASSWORD, ip)).status).toBe(200);
   });
+
+  it("a valid sync token gets in from an address that is held back", async () => {
+    await start({ token: "t0ken-t0ken-t0ken-t0ken" });
+    const ip = { "x-real-ip": "203.0.113.6" };
+    const made = auth!.syncTokens.create("Phone");
+    const list = (t: string) =>
+      fetch(`${base}/api/sync/list?dir=`, { headers: { authorization: `Bearer ${t}`, ...ip } });
+    for (let i = 0; i < 4; i++) expect((await list("guess")).status).toBe(401);
+    expect((await list("guess")).status).toBe(429);
+    expect((await list(made.token)).status).toBe(200);
+  });
+
+  it("sync-token failures do not hold back the admin token's sign-in", async () => {
+    await start({ token: "t0ken-t0ken-t0ken-t0ken" });
+    const ip = { "x-real-ip": "203.0.113.7" };
+    const made = auth!.syncTokens.create("Phone");
+    auth!.syncTokens.revokeAll();
+    const list = () =>
+      fetch(`${base}/api/sync/list?dir=`, {
+        headers: { authorization: `Bearer ${made.token}`, ...ip },
+      });
+    for (let i = 0; i < 4; i++) expect((await list()).status).toBe(401);
+    expect((await list()).status).toBe(429);
+    expect((await post("/api/auth/login", { token: "t0ken-t0ken-t0ken-t0ken" }, ip)).status).toBe(
+      200,
+    );
+  });
+
+  it("a valid sync token on a page action is refused without counting as a failure", async () => {
+    await start({ token: "t0ken-t0ken-t0ken-t0ken" });
+    const ip = { "x-real-ip": "203.0.113.8" };
+    const made = auth!.syncTokens.create("Phone");
+    const page = () =>
+      fetch(`${base}/api/sync/archived`, {
+        headers: { authorization: `Bearer ${made.token}`, ...ip },
+      });
+    for (let i = 0; i < 6; i++) expect((await page()).status).toBe(401);
+    expect((await post("/api/auth/login", { token: "t0ken-t0ken-t0ken-t0ken" }, ip)).status).toBe(
+      200,
+    );
+  });
 });
 
 describe("sessions stay out of the sync files", () => {

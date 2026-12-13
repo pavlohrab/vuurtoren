@@ -33,6 +33,9 @@ export interface TokenInfo {
 const PREFIX = "ksync_";
 const PATTERN = /^ksync_[A-Za-z0-9_-]{43}$/;
 
+/** True when `token` has the shape of a sync token (it may still be wrong or revoked). */
+export const looksLikeSyncToken = (token: string): boolean => PATTERN.test(token);
+
 /** Most tokens kept at once (one per computer or phone is the expected use). */
 const MAX_TOKENS = 20;
 

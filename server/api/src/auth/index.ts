@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 import { HttpFail, json, readJson, safeEqual } from "../http-util.js";
 import { type PasswordHash, verifyPassword } from "./password.js";
 import { LoginLimiter, type LimiterOptions } from "./ratelimit.js";
-import { PAIR_CODE_MS, TokenStore } from "./tokens.js";
+import { PAIR_CODE_MS, TokenStore, looksLikeSyncToken } from "./tokens.js";
 import { SessionStore, type SessionOptions } from "./sessions.js";
 
 type AuthMethod = "password" | "token";
@@ -193,6 +193,9 @@ export function createAuth(opts: AuthOptions = {}): Auth {
   // Wrong tokens: their own limit too, so a logged-out device that keeps trying its old sync
   // token does not lock the owner out of the page.
   const tokenLimiter = new LoginLimiter({ now, ...opts.limiter });
+  // Wrong sync tokens (a device logged out by Start new sync, say): a limit of their own, so
+  // devices behind one address do not hold back the admin token.
+  const syncTokenLimiter = new LoginLimiter({ now, ...opts.limiter });
   const syncTokens = new TokenStore(opts.sessionDb ?? ":memory:", now);
   const pruneTimer = setInterval(() => sessions.prune(), 3600_000);
   pruneTimer.unref();
@@ -259,15 +262,24 @@ export function createAuth(opts: AuthOptions = {}): Auth {
     if (authz !== undefined) {
       const given = /^Bearer\s+(\S+)\s*$/i.exec(authz)?.[1];
       if (given !== undefined && (token || scope !== "api")) {
+        // A valid sync token gets in before the limit is checked. Sync tokens are 32 random
+        // bytes, so the limit is not what stops a guess. On a page action ("api") it is
+        // refused but not counted, as the CSRF check already looked it up as a sync token.
+        const tokenId = syncTokens.verify(given);
+        if (tokenId) {
+          return scope === "api" ? new HttpFail(401, "Sign-in required.") : { via: "sync", tokenId };
+        }
+        // A wrong token shaped like a sync token cannot be the admin token (unless that has
+        // the same shape), so it counts on its own budget and never holds back the admin token.
+        const budget =
+          looksLikeSyncToken(given) && !(token && looksLikeSyncToken(token))
+            ? syncTokenLimiter
+            : tokenLimiter;
         const ip = clientIp(req);
-        const verdict = tokenLimiter.check(ip);
+        const verdict = budget.check(ip);
         if (!verdict.ok) return tooMany(verdict.retryAfterMs);
         if (token && safeEqual(given, token)) return { via: "token" };
-        if (scope !== "api") {
-          const tokenId = syncTokens.verify(given);
-          if (tokenId) return { via: "sync", tokenId };
-        }
-        tokenLimiter.fail(ip);
+        budget.fail(ip);
       }
       return new HttpFail(401, "Sign-in required.");
     }
