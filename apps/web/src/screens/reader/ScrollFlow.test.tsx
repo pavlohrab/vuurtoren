@@ -228,6 +228,18 @@ describe("ScrollFlow", () => {
     expect(scroller.scrollTop).toBe(380);
   });
 
+  it("keeps the line of a word that Justify breaks with a hyphen", () => {
+    const { onAnchor, scroller, change } = setup({ start: { segment: 2, char: 200 } });
+    expect(scroller.scrollTop).toBe(400);
+    // With hyphens the word's first half goes up to the line before it.
+    split = 20;
+    change({ justify: true });
+    expect(scroller.scrollTop).toBe(400);
+    scroller.dispatchEvent(new Event("scroll"));
+    act(() => void vi.advanceTimersByTime(500));
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
   it("opening at the first word shows what sits above it, also after a resize", () => {
     above = 60;
     const { scroller } = setup({ start: { segment: 0, char: 0 } });

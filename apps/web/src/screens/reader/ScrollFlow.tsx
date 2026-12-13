@@ -255,7 +255,7 @@ export function ScrollFlow(props: Props) {
     ro.observe(root);
     if (inner) ro.observe(inner);
     return () => ro.disconnect();
-    // settle reads everything from refs.
+    // keep reads everything from refs.
   }, []);
 
   // The sheet closed on a text that was still lifted: the text comes down, so the place moves.

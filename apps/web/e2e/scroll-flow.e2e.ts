@@ -968,12 +968,12 @@ test.describe("the place through a reflow", () => {
   test.describe("on a computer", () => {
     test.use({ viewport: SIZES[1]! });
 
-    // It passed before the fix too, and guards Review Focus 2.
+    // It passed before the fix too. It checks that the word panel does not move the text.
     test("the word panel opening and closing leaves the text where it was", async ({ page }) => {
       await openLong(page);
       await scrollTo(page, 2400);
       await placeIsSaved(page);
-      // The reader first steps the text size up and back, as a reader may have done.
+      // First the text size goes one step up and back.
       for (const key of ["Control+=", "Control+0"]) await textSize(page, key);
       const top = await scrollTopOf(page);
       const word = (await topLine(page))!.i;
