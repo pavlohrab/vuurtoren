@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFromEnv } from "./auth/config.js";
 import { type AuthOptions, createAuth } from "./auth/index.js";
 import { hashPassword, parsePasswordHash, verifyPassword } from "./auth/password.js";
@@ -497,6 +497,33 @@ describe("bearer token", () => {
     expect((await post("/api/auth/login", { token: "t0ken-t0ken-t0ken-t0ken" }, ip)).status).toBe(
       200,
     );
+  });
+});
+
+describe("a server error", () => {
+  it("answers 500 with a fixed text and keeps the details in the log", async () => {
+    await start();
+    await stop();
+    auth = createAuth({ sessionDb: join(dir, "auth.sqlite"), now: () => clock });
+    const broken = {
+      ...auth,
+      route: () => Promise.reject(new Error("ENOENT: no such file or directory, open '/data/x'")),
+    };
+    server = createApiServer({ auth: broken, syncDir: join(dir, "sync") });
+    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const logged: unknown[][] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => {
+      logged.push(a);
+    });
+    try {
+      const res = await fetch(`${base}/api/auth/check`);
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ ok: false, error: "Server error." });
+      expect(logged.flat().join(" ")).toContain("ENOENT: no such file or directory");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

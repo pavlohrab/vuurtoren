@@ -305,8 +305,9 @@ export function createApiServer(opts: ApiOptions): Server {
       if (err instanceof HttpFail) {
         return json(res, err.status, { ok: false, error: err.message }, err.headers);
       }
+      // The details go to the log only: a raw error can name files on the server.
       console.error("[vuurtoren-api]", err);
-      json(res, 500, { ok: false, error: err instanceof Error ? err.message : "Server error." });
+      json(res, 500, { ok: false, error: "Server error." });
     });
   });
 }
