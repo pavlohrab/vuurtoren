@@ -55,7 +55,7 @@ QR code** or paste its link under **Connect with a pairing code**. The first dev
 is offered **Start syncing from this device**, and the others are offered **Join your synced
 data**. The earlier sync data is listed under **Earlier sync data** with its date and size. **Put
 back** makes it the sync data again, after moving the current data aside, and logs out every
-device, unless sign-in is off. **Delete** removes it for good. Earlier sync data counts toward the server's sync space, so
+device. With sign-in off, no device is logged out. **Delete** removes it for good. Earlier sync data counts toward the server's sync space, so
 delete what you no longer need. It is kept in folders called `vuurtoren-replaced-<time>` next to
 the sync data in the `api-data` volume, so it is stored with the rest of that volume.
 

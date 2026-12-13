@@ -12,8 +12,9 @@
  *   DELETE /api/sync/file?path=   remove one
  *   POST   /api/sync/archive      move the sync data aside
  *   POST   /api/sync/restore?name=[&replace=1]  put it back
- *   These two take a session, or a sync token that may replace vault.json. While no token
- *   may replace it (after Start new sync or Put back), any sync token may.
+ *   These two take a session, or the sync token that made vault.json. While no token holds
+ *   that right (after Start new sync or Put back), any sync token may, and the first to
+ *   write the vault takes it.
  *   A sync token writes only its own device's folder and images; with auth off, /api/sync
  *   answers this site and VUURTOREN_ALLOWED_ORIGINS only.
  *

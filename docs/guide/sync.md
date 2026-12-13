@@ -56,7 +56,7 @@ device gets its own access, and the password itself isn't saved.
 
 It's easier with a code. Open the server's address in a browser, sign in and press **Show the QR
 code** under Connect a phone. On Android you scan the QR code, and on a computer or an iPhone you
-paste the link under it into **Connect with a pairing code** in Settings → Your devices. The code works once, for 10 minutes, and it never holds your passphrase.
+paste the link under it into **Connect with a pairing code** in Settings → Your devices. The code works once and expires after 10 minutes. It never holds your passphrase.
 You can remove a device again on the server's **Your devices** page.
 
 A phone that syncs with your server also uses it as the server that prepares texts, so it can
@@ -75,14 +75,12 @@ syncing**. Your data stays on the device. Then, on the server's page, choose **C
 press **Show the QR code**. On a phone, scan the code. On a computer or an iPhone, copy the link
 under the code and paste it under **Connect with a pairing code** in Settings → Your devices. The
 server is empty now, so the first device that connects is offered **Start syncing from this
-device**, and the devices after it are offered **Join your synced data**. **Start new sync** is the
-button on the server's page that empties the server. **Start syncing from this device** is the
-choice in the app that fills the empty server with that device's data.
+device**, and the devices after it are offered **Join your synced data**.
 
 The earlier sync data is listed under **Earlier sync data** with its date and size. **Put back**
 makes it the sync data again. The current sync data moves aside first, and every device is logged
-out again, unless sign-in is off. Devices then join it with the passphrase it had. **Delete** removes earlier sync
-data for good, and nothing else deletes it. Earlier sync data counts toward the server's sync space,
+out again. With sign-in off, no device is logged out. Devices then join it with the passphrase it
+had. **Delete** removes earlier sync data for good, and nothing else deletes it. Earlier sync data counts toward the server's sync space,
 so delete what you no longer need.
 
 ## WebDAV (Nextcloud)

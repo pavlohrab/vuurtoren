@@ -8,8 +8,8 @@
  *
  * A sync token belongs to one device: the first device folder it writes to becomes its own
  * (`device`), and it may write only there and to the shared images. It may replace vault.json
- * (a passphrase change, a new recovery key) only when it made that vault, was made with
- * `vault` allowed, or no token may replace it (then it may from now on).
+ * (a passphrase change, a new recovery key) only when it made that vault. When no token holds
+ * that right (after Start new sync or Put back), the first token to write the vault takes it.
  *
  * Pairing codes connect a phone without copying a token: a signed-in page asks for a one-time
  * code (`newPairCode`, valid `PAIR_CODE_MS`, shown as a QR code), and the phone trades it for a

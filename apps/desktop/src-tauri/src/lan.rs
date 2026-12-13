@@ -8,7 +8,9 @@
 //! listener (with the certificate pinned in the QR code) goes on top of [`Lan::dispatch`].
 //!
 //! Routes: `GET /api/health`, `POST /api/sync/pair` (a one-time code for a phone token),
-//! `GET /api/sync/list?dir=`, `GET|PUT|DELETE /api/sync/file?path=`. A phone token writes only
+//! `GET /api/sync/list?dir=`, `GET|PUT|DELETE /api/sync/file?path=`, and `GET /api/sync/archives`,
+//! `POST /api/sync/archive` and `POST /api/sync/restore?name=[&replace=1]`, which only the phone
+//! that made the vault may call (the others get a 403). A phone token writes only
 //! its own device folder (`vuurtoren/devices/<device>/…`, the first one it writes becomes its
 //! own), shared images (`vuurtoren/blobs/<name>`) and `vuurtoren/vault.json` when there is none.
 //! Tokens are kept as SHA-256 hashes.
