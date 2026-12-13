@@ -39,14 +39,16 @@ async function api(path, init = {}) {
   return body ?? {};
 }
 
-// With sign-in off there is no session: Sign out stays hidden, and nobody is logged out. The devices
-// have no Remove button, because a removed device would still sync.
+// With sign-in off there is no session: Sign out stays hidden, and nobody is logged out. The device
+// list stays hidden too: the server then keeps its tokens in memory only and never notes their last
+// use, so the list would be wrong after a restart, and Remove would not stop a device.
 let authEnabled = true;
 
 function show(which) {
   $("sign-in").hidden = which !== "sign-in";
   $("devices").hidden = which !== "devices";
   $("sign-out").hidden = which !== "devices" || !authEnabled;
+  $("device-list").hidden = !authEnabled;
 }
 
 function problem(el, text) {
@@ -91,7 +93,6 @@ async function loadDevices() {
     text.append(name, meta);
     li.append(text);
     list.append(li);
-    if (!authEnabled) continue;
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "Remove";
@@ -208,7 +209,7 @@ async function change(path, init, back = false, done = "") {
       $("code").hidden = true;
       $("make-code").textContent = "Show the QR code";
     }
-    await Promise.all([loadDevices(), loadArchives()]);
+    await Promise.all([authEnabled ? loadDevices() : null, loadArchives()]);
   } catch (e) {
     fail(e);
   }
@@ -309,7 +310,7 @@ async function start() {
   authEnabled = me.authEnabled !== false;
   show("devices");
   try {
-    await Promise.all([loadDevices(), loadArchives()]);
+    await Promise.all([authEnabled ? loadDevices() : null, loadArchives()]);
   } catch (e) {
     fail(e);
   }

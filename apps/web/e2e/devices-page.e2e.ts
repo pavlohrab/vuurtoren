@@ -172,7 +172,7 @@ test.describe("the server's Your devices page", () => {
   test("with sign-in off, the dialogs say to set up sync again", async ({ page }) => {
     await devicesPage(page, { authEnabled: false, signedIn: false });
     await page.goto(ORIGIN);
-    await expect(page.getByText("Computer A")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your devices" })).toBeVisible();
     // Signing out means nothing here.
     await expect(page.getByRole("button", { name: "Sign out" })).toBeHidden();
     await page.locator("#start-new summary").click();
@@ -193,16 +193,21 @@ test.describe("the server's Your devices page", () => {
     );
   });
 
-  test("with sign-in off the devices are listed without Remove: it would not stop one", async ({
+  test("with sign-in off the page shows no device list: the server keeps none it can stand by", async ({
     page,
   }) => {
+    // With sign-in off the tokens live in memory and their last use is never noted, so a list
+    // would say "not synced yet", or "No device syncs yet" after a restart, while devices sync.
     const api = await devicesPage(page);
     await page.goto(ORIGIN);
-    const remove = page.getByRole("button", { name: "Remove" });
-    await expect(remove).toHaveCount(1);
+    const devices = page.getByRole("heading", { name: "Devices", exact: true });
+    await expect(devices).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(1);
     api.authEnabled = false;
     await page.reload();
-    await expect(page.getByText("Computer A")).toBeVisible();
-    await expect(remove).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Your devices" })).toBeVisible();
+    await expect(devices).toBeHidden();
+    await expect(page.getByText("Computer A")).toBeHidden();
+    await expect(page.getByText("No device syncs yet", { exact: false })).toBeHidden();
   });
 });

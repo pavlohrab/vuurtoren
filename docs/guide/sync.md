@@ -127,7 +127,7 @@ syncing on one device, use Settings → Your devices; its data stays on it.
 
 If you lose a device, press **Remove** next to it on the server's page. The
 server logs that device out, so it can't sync until you connect it again. The words and texts on
-the device stay there. With sign-in off the page has no **Remove**, because the server can't log a
+the device stay there. With sign-in off the page has no device list, and the server can't log a
 device out.
 
 When your phone connects to your computer at home (Settings → Your devices → Connect a phone), the

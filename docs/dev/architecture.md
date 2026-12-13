@@ -172,7 +172,7 @@ pairing code as a QR code and a link, `POST /api/sync/pair-code`), the list of d
 earlier sync data with **Put back** (`POST /api/sync/put-back?name=`) and **Delete** (`GET` and
 `DELETE /api/sync/archived`). Start new sync and Put back move the sync data aside, revoke every
 sync token and answer `{ moved, loggedOut }`. With sign-in off the server checks no token, so
-`loggedOut` is null and the page shows no **Remove**.
+`loggedOut` is null and the page shows no device list.
 
 These routes need a session or the server's token and are checked for CSRF. A sync token gets a 401
 on them, so a device cannot reach the owner's actions. The page is signed out, signed in, or, when
