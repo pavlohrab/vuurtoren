@@ -13,7 +13,7 @@ import type { AddressInfo } from "node:net";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createAuth } from "./auth/index.js";
 import { hashPassword, parsePasswordHash } from "./auth/password.js";
 import { createApiServer } from "./server.js";
@@ -397,6 +397,8 @@ describe("/api/sync: what a sync token may write", () => {
   });
 
   it("keeps all files within the quota, and leaves no half-written file", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warned.mockRestore());
     await restart({ syncQuotaBytes: 10 });
     const { token } = syncToken();
     expect(await put(token, "vuurtoren/devices/aaa/a.kev", "12345678")).toBe(200);
@@ -406,7 +408,11 @@ describe("/api/sync: what a sync token may write", () => {
       body: "12345678",
     });
     expect(full.status).toBe(507);
-    expect(((await full.json()) as { error: string }).error).toMatch(/VUURTOREN_SYNC_QUOTA_MB/);
+    // The device's screen gets a sentence; the setting to raise is for the owner, in the log.
+    expect(((await full.json()) as { error: string }).error).toBe(
+      "The sync space on this server is full (0 MB). Delete earlier sync data on the server's page.",
+    );
+    expect(warned.mock.calls.flat().join(" ")).toMatch(/VUURTOREN_SYNC_QUOTA_MB/);
     // Replacing a file counts its new size only; removing one makes room.
     expect(await put(token, "vuurtoren/devices/aaa/a.kev", "1234567890")).toBe(200);
     expect(await del(token, "vuurtoren/devices/aaa/a.kev")).toBe(200);
@@ -817,6 +823,8 @@ describe("/api/sync: start new sync from the page", () => {
   });
 
   it("with sign-in off a page action from another site is refused as sync from another site", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warned.mockRestore());
     await restart({ open: true });
     await fetch(file("vuurtoren/vault.json"), {
       method: "PUT",
@@ -828,9 +836,12 @@ describe("/api/sync: start new sync from the page", () => {
       headers: { "x-vuurtoren": "1", origin: "https://evil.example" },
     });
     expect(res.status).toBe(403);
-    expect(((await res.json()) as { error: string }).error).toContain(
-      "Sync from another site needs sign-in",
-    );
+    const error = ((await res.json()) as { error: string }).error;
+    expect(error).toBe("Sync from another site needs sign-in on this server.");
+    // The setting that allows a site is for the owner, in the log.
+    const log = warned.mock.calls.flat().join(" ");
+    expect(log).toMatch(/VUURTOREN_ALLOWED_ORIGINS/);
+    expect(log).toContain("https://evil.example");
     expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe("{live}");
     expect(readdirSync(join(dir, "sync"))).toEqual(["vuurtoren"]);
   });

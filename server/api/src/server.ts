@@ -291,10 +291,11 @@ export function createApiServer(opts: ApiOptions): Server {
       // the allowed origins may sync.
       const foreign = auth.enabled ? null : auth.foreignOrigin(req);
       if (foreign) {
-        throw new HttpFail(
-          403,
-          `Sync from another site needs sign-in on this server, or VUURTOREN_ALLOWED_ORIGINS (${foreign}).`,
+        // The setting is for the owner: the log names it, the screen gets a sentence.
+        console.warn(
+          `[vuurtoren-api] sync from another site refused (${foreign}, origin ${req.headers.origin ?? "none"}): turn sign-in on, or list the site in VUURTOREN_ALLOWED_ORIGINS`,
         );
+        throw new HttpFail(403, "Sync from another site needs sign-in on this server.");
       }
       if (method === "OPTIONS") {
         res.writeHead(204, syncCors(req, auth));

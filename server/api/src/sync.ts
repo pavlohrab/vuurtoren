@@ -176,9 +176,14 @@ export class SyncFiles {
   private roomFor(target: string, bytes: Uint8Array): number {
     const after = this.usage() - this.sizeOf(target) + bytes.length;
     if (after > this.quotaBytes) {
+      const mb = Math.round(this.quotaBytes / 1024 / 1024);
+      // The setting is for the owner: the log names it, the device's screen gets a sentence.
+      console.warn(
+        `[vuurtoren-api] sync space full (${mb} MB): delete earlier sync data, or raise VUURTOREN_SYNC_QUOTA_MB`,
+      );
       throw new HttpFail(
         507,
-        `The sync space on this server is full (${Math.round(this.quotaBytes / 1024 / 1024)} MB). Delete earlier sync data on the server's page, or raise VUURTOREN_SYNC_QUOTA_MB.`,
+        `The sync space on this server is full (${mb} MB). Delete earlier sync data on the server's page.`,
       );
     }
     return after;
@@ -264,7 +269,10 @@ export class SyncFiles {
   archive(at: Date = new Date()): string | null {
     const live = this.file([ROOT]);
     if (!this.isDir(live)) return null;
-    const stamp = at.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    const stamp = at
+      .toISOString()
+      .replace(/[-:]/g, "")
+      .replace(/\.\d+Z$/, "Z");
     let name = `${ARCHIVE_PREFIX}${stamp}`;
     for (let n = 2; this.isDir(this.file([name])); n++) name = `${ARCHIVE_PREFIX}${stamp}-${n}`;
     renameSync(live, this.file([name]));
