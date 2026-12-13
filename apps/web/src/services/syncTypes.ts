@@ -13,8 +13,8 @@ export type SyncPlace =
       url: string;
       token: string;
       /**
-       * The token is in this device's key store (connected with a pairing code), not here: the
-       * place keeps an empty `token`.
+       * The token is in this device's key store (connected with a pairing code or typed), not
+       * here: the place keeps an empty `token`.
        */
       kept?: boolean;
       /**

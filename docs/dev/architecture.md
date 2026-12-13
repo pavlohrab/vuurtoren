@@ -158,12 +158,30 @@ flowchart LR
 
 ## A Vuurtoren server
 
-A server stores encrypted sync files and gives devices access to the language tools. nginx (`deploy/nginx.conf.template`) serves one page, **Your devices** (`deploy/devices`), where
-you sign in, add a device with a pairing code or remove one. It also proxies `/api/` to
-`server/api` and `/nlp/` to `server/nlp`, asking `/api/auth/check` first (`auth_request`). The
-check accepts a session cookie or the server's `VUURTOREN_TOKEN`, and for `/api/sync` and `/nlp/`
-also a device's sync token. A phone that syncs with a server uses that server's `/nlp` with its
-sync token, and the desktop app uses its bundled one.
+A server stores encrypted sync files and gives devices access to the language tools. nginx
+(`deploy/nginx.conf.template`) serves one page, **Your devices** (`deploy/devices`). It also proxies
+`/api/` to `server/api` and `/nlp/` to `server/nlp`, asking `/api/auth/check` first
+(`auth_request`). The check accepts a session cookie or the server's `VUURTOREN_TOKEN`, and for
+`/api/sync` and `/nlp/` also a device's sync token. A phone that syncs with a server uses that
+server's `/nlp` with its sync token, and the desktop app uses its bundled one.
+
+**The page.** The owner signs in (user name and password, or the token) and gets **Connect a
+phone** (a pairing code as a QR code and a link, `POST /api/sync/pair-code`), the list of devices
+with **Remove** (`/api/auth/sync-tokens`), **Start new sync** (`POST /api/sync/start-new`) and the
+earlier sync data with **Put back** (`POST /api/sync/put-back?name=`) and **Delete**
+(`GET` and `DELETE /api/sync/archived`). Start new sync and Put back move the sync data aside,
+revoke every sync token and answer `{ moved, loggedOut }`; with sign-in off nobody holds a token,
+so `loggedOut` is null. These routes need a session or the server's token and are checked for
+CSRF. A sync token gets a 401 on them, so a device cannot reach the owner's actions. The page
+is signed out, signed in, or, when `/api/auth/me` does not answer, a single line that says so. Any
+401 on an action returns it to signed out. A device whose token was revoked
+sees a 401 on `/api/sync` and the app reports it as logged out.
+
+**Limits on wrong guesses** (`auth/ratelimit.ts`, in memory, per client address). There are four
+limiters in `auth/index.ts`: sign-in (user name and password), pairing codes, the server's token
+(at sign-in or as a bearer token), and bearer tokens shaped like a sync token. The last one keeps
+a device that was logged out by Start new sync from holding back the server's own token. A wrong
+guess counts against the limiter that fits it, and a valid sync token is never counted.
 
 **Text bundles.** A text's analysis, grammar hits and per-sentence extras (`text_extras`: English,
 word pairs, in-context meanings) are derived data, never events. The device that made them puts
@@ -174,8 +192,8 @@ text takes them from there (`packages/db/src/sync/engine.ts`, `apps/web/src/serv
 
 A computer can be its phone's sync folder at home, with no server (Settings → Your devices →
 Connect a phone). The computer app runs a small HTTPS server on the home Wi-Fi
-(`apps/desktop/src-tauri/src/lan_server.rs`) that answers the same `/api/sync` calls as a
-Vuurtoren server (`lan.rs`), on the port it used last time (47120 the first time). It doesn't pass `/nlp/` on, so a phone linked to its
+(`apps/desktop/src-tauri/src/lan_server.rs`) that answers the phone's `/api/sync` calls
+like a Vuurtoren server (`lan.rs`; its header lists what differs), on the port it used last time (47120 the first time). It doesn't pass `/nlp/` on, so a phone linked to its
 computer has no Add text: texts are added on the computer, and their bundles come over with sync.
 
 - **Pairing.** The QR code holds the computer's address, the SHA-256 of its self-signed

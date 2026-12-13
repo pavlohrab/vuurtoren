@@ -48,17 +48,16 @@ It checks the page, sign-in, the sync folder and the language server with its da
 ## Start new sync
 
 On the **Your devices** page, **Start new sync** moves the sync data aside, lists it as earlier sync
-data and logs out every device. Unused pairing codes are cleared too, and with sign-in off no device
-is logged out. A browser that opens the app on the server's own address, and a client that uses the
-token in `.env`, are not logged out, and they see that the server no longer holds the sync data. To
-connect a device again, choose **Stop syncing** in its Settings → Your devices, then scan the code
-from **Show the QR code** or paste its link. One device then chooses **Start syncing from this
-device**, and the others choose **Join your synced data**. The earlier sync data is listed under
-**Earlier sync data** with its date and size. **Put back** makes it the sync data again, after
-moving the current data aside, and logs out every device. **Delete** removes it for good. Earlier
-sync data counts toward the server's sync space, so delete what you no longer need. It is kept in
-folders called `vuurtoren-replaced-<time>` next to the sync data in the `api-data` volume, so it is
-stored with the rest of that volume.
+data and logs out every device. Unused pairing codes are cleared too. With sign-in off no device is
+logged out, and each one sees that the server no longer holds the sync data. To connect a device
+again, choose **Stop syncing** in its Settings → Your devices, then scan the code from **Show the
+QR code** or paste its link under **Connect with a pairing code**. The first device that connects
+is offered **Start syncing from this device**, and the others are offered **Join your synced
+data**. The earlier sync data is listed under **Earlier sync data** with its date and size. **Put
+back** makes it the sync data again, after moving the current data aside, and logs out every
+device, unless sign-in is off. **Delete** removes it for good. Earlier sync data counts toward the server's sync space, so
+delete what you no longer need. It is kept in folders called `vuurtoren-replaced-<time>` next to
+the sync data in the `api-data` volume, so it is stored with the rest of that volume.
 
 ## The data host
 

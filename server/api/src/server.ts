@@ -175,7 +175,7 @@ export function createApiServer(opts: ApiOptions): Server {
     console.log(
       putBack
         ? `[vuurtoren-api] earlier sync data ${name} put back (moved aside: ${moved ?? "nothing"}, ${revoked} sync tokens revoked)`
-        : `[vuurtoren-api] sync started new (moved aside: ${moved ?? "nothing"}, ${revoked} sync tokens revoked)`,
+        : `[vuurtoren-api] start new sync (moved aside: ${moved ?? "nothing"}, ${revoked} sync tokens revoked)`,
     );
     // With sign-in off no device needs a token, so nobody was logged out.
     json(res, 200, { ok: true, moved, loggedOut: auth.enabled ? revoked : null }, headers);

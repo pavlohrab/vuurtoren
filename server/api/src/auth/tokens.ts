@@ -123,7 +123,6 @@ export class TokenStore {
   }
 
   /** Make a token; the plain token is returned once and never stored. */
-
   create(label: string, opts: { vault?: boolean } = {}): TokenInfo & { token: string } {
     if (this.list().length >= MAX_TOKENS) {
       throw new Error(`At most ${MAX_TOKENS} sync tokens; revoke one first.`);

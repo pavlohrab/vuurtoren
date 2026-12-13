@@ -1,8 +1,11 @@
 //! "Connect a phone": the computer as its own phone's sync place on the home network. This is the
-//! core without any HTTP library: the same routes,
-//! answers and write rules as the Vuurtoren server's sync API (`server/api/src/server.ts`,
-//! `sync.ts`), so the phone's existing server code works unchanged. The HTTPS listener (with the
-//! certificate pinned in the QR code) goes on top of [`Lan::dispatch`].
+//! core without any HTTP library. It follows the Vuurtoren server's sync API
+//! (`server/api/src/server.ts`, `sync.ts`) closely enough that the phone's existing server code
+//! works unchanged, but it is not a copy of it. It still answers `GET /api/sync/archives`, which
+//! the server dropped, and says "No such archive." where the server says "No such earlier sync
+//! data.". It has no take-over of the vault after the phone that made it is removed. It sends the
+//! raw error of a failed write in a 500, where the server sends "Server error.". The HTTPS
+//! listener (with the certificate pinned in the QR code) goes on top of [`Lan::dispatch`].
 //!
 //! Routes: `GET /api/health`, `POST /api/sync/pair` (a one-time code for a phone token),
 //! `GET /api/sync/list?dir=`, `GET|PUT|DELETE /api/sync/file?path=`. A phone token writes only

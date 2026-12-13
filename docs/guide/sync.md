@@ -56,7 +56,7 @@ device gets its own access, and the password itself isn't saved.
 
 It's easier with a code. Open the server's address in a browser, sign in and press **Show the QR
 code** under Connect a phone. On Android you scan the QR code, and on a computer or an iPhone you
-paste the link under it. The code works once, for 10 minutes, and it never holds your passphrase.
+paste the link under it into **Connect with a pairing code** in Settings → Your devices. The code works once, for 10 minutes, and it never holds your passphrase.
 You can remove a device again on the server's **Your devices** page.
 
 A phone that syncs with your server also uses it as the server that prepares texts, so it can
@@ -67,21 +67,21 @@ prepare the texts you add on the phone. The desktop app doesn't need that, becau
 Use this when you want to begin again with a clean server. Open the server's **Your devices** page,
 open **Start new sync** and press the button. The sync data on the server is moved aside and listed
 as earlier sync data, every device is logged out, and pairing codes that were not used are cleared.
-Each device keeps its own data. With sign-in off on the server, no device is logged out. A browser
-that opens the app on the server's own address, and a client that uses the server's own token, are
-not logged out, and they see that the server no longer holds the sync data.
+Each device keeps its own data. With sign-in off on the server, no device is logged out, and each
+one sees that the server no longer holds the sync data.
 
 Connect every device again. On each device, open Settings → Your devices and choose **Stop
-syncing**. Your data stays on the device. Then, on the server's page, choose Connect a phone and
-press **Show the QR code**. On a phone, scan the code. On a computer or an iPhone, paste the link
-under it. The server is empty now, so choose **Start syncing from this device** on one device and
-**Join your synced data** on the others. **Start new sync** is the button on the server's page that
-empties the server. **Start syncing from this device** is the choice in the app that fills the
-empty server with that device's data.
+syncing**. Your data stays on the device. Then, on the server's page, choose **Connect a phone** and
+press **Show the QR code**. On a phone, scan the code. On a computer or an iPhone, copy the link
+under the code and paste it under **Connect with a pairing code** in Settings → Your devices. The
+server is empty now, so the first device that connects is offered **Start syncing from this
+device**, and the devices after it are offered **Join your synced data**. **Start new sync** is the
+button on the server's page that empties the server. **Start syncing from this device** is the
+choice in the app that fills the empty server with that device's data.
 
 The earlier sync data is listed under **Earlier sync data** with its date and size. **Put back**
 makes it the sync data again. The current sync data moves aside first, and every device is logged
-out again. Devices then join it with the passphrase it had. **Delete** removes earlier sync
+out again, unless sign-in is off. Devices then join it with the passphrase it had. **Delete** removes earlier sync
 data for good, and nothing else deletes it. Earlier sync data counts toward the server's sync space,
 so delete what you no longer need.
 

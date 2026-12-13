@@ -282,7 +282,7 @@ export class SyncFiles {
     return moved;
   }
 
-  /** The archived copies with their time (from the name) and size, newest first. */
+  /** The archives with their time (from the name) and size, newest first. */
   archiveList(): { name: string; at: string; bytes: number }[] {
     return this.archives().map((name) => ({
       name,

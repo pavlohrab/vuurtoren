@@ -1,5 +1,5 @@
 /** `/api/sync`: sealed files of devices, opened by a session or a sync token (and nothing else). */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
@@ -654,6 +654,56 @@ describe("/api/sync: start new sync from the page", () => {
       headers: { cookie, "x-vuurtoren": "1", origin: "https://evil.example" },
     });
     expect(res.status).toBe(403);
+    expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe("{live}");
+    expect(readdirSync(join(dir, "sync"))).toEqual(["vuurtoren"]);
+  });
+
+  it("a cookie without X-Vuurtoren or a JSON body cannot use a page action", async () => {
+    const cookie = await session();
+    await writeFile(cookie, "vuurtoren/vault.json", "{live}");
+    // What a plain form on another site could send: the cookie travels, the custom header does not.
+    for (const [path, method] of [
+      ["/api/sync/start-new", "POST"],
+      ["/api/sync/put-back?name=vuurtoren-replaced-x", "POST"],
+      ["/api/sync/archived?name=vuurtoren-replaced-x", "DELETE"],
+    ] as const) {
+      const res = await fetch(`${base}${path}`, { method, headers: { cookie } });
+      expect(res.status, path).toBe(403);
+    }
+    expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe("{live}");
+    expect(readdirSync(join(dir, "sync"))).toEqual(["vuurtoren"]);
+  });
+
+  it("put back refuses names that are not earlier sync data, and moves nothing", async () => {
+    const cookie = await session();
+    await writeFile(cookie, "vuurtoren/vault.json", "{live}");
+    // A folder next to the sync folder: `../x` would reach it if the name were not checked.
+    mkdirSync(join(dir, "x"));
+    writeFileSync(join(dir, "x", "vault.json"), "{outside}");
+    for (const bad of ["../x", "vuurtoren", "", "vuurtoren-replaced-../x"]) {
+      const r = await asSession(cookie, `/api/sync/put-back?name=${encodeURIComponent(bad)}`);
+      expect(r.status, bad).toBe(404);
+    }
+    expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe("{live}");
+    expect(readFileSync(join(dir, "x", "vault.json"), "utf8")).toBe("{outside}");
+    expect(readdirSync(join(dir, "sync"))).toEqual(["vuurtoren"]);
+  });
+
+  it("with sign-in off a page action from another site is refused as sync from another site", async () => {
+    await restart({ open: true });
+    await fetch(file("vuurtoren/vault.json"), {
+      method: "PUT",
+      headers: { "x-vuurtoren": "1" },
+      body: "{live}",
+    });
+    const res = await fetch(`${base}/api/sync/start-new`, {
+      method: "POST",
+      headers: { "x-vuurtoren": "1", origin: "https://evil.example" },
+    });
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { error: string }).error).toContain(
+      "Sync from another site needs sign-in",
+    );
     expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe("{live}");
     expect(readdirSync(join(dir, "sync"))).toEqual(["vuurtoren"]);
   });

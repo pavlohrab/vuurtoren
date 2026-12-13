@@ -1084,7 +1084,7 @@ Every change is an event in the append-only log, and the events are what sync ca
 
 The devices meet in the place the user chose in the setup list (the **sync option**). It is one of four:
 
-- **A Vuurtoren server** (`/api/sync`). A sync token made on that server's Your devices page gives access to that server's sync and its language server, and nothing else. The page served by that server makes its own token with its session. A phone trades a one-time pairing code from Add a phone for its own token, which it keeps in its key store.
+- **A Vuurtoren server** (`/api/sync`). A sync token gives access to that server's sync and its language server, and nothing else. A device gets its own sync token by trading a pairing code from the server's Your devices page, or by signing in with the server's user name and password. It keeps the token in its key store.
 - **A folder you already sync** (desktop app). Writes go to a temporary file and are renamed, and links inside the folder are not followed.
 - **WebDAV** (desktop app), with PROPFIND, PUT and MKCOL. The app sends the requests itself, so no CORS setup is needed, and it asks once before it sends to a new address.
 - **Your computer** (Connect a phone). The computer answers the phone like a Vuurtoren server, over HTTPS pinned to the certificate in its QR code, from its own folder or the one it syncs.
@@ -1167,7 +1167,7 @@ When the key store has no key for the place, sync stops by itself and Settings a
 
 **A restored backup** gets a new device id (two devices restored from one backup never share one). Its events not yet sent move to the new id (same event ids, so a device that has them skips them), so they still reach the other devices.
 
-**On a Vuurtoren server** a sync token belongs to one device. The first device folder it writes is its own, and it writes only there and the blobs. It may create `vault.json` when there is none. Replacing it needs a session, the server's token, the sync token that made it, or one made with `vault` allowed (**May change the passphrase and recovery key**, which the page's own token has). All sync files share a quota (`VUURTOREN_SYNC_QUOTA_MB`, 2 GB). With sign-in off the server answers this site and `VUURTOREN_ALLOWED_ORIGINS` only.
+**On a Vuurtoren server** a sync token belongs to one device. The first device folder it writes is its own, and it writes only there and the blobs. It may create `vault.json` when there is none. Replacing it needs a session, the server's token, the sync token that made it, or one made with `vault` allowed. All sync files share a quota (`VUURTOREN_SYNC_QUOTA_MB`, 2 GB). With sign-in off the server answers this site and `VUURTOREN_ALLOWED_ORIGINS` only.
 
 **A lost device** keeps the data key. Revoking its sync token closes a Vuurtoren server to it. To be safe, start new sync data in a new place with a new passphrase and join it from the other devices (a new vault starts every device's bookkeeping over).
 

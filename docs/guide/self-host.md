@@ -87,7 +87,8 @@ one before its first start:
 Keep `vuurtoren/vault.json` and every folder under `vuurtoren/devices` together: without the vault
 your devices can't open the data. Then point your devices at the new address.
 
-Make that backup before you reset or delete anything on a server.
+Make that backup before you reset or delete anything on a server. To begin again with a clean
+server, see [Start new sync](sync.md#start-new-sync).
 
 ## Update
 

@@ -156,7 +156,7 @@ describe("credentials refused", () => {
     );
     await expect(wrong.list("")).rejects.toThrow("Your server did not accept the sync token.");
     await expect(wrong.list("")).rejects.toBeInstanceOf(TokenRefusedError);
-    // The server's own page sends no token (its sign-in does): a 401 there stops nothing.
+    // With no token a 401 is still a refusal that stops sync, but not a TokenRefusedError.
     const page = serverStore("https://vuurtoren.example", "", fakeServer(new Map(), "ksync_t"));
     await expect(page.list("")).rejects.not.toBeInstanceOf(TokenRefusedError);
     // Each 401 stops a sync that is under way, also in the middle of downloading files.
