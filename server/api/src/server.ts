@@ -10,8 +10,10 @@
  *   GET    /api/sync/file?path=   a sync file
  *   PUT    /api/sync/file?path=   write one (raw body)
  *   DELETE /api/sync/file?path=   remove one
- *   POST   /api/sync/archive      move the sync data aside        (a session, or a sync token
- *   POST   /api/sync/restore?name=[&replace=1]  put it back        that may replace the vault)
+ *   POST   /api/sync/archive      move the sync data aside
+ *   POST   /api/sync/restore?name=[&replace=1]  put it back
+ *   These two take a session, or a sync token that may replace vault.json. While no token
+ *   may replace it (after Start new sync or Put back), any sync token may.
  *   A sync token writes only its own device's folder and images; with auth off, /api/sync
  *   answers this site and VUURTOREN_ALLOWED_ORIGINS only.
  *
@@ -104,7 +106,7 @@ export function createApiServer(opts: ApiOptions): Server {
         const { done, makesVault, takesVault } = mayWrite(who, parts, method);
         if (method === "PUT") {
           const bytes = new Uint8Array(await readBody(req, MAX_SYNC_FILE_BYTES));
-          // The body took time: start new sync or put back may have signed this token out since.
+          // The body took time: Start new sync or Put back may have logged this token out since.
           if (who.via === "sync" && !auth.syncTokens.get(who.tokenId)) {
             throw new HttpFail(401, "Sign-in required.");
           }
@@ -207,12 +209,13 @@ export function createApiServer(opts: ApiOptions): Server {
     if (who.via !== "sync") return { done: () => undefined, makesVault: false, takesVault: false };
     const rights = auth.syncTokens.get(who.tokenId);
     if (!rights) throw new HttpFail(401, "Sign-in required.");
+    const vaultWrite = parts.length === 2 && parts[0] === "vuurtoren" && parts[1] === "vault.json";
     const verdict = syncWriteProblem(
       parts,
       method,
       rights,
       sync.exists(parts),
-      auth.syncTokens.vaultHeld(),
+      vaultWrite && auth.syncTokens.vaultHeld(),
     );
     if ("problem" in verdict) throw new HttpFail(403, verdict.problem);
     if (verdict.claim) {
