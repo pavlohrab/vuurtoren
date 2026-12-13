@@ -6,9 +6,12 @@ export class SyncPlaceError extends OurError {
   override readonly name: string = "SyncPlaceError";
   /** The place refused this device's sign-in (a 401): sync stops (`isRefused` in @app/db). */
   readonly refused: boolean;
-  constructor(message: string, opts: { refused?: boolean } = {}) {
+  /** No answer came at all (offline, a wrong address). Any answer, even a 500, is not this. */
+  readonly unreachable: boolean;
+  constructor(message: string, opts: { refused?: boolean; unreachable?: boolean } = {}) {
     super(message);
     this.refused = opts.refused === true;
+    this.unreachable = opts.unreachable === true;
   }
 }
 

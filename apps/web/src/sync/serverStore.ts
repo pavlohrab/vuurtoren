@@ -24,7 +24,7 @@ export function serverStore(
         headers: { ...auth, ...init.headers },
       });
     } catch {
-      throw new SyncPlaceError(`Cannot reach ${placeName(kind)}.`);
+      throw new SyncPlaceError(`Cannot reach ${placeName(kind)}.`, { unreachable: true });
     }
     if (res.status === 401) {
       // A token the server refused stays refused, so sync stops trying it. Whether the server

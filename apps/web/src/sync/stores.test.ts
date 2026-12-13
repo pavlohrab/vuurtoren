@@ -148,6 +148,13 @@ describe("messages name the place you chose", () => {
   it("your server", async () => {
     const store = serverStore("https://vuurtoren.example", "t", offline);
     await expect(store.list("")).rejects.toThrow("Cannot reach your server.");
+    // No answer at all is the only failure that is "can't reach".
+    expect(await store.list("").catch((e) => e)).toMatchObject({ unreachable: true });
+    expect(
+      await serverStore("https://vuurtoren.example", "t", answers(507))
+        .list("")
+        .catch((e) => e),
+    ).toMatchObject({ unreachable: false });
     const failing = serverStore("https://vuurtoren.example", "t", answers(500));
     await expect(failing.list("")).rejects.toThrow(
       "Your server returned an error (500). Try again later.",
@@ -192,6 +199,7 @@ describe("credentials refused", () => {
       throw new TypeError("network");
     }) as typeof fetch);
     await expect(offline.get("a")).rejects.toThrow("Cannot reach the WebDAV address.");
+    expect(await offline.get("a").catch((e) => e)).toMatchObject({ unreachable: true });
     expect(isRefused(await offline.get("a").catch((e) => e))).toBe(false);
   });
 

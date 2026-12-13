@@ -144,11 +144,24 @@ export function watchClient<T extends object>(
   });
 }
 
+/** Sync's message when the place answered, but not as it should (a full sync space, a crash). */
+export const syncUnfinished = (kind: PlaceKind): string =>
+  `Sync with ${placeName(kind)} did not finish. Your changes stay on this device.`;
+
+/** True when `error` says no answer came at all (`SyncPlaceError.unreachable`). */
+const unreachable = (error: unknown): boolean =>
+  error instanceof Error && (error as { unreachable?: unknown }).unreachable === true;
+
 /**
- * The message for a failed sync: why it stopped (`SyncStatus.stopped`), or that the place can't be
- * reached. For `otherData` the line is true for a place with other sync data and for one with none.
+ * The message for a failed sync: why it stopped (`SyncStatus.stopped`), that the place can't be
+ * reached, or that it answered and the sync did not finish. For `otherData` the line is true for a
+ * place with other sync data and for one with none.
  */
-export const syncFailed = (kind: PlaceKind, stopped: SyncStatus["stopped"]): string =>
+export const syncFailed = (
+  kind: PlaceKind,
+  stopped: SyncStatus["stopped"],
+  error?: unknown,
+): string =>
   stopped === "loggedOut"
     ? "The server logged this device out, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again."
     : stopped === "refused"
@@ -157,7 +170,9 @@ export const syncFailed = (kind: PlaceKind, stopped: SyncStatus["stopped"]): str
         ? "Your computer no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices and press Scan the code again."
         : stopped === "otherData"
           ? `${placeName(kind, "The")} no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.`
-          : syncUnreachable(kind);
+          : unreachable(error)
+            ? syncUnreachable(kind)
+            : syncUnfinished(kind);
 
 /**
  * Report a failed sync. A sync that stopped carries no detail: its reason would repeat the
@@ -169,7 +184,7 @@ export function reportSyncFailed(
   stopped: SyncStatus["stopped"],
   now: number = Date.now(),
 ): void {
-  const message = syncFailed(kind, stopped);
+  const message = syncFailed(kind, stopped, error);
   if (stopped) reportDegraded("sync", message, undefined, now, { stopped: true });
   else reportDegraded("sync", message, error, now);
 }

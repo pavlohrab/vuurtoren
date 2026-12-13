@@ -13,6 +13,7 @@ import {
   syncUnreachable,
   watchClient,
 } from "./degraded.js";
+import { SyncPlaceError } from "../sync/errors.js";
 import { freshnessHeld, holdFreshness, onFreshnessReleased } from "./freshness.js";
 import { nlpOutage } from "./liveSettings.js";
 
@@ -56,7 +57,12 @@ describe("degraded signal", () => {
       { source: "sync", message: syncFailed("server", "refused"), since: 1000, stopped: true },
     ]);
     // A place that can't be reached keeps the reason as its detail.
-    reportSyncFailed("server", new Error("Cannot reach your server."), null, 2000);
+    reportSyncFailed(
+      "server",
+      new SyncPlaceError("Cannot reach your server.", { unreachable: true }),
+      null,
+      2000,
+    );
     expect(degradedEntries()).toEqual([
       {
         source: "sync",
@@ -131,7 +137,27 @@ describe("sync that failed", () => {
     expect(syncFailed("server", "loggedOut")).toBe(
       "The server logged this device out, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
     );
-    expect(syncFailed("server", null)).toBe(syncUnreachable("server"));
+    const offline = new SyncPlaceError("Cannot reach your server.", { unreachable: true });
+    expect(syncFailed("server", null, offline)).toBe(syncUnreachable("server"));
+  });
+
+  it("says can't reach only when the place did not answer, and names the reason Settings shows", () => {
+    // A full sync space (507), a refused vault write (403) and a crash (500) are answers.
+    const full = new SyncPlaceError("The sync space on this server is full (2048 MB).");
+    expect(syncFailed("server", null, full)).toBe(
+      "Sync with your server did not finish. Your changes stay on this device.",
+    );
+    expect(syncFailed("computer", null, full)).toMatch(/^Sync with your computer did not finish\./);
+    expect(syncFailed("server", null, new Error("Something else"))).not.toMatch(/can't reach/);
+    reportSyncFailed("server", full, null, 1000);
+    expect(degradedEntries()).toEqual([
+      {
+        source: "sync",
+        message: "Sync with your server did not finish. Your changes stay on this device.",
+        detail: full.message,
+        since: 1000,
+      },
+    ]);
   });
 
   it("says a refused place refused, never that it can't be reached", () => {
