@@ -619,4 +619,16 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     expect(await screen.findByRole("button", { name: "Scan the code again" })).toBeVisible();
     expect(screen.queryByText(LINE)).toBeNull();
   });
+
+  it("a stopped device has no passphrase buttons: they would change data it no longer syncs", async () => {
+    for (const stopped of ["loggedOut", "refused", "otherData"] as const) {
+      const { unmount } = setup({ syncStatus: async () => ({ ...OUT, stopped }) });
+      expect(await screen.findByRole("heading", { name: "Sync stopped" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Change passphrase…" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Make a new recovery key…" })).toBeNull();
+      unmount();
+    }
+    setup({ syncStatus: async () => ({ ...OUT, error: null, stopped: null }) });
+    expect(await screen.findByRole("button", { name: "Change passphrase…" })).toBeVisible();
+  });
 });

@@ -25,7 +25,8 @@ docker compose -f deploy/compose.yml up -d
 Make the password hash with
 `docker run --rm -it ghcr.io/pavlohrab/vuurtoren-api:latest hash-password`. Put HTTPS in front of
 the port (a Cloudflare Tunnel or a reverse proxy) and open the address: it shows **Your devices**.
-Sign-in is off while `.env` sets no password (`VUURTOREN_PASSWORD_HASH` or `VUURTOREN_PASSWORD`). Leave it unset only for a server on localhost.
+Sign-in is off while `.env` sets no password (`VUURTOREN_PASSWORD_HASH` or
+`VUURTOREN_PASSWORD`). Leave it unset only for a server on localhost.
 
 ## Check it
 

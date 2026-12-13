@@ -77,16 +77,17 @@ syncing**. Your data stays on the device. Then connect it with a new pairing cod
 above. The first device that connects is offered **Start syncing from this device**, and the others
 are offered **Join your synced data**.
 
-**Put back** moves the current sync data aside and makes the earlier sync data the sync data again.
-Every device is logged out. Connect each one again with a new pairing code and the passphrase of
-that data.
+Next to an entry under **Earlier sync data**, **Put back** moves the current sync data aside and
+makes that earlier sync data the sync data again. Every device is logged out. Connect each one
+again with a new pairing code and the passphrase of that data.
 
-**Delete** removes earlier sync data permanently. The server never deletes it by itself, and it
-counts toward the server's sync space, so delete what you no longer need.
+Next to an entry under **Earlier sync data**, **Delete** removes it permanently. The server never
+deletes it by itself, and it counts toward the server's sync space, so delete what you no longer
+need.
 
 With sign-in off no device is logged out. A device that finds other sync data on the server, or
 none, stops syncing and says so. Choose **Stop syncing** on it and set up sync again. If you put its
-own data back, it goes on the next time you open Vuurtoren.
+own data back, close Vuurtoren on that device and open it again, and it goes on syncing.
 
 ## WebDAV (Nextcloud)
 

@@ -153,9 +153,11 @@ export const syncFailed = (kind: PlaceKind, stopped: SyncStatus["stopped"]): str
     ? "The server logged this device out, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again."
     : stopped === "refused"
       ? `${placeName(kind, "The")} did not accept ${kind === "webdav" ? "the user name or password" : "the sync token"}, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.`
-      : stopped === "otherData"
-        ? `${placeName(kind, "The")} no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.`
-        : syncUnreachable(kind);
+      : stopped === "otherData" && kind === "computer"
+        ? "Your computer no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices and press Scan the code again."
+        : stopped === "otherData"
+          ? `${placeName(kind, "The")} no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.`
+          : syncUnreachable(kind);
 
 /**
  * Report a failed sync. A sync that stopped carries no detail: its reason would repeat the

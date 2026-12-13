@@ -1268,6 +1268,9 @@ describe("secrets in the key store, not in plain storage", () => {
     const tried = gone.calls;
     clock.t += 60_000;
     expect(await laptop.sync.auto("timer")).toMatchObject({ ran: false, stopped: "refused" });
+    // Also not when the app is closed with a change that was not sent.
+    await laptop.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
+    await laptop.sync.services.syncBeforeLeaving!();
     expect(gone.calls).toBe(tried);
   });
 

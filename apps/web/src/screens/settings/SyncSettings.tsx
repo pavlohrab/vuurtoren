@@ -125,7 +125,8 @@ export function SyncSettings() {
       {status.data.place ? (
         <>
           <SyncOn status={status.data} />
-          <Secrets onRecovery={setRecovery} />
+          {/* Stopped: the passphrase would change data this device no longer syncs. */}
+          {status.data.stopped ? null : <Secrets onRecovery={setRecovery} />}
         </>
       ) : (
         <NotSyncing status={status.data} onRecovery={setRecovery} />

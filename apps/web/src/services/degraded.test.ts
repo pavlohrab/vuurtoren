@@ -154,5 +154,9 @@ describe("sync that failed", () => {
       "Your server no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.",
     );
     expect(syncFailed("folder", "otherData")).toMatch(/^The folder no longer holds /);
+    // A phone gets the computer's key again by scanning its code, on the screen it is sent to.
+    expect(syncFailed("computer", "otherData")).toBe(
+      "Your computer no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices and press Scan the code again.",
+    );
   });
 });

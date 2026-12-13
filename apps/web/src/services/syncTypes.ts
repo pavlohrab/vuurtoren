@@ -76,8 +76,7 @@ export interface SyncStatus {
    * Why sync stopped by itself, or null. The place refused this device's sign-in: `loggedOut` when
    * a server place that synced before refused it, `refused` for any other place or a token that
    * never synced. `otherData`: the place answered and holds other sync data, or none. Stop
-   * syncing, or a Sync now that works, ends it. `otherData` also ends when the app starts again
-   * and finds this device's data back.
+   * syncing ends it. With `otherData` the app also looks once when it starts.
    */
   stopped: null | "loggedOut" | "refused" | "otherData";
   /** Every device that syncs to the place (after a sync). */

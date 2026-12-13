@@ -86,8 +86,8 @@ interface Saved {
   replaces?: string[];
   /**
    * Why this device no longer syncs by itself (`SyncStatus.stopped`). After a refused sign-in each
-   * try would count as a failed sign-in there, so only a Sync now that works, or Stop syncing,
-   * ends it. With `otherData` the app also looks once each time it starts.
+   * try would count as a failed sign-in there. Stop syncing ends it. With `otherData` the app also
+   * looks once when it starts.
    */
   stopped?: NonNullable<SyncStatus["stopped"]>;
 }
