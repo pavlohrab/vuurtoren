@@ -58,35 +58,34 @@ It's easier with a code. Open the server's address in a browser, sign in and pre
 code** under Connect a phone. On Android you scan the QR code, and on a computer or an iPhone you
 paste the link under it into **Connect with a pairing code** in Settings → Your devices. The code
 works once and expires after 10 minutes. It never holds your passphrase.
-You can remove a device again on the server's **Your devices** page.
+You can remove a device again on the server's page.
 
 A phone that syncs with your server also uses it as the server that prepares texts, so it can
 prepare the texts you add on the phone. The desktop app doesn't need that, because it has its own.
 
 ## Start new sync
 
-Use this when you want to begin again with an empty server. Open the server's **Your devices**
-page, open **Start new sync** and press the button.
+Use this when you want to begin again with an empty server. Open the server's page, open **Start
+new sync** and press the button.
 
 The sync data on the server is moved aside, and you can find it under **Earlier sync data** with its
 date and size. Every device is logged out and keeps its own data. Pairing codes that were not used
-stop working. With sign-in off no device is logged out, and each one says that the server no longer
-holds the sync data.
+stop working.
 
 Connect every device again. On each device, open Settings → Your devices and choose **Stop
-syncing**. Your data stays on the device. Then, on the server's page, choose **Connect a phone** and
-press **Show the QR code**. On a phone, scan the code. On a computer or an iPhone, copy the link
-under the code and paste it under **Connect with a pairing code** in Settings → Your devices. The
-server is empty now, so the first device that connects is offered **Start syncing from this
-device**, and the devices after it are offered **Join your synced data**.
+syncing**. Your data stays on the device. Then connect it with a new pairing code, as described
+above. The first device that connects is offered **Start syncing from this device**, and the others
+are offered **Join your synced data**.
 
 **Put back** moves the current sync data aside and makes the earlier sync data the sync data again.
-Every device is logged out, and you connect each one again with the passphrase of that data. With
-sign-in off no device is logged out: a device that already uses that data keeps syncing, and the
-others set up sync again.
+Every device is logged out. Connect each one again with a new pairing code and the passphrase of
+that data.
 
 **Delete** removes earlier sync data permanently. The server never deletes it by itself, and it
 counts toward the server's sync space, so delete what you no longer need.
+
+With sign-in off no device is logged out. A device that finds other sync data, or none, has to set
+up sync again.
 
 ## WebDAV (Nextcloud)
 
@@ -124,7 +123,7 @@ You can change your passphrase in Settings → Your devices, and your other devi
 you lose your passphrase, type the recovery key where Vuurtoren asks for the passphrase. To stop
 syncing on one device, use Settings → Your devices; its data stays on it.
 
-If you lose a device, press **Remove** next to it on the server's **Your devices** page. The
+If you lose a device, press **Remove** next to it on the server's page. The
 server logs that device out, so it can't sync until you connect it again. The words and texts on
 the device stay there.
 

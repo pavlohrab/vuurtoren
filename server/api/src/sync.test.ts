@@ -460,10 +460,10 @@ describe("/api/sync: what a sync token may write", () => {
     expect(listed.headers.get("access-control-allow-origin")).toBe("https://app.example");
   });
 
-  it("with sign-in off another site cannot write or remove a sync file", async () => {
+  it("with sign-in off, a write or delete from another site is refused by two checks", async () => {
     await restart({ open: true });
-    // Even with the X-Vuurtoren header. Two checks refuse it, the sync guard and the CSRF check,
-    // so the test fails only when both are off.
+    // `auth.foreignOrigin` refuses this request and so does `auth.csrf`, so the test fails only
+    // when both are gone.
     const evil = { origin: "https://evil.example", "x-vuurtoren": "1" };
     for (const method of ["PUT", "DELETE"]) {
       const cross = await fetch(file("vuurtoren/vault.json"), {

@@ -18,8 +18,9 @@
  *   token holds that right (after Start new sync or Put back), any sync token may, and the
  *   first to write the vault takes it.
  *   A sync token writes only its own device's folder and images. With sign-in off, anyone who
- *   reaches the server may read and write them, but /api/sync answers this site and
- *   VUURTOREN_ALLOWED_ORIGINS only.
+ *   reaches the server may read and write them, but /api/sync refuses a request from another
+ *   site. A site in VUURTOREN_ALLOWED_ORIGINS passes only when the browser does not send
+ *   `Sec-Fetch-Site: cross-site`.
  *
  * The server's page (signed in, never a sync token):
  *   POST   /api/sync/pair-code         a one-time pairing code for a phone

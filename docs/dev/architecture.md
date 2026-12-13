@@ -161,8 +161,8 @@ flowchart LR
 A server stores encrypted sync files and gives devices access to the language tools. nginx
 (`deploy/nginx.conf.template`) serves one page, **Your devices** (`deploy/devices`). It also proxies
 `/api/` to `server/api` and `/nlp/` to `server/nlp`, asking `/api/auth/check` first
-(`auth_request`). The check accepts a session cookie or the server's `VUURTOREN_TOKEN`, and for
-`/api/sync` and `/nlp/` also a device's sync token. A phone that syncs with a server uses that
+(`auth_request`). The check accepts a session cookie or the server's own token when it has one, and
+for `/api/sync` and `/nlp/` also a device's sync token. A phone that syncs with a server uses that
 server's `/nlp` with its sync token, and the desktop app uses its bundled one. A session may read
 sync files but not write them (a 403); only a sync token or the server's token writes.
 

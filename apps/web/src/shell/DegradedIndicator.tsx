@@ -89,7 +89,7 @@ export function DegradedIndicator() {
           </li>
         ))}
       </ul>
-      {/* A stopped sync waits for the user in Your devices, because trying again does not help. */}
+      {/* A stopped sync is fixed in Your devices, because trying again does not help. */}
       {entries.some((e) => e.stopped) ? (
         <Button
           size="sm"

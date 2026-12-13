@@ -8,7 +8,8 @@
  *   VUURTOREN_DB         the desktop app's data file (default: where the app keeps it)
  *   VUURTOREN_NLP_URL    language server for check_coverage and save_text, e.g. your Vuurtoren
  *                      server's https://vuurtoren.example.com/nlp (optional)
- *   VUURTOREN_NLP_TOKEN  sent as a bearer token to VUURTOREN_NLP_URL (the server's VUURTOREN_TOKEN)
+ *   VUURTOREN_NLP_TOKEN  sent as a bearer token to VUURTOREN_NLP_URL; a token the server accepts,
+ *                      empty when sign-in is off
  *   VUURTOREN_ANKI_URL   AnkiConnect (default http://127.0.0.1:8765); VUURTOREN_ANKI_KEY if set
  *   VUURTOREN_DECK       deck override; by default the language profile decides (its MCP
  *                      destination, else its default deck)
