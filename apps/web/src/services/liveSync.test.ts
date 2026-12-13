@@ -1473,6 +1473,46 @@ describe("secrets in the key store, not in plain storage", () => {
     }
   });
 
+  it("a server that answers 429 gets no request until its Retry-After has passed", async () => {
+    // A logged-out device behind a busy address: the sign-in limit answers before the 401 can.
+    const clock = { t: Date.UTC(2026, 10, 26, 9) };
+    const busy = { on: false, calls: 0, until: 0 };
+    const inner = fakeServer(new Map(), "ksync_t");
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!busy.on) return inner(input, init);
+      busy.calls++;
+      if (clock.t < busy.until) {
+        return Response.json(
+          { ok: false, error: "Too many sign-in attempts. Wait a moment and try again." },
+          { status: 429, headers: { "retry-after": "600" } },
+        );
+      }
+      return new Response("{}", { status: 401 });
+    }) as typeof globalThis.fetch;
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock, { tokens: memTokens() });
+    await laptop.sync.services.setUpSync(
+      { kind: "server", url: SERVER, token: "ksync_t" },
+      "start",
+      PASS,
+      "Laptop",
+    );
+    busy.on = true;
+    busy.until = clock.t + 60_000 + 600_000;
+    clock.t += 60_000;
+    expect(await laptop.sync.auto("timer")).toMatchObject({ ran: true, stopped: null });
+    expect(busy.calls).toBe(1);
+    // Every 15 s for ten minutes: nothing is sent.
+    for (let waited = 15_000; waited < 600_000; waited += 15_000) {
+      clock.t += 15_000;
+      expect(await laptop.sync.auto("timer")).toMatchObject({ ran: false });
+    }
+    expect(busy.calls).toBe(1);
+    // Then the server answers with the 401, and the device knows it was logged out.
+    clock.t += 15_000;
+    expect(await laptop.sync.auto("timer")).toMatchObject({ ran: true, stopped: "loggedOut" });
+    expect(busy.calls).toBe(2);
+  });
+
   it("a typed token the server refuses stops automatic sync until Sync now works", async () => {
     const clock = { t: Date.UTC(2026, 10, 26, 9) };
     const refused = { on: false, calls: 0 };

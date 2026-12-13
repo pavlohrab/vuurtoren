@@ -8,10 +8,16 @@ export class SyncPlaceError extends OurError {
   readonly refused: boolean;
   /** No answer came at all (offline, a wrong address). Any answer, even a 500, is not this. */
   readonly unreachable: boolean;
-  constructor(message: string, opts: { refused?: boolean; unreachable?: boolean } = {}) {
+  /** The place asked to wait this long before the next try (a 429's Retry-After). */
+  readonly retryAfterMs?: number;
+  constructor(
+    message: string,
+    opts: { refused?: boolean; unreachable?: boolean; retryAfterMs?: number } = {},
+  ) {
     super(message);
     this.refused = opts.refused === true;
     this.unreachable = opts.unreachable === true;
+    if (opts.retryAfterMs !== undefined) this.retryAfterMs = opts.retryAfterMs;
   }
 }
 

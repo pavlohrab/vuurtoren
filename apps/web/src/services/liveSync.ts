@@ -210,6 +210,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
   let setups = 0;
   let lastAttempt = 0;
   let lastFailed = false;
+  /** The place asked to wait (a 429's Retry-After): automatic sync sends nothing before this. */
+  let waitUntil = 0;
   /** The log's head after the last finished sync sent it all: unchanged means nothing to send. */
   let syncedAt: number | null = null;
   /** The head as last watched, and since when it is so (`auto("local")`). */
@@ -408,9 +410,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
       const after = (await repo.head()).seq;
       syncedAt = after === before + applied ? after : before;
       lastFailed = false;
+      waitUntil = 0;
       return { status: status(next), applied, changed: applied > 0 || received > 0 };
     } catch (caught) {
       lastFailed = true;
+      waitUntil = now() + ((caught as { retryAfterMs?: number }).retryAfterMs ?? 0);
       const stopped = stoppedBy(saved, caught);
       const e = stopped === "loggedOut" ? new LoggedOutError() : caught;
       const next: Saved = { ...saved, error: messageOf(e), ...(stopped ? { stopped } : {}) };
@@ -894,6 +898,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
   /** Should `why` sync now? */
   async function due(why: AutoSync): Promise<boolean> {
     const since = now() - lastAttempt;
+    if (now() < waitUntil) return false;
     if (lastFailed && since < PULL_EVERY_MS) return false;
     switch (why) {
       case "start":

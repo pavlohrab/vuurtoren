@@ -34,6 +34,13 @@ export function serverStore(
         refused: true,
       });
     }
+    // Too many sign-in attempts from this address: the next try waits as long as the server asks.
+    if (res.status === 429) {
+      const seconds = Number(res.headers.get("retry-after"));
+      throw new SyncPlaceError((await readError(res, kind)).message, {
+        retryAfterMs: (seconds > 0 ? seconds : 60) * 1000,
+      });
+    }
     // The user's computer moved to another place: it says where to go now.
     if (res.status === 410) {
       const said = (await res.json().catch(() => ({}))) as { error?: string };
