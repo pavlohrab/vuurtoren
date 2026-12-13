@@ -14,7 +14,6 @@ import {
 } from "./degraded.js";
 import { freshnessHeld, holdFreshness, onFreshnessReleased } from "./freshness.js";
 import { nlpOutage } from "./liveSettings.js";
-import { LoggedOutError, SyncPlaceError } from "../sync/errors.js";
 
 afterEach(() => resetDegraded());
 
@@ -96,11 +95,24 @@ describe("sync that stopped answering", () => {
 
 describe("sync that failed", () => {
   it("says the server logged the device out, not that it can't be reached", () => {
-    expect(syncFailed("server", new LoggedOutError())).toBe(
+    expect(syncFailed("server", "loggedOut")).toBe(
       "The server logged this device out, so sync stopped. Open Settings → Your devices to connect it again.",
     );
-    expect(syncFailed("server", new SyncPlaceError("Cannot reach your server."))).toBe(
-      syncUnreachable("server"),
+    expect(syncFailed("server", null)).toBe(syncUnreachable("server"));
+  });
+
+  it("says a refused place refused, never that it can't be reached", () => {
+    expect(syncFailed("server", "refused")).toBe(
+      "Your server did not accept the sync token, so sync stopped. Open Settings → Your devices to connect this device again.",
     );
+    expect(syncFailed("computer", "refused")).toBe(
+      "Your computer did not accept the sync token, so sync stopped. Open Settings → Your devices to connect this device again.",
+    );
+    expect(syncFailed("webdav", "refused")).toBe(
+      "The WebDAV address did not accept the user name or password, so sync stopped. Open Settings → Your devices to connect this device again.",
+    );
+    for (const kind of ["server", "computer", "webdav"] as const)
+      for (const stopped of ["loggedOut", "refused"] as const)
+        expect(syncFailed(kind, stopped)).not.toMatch(/can't reach/);
   });
 });

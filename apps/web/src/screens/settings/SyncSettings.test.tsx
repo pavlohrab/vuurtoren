@@ -31,6 +31,7 @@ const OFF: SyncStatus = {
   last: null,
   error: null,
   needsKey: false,
+  stopped: null,
   devices: [],
   problems: [],
 };
@@ -339,7 +340,6 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
         url: "https://vuurtoren.example.org",
         token: "",
         kept: true,
-        paired: true,
       },
       "join",
       "lange zinnen lezen",
@@ -530,21 +530,39 @@ describe("a phone that can't reach its computer", { timeout: 20_000 }, () => {
 });
 
 describe("a device the server logged out", { timeout: 20_000 }, () => {
-  it("Sync now says why once, never Something went wrong", async () => {
-    const out = new LoggedOutError();
-    const status: SyncStatus = {
-      ...OFF,
-      place: { kind: "server", label: "Vuurtoren server · vuurtoren.example" },
-      error: out.message,
+  const OUT: SyncStatus = {
+    ...OFF,
+    place: { kind: "server", label: "Vuurtoren server · vuurtoren.example" },
+    last: { at: Date.now() - 60_000, sent: 1, received: 2 },
+    error: new LoggedOutError().message,
+    stopped: "loggedOut",
+  };
+
+  it("says sync stopped, with Stop syncing as the next step and no Sync now", async () => {
+    const syncNow = vi.fn(async () => OUT);
+    const { user } = setup({ syncStatus: async () => OUT, syncNow });
+    expect(await screen.findByRole("heading", { name: "Sync stopped" })).toBeVisible();
+    expect(screen.queryByText("Sync is on")).toBeNull();
+    expect(screen.getAllByText(/logged this device out/)).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
+    const stop = screen.getByRole("button", { name: "Stop syncing…" });
+    expect(stop).toHaveClass("k-btn--primary");
+    await user.click(stop);
+    expect(screen.queryByText(/other devices keep syncing/)).toBeNull();
+    expect(screen.getByText(/Stop syncing on this device\?/)).toBeVisible();
+    expect(syncNow).not.toHaveBeenCalled();
+  });
+
+  it("a refused place says sync stopped too", async () => {
+    const refused: SyncStatus = {
+      ...OUT,
+      last: null,
+      error: "Your server did not accept the sync token.",
+      stopped: "refused",
     };
-    const { user } = setup({
-      syncStatus: async () => status,
-      syncNow: async () => {
-        throw new LoggedOutError();
-      },
-    });
-    await user.click(await screen.findByRole("button", { name: "Sync now" }));
-    await waitFor(() => expect(screen.getAllByText(/logged this device out/)).toHaveLength(1));
-    expect(screen.queryByText(/Something went wrong/)).toBeNull();
+    setup({ syncStatus: async () => refused });
+    expect(await screen.findByRole("heading", { name: "Sync stopped" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Stop syncing…" })).toHaveClass("k-btn--primary");
+    expect(screen.getByText(/did not accept the sync token/)).toBeVisible();
   });
 });

@@ -17,6 +17,7 @@ export function createMockSync(
     last: null,
     error: null,
     needsKey: false,
+    stopped: null,
     devices: [],
     problems: [],
   };

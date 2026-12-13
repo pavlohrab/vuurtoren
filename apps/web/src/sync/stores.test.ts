@@ -111,15 +111,8 @@ describe("a Vuurtoren server", () => {
     expect(describeError(raw).message).toBe(
       "Your server returned an error (500). Try again later.",
     );
-    const loggedOut = serverStore(
-      "https://vuurtoren.example",
-      "",
-      (async () => new Response("{}", { status: 401 })) as typeof fetch,
-      "server",
-      true,
-    );
-    const gone = await loggedOut.list("vuurtoren").catch((e: unknown) => e);
-    expect(describeError(gone).message).toBe(new LoggedOutError().message);
+    // liveSync makes this one from a refused token on a place that synced before.
+    expect(describeError(new LoggedOutError()).message).toBe(new LoggedOutError().message);
   });
 });
 
@@ -171,17 +164,8 @@ describe("credentials refused", () => {
     // Each 401 stops a sync that is under way, also in the middle of downloading files.
     for (const store of [wrong, page])
       expect(isRefused(await store.list("").catch((e) => e))).toBe(true);
-    const paired = serverStore(
-      "https://vuurtoren.example",
-      "nope",
-      fakeServer(new Map(), "ksync_t"),
-      "server",
-      true,
-    );
-    await expect(paired.list("")).rejects.toThrow(
-      "The server logged this device out. Stop syncing on this device (Settings → Your devices → Stop syncing), then connect it again: open the server's page, choose Connect a phone, and scan the code or paste its link.",
-    );
-    expect(isRefused(await paired.list("").catch((e) => e))).toBe(true);
+    // The store does not say "logged out": liveSync decides that from whether the place synced.
+    await expect(wrong.list("")).rejects.not.toBeInstanceOf(LoggedOutError);
     const offline = webdavStore("https://dav.example/x", "a", "b", (async () => {
       throw new TypeError("network");
     }) as typeof fetch);

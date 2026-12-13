@@ -21,6 +21,7 @@ import {
   createVault,
   fromBase64,
   holdsVuurtorenData,
+  isRefused,
   keyFromRaw,
   listDevices,
   seedSyncData,
@@ -50,7 +51,7 @@ import {
   saveSyncToken,
 } from "../sync/keyStore.js";
 import { placeLabel } from "../sync/labels.js";
-import { LoggedOutError, TokenRefusedError } from "../sync/errors.js";
+import { LoggedOutError, SyncPlaceError } from "../sync/errors.js";
 import { serverStore } from "../sync/serverStore.js";
 import { webdavStore } from "../sync/webdavStore.js";
 import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./syncTypes.js";
@@ -80,11 +81,11 @@ interface Saved {
   /** Devices this one replaces (the same phone before a reinstall). */
   replaces?: string[];
   /**
-   * The server logged this device out, or did not accept its sync token. It syncs by itself no
-   * more: each try would count as a failed sign-in there. A Sync now that works, or Stop
-   * syncing, ends it.
+   * The place refused this device's sign-in (`SyncStatus.stopped`). It syncs by itself no more:
+   * each try would count as a failed sign-in there. A Sync now that works, or Stop syncing,
+   * ends it.
    */
-  loggedOut?: boolean;
+  stopped?: "loggedOut" | "refused";
 }
 
 /** Where this device keeps the sync key (the OS keychain, or protected browser storage). */
@@ -181,6 +182,16 @@ const sameOrigin = (a: string, b: string): boolean => {
 /** The sync option a place is: a server place pinned to its certificate is the user's computer. */
 const placeKind = (p: SyncPlace): PlaceKind =>
   p.kind === "server" && p.pinned ? "computer" : p.kind;
+
+/**
+ * Whether `error` stops sync on this device. A refused sign-in does: on a server that synced
+ * with this device before, the server logged it out (its owner removed it, started new sync or
+ * put earlier sync data back); anywhere else, or before a first sync, the sign-in is refused.
+ */
+function stoppedBy(saved: Saved, error: unknown): Saved["stopped"] {
+  if (!isRefused(error)) return undefined;
+  return placeKind(saved.place) === "server" && saved.last ? "loggedOut" : "refused";
+}
 
 export function createLiveSync(deps: LiveSyncDeps) {
   const now = deps.now ?? Date.now;
@@ -318,13 +329,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     let store: SyncStore;
     switch (place.kind) {
       case "server":
-        store = serverStore(
-          place.url,
-          place.token,
-          fetch,
-          pinned ? "computer" : "server",
-          place.paired,
-        );
+        store = serverStore(place.url, place.token, fetch, pinned ? "computer" : "server");
         break;
       case "webdav":
         if (!deps.desktop || !places.includes("webdav"))
@@ -367,6 +372,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       last: s?.last ?? null,
       error: s?.error ?? null,
       needsKey: s?.needsKey ?? false,
+      stopped: s?.stopped ?? null,
       devices: s?.devices ?? [],
       problems: s?.problems ?? [],
     };
@@ -404,7 +410,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       });
       received = r.received;
       const kept: Saved = { ...saved };
-      delete kept.loggedOut;
+      delete kept.stopped;
       const next: Saved = {
         ...kept,
         last: { at: now(), sent: r.sent, received: r.received },
@@ -419,13 +425,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
       syncedAt = after === before + applied ? after : before;
       lastFailed = false;
       return { status: status(next), applied, changed: applied > 0 || received > 0 };
-    } catch (e) {
+    } catch (caught) {
       lastFailed = true;
-      save({
-        ...saved,
-        error: messageOf(e),
-        ...(e instanceof TokenRefusedError ? { loggedOut: true } : {}),
-      });
+      const stopped = stoppedBy(saved, caught);
+      const e = stopped === "loggedOut" ? new LoggedOutError() : caught;
+      save({ ...saved, error: messageOf(e), ...(stopped ? { stopped } : {}) });
       throw Object.assign(e instanceof Error ? e : new Error(messageOf(e)), { applied });
     } finally {
       if (applied > 0 || received > 0) deps.changed();
@@ -817,7 +821,6 @@ export function createLiveSync(deps: LiveSyncDeps) {
           url: paired.url,
           token: "",
           kept: true,
-          paired: true,
           pinned,
         };
         const store = await storeOf(place);
@@ -919,25 +922,35 @@ export function createLiveSync(deps: LiveSyncDeps) {
     error: unknown;
     /** The place this device syncs through, for the message when it failed. */
     place: PlaceKind | null;
+    /** Sync stopped by itself (`SyncStatus.stopped`). */
+    stopped: SyncStatus["stopped"];
   }> {
     const saved = read();
     const place = saved ? placeKind(saved.place) : null;
-    if (saved?.loggedOut) {
+    if (saved?.stopped) {
       const error =
-        saved.place.kind === "server" && saved.place.paired
+        saved.stopped === "loggedOut"
           ? new LoggedOutError()
-          : new TokenRefusedError(place ?? "server");
-      return { ran: false, changed: false, applied: 0, error, place };
+          : new SyncPlaceError(saved.error ?? "", { refused: true });
+      return { ran: false, changed: false, applied: 0, error, place, stopped: saved.stopped };
     }
     if (!saved || saved.needsKey || running || !(await due(why))) {
-      return { ran: false, changed: false, applied: 0, error: null, place };
+      return { ran: false, changed: false, applied: 0, error: null, place, stopped: null };
     }
     try {
       const r = await exclusive(() => once());
-      return { ran: true, changed: r.changed, applied: r.applied, error: null, place };
+      return {
+        ran: true,
+        changed: r.changed,
+        applied: r.applied,
+        error: null,
+        place,
+        stopped: null,
+      };
     } catch (e) {
       const applied = (e as { applied?: number }).applied ?? 0;
-      return { ran: true, changed: applied > 0, applied, error: e, place };
+      const stopped = read()?.stopped ?? null;
+      return { ran: true, changed: applied > 0, applied, error: e, place, stopped };
     }
   }
 
@@ -954,14 +967,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
   } | null> {
     if (bundledNlp && !opts.evenWithOwn) return null;
     // The server logged this device out or refused its token, so the token is not sent there.
-    if (read()?.loggedOut) return null;
+    if (read()?.stopped) return null;
     const saved = read()?.place;
     const pairedUrl = saved ? null : readPaired();
     const place: SyncPlace | undefined =
-      saved ??
-      (pairedUrl
-        ? { kind: "server", url: pairedUrl, token: "", kept: true, paired: true }
-        : undefined);
+      saved ?? (pairedUrl ? { kind: "server", url: pairedUrl, token: "", kept: true } : undefined);
     if (place?.kind !== "server" || place.pinned) return null;
     const here = deps.server?.origin ?? (typeof location === "undefined" ? "" : location.origin);
     if (sameOrigin(place.url, here)) return null;

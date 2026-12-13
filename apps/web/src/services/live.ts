@@ -350,7 +350,7 @@ export function createLiveServices(
       // Texts analysed here (or arrived) may still need their English: made in the background.
       // Not on every 5 s look at the log (it read the texts each time).
       if (why !== "local" || r.changed) extras.fillLater();
-      if (r.error && r.place) reportDegraded("sync", syncFailed(r.place, r.error), r.error);
+      if (r.error && r.place) reportDegraded("sync", syncFailed(r.place, r.stopped), r.error);
       else if (r.ran || !sync.configured()) clearDegraded("sync");
       if (r.ran && !r.error) noteSync(r.applied);
       return r.changed;

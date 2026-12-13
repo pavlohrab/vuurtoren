@@ -8,7 +8,7 @@
 
 import { type PlaceKind, placeName } from "@app/db";
 import { NO_LANGUAGE_SERVER_SAID } from "./errors.js";
-import { LoggedOutError } from "../sync/errors.js";
+import type { SyncStatus } from "./syncTypes.js";
 
 export type DegradedSource = "nlp" | "anki" | "ai" | "translate" | "sync";
 
@@ -135,8 +135,13 @@ export function watchClient<T extends object>(
   });
 }
 
-/** Sync failed: the server logged this device out, else it can't be reached. */
-export const syncFailed = (kind: PlaceKind, error: unknown): string =>
-  error instanceof LoggedOutError
+/**
+ * Sync failed: it stopped because the place refused this device (`SyncStatus.stopped`), else
+ * the place can't be reached.
+ */
+export const syncFailed = (kind: PlaceKind, stopped: SyncStatus["stopped"]): string =>
+  stopped === "loggedOut"
     ? "The server logged this device out, so sync stopped. Open Settings → Your devices to connect it again."
-    : syncUnreachable(kind);
+    : stopped === "refused"
+      ? `${placeName(kind, "The")} did not accept ${kind === "webdav" ? "the user name or password" : "the sync token"}, so sync stopped. Open Settings → Your devices to connect this device again.`
+      : syncUnreachable(kind);

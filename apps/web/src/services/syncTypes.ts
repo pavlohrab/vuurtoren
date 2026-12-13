@@ -17,8 +17,6 @@ export type SyncPlace =
        * place keeps an empty `token`.
        */
       kept?: boolean;
-      /** The token was made by connecting with a pairing code, not typed in. */
-      paired?: boolean;
       /**
        * "Connect a phone": the place is the user's own computer on the home network, reached
        * over HTTPS with exactly this certificate (its SHA-256, from the QR code).
@@ -71,6 +69,12 @@ export interface SyncStatus {
   error: string | null;
   /** This device does not have its sync key: the passphrase or recovery key brings it back. */
   needsKey: boolean;
+  /**
+   * Sync stopped by itself because the place refused this device's sign-in: `loggedOut` when a
+   * server place that synced before refused it, `refused` for any other place or a token that
+   * never synced. Stop syncing, or a Sync now that works, ends it. Null otherwise.
+   */
+  stopped: null | "loggedOut" | "refused";
   /** Every device that syncs to the place (after a sync). */
   devices: SyncDevice[];
   /** Files and changes sync left out or still waits for. */

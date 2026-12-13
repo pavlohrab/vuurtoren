@@ -3,7 +3,7 @@
  * user's own computer (Connect a phone) answers the same way: `kind` "computer" names it so.
  */
 import { type SyncStore, placeName } from "@app/db";
-import { LoggedOutError, SyncPlaceError, TokenRefusedError, readError } from "./errors.js";
+import { SyncPlaceError, TokenRefusedError, readError } from "./errors.js";
 import { placeLabel } from "./labels.js";
 
 export function serverStore(
@@ -11,8 +11,6 @@ export function serverStore(
   token: string,
   fetch: typeof globalThis.fetch,
   kind: "server" | "computer" = "server",
-  /** This device was connected with a pairing code, so a 401 means the server logged it out. */
-  paired = false,
 ): SyncStore {
   const base = url.replace(/\/+$/, "");
   // X-Vuurtoren: a server with sign-in off has no token to check, and asks for it on writes.
@@ -29,9 +27,8 @@ export function serverStore(
       throw new SyncPlaceError(`Cannot reach ${placeName(kind)}.`);
     }
     if (res.status === 401) {
-      // A token the server refused stays refused, so sync stops trying it. The server's own
-      // page sends no token: its 401 is an expired sign-in.
-      if (kind === "server" && paired) throw new LoggedOutError();
+      // A token the server refused stays refused, so sync stops trying it. Whether the server
+      // logged this device out is for liveSync to say: it knows whether the place synced.
       if (kind === "server" && token) throw new TokenRefusedError(kind);
       throw new SyncPlaceError(`${placeName(kind, "The")} did not accept the sync token.`, {
         refused: true,

@@ -467,7 +467,7 @@ function SetUp({
         return choice === "this"
           ? { kind, url: status.thisServer!, token: "" }
           : choice === "paired"
-            ? { kind, url: status.paired!, token: "", kept: true, paired: true }
+            ? { kind, url: status.paired!, token: "", kept: true }
             : { kind, url: f("url").trim(), token: f("token").trim() };
       case "webdav":
         return { kind, url: f("url").trim(), user: f("user").trim(), password: f("password") };
@@ -931,10 +931,17 @@ function SyncOn({ status }: { status: SyncStatus }) {
       )
     : [];
   const last = status.last;
+  // The place refused this device: Sync now cannot help a logged-out one, Stop syncing is next.
+  const stopped = status.stopped;
+  const stopButton = !stopping ? (
+    <Button variant={stopped ? "primary" : "ghost"} onClick={() => setStopping(true)}>
+      Stop syncing…
+    </Button>
+  ) : null;
   return (
     <section className="stack" aria-labelledby="sync-h">
       <h3 className="settings-h3" id="sync-h">
-        Sync is on
+        {stopped ? "Sync stopped" : "Sync is on"}
       </h3>
       <p style={{ margin: 0 }}>
         {status.place!.label}
@@ -948,6 +955,10 @@ function SyncOn({ status }: { status: SyncStatus }) {
       </p>
       {status.needsKey ? (
         <Unlock />
+      ) : stopped ? (
+        <p role="alert" className="error-text" style={{ margin: 0 }}>
+          {status.error} Your changes stay on this device.
+        </p>
       ) : status.error ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>
           The last sync did not finish: {status.error} Your changes stay on this device until it
@@ -980,16 +991,19 @@ function SyncOn({ status }: { status: SyncStatus }) {
       ))}
       {status.problems.length ? <Problems problems={status.problems} /> : null}
       <div className="row">
-        <Button variant="primary" onClick={() => now.mutate()} disabled={now.isPending}>
-          {now.isPending ? <Spinner label="Syncing" /> : null}
-          Sync now
-        </Button>
-        {now.isPending && progress ? <span className="k-hint">{progress}</span> : null}
-        {!stopping ? (
-          <Button variant="ghost" onClick={() => setStopping(true)}>
-            Stop syncing…
+        {stopped ? stopButton : null}
+        {stopped === "loggedOut" ? null : (
+          <Button
+            variant={stopped ? "ghost" : "primary"}
+            onClick={() => now.mutate()}
+            disabled={now.isPending}
+          >
+            {now.isPending ? <Spinner label="Syncing" /> : null}
+            Sync now
           </Button>
-        ) : null}
+        )}
+        {now.isPending && progress ? <span className="k-hint">{progress}</span> : null}
+        {stopped ? null : stopButton}
       </div>
       {/* Said once: the line above already gives the reason of the last sync. */}
       {now.isError && now.error.message !== status.error ? (
@@ -999,11 +1013,18 @@ function SyncOn({ status }: { status: SyncStatus }) {
       ) : null}
       {stopping ? (
         <div className="stack" style={{ gap: 8 }}>
-          <p style={{ margin: 0 }}>
-            Stop syncing on this device? Your data stays here and in {status.place!.label}; other
-            devices keep syncing. Then you can start a new sync here, with another sync option or a
-            new passphrase.
-          </p>
+          {stopped === "loggedOut" ? (
+            <p style={{ margin: 0 }}>
+              Stop syncing on this device? Your data stays here. Then connect this device again with
+              a new pairing code from your server's page.
+            </p>
+          ) : (
+            <p style={{ margin: 0 }}>
+              Stop syncing on this device? Your data stays here and in {status.place!.label}; other
+              devices keep syncing. Then you can start a new sync here, with another sync option or
+              a new passphrase.
+            </p>
+          )}
           {phones.data?.length ? (
             <p role="note" style={{ margin: 0 }}>
               {phones.data.length === 1
