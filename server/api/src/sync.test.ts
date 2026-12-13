@@ -436,16 +436,6 @@ describe("/api/sync: what a sync token may write", () => {
       (await fetch(`${base}/api/sync/list?dir=`, { headers: { "sec-fetch-site": "cross-site" } }))
         .status,
     ).toBe(403);
-    // A page on another site cannot write or remove a sync file, even with the X-Vuurtoren header.
-    for (const method of ["PUT", "DELETE"]) {
-      const cross = await fetch(file("vuurtoren/vault.json"), {
-        method,
-        headers: { ...evil, "x-vuurtoren": "1" },
-        body: method === "PUT" ? "{}" : null,
-      });
-      expect(cross.status).toBe(403);
-    }
-    expect(existsSync(join(dir, "sync", "vuurtoren", "vault.json"))).toBe(false);
     // An Authorization header with nothing to verify does not skip the CSRF check.
     const forged = await fetch(file("vuurtoren/vault.json"), {
       method: "PUT",
@@ -468,6 +458,22 @@ describe("/api/sync: what a sync token may write", () => {
     });
     expect(listed.status).toBe(204);
     expect(listed.headers.get("access-control-allow-origin")).toBe("https://app.example");
+  });
+
+  it("with sign-in off another site cannot write or remove a sync file", async () => {
+    await restart({ open: true });
+    // Even with the X-Vuurtoren header. Two checks refuse it, the sync guard and the CSRF check,
+    // so the test fails only when both are off.
+    const evil = { origin: "https://evil.example", "x-vuurtoren": "1" };
+    for (const method of ["PUT", "DELETE"]) {
+      const cross = await fetch(file("vuurtoren/vault.json"), {
+        method,
+        headers: evil,
+        body: method === "PUT" ? "{}" : null,
+      });
+      expect(cross.status).toBe(403);
+    }
+    expect(existsSync(join(dir, "sync", "vuurtoren", "vault.json"))).toBe(false);
   });
 
   it("with sign-in on, a wrong token does not skip the CSRF check", async () => {
