@@ -109,6 +109,15 @@ export function syncWriteProblem(
   return { problem: "A sync token may not change this file." };
 }
 
+/**
+ * True when a file system error says the path is not there. Any other error (no permission, a
+ * broken mount) is passed on: a folder that can't be read is not an empty server.
+ */
+const missing = (e: unknown) => {
+  const code = (e as NodeJS.ErrnoException).code;
+  return code === "ENOENT" || code === "ENOTDIR";
+};
+
 export class SyncFiles {
   /** Bytes in use (null until first counted). */
   private used: number | null = null;
@@ -178,8 +187,9 @@ export class SyncFiles {
       return readdirSync(this.file(dir))
         .filter((n) => PART.test(n) && !n.startsWith(TMP))
         .sort();
-    } catch {
-      return [];
+    } catch (e) {
+      if (missing(e)) return [];
+      throw e;
     }
   }
 
@@ -187,16 +197,18 @@ export class SyncFiles {
     try {
       if (!statSync(this.file(path)).isFile()) return null;
       return readFileSync(this.file(path));
-    } catch {
-      return null;
+    } catch (e) {
+      if (missing(e)) return null;
+      throw e;
     }
   }
 
   exists(path: string[]): boolean {
     try {
       return statSync(this.file(path)).isFile();
-    } catch {
-      return false;
+    } catch (e) {
+      if (missing(e)) return false;
+      throw e;
     }
   }
 

@@ -146,7 +146,10 @@ export function createApiServer(opts: ApiOptions): Server {
       sync.restore(q.get("name") ?? "", q.get("replace") === "1");
       return json(res, 200, { ok: true }, headers);
     }
-    throw new HttpFail(404, "Not found.");
+    throw new HttpFail(
+      404,
+      "The server does not know this address. Check that it runs the same version of Vuurtoren.",
+    );
   }
 
   /**
@@ -296,7 +299,16 @@ export function createApiServer(opts: ApiOptions): Server {
       }
     }
     const csrf = auth.csrf(req, isSync ? "sync" : "api");
-    if (csrf) throw new HttpFail(403, `Request refused (${csrf}).`);
+    if (csrf) {
+      // The reason goes to the log only: the person gets a sentence.
+      console.warn(`[vuurtoren-api] request refused (${csrf})`);
+      throw new HttpFail(
+        403,
+        csrf.startsWith("missing")
+          ? "The server refused this request because it did not come from Vuurtoren."
+          : "The server refused this request because it came from another site.",
+      );
+    }
     if (await auth.route(req, res, path)) return;
 
     // Signed in: a session or the server's token, never a sync token.
@@ -329,7 +341,10 @@ export function createApiServer(opts: ApiOptions): Server {
       }
       // The details go to the log only: a raw error can name files on the server.
       console.error("[vuurtoren-api]", err);
-      json(res, 500, { ok: false, error: "Server error." });
+      json(res, 500, {
+        ok: false,
+        error: "The server could not do this because of an error. Try again later.",
+      });
     });
   });
 }

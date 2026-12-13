@@ -549,7 +549,10 @@ describe("a server error", () => {
     try {
       const res = await fetch(`${base}/api/auth/check`);
       expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ ok: false, error: "Server error." });
+      expect(await res.json()).toEqual({
+        ok: false,
+        error: "The server could not do this because of an error. Try again later.",
+      });
       expect(logged.flat().join(" ")).toContain("ENOENT: no such file or directory");
     } finally {
       spy.mockRestore();

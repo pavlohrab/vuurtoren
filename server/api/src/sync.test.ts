@@ -1,5 +1,6 @@
 /** `/api/sync`: sealed files of devices, read with a session or a sync token, written with a sync token. */
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,7 +13,7 @@ import type { AddressInfo } from "node:net";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuth } from "./auth/index.js";
 import { hashPassword, parsePasswordHash } from "./auth/password.js";
 import { createApiServer } from "./server.js";
@@ -476,6 +477,58 @@ describe("/api/sync: what a sync token may write", () => {
     expect(existsSync(join(dir, "sync", "vuurtoren", "vault.json"))).toBe(false);
   });
 
+  // Root reads every folder, so the folder can't be made unreadable for it.
+  it.skipIf(process.getuid?.() === 0)(
+    "an unreadable sync folder is an error (500), never an empty server",
+    async () => {
+      await restart({ open: true });
+      const put = (path: string) =>
+        fetch(file(path), { method: "PUT", headers: { "x-vuurtoren": "1" }, body: "{}" });
+      expect((await put("vuurtoren/vault.json")).status).toBe(200);
+      const vuurtoren = join(dir, "sync", "vuurtoren");
+      const said = async (res: Response) => ({
+        status: res.status,
+        error: ((await res.json()) as { error: string }).error,
+      });
+      const error = {
+        status: 500,
+        error: "The server could not do this because of an error. Try again later.",
+      };
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        // A file the server may not read (restored with the wrong owner).
+        chmodSync(join(vuurtoren, "vault.json"), 0o000);
+        expect(await said(await fetch(file("vuurtoren/vault.json")))).toEqual(error);
+        // The whole folder (a mount that broke, or the wrong owner).
+        chmodSync(join(vuurtoren, "vault.json"), 0o644);
+        chmodSync(vuurtoren, 0o000);
+        expect(await said(await fetch(file("vuurtoren/vault.json")))).toEqual(error);
+        expect(await said(await fetch(`${base}/api/sync/list?dir=vuurtoren`))).toEqual(error);
+        expect(await said(await put("vuurtoren/devices/phone/a.kev"))).toEqual(error);
+      } finally {
+        chmodSync(vuurtoren, 0o755);
+        logged.mockRestore();
+      }
+      // A file or folder that is not there is still "not there".
+      expect((await fetch(file("vuurtoren/nothing.json"))).status).toBe(404);
+      expect((await fetch(file("vuurtoren/vault.json/x"))).status).toBe(404);
+      expect(await (await fetch(`${base}/api/sync/list?dir=nothing`)).json()).toEqual({
+        ok: true,
+        names: [],
+      });
+    },
+  );
+
+  it("an address /api/sync does not know says so in a sentence", async () => {
+    const res = await fetch(`${base}/api/sync/nothing`, {
+      headers: { authorization: `Bearer ${SERVER_TOKEN}` },
+    });
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "The server does not know this address. Check that it runs the same version of Vuurtoren.",
+    );
+  });
+
   it("with sign-in on, a wrong token does not skip the CSRF check", async () => {
     const res = await fetch(file("vuurtoren/vault.json"), {
       method: "PUT",
@@ -483,7 +536,15 @@ describe("/api/sync: what a sync token may write", () => {
       body: "{}",
     });
     expect(res.status).toBe(403);
-    expect(((await res.json()) as { error: string }).error).toMatch(/Request refused/);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "The server refused this request because it came from another site.",
+    );
+    // Without the header a form can't send, the request did not come from Vuurtoren.
+    const form = await fetch(file("vuurtoren/vault.json"), { method: "PUT", body: "{}" });
+    expect(form.status).toBe(403);
+    expect(((await form.json()) as { error: string }).error).toBe(
+      "The server refused this request because it did not come from Vuurtoren.",
+    );
   });
 });
 
