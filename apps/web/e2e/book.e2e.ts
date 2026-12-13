@@ -6,7 +6,7 @@
  */
 import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
-import { fakeNlp } from "./fakeNlp.js";
+import { analyze, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
 
 const SHOTS = process.env["BOOK_SHOTS"];
@@ -294,3 +294,102 @@ test.describe("computer 1440px", () => {
     await shot(page, "book-desk-dark");
   });
 });
+
+/** Every sentence of the text has a grammar mark: the server finds a hit at its first word. */
+async function markEverySentence(page: Page): Promise<void> {
+  await page.route("**/nlp/grammar", async (route) => {
+    const { texts } = route.request().postDataJSON() as { texts: string[] };
+    const hits = texts.map((text) => {
+      const first = new Map<number, { i: number; sent: number; start: number; end: number }>();
+      for (const t of analyze(text).tokens)
+        if (t.is_word && !first.has(t.sent)) first.set(t.sent, t);
+      return [...first.values()].map((t) => ({
+        topic: "separable-verbs",
+        tokens: [t.i],
+        sent: t.sent,
+        start: t.start,
+        end: t.end,
+        note: "",
+      }));
+    });
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(hits),
+    });
+  });
+}
+
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+]) {
+  for (const pages of ["turn", "scroll"] as const) {
+    test.describe(`${size.width}px, ${pages === "turn" ? "Book" : "Scroll"}`, () => {
+      test.use({ viewport: size });
+
+      test("a grammar mark sits beside the first line of its sentence", async ({ page }) => {
+        await page.addInitScript(
+          (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p })),
+          pages,
+        );
+        await fakeNlp(page);
+        await fakeAnki(page);
+        await page.goto("/");
+        await finishOnboarding(page);
+        await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+        await markEverySentence(page);
+        // Sentences of different lengths, so some start a line in the middle of a paragraph.
+        const sentences = [
+          "De buurvrouw koopt verse kaas op de markt.",
+          "Vandaag is het mooi weer in de stad.",
+          "Ik bel mijn zus op.",
+          "Ze woont in Utrecht, een mooie stad met veel grachten.",
+          "Zij neemt een boek mee, want de reis met de trein naar het noorden duurt lang.",
+          "Het regent.",
+          "Morgen gaan we samen naar de bakker.",
+          "De kat slaapt de hele dag op de bank bij het raam.",
+          "Wij eten om zes uur.",
+        ];
+        const text = Array.from({ length: 8 }, (_, q) =>
+          Array.from({ length: 7 }, (_, k) => sentences[(q * 2 + k) % 9]).join(" "),
+        ).join("\n\n");
+        await page.goto("/import");
+        await page.getByLabel("Dutch text", { exact: true }).fill(text);
+        await page.getByRole("button", { name: "Add text" }).click();
+        await page.waitForURL(/\/read\//);
+        await expect(page.locator(".k-gmark").first()).toBeAttached();
+        await page.evaluate(() => document.fonts.ready);
+        // Each mark against the first word of its sentence: the line that word is on, and
+        // whether the sentence starts that line after an earlier line of its paragraph.
+        const marks = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".k-gmark")].map((m) => {
+            const words = [...m.closest("p")!.querySelectorAll<HTMLElement>(".k-tok")];
+            const word = words.find(
+              (w) => m.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING,
+            )!;
+            const before = words[words.indexOf(word) - 1];
+            const line = word.getClientRects()[0]!;
+            const mark = m.getBoundingClientRect();
+            return {
+              sent: m.dataset["sent"],
+              middle: (mark.top + mark.bottom) / 2,
+              top: line.top,
+              bottom: line.bottom,
+              startsLine: !!before && before.getClientRects()[0]!.bottom <= line.top,
+            };
+          }),
+        );
+        expect(marks.length).toBeGreaterThan(4);
+        expect(
+          marks.some((m) => m.startsLine),
+          "a sentence starts a line",
+        ).toBe(true);
+        for (const m of marks) {
+          expect(m.middle, `the mark of sentence ${m.sent}`).toBeGreaterThan(m.top);
+          expect(m.middle, `the mark of sentence ${m.sent}`).toBeLessThan(m.bottom);
+        }
+      });
+    });
+  }
+}

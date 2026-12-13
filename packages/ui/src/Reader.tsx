@@ -468,12 +468,20 @@ function ReaderView({
         continue;
       }
       addGap(text.slice(cursor, t.start));
-      if (t.sent !== lastSent) {
-        lastSent = t.sent;
-        const label = marks?.get(t.sent);
-        if (label !== undefined) out[out.length - 1]?.push(renderMark(t.sent, label));
-      }
-      out[out.length - 1]?.push(renderToken(t));
+      const label = t.sent !== lastSent ? marks?.get(t.sent) : undefined;
+      lastSent = t.sent;
+      // The mark and the sentence's first word share one span. Right after the space, the
+      // mark sat at the end of the line before when the sentence started a new line.
+      out[out.length - 1]?.push(
+        label !== undefined ? (
+          <span key={`marked-${t.i}`}>
+            {renderMark(t.sent, label)}
+            {renderToken(t)}
+          </span>
+        ) : (
+          renderToken(t)
+        ),
+      );
       cursor = t.end;
     }
     addGap(text.slice(cursor, regionEnd));
