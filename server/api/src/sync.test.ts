@@ -835,6 +835,43 @@ describe("/api/sync: start new sync from the page", () => {
     expect(readdirSync(join(dir, "sync"))).toEqual(["vuurtoren"]);
   });
 
+  // Root reads every folder, so the folder can't be made unreadable for it.
+  it.skipIf(process.getuid?.() === 0)(
+    "an unreadable data folder makes Start new sync and Put back an error, and logs nobody out",
+    async () => {
+      const cookie = await session();
+      await writeFile("vuurtoren/vault.json", "{live}");
+      const moved = (await (await asSession(cookie, "/api/sync/start-new")).json()) as {
+        moved: string;
+      };
+      await writeFile("vuurtoren/vault.json", "{new}");
+      const a = syncToken();
+      const folder = join(dir, "sync");
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        chmodSync(folder, 0o000);
+        for (const action of ["/api/sync/start-new", `/api/sync/put-back?name=${moved.moved}`]) {
+          const res = await asSession(cookie, action);
+          expect(res.status, action).toBe(500);
+          expect(((await res.json()) as { error: string }).error).toBe(
+            "The server could not do this because of an error. Try again later.",
+          );
+        }
+        chmodSync(folder, 0o755);
+        // Earlier sync data it can't read has no size of 0.
+        chmodSync(join(folder, moved.moved), 0o000);
+        expect((await asSession(cookie, "/api/sync/archived", "GET")).status).toBe(500);
+        expect(logged).toHaveBeenCalled();
+      } finally {
+        chmodSync(folder, 0o755);
+        chmodSync(join(folder, moved.moved), 0o755);
+        logged.mockRestore();
+      }
+      expect(auth.syncTokens.get(a.id)).toBeTruthy();
+      expect(readdirSync(folder).sort()).toEqual([moved.moved, "vuurtoren"].sort());
+    },
+  );
+
   it("put back of an unknown name is 404", async () => {
     const cookie = await session();
     const res = await asSession(cookie, "/api/sync/put-back?name=vuurtoren-replaced-x");

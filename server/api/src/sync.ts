@@ -145,8 +145,9 @@ export class SyncFiles {
       let names: string[];
       try {
         names = readdirSync(dir);
-      } catch {
-        return;
+      } catch (e) {
+        if (missing(e)) return;
+        throw e;
       }
       for (const n of names) {
         const p = join(dir, n);
@@ -165,8 +166,9 @@ export class SyncFiles {
     try {
       const st = statSync(path);
       return st.isFile() ? st.size : 0;
-    } catch {
-      return 0;
+    } catch (e) {
+      if (missing(e)) return 0;
+      throw e;
     }
   }
 
@@ -315,8 +317,9 @@ export class SyncFiles {
   private isDir(path: string): boolean {
     try {
       return statSync(path).isDirectory();
-    } catch {
-      return false;
+    } catch (e) {
+      if (missing(e)) return false;
+      throw e;
     }
   }
 
