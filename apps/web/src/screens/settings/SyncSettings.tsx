@@ -931,7 +931,7 @@ function SyncOn({ status }: { status: SyncStatus }) {
       )
     : [];
   const last = status.last;
-  // The place refused this device: Sync now cannot help a logged-out one, Stop syncing is next.
+  // When the place refused this device, Stop syncing is the next step, and Sync now is gone.
   const stopped = status.stopped;
   const stopButton = !stopping ? (
     <Button variant={stopped ? "primary" : "ghost"} onClick={() => setStopping(true)}>
@@ -945,7 +945,7 @@ function SyncOn({ status }: { status: SyncStatus }) {
       </h3>
       <p style={{ margin: 0 }}>
         {status.place!.label}
-        {last ? (
+        {last && !stopped ? (
           <span className="k-hint">
             {" "}
             · synced {relativeTime(last.at)}
@@ -991,19 +991,14 @@ function SyncOn({ status }: { status: SyncStatus }) {
       ))}
       {status.problems.length ? <Problems problems={status.problems} /> : null}
       <div className="row">
-        {stopped ? stopButton : null}
-        {stopped === "loggedOut" ? null : (
-          <Button
-            variant={stopped ? "ghost" : "primary"}
-            onClick={() => now.mutate()}
-            disabled={now.isPending}
-          >
+        {stopped ? null : (
+          <Button variant="primary" onClick={() => now.mutate()} disabled={now.isPending}>
             {now.isPending ? <Spinner label="Syncing" /> : null}
             Sync now
           </Button>
         )}
         {now.isPending && progress ? <span className="k-hint">{progress}</span> : null}
-        {stopped ? null : stopButton}
+        {stopButton}
       </div>
       {/* Said once: the line above already gives the reason of the last sync. */}
       {now.isError && now.error.message !== status.error ? (
@@ -1015,8 +1010,14 @@ function SyncOn({ status }: { status: SyncStatus }) {
         <div className="stack" style={{ gap: 8 }}>
           {stopped === "loggedOut" ? (
             <p style={{ margin: 0 }}>
-              Stop syncing on this device? Your data stays here. Then connect this device again with
-              a new pairing code from your server's page.
+              Stop syncing on this device? Your data stays here. Then open your server's page, press
+              Show the QR code, and scan the code or paste its link under Connect with a pairing
+              code.
+            </p>
+          ) : stopped === "refused" ? (
+            <p style={{ margin: 0 }}>
+              Stop syncing on this device? Your data stays here. Then you can set up sync on this
+              device again.
             </p>
           ) : (
             <p style={{ margin: 0 }}>

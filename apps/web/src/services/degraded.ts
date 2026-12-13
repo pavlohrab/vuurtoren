@@ -20,6 +20,8 @@ export interface DegradedEntry {
   detail?: string;
   /** When this source first failed (ms since epoch); kept while it keeps failing. */
   since: number;
+  /** Sync stopped by itself (`SyncStatus.stopped`): Retry cannot help, Your devices can. */
+  stopped?: boolean;
 }
 
 type Listener = () => void;
@@ -42,15 +44,19 @@ export function reportDegraded(
   message: string,
   cause?: unknown,
   now: number = Date.now(),
+  opts: { stopped?: boolean } = {},
 ): void {
   const prev = entries.find((e) => e.source === source);
   const detail = detailOf(cause);
-  if (prev && prev.message === message && prev.detail === detail) return;
+  const stopped = opts.stopped === true;
+  if (prev && prev.message === message && prev.detail === detail && !!prev.stopped === stopped)
+    return;
   const entry: DegradedEntry = {
     source,
     message,
     since: prev?.since ?? now,
     ...(detail ? { detail } : {}),
+    ...(stopped ? { stopped } : {}),
   };
   emit([...entries.filter((e) => e.source !== source), entry]);
 }
@@ -143,5 +149,5 @@ export const syncFailed = (kind: PlaceKind, stopped: SyncStatus["stopped"]): str
   stopped === "loggedOut"
     ? "The server logged this device out, so sync stopped. Open Settings → Your devices to connect it again."
     : stopped === "refused"
-      ? `${placeName(kind, "The")} did not accept ${kind === "webdav" ? "the user name or password" : "the sync token"}, so sync stopped. Open Settings → Your devices to connect this device again.`
+      ? `${placeName(kind, "The")} did not accept ${kind === "webdav" ? "the user name or password" : "the sync token"}, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.`
       : syncUnreachable(kind);

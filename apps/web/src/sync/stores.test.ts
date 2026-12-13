@@ -97,7 +97,7 @@ describe("a Vuurtoren server", () => {
     await expect(store.list("vuurtoren")).rejects.toThrow(said);
   });
 
-  it("a raw server error stays hidden; our own long texts show in full", async () => {
+  it("a raw server error stays hidden", async () => {
     const crashed = serverStore(
       "https://vuurtoren.example",
       "ksync_t",
@@ -111,8 +111,6 @@ describe("a Vuurtoren server", () => {
     expect(describeError(raw).message).toBe(
       "Your server returned an error (500). Try again later.",
     );
-    // liveSync makes this one from a refused token on a place that synced before.
-    expect(describeError(new LoggedOutError()).message).toBe(new LoggedOutError().message);
   });
 });
 

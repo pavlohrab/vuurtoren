@@ -42,7 +42,7 @@ import { cardsToday } from "../today.js";
 import { useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
-import { DegradedIndicator } from "./DegradedIndicator.js";
+import { DegradedIndicator, SyncStoppedLine } from "./DegradedIndicator.js";
 import { SyncIndicator } from "./SyncIndicator.js";
 import { AnkiSyncLine } from "./AnkiSyncLine.js";
 import { useAnkiAutoSync } from "./ankiSync.js";
@@ -487,6 +487,7 @@ export function AppShell() {
               <div className="main">
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
+                <SyncStoppedLine />
                 {notice || demo ? (
                   <div className="shell-notices">
                     {demo ? (

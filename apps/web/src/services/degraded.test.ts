@@ -34,6 +34,16 @@ describe("degraded signal", () => {
     off();
   });
 
+  it("marks a sync that stopped, so the shell offers Your devices instead of Retry", () => {
+    reportDegraded("sync", "stopped", undefined, 1000, { stopped: true });
+    expect(degradedEntries()).toEqual([
+      { source: "sync", message: "stopped", since: 1000, stopped: true },
+    ]);
+    // The same message without the mark is a change, not a repeat.
+    reportDegraded("sync", "stopped", undefined, 2000);
+    expect(degradedEntries()).toEqual([{ source: "sync", message: "stopped", since: 1000 }]);
+  });
+
   it("retry clears everything and notifies", () => {
     const retried = vi.fn();
     const off = onDegradedRetry(retried);
@@ -103,13 +113,13 @@ describe("sync that failed", () => {
 
   it("says a refused place refused, never that it can't be reached", () => {
     expect(syncFailed("server", "refused")).toBe(
-      "Your server did not accept the sync token, so sync stopped. Open Settings → Your devices to connect this device again.",
+      "Your server did not accept the sync token, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
     );
     expect(syncFailed("computer", "refused")).toBe(
-      "Your computer did not accept the sync token, so sync stopped. Open Settings → Your devices to connect this device again.",
+      "Your computer did not accept the sync token, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
     );
     expect(syncFailed("webdav", "refused")).toBe(
-      "The WebDAV address did not accept the user name or password, so sync stopped. Open Settings → Your devices to connect this device again.",
+      "The WebDAV address did not accept the user name or password, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
     );
     for (const kind of ["server", "computer", "webdav"] as const)
       for (const stopped of ["loggedOut", "refused"] as const)

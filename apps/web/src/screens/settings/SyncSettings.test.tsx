@@ -543,13 +543,19 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     const { user } = setup({ syncStatus: async () => OUT, syncNow });
     expect(await screen.findByRole("heading", { name: "Sync stopped" })).toBeVisible();
     expect(screen.queryByText("Sync is on")).toBeNull();
+    // When it last synced says nothing about a device that no longer syncs.
+    expect(screen.queryByText(/synced 1 minute ago/)).toBeNull();
     expect(screen.getAllByText(/logged this device out/)).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
     const stop = screen.getByRole("button", { name: "Stop syncing…" });
     expect(stop).toHaveClass("k-btn--primary");
     await user.click(stop);
     expect(screen.queryByText(/other devices keep syncing/)).toBeNull();
-    expect(screen.getByText(/Stop syncing on this device\?/)).toBeVisible();
+    expect(
+      screen.getByText(
+        "Stop syncing on this device? Your data stays here. Then open your server's page, press Show the QR code, and scan the code or paste its link under Connect with a pairing code.",
+      ),
+    ).toBeVisible();
     expect(syncNow).not.toHaveBeenCalled();
   });
 
@@ -560,9 +566,19 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
       error: "Your server did not accept the sync token.",
       stopped: "refused",
     };
-    setup({ syncStatus: async () => refused });
+    const { user } = setup({ syncStatus: async () => refused });
     expect(await screen.findByRole("heading", { name: "Sync stopped" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Stop syncing…" })).toHaveClass("k-btn--primary");
     expect(screen.getByText(/did not accept the sync token/)).toBeVisible();
+    // A refused sign-in does not heal by trying again: no Sync now here either.
+    expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
+    const stop = screen.getByRole("button", { name: "Stop syncing…" });
+    expect(stop).toHaveClass("k-btn--primary");
+    await user.click(stop);
+    expect(screen.queryByText(/other devices keep syncing/)).toBeNull();
+    expect(
+      screen.getByText(
+        "Stop syncing on this device? Your data stays here. Then you can set up sync on this device again.",
+      ),
+    ).toBeVisible();
   });
 });

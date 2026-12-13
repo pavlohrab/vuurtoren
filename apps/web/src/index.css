@@ -2249,6 +2249,12 @@
     display: none;
   }
 }
+/* A sync that stopped, on a phone (shell/DegradedIndicator.tsx): wider screens have the top bar. */
+@media (min-width: 700px) {
+  .sync-stopped-line {
+    display: none;
+  }
+}
 .degraded-pop {
   max-width: min(24rem, calc(100vw - 32px));
   padding: 12px;
