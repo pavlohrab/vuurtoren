@@ -129,7 +129,7 @@ export class SyncFiles {
     return this.used;
   }
 
-  /** Sum of the file sizes under `root`; with `clean`, half-written files go. */
+  /** Sum of the file sizes under `root`; with `clean`, half-written files are deleted. */
   private sizeUnder(root: string, clean = false): number {
     let total = 0;
     const walk = (dir: string) => {

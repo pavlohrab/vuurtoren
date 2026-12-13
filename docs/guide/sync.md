@@ -6,8 +6,8 @@ device keeps its own data, so you can keep reading while it is offline.
 ## Your passphrase and recovery key
 
 Vuurtoren encrypts the files it sends through sync. Your server, WebDAV or the synced folder only
-stores those files and can't read them. Save the **recovery key** when you set up sync. You can use it in place of the passphrase
-to open your synced data.
+stores those files and can't read them. Save the **recovery key** when you set up sync. You can use
+it in place of the passphrase to open your synced data.
 
 ## Where your data can sync through
 
@@ -27,9 +27,9 @@ without setting anything up.
 
 Everything happens in **Settings → Your devices**.
 
-**Just your computer and an Android phone?** On the computer, choose Connect a phone → Show the QR code, and
-scan the QR code with the phone. There's no passphrase to make up. Keep the recovery key the computer shows
-you once. More on [Vuurtoren on your phone](../phones.md).
+**Just your computer and an Android phone?** On the computer, choose Connect a phone → Show the QR
+code, and scan the QR code with the phone. There's no passphrase to make up. Keep the recovery key
+the computer shows you once. More on [Vuurtoren on your phone](../phones.md).
 
 For the other options:
 
@@ -56,7 +56,8 @@ device gets its own access, and the password itself isn't saved.
 
 It's easier with a code. Open the server's address in a browser, sign in and press **Show the QR
 code** under Connect a phone. On Android you scan the QR code, and on a computer or an iPhone you
-paste the link under it into **Connect with a pairing code** in Settings → Your devices. The code works once and expires after 10 minutes. It never holds your passphrase.
+paste the link under it into **Connect with a pairing code** in Settings → Your devices. The code
+works once and expires after 10 minutes. It never holds your passphrase.
 You can remove a device again on the server's **Your devices** page.
 
 A phone that syncs with your server also uses it as the server that prepares texts, so it can
@@ -64,11 +65,13 @@ prepare the texts you add on the phone. The desktop app doesn't need that, becau
 
 ## Start new sync
 
-Use this when you want to begin again with a clean server. Open the server's **Your devices** page,
-open **Start new sync** and press the button. The sync data on the server is moved aside and listed
-as earlier sync data, every device is logged out, and pairing codes that were not used are cleared.
-Each device keeps its own data. With sign-in off on the server, no device is logged out, and each
-one sees that the server no longer holds the sync data.
+Use this when you want to begin again with an empty server. Open the server's **Your devices**
+page, open **Start new sync** and press the button.
+
+The sync data on the server is moved aside, and you can find it under **Earlier sync data** with its
+date and size. Every device is logged out and keeps its own data. Pairing codes that were not used
+stop working. With sign-in off no device is logged out, and each one says that the server no longer
+holds the sync data.
 
 Connect every device again. On each device, open Settings → Your devices and choose **Stop
 syncing**. Your data stays on the device. Then, on the server's page, choose **Connect a phone** and
@@ -77,11 +80,13 @@ under the code and paste it under **Connect with a pairing code** in Settings �
 server is empty now, so the first device that connects is offered **Start syncing from this
 device**, and the devices after it are offered **Join your synced data**.
 
-The earlier sync data is listed under **Earlier sync data** with its date and size. **Put back**
-makes it the sync data again. The current sync data moves aside first, and every device is logged
-out again. With sign-in off, no device is logged out. Devices then join it with the passphrase it
-had. **Delete** removes earlier sync data for good, and nothing else deletes it. Earlier sync data counts toward the server's sync space,
-so delete what you no longer need.
+**Put back** moves the current sync data aside and makes the earlier sync data the sync data again.
+Every device is logged out, and you connect each one again with the passphrase of that data. With
+sign-in off no device is logged out: a device that already uses that data keeps syncing, and the
+others set up sync again.
+
+**Delete** removes earlier sync data permanently. The server never deletes it by itself, and it
+counts toward the server's sync space, so delete what you no longer need.
 
 ## WebDAV (Nextcloud)
 
@@ -120,7 +125,8 @@ you lose your passphrase, type the recovery key where Vuurtoren asks for the pas
 syncing on one device, use Settings → Your devices; its data stays on it.
 
 If you lose a device, press **Remove** next to it on the server's **Your devices** page. The
-server logs that device out, so it can't sync again. The device may still have a local copy.
+server logs that device out, so it can't sync until you connect it again. The words and texts on
+the device stay there.
 
 When your phone connects to your computer at home (Settings → Your devices → Connect a phone), the
 computer listens on port 47120. If a firewall on the computer blocks it, the phone can't reach it,

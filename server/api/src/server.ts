@@ -30,7 +30,7 @@
  *   start-new and put-back answer { moved, loggedOut }; loggedOut is null with sign-in off.
  *
  * Open, because the code is the credential:
- *   POST   /api/sync/pair              {code, name}: the code buys the phone its own sync token
+ *   POST   /api/sync/pair              {code, name}: the phone trades the code for its own sync token
  *
  * When auth is on (password and/or token) every endpoint except health and the sign-in routes
  * needs a session cookie or `Authorization: Bearer <token>`. State-changing requests are

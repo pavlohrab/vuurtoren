@@ -3,9 +3,9 @@
 //! (`server/api/src/server.ts`, `sync.ts`) closely enough that the phone's existing server code
 //! works unchanged, but it is not a copy of it. It still answers `GET /api/sync/archives`, which
 //! the server dropped, and says "No such archive." where the server says "No such earlier sync
-//! data.". It has no take-over of the vault after the phone that made it is removed. It sends the
-//! raw error of a failed write in a 500, where the server sends "Server error.". The HTTPS
-//! listener (with the certificate pinned in the QR code) goes on top of [`Lan::dispatch`].
+//! data.". When the phone that made the vault is removed, no other phone can take the vault over.
+//! It sends the raw error of a failed write in a 500, where the server sends "Server error.". The
+//! HTTPS listener (with the certificate pinned in the QR code) goes on top of [`Lan::dispatch`].
 //!
 //! Routes: `GET /api/health`, `POST /api/sync/pair` (a one-time code for a phone token),
 //! `GET /api/sync/list?dir=`, `GET|PUT|DELETE /api/sync/file?path=`, and `GET /api/sync/archives`,

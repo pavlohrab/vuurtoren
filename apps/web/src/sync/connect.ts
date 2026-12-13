@@ -58,7 +58,7 @@ export function lanLink(host: string, port: number, cert: string, code: string):
 
 /**
  * The link the server's page shows for `server` and `code`. The page builds it itself
- * (`deploy/devices/devices.js`); this copy only pins that format, for the tests.
+ * (`deploy/devices/devices.js`); this copy is only for the tests, which check that format.
  */
 export function connectLink(server: string, code: string): string {
   const q = new URLSearchParams({ server, code });

@@ -26,7 +26,7 @@ const openDevices = (navigate: ReturnType<typeof useNavigate>) =>
 
 /**
  * A phone: the top bar hides while the page's heading shows, so a sync that stopped gets a line
- * above the page instead. Your devices says it in full, so the line steps aside there.
+ * above the page instead. Your devices says it in full, so the line is hidden there.
  */
 export function SyncStoppedLine() {
   const entries = useSyncExternalStore(subscribeDegraded, degradedEntries, degradedEntries);
@@ -89,7 +89,7 @@ export function DegradedIndicator() {
           </li>
         ))}
       </ul>
-      {/* A sync that stopped waits for the user in Your devices: trying again cannot help it. */}
+      {/* A stopped sync waits for the user in Your devices, because trying again does not help. */}
       {entries.some((e) => e.stopped) ? (
         <Button
           size="sm"

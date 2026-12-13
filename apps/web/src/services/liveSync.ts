@@ -84,9 +84,9 @@ interface Saved {
   /** Devices this one replaces (the same phone before a reinstall). */
   replaces?: string[];
   /**
-   * The place refused this device's sign-in (`SyncStatus.stopped`). It syncs by itself no more:
-   * each try would count as a failed sign-in there. A Sync now that works, or Stop syncing,
-   * ends it.
+   * The place refused this device's sign-in (`SyncStatus.stopped`). This device no longer syncs by
+   * itself, because each try would count as a failed sign-in there. A Sync now that works, or Stop
+   * syncing, ends it.
    */
   stopped?: "loggedOut" | "refused";
 }
@@ -809,7 +809,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             };
             empty = !(await readVault(await storeOf(place)));
           } catch {
-            // Set up says what is wrong when it reads the server again.
+            // Ignored here: setting up reads the server again (`connect`) and shows the error.
           }
           writePaired({ url: paired.url, name, empty });
           return status(null);

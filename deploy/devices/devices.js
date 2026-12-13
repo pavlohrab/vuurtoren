@@ -179,7 +179,7 @@ function report({ moved, loggedOut }, back) {
     ? ["The earlier sync data is back on the server."]
     : [moved ? "The sync data on the server was moved aside." : "There was no sync data to move."];
   if (back && moved) parts.push("The sync data that was there before was moved aside.");
-  // With sign-in off the server logs nobody out, so it says nothing about it.
+  // With sign-in off the server logs nobody out, so the result does not mention devices.
   if (loggedOut !== null) {
     parts.push(
       loggedOut === 0
@@ -192,7 +192,7 @@ function report({ moved, loggedOut }, back) {
   problem($("start-new-result"), parts.join(" "));
 }
 
-// `done`: the line that says what happened, for an action whose answer says nothing.
+// `done` is the line that says what happened, for an action whose answer has no details.
 async function change(path, init, back = false, done = "") {
   problem($("error"), "");
   problem($("start-new-result"), "");
@@ -201,7 +201,7 @@ async function change(path, init, back = false, done = "") {
     if (done) problem($("start-new-result"), done);
     if (out.moved !== undefined) {
       report(out, back);
-      // Every pairing code was cleared: a code still on screen is dead.
+      // Every pairing code was cleared, so a code still on screen no longer works.
       $("code").hidden = true;
       $("make-code").textContent = "Show the QR code";
     }
@@ -211,8 +211,8 @@ async function change(path, init, back = false, done = "") {
   }
 }
 
-// With sign-in off nobody is logged out: each device finds other sync data, or none, and is set
-// up again. The titles say so instead.
+// With sign-in off nobody is logged out. A device that finds other sync data, or none, has to be
+// set up again, and these titles say that.
 async function startNew() {
   const ok = await ask(
     authEnabled

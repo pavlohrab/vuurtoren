@@ -20,7 +20,10 @@ export interface DegradedEntry {
   detail?: string;
   /** When this source first failed (ms since epoch); kept while it keeps failing. */
   since: number;
-  /** Sync stopped by itself (`SyncStatus.stopped`): Retry cannot help, Your devices can. */
+  /**
+   * Sync stopped by itself (`SyncStatus.stopped`). Retry does not fix it, so the popover opens
+   * Your devices.
+   */
   stopped?: boolean;
 }
 
@@ -142,7 +145,7 @@ export function watchClient<T extends object>(
 }
 
 /**
- * Sync failed: it stopped because the place refused this device (`SyncStatus.stopped`), else
+ * The message for a failed sync. Either the place refused this device (`SyncStatus.stopped`) or
  * the place can't be reached.
  */
 export const syncFailed = (kind: PlaceKind, stopped: SyncStatus["stopped"]): string =>
