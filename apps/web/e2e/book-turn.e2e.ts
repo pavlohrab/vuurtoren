@@ -275,7 +275,9 @@ test("gloss: the text stays still after a turn", async ({ page }) => {
   for (let k = 1; k <= 6; k++) await turnAndHold(page, english, k);
 });
 
-test("gloss: an answer for the page on screen does not move it", async ({ page }) => {
+test("gloss: an answer for the page on screen keeps the reader's word on screen", async ({
+  page,
+}) => {
   const english = await openIn(page, /^Read/);
   // Gloss is chosen and the page turns before the English of the page on screen is in: it
   // lands after the turn.
