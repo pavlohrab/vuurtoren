@@ -61,12 +61,16 @@ function when(at) {
     : "";
 }
 
-// A 401 on any action means the session ended: go back to sign-in. Other errors stay in `el`.
+// A 401 on any action means the session ended: go back to sign-in. Other errors stay in `el`,
+// scrolled into view (the page-level line is at the top, above the card that was used).
 function fail(e, el = $("error")) {
   if (e.status === 401) {
     $("code").hidden = true;
     show("sign-in");
-  } else problem(el, e.message);
+  } else {
+    problem(el, e.message);
+    el.scrollIntoView({ block: "nearest" });
+  }
 }
 
 async function loadDevices() {
@@ -81,7 +85,7 @@ async function loadDevices() {
     const meta = document.createElement("span");
     meta.className = "hint";
     meta.textContent = t.lastUsedAt
-      ? `Last synced ${when(t.lastUsedAt)}`
+      ? `Last connected ${when(t.lastUsedAt)}`
       : `Added ${when(t.createdAt)}, not synced yet`;
     text.append(name, meta);
     const remove = document.createElement("button");
@@ -127,12 +131,11 @@ function size(bytes) {
 }
 
 // One dialog for the four confirmations (remove, start new sync, put back, delete); resolves true
-// on the confirm button. `more` is an extra line under the note, or nothing.
-function ask(title, note, okText, more = "") {
+// on the confirm button.
+function ask(title, note, okText) {
   const dlg = $("confirm");
   $("confirm-title").textContent = title;
   $("confirm-note").textContent = note;
-  problem($("confirm-more"), more);
   $("confirm-ok").textContent = okText;
   return new Promise((resolve) => {
     dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok"), { once: true });
@@ -208,26 +211,26 @@ async function change(path, init, back = false, done = "") {
   }
 }
 
-// The dialogs say every device is logged out. With sign-in off none is, so a line says so.
-const SIGN_IN_OFF =
-  "Sign-in is off on this server, so no device is logged out. To sync again, stop syncing on each device and set it up again.";
-
+// With sign-in off nobody is logged out: each device finds other sync data, or none, and is set
+// up again. The titles say so instead.
 async function startNew() {
   const ok = await ask(
-    "Are you sure? All your devices will be logged out from the server, so you will need to reconnect them.",
+    authEnabled
+      ? "Are you sure? All your devices will be logged out from the server, so you will need to reconnect them."
+      : "Are you sure? The sync data on this server will be moved aside, so you will need to set up sync again on every device.",
     "Data will be backed up, you will need to delete it manually.",
     "Start new sync",
-    authEnabled ? "" : SIGN_IN_OFF,
   );
   if (ok) await change("/api/sync/start-new", { method: "POST" });
 }
 
 async function putBack(c) {
   const ok = await ask(
-    "Put this earlier sync data back? Your devices will be logged out from the server, so you will need to reconnect them.",
+    authEnabled
+      ? "Put this earlier sync data back? Your devices will be logged out from the server, so you will need to reconnect them."
+      : "Put this earlier sync data back? You will need to set up sync again on every device and join it with the passphrase it had.",
     "The current sync data will be moved aside first.",
     "Put back",
-    authEnabled ? "" : SIGN_IN_OFF,
   );
   if (ok)
     await change(`/api/sync/put-back?name=${encodeURIComponent(c.name)}`, { method: "POST" }, true);

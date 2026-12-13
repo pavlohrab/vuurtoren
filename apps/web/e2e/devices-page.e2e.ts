@@ -109,15 +109,45 @@ test.describe("the server's Your devices page", () => {
     );
   });
 
+  test("at 390 with several devices, an action error is in view", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const tokens = Array.from({ length: 8 }, (_, i) => ({
+      id: `t${i}`,
+      label: `Device ${i + 1}`,
+      createdAt: Date.now(),
+      lastUsedAt: Date.now(),
+    }));
+    const api = await devicesPage(page, { tokens });
+    await page.goto(ORIGIN);
+    await expect(page.getByText("Device 8")).toBeAttached();
+    api.state = "offline";
+    const error = page.locator("#error");
+    // An action at the top of the page.
+    await page.getByRole("button", { name: "Show the QR code" }).click();
+    await expect(error).toHaveText("The server did not answer. Try again in a minute.");
+    await expect(error).toBeInViewport();
+    // And one far down the page: the line comes into view.
+    api.state = "up";
+    await page.getByRole("button", { name: "Remove" }).last().click();
+    api.state = "offline";
+    await page.locator("#confirm-ok").click();
+    await expect(error).toHaveText("The server did not answer. Try again in a minute.");
+    await expect(error).toBeInViewport();
+  });
+
   test("Start new sync is a disclosure with a marker, and Delete says what it did", async ({
     page,
   }) => {
     await devicesPage(page);
     await page.goto(ORIGIN);
     const summary = page.locator("#start-new summary");
-    const marker = await summary.evaluate((el) => getComputedStyle(el, "::before").content);
-    expect(marker).not.toBe("none");
+    const marker = (prop: "content" | "transform") =>
+      summary.evaluate((el, p) => getComputedStyle(el, "::before")[p], prop);
+    expect(await marker("content")).not.toBe("none");
+    const closed = await marker("transform");
     await summary.click();
+    // It turns from pointing right to pointing down.
+    await expect.poll(() => marker("transform")).not.toBe(closed);
     await page.getByRole("button", { name: "Delete" }).click();
     await page.locator("#confirm-ok").click();
     await expect(page.locator("#start-new-result")).toHaveText(
@@ -126,7 +156,20 @@ test.describe("the server's Your devices page", () => {
     await expect(page.getByText("No earlier sync data.")).toBeVisible();
   });
 
-  test("with sign-in off, the dialog says no device is logged out", async ({ page }) => {
+  test("with sign-in on, the dialogs say every device is logged out", async ({ page }) => {
+    await devicesPage(page);
+    await page.goto(ORIGIN);
+    await page.locator("#start-new summary").click();
+    await page.locator("#start-new-button").click();
+    await expect(page.locator("#confirm-title")).toHaveText(
+      "Are you sure? All your devices will be logged out from the server, so you will need to reconnect them.",
+    );
+    await expect(page.locator("#confirm-note")).toHaveText(
+      "Data will be backed up, you will need to delete it manually.",
+    );
+  });
+
+  test("with sign-in off, the dialogs say to set up sync again", async ({ page }) => {
     await devicesPage(page, { authEnabled: false, signedIn: false });
     await page.goto(ORIGIN);
     await expect(page.getByText("Computer A")).toBeVisible();
@@ -134,19 +177,19 @@ test.describe("the server's Your devices page", () => {
     await expect(page.getByRole("button", { name: "Sign out" })).toBeHidden();
     await page.locator("#start-new summary").click();
     await page.locator("#start-new-button").click();
-    const dialog = page.getByRole("dialog");
-    // Pavlo's text stays as it is; one line is added under it.
-    await expect(dialog).toContainText("All your devices will be logged out");
-    await expect(dialog.locator("#confirm-more")).toHaveText(
-      "Sign-in is off on this server, so no device is logged out. To sync again, stop syncing on each device and set it up again.",
+    await expect(page.locator("#confirm-title")).toHaveText(
+      "Are you sure? The sync data on this server will be moved aside, so you will need to set up sync again on every device.",
     );
-  });
-
-  test("with sign-in on, the dialog adds nothing", async ({ page }) => {
-    await devicesPage(page);
-    await page.goto(ORIGIN);
-    await page.locator("#start-new summary").click();
-    await page.locator("#start-new-button").click();
-    await expect(page.locator("#confirm-more")).toBeHidden();
+    await expect(page.locator("#confirm-note")).toHaveText(
+      "Data will be backed up, you will need to delete it manually.",
+    );
+    await page.locator("#confirm button[value=cancel]").click();
+    await page.getByRole("button", { name: "Put back" }).click();
+    await expect(page.locator("#confirm-title")).toHaveText(
+      "Put this earlier sync data back? You will need to set up sync again on every device and join it with the passphrase it had.",
+    );
+    await expect(page.locator("#confirm-note")).toHaveText(
+      "The current sync data will be moved aside first.",
+    );
   });
 });

@@ -825,7 +825,14 @@ export function createLiveSync(deps: LiveSyncDeps) {
           // starts it. Unknown when the check fails: joining stays the first choice.
           let empty = false;
           try {
-            const place: SyncPlace = { kind: "server", url: paired.url, token: "", kept: true };
+            // Your computer answers only with its certificate pinned.
+            const place: SyncPlace = {
+              kind: "server",
+              url: paired.url,
+              token: "",
+              kept: true,
+              ...(pinned ? { pinned } : {}),
+            };
             empty = !(await readVault(await storeOf(place)));
           } catch {
             // Set up says what is wrong when it reads the server again.

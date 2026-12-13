@@ -941,6 +941,48 @@ describe("a phone and its computer at home", () => {
     ).rejects.toThrow();
     expect(await phone.sync.services.syncStatus()).toMatchObject({ place: { computer: true } });
   });
+
+  it("paired with a computer that has no sync data yet, the phone is offered Start", async () => {
+    const clock = { t: Date.UTC(2026, 10, 25, 9) };
+    const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");
+    const [HOME, FP] = ["https://192.168.1.20:47120", "ab".repeat(32)];
+    // Only the app reaches the computer, and only with its certificate pinned.
+    const desktop = {
+      fetch: async (req: {
+        url: string;
+        method: string;
+        headers: Record<string, string>;
+        body?: Uint8Array;
+        pinned?: string;
+      }) => {
+        if (req.pinned !== FP) throw new Error("The computer's certificate is not trusted.");
+        // The pairing request is JSON, read as text by the fake server.
+        const r = await server.fetch(req.url, {
+          method: req.method,
+          headers: req.headers,
+          body: req.body ? new TextDecoder().decode(req.body) : null,
+        });
+        return {
+          status: r.status,
+          headers: Object.fromEntries(r.headers),
+          body: new Uint8Array(await r.arrayBuffer()),
+        };
+      },
+    } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
+    const plain = (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as typeof globalThis.fetch;
+    const phone = await device("bbbbbbbbbbbb", plain, clock, {
+      tokens: memTokens(),
+      phone: true,
+      desktop,
+    });
+    const paired = await phone.sync.services.connectServer(
+      { server: HOME, code: "ABCDE-FGHJK", pinned: FP },
+      "Phone B",
+    );
+    expect(paired).toMatchObject({ paired: HOME, pairedEmpty: true });
+  });
 });
 
 describe("one sync place per device", () => {

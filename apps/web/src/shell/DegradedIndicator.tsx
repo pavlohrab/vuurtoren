@@ -21,7 +21,7 @@ const time = (ms: number) =>
   new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** Settings → Your devices, where a stopped sync says what to do. */
-export const openDevices = (navigate: ReturnType<typeof useNavigate>) =>
+const openDevices = (navigate: ReturnType<typeof useNavigate>) =>
   navigate({ to: "/settings", search: { section: "devices" } });
 
 /**

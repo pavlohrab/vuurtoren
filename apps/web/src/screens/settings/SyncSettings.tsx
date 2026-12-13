@@ -447,8 +447,8 @@ function SetUp({
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
-  // A server connected with a pairing code holds the data of another device, unless it held none
-  // then (a new server, or after Start new sync).
+  // A server connected with a pairing code holds another device's data, unless it was empty when
+  // this device paired (a new server, or after Start new sync).
   const [how, setHow] = useState<SetUpHow | null>(
     status.paired ? (status.pairedEmpty ? "start" : "join") : null,
   );
@@ -1353,17 +1353,17 @@ function ConnectServer({
           Connect to your server
         </h3>
       )}
+      <Input
+        label="This device's name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        hint="Your other devices and your server's Your devices page show this name."
+      />
       <p className="k-hint" style={{ margin: 0 }}>
         {status.scan
           ? "Scan the code on your computer: Settings → Your devices → Connect a phone. Or the code on your server's Your devices page."
           : "Type your server's address with its user name and password, or the pairing code from its Your devices page."}
       </p>
-      <Input
-        label="This device's name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        hint="Your server's page and your other devices show this name."
-      />
       {scan.isPending ? (
         <ScanOverlay onCancel={() => void services.cancelScan().catch(() => undefined)} />
       ) : null}

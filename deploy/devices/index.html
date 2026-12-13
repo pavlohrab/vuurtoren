@@ -18,6 +18,9 @@
         <button type="button" id="sign-out" class="link" hidden>Sign out</button>
       </header>
 
+      <!-- Outside both sections: it shows when the page could not load either. -->
+      <p id="error" class="error" role="alert" hidden></p>
+
       <!-- Signed out: the server's user name and password. -->
       <section id="sign-in" hidden>
         <h1>Your devices</h1>
@@ -97,15 +100,12 @@
           </details>
         </div>
       </section>
-      <!-- Outside both sections: it shows when the page could not load either. -->
-      <p id="error" class="error" role="alert" hidden></p>
     </main>
 
     <dialog id="confirm" aria-labelledby="confirm-title">
       <form method="dialog" class="stack">
         <p id="confirm-title" class="confirm-title"></p>
         <p id="confirm-note" class="hint"></p>
-        <p id="confirm-more" class="hint" hidden></p>
         <div class="actions">
           <button type="submit" value="cancel">Cancel</button>
           <button type="submit" value="ok" id="confirm-ok" class="primary"></button>
