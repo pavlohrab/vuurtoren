@@ -1031,6 +1031,26 @@ describe("/api/sync: start new sync from the page", () => {
     expect(auth.syncTokens.list()).toEqual([]);
   });
 
+  it("the app's archive and restore write a line in the log, as the page's actions do", async () => {
+    const { token, id } = syncToken(true);
+    await writeFile("vuurtoren/vault.json", "{x}");
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const call = (path: string) =>
+        fetch(`${base}${path}`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
+      const moved = (await (await call("/api/sync/archive")).json()) as { archive: string };
+      expect(logged).toHaveBeenCalledWith(
+        `[vuurtoren-api] sync token ${id} started sync again (moved aside: ${moved.archive})`,
+      );
+      expect((await call(`/api/sync/restore?name=${moved.archive}&replace=1`)).status).toBe(200);
+      expect(logged).toHaveBeenCalledWith(
+        `[vuurtoren-api] sync token ${id} put earlier sync data ${moved.archive} back (moved aside: nothing)`,
+      );
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("the app's archive call keeps its token", async () => {
     const { token } = syncToken(true);
     await writeFile("vuurtoren/vault.json", "{x}");

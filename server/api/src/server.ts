@@ -139,11 +139,19 @@ export function createApiServer(opts: ApiOptions): Server {
     // Start again on this server: the old data moves aside, never deleted.
     if (path === "/api/sync/archive" && method === "POST") {
       mayReplace(who);
-      return json(res, 200, { ok: true, archive: sync.archive() }, headers);
+      const archive = sync.archive();
+      console.log(
+        `[vuurtoren-api] ${caller(who)} started sync again (moved aside: ${archive ?? "nothing"})`,
+      );
+      return json(res, 200, { ok: true, archive }, headers);
     }
     if (path === "/api/sync/restore" && method === "POST") {
       mayReplace(who);
-      sync.restore(q.get("name") ?? "", q.get("replace") === "1");
+      const name = q.get("name") ?? "";
+      const moved = sync.restore(name, q.get("replace") === "1");
+      console.log(
+        `[vuurtoren-api] ${caller(who)} put earlier sync data ${name} back (moved aside: ${moved ?? "nothing"})`,
+      );
       return json(res, 200, { ok: true }, headers);
     }
     throw new HttpFail(
@@ -189,6 +197,14 @@ export function createApiServer(opts: ApiOptions): Server {
     json(res, 200, { ok: true, moved, loggedOut: auth.enabled ? revoked : null }, headers);
     return true;
   }
+
+  /** Who made a request, for the log. */
+  const caller = (who: Identity): string =>
+    who.via === "sync"
+      ? `sync token ${who.tokenId}`
+      : who.via === "token"
+        ? "the server's token"
+        : "a device";
 
   /**
    * Moving the sync data aside or back: a sync token that may replace the vault, or any sync
