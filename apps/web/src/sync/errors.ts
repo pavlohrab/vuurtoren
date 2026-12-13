@@ -7,13 +7,25 @@ export class SyncPlaceError extends OurError {
 }
 
 /**
+ * The server did not accept this device's sync token (a 401). Trying again cannot help, so the
+ * device stops syncing by itself until a Sync now works or it stops syncing.
+ */
+export class TokenRefusedError extends SyncPlaceError {
+  override readonly name: string = "TokenRefusedError";
+  constructor(kind: PlaceKind = "server", message?: string) {
+    super(message ?? `${placeName(kind, "The")} did not accept the sync token.`);
+  }
+}
+
+/**
  * The server logged this device out: its owner removed the device, started new sync or put
  * earlier sync data back. The token is gone for good, so the device connects again.
  */
-export class LoggedOutError extends SyncPlaceError {
+export class LoggedOutError extends TokenRefusedError {
   override readonly name = "LoggedOutError";
   constructor() {
     super(
+      "server",
       "The server logged this device out. Stop syncing on this device (Settings → Your devices → Stop syncing), then connect it again: open the server's page, choose Connect a phone, and scan the code or paste its link.",
     );
   }

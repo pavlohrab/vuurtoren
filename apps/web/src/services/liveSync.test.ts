@@ -5,7 +5,7 @@ import { contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { LIGHT_ARGON2 } from "@app/db/testing";
 import { fakeServer } from "../sync/fake-places.test-util.js";
-import { LoggedOutError } from "../sync/errors.js";
+import { LoggedOutError, TokenRefusedError } from "../sync/errors.js";
 import { createLiveSync } from "./liveSync.js";
 import type { SyncPlace } from "./syncTypes.js";
 
@@ -1036,6 +1036,72 @@ describe("secrets in the key store, not in plain storage", () => {
     // Stop syncing clears it; the device connects again from the start.
     await phone.sync.services.stopSync();
     expect(await phone.sync.auto("timer")).toMatchObject({ ran: false, error: null });
+  });
+
+  it("a place paired before the paired flag existed stops after one refused token", async () => {
+    const clock = { t: Date.UTC(2026, 10, 26, 9) };
+    const gone = { on: false, calls: 0 };
+    const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!gone.on) return server.fetch(input, init);
+      gone.calls++;
+      return new Response("{}", { status: 401 });
+    }) as typeof globalThis.fetch;
+    const phone = await device("bbbbbbbbbbbb", fetch, clock, { tokens: memTokens() });
+    await phone.sync.services.connectServer({ server: SERVER, code: "ABCDE-FGHJK" }, "Phone");
+    // As an older build saved it: the token kept, no `paired`.
+    await phone.sync.services.setUpSync(
+      { kind: "server", url: SERVER, token: "", kept: true },
+      "start",
+      PASS,
+      "Phone",
+    );
+    gone.on = true;
+    clock.t += 60_000;
+    const first = await phone.sync.auto("timer");
+    expect(first.error).toBeInstanceOf(TokenRefusedError);
+    const tried = gone.calls;
+    for (const why of ["timer", "focus", "start"] as const) {
+      clock.t += 60_000;
+      const r = await phone.sync.auto(why);
+      expect(r.ran).toBe(false);
+      expect(r.error).toBeInstanceOf(TokenRefusedError);
+      expect(r.error).not.toBeInstanceOf(LoggedOutError);
+    }
+    expect(gone.calls).toBe(tried);
+    expect((await phone.sync.services.syncStatus()).error).toBe(
+      "Your server did not accept the sync token.",
+    );
+  });
+
+  it("a typed token the server refuses stops automatic sync until Sync now works", async () => {
+    const clock = { t: Date.UTC(2026, 10, 26, 9) };
+    const refused = { on: false, calls: 0 };
+    const server = fakeServer(new Map(), "ksync_t");
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!refused.on) return server(input, init);
+      refused.calls++;
+      return new Response("{}", { status: 401 });
+    }) as typeof globalThis.fetch;
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock);
+    await laptop.sync.services.setUpSync(
+      { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" },
+      "start",
+      PASS,
+      "Laptop",
+    );
+    refused.on = true;
+    clock.t += 60_000;
+    expect((await laptop.sync.auto("timer")).error).toBeInstanceOf(TokenRefusedError);
+    const tried = refused.calls;
+    clock.t += 60_000;
+    expect(await laptop.sync.auto("timer")).toMatchObject({ ran: false });
+    expect(refused.calls).toBe(tried);
+    // The server takes the token again: a manual Sync now works and automatic sync comes back.
+    refused.on = false;
+    expect((await laptop.sync.services.syncNow()).error).toBeNull();
+    clock.t += 60_000;
+    expect(await laptop.sync.auto("timer")).toMatchObject({ error: null });
   });
 
   it("a place saved before moves its secret on the next sync", async () => {

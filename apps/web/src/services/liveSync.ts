@@ -50,7 +50,7 @@ import {
   saveSyncToken,
 } from "../sync/keyStore.js";
 import { placeLabel } from "../sync/labels.js";
-import { LoggedOutError } from "../sync/errors.js";
+import { LoggedOutError, TokenRefusedError } from "../sync/errors.js";
 import { serverStore } from "../sync/serverStore.js";
 import { webdavStore } from "../sync/webdavStore.js";
 import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./syncTypes.js";
@@ -80,8 +80,9 @@ interface Saved {
   /** Devices this one replaces (the same phone before a reinstall). */
   replaces?: string[];
   /**
-   * The server logged this device out. It syncs by itself no more: each try would count as a
-   * failed sign-in there. Stop syncing and connecting again start over.
+   * The server logged this device out, or did not accept its sync token. It syncs by itself no
+   * more: each try would count as a failed sign-in there. A Sync now that works, or Stop
+   * syncing, ends it.
    */
   loggedOut?: boolean;
 }
@@ -423,7 +424,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       save({
         ...saved,
         error: messageOf(e),
-        ...(e instanceof LoggedOutError ? { loggedOut: true } : {}),
+        ...(e instanceof TokenRefusedError ? { loggedOut: true } : {}),
       });
       throw Object.assign(e instanceof Error ? e : new Error(messageOf(e)), { applied });
     } finally {
@@ -922,7 +923,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
     const saved = read();
     const place = saved ? placeKind(saved.place) : null;
     if (saved?.loggedOut) {
-      return { ran: false, changed: false, applied: 0, error: new LoggedOutError(), place };
+      const error =
+        saved.place.kind === "server" && saved.place.paired
+          ? new LoggedOutError()
+          : new TokenRefusedError(place ?? "server");
+      return { ran: false, changed: false, applied: 0, error, place };
     }
     if (!saved || saved.needsKey || running || !(await due(why))) {
       return { ran: false, changed: false, applied: 0, error: null, place };
@@ -948,7 +953,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     fetch?: typeof globalThis.fetch;
   } | null> {
     if (bundledNlp && !opts.evenWithOwn) return null;
-    // The server logged this device out, so its token is no longer valid there.
+    // The server logged this device out or refused its token, so the token is not sent there.
     if (read()?.loggedOut) return null;
     const saved = read()?.place;
     const pairedUrl = saved ? null : readPaired();

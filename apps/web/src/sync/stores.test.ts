@@ -9,7 +9,7 @@ import { LIGHT_ARGON2 } from "@app/db/testing";
 import { propfindNames, webdavStore } from "./webdavStore.js";
 import { serverStore } from "./serverStore.js";
 import { fakeDav, fakeServer } from "./fake-places.test-util.js";
-import { LoggedOutError } from "./errors.js";
+import { LoggedOutError, TokenRefusedError } from "./errors.js";
 import { describeError } from "../services/errors.js";
 
 const places: [string, () => SyncStore][] = [
@@ -164,6 +164,10 @@ describe("credentials refused", () => {
       fakeServer(new Map(), "ksync_t"),
     );
     await expect(wrong.list("")).rejects.toThrow("Your server did not accept the sync token.");
+    await expect(wrong.list("")).rejects.toBeInstanceOf(TokenRefusedError);
+    // The server's own page sends no token (its sign-in does): a 401 there stops nothing.
+    const page = serverStore("https://vuurtoren.example", "", fakeServer(new Map(), "ksync_t"));
+    await expect(page.list("")).rejects.not.toBeInstanceOf(TokenRefusedError);
     const paired = serverStore(
       "https://vuurtoren.example",
       "nope",

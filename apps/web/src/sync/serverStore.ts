@@ -3,7 +3,7 @@
  * user's own computer (Connect a phone) answers the same way: `kind` "computer" names it so.
  */
 import { type SyncStore, placeName } from "@app/db";
-import { LoggedOutError, SyncPlaceError, readError } from "./errors.js";
+import { LoggedOutError, SyncPlaceError, TokenRefusedError, readError } from "./errors.js";
 import { placeLabel } from "./labels.js";
 
 export function serverStore(
@@ -29,7 +29,10 @@ export function serverStore(
       throw new SyncPlaceError(`Cannot reach ${placeName(kind)}.`);
     }
     if (res.status === 401) {
+      // A token the server refused stays refused, so sync stops trying it. The server's own
+      // page sends no token: its 401 is an expired sign-in.
       if (kind === "server" && paired) throw new LoggedOutError();
+      if (kind === "server" && token) throw new TokenRefusedError(kind);
       throw new SyncPlaceError(`${placeName(kind, "The")} did not accept the sync token.`);
     }
     // The user's computer moved to another place: it says where to go now.
