@@ -83,8 +83,6 @@ export function serverStore(
     },
     async archive() {
       const res = await call("/api/sync/archive", { method: "POST" });
-      if (res.status === 403)
-        throw new SyncPlaceError("Only the server's owner can start sync again there.");
       if (!res.ok) throw await readError(res, kind);
       return ((await res.json()) as { archive: string | null }).archive;
     },

@@ -121,6 +121,19 @@ describe("a Vuurtoren server", () => {
     );
   });
 
+  it("the server's own 403 on moving the sync data aside shows as it is", async () => {
+    const said = "This sync token may not replace the sync data. Use the device that started it.";
+    for (const kind of ["server", "computer"] as const) {
+      const store = serverStore(
+        "https://vuurtoren.example",
+        "ksync_t",
+        (async () => Response.json({ ok: false, error: said }, { status: 403 })) as typeof fetch,
+        kind,
+      );
+      await expect(store.archive!()).rejects.toThrow(said);
+    }
+  });
+
   it("a raw server error stays hidden", async () => {
     const crashed = serverStore(
       "https://vuurtoren.example",
