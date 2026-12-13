@@ -568,7 +568,8 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     };
     const { user } = setup({ syncStatus: async () => refused });
     expect(await screen.findByRole("heading", { name: "Sync stopped" })).toBeVisible();
-    expect(screen.getByText(/did not accept the sync token/)).toBeVisible();
+    // Said once: the heading names the state, the line under it the reason.
+    expect(screen.getAllByText(/did not accept the sync token/)).toHaveLength(1);
     // A refused sign-in does not heal by trying again: no Sync now here either.
     expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
     const stop = screen.getByRole("button", { name: "Stop syncing…" });

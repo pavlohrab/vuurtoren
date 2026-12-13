@@ -147,7 +147,22 @@ export function watchClient<T extends object>(
  */
 export const syncFailed = (kind: PlaceKind, stopped: SyncStatus["stopped"]): string =>
   stopped === "loggedOut"
-    ? "The server logged this device out, so sync stopped. Open Settings → Your devices to connect it again."
+    ? "The server logged this device out, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again."
     : stopped === "refused"
       ? `${placeName(kind, "The")} did not accept ${kind === "webdav" ? "the user name or password" : "the sync token"}, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.`
       : syncUnreachable(kind);
+
+/**
+ * Report a failed sync. A sync that stopped carries no detail: its reason would repeat the
+ * message, and Your devices shows it in full.
+ */
+export function reportSyncFailed(
+  kind: PlaceKind,
+  error: unknown,
+  stopped: SyncStatus["stopped"],
+  now: number = Date.now(),
+): void {
+  const message = syncFailed(kind, stopped);
+  if (stopped) reportDegraded("sync", message, undefined, now, { stopped: true });
+  else reportDegraded("sync", message, error, now);
+}

@@ -105,6 +105,9 @@ function roomOf(pathname: string): "read" | "words" | null {
   return null;
 }
 
+/** A text in the reader (`header.reader` comes a frame later, so the route decides first). */
+const READER_PATH = /^\/read\/[^/]+\/?$/;
+
 /** The three-column app frame: sidebar, top bar with content, and the inspector panel. */
 export function AppShell() {
   const services = useServices();
@@ -487,7 +490,8 @@ export function AppShell() {
               <div className="main">
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
-                <SyncStoppedLine />
+                {/* Never on a reader page: the text must not move under the reader. */}
+                {header?.reader || READER_PATH.test(pathname) ? null : <SyncStoppedLine />}
                 {notice || demo ? (
                   <div className="shell-notices">
                     {demo ? (

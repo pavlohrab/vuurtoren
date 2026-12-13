@@ -8,6 +8,7 @@ import {
   resetDegraded,
   retryDegraded,
   subscribeDegraded,
+  reportSyncFailed,
   syncFailed,
   syncUnreachable,
   watchClient,
@@ -42,6 +43,28 @@ describe("degraded signal", () => {
     // The same message without the mark is a change, not a repeat.
     reportDegraded("sync", "stopped", undefined, 2000);
     expect(degradedEntries()).toEqual([{ source: "sync", message: "stopped", since: 1000 }]);
+  });
+
+  it("a sync that stopped says it once: no detail under the message", () => {
+    reportSyncFailed(
+      "server",
+      new Error("Your server did not accept the sync token."),
+      "refused",
+      1000,
+    );
+    expect(degradedEntries()).toEqual([
+      { source: "sync", message: syncFailed("server", "refused"), since: 1000, stopped: true },
+    ]);
+    // A place that can't be reached keeps the reason as its detail.
+    reportSyncFailed("server", new Error("Cannot reach your server."), null, 2000);
+    expect(degradedEntries()).toEqual([
+      {
+        source: "sync",
+        message: syncUnreachable("server"),
+        detail: "Cannot reach your server.",
+        since: 1000,
+      },
+    ]);
   });
 
   it("retry clears everything and notifies", () => {
@@ -106,7 +129,7 @@ describe("sync that stopped answering", () => {
 describe("sync that failed", () => {
   it("says the server logged the device out, not that it can't be reached", () => {
     expect(syncFailed("server", "loggedOut")).toBe(
-      "The server logged this device out, so sync stopped. Open Settings → Your devices to connect it again.",
+      "The server logged this device out, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
     );
     expect(syncFailed("server", null)).toBe(syncUnreachable("server"));
   });

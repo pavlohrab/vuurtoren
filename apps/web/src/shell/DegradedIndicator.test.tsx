@@ -62,6 +62,14 @@ describe("a phone when sync stopped", { timeout: 20_000 }, () => {
     expect(document.querySelector(".sync-stopped-line")).toBeNull();
   });
 
+  it("leaves a reader page alone: the text never moves", async () => {
+    setup("/read/t-utrecht");
+    await screen.findByRole("navigation", { name: "Main" });
+    act(() => reportDegraded("sync", STOPPED, undefined, Date.now(), { stopped: true }));
+    await waitFor(() => expect(document.querySelector(".k-tok")).not.toBeNull());
+    expect(document.querySelector(".sync-stopped-line")).toBeNull();
+  });
+
   it("shows nothing for a place that can't be reached", async () => {
     setup();
     await screen.findByRole("navigation", { name: "Main" });
