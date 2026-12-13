@@ -29,10 +29,7 @@ export function serverStore(
     if (res.status === 401) {
       // A token the server refused stays refused, so sync stops trying it. Whether the server
       // logged this device out is for liveSync to say: it knows whether the place synced.
-      if (kind === "server" && token) throw new TokenRefusedError(kind);
-      throw new SyncPlaceError(`${placeName(kind, "The")} did not accept the sync token.`, {
-        refused: true,
-      });
+      throw new TokenRefusedError(kind);
     }
     // Too many sign-in attempts from this address: the next try waits as long as the server asks.
     if (res.status === 429) {

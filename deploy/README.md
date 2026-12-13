@@ -7,7 +7,7 @@ the three images (standard, `-slim`, `-full`).
 | File                                    | What it is                                                                                           |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `compose.yml`                           | The server: `web` (the Your devices page and routes), `api` (sign-in, sync), `nlp` (language server) |
-| `.env.example`                          | Its settings: user, password hash, port, Cloudflare                                                  |
+| `.env.example`                          | Its settings: user, password hash, port, sync space, Cloudflare                                      |
 | `devices/`                              | The Your devices page                                                                                |
 | `web.Dockerfile`, `nginx.conf.template` | The `web` image                                                                                      |
 | `data-host/`                            | A file server for the language packs (data.vuurtoren.app)                                            |

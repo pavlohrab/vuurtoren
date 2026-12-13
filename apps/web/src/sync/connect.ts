@@ -1,7 +1,7 @@
 /**
- * Connecting a device to a Vuurtoren server with a pairing code: the server's Settings → Your
- * devices → Connect a phone shows `vuurtoren://connect?server=<address>&code=<code>` as a QR code and as text;
- * the device scans or pastes it (or types the address and the code), and trades the code at
+ * Connecting a device to a Vuurtoren server with a pairing code: the server's page shows
+ * `vuurtoren://connect?server=<address>&code=<code>` as a QR code and as a link; the device scans
+ * or pastes it (or types the address and the code), and trades the code at
  * `<server>/api/sync/pair` for a sync token of its own. The passphrase is never in the link.
  */
 

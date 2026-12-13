@@ -4,10 +4,7 @@ import type { ServerAccess } from "../sync/connect.js";
 
 /** Where synced files live, with what this device needs to reach it. */
 export type SyncPlace =
-  /**
-   * A Vuurtoren server's `/api/sync` with a sync token. On the page of that same server the
-   * token may be empty: the page makes one for itself with its sign-in.
-   */
+  /** A Vuurtoren server's `/api/sync` with a sync token. */
   | {
       kind: "server";
       url: string;

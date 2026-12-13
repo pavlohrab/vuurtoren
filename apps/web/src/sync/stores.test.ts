@@ -200,9 +200,17 @@ describe("credentials refused", () => {
     );
     await expect(wrong.list("")).rejects.toThrow("Your server did not accept the sync token.");
     await expect(wrong.list("")).rejects.toBeInstanceOf(TokenRefusedError);
-    // With no token a 401 is still a refusal that stops sync, but not a TokenRefusedError.
+    // Every 401 is the same refusal: with no token, and from your computer.
     const page = serverStore("https://vuurtoren.example", "", fakeServer(new Map(), "ksync_t"));
-    await expect(page.list("")).rejects.not.toBeInstanceOf(TokenRefusedError);
+    await expect(page.list("")).rejects.toBeInstanceOf(TokenRefusedError);
+    const computer = serverStore(
+      "https://192.168.1.20:47120",
+      "nope",
+      fakeServer(new Map(), "ksync_t"),
+      "computer",
+    );
+    await expect(computer.list("")).rejects.toBeInstanceOf(TokenRefusedError);
+    await expect(computer.list("")).rejects.toThrow("Your computer did not accept the sync token.");
     // Each 401 stops a sync that is under way, also in the middle of downloading files.
     for (const store of [wrong, page])
       expect(isRefused(await store.list("").catch((e) => e))).toBe(true);

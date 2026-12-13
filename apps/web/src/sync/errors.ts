@@ -22,8 +22,8 @@ export class SyncPlaceError extends OurError {
 }
 
 /**
- * The server did not accept this device's sync token (a 401). Trying again cannot help, so
- * automatic sync stays off until a Sync now works. Stop syncing also ends it.
+ * Your server or computer did not accept this device's sync token (a 401). Trying again cannot
+ * help, so sync stops until this device connects again.
  */
 export class TokenRefusedError extends SyncPlaceError {
   override readonly name: string = "TokenRefusedError";
