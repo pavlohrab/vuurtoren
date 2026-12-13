@@ -164,8 +164,9 @@ describe("sync that failed", () => {
     expect(syncFailed("server", "refused")).toBe(
       "Your server did not accept the sync token, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
     );
+    // A phone pairs with its computer again by scanning its code, as Settings offers.
     expect(syncFailed("computer", "refused")).toBe(
-      "Your computer did not accept the sync token, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
+      "Your computer did not accept the sync token, so sync stopped. Open Settings → Your devices and press Scan the code again.",
     );
     expect(syncFailed("webdav", "refused")).toBe(
       "The WebDAV address did not accept the user name or password, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",

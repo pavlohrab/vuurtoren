@@ -152,27 +152,41 @@ export const syncUnfinished = (kind: PlaceKind): string =>
 const unreachable = (error: unknown): boolean =>
   error instanceof Error && (error as { unreachable?: unknown }).unreachable === true;
 
+/** A phone gets its computer's sync again by scanning its code, which Your devices offers. */
+const SCAN_AGAIN = "Open Settings → Your devices and press Scan the code again.";
+
+/** Why a sync stopped, with the next step (`SyncStatus.stopped`). */
+function syncStopped(kind: PlaceKind, stopped: NonNullable<SyncStatus["stopped"]>): string {
+  const place = placeName(kind, "The");
+  switch (stopped) {
+    case "loggedOut":
+      return "The server logged this device out, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.";
+    case "refused":
+      return kind === "computer"
+        ? `Your computer did not accept the sync token, so sync stopped. ${SCAN_AGAIN}`
+        : `${place} did not accept ${kind === "webdav" ? "the user name or password" : "the sync token"}, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.`;
+    // True for a place with other sync data and for one with none.
+    case "otherData":
+      return kind === "computer"
+        ? `Your computer no longer holds the sync data of this device, so sync stopped. ${SCAN_AGAIN}`
+        : `${place} no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.`;
+  }
+}
+
 /**
- * The message for a failed sync: why it stopped (`SyncStatus.stopped`), that the place can't be
- * reached, or that it answered and the sync did not finish. For `otherData` the line is true for a
- * place with other sync data and for one with none.
+ * The message for a failed sync: why it stopped, that the place can't be reached, or that it
+ * answered and the sync did not finish.
  */
 export const syncFailed = (
   kind: PlaceKind,
   stopped: SyncStatus["stopped"],
   error?: unknown,
 ): string =>
-  stopped === "loggedOut"
-    ? "The server logged this device out, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again."
-    : stopped === "refused"
-      ? `${placeName(kind, "The")} did not accept ${kind === "webdav" ? "the user name or password" : "the sync token"}, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.`
-      : stopped === "otherData" && kind === "computer"
-        ? "Your computer no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices and press Scan the code again."
-        : stopped === "otherData"
-          ? `${placeName(kind, "The")} no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.`
-          : unreachable(error)
-            ? syncUnreachable(kind)
-            : syncUnfinished(kind);
+  stopped
+    ? syncStopped(kind, stopped)
+    : unreachable(error)
+      ? syncUnreachable(kind)
+      : syncUnfinished(kind);
 
 /**
  * Report a failed sync. A sync that stopped carries no detail: its reason would repeat the
