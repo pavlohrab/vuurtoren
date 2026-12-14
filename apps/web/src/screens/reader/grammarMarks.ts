@@ -2,7 +2,7 @@
  * Which grammar the reader points out.
  *
  * Margin marks: at most one quiet mark per sentence, for the topic the learner should notice
- * most (at or just above their level, the course unit's topics, topics they practise), and
+ * most (at or just above their level, the course unit's topics, topics they practice), and
  * never in two neighbouring sentences, so a page has at most one mark per two sentences.
  * Very common constructions (V2, de/het, plurals…) are never marked in the margin; they can be
  * shown with the focus picker.
@@ -46,7 +46,7 @@ export interface MarkContext {
   level: CefrLevel;
   /** Topic page ids of the current course unit. */
   unitTopics?: ReadonlySet<string>;
-  /** Topic page ids the learner focused on or practised recently. */
+  /** Topic page ids the learner focused on or practiced recently. */
   recentTopics?: ReadonlySet<string>;
 }
 
@@ -131,7 +131,7 @@ export function readRecentTopics(): string[] {
   }
 }
 
-/** Remember a topic the learner chose to focus on or practise (keeps the last eight). */
+/** Remember a topic the learner chose to focus on or practice (keeps the last eight). */
 export function noteRecentTopic(id: string): void {
   try {
     const next = [id, ...readRecentTopics().filter((x) => x !== id)].slice(0, 8);

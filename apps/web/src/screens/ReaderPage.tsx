@@ -95,8 +95,8 @@ import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
 import { isTourTap } from "../shell/tourTap.js";
 
-/** Words tapped on a page before its end offers to practise them. */
-const PRACTISE_FROM = 2;
+/** Words tapped in a text before its end offers to practice them. */
+const PRACTICE_FROM = 2;
 const HARD_SEEN = "vuurtoren-hard-seen:";
 /** On a phone the reading controls go again after this long without a touch on them. */
 const CONTROLS_IDLE_MS = 4000;
@@ -257,7 +257,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // Wait for a settled (not refetching) result before starting, so a stale cached plan or
   // resume point is never used.
   const settled = data != null && !data.analysisPending && !reading.isFetching;
-  // Resume at the saved place (book mode keeps it to the word), else the next segment to
+  // Resume at the saved place (kept to the word), else the next segment to
   // read, clamped to the available segments.
   const resume = Math.min(
     data?.text.place?.segment ?? data?.text.lastSegment ?? 0,
@@ -407,7 +407,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     [plans, plan],
   );
   // Where the reader is in the text and the time left, from the first word on the screen and
-  // the reader's own speed: one line, the only counter in book mode.
+  // the reader's own speed: one line, the only counter in Book.
   const timeLeft = useMemo(() => {
     if (!book || !data) return null;
     const anchor = at?.i ?? -1;
@@ -1296,7 +1296,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             savePlaceSoon(plans?.[0]?.segment.charStart ?? 0);
           }}
         />
-        {/* In book mode the credit waits for the end: under the book it took the pages' room. */}
+        {/* In Book the credit waits for the end: under the book it took the pages' room. */}
         {book ? credit : null}
       </div>
     );
@@ -1350,7 +1350,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         </Button>
       </div>
     ) : null;
-  // The words to practise at the end: all of the text's taps.
+  // The words to practice at the end: all of the text's taps.
   const endTaps = [...new Set([...pageTaps.values()].flat())];
   const pageBody = (
     <>
@@ -1401,14 +1401,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           />
         )}
       </div>
-      {/* Scroll's end card: the credits, the words to practise, Finish. The book shows the
+      {/* Scroll's end card: the credits, the words to practice, Finish. The book shows the
           credits on the finish screen instead. */}
       {book ? null : credit}
-      {endTaps.length >= PRACTISE_FROM ? (
+      {endTaps.length >= PRACTICE_FROM ? (
         <section className="page-end" aria-label="Practice this page's words">
           <div className="page-end-chips" lang="nl">
             {/* The same list as the count and the link: in one flow a page with no taps of its
-                own still shows the text's words (it read pageTaps.get(current)! and crashed). */}
+                own still shows the text's words. */}
             {endTaps.slice(0, 6).map((k) => (
               <span key={k} className="page-end-chip">
                 {k}

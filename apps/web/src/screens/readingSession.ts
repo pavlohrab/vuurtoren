@@ -15,7 +15,7 @@ import { DEFAULT_WPM, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { segmentAtChar } from "./reader/flowAnchor.js";
 import { useStableHandler } from "../useStableHandler.js";
 
-/** The reader's own speed, words a minute (book mode's time left), per device. */
+/** The reader's own speed, words a minute (the time left in Book and Scroll), per device. */
 const WPM_KEY = "vuurtoren-reading-wpm";
 
 /** Words that count as reading on a page (not punctuation or ignored tokens). */
@@ -253,7 +253,7 @@ export function useReadingSession(deps: SessionDeps) {
    * the look-ups of the signal for new words, each word once, as `expectedUnknown` counts it.
    */
   const plainLookups = useRef(new Map<number, Set<number>>());
-  /** The words tapped on each page, for "Practise these words" at its end (algorithms.md 5.7.7). */
+  /** The words tapped on each page, for "Practice these words" at the end of the text. */
   const [pageTaps, setPageTaps] = useState<Map<number, string[]>>(new Map());
   const [finishing, setFinishing] = useState(false);
   /** The last page was finished: show the calm completion panel with the next steps. */
@@ -386,7 +386,7 @@ export function useReadingSession(deps: SessionDeps) {
     const { credits, revealed, mode } = s;
     const { blanks, english: shown } = s.view(seg);
     const words = p.tokens.filter(isWord).length;
-    // In one flow (book mode) the answers of all pages are kept: count this page's own.
+    // In the flow the answers of all pages are kept: count this page's own.
     const own = new Set(p.clozes);
     const mine = [...credits].filter(([i]) => own.has(i));
     // Blanks shown in Cloze mode count as answered even if left empty or revealed (0 credit).

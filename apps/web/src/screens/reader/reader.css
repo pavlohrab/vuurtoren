@@ -1767,7 +1767,7 @@ dl.card-meaning dd,
   }
 }
 
-/* Simplify in book mode: a sheet over the page (bottom on a phone, right on a computer). */
+/* Simplify in Book and in Scroll: a sheet over the page (bottom on a phone, right on a computer). */
 .simplify-over {
   position: fixed;
   z-index: 30;
@@ -1849,7 +1849,7 @@ dl.card-meaning dd,
   background: none;
 }
 
-/* The reader's bars in book mode. On a computer siteLook.css makes a plain square bar with the
+/* The reader's bars in Book and in Scroll. On a computer siteLook.css makes a plain square bar with the
    modes as one ruled row of cells. On a phone it is a flat row (below) with the mode menu as
    quiet text, and no tab bar (the ‹ goes back to Read). */
 .rbar-back {
@@ -1988,7 +1988,7 @@ dl.card-meaning dd,
   }
 }
 
-/* Gloss in book mode and in Scroll: the English sits under its word (interlinear), instead of after it
+/* Gloss in Book and in Scroll: the English sits under its word (interlinear), instead of after it
    (inline it made a text about twice as long, so twice the turning). The word stays on the
    line's baseline (it comes first); it is only wider where its English is wider. */
 :is(.book, .scroll-flow) .k-tok:has(> .k-gloss-mark) {
