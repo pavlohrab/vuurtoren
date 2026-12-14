@@ -2,10 +2,23 @@
  * Sync places through the desktop app: a folder you already sync (Syncthing, Dropbox, iCloud
  * Drive), and a fetch sent by the app for places the page cannot reach because of CORS.
  */
-import type { SyncStore } from "@app/db";
+import { type SyncStore, placeName } from "@app/db";
 import type { DesktopSync } from "../desktop/bridge.js";
 import { archiveStamp } from "./archiveName.js";
+import { SyncPlaceError } from "./errors.js";
 import { placeLabel } from "./labels.js";
+
+/** The app's words when the chosen folder itself can't be opened (desktop sync.rs `inside`). */
+const FOLDER_GONE = /^The folder .* cannot be opened: /;
+
+/** A folder that is not there (an unplugged drive, a renamed folder) can't be reached. */
+const reach = <T>(p: Promise<T>): Promise<T> =>
+  p.catch((e: unknown) => {
+    if (FOLDER_GONE.test(String(e))) {
+      throw new SyncPlaceError(`Cannot reach ${placeName("folder")}.`, { unreachable: true });
+    }
+    throw e;
+  });
 
 /** A synced folder on this computer as a sync place. */
 export function folderStore(
@@ -14,14 +27,14 @@ export function folderStore(
   now: () => Date = () => new Date(),
 ): SyncStore {
   const mv = sync.move?.bind(sync);
-  const move = mv && ((from: string, to: string) => mv(root, from, to));
+  const move = mv && ((from: string, to: string) => reach(mv(root, from, to)));
   return {
     label: placeLabel({ kind: "folder", path: root }),
     kind: "folder",
-    list: (dir) => sync.list(root, dir),
-    get: (path) => sync.get(root, path),
-    put: (path, bytes) => sync.put(root, path, bytes),
-    remove: (path) => sync.remove(root, path),
+    list: (dir) => reach(sync.list(root, dir)),
+    get: (path) => reach(sync.get(root, path)),
+    put: (path, bytes) => reach(sync.put(root, path, bytes)),
+    remove: (path) => reach(sync.remove(root, path)),
     // Start sync again: the vuurtoren folder is renamed aside, never deleted.
     ...(move && {
       async archive() {
