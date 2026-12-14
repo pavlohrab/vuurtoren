@@ -129,7 +129,7 @@ export interface VuurtorenRepository extends Repository {
   eventCount(): Promise<number>;
   /**
    * Cheap change marker: the device id of the database plus the rowid of the newest
-   * event. Every append raises `seq` by exactly one; an import (new device id) changes `deviceId`.
+   * event. Every appended event raises `seq` by one; an import (new device id) changes `deviceId`.
    */
   head(): Promise<{ deviceId: string; seq: number }>;
   /** `word` for many keys in one call; unknown keys are left out, key order. */
@@ -607,24 +607,40 @@ export async function createRepository(
     return ids.flatMap((id) => byId.get(id) ?? []);
   }
 
+  /** Write one new event to the log and apply it. Run inside a transaction. */
+  async function insertEvent(event: AppEvent): Promise<StoredEvent> {
+    const id = nextId();
+    const stamp = hlc.tick();
+    const createdAt = now();
+    const v = (EVENT_VERSIONS as Record<string, number>)[event.type] ?? 1;
+    const ctx: EventContext = { id, hlc: stamp, createdAt, v, event };
+    await driver.exec(
+      "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)",
+      [id, deviceId, stamp, event.type, JSON.stringify(event), createdAt, v],
+    );
+    await applyEvent(driver, ctx);
+    return { id, deviceId, hlc: stamp, event };
+  }
+
   const repo: VuurtorenRepository = {
     deviceId,
 
     append: (event) =>
       serial(async () => {
-        const id = nextId();
-        const stamp = hlc.tick();
-        const createdAt = now();
-        const v = (EVENT_VERSIONS as Record<string, number>)[event.type] ?? 1;
-        const ctx: EventContext = { id, hlc: stamp, createdAt, v, event };
+        let stored: StoredEvent | undefined;
         await driver.transaction(async () => {
-          await driver.exec(
-            "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)",
-            [id, deviceId, stamp, event.type, JSON.stringify(event), createdAt, v],
-          );
-          await applyEvent(driver, ctx);
+          stored = await insertEvent(event);
         });
-        return { id, deviceId, hlc: stamp, event };
+        return stored!;
+      }),
+
+    appendAll: (events) =>
+      serial(async () => {
+        const stored: StoredEvent[] = [];
+        await driver.transaction(async () => {
+          for (const event of events) stored.push(await insertEvent(event));
+        });
+        return stored;
       }),
 
     listTexts: (options) =>
