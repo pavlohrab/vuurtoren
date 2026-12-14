@@ -121,6 +121,26 @@ for (const size of SIZES) {
       await expect(next).toBeEnabled();
     });
 
+    test("Your devices: choosing Username and password does not move the choices", async ({
+      page,
+    }) => {
+      await page.goto("/settings?section=devices&demo");
+      const choices = page.getByRole("radiogroup", { name: "Connect with" }).getByRole("radio");
+      await expect(choices).toHaveCount(2);
+      const places = () =>
+        choices.evaluateAll((els) =>
+          els.map((el) => [(el as HTMLElement).offsetLeft, (el as HTMLElement).offsetTop]),
+        );
+      // The chosen label is bold, so wider: on one line it would push the other to a second one.
+      for (const width of [360, 375, 390, 412, 430, 440]) {
+        await page.setViewportSize({ width, height: size.height });
+        await choices.first().click();
+        const before = await places();
+        await choices.last().click();
+        expect(await places(), `at ${width}px`).toEqual(before);
+      }
+    });
+
     test("Your devices: no empty band between the intro and the first sync block", async ({
       page,
     }) => {

@@ -11,12 +11,13 @@ export function createMockSync(
     places: ["server"],
     scan: false,
     paired: null,
-    thisServer: null,
+    pairedEmpty: false,
     place: null,
     deviceName: "This device",
     last: null,
     error: null,
     needsKey: false,
+    stopped: null,
     devices: [],
     problems: [],
   };
@@ -67,33 +68,39 @@ export function createMockSync(
     async unlockSync(secret) {
       await wait();
       if (secret.trim().length < 8)
-        throw new Error("This passphrase does not open your synced data.");
+        throw new Error(
+          "This synced data has a different passphrase. Type its passphrase or its recovery key.",
+        );
       state = { ...state, needsKey: false, error: null };
       return state;
     },
     async changeSyncPassphrase(current, next) {
       await wait();
       if (current.trim().length < 8)
-        throw new Error("This passphrase does not open your synced data.");
+        throw new Error(
+          "This synced data has a different passphrase. Type its passphrase or its recovery key.",
+        );
       if (next.trim().length < 8) throw new Error("Use a passphrase of at least 8 characters.");
     },
     async newSyncRecoveryKey(current) {
       await wait();
       if (current.trim().length < 8)
-        throw new Error("This passphrase does not open your synced data.");
+        throw new Error(
+          "This synced data has a different passphrase. Type its passphrase or its recovery key.",
+        );
       return "P3VD-8KQA-2MXN-7HTF-4WJC-9ZBE-6RGS-1YQK";
     },
     async stopSync() {
       await wait();
       state = { ...state, place: null, paired: null, last: null, devices: [] };
     },
-    async connectServer(link) {
+    async connectServer(link, deviceName) {
       await wait();
       if ("code" in link && link.code.replace("-", "").length !== 10)
         throw new Error("This pairing code does not work.");
       if ("password" in link && link.password !== "demo")
         throw new Error("Wrong username or password.");
-      state = { ...state, paired: link.server };
+      state = { ...state, paired: link.server, deviceName: deviceName || state.deviceName };
       return state;
     },
     async scanConnectLink() {

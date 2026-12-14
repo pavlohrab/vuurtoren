@@ -1,5 +1,7 @@
 # The daily news job: reads two Dutch news feeds, writes easy news texts and a story and publishes them to the
 # data folder. Run it with run.sh (once a day); the services start and stop there.
+# Every service has scale 0, so `docker compose up -d` (Dockge's Start and Update) starts nothing,
+# and `docker compose pull` still pulls all three images.
 #
 # Settings go in a .env next to this file (see .env.example).
 name: vuurtoren-news
@@ -8,6 +10,7 @@ services:
   # The language server, only while the job runs. It keeps its data packs on a volume.
   nlp:
     image: ${VUURTOREN_NLP_IMAGE:-ghcr.io/pavlohrab/vuurtoren-nlp:latest}
+    scale: 0
     environment:
       VUURTOREN_PACKS: download
       VUURTOREN_PACKS_URL: ${VUURTOREN_PACKS_URL:-}
@@ -24,10 +27,11 @@ services:
       retries: 24
       start_period: 20s
 
-  # Writes the day's drafts to /work.
+  # Writes the day's drafts to /work. run.sh sets NEWS_DATE; without it the writer stops with
+  # "bad --date".
   writer:
     image: ${VUURTOREN_NEWS_IMAGE:-ghcr.io/pavlohrab/vuurtoren-news:latest}
-    profiles: ["run"]
+    scale: 0
     # Root, so it can write to any folder you point the job at.
     user: "0:0"
     depends_on:
@@ -39,19 +43,18 @@ services:
       NEWS_MODEL: ${NEWS_MODEL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-    command: ["--out", "/work", "--date", "${NEWS_DATE:?set NEWS_DATE}"]
+    command: ["--out", "/work", "--date", "${NEWS_DATE:-}"]
     volumes:
       - ${VUURTOREN_NEWS_WORK:?set VUURTOREN_NEWS_WORK}:/work
 
   # Translates the drafts and publishes them into the data folder.
   build:
     image: ${VUURTOREN_NLP_IMAGE:-ghcr.io/pavlohrab/vuurtoren-nlp:latest}
-    profiles: ["run"]
+    scale: 0
     user: "0:0"
     environment:
       VUURTOREN_PACKS: "off"
-    command:
-      ["python", "scripts/build_news.py", "/work/drafts-${NEWS_DATE:?set NEWS_DATE}.json", "/out"]
+    command: ["python", "scripts/build_news.py", "/work/drafts-${NEWS_DATE:-}.json", "/out"]
     volumes:
       - nlp-data:/data
       - ${VUURTOREN_NEWS_WORK:?set VUURTOREN_NEWS_WORK}:/work

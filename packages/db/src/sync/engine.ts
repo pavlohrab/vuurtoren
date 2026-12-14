@@ -46,7 +46,7 @@ import {
   vaultId,
 } from "./crypto.js";
 import { placeName } from "./place.js";
-import type { SyncStore } from "./store.js";
+import { type SyncStore, isForbidden, isRefused } from "./store.js";
 
 const ROOT = "vuurtoren";
 export const VAULT_PATH = `${ROOT}/vault.json`;
@@ -221,6 +221,14 @@ export class NoVaultError extends Error {
   constructor() {
     super("There is no Vuurtoren data here yet.");
   }
+}
+
+/**
+ * The place answered, and this device's sync data is not there: it holds different sync data, or a
+ * server holds none. Trying again does not help until the data is put back.
+ */
+export class OtherDataError extends Error {
+  override readonly name = "OtherDataError";
 }
 
 /** A file written by a newer Vuurtoren: waited on, never left out. */
@@ -504,22 +512,24 @@ export async function syncOnce(
   const progress = opts.onProgress ?? (() => undefined);
   const limits = { ...LIMITS, ...opts.testLimits };
   const vault = await readVault(store);
-  if (!vault)
-    throw new Error(
-      `${placeName(store.kind, "The")} no longer holds your Vuurtoren data. Set up sync again.`,
-    );
+  if (!vault) {
+    const gone = `${placeName(store.kind, "The")} no longer holds this device's sync data.`;
+    // Only a Vuurtoren server knows that it holds none, and it has to say so twice: a proxy whose
+    // server is down answers 404 to everything, so its list fails. A folder may still be copying
+    // or its drive is not there, and WebDAV or a computer can serve such a folder.
+    if (store.kind === "server" && !(await store.list(ROOT)).includes("vault.json"))
+      throw new OtherDataError(gone);
+    throw new Error(gone);
+  }
   const saved = (await repo.syncState()) as SyncState | null;
   const fresh = !(saved && saved.vault === vaultId(vault));
   try {
     await checkKey(vault, key);
   } catch (err) {
-    // The place holds new sync data now, started again from another device.
-    if (saved && fresh)
-      throw new Error(
-        "Sync was started again here from another device. Join it with the new passphrase.",
-        { cause: err },
-      );
-    throw err;
+    // A whole vault that this device's key does not open: the place holds different sync data now.
+    throw new OtherDataError(`${placeName(store.kind, "The")} now holds different sync data.`, {
+      cause: err,
+    });
   }
   const state: SyncState = fresh ? { vault: vaultId(vault), received: {} } : saved;
   const me = repo.deviceId;
@@ -738,22 +748,33 @@ interface BundleFile extends TextBundle {
   format: 1 | 2;
 }
 
-/** What a bundle holds, in one string: a changed analysis, grammar or extras is sent again. */
 /**
- * SY-R, starting sync again on a place that held other data: after the caller moved the old
- * data aside and made a new vault, write every device's events this device holds, each under
- * that device's own name, as ordinary files in their original order, with the blobs they use.
- * The importer stays as it is: a clean device that joins reads them as if each device had
- * written its own. This device's own events count as sent, the others' as received. Events a
- * device never sent here come when that device joins again.
+ * Fill new sync data with everything this device holds: every device's events, each under that
+ * device's own name, as ordinary files in their original order, with the blobs they use. Start
+ * runs it after it made the vault, and so does starting sync again (SY-R) after the old data
+ * moved aside. The importer stays as it is: a clean device that joins reads them as if each
+ * device had written its own. This device's own events count as sent, the others' as received.
+ * Events a device never sent here come when that device joins again, and it goes on after the
+ * last file written for it (`syncOnce`).
+ *
+ * This device's folder is written first, so a server gives this device's token that folder. A
+ * place may refuse another device's folder (an older server, your computer, a folder whose device
+ * joined again meanwhile): that device is left out, and it brings its events when it joins.
  */
 export async function seedSyncData(
   repo: VuurtorenRepository,
   store: SyncStore,
   key: SyncKey,
   opts: {
+    /** This device's name: its folder is written first, with it. */
+    deviceName?: string;
     /** Names of the other devices (from the old data), else "A device". */
     names?: Record<string, string>;
+    /**
+     * Write the other devices' names too (default). Off, only the devices that sync here are
+     * listed; their events still come.
+     */
+    announceOthers?: boolean;
     onProgress?: (message: string) => void;
     now?: () => number;
     testLimits?: Partial<SyncLimits>;
@@ -766,58 +787,74 @@ export async function seedSyncData(
   const now = opts.now ?? Date.now;
   const me = repo.deviceId;
   const state: SyncState = { vault: vaultId(vault), received: {} };
+  if (opts.deviceName !== undefined) {
+    const name = opts.deviceName.trim().slice(0, NAME_MAX) || "A device";
+    const path = `${deviceDir(me)}/device.kev`;
+    await store.put(path, await seal(key, encode({ name, at: now() }), path));
+    state.announced = { name, at: now() };
+  }
   const known = new Set<string>();
   const listed = new Set(await store.list(BLOBS));
   let total = 0;
-  const devices = (await repo.eventDevices()).filter((d) => DEVICE_ID.test(d));
-  for (const dev of devices) {
+  let filled = 0;
+  const others = (await repo.eventDevices()).filter((d) => d !== me && DEVICE_ID.test(d));
+  for (const dev of [me, ...others]) {
     let after = "";
-    for (;;) {
-      const page = await repo.exportEvents(after, limits.segmentEvents, dev);
-      if (page.length === 0) break;
-      const events: SyncEvent[] = [];
-      let bytes = 0;
-      for (const e of page) {
-        const size = jsonBytes(e);
-        if (events.length > 0 && bytes + size > limits.segmentBytes) break;
-        events.push(e);
-        bytes += size;
-      }
-      for (const id of new Set(events.flatMap((e) => blobRefs(e.event)))) {
-        if (known.has(id)) continue;
-        const name = `${await hiddenName(key, id)}.kbl`;
-        if (!listed.has(name)) {
-          const blob = await repo.getBlob(id);
-          if (!blob) continue;
-          const path = `${BLOBS}/${name}`;
-          const sealed = await packBlob(key, path, blob.type, blob.bytes);
-          if (sealed.length > MAX_FILE_BYTES) continue;
-          await store.put(path, sealed);
-          listed.add(name);
+    try {
+      for (;;) {
+        const page = await repo.exportEvents(after, limits.segmentEvents, dev);
+        if (page.length === 0) break;
+        const events: SyncEvent[] = [];
+        let bytes = 0;
+        for (const e of page) {
+          const size = jsonBytes(e);
+          if (events.length > 0 && bytes + size > limits.segmentBytes) break;
+          events.push(e);
+          bytes += size;
         }
-        known.add(id);
+        for (const id of new Set(events.flatMap((e) => blobRefs(e.event)))) {
+          if (known.has(id)) continue;
+          const name = `${await hiddenName(key, id)}.kbl`;
+          if (!listed.has(name)) {
+            const blob = await repo.getBlob(id);
+            if (!blob) continue;
+            const path = `${BLOBS}/${name}`;
+            const sealed = await packBlob(key, path, blob.type, blob.bytes);
+            if (sealed.length > MAX_FILE_BYTES) continue;
+            await store.put(path, sealed);
+            listed.add(name);
+          }
+          known.add(id);
+        }
+        const last = events[events.length - 1]!.id;
+        const path = `${deviceDir(dev)}/${last}.kev`;
+        await store.put(
+          path,
+          await pack(key, path, { format: 2, device: dev, after, last, events }),
+        );
+        after = last;
+        total += events.length;
+        opts.onProgress?.(`Writing ${total} changes`);
       }
-      const last = events[events.length - 1]!.id;
-      const path = `${deviceDir(dev)}/${last}.kev`;
-      await store.put(path, await pack(key, path, { format: 2, device: dev, after, last, events }));
-      after = last;
-      total += events.length;
-      opts.onProgress?.(`Writing ${total} changes`);
+      if (dev !== me && opts.announceOthers !== false) {
+        const name = (opts.names?.[dev] ?? "").trim().slice(0, NAME_MAX) || "A device";
+        const path = `${deviceDir(dev)}/device.kev`;
+        await store.put(path, await seal(key, encode({ name, at: now() }), path));
+      }
+    } catch (err) {
+      if (dev === me || !isForbidden(err)) throw err;
     }
     if (dev === me) {
       if (after) state.sent = after;
-    } else {
-      if (after) state.received[dev] = after;
-      const name = (opts.names?.[dev] ?? "").trim().slice(0, NAME_MAX) || "A device";
-      const path = `${deviceDir(dev)}/device.kev`;
-      await store.put(path, await seal(key, encode({ name, at: now() }), path));
-    }
+    } else if (after) state.received[dev] = after;
+    if (after || dev === me) filled++;
   }
   state.blobs = [...known].slice(-KNOWN_BLOBS);
   await repo.setSyncState(state);
-  return { devices: devices.length, events: total };
+  return { devices: filled, events: total };
 }
 
+/** What a bundle holds, in one string: a changed analysis, grammar or extras is sent again. */
 export function bundleStamp(
   s: Pick<TextAnalysisState, "contentHash" | "analyzedAt" | "grammar" | "extrasAt">,
 ): string {
@@ -957,7 +994,9 @@ async function fetchBundles(
         done[w.textId] = stampOf(bundle);
         took++;
       }
-    } catch {
+    } catch (err) {
+      // A refused sign-in refuses every file: sync stops.
+      if (isRefused(err)) throw err;
       // A damaged or newer file: this device analyses the text itself when it can.
     }
   }
@@ -996,7 +1035,9 @@ async function fetchMissing(
     let bytes: Uint8Array | null;
     try {
       bytes = await store.get(path);
-    } catch {
+    } catch (err) {
+      // A refused sign-in refuses every file: sync stops.
+      if (isRefused(err)) throw err;
       // The place didn't answer: it stays missing and is tried on the next sync.
       continue;
     }

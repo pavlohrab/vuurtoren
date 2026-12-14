@@ -5,7 +5,7 @@ is off. The server prepares texts for the phone and stores encrypted sync files.
 want to read on your phone what you added on your computer, you can
 [pair the two devices](../phones.md#connect-it-to-your-computer) instead.
 
-At the server's address you'll find **Your devices**, where you can sign in and add or remove
+At the server's address you'll find **Your devices**, where you can sign in and connect or remove
 devices. The server downloads its language data from `data.vuurtoren.app` when it needs it.
 
 ## What you need
@@ -41,7 +41,7 @@ status on a device shows what is still missing.
    docker run --rm -it ghcr.io/pavlohrab/vuurtoren-api:latest hash-password
    ```
 
-3. Copy `.env.example` to `.env` and fill in your user name, the hash and a free port.
+3. Copy `.env.example` to `.env` and fill in your username, the hash and a free port.
 4. Start it:
 
    ```sh
@@ -60,10 +60,10 @@ which takes a few minutes. You can watch it with `docker compose logs -f nlp`.
 
 1. Open your server's address in a browser and sign in. You see **Your devices**.
 2. **First device** (your computer or your phone): in the app, open Settings → Your devices. On a
-   computer or an iPhone, open **Connect with a pairing code** and choose **Server sign-in**. In the
-   Android app, choose **Connect to your server → Connect manually → Server sign-in**. Type the
-   address, your user name and password. Then choose **Start syncing from this device** and a passphrase. Keep
-   the recovery key it shows.
+   computer or an iPhone, open **Connect with a pairing code** and choose **Username and password**.
+   In the Android app, open **Connect manually** and choose **Username and password**. Type the
+   address, your username and password. Then choose **Start syncing from this device** and a
+   passphrase. Keep the recovery key it shows.
 3. **Every other device:** connect the same way, or scan the QR code from **Show the QR code** on the
    server's page with the Android phone. Then **Join your synced data** with the same passphrase.
    Your words and texts download.
@@ -81,13 +81,14 @@ Every device also keeps a full copy of your data.
 
 ## Move it to another server
 
-Stop the old server, copy the whole `api-data` volume (the backup above) and restore it on the new
+Stop the old server and restore a copy of the `api-data` volume (made above) on the new
 one before its first start:
 `docker run --rm -v vuurtoren_api-data:/data -v "$PWD":/in alpine tar xzf /in/vuurtoren-sync.tgz -C /`.
 Keep `vuurtoren/vault.json` and every folder under `vuurtoren/devices` together: without the vault
 your devices can't open the data. Then point your devices at the new address.
 
-Make that backup before you reset or delete anything on a server.
+Make a copy of the `api-data` volume before you reset or delete anything on a server. To begin
+again with an empty server, see [Start new sync](sync.md#start-new-sync).
 
 ## Update
 

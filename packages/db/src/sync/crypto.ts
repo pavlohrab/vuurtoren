@@ -61,7 +61,7 @@ export interface SyncKey {
 export class WrongPassphraseError extends Error {
   override readonly name = "WrongPassphraseError";
   constructor() {
-    super("This passphrase does not open your synced data.");
+    super("This synced data has a different passphrase. Type its passphrase or its recovery key.");
   }
 }
 
@@ -298,9 +298,7 @@ const checkPassphrase = (p: string): string => {
   const t = tidy(p);
   if (t.length < 8) throw new Error("Use a passphrase of at least 8 characters.");
   if (parseRecovery(t)) {
-    throw new Error(
-      "This passphrase reads like a recovery key. Choose words of your own, so the two never mix.",
-    );
+    throw new Error("This passphrase looks like a recovery key. Choose your own words instead.");
   }
   return t;
 };

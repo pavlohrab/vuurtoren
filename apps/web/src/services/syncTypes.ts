@@ -4,19 +4,18 @@ import type { ServerAccess } from "../sync/connect.js";
 
 /** Where synced files live, with what this device needs to reach it. */
 export type SyncPlace =
-  /**
-   * A Vuurtoren server's `/api/sync` with a sync token. On the page of that same server the
-   * token may be empty: the page makes one for itself with its sign-in.
-   */
+  /** A Vuurtoren server's `/api/sync` with a sync token. */
   | {
       kind: "server";
       url: string;
       token: string;
       /**
-       * The token is in this device's key store (connected with a pairing code), not here: the
-       * place keeps an empty `token`.
+       * The token is in this device's key store (connected with a pairing code or typed), not
+       * here: the place keeps an empty `token`.
        */
       kept?: boolean;
+      /** A person typed the token (not a pairing code): a refusal names the token. */
+      typed?: boolean;
       /**
        * "Connect a phone": the place is the user's own computer on the home network, reached
        * over HTTPS with exactly this certificate (its SHA-256, from the QR code).
@@ -45,15 +44,18 @@ export interface SyncStatus {
   desktop: boolean;
   /** The places this device can use (a phone: a server only). */
   places: SyncPlace["kind"][];
-  /** This device can scan the QR code of a server's Connect a phone. */
+  /** This device can scan the QR code on a server's page. */
   scan: boolean;
   /**
    * The server this device connected to with a pairing code, while sync is not set up yet: the
    * passphrase joins it. Null otherwise.
    */
   paired: string | null;
-  /** The address of the Vuurtoren server this page comes from (it can be the place), or null. */
-  thisServer: string | null;
+  /**
+   * The paired server held no sync data when this device connected (a new server, or after
+   * Start new sync): Set up offers Start syncing from this device first.
+   */
+  pairedEmpty: boolean;
   /** The place in use, or null when sync is off. */
   place: {
     kind: SyncPlace["kind"];
@@ -69,6 +71,13 @@ export interface SyncStatus {
   error: string | null;
   /** This device does not have its sync key: the passphrase or recovery key brings it back. */
   needsKey: boolean;
+  /**
+   * Why sync stopped by itself, or null. The place refused this device's sign-in: `loggedOut` when
+   * a server place that synced before refused it, `refused` for any other place or a token that
+   * never synced. `otherData`: the place answered and holds different sync data, or none. Stop
+   * syncing ends it. With `otherData` the app also looks once when it starts.
+   */
+  stopped: null | "loggedOut" | "refused" | "otherData";
   /** Every device that syncs to the place (after a sync). */
   devices: SyncDevice[];
   /** Files and changes sync left out or still waits for. */
@@ -90,7 +99,7 @@ export interface SyncServices {
     onProgress?: (msg: string) => void,
   ): Promise<SyncStatus & { created: boolean; recoveryKey: string | null }>;
   /**
-   * SY-R, behind a flag: start sync again on a place that holds other sync data. The old data
+   * SY-R, behind a flag: start sync again on a place that holds different sync data. The old data
    * moves aside as a backup (a server, WebDAV or a sync folder), new sync data is made with this
    * passphrase and filled with this device's whole library, every device's events under its
    * own name. Other devices join again with the new passphrase.
@@ -121,7 +130,7 @@ export interface SyncServices {
   stopSync(): Promise<void>;
   /**
    * Connect to a Vuurtoren server with a pairing code (scanned, from a link, or typed) or by
-   * signing in with the server's user name and password: the
+   * signing in with the server's username and password: the
    * server gives this device its own sync token, which goes into the device's key store. The
    * server becomes the place to join (`paired`) and, on a device without its own language
    * server, the language server. Set up then joins it with the passphrase.

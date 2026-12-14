@@ -6,6 +6,7 @@ import { createNodeDriver } from "../node.js";
 import { createRepository } from "../repository.js";
 import { LIGHT_ARGON2, memoryStore } from "../testing.js";
 import { openVault, syncOnce } from "./engine.js";
+import type { SyncStore } from "./store.js";
 
 const T0 = Date.UTC(2026, 10, 22, 12);
 const PASS = "lange zinnen lezen";
@@ -85,6 +86,29 @@ describe("text bundles", () => {
     // B does not send A's bundle back; A sends nothing new.
     await syncOnce(b, store, keyB, { deviceName: "Phone" });
     expect([...store.files.keys()].filter((p) => p.includes("/analyses/"))).toHaveLength(1);
+  });
+
+  it("a bundle download the place refuses (its token was revoked) stops the sync", async () => {
+    const { store, a, b, keyA, keyB } = await twoDevices();
+    await a.saveTextAnalysis({
+      textId: "t1",
+      contentHash: HASH,
+      tokens: TOKENS,
+      analyzerVersion: "v1",
+    });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+    const revoked: SyncStore = {
+      ...store,
+      get: async (path) => {
+        if (path.includes("/analyses/")) {
+          throw Object.assign(new Error("The server logged this device out."), { refused: true });
+        }
+        return store.get(path);
+      },
+    };
+    await expect(syncOnce(b, revoked, keyB, { deviceName: "Phone" })).rejects.toThrow(
+      "The server logged this device out.",
+    );
   });
 
   it("sends a bundle again when its extras come later, and the other device picks them up", async () => {

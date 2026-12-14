@@ -354,7 +354,7 @@ describe("onboarding", () => {
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
   });
 
-  it("on a phone: Connect to your server after the Anki question, Not now goes on", async () => {
+  it("on a phone: Connect your phone after the Anki question, Not now goes on", async () => {
     const real = currentDevice();
     vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
     try {
