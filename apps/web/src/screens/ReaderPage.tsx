@@ -115,6 +115,10 @@ const READING_KEYS = new Set([
 const phoneWide = () =>
   window.matchMedia?.("(max-width: 699px), (max-height: 559px)").matches === true;
 
+/** A menu or a sheet is open, so the bar stays. */
+const toolsInUse = () =>
+  document.querySelector('.topbar [aria-expanded="true"], [role="menu"], [role="dialog"]') !== null;
+
 /** The sentence numbers of a page's words, in text order. */
 function sentencesOf(p: SegmentPlan, tokens: readonly { sent: number }[]): number[] {
   return [...new Set(p.tokens.map((t) => tokens[t.i]?.sent).filter((s) => s !== undefined))].sort(
@@ -455,10 +459,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const later = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        const busy = document.querySelector(
-          '.topbar [aria-expanded="true"], [role="menu"], [role="dialog"]',
-        );
-        if (busy) later();
+        if (toolsInUse()) later();
         else setBare(true);
       }, CONTROLS_IDLE_MS);
     };
@@ -479,10 +480,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const calm = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        if (
-          document.querySelector('.topbar [aria-expanded="true"], [role="menu"], [role="dialog"]')
-        )
-          calm();
+        if (toolsInUse()) calm();
         else root.dataset["readerCalm"] = "";
       }, TOOLS_IDLE_MS);
     };
@@ -1239,6 +1237,13 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const toLearn = plan.introduce.length;
   const knownTitle = `${known}% of this text known · ${toLearn} ${toLearn === 1 ? "word" : "words"} to learn on this page`;
 
+  const credit = (
+    <>
+      <StoryCredit sourceRef={data.text.sourceRef} />
+      <NewsCredit sourceRef={data.text.sourceRef} />
+    </>
+  );
+
   if (complete) {
     return (
       <div className="reader-page">
@@ -1256,12 +1261,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           }}
         />
         {/* In book mode the credit waits for the end: under the book it took the pages' room. */}
-        {book ? (
-          <>
-            <StoryCredit sourceRef={data.text.sourceRef} />
-            <NewsCredit sourceRef={data.text.sourceRef} />
-          </>
-        ) : null}
+        {book ? credit : null}
       </div>
     );
   }
@@ -1367,12 +1367,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       </div>
       {/* Scroll's end card: the credits, the words to practise, Finish. The book shows the
           credits on the finish screen instead. */}
-      {book ? null : (
-        <>
-          <StoryCredit sourceRef={data.text.sourceRef} />
-          <NewsCredit sourceRef={data.text.sourceRef} />
-        </>
-      )}
+      {book ? null : credit}
       {endTaps.length >= PRACTISE_FROM ? (
         <section className="page-end" aria-label="Practice this page's words">
           <div className="page-end-chips" lang="nl">

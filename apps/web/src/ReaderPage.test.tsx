@@ -750,6 +750,30 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     expect(finish.mock.calls.map((c) => c[1])).toEqual([0, 1]);
   });
 
+  it("the credits show once: at the end of the text in Scroll, on the finish screen in Book", async () => {
+    const credit = () => screen.queryAllByText(/Written for Vuurtoren/);
+    const news = (s: AppServices): AppServices => ({
+      ...s,
+      getReading: async (id) => {
+        const v = await s.getReading(id);
+        return v && { ...v, text: { ...v.text, sourceRef: "news:2026-12-01:een-dag" } };
+      },
+      newsItem: async () => ({ kind: "story", date: "2026-12-01" }) as never,
+    });
+    setup("/read/t-utrecht", news);
+    await waitFor(() => expect(credit()).toHaveLength(1));
+    cleanup();
+    restoreLayout();
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    setup("/read/t-utrecht", news);
+    await screen.findByText("zus");
+    expect(credit()).toHaveLength(0);
+    act(() => document.body.focus());
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 });
+    await waitFor(() => expect(credit()).toHaveLength(1));
+  });
+
   it("saves the place after the pause and reopens on that word", async () => {
     const save = vi.fn();
     const { services } = setup("/read/t-utrecht", (s) => ({
