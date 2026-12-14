@@ -41,3 +41,10 @@ export interface SyncStore {
  */
 export const isRefused = (e: unknown): boolean =>
   e instanceof Error && (e as { refused?: unknown }).refused === true;
+
+/**
+ * True when a store's error says the place does not let this device write there (a 403 from a
+ * Vuurtoren server or your computer, marked `forbidden`): the folder belongs to another device.
+ */
+export const isForbidden = (e: unknown): boolean =>
+  e instanceof Error && (e as { forbidden?: unknown }).forbidden === true;
