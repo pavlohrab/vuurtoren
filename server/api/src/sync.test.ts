@@ -413,10 +413,18 @@ describe("/api/sync: what a sync token may write", () => {
       "The sync space on this server is full (0 MB). Delete earlier sync data on the server's page.",
     );
     expect(warned.mock.calls.flat().join(" ")).toMatch(/VUURTOREN_SYNC_QUOTA_MB/);
+    // Said once while the space stays full, not on every device's every try.
+    const fullSaid = (n: number) =>
+      warned.mock.calls.filter((c) => String(c[0]).includes("sync space full")).length === n;
+    expect(await put(token, "vuurtoren/devices/aaa/b.kev", "12345678")).toBe(507);
+    expect(fullSaid(1)).toBe(true);
     // Replacing a file counts its new size only; removing one makes room.
     expect(await put(token, "vuurtoren/devices/aaa/a.kev", "1234567890")).toBe(200);
     expect(await del(token, "vuurtoren/devices/aaa/a.kev")).toBe(200);
     expect(await put(token, "vuurtoren/devices/aaa/b.kev", "12345678")).toBe(200);
+    // Full again after a write that fit: said again.
+    expect(await put(token, "vuurtoren/devices/aaa/c.kev", "12345678")).toBe(507);
+    expect(fullSaid(2)).toBe(true);
 
     // A write that fails (a folder where the file should go) leaves no temporary file.
     await restart({});

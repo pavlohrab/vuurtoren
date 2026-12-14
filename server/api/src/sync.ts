@@ -121,6 +121,8 @@ const missing = (e: unknown) => {
 export class SyncFiles {
   /** Bytes in use (null until first counted). */
   private used: number | null = null;
+  /** The full sync space was logged; it is said again only after a write fits. */
+  private fullSaid = false;
 
   constructor(
     readonly root: string,
@@ -185,15 +187,19 @@ export class SyncFiles {
     const after = this.usage() - this.sizeOf(target) + bytes.length;
     if (after > this.quotaBytes) {
       const mb = Math.round(this.quotaBytes / 1024 / 1024);
-      // The setting is for the owner: the log names it, the device's screen gets a sentence.
-      console.warn(
-        `[vuurtoren-api] sync space full (${mb} MB): delete earlier sync data, or raise VUURTOREN_SYNC_QUOTA_MB`,
-      );
+      // The setting is for the owner: the log names it once, the device's screen gets a sentence.
+      if (!this.fullSaid) {
+        console.warn(
+          `[vuurtoren-api] sync space full (${mb} MB): delete earlier sync data, or raise VUURTOREN_SYNC_QUOTA_MB`,
+        );
+        this.fullSaid = true;
+      }
       throw new HttpFail(
         507,
         `The sync space on this server is full (${mb} MB). Delete earlier sync data on the server's page.`,
       );
     }
+    this.fullSaid = false;
     return after;
   }
 
