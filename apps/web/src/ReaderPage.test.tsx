@@ -1044,6 +1044,85 @@ describe("ReaderPage: Show answers opens the blanks on screen", () => {
     await waitFor(async () => expect(await openBlanks(services)).toEqual(["grachten", "trein"]));
   });
 
+  /**
+   * The text whose later pages get other blanks once page 0 is recorded, as the moved blank cut
+   * gives them: «Utrecht» for «woont» on page 1, «boek» for «trein» on page 2.
+   */
+  const withNewBlanks = () => {
+    const finish = vi.fn();
+    let recorded = false;
+    const pages = (one: string, two: string) =>
+      inPages([
+        { first: "Ik", blanks: ["zus"] },
+        { first: "Ze", blanks: [one] },
+        { first: "Vandaag", blanks: [two] },
+      ]);
+    const wrap = (s: AppServices): AppServices => ({
+      ...s,
+      getReading: (id) =>
+        (recorded ? pages("Utrecht", "boek") : pages("woont", "trein"))(s).getReading(id),
+      finishSegment: async (...args) => {
+        finish(...args);
+        const stair = await s.finishSegment(...args);
+        recorded = true;
+        return stair;
+      },
+    });
+    return { finish, wrap };
+  };
+  const tokenOf = async (services: AppServices, word: string) => {
+    const v = (await services.getReading("t-utrecht"))!;
+    return v.tokens.find((t) => v.text.content.slice(t.start, t.end) === word)!.i;
+  };
+  const isHidden = (i: number) => document.querySelector(`input[data-blank="${i}"]`) !== null;
+
+  for (const [how, credit] of [
+    ["opened with Show answers", 0],
+    ["answered", 1],
+  ] as const)
+    it(`a page with a blank ${how} keeps its blanks when the page before it is recorded`, async () => {
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+      restoreLayout = fakeFlowLayout();
+      const { finish, wrap } = withNewBlanks();
+      const { services } = setup("/read/t-utrecht", wrap);
+      const [woont, utrecht, boek] = await Promise.all(
+        ["woont", "Utrecht", "boek"].map((w) => tokenOf(services, w)),
+      );
+      await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+      await waitFor(() => expect(isHidden(woont!)).toBe(true));
+      if (credit === 0) await showAnswers();
+      else
+        await userEvent.type(
+          document.querySelector(`input[data-blank="${woont}"]`)!,
+          "woont{Enter}",
+        );
+      await waitFor(() => expect(isHidden(woont!)).toBe(false));
+      scrollToWord("Ze");
+      // Page 2 is untouched, so it gets its new plan.
+      await waitFor(() => expect(isHidden(boek!)).toBe(true));
+      expect(isHidden(utrecht!)).toBe(false);
+      await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+      await waitFor(() => expect(finish).toHaveBeenCalledTimes(3));
+      expect(finish.mock.calls[1]!.slice(1)).toMatchObject([1, { blankCredits: [credit] }]);
+    });
+
+  it("a page with a tapped word keeps its blanks when the page before it is recorded", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const { wrap } = withNewBlanks();
+    const { services } = setup("/read/t-utrecht", wrap);
+    const [woont, utrecht, boek] = await Promise.all(
+      ["woont", "Utrecht", "boek"].map((w) => tokenOf(services, w)),
+    );
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await waitFor(() => expect(isHidden(woont!)).toBe(true));
+    await userEvent.click(flowWord("stad"));
+    scrollToWord("Ze");
+    await waitFor(() => expect(isHidden(boek!)).toBe(true));
+    expect(isHidden(woont!)).toBe(true);
+    expect(isHidden(utrecht!)).toBe(false);
+  });
+
   it("Show answers later on leaves the blanks opened before open", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();

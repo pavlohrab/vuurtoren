@@ -23,9 +23,15 @@ export const isWord = (t: { label: string }) => t.label !== "nonword" && t.label
 
 /**
  * The view with `fresh`'s plans for the pages after `seg`. Only when the pages are the same pages
- * (same count, same text ranges); otherwise the view stays as it is.
+ * (same count, same text ranges); otherwise the view stays as it is. A page for which `touched`
+ * is true keeps its plan: the reader has already answered or looked up a word there.
  */
-export function withLaterPlans(view: ReadingView, fresh: ReadingView, seg: number): ReadingView {
+export function withLaterPlans(
+  view: ReadingView,
+  fresh: ReadingView,
+  seg: number,
+  touched: (seg: number, plan: SegmentPlan) => boolean = () => false,
+): ReadingView {
   const a = view.plans;
   const b = fresh.plans;
   const same =
@@ -36,7 +42,7 @@ export function withLaterPlans(view: ReadingView, fresh: ReadingView, seg: numbe
         p.segment.charEnd === b[i]!.segment.charEnd,
     );
   if (!same) return view;
-  return { ...view, plans: [...a.slice(0, seg + 1), ...b.slice(seg + 1)] };
+  return { ...view, plans: a.map((p, i) => (i <= seg || touched(i, p) ? p : b[i]!)) };
 }
 
 /**
@@ -266,6 +272,12 @@ export function useReadingSession(deps: SessionDeps) {
     }
   });
 
+  /** A blank of page `seg` was answered or opened, or a word on it was tapped. */
+  const touched = (seg: number, p: SegmentPlan) => {
+    const { credits, revealed } = latest.current;
+    return lookups.current.has(seg) || p.clozes.some((i) => credits.has(i) || revealed.has(i));
+  };
+
   type Session = typeof latest.current;
   /**
    * Record that segment `seg` was read (its stats, the reading speed, the resume point). A
@@ -328,13 +340,14 @@ export function useReadingSession(deps: SessionDeps) {
       d ? { ...d, text: { ...d.text, lastSegment: Math.max(d.text.lastSegment, seg + 1) } } : d,
     );
     // The page moved the amount of help; the pages after it get plans with the new amount now, so
-    // it shows at the turn. This page and the ones before keep theirs (nothing moves).
+    // it shows at the turn. This page and the ones before keep theirs (nothing moves), and so does
+    // a later page the reader has already used.
     void s.services
       .getReading(textId)
       .then((fresh) => {
         if (fresh)
           s.qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
-            d ? withLaterPlans(d, fresh, seg) : d,
+            d ? withLaterPlans(d, fresh, seg, touched) : d,
           );
       })
       .catch(() => {});
