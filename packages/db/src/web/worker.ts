@@ -6,6 +6,7 @@ import sqlite3InitModule, {
   type Database,
   type SqlValue as WasmValue,
 } from "@sqlite.org/sqlite-wasm";
+import { BackupError } from "../backup.js";
 import type { SqlRow, SyncDb } from "../driver-core.js";
 import type { SqlValue } from "../types.js";
 import { openOnce } from "./open.js";
@@ -31,25 +32,60 @@ function wrap(db: Database): SyncDb {
   };
 }
 
-/** Open an in-memory database from serialized bytes (or empty). */
-function memoryDb(sqlite3: Sqlite3, bytes?: Uint8Array): Database {
+/** A backup file opened in memory, apart from the saved database. */
+function openBackup(sqlite3: Sqlite3, bytes: Uint8Array): Database {
+  const { capi, wasm } = sqlite3;
   const db = new sqlite3.oo1.DB(":memory:", "c");
-  if (bytes) {
-    const p = sqlite3.wasm.allocFromTypedArray(bytes);
-    const flags =
-      sqlite3.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sqlite3.capi.SQLITE_DESERIALIZE_RESIZEABLE;
-    const rc = sqlite3.capi.sqlite3_deserialize(
-      db.pointer as number,
-      "main",
-      p,
-      bytes.length,
-      bytes.length,
-      flags,
-    );
-    if (rc !== 0) throw new Error(`Could not load the backup (SQLite error ${rc}).`);
+  const p = wasm.allocFromTypedArray(bytes);
+  // Out of WAL mode, which a database in memory does not have.
+  wasm.heap8u().set([1, 1], Number(p) + 18);
+  const rc = capi.sqlite3_deserialize(
+    db.pointer as number,
+    "main",
+    p,
+    bytes.length,
+    bytes.length,
+    capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_RESIZEABLE,
+  );
+  if (rc !== 0) {
+    db.close();
+    throw new Error(`Could not load the backup (SQLite error ${rc}).`);
   }
   return db;
 }
+
+/**
+ * Replace everything in `live` with a backup. The backup is checked and prepared in memory, and
+ * then copied over in one SQLite transaction (the backup API, which VACUUM uses too). SQLite
+ * writes the old pages to its journal before it changes them, so after a kill the next open of
+ * the same file, also by an older version of the app, puts the old data back.
+ */
+function restore(
+  sqlite3: Sqlite3,
+  live: Database,
+  bytes: Uint8Array,
+  prepare: (backup: SyncDb) => void,
+): void {
+  const { capi } = sqlite3;
+  const backup = openBackup(sqlite3, bytes);
+  try {
+    prepare(wrap(backup));
+    const copy = capi.sqlite3_backup_init(live, "main", backup, "main");
+    if (!copy) throw new Error(capi.sqlite3_errmsg(live));
+    const rc = capi.sqlite3_backup_step(copy, -1);
+    capi.sqlite3_backup_finish(copy);
+    if (rc === capi.SQLITE_IOERR || rc === capi.SQLITE_FULL) throw new BackupError(NO_SPACE);
+    if (rc !== capi.SQLITE_DONE) {
+      throw new Error(`Could not restore the backup (SQLite error ${rc}).`);
+    }
+  } finally {
+    backup.close();
+  }
+}
+
+/** A write failed. The browser does not say why, and no space is the cause a person can fix. */
+const NO_SPACE =
+  "The backup could not be saved on this device. Your data has not changed. Free some space on the device and restore the backup again.";
 
 type Sqlite3 = Awaited<ReturnType<typeof sqlite3InitModule>>;
 
@@ -74,15 +110,12 @@ async function hasSaved(pool: string): Promise<boolean> {
 function openInMemory(sqlite3: Sqlite3, cause: unknown): OpenedDb {
   // The warning keeps the cause for bug reports.
   console.warn("[@app/db] OPFS unavailable, using in-memory database:", cause);
-  let current = memoryDb(sqlite3);
+  const db = new sqlite3.oo1.DB(":memory:", "c");
   return {
-    db: wrap(current),
+    db: wrap(db),
     persistent: false,
-    exportFile: () => sqlite3.capi.sqlite3_js_db_export(current.pointer as number),
-    importFile: (bytes) => {
-      current = memoryDb(sqlite3, bytes);
-      return Promise.resolve(wrap(current));
-    },
+    exportFile: () => sqlite3.capi.sqlite3_js_db_export(db.pointer as number),
+    restore: (bytes, prepare) => restore(sqlite3, db, bytes, prepare),
   };
 }
 
@@ -96,15 +129,12 @@ async function open(name: string): Promise<OpenedDb> {
       hasSaved,
       use: (pool) => {
         const path = `/${name}.sqlite3`;
-        const openDb = (): SyncDb => wrap(new pool.OpfsSAHPoolDb(path));
+        const db = new pool.OpfsSAHPoolDb(path);
         return {
-          db: openDb(),
+          db: wrap(db),
           persistent: true,
           exportFile: () => pool.exportFile(path),
-          importFile: async (bytes) => {
-            await pool.importDb(path, bytes);
-            return openDb();
-          },
+          restore: (bytes, prepare) => restore(sqlite3, db, bytes, prepare),
         };
       },
       memory: (cause) => openInMemory(sqlite3, cause),

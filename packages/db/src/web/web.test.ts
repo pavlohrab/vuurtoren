@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -18,7 +18,7 @@ import {
 /** Fake worker: runs the real request handler (on node:sqlite) with async message delivery. */
 function fakeWorker(
   persistent: boolean,
-  /** Make the next import fail to open (storage trouble), once. */
+  /** Make the next import fail to save (storage trouble), once. */
   failNextImport?: { on: boolean },
 ): WorkerLike & { requests: WorkerRequest[] } {
   return workerOf(() => Promise.resolve(nodeDb(persistent, failNextImport)));
@@ -26,18 +26,29 @@ function fakeWorker(
 
 /** A database in a file of its own, as the worker's `open` returns it. */
 function nodeDb(persistent: boolean, failNextImport?: { on: boolean }): OpenedDb {
-  const file = join(mkdtempSync(join(tmpdir(), "vuurtoren-w-")), "db.sqlite3");
+  const dir = mkdtempSync(join(tmpdir(), "vuurtoren-w-"));
+  const file = join(dir, "db.sqlite3");
+  let db = createNodeSyncDb(file);
   return {
-    db: createNodeSyncDb(file),
+    db: { exec: (sql, params) => db.exec(sql, params), close: () => db.close() },
     persistent,
     exportFile: () => new Uint8Array(readFileSync(file)),
-    importFile: (bytes) => {
+    restore: (bytes, prepare) => {
+      const candidate = join(dir, "backup.sqlite3");
+      writeFileSync(candidate, bytes);
+      const backup = createNodeSyncDb(candidate);
+      try {
+        prepare(backup);
+      } finally {
+        backup.close();
+      }
       if (failNextImport?.on) {
         failNextImport.on = false;
-        return Promise.reject(new Error("storage failed"));
+        throw new Error("storage failed");
       }
-      writeFileSync(file, bytes);
-      return Promise.resolve(createNodeSyncDb(file));
+      db.close();
+      copyFileSync(candidate, file);
+      db = createNodeSyncDb(file);
     },
   };
 }
@@ -177,7 +188,7 @@ describe("web driver message protocol", () => {
       expect(await repo.setting("k")).toBe(1);
     });
 
-    it("keeps the old library when the restored file fails to open (reliability)", async () => {
+    it("keeps the old library when the restored file cannot be saved (reliability)", async () => {
       const donor = await createWorkerDriver(fakeWorker(true), "donor");
       const donorRepo = await createRepository(donor);
       await donorRepo.append({ type: "SettingChanged", key: "k", value: 9 });
@@ -189,7 +200,7 @@ describe("web driver message protocol", () => {
       await repo.append({ type: "SettingChanged", key: "k", value: 1 });
       fail.on = true;
       await expect(d.importFile(backup)).rejects.toThrow(/storage failed/);
-      // Still readable and writable: the old data was put back.
+      // Still readable and writable.
       expect(await repo.setting("k")).toBe(1);
       await repo.append({ type: "SettingChanged", key: "k", value: 2 });
       expect(await repo.setting("k")).toBe(2);

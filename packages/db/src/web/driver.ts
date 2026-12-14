@@ -27,8 +27,9 @@ export type WebDriver = SqlDriver & {
   /** The database file as bytes. Call through `repo.exclusive` so no transaction is open. */
   exportFile(): Promise<Uint8Array>;
   /**
-   * Replace the database with a backup (validated in the worker; the old data is restored if
-   * the file is rejected). Assigns a new device id. Reload the app afterwards.
+   * Replace the database with a backup (validated in the worker; the old data stays if the file
+   * is rejected or the page is killed before the end). Assigns a new device id. Reload the app
+   * afterwards.
    */
   importFile(bytes: Uint8Array): Promise<void>;
 };
