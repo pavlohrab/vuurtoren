@@ -590,13 +590,7 @@ async fn db_import(
         .and_then(|v| v.parse().ok())
         .ok_or("missing schema version")?;
     with_db(&state, |open| {
-        let name = open
-            .path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string();
-        let restore = open.path.with_file_name(format!("{name}.restore"));
+        let restore = db::restore_path(&open.path);
         let before = db::before_restore_path(&open.path);
         std::fs::write(&restore, bytes).map_err(|e| e.to_string())?;
         if let Err(e) = db::prepare_import(&restore, max_schema, &device_id) {

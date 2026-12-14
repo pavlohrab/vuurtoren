@@ -307,24 +307,25 @@ pub fn before_restore_path(db: &Path) -> PathBuf {
     db.with_file_name(name)
 }
 
-/// A restore moves the live file aside and then the backup in its place. When the app stopped
-/// between the two, there is no live file: put the old one back, before anything creates an empty
-/// database there. A journal, WAL or SHM file left at the live name belonged to the file that was
-/// there before, so it is moved aside too (`.stale`), and SQLite never applies it to this one.
+/// Where a restore keeps the checked backup until it takes the data file's place.
+pub fn restore_path(db: &Path) -> PathBuf {
+    let mut name = db.file_name().unwrap_or_default().to_os_string();
+    name.push(".restore");
+    db.with_file_name(name)
+}
+
+/// A restore moves the data file aside (`.before-restore`) and then the backup (`.restore`) in
+/// its place. Only between the two is there no data file while `.restore` is there. Then the old
+/// file goes back, before anything creates an empty database, and `.restore` is deleted. A
+/// journal, WAL or SHM file at the data file's name can only belong to the old file, so it stays,
+/// and SQLite rolls a half-done write back. An old `.before-restore` alone is never moved: a
+/// synced folder can bring it, or lack the data file for a moment.
 /// Returns whether the old file was put back.
 pub fn put_back_before_restore(db: &Path) -> Result<bool, String> {
     let before = before_restore_path(db);
-    if db.exists() || !before.exists() {
+    let restore = restore_path(db);
+    if db.exists() || !before.exists() || !restore.exists() {
         return Ok(false);
-    }
-    for companion in ["-journal", "-wal", "-shm"] {
-        let mut name = db.file_name().unwrap_or_default().to_os_string();
-        name.push(companion);
-        let file = db.with_file_name(&name);
-        if file.exists() {
-            name.push(".stale");
-            fs::rename(&file, db.with_file_name(name)).map_err(|e| e.to_string())?;
-        }
     }
     fs::rename(&before, db).map_err(|e| {
         format!(
@@ -332,6 +333,7 @@ pub fn put_back_before_restore(db: &Path) -> Result<bool, String> {
             before.display()
         )
     })?;
+    let _ = fs::remove_file(&restore);
     Ok(true)
 }
 
@@ -716,44 +718,76 @@ mod tests {
         assert_eq!(sync_state(&c), None);
     }
 
-    /// The two files of a restore: the live one and the one moved aside before it.
-    fn restore_files(dir: &Path) -> (PathBuf, PathBuf) {
+    /// The three files of a restore: the live one, the old one moved aside, the backup.
+    fn restore_files(dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
         let db = dir.join(DB_FILE);
         (
             db.clone(),
             db.with_file_name("vuurtoren.sqlite.before-restore"),
+            db.with_file_name("vuurtoren.sqlite.restore"),
         )
+    }
+
+    fn device_id(db: &Path) -> String {
+        open_conn(db)
+            .unwrap()
+            .query_row("SELECT value FROM meta WHERE key = 'device_id'", [], |r| {
+                r.get(0)
+            })
+            .unwrap()
     }
 
     #[test]
     fn a_restore_stopped_between_its_two_renames_puts_the_old_file_back() {
         let dir = tempfile::tempdir().unwrap();
-        let (db, before) = restore_files(dir.path());
+        let (db, before, restore) = restore_files(dir.path());
         vuurtoren_db(&before, 2);
-        // What the file left at the live name belonged to (no file is there now).
-        fs::write(dir.path().join("vuurtoren.sqlite-journal"), b"stale").unwrap();
-        fs::write(dir.path().join("vuurtoren.sqlite-wal"), b"stale").unwrap();
-        fs::write(dir.path().join("vuurtoren.sqlite-shm"), b"stale").unwrap();
+        fs::write(&restore, b"the prepared backup").unwrap();
         assert!(put_back_before_restore(&db).unwrap());
         assert!(!before.exists());
-        for companion in ["-journal", "-wal", "-shm"] {
-            let name = format!("vuurtoren.sqlite{companion}");
-            assert!(!dir.path().join(&name).exists(), "{name} is still there");
-            assert!(dir.path().join(format!("{name}.stale")).exists());
-        }
+        assert!(!restore.exists());
+        assert_eq!(device_id(&db), "\"old\"");
+    }
+
+    #[test]
+    fn a_hot_journal_of_the_old_file_is_rolled_back_after_the_put_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before, restore) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        // The app stopped in the middle of a write that spilled to the file: the file and its
+        // journal as they were at that moment.
         let conn = open_conn(&db).unwrap();
-        let id: String = conn
-            .query_row("SELECT value FROM meta WHERE key = 'device_id'", [], |r| {
-                r.get(0)
-            })
+        conn.execute_batch(
+            "PRAGMA cache_size = 1; BEGIN;
+             UPDATE meta SET value = '\"half\"' WHERE key = 'device_id';
+             CREATE TABLE filler (x);
+             WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 2000)
+             INSERT INTO filler SELECT randomblob(500) FROM c;",
+        )
+        .unwrap();
+        let journal = dir.path().join("vuurtoren.sqlite-journal");
+        let (file_then, journal_then) = (fs::read(&db).unwrap(), fs::read(&journal).unwrap());
+        conn.execute_batch("ROLLBACK").unwrap();
+        drop(conn);
+        fs::remove_file(&db).unwrap();
+        fs::write(&before, file_then).unwrap();
+        fs::write(&journal, journal_then).unwrap();
+        fs::write(&restore, b"the prepared backup").unwrap();
+
+        assert!(put_back_before_restore(&db).unwrap());
+        assert_eq!(device_id(&db), "\"old\"");
+        let c = open_conn(&db).unwrap();
+        let ok: String = c
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(id, "\"old\"");
+        assert_eq!(ok, "ok");
+        assert!(!journal.exists());
     }
 
     #[test]
     fn a_finished_restore_and_a_first_start_are_left_alone() {
         let dir = tempfile::tempdir().unwrap();
-        let (db, before) = restore_files(dir.path());
+        let (db, before, _) = restore_files(dir.path());
         // A first start: neither file.
         assert!(!put_back_before_restore(&db).unwrap());
         assert!(!db.exists());
@@ -763,6 +797,18 @@ mod tests {
         assert!(!put_back_before_restore(&db).unwrap());
         assert_eq!(fs::read(&before).unwrap(), b"the old data");
         assert!(fs::read(&db).unwrap().starts_with(b"SQLite format 3\0"));
+    }
+
+    #[test]
+    fn an_old_before_restore_without_a_restore_in_progress_is_left_alone() {
+        // A synced folder on another computer, or one whose sync tool removed the data file
+        // for a moment: the old file of a restore months ago stays where it is.
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before, _) = restore_files(dir.path());
+        vuurtoren_db(&before, 2);
+        assert!(!put_back_before_restore(&db).unwrap());
+        assert!(!db.exists());
+        assert!(before.exists());
     }
 
     fn me(host: &str, pid: u32) -> LockInfo {
