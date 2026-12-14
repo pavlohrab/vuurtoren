@@ -864,10 +864,6 @@ const LONG = Array.from({ length: 20 }, (_, q) =>
 async function openLong(page: Page, pages: Mode = "scroll"): Promise<void> {
   await page.addInitScript((p) => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p }));
-    // The weekly cleanup of the database is done. It runs 20 s after the start, and a reload
-    // while it runs opens an empty database. That is a fault of its own. Take this line out when
-    // fix/db-reload is merged.
-    localStorage.setItem("vuurtoren.compacted", String(Date.now()));
   }, pages);
   await watchPlaceSaves(page);
   await fakeNlp(page);
