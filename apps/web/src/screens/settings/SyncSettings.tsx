@@ -914,8 +914,10 @@ function SyncOn({ status }: { status: SyncStatus }) {
   const last = status.last;
   // Stopped by itself (`SyncStatus.stopped`): Stop syncing is the next step, and Sync now is gone.
   const stopped = status.stopped;
+  // A phone its computer stopped scans the code again: that is the next step, not Stop.
+  const scanAgain = !!(status.error && status.place?.computer && status.scan);
   const stopButton = !stopping ? (
-    <Button variant={stopped ? "primary" : "ghost"} onClick={() => setStopping(true)}>
+    <Button variant={stopped && !scanAgain ? "primary" : "ghost"} onClick={() => setStopping(true)}>
       Stop syncing…
     </Button>
   ) : null;
@@ -946,9 +948,7 @@ function SyncOn({ status }: { status: SyncStatus }) {
           does.
         </p>
       ) : null}
-      {status.error && status.place?.computer && status.scan ? (
-        <ScanComputerAgain hint={!stopped} />
-      ) : null}
+      {scanAgain ? <ScanComputerAgain hint={!stopped} /> : null}
       {status.devices.length ? (
         <ul className="sync-devices" aria-label="Devices">
           {status.devices.map((d) => (
@@ -1057,7 +1057,8 @@ function MakeOne({ onMake }: { onMake: (passphrase: string) => void }) {
 /**
  * A phone that can't reach its computer: the computer's address may have changed. Scanning its
  * code again (Settings → Your devices → Connect a phone) updates the address; the phone stays
- * paired. Without `hint` only the button shows: sync stopped, and the line above says why.
+ * paired. Without `hint` only the button shows, as the main one: sync stopped, and the line above
+ * says why.
  */
 function ScanComputerAgain({ hint }: { hint: boolean }) {
   const services = useServices();
@@ -1090,7 +1091,11 @@ function ScanComputerAgain({ hint }: { hint: boolean }) {
         </p>
       ) : null}
       <div className="row">
-        <Button onClick={() => again.mutate()} disabled={again.isPending}>
+        <Button
+          variant={hint ? "secondary" : "primary"}
+          onClick={() => again.mutate()}
+          disabled={again.isPending}
+        >
           Scan the code again
         </Button>
       </div>

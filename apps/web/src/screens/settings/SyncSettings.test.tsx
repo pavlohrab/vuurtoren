@@ -620,6 +620,27 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     expect(screen.queryByText(LINE)).toBeNull();
   });
 
+  it("where a phone can scan its computer's code again, that is the main button and Stop syncing the other", async () => {
+    for (const stopped of ["refused", "otherData"] as const) {
+      const { unmount } = setup({
+        syncStatus: async () => ({
+          ...OUT,
+          scan: true,
+          place: { kind: "server", label: "Your computer", computer: true },
+          error: "Your computer did not accept the sync token.",
+          stopped,
+        }),
+      });
+      expect(await screen.findByRole("button", { name: "Scan the code again" })).toHaveClass(
+        "k-btn--primary",
+      );
+      const stop = screen.getByRole("button", { name: "Stop syncing…" });
+      expect(stop).toHaveClass("k-btn--ghost");
+      expect(stop).not.toHaveClass("k-btn--primary");
+      unmount();
+    }
+  });
+
   it("a stopped device has no passphrase buttons: they would change data it no longer syncs", async () => {
     for (const stopped of ["loggedOut", "refused", "otherData"] as const) {
       const { unmount } = setup({ syncStatus: async () => ({ ...OUT, stopped }) });
