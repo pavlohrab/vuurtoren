@@ -149,6 +149,16 @@ test.describe("the server's page", () => {
     await summary.click();
     // It turns from pointing right to pointing down.
     await expect.poll(() => marker("transform")).not.toBe(closed);
+    await expect(
+      page.getByText(
+        "Start new sync moves the sync data on this server aside and logs out every device. The data can be recovered.",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        /^Press Show the QR code, then open Settings → Your devices in Vuurtoren on the device you want to connect\. On an Android phone, press Scan the code and scan the QR code from this page\./,
+      ),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Delete" }).click();
     await page.locator("#confirm-ok").click();
     await expect(page.locator("#start-new-result")).toHaveText(

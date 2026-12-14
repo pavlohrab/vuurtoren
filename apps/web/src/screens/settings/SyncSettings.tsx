@@ -828,7 +828,7 @@ function SetUp({
               hint={
                 how === "join"
                   ? "Type the passphrase of this synced data, or its recovery key."
-                  : "Use at least 8 characters, for example a few words. You need to use this passphrase on each of your devices, so keep it safe."
+                  : "Use at least 8 characters, for example a few words. Your other devices ask for this passphrase, so keep it safe."
               }
             />
             {how === "join" ? null : (

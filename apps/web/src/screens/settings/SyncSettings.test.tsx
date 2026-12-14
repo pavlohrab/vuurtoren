@@ -72,6 +72,11 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     await user.type(screen.getByLabelText("Server address"), "https://vuurtoren.example.org");
     await user.type(screen.getByLabelText("Sync token"), "ksync_abc");
     await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(
+      screen.getByText(
+        "Use at least 8 characters, for example a few words. Your other devices ask for this passphrase, so keep it safe.",
+      ),
+    ).toBeVisible();
     await user.type(screen.getByLabelText("Passphrase"), "short");
     const start = screen.getByRole("button", { name: "Start syncing" });
     await user.click(start);
