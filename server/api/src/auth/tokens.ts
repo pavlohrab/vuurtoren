@@ -9,6 +9,9 @@
  * (`device`), and it may write only there and to the shared images. It may replace vault.json
  * (a passphrase change, a new recovery key) only when it made that vault. When no token holds
  * that right (after Start new sync or Put back), the first token to write the vault takes it.
+ * The token that made the vault may also write a device folder no token owns: Start sends the
+ * events of devices that did not connect again, and such a device takes its folder over when it
+ * does.
  *
  * Pairing codes connect a device without copying a token: a signed-in page asks for a one-time
  * code (`newPairCode`, valid `PAIR_CODE_MS`, shown as a QR code), and the device trades it for a
@@ -26,6 +29,8 @@ export interface TokenInfo {
   device: string | null;
   /** The token may replace vault.json. */
   vault: boolean;
+  /** The token made vault.json, so it may write device folders no token owns. */
+  madeVault: boolean;
 }
 
 /** Tokens look like `ksync_<43 base64url chars>`. */
@@ -37,6 +42,16 @@ export const looksLikeSyncToken = (token: string): boolean => PATTERN.test(token
 
 /** Most tokens kept at once (one per computer or phone is the expected use). */
 const MAX_TOKENS = 20;
+
+/** Every token is in use: the page's Remove frees one. */
+export class TooManyTokensError extends Error {
+  override readonly name = "TooManyTokensError";
+  constructor() {
+    super(
+      `Your server takes at most ${MAX_TOKENS} devices. On your server's page, press Remove next to a device you no longer use, then try again.`,
+    );
+  }
+}
 
 /** How long a pairing code works. */
 export const PAIR_CODE_MS = 10 * 60_000;
@@ -69,6 +84,7 @@ interface Row {
   last_used: number | null;
   device: string | null;
   vault: number;
+  made_vault: number;
 }
 
 const info = (r: Row): TokenInfo => ({
@@ -78,6 +94,7 @@ const info = (r: Row): TokenInfo => ({
   lastUsedAt: r.last_used,
   device: r.device,
   vault: r.vault === 1,
+  madeVault: r.made_vault === 1,
 });
 
 const digest = (token: string): Buffer => createHash("sha256").update(token).digest();
@@ -101,7 +118,8 @@ export class TokenStore {
         created_at INTEGER NOT NULL,
         last_used  INTEGER,
         device     TEXT,
-        vault      INTEGER NOT NULL DEFAULT 0
+        vault      INTEGER NOT NULL DEFAULT 0,
+        made_vault INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE IF NOT EXISTS pair_codes (
         code_hash  BLOB PRIMARY KEY,
@@ -119,13 +137,14 @@ export class TokenStore {
     if (!columns.has("vault")) {
       this.db.exec("ALTER TABLE sync_tokens ADD COLUMN vault INTEGER NOT NULL DEFAULT 0");
     }
+    if (!columns.has("made_vault")) {
+      this.db.exec("ALTER TABLE sync_tokens ADD COLUMN made_vault INTEGER NOT NULL DEFAULT 0");
+    }
   }
 
   /** Make a token; the plain token is returned once and never stored. */
   create(label: string, opts: { vault?: boolean } = {}): TokenInfo & { token: string } {
-    if (this.list().length >= MAX_TOKENS) {
-      throw new Error(`At most ${MAX_TOKENS} sync tokens; revoke one first.`);
-    }
+    if (this.list().length >= MAX_TOKENS) throw new TooManyTokensError();
     const token = PREFIX + randomBytes(32).toString("base64url");
     const id = randomBytes(6).toString("hex");
     const createdAt = this.now();
@@ -136,14 +155,23 @@ export class TokenStore {
         `INSERT INTO sync_tokens (id, token_hash, label, created_at, last_used, vault) VALUES (?,?,?,?,NULL,?)`,
       )
       .run(id, digest(token), clean, createdAt, vault ? 1 : 0);
-    return { id, token, label: clean, createdAt, lastUsedAt: null, device: null, vault };
+    return {
+      id,
+      token,
+      label: clean,
+      createdAt,
+      lastUsedAt: null,
+      device: null,
+      vault,
+      madeVault: false,
+    };
   }
 
   list(): TokenInfo[] {
     return (
       this.db
         .prepare(
-          `SELECT id, label, created_at, last_used, device, vault FROM sync_tokens ORDER BY created_at DESC`,
+          `SELECT id, label, created_at, last_used, device, vault, made_vault FROM sync_tokens ORDER BY created_at DESC`,
         )
         .all() as unknown as Row[]
     ).map(info);
@@ -153,7 +181,7 @@ export class TokenStore {
   get(id: string): TokenInfo | null {
     const row = this.db
       .prepare(
-        `SELECT id, label, created_at, last_used, device, vault FROM sync_tokens WHERE id = ?`,
+        `SELECT id, label, created_at, last_used, device, vault, made_vault FROM sync_tokens WHERE id = ?`,
       )
       .get(id) as Row | undefined;
     return row ? info(row) : null;
@@ -167,9 +195,19 @@ export class TokenStore {
     return this.get(id)?.device === device;
   }
 
-  /** Let a token replace vault.json from now on (it made the vault). */
-  allowVault(id: string): void {
-    this.db.prepare(`UPDATE sync_tokens SET vault = 1 WHERE id = ?`).run(id);
+  /** Let a token replace vault.json from now on; `made`: it made the vault. */
+  allowVault(id: string, made = false): void {
+    this.db
+      .prepare(`UPDATE sync_tokens SET vault = 1, made_vault = made_vault OR ? WHERE id = ?`)
+      .run(made ? 1 : 0, id);
+  }
+
+  /** The id of a token whose device folder `device` is, or null when no token owns it. */
+  deviceOwner(device: string): string | null {
+    const row = this.db
+      .prepare(`SELECT id FROM sync_tokens WHERE device = ? LIMIT 1`)
+      .get(device) as { id: string } | undefined;
+    return row?.id ?? null;
   }
 
   /** True when any sync token may replace vault.json. */
@@ -179,9 +217,7 @@ export class TokenStore {
 
   /** True when a token with this id existed. */
   revoke(id: string): boolean {
-    return (
-      Number(this.db.prepare(`DELETE FROM sync_tokens WHERE id = ?`).run(id).changes) > 0
-    );
+    return Number(this.db.prepare(`DELETE FROM sync_tokens WHERE id = ?`).run(id).changes) > 0;
   }
 
   /** Delete every sync token and every pairing code; returns how many tokens there were. */

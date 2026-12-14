@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { HttpFail, json, readJson, safeEqual } from "../http-util.js";
 import { type PasswordHash, verifyPassword } from "./password.js";
 import { LoginLimiter, type LimiterOptions } from "./ratelimit.js";
-import { PAIR_CODE_MS, TokenStore, looksLikeSyncToken } from "./tokens.js";
+import { PAIR_CODE_MS, TokenStore, TooManyTokensError, looksLikeSyncToken } from "./tokens.js";
 import { SessionStore, type SessionOptions } from "./sessions.js";
 
 type AuthMethod = "password" | "token";
@@ -266,7 +266,9 @@ export function createAuth(opts: AuthOptions = {}): Auth {
         // refused but not counted, as the CSRF check already looked it up as a sync token.
         const tokenId = syncTokens.verify(given);
         if (tokenId) {
-          return scope === "api" ? new HttpFail(401, "Sign-in required.") : { via: "sync", tokenId };
+          return scope === "api"
+            ? new HttpFail(401, "Sign-in required.")
+            : { via: "sync", tokenId };
         }
         // A wrong token shaped like a sync token cannot be the admin token (unless that has
         // the same shape), so it counts on its own budget and never holds back the admin token.
@@ -339,9 +341,7 @@ export function createAuth(opts: AuthOptions = {}): Auth {
       console.warn(`[vuurtoren-api] failed sign-in from ${ip}`);
       throw new HttpFail(
         401,
-        byToken
-          ? "That access token was not accepted."
-          : "Wrong username or password.",
+        byToken ? "That access token was not accepted." : "Wrong username or password.",
       );
     }
     budget.success(ip);
@@ -377,6 +377,16 @@ export function createAuth(opts: AuthOptions = {}): Auth {
     json(res, 200, { ok: true, ...made, validMs: PAIR_CODE_MS }, responseHeaders(id));
   }
 
+  /** A new token, or a 409 that names Remove when every token is in use. */
+  function tokenFor<T>(make: () => T): T {
+    try {
+      return make();
+    } catch (e) {
+      if (e instanceof TooManyTokensError) throw new HttpFail(409, e.message);
+      throw e;
+    }
+  }
+
   async function pair(
     req: IncomingMessage,
     res: ServerResponse,
@@ -404,18 +414,19 @@ export function createAuth(opts: AuthOptions = {}): Auth {
     // limited the same way), then it gets a token of its own, as with a pairing code.
     if (typeof body.user === "string" && typeof body.password === "string") {
       await deviceSignIn(ip, body.user, body.password);
-      const made = syncTokens.pair(syncTokens.newPairCode().code, name);
+      const made = tokenFor(() => syncTokens.pair(syncTokens.newPairCode().code, name));
       if (!made) throw new HttpFail(500, "Could not make a token.");
       console.log(`[vuurtoren-api] sync token ${made.id} created by signing in`);
-      return json(res, 200, { ok: true, token: made.token, id: made.id, label: made.label }, headers);
+      return json(
+        res,
+        200,
+        { ok: true, token: made.token, id: made.id, label: made.label },
+        headers,
+      );
     }
     if (typeof body.code !== "string") throw new HttpFail(400, "Send {code, name}.");
-    let made;
-    try {
-      made = syncTokens.pair(body.code.slice(0, 64), name);
-    } catch (e) {
-      throw new HttpFail(409, e instanceof Error ? e.message : "Could not make a token.");
-    }
+    const code = body.code.slice(0, 64);
+    const made = tokenFor(() => syncTokens.pair(code, name));
     if (!made) {
       pairLimiter.fail(ip);
       console.warn(`[vuurtoren-api] wrong pairing code from ${ip}`);

@@ -3,8 +3,9 @@
  * (`/api/sync`). The server only stores files: they are sealed on the devices, and it cannot
  * read them. Each device writes its own files; a file is replaced as a whole.
  *
- * A sync token writes only its own device's folder and the shared images (`syncWriteProblem`);
- * all files together stay within a size quota.
+ * A sync token writes only its own device's folder and the shared images (`syncWriteProblem`).
+ * The token that made the vault may also write a device folder no token owns. All files together
+ * stay within a size quota.
  */
 import {
   linkSync,
@@ -76,12 +77,17 @@ export interface SyncTokenRights {
   device: string | null;
   /** It may replace vault.json. */
   vault: boolean;
+  /** It made vault.json. */
+  madeVault: boolean;
 }
 
 /**
  * Why a sync token may not write (PUT) or remove (DELETE) `parts`, or null. A token writes:
  *  - its own device's folder, vuurtoren/devices/<device>/… (the first folder it writes becomes
  *    its own: `claim` is then set);
+ *  - with PUT, a device folder no token owns, when it made the vault (`fills` is then set): Start
+ *    sends the events of the devices that did not connect again (`owned` says whether a token
+ *    owns a folder);
  *  - images, vuurtoren/blobs/<name> (named by content; never removed);
  *  - vuurtoren/vault.json when there is none yet (the first device; `madeVault` is then set),
  *    when the token may replace it, or when no token may (`takesVault` is then set).
@@ -92,11 +98,15 @@ export function syncWriteProblem(
   rights: SyncTokenRights,
   vaultExists: boolean,
   vaultHeld: boolean,
-): { problem: string } | { claim?: string; madeVault?: boolean; takesVault?: boolean } {
+  owned: (device: string) => boolean = () => true,
+):
+  | { problem: string }
+  | { claim?: string; fills?: string; madeVault?: boolean; takesVault?: boolean } {
   const [root, area, device] = parts;
   if (root === "vuurtoren" && area === "devices" && device && parts.length >= 4) {
     if (rights.device === device) return {};
     if (rights.device === null && method === "PUT") return { claim: device };
+    if (rights.madeVault && method === "PUT" && !owned(device)) return { fills: device };
     return { problem: TOKEN_IN_USE };
   }
   if (root === "vuurtoren" && area === "blobs" && parts.length === 3 && method === "PUT") return {};
@@ -124,6 +134,8 @@ export class SyncFiles {
   private used: number | null = null;
   /** The full sync space was logged; it is said again only after a write fits. */
   private fullSaid = false;
+  /** How often the sync data moved aside or back (`moves`). */
+  private moved = 0;
 
   constructor(
     readonly root: string,
@@ -197,7 +209,9 @@ export class SyncFiles {
       }
       throw new HttpFail(
         507,
-        `The sync space on this server is full (${mb} MB). On your server's page, open Start new sync and press Delete next to earlier sync data.`,
+        this.archives().length > 0
+          ? `The sync space on this server is full (${mb} MB). On your server's page, open Start new sync and press Delete next to earlier sync data.`
+          : `The sync space on this server is full (${mb} MB). The person who runs your server can make it larger.`,
       );
     }
     this.fullSaid = false;
@@ -291,7 +305,16 @@ export class SyncFiles {
     let name = `${ARCHIVE_PREFIX}${stamp}`;
     for (let n = 2; this.isDir(this.file([name])); n++) name = `${ARCHIVE_PREFIX}${stamp}-${n}`;
     renameSync(live, this.file([name]));
+    this.moved++;
     return name;
+  }
+
+  /**
+   * How often the sync data moved aside or back so far: a write that began before a move must
+   * not land in the data that came after it.
+   */
+  moves(): number {
+    return this.moved;
   }
 
   /** The archived sync data folders, newest first. */
@@ -316,6 +339,7 @@ export class SyncFiles {
       moved = this.archive();
     }
     renameSync(this.file([name]), this.file([ROOT]));
+    this.moved++;
     return moved;
   }
 

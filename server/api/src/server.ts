@@ -17,10 +17,13 @@
  *   These two take the server's own token, or the sync token that made vault.json. While no
  *   token holds that right (after Start new sync or Put back), any sync token may, and the
  *   first to write the vault takes it.
- *   A sync token writes only its own device's folder and images. With sign-in off, anyone who
- *   reaches the server may read and write them, but /api/sync refuses a request from another
- *   site. A site in VUURTOREN_ALLOWED_ORIGINS passes only when the browser does not send
+ *   A sync token writes only its own device's folder and images; the token that made the vault
+ *   also writes the folders no token owns. With sign-in off, anyone who reaches the server may
+ *   read and write them, but /api/sync refuses a request from another site. A site in
+ *   VUURTOREN_ALLOWED_ORIGINS passes only when the browser does not send
  *   `Sec-Fetch-Site: cross-site`.
+ *   DELETE /api/sync/token        Stop syncing: the sync token that sends it is revoked, so the
+ *                                 page no longer lists the device; anything else changes nothing
  *
  * The server's page (signed in, never a sync token):
  *   POST   /api/sync/pair-code         a one-time pairing code for a phone
@@ -109,12 +112,25 @@ export function createApiServer(opts: ApiOptions): Server {
         return;
       }
       if (method === "PUT" || method === "DELETE") {
-        const { done, makesVault, takesVault } = mayWrite(who, parts, method);
+        const { done, makesVault, takesVault, fills } = mayWrite(who, parts, method);
         if (method === "PUT") {
+          const moves = sync.moves();
           const bytes = new Uint8Array(await readBody(req, MAX_SYNC_FILE_BYTES));
+          // Start new sync or Put back moved the data while the body arrived (with sign-in off
+          // nobody is logged out): the file belongs to the data that is gone.
+          if (sync.moves() !== moves) {
+            throw new HttpFail(
+              409,
+              "The sync data on your server changed while this device was sending. Try again.",
+            );
+          }
           // The body took time: Start new sync or Put back may have logged this token out since.
           if (who.via === "sync" && !auth.syncTokens.get(who.tokenId)) {
             throw new HttpFail(401, "Sign-in required.");
+          }
+          // The folder's own device connected again since: the folder is its own now.
+          if (fills && auth.syncTokens.deviceOwner(fills) !== null) {
+            throw new HttpFail(403, TOKEN_IN_USE);
           }
           // Two devices took the vault at once: the first one owns it.
           if (
@@ -136,6 +152,13 @@ export function createApiServer(opts: ApiOptions): Server {
         done();
         return json(res, 200, { ok: true }, headers);
       }
+    }
+    // Stop syncing on a device: its token is given back. A token can give back only itself.
+    if (path === "/api/sync/token" && method === "DELETE") {
+      if (who.via === "sync" && auth.syncTokens.revoke(who.tokenId)) {
+        console.log(`[vuurtoren-api] sync token ${who.tokenId} given back (Stop syncing)`);
+      }
+      return json(res, 200, { ok: true }, headers);
     }
     // Start again on this server: the old data moves aside, never deleted.
     if (path === "/api/sync/archive" && method === "POST") {
@@ -238,14 +261,15 @@ export function createApiServer(opts: ApiOptions): Server {
     who: Identity,
     parts: string[],
     method: "PUT" | "DELETE",
-  ): { done: () => void; makesVault: boolean; takesVault: boolean } {
+  ): { done: () => void; makesVault: boolean; takesVault: boolean; fills: string | null } {
     if (who.via === "session") {
       throw new HttpFail(
         403,
         "A signed-in browser cannot change sync files. Use a device's sync token.",
       );
     }
-    if (who.via !== "sync") return { done: () => undefined, makesVault: false, takesVault: false };
+    if (who.via !== "sync")
+      return { done: () => undefined, makesVault: false, takesVault: false, fills: null };
     const rights = auth.syncTokens.get(who.tokenId);
     if (!rights) throw new HttpFail(401, "Sign-in required.");
     const vaultWrite = parts.length === 2 && parts[0] === "vuurtoren" && parts[1] === "vault.json";
@@ -255,6 +279,7 @@ export function createApiServer(opts: ApiOptions): Server {
       rights,
       sync.exists(parts),
       vaultWrite && auth.syncTokens.vaultHeld(),
+      (device) => auth.syncTokens.deviceOwner(device) !== null,
     );
     if ("problem" in verdict) throw new HttpFail(403, verdict.problem);
     if (verdict.claim) {
@@ -266,10 +291,12 @@ export function createApiServer(opts: ApiOptions): Server {
     }
     return {
       done: () => {
-        if (verdict.madeVault || verdict.takesVault) auth.syncTokens.allowVault(who.tokenId);
+        if (verdict.madeVault || verdict.takesVault)
+          auth.syncTokens.allowVault(who.tokenId, verdict.madeVault === true);
       },
       makesVault: verdict.madeVault === true,
       takesVault: verdict.takesVault === true,
+      fills: verdict.fills ?? null,
     };
   }
 

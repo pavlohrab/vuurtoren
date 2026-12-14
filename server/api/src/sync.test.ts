@@ -18,7 +18,14 @@ import { createAuth } from "./auth/index.js";
 import { hashPassword, parsePasswordHash } from "./auth/password.js";
 import { createApiServer } from "./server.js";
 import { SyncFiles, syncPath, syncWriteProblem } from "./sync.js";
-import { type SyncStore, createRepository, openVault, syncOnce } from "@app/db";
+import {
+  type SyncStore,
+  type VuurtorenRepository,
+  createRepository,
+  openVault,
+  seedSyncData,
+  syncOnce,
+} from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { LIGHT_ARGON2 } from "@app/db/testing";
 
@@ -134,6 +141,41 @@ describe("/api/sync", () => {
     expect((await fetch(`${base}/api/sync/list?dir=`, { headers: bearer })).status).toBe(401);
   });
 
+  it("a device that stops syncing gives its own token back, and only its own", async () => {
+    const cookie = await session();
+    const a = syncToken();
+    const b = syncToken();
+    const giveBack = (headers: Record<string, string>, query = "") =>
+      fetch(`${base}/api/sync/token${query}`, {
+        method: "DELETE",
+        headers: { "x-vuurtoren": "1", ...headers },
+      });
+    const reads = (token: string) =>
+      fetch(`${base}/api/sync/list?dir=`, { headers: { authorization: `Bearer ${token}` } }).then(
+        (r) => r.status,
+      );
+    await fetch(file("vuurtoren/vault.json"), {
+      method: "PUT",
+      headers: { authorization: `Bearer ${a.token}` },
+      body: "{1}",
+    });
+    expect(auth.syncTokens.vaultHeld()).toBe(true);
+    // Naming another token changes nothing: a token gives back only itself.
+    const res = await giveBack({ authorization: `Bearer ${a.token}` }, `?id=${b.id}`);
+    expect(res.status).toBe(200);
+    expect(await reads(a.token)).toBe(401);
+    expect(await reads(b.token)).toBe(200);
+    // The passphrase right was A's: the next device to write the vault takes it.
+    expect(auth.syncTokens.vaultHeld()).toBe(false);
+    // A session or the server's own token has no token to give back.
+    expect((await giveBack({ cookie })).status).toBe(200);
+    expect((await giveBack({ authorization: `Bearer ${SERVER_TOKEN}` })).status).toBe(200);
+    expect(await reads(b.token)).toBe(200);
+    expect(auth.syncTokens.list().map((t) => t.id)).toEqual([b.id]);
+    // Given back once, the token is refused like any other that is gone.
+    expect((await giveBack({ authorization: `Bearer ${a.token}` })).status).toBe(401);
+  });
+
   it("a signed-in browser cannot write sync files", async () => {
     const cookie = await session();
     const { token } = syncToken(true);
@@ -246,6 +288,12 @@ describe("/api/sync", () => {
   });
 });
 
+/** Resolves once `ready()` holds; it polls, so no fixed wait decides the outcome. */
+const until = async (ready: () => boolean) => {
+  while (!ready()) await new Promise((r) => setTimeout(r, 5));
+};
+const PASS_A = "lange zinnen lezen";
+
 describe("/api/sync: what a sync token may write", () => {
   const put = (token: string, path: string, body = "x") =>
     fetch(file(path), {
@@ -283,7 +331,7 @@ describe("/api/sync: what a sync token may write", () => {
     const verdict = syncWriteProblem(
       ["vuurtoren", "devices", "bbb", "01J.kev"],
       "PUT",
-      { device: "aaa", vault: false },
+      { device: "aaa", vault: false, madeVault: false },
       false,
       true,
     );
@@ -348,6 +396,118 @@ describe("/api/sync: what a sync token may write", () => {
     expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe(kept);
   });
 
+  it("the token that made the vault writes a device folder no token owns, never one another token owns", async () => {
+    const a = syncToken();
+    expect(await put(a.token, "vuurtoren/vault.json", "{1}")).toBe(200);
+    expect(await put(a.token, "vuurtoren/devices/aaa/device.kev")).toBe(200);
+    // C did not connect again: A fills its folder, and the folder stays nobody's.
+    expect(await put(a.token, "vuurtoren/devices/ccc/01J.kev")).toBe(200);
+    expect(await put(a.token, "vuurtoren/devices/ccc/device.kev")).toBe(200);
+    expect(auth.syncTokens.get(a.id)?.device).toBe("aaa");
+    // Removing is never part of filling.
+    expect(await del(a.token, "vuurtoren/devices/ccc/01J.kev")).toBe(403);
+    // C connects again: its token takes its folder over, and from then on A may not write there.
+    const c = syncToken();
+    expect(await put(c.token, "vuurtoren/devices/ccc/01K.kev")).toBe(200);
+    expect(auth.syncTokens.get(c.id)?.device).toBe("ccc");
+    expect(await put(a.token, "vuurtoren/devices/ccc/01M.kev")).toBe(403);
+    expect(await put(a.token, "vuurtoren/devices/ccc/device.kev")).toBe(403);
+    expect(readFileSync(join(dir, "sync", "vuurtoren/devices/ccc/01K.kev"), "utf8")).toBe("x");
+  });
+
+  it("a token that did not make the vault writes only its own folder", async () => {
+    const a = syncToken();
+    expect(await put(a.token, "vuurtoren/vault.json", "{1}")).toBe(200);
+    // A second device's token.
+    const b = syncToken();
+    expect(await put(b.token, "vuurtoren/devices/bbb/device.kev")).toBe(200);
+    expect(await put(b.token, "vuurtoren/devices/ccc/01J.kev")).toBe(403);
+    // A token that took the vault right after Put back, but did not make the vault.
+    auth.syncTokens.revokeAll();
+    const t = syncToken();
+    expect(await put(t.token, "vuurtoren/vault.json", "{2}")).toBe(200);
+    expect(auth.syncTokens.get(t.id)?.vault).toBe(true);
+    expect(await put(t.token, "vuurtoren/devices/ttt/device.kev")).toBe(200);
+    expect(await put(t.token, "vuurtoren/devices/ccc/01J.kev")).toBe(403);
+    // A token that made the vault but has no folder yet: its first folder is its own.
+    rmSync(join(dir, "sync", "vuurtoren"), { recursive: true });
+    auth.syncTokens.revokeAll();
+    const m = syncToken();
+    expect(await put(m.token, "vuurtoren/vault.json", "{3}")).toBe(200);
+    expect(await put(m.token, "vuurtoren/devices/mmm/device.kev")).toBe(200);
+    expect(auth.syncTokens.get(m.id)?.device).toBe("mmm");
+  });
+
+  it("refuses a fill that was still arriving when the folder's device connected again", async () => {
+    const a = syncToken();
+    expect(await put(a.token, "vuurtoren/vault.json", "{1}")).toBe(200);
+    expect(await put(a.token, "vuurtoren/devices/aaa/device.kev")).toBe(200);
+    // The server checks who owns the folder before it reads the body.
+    const checked = vi.spyOn(auth.syncTokens, "deviceOwner");
+    const status = new Promise<number>((resolve, reject) => {
+      const req = request(
+        file("vuurtoren/devices/ccc/01J.kev"),
+        { method: "PUT", headers: { authorization: `Bearer ${a.token}`, "content-length": "4" } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
+      req.on("error", reject);
+      req.write("ab");
+      // C takes its folder while A's file is still arriving.
+      void until(() => checked.mock.calls.some(([d]) => d === "ccc"))
+        .then(() => put(syncToken().token, "vuurtoren/devices/ccc/device.kev"))
+        .then(() => req.end("cd"), reject);
+    });
+    expect(await status).toBe(403);
+    expect(existsSync(join(dir, "sync", "vuurtoren/devices/ccc/01J.kev"))).toBe(false);
+  });
+
+  it("Start fills the folders of devices that did not join again, over the real rules", async () => {
+    const text = (r: VuurtorenRepository, id: string) =>
+      r.append({
+        type: "TextImported",
+        textId: id,
+        title: id,
+        lang: "nl",
+        source: { kind: "paste" },
+        content: `Tekst ${id}.`,
+      });
+    const a = await createRepository(await createNodeDriver(), { deviceId: "aaaaaaaaaaaa" });
+    const c = await createRepository(await createNodeDriver(), { deviceId: "cccccccccccc" });
+    const old = (await openVault(placeFor(syncToken().token), PASS_A, true, LIGHT_ARGON2)).key;
+    await text(a, "ta");
+    await text(c, "tc");
+    const cOld = placeFor(syncToken().token);
+    await syncOnce(c, cOld, old, { deviceName: "Tablet" });
+    await syncOnce(a, placeFor(syncToken().token), old, { deviceName: "Laptop" });
+    // C keeps working without syncing.
+    await text(c, "tc2");
+
+    rmSync(join(dir, "sync", "vuurtoren"), { recursive: true });
+    auth.syncTokens.revokeAll();
+    const aStore = placeFor(syncToken().token);
+    const key = (await openVault(aStore, PASS_A, true, LIGHT_ARGON2)).key;
+    await seedSyncData(a, aStore, key, { deviceName: "Laptop", announceOthers: false });
+    await syncOnce(a, aStore, key, { deviceName: "Laptop" });
+
+    const d = await createRepository(await createNodeDriver(), { deviceId: "dddddddddddd" });
+    await syncOnce(d, placeFor(syncToken().token), key, { deviceName: "New phone" });
+    expect((await d.listTexts()).map((t) => t.title).sort()).toEqual(["ta", "tc"]);
+
+    // C connects again with a new token: it sends only what A did not have, and A gets it.
+    const cFiles = () => readdirSync(join(dir, "sync", "vuurtoren/devices/cccccccccccc"));
+    const filled = cFiles();
+    expect(
+      await syncOnce(c, placeFor(syncToken().token), key, { deviceName: "Tablet" }),
+    ).toMatchObject({ sent: 1 });
+    expect(cFiles().filter((f) => !filled.includes(f))).toHaveLength(2);
+    await syncOnce(a, aStore, key, { deviceName: "Laptop" });
+    expect((await a.listTexts()).map((t) => t.title).sort()).toEqual(["ta", "tc", "tc2"]);
+    expect((await a.exportEvents("", 100, "cccccccccccc")).length).toBe(2);
+  });
+
   it("moves the sync data aside and back; never deletes, and only with the right to", async () => {
     const cookie = await session();
     const vault = join(dir, "sync", "vuurtoren", "vault.json");
@@ -409,7 +569,17 @@ describe("/api/sync: what a sync token may write", () => {
     });
     expect(full.status).toBe(507);
     // The device's screen gets a sentence; the setting to raise is for the owner, in the log.
+    // With no earlier sync data there is nothing to delete.
     expect(((await full.json()) as { error: string }).error).toBe(
+      "The sync space on this server is full (0 MB). The person who runs your server can make it larger.",
+    );
+    mkdirSync(join(dir, "sync", "vuurtoren-replaced-20261201T000000Z"));
+    const fullWithEarlier = await fetch(file("vuurtoren/devices/aaa/b.kev"), {
+      method: "PUT",
+      headers: { authorization: `Bearer ${token}` },
+      body: "12345678",
+    });
+    expect(((await fullWithEarlier.json()) as { error: string }).error).toBe(
       "The sync space on this server is full (0 MB). On your server's page, open Start new sync and press Delete next to earlier sync data.",
     );
     expect(warned.mock.calls.flat().join(" ")).toMatch(/VUURTOREN_SYNC_QUOTA_MB/);
@@ -566,7 +736,8 @@ describe("/api/sync: what a sync token may write", () => {
 function placeFor(token: string): SyncStore {
   const h = { authorization: `Bearer ${token}` };
   const ok = async (r: Response) => {
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    // A 403 marks the error as the app's server store does: this folder is not this device's.
+    if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { forbidden: r.status === 403 });
     return r;
   };
   return {
@@ -630,11 +801,6 @@ describe("/api/sync: start new sync from the page", () => {
     expect(list[0]!.name).toBe(body.moved);
     expect(Number.isNaN(Date.parse(list[0]!.at))).toBe(false);
   });
-
-  /** Resolves once `ready()` holds; it polls, so no fixed wait decides the outcome. */
-  const until = async (ready: () => boolean) => {
-    while (!ready()) await new Promise((r) => setTimeout(r, 5));
-  };
 
   it("refuses an upload that was still arriving when start-new logged the device out", async () => {
     const cookie = await session();
@@ -775,6 +941,33 @@ describe("/api/sync: start new sync from the page", () => {
     expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe(
       "{old, new passphrase}",
     );
+  });
+
+  it("with sign-in off, refuses an upload that was still arriving when the data moved aside", async () => {
+    await restart({ open: true });
+    mkdirSync(join(dir, "sync", "vuurtoren"), { recursive: true });
+    writeFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "{old}");
+    const asked = vi.spyOn(SyncFiles.prototype, "moves");
+    const status = new Promise<number>((resolve, reject) => {
+      const req = request(
+        file("vuurtoren/devices/aaa/01J.kev"),
+        { method: "PUT", headers: { "x-vuurtoren": "1", "content-length": "4" } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
+      req.on("error", reject);
+      req.write("ab");
+      // The server notes how often the data moved before it reads the body.
+      void until(() => asked.mock.calls.length > 0)
+        .then(() =>
+          fetch(`${base}/api/sync/start-new`, { method: "POST", headers: { "x-vuurtoren": "1" } }),
+        )
+        .then(() => req.end("cd"), reject);
+    });
+    expect(await status).toBe(409);
+    expect(existsSync(join(dir, "sync", "vuurtoren", "devices"))).toBe(false);
   });
 
   it("with sign-in off nobody is reported logged out", async () => {
