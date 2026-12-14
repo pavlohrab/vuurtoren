@@ -60,16 +60,32 @@ export function BlockedScreen({
   );
 }
 
-/** The app could not open its data (the desktop app's file). Nothing was changed. */
-export function StartFailedScreen({ reason }: { reason: string }) {
+/** The app could not open its data (the desktop app's file, or the browser's). Nothing was changed. */
+export function StartFailedScreen({
+  reason,
+  browser = false,
+}: {
+  reason: string;
+  browser?: boolean | undefined;
+}) {
   return (
     <Page title="Vuurtoren could not start">
       <p role="alert" style={{ margin: 0 }}>
         {reason}
       </p>
       <p style={{ margin: 0, color: "var(--ink-muted)" }}>
-        Nothing was changed or deleted. Close other programs that may use the file and try again.
+        {browser
+          ? "This page did not change or delete anything. Press Try again. If this page comes back, close your browser or the Vuurtoren app completely and open it again."
+          : "Nothing was changed or deleted. Close other programs that may use the file and try again."}
       </p>
+      {/* Damaged data never opens, and a page can't repair it. */}
+      {browser ? (
+        <p style={{ margin: 0, color: "var(--ink-muted)" }}>
+          If nothing helps, you can start again by deleting this site&apos;s data in your browser
+          settings. That also deletes everything Vuurtoren saved in this browser, so do it only when
+          you have a backup or your other devices have the data.
+        </p>
+      ) : null}
       <div className="row">
         <Button variant="primary" onClick={() => location.reload()}>
           Try again
@@ -115,6 +131,39 @@ export function ElsewhereScreen() {
       <p style={{ margin: 0 }}>Vuurtoren is now running in another tab. You can close this one.</p>
       <div className="row">
         <Button onClick={() => location.reload()}>Use Vuurtoren in this tab</Button>
+      </div>
+    </Page>
+  );
+}
+
+/**
+ * The page before (a reload, another tab) still holds the saved data. This page keeps trying
+ * and opens by itself; `stuck` when that takes long.
+ */
+export function ClosingScreen({ stuck }: { stuck: boolean }) {
+  if (!stuck) {
+    return (
+      <Page title="Opening your data">
+        <p role="status" style={{ margin: 0 }}>
+          The last page of Vuurtoren is still closing. Your data opens here as soon as it is done.
+        </p>
+      </Page>
+    );
+  }
+  return (
+    <Page title="Your data is still in use">
+      <p role="alert" style={{ margin: 0 }}>
+        Another Vuurtoren page still uses your data, so this page can&apos;t open it yet. Nothing
+        was changed or deleted.
+      </p>
+      <p style={{ margin: 0, color: "var(--ink-muted)" }}>
+        Close Vuurtoren everywhere else and press Try again. If this page comes back, close your
+        browser or the Vuurtoren app completely and open it again.
+      </p>
+      <div className="row">
+        <Button variant="primary" onClick={() => location.reload()}>
+          Try again
+        </Button>
       </div>
     </Page>
   );

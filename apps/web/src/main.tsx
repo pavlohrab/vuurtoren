@@ -18,6 +18,7 @@ import { installFetchWatch } from "./auth/watch.js";
 import { desktopBridge, type DesktopBridge } from "./desktop/bridge.js";
 import { type LocalBoot, bootDesktopLocal } from "./desktop/local.js";
 import { LockedScreen } from "./desktop/LockedScreen.js";
+import type { WebDriver } from "@app/db/web";
 import type { AppServices } from "./services/types.js";
 import type { AccountControls, DataControls, DesktopLocal } from "./shell/AppInfo.js";
 import { SessionGate } from "./shell/SessionGate.js";
@@ -25,10 +26,12 @@ import { SignInScreen } from "./shell/SignIn.js";
 import {
   BlockedScreen,
   BusyTabScreen,
+  ClosingScreen,
   ElsewhereScreen,
   StartFailedScreen,
 } from "./shell/StorageScreens.js";
 import { createBrowserAdmin } from "./storage/browserAdmin.js";
+import { markSaved, savedBefore } from "./storage/saved.js";
 import { decideStartup, forgetLegacyToken } from "./storage/startup.js";
 import { acquireTabLock, type HeldLock } from "./storage/tabLock.js";
 import { initTheme } from "./theme.js";
@@ -53,9 +56,9 @@ forgetLegacyToken();
 const auth: AuthClient = createAuthClient();
 
 /**
- * Real services by default; `?demo` (or a failure to open the database) uses mock data. The data
- * lives on this device: the desktop app's file, or this browser (OPFS). A page served by a
- * Vuurtoren server signs in to it first, and can sync through it.
+ * Real services by default; `?demo` uses mock data. The data lives on this device: the desktop
+ * app's file, or this browser (OPFS). A page served by a Vuurtoren server signs in to it first,
+ * and can sync through it.
  */
 const DEMO_KEY = "vuurtoren-demo";
 
@@ -97,10 +100,12 @@ type Boot =
       desktop?: DesktopLocal;
     }
   | { kind: "signin"; health: ServerHealth }
-  | { kind: "failed"; reason: string }
+  | { kind: "failed"; reason: string; browser?: boolean }
   | { kind: "blocked"; message: string; download: () => Promise<Uint8Array> }
   | { kind: "busy"; takeOver: () => Promise<void> }
   | { kind: "elsewhere" }
+  /** The page before still holds the saved data; the app opens by itself when it lets go. */
+  | { kind: "closing"; stuck: boolean }
   /** Desktop app: the data file is open on another computer. */
   | Extract<LocalBoot, { kind: "locked" }>;
 
@@ -110,8 +115,20 @@ type PageServer = { health: ServerHealth; account: Account };
 const INSECURE_NOTICE =
   "Vuurtoren needs https or http://localhost to store data (you opened it over plain http from another device). Use https (see deploy/README.md).";
 
+/** Browser mode: the data did not open. Never the demo or an empty app, which look like lost data. */
+const NOT_OPENED: Boot = {
+  kind: "failed",
+  reason: "Vuurtoren could not open your data on this device.",
+  browser: true,
+};
+
 /** How long closing the page waits for the last sync before it lets go of the database. */
 const LEAVE_WAIT_MS = 3_000;
+
+/** The page before still holds the database: after this long the page says so… */
+const CLOSING_LINE_MS = 1_000;
+/** …and after this long it also says what to do (a browser stops a closed page within 2 s). */
+const CLOSING_STUCK_MS = 10_000;
 
 /** Browser mode: SQLite in OPFS, owned by exactly one tab. */
 async function bootBrowser(server: PageServer | null): Promise<Boot> {
@@ -129,18 +146,43 @@ async function openBrowser(lock: HeldLock, server: PageServer | null): Promise<B
   const [{ createRepository, isSchemaTooNew }, { createWebDriver }, { createLiveServices }] =
     await Promise.all([import("@app/db"), import("@app/db/web"), import("./services/live.js")]);
   mark("code loaded");
-  const driver = await createWebDriver("vuurtoren");
-  // Another tab may ask for the database ("Use Vuurtoren in this tab"): let go of OPFS at once.
+  // Another tab may ask for the database ("Use Vuurtoren in this tab"): let go of OPFS at once,
+  // or stop waiting for it.
+  const taken = new AbortController();
+  let driver: WebDriver | undefined;
+  let stuck: boolean | undefined;
   lock.onTakenOver(() => {
-    driver.terminate();
+    taken.abort();
+    driver?.terminate();
     void show({ kind: "elsewhere" });
   });
+  try {
+    driver = await createWebDriver("vuurtoren", {
+      signal: taken.signal,
+      onBusy: (ms) => {
+        // Asked after every try; the screen changes twice at most.
+        if (ms < CLOSING_LINE_MS || stuck === ms >= CLOSING_STUCK_MS) return;
+        stuck = ms >= CLOSING_STUCK_MS;
+        void show({ kind: "closing", stuck });
+      },
+    });
+  } catch (e) {
+    if (taken.signal.aborted) return { kind: "elsewhere" };
+    throw e;
+  }
+  // Storage failed, but data was saved here before: never open empty in its place.
+  if (!driver.persistent && savedBefore()) {
+    driver.terminate();
+    return NOT_OPENED;
+  }
   let repo;
   try {
     repo = named(await createRepository(driver, { probe }), "repo");
     mark("database open (and caught up)");
+    if (driver.persistent) await markSaved(repo);
     compactNowAndThen(repo);
   } catch (e) {
+    if (taken.signal.aborted) return { kind: "elsewhere" };
     // A database from a newer app must never be replaced by demo data.
     if (isSchemaTooNew(e)) {
       return { kind: "blocked", message: e.message, download: () => driver.exportFile() };
@@ -178,6 +220,7 @@ async function openBrowser(lock: HeldLock, server: PageServer | null): Promise<B
     ),
     new Promise<null>((done) => setTimeout(() => done(null), 500)),
   ]);
+  if (taken.signal.aborted) return { kind: "elsewhere" };
   const secure = isSecureContext;
   const notice = !secure
     ? INSECURE_NOTICE
@@ -232,7 +275,7 @@ async function boot(): Promise<Boot> {
   if (desktop?.home) return bootDesktop(desktop);
   const demo = isDemo();
   // The demo looks like a set-up app: a recent sync, so no "Connect Anki" prompts.
-  // The demo data loads only for the demo (or the fallback below), not on every start.
+  // The demo data loads only for the demo, not on every start.
   if (demo) {
     const { createMockServices } = await import("./services/mock.js");
     return { kind: "app", services: createMockServices({ synced: true, demoLibrary: true }) };
@@ -246,13 +289,8 @@ async function boot(): Promise<Boot> {
   try {
     return await bootBrowser(start.kind === "browser" ? start.server : null);
   } catch (e) {
-    console.error("Falling back to demo data:", e);
-    const { createMockServices } = await import("./services/mock.js");
-    return {
-      kind: "app",
-      services: createMockServices(),
-      notice: "The database could not be opened, so demo data is shown.",
-    };
+    console.error("The saved data could not be opened:", e);
+    return NOT_OPENED;
   }
 }
 
@@ -300,13 +338,16 @@ function show(b: Boot): Promise<void> {
       );
       break;
     case "failed":
-      node = <StartFailedScreen reason={b.reason} />;
+      node = <StartFailedScreen reason={b.reason} browser={b.browser} />;
       break;
     case "blocked":
       node = <BlockedScreen message={b.message} download={b.download} />;
       break;
     case "busy":
       node = <BusyTabScreen onUseHere={b.takeOver} />;
+      break;
+    case "closing":
+      node = <ClosingScreen stuck={b.stuck} />;
       break;
     case "elsewhere":
       node = <ElsewhereScreen />;
