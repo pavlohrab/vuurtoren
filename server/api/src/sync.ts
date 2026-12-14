@@ -138,7 +138,11 @@ export class SyncFiles {
     return this.used;
   }
 
-  /** Sum of the file sizes under `root`; with `clean`, half-written files are deleted. */
+  /**
+   * Sum of the file sizes under `root`; with `clean`, half-written files are deleted. A folder
+   * below the sync folder that can't be read is left out and logged, so one bad folder does not
+   * stop every write; the sync folder itself that can't be read is an error.
+   */
   private sizeUnder(root: string, clean = false): number {
     let total = 0;
     const walk = (dir: string) => {
@@ -147,7 +151,11 @@ export class SyncFiles {
         names = readdirSync(dir);
       } catch (e) {
         if (missing(e)) return;
-        throw e;
+        if (dir === this.root) throw e;
+        console.warn(
+          `[vuurtoren-api] ${dir} could not be read, so its files are left out of the sizes (${(e as NodeJS.ErrnoException).code ?? String(e)})`,
+        );
+        return;
       }
       for (const n of names) {
         const p = join(dir, n);

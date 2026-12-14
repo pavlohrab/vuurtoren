@@ -869,9 +869,6 @@ describe("/api/sync: start new sync from the page", () => {
           );
         }
         chmodSync(folder, 0o755);
-        // Earlier sync data it can't read has no size of 0.
-        chmodSync(join(folder, moved.moved), 0o000);
-        expect((await asSession(cookie, "/api/sync/archived", "GET")).status).toBe(500);
         expect(logged).toHaveBeenCalled();
       } finally {
         chmodSync(folder, 0o755);
@@ -880,6 +877,40 @@ describe("/api/sync: start new sync from the page", () => {
       }
       expect(auth.syncTokens.get(a.id)).toBeTruthy();
       expect(readdirSync(folder).sort()).toEqual([moved.moved, "vuurtoren"].sort());
+    },
+  );
+
+  // Root reads every folder, so the folder can't be made unreadable for it.
+  it.skipIf(process.getuid?.() === 0)(
+    "a folder below the sync folder that can't be read is left out of the sizes and logged",
+    async () => {
+      const cookie = await session();
+      await writeFile("vuurtoren/vault.json", "{live}");
+      const { moved } = (await (await asSession(cookie, "/api/sync/start-new")).json()) as {
+        moved: string;
+      };
+      const unreadable = join(dir, "sync", moved);
+      const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      chmodSync(unreadable, 0o000);
+      try {
+        const res = await asSession(cookie, "/api/sync/archived", "GET");
+        expect(res.status).toBe(200);
+        expect(((await res.json()) as { archives: { name: string }[] }).archives).toHaveLength(1);
+        expect(warned.mock.calls.flat().join(" ")).toContain(unreadable);
+        // The quota is counted afresh, and a write beside the folder still works.
+        const files = new SyncFiles(join(dir, "sync"));
+        files.put(["vuurtoren", "vault.json"], new TextEncoder().encode("{new}"));
+        expect(readFileSync(join(dir, "sync", "vuurtoren", "vault.json"), "utf8")).toBe("{new}");
+        // The sync folder itself that can't be read is an error.
+        chmodSync(join(dir, "sync"), 0o000);
+        expect(() =>
+          new SyncFiles(join(dir, "sync")).put(["vuurtoren", "a"], new Uint8Array([1])),
+        ).toThrow();
+      } finally {
+        chmodSync(join(dir, "sync"), 0o755);
+        chmodSync(unreadable, 0o755);
+        warned.mockRestore();
+      }
     },
   );
 
