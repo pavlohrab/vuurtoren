@@ -52,6 +52,17 @@ beforeAll(async () => {
 }, 30_000);
 vi.setConfig({ testTimeout: 20_000 });
 
+// The app's timers run by themselves, and `passTime` moves them on at once. So a test that checks
+// that nothing happens runs every timer that could make it happen, also on a loaded machine.
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+/** Run the app's timers of the next `ms`. */
+const passTime = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
 describe("ReaderPage: the Translations slider", () => {
   beforeEach(() => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
@@ -75,7 +86,7 @@ describe("ReaderPage: the Translations slider", () => {
     const before = asked.length;
     slider.focus();
     for (let k = 0; k < 6; k++) await userEvent.keyboard("{PageUp}");
-    await new Promise((r) => setTimeout(r, 1000));
+    await passTime(1000);
     // Only the words for where the slider stopped, not the levels on the way.
     expect(new Set(asked.slice(before)).size).toBe(1);
   });
@@ -714,7 +725,7 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     await waitFor(() => expect(screen.getByText(/^0% · /)).toBeInTheDocument());
     scrollToWord("trein");
     await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
-    await new Promise((r) => setTimeout(r, 300));
+    await passTime(300);
     expect(finish).toHaveBeenCalledTimes(1);
   });
 
@@ -742,7 +753,7 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     // Scrolled to the very end, the text is not finished.
     scroller().scrollTop = 10_000;
     fireEvent.scroll(scroller());
-    await new Promise((r) => setTimeout(r, 300));
+    await passTime(300);
     expect(screen.queryByRole("heading", { name: "Een dag in Utrecht", level: 2 })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Finish" }));
     expect(
@@ -786,12 +797,13 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     }));
     await screen.findByText("grachten");
     scrollToWord("grachten");
-    await new Promise((r) => setTimeout(r, 500));
+    await passTime(500);
     // Not yet: the place waits for the reader to stop.
     expect(save).not.toHaveBeenCalled();
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     const at = indexOf("grachten");
-    expect(save.mock.calls[0]).toEqual(["t-utrecht", 0, expect.any(Number)]);
+    const { tokens } = (await services.getReading("t-utrecht"))!;
+    expect(save.mock.calls[0]).toEqual(["t-utrecht", 0, tokens[at]!.start]);
 
     // Opened again later (a new start of the app: nothing cached).
     cleanup();
@@ -820,7 +832,7 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     // The same word again (a small scroll within its line).
     scroller().scrollTop += 5;
     fireEvent.scroll(scroller());
-    await new Promise((r) => setTimeout(r, 2000));
+    await passTime(2000);
     expect(save).toHaveBeenCalledTimes(1);
   });
 
@@ -1411,7 +1423,7 @@ describe("ReaderPage: the lift above the word sheet", () => {
     await userEvent.click(document.querySelector(`.scroll-flow [data-i="${top + 5}"]`)!);
     await waitFor(() => expect(liftOf(".scroll-lift")).toBeGreaterThan(LINE));
     // The sheet is measured again for a while as it slides up.
-    await act(() => new Promise((r) => setTimeout(r, 500)));
+    await passTime(500);
     return liftOf(".scroll-lift");
   };
 
@@ -1434,7 +1446,7 @@ describe("ReaderPage: the lift above the word sheet", () => {
     expect(liftOf(".book")).toBe(0);
     // Measured again as the sheet changes, it stays 0.
     inspector().dataset["sheet"] = "full";
-    await act(() => new Promise((r) => setTimeout(r, 100)));
+    await passTime(100);
     expect(liftOf(".book")).toBe(0);
   });
 
@@ -1521,7 +1533,7 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     scrollToWord("trein");
     await waitFor(() => expect(calls).toHaveLength(1));
     await userEvent.click(finishButton());
-    await new Promise((r) => setTimeout(r, 50));
+    await passTime(50);
     expect(calls.map((c) => c[1])).toEqual([0]);
     expect(screen.queryByRole("heading", { name: "Een dag in Utrecht", level: 2 })).toBeNull();
     await release();
@@ -1538,7 +1550,7 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     scrollToWord("trein");
     // The scroll has settled when the line at the foot moves.
     await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
-    await new Promise((r) => setTimeout(r, 50));
+    await passTime(50);
     await release();
     await done();
     expect(calls.map((c) => c[1])).toEqual([0, 1]);
@@ -1604,7 +1616,7 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     await waitFor(() => expect(calls).toHaveLength(1));
     scrollToWord("trein");
     await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
-    await new Promise((r) => setTimeout(r, 50));
+    await passTime(50);
     await release();
     await waitFor(() => expect(calls).toHaveLength(2));
     // Finish is over when its button works again.
@@ -1647,7 +1659,7 @@ describe("ReaderPage: the place in Scroll", () => {
       await userEvent.click(await screen.findByRole("button", { name: "Read it again" }));
       expect(await screen.findByText(/^0% · \d+ min left$/)).toBeInTheDocument();
       // It stays there: nothing passes back to the page the text ended on.
-      await new Promise((r) => setTimeout(r, 300));
+      await passTime(300);
       expect(flowScroller().scrollTop).toBe(0);
       expect(screen.getByText(/^0% · \d+ min left$/)).toBeInTheDocument();
     });
@@ -1824,9 +1836,9 @@ describe("ReaderPage: the place in Scroll", () => {
     await savedPlace("place 1");
     scrollToWord("zingen");
     // The scroll settles, and the pause before a save is not over yet.
-    await new Promise((r) => setTimeout(r, 300));
+    await passTime(300);
     scrollToWord("blaffen");
-    await new Promise((r) => setTimeout(r, 2000));
+    await passTime(2000);
     await next();
     await reopensOn("blaffen");
   });
@@ -1858,7 +1870,7 @@ describe("ReaderPage: the place in Scroll", () => {
     // The page being recorded is in before the reset, and the pass stops there.
     await next();
     await waitFor(() => expect(saved).toContain("reset"));
-    await new Promise((r) => setTimeout(r, 300));
+    await passTime(300);
     expect(saved.slice(saved.indexOf("reset"))).not.toContain("place 2");
   });
 
@@ -1871,7 +1883,7 @@ describe("ReaderPage: the place in Scroll", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Mark as not read" }));
     await next();
     await waitFor(() => expect(saved).toContain("reset"));
-    await new Promise((r) => setTimeout(r, 300));
+    await passTime(300);
     expect(saved.slice(saved.indexOf("reset"))).toEqual(["reset"]);
     expect(held).toHaveLength(0);
     const view = await services.getReading(id);
@@ -1919,7 +1931,7 @@ describe("ReaderPage: the place in Scroll", () => {
     const { id, saved, history, next } = await slowPages();
     scrollToWord("blaffen");
     // The scroll settles, and the pause before a save is not over yet.
-    await new Promise((r) => setTimeout(r, 300));
+    await passTime(300);
     await act(async () => history.push("/"));
     await waitFor(() => expect(saved).toEqual(["place 1"]));
     await act(async () => history.push(`/read/${id}`));
@@ -1994,7 +2006,7 @@ describe("ReaderPage: nothing before the reader's place changes after a turn", (
       const segs = new Set(asked.flat().map(segOf));
       for (const s of [0, 1, 2, 3]) expect(segs).toContain(s);
     });
-    await new Promise((r) => setTimeout(r, 300));
+    await passTime(300);
     expect(marked(0)).toBe(true);
   });
 
