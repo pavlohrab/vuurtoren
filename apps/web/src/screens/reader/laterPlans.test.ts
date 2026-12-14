@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SegmentPlan } from "@app/core";
-import { withLaterPlans } from "../ReaderPage.js";
+import { withLaterPlans } from "../readingSession.js";
 import type { ReadingView } from "../../services/types.js";
 
 const plan = (i: number, budget: number, start = i * 10): SegmentPlan =>

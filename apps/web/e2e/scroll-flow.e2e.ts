@@ -8,7 +8,7 @@ import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
 
 const SHOTS = process.env["SCROLL_SHOTS"];
-/** The reader page saves the place this long after the scroll settles (ReaderPage.tsx). */
+/** The reader page saves the place this long after the scroll settles (usePlaceSave.ts). */
 const PLACE_DELAY = 1500;
 
 type Mode = "turn" | "scroll";

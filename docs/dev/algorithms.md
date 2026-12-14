@@ -535,7 +535,7 @@ When the dial picks fewer than two words on a page, the least-known learning wor
 
 Blanks never get a translation from the dial, because they show their meaning as a hint instead. Read mode shows no translations (click a word to see its meaning). Cloze mode shows only the blanks' meanings.
 
-**Blank hints and credit** (`packages/ui/src/Reader.tsx`, `apps/web/src/screens/ReaderPage.tsx`). Each blank has a help ladder: meaning (tooltip) → first letter and length → first half of the word → reveal. Answers are compared case-insensitively after Unicode normalization. A missing accent (`een` for `één`) still counts, with a short note.
+**Blank hints and credit** (`packages/ui/src/Reader.tsx`, `apps/web/src/screens/readingSession.ts`). Each blank has a help ladder: meaning (tooltip) → first letter and length → first half of the word → reveal. Answers are compared case-insensitively after Unicode normalization. A missing accent (`een` for `één`) still counts, with a short note.
 
 | Help used                       | Credit |
 | ------------------------------- | ------ |
