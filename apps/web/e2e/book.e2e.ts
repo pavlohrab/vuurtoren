@@ -141,7 +141,8 @@ test.describe("phone 412px", () => {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await cdp.detach();
     };
-    // Each swipe starts 24px from a side, just past the 20px Android keeps for its back gesture.
+    // The first two swipes start 24px from a side, just past the 20px Android keeps for its back
+    // gesture.
     await swipe(412 - 24, 412 * 0.3);
     await expect(where).not.toHaveText(first ?? "");
     await page.waitForTimeout(800);
