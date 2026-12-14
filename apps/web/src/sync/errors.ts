@@ -57,7 +57,7 @@ export function retryAfterMs(res: Response): number {
  * `{ ok: false, error }` with a sentence we wrote, so it is shown as it is. The JSON `error` or
  * `message` of anything else (a proxy, a WebDAV server) comes with the place in front. The status
  * is shown when there is no text, or when it only makes sense to a developer (a crash with a file
- * path).
+ * path). A proxy's 502-504 without our sentence says the place can't be reached.
  */
 export async function readError(res: Response, kind: PlaceKind): Promise<SyncPlaceError> {
   let detail = "";
@@ -69,6 +69,10 @@ export async function readError(res: Response, kind: PlaceKind): Promise<SyncPla
     ours = kind !== "webdav" && parsed.ok === false && typeof parsed.error === "string";
   } catch {
     // Not JSON: the status says enough.
+  }
+  // A proxy's 502-504 without our sentence: the place behind it did not answer.
+  if (!ours && res.status >= 502 && res.status <= 504) {
+    return new SyncPlaceError(`Cannot reach ${placeName(kind)}.`, { unreachable: true });
   }
   return new SyncPlaceError(
     detail && !looksTechnical(detail)

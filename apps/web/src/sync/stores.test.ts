@@ -183,6 +183,34 @@ describe("messages name the place you chose", () => {
     );
   });
 
+  it("a proxy's 502-504 means the place did not answer, as on the server's page", async () => {
+    for (const status of [502, 503, 504]) {
+      const proxied = serverStore(
+        "https://vuurtoren.example",
+        "t",
+        answers(status, "<html>Bad Gateway</html>"),
+      );
+      const e = await proxied.list("").catch((x: unknown) => x);
+      expect((e as Error).message).toBe("Cannot reach your server.");
+      expect(e).toMatchObject({ unreachable: true });
+      const dav = webdavStore("https://dav.example/x", "a", "b", answers(status));
+      expect(await dav.get("a").catch((x: unknown) => x)).toMatchObject({
+        message: "Cannot reach the WebDAV address.",
+        unreachable: true,
+      });
+    }
+    // Our own sentence in a 503 is an answer, and shows as it is.
+    const said = (async () =>
+      Response.json(
+        { ok: false, error: "The server is starting." },
+        { status: 503 },
+      )) as typeof fetch;
+    const ours = await serverStore("https://vuurtoren.example", "t", said)
+      .list("")
+      .catch((x: unknown) => x);
+    expect(ours).toMatchObject({ message: "The server is starting.", unreachable: false });
+  });
+
   it("the WebDAV address", async () => {
     const failing = webdavStore("https://dav.example/x", "a", "b", answers(500));
     await expect(failing.get("a")).rejects.toThrow(
