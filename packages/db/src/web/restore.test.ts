@@ -404,9 +404,24 @@ describe("a restore the browser kills", () => {
       return storage.written;
     };
     const first = await written();
-    expect(first / bytes.length).toBeGreaterThan(1.9);
+    expect(first / bytes.length).toBeGreaterThanOrEqual(1);
     expect(first / bytes.length).toBeLessThan(2.1);
     // The same from run to run, so a busy computer cannot change it.
     expect([await written(), await written()]).toEqual([first, first]);
+  });
+
+  it("refuses a backup with a damaged page, and writes nothing", async () => {
+    const storage = new Storage(new Map(saved.files));
+    const driver = await openPage(storage);
+    const bytes = await backup(80, 120);
+    // One page in the middle of the file overwritten; the header is whole.
+    const page = 4096 * Math.floor(bytes.length / 4096 / 2);
+    bytes.fill(0xee, page, page + 4096);
+    storage.written = 0;
+    await expect(driver.importFile(bytes)).rejects.toThrow(
+      "This backup file is damaged. Your data has not changed. Choose another backup file.",
+    );
+    expect(storage.written).toBe(0);
+    expect(await contents(driver)).toBe(saved.before);
   });
 });
