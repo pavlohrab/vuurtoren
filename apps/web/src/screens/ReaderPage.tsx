@@ -1534,7 +1534,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                       services.markNotRead && (data.text.lastSegment > 0 || data.text.place)
                         ? () => {
                             forgetPlace();
-                            void services.markNotRead!(textId)
+                            void session
+                              .markNotRead()
                               .then(async () => {
                                 await qc.invalidateQueries();
                                 toast(

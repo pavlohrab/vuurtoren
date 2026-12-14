@@ -78,9 +78,14 @@ export interface PageSaves {
   /**
    * Record page `seg` with `save`, unless it was recorded or `skip` says it is before the resume
    * point. A pass and Finish can meet on one page: the second waits for the save that is running,
-   * and saves the page itself only when that one failed. False when the save failed.
+   * and saves the page itself only when that one failed. False when the save failed or recording
+   * stopped.
    */
   record(seg: number, save: () => Promise<void>, skip?: boolean): Promise<boolean>;
+  /** No page is recorded after this. It resolves when the saves in flight are in. */
+  stop(): Promise<void>;
+  /** Recording goes on after a stop. */
+  go(): void;
 }
 
 /**
@@ -91,11 +96,13 @@ export interface PageSaves {
 export function pageSaves(report: (e: unknown) => void): PageSaves {
   const running = new Map<number, Promise<boolean>>();
   const done = new Set<number>();
+  let stopped = false;
   return {
     async record(seg, save, skip = false) {
       let sharedFailed = false;
       for (let run = running.get(seg); run; run = running.get(seg))
         if (!(await run)) sharedFailed = true;
+      if (stopped) return false;
       if (done.has(seg) || skip) return true;
       const run: Promise<boolean> = save()
         .then(
@@ -113,6 +120,13 @@ export function pageSaves(report: (e: unknown) => void): PageSaves {
         });
       running.set(seg, run);
       return run;
+    },
+    async stop() {
+      stopped = true;
+      await Promise.all(running.values());
+    },
+    go() {
+      stopped = false;
     },
   };
 }
@@ -311,7 +325,10 @@ export function useReadingSession(deps: SessionDeps) {
       .catch(() => {});
     void s.qc.invalidateQueries({ queryKey: ["texts"], refetchType: "none" });
   };
-  /** Record the pages from the current one up to page `n` (not included). False when one failed. */
+  /**
+   * Record the pages from the current one up to page `n` (not included). False when one failed or
+   * recording stopped.
+   */
   const recordUpTo = async (s: Session, n: number): Promise<boolean> => {
     for (const [k, p] of pagesUpTo(s.data?.plans ?? [], s.plan, s.current, n))
       if (!(await recordSegment(s, k, p))) return false;
@@ -368,6 +385,20 @@ export function useReadingSession(deps: SessionDeps) {
     }
   };
 
+  /**
+   * Mark as not read: a pass or Finish that is recording stops, and its page in flight is in
+   * before the reset, so no page is recorded after it. Recording goes on when the reset fails.
+   */
+  const markNotRead = async () => {
+    await saves.stop();
+    try {
+      await services.markNotRead!(textId);
+    } catch (e) {
+      saves.go();
+      throw e;
+    }
+  };
+
   return {
     revealed,
     /** Show answers: the blanks given count as revealed. */
@@ -382,5 +413,6 @@ export function useReadingSession(deps: SessionDeps) {
     onTap,
     onClozeAnswer,
     finishFlow,
+    markNotRead,
   };
 }

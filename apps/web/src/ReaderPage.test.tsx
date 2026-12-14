@@ -1357,7 +1357,7 @@ describe("ReaderPage: the place in Scroll", () => {
         });
     };
     const history = await open();
-    return { id, saved, held, history, open, next, savedPlace, reopensOn, holdReads };
+    return { id, saved, held, history, open, next, savedPlace, reopensOn, holdReads, services };
   };
 
   it("a place saved during a slow pass is saved again after it", async () => {
@@ -1429,13 +1429,28 @@ describe("ReaderPage: the place in Scroll", () => {
     await savedPlace("place 2");
     await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Mark as not read" }));
+    // The page being recorded is in before the reset, and the pass stops there.
+    await next();
     await waitFor(() => expect(saved).toContain("reset"));
-    // The pass goes on to the page before the word.
-    await next();
-    await next();
-    await waitFor(() => expect(saved).toContain("page 1"));
     await new Promise((r) => setTimeout(r, 300));
     expect(saved.slice(saved.indexOf("reset"))).not.toContain("place 2");
+  });
+
+  it("Mark as not read during a slow pass stops the pass, and the text reads as not read", async () => {
+    const { id, saved, held, next, savedPlace, services } = await slowPages();
+    scrollToWord("zingen");
+    await savedPlace("place 2");
+    // The pass is recording page 0 when the text is marked as not read.
+    await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Mark as not read" }));
+    await next();
+    await waitFor(() => expect(saved).toContain("reset"));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(saved.slice(saved.indexOf("reset"))).toEqual(["reset"]);
+    expect(held).toHaveLength(0);
+    const view = await services.getReading(id);
+    expect(view?.text.lastSegment).toBe(0);
+    expect(view?.text.place).toBeFalsy();
   });
 
   it("the app closed during a slow pass reopens on the word", async () => {

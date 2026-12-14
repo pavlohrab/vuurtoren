@@ -83,6 +83,26 @@ describe("pageSaves: each page is recorded once", () => {
     expect(await saves.record(0, save, true)).toBe(true);
     expect(save).not.toHaveBeenCalled();
   });
+
+  it("stop waits for the save in flight, and no page is recorded after it", async () => {
+    const saves = pageSaves(vi.fn());
+    const { save, settle } = held();
+    const pass = saves.record(0, save);
+    let stopped = false;
+    const stop = saves.stop().then(() => (stopped = true));
+    await Promise.resolve();
+    expect(stopped).toBe(false);
+    await settle();
+    await stop;
+    expect(await pass).toBe(true);
+    expect(await saves.record(1, save)).toBe(false);
+    expect(save).toHaveBeenCalledTimes(1);
+    // Mark as not read failed: recording goes on.
+    saves.go();
+    const next = saves.record(1, save);
+    await settle();
+    expect(await next).toBe(true);
+  });
 });
 
 describe("the pages a pass records", () => {
