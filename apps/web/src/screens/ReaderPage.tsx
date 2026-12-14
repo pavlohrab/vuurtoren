@@ -1101,11 +1101,16 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const later = [window.setTimeout(run, 200), window.setTimeout(run, 450)];
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(run) : null;
     ro?.observe(sheet);
+    // The sheet's box keeps its size when the entry arrives or the sheet is pulled up. Only the
+    // peek's height in its style, or `data-sheet`, says where it comes to rest now.
+    const grown = new MutationObserver(run);
+    grown.observe(sheet, { attributeFilter: ["style", "data-sheet"] });
     sheet.addEventListener("transitionend", run);
     return () => {
       cancelAnimationFrame(frame);
       later.forEach((t) => window.clearTimeout(t));
       ro?.disconnect();
+      grown.disconnect();
       sheet.removeEventListener("transitionend", run);
     };
   }, [flow, selected, inspectorOpen]);

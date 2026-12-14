@@ -4,7 +4,7 @@
  * pages longer than one phone screen. `BOOK_SHOTS=<dir>` also saves screenshots there (phone
  * and computer, light and dark).
  */
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { analyze, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
@@ -26,6 +26,22 @@ async function openStory(page: Page): Promise<void> {
   await finishOnboarding(page);
   await expect(page.locator(".book .k-reader .k-tok").first()).toBeVisible();
   await page.waitForTimeout(600);
+}
+
+/** The lowest word on this screen. */
+async function lowestWord(page: Page): Promise<Locator> {
+  const i = await page.evaluate(() => {
+    const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+    let best: { i: string; y: number } | null = null;
+    for (const el of document.querySelectorAll<HTMLElement>(".book .k-tok[data-i]")) {
+      const r = el.getBoundingClientRect();
+      if (r.left < vp.left || r.right > vp.right || r.bottom > vp.bottom) continue;
+      if (!best || r.top > best.y) best = { i: el.dataset["i"]!, y: r.top };
+    }
+    return best?.i ?? null;
+  });
+  expect(i).not.toBeNull();
+  return page.locator(`.book .k-tok[data-i="${i}"]`);
 }
 
 /** A point in the middle third of the page that is not on a word. */
@@ -69,27 +85,64 @@ test.describe("phone 412px", () => {
 
   test("a word low on the screen stays above the word card", async ({ page }) => {
     await openStory(page);
-    // The lowest word on this screen.
-    const i = await page.evaluate(() => {
-      const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
-      let best: { i: string; y: number } | null = null;
-      for (const el of document.querySelectorAll<HTMLElement>(".book .k-tok[data-i]")) {
-        const r = el.getBoundingClientRect();
-        if (r.left < vp.left || r.right > vp.right || r.bottom > vp.bottom) continue;
-        if (!best || r.top > best.y) best = { i: el.dataset["i"]!, y: r.top };
-      }
-      return best?.i ?? null;
-    });
-    expect(i).not.toBeNull();
-    const word = page.locator(`.book .k-tok[data-i="${i}"]`);
+    const word = await lowestWord(page);
     await word.click();
     const sheet = page.locator(".inspector-panel");
-    await expect(sheet).toBeVisible();
-    await page.waitForTimeout(700);
+    // The card has its word and stands still with its buttons on screen, and so does the text.
+    await expect
+      .poll(() =>
+        sheet.evaluate((el) => {
+          const buttons = el.querySelector(".k-inspector-peek")?.getBoundingClientRect();
+          const moving = [el, document.querySelector(".book-vp")!].some(
+            (x) => x.getAnimations().length > 0,
+          );
+          return !moving && !!buttons && buttons.bottom <= window.innerHeight;
+        }),
+      )
+      .toBe(true);
     const w = (await word.boundingBox())!;
     const s = (await sheet.boundingBox())!;
     expect(w.y + w.height).toBeLessThanOrEqual(s.y);
     await shot(page, "book-phone-word-low");
+  });
+
+  test("a word low on the screen lifts with the word card, not after it", async ({ page }) => {
+    await openStory(page);
+    const word = await lowestWord(page);
+    // The database answers nothing until the test lets it, so the card opens without its word.
+    await page.evaluate(() => {
+      const held: (() => void)[] = [];
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (this: Worker, ...args: never[]) {
+        held.push(() => Reflect.apply(post, this, args));
+      };
+      (window as unknown as { __answer: () => void }).__answer = () => {
+        Worker.prototype.postMessage = post;
+        for (const send of held) send();
+      };
+    });
+    await word.click();
+    const sheet = page.locator(".inspector-panel");
+    await expect(sheet).toBeVisible();
+    // The reader measures again for 450 ms after the tap. The word comes later than that.
+    await page.waitForTimeout(700);
+    await expect(sheet.locator(".k-inspector-peek")).toHaveCount(0);
+    // The card now takes a minute to grow, so a lift that waits for its end never comes.
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--dur-slow", "60s");
+      (window as unknown as { __answer: () => void }).__answer();
+    });
+    await expect(sheet.locator(".k-inspector-peek")).toBeVisible();
+    /** How far the word ends above the place where the card comes to rest. */
+    const clear = async () => {
+      const w = (await word.boundingBox())!;
+      const rest = await sheet.evaluate(
+        (el) => window.innerHeight - parseFloat(el.style.getPropertyValue("--sheet-peek")),
+      );
+      return rest - (w.y + w.height);
+    };
+    await expect.poll(clear).toBeGreaterThanOrEqual(0);
+    expect(await sheet.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0);
   });
 
   test("a tap on the right side turns to the next screen of the text", async ({ page }) => {
