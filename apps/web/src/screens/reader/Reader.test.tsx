@@ -100,11 +100,11 @@ describe("grammar margin marks", () => {
     expect(tok("bel")).toHaveClass("k-tok--spot-current");
     await userEvent.click(screen.getByRole("button", { name: "Next one" }));
     // Off the screen (jsdom does not scroll to it), so the count stays the screen's.
-    expect(status()).toHaveTextContent(/^· 11 on this page$/);
+    expect(status().querySelector(".k-sr")).toHaveTextContent(/^1 on this page$/);
     expect(tok("staat")).toHaveClass("k-tok--spot-current");
     await userEvent.click(screen.getByRole("button", { name: "Next one" }));
     // Off the screen (jsdom does not scroll to it), so the count stays the screen's.
-    expect(status()).toHaveTextContent(/^· 11 on this page$/);
+    expect(status().querySelector(".k-sr")).toHaveTextContent(/^1 on this page$/);
     expect(tok("neemt")).toHaveClass("k-tok--spot-current");
     expect(tok("staat")).not.toHaveClass("k-tok--spot-current");
 

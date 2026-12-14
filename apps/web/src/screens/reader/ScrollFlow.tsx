@@ -291,10 +291,10 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
     read.current.i = i;
     const seen = wordsSeen(root);
     props.onOpen({
-      first: seen?.first ?? i,
+      first: seen?.first ?? null,
       i,
       char: props.charOf(i) ?? 0,
-      last: seen?.last ?? i,
+      last: seen?.last ?? null,
     });
   });
   useLayoutEffect(() => open(), [open]);

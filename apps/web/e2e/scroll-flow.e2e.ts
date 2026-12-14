@@ -10,6 +10,8 @@ import { finishOnboarding } from "./onboarding.js";
 const SHOTS = process.env["SCROLL_SHOTS"];
 /** The reader page saves the place this long after the scroll settles (usePlaceSave.ts). */
 const PLACE_DELAY = 1500;
+/** Longer than the wait after which Scroll reads the words on screen (SETTLE_MS, ScrollFlow.tsx). */
+const SETTLE = 400;
 
 type Mode = "turn" | "scroll";
 
@@ -851,23 +853,36 @@ const BLANKS = Array(12)
   )
   .join("\n\n");
 
-/** The open blanks the reader can see, and all of them. */
+/** The hidden blanks the reader can see, all of them, and the first word on screen with its top. */
 const openBlanks = (page: Page) =>
   page.evaluate(() => {
     const view = document.querySelector(".scroll-flow, .book-vp")!.getBoundingClientRect();
-    const all = [...document.querySelectorAll("input.k-cloze")];
-    const seen = all.filter((el) => {
+    const seen = (el: Element) => {
       const r = el.getBoundingClientRect();
       return (
-        r.bottom > view.top && r.top < view.bottom && r.right > view.left && r.left < view.right
+        r.bottom > view.top + 12 &&
+        r.top < view.bottom &&
+        r.right > view.left &&
+        r.left < view.right
       );
-    });
-    return { seen: seen.length, all: all.length };
+    };
+    const all = [...document.querySelectorAll<HTMLElement>("input.k-cloze")];
+    const first = [...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-i]")].find(
+      seen,
+    )!;
+    const r = first.getBoundingClientRect();
+    return {
+      seen: all.filter(seen).map((el) => Number(el.dataset["blank"])),
+      all: all.map((el) => Number(el.dataset["blank"])),
+      first: { i: Number(first.dataset["i"]), top: Math.round(r.top) },
+    };
   });
 
 for (const size of SIZES)
   for (const mode of ["turn", "scroll"] as const)
-    test(`Show answers opens every blank on screen (${mode}, ${size.width})`, async ({ page }) => {
+    test(`Show answers opens the blanks on screen and no others (${mode}, ${size.width})`, async ({
+      page,
+    }) => {
       await page.setViewportSize(size);
       await page.addInitScript(
         (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p })),
@@ -878,23 +893,34 @@ for (const size of SIZES)
       await page.getByRole("button", { name: "Add text" }).click();
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
       await tab(page, "Cloze");
-      const before = await openBlanks(page);
-      expect(before.seen).toBeGreaterThan(1);
-      expect(before.all).toBeGreaterThan(before.seen);
       await shot(page, `answers-${mode}-${size.width}-before`);
 
-      const more = page.getByRole("button", { name: "More reading options" });
-      if (!(await more.isVisible()))
-        await page.getByRole("button", { name: "Reading controls" }).click();
-      await more.click();
-      await page.getByRole("menuitem", { name: "Show answers" }).click();
-      await expect.poll(async () => (await openBlanks(page)).seen).toBe(0);
-      // The text further on keeps its blanks.
-      expect((await openBlanks(page)).all).toBeGreaterThan(0);
+      /** Press Show answers. The blanks on screen open, the others and the place stay. */
+      const press = async () => {
+        const more = page.getByRole("button", { name: "More reading options" });
+        if (!(await more.isVisible()))
+          await page.getByRole("button", { name: "Reading controls" }).click();
+        await settled(page);
+        const before = await openBlanks(page);
+        await more.click();
+        await page.getByRole("menuitem", { name: "Show answers" }).click();
+        await settled(page);
+        await page.waitForTimeout(SETTLE);
+        const after = await openBlanks(page);
+        expect(before.seen.length).toBeGreaterThan(0);
+        expect(after.all).toEqual(before.all.filter((i) => !before.seen.includes(i)));
+        expect(after.first).toEqual(before.first);
+      };
+      await press();
       for (const colorScheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme });
         await shot(page, `answers-${mode}-${size.width}-${colorScheme}`);
       }
+      // The same one screen on, with the blanks opened before still open.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(1200);
+      await press();
     });
 
 /** A made-up word for paragraph sentence `n`, so no two sentences are the same. */

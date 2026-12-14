@@ -981,7 +981,7 @@ describe("ReaderPage: Show answers opens the blanks on screen", () => {
     ]);
   });
 
-  it("Show answers in Book opens the blanks of the screen's pages", async () => {
+  it("Show answers in Book opens the blanks on the screen, on every page it shows", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
     // Four words a screen. The first screen holds «Ik bel» (page 0) and «mijn zus» (page 1); the
     // text opens at the saved «mijn», in the middle of that screen.
@@ -1022,9 +1022,10 @@ describe("ReaderPage: Show answers opens the blanks on screen", () => {
     expect(await openBlanks(services)).toEqual(["trein"]);
   });
 
-  it("opens a blank that is all the screen shows of its page", async () => {
+  it("opens a blank at the edge of the screen, and none the reader has not reached", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
-    // The fourth screen holds «mooie stad met veel»: the end of page 0, hidden, and page 1.
+    // The fourth screen holds «mooie stad met veel»: the end of page 0, hidden, and the start of
+    // page 1. «grachten», the blank of page 1, is on the next screen.
     restoreLayout = fakeBookLayout();
     const { services } = setup(
       "/read/t-utrecht",
@@ -1040,7 +1041,7 @@ describe("ReaderPage: Show answers opens the blanks on screen", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
     await waitFor(() => expect(document.querySelectorAll("input.k-cloze")).toHaveLength(3));
     await showAnswers();
-    await waitFor(async () => expect(await openBlanks(services)).toEqual(["trein"]));
+    await waitFor(async () => expect(await openBlanks(services)).toEqual(["grachten", "trein"]));
   });
 
   it("Show answers later on leaves the blanks opened before open", async () => {
@@ -1060,7 +1061,8 @@ describe("ReaderPage: Show answers opens the blanks on screen", () => {
     scrollToWord("Vandaag");
     await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
     await showAnswers();
-    await waitFor(async () => expect(await openBlanks(services)).toEqual([]));
+    // «boek» is on the same page as «trein», below the screen.
+    await waitFor(async () => expect(await openBlanks(services)).toEqual(["boek"]));
   });
 });
 
@@ -1869,7 +1871,7 @@ describe("ReaderPage: grammar marks cover the same pages as the English", () => 
       (w) => w.textContent === "bel",
     );
     expect(marked).toHaveLength(marks.length);
-    expect(status).toHaveTextContent(`· ${onScreen}${onScreen} on this page`);
+    expect(status.querySelector(".k-sr")!.textContent).toBe(`${onScreen} on this page`);
   };
 
   it("in Scroll a page behind the reader keeps its marks", async () => {

@@ -90,7 +90,7 @@ export function ReaderMenu({
   };
   readingFocus: boolean;
   onFocusMode: () => void;
-  /** Open the blanks of the pages on screen (only while some are hidden). */
+  /** Open the blanks on screen (only while some are hidden). */
   onShowAnswers?: (() => void) | undefined;
   /** Only with an AI provider. */
   onSimplify?: (() => void) | undefined;

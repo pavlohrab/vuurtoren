@@ -29,8 +29,8 @@ export const reducedMotion = (): boolean =>
 
 /** What is on screen: both page modes report it in this shape. */
 export interface FlowAnchor {
-  /** Token index of the first word or open blank on screen. */
-  first: number;
+  /** Token index of the first word or open blank on screen. Null when none could be measured. */
+  first: number | null;
   /**
    * Token index of the reader's word: the first word on screen, or, in Book, the one the screen
    * was opened or kept on.
@@ -38,8 +38,8 @@ export interface FlowAnchor {
   i: number;
   /** Its character offset in the text. */
   char: number;
-  /** Token index of the last word or open blank on screen. */
-  last: number;
+  /** Token index of the last one, or null. */
+  last: number | null;
 }
 
 /**

@@ -220,7 +220,7 @@ export function BookPages(props: Props) {
     if (i === null || char === undefined) return null;
     const list = flowRef.current?.querySelectorAll<HTMLElement>(WORD_OR_BLANK) ?? [];
     const on = (n: number) => screenOf(list[n]!);
-    const at = (k: number) => (k >= 0 ? indexOf(list[k]!) : i);
+    const at = (k: number) => (k >= 0 ? indexOf(list[k]!) : null);
     return {
       first: at(firstOnScreen(list.length, on, s.screen)),
       i,
