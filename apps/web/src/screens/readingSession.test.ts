@@ -31,21 +31,19 @@ function held() {
 }
 
 describe("pageSaves: each page is recorded once", () => {
-  it("a pass and Finish that meet on one page save it once, in either order", async () => {
-    for (const first of ["pass", "finish"]) {
-      const report = vi.fn();
-      const saves = pageSaves(report);
-      const { save, settle } = held();
-      const a = saves.record(0, save);
-      const b = saves.record(0, save);
-      await settle();
-      expect(await Promise.all([a, b])).toEqual([true, true]);
-      expect(save, first).toHaveBeenCalledTimes(1);
-      // Recorded: a later pass or Finish does not send it again.
-      expect(await saves.record(0, save)).toBe(true);
-      expect(save).toHaveBeenCalledTimes(1);
-      expect(report).not.toHaveBeenCalled();
-    }
+  it("two records of one page save it once", async () => {
+    const report = vi.fn();
+    const saves = pageSaves(report);
+    const { save, settle } = held();
+    const a = saves.record(0, save);
+    const b = saves.record(0, save);
+    await settle();
+    expect(await Promise.all([a, b])).toEqual([true, true]);
+    expect(save).toHaveBeenCalledTimes(1);
+    // Recorded: a later pass or Finish does not send it again.
+    expect(await saves.record(0, save)).toBe(true);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(report).not.toHaveBeenCalled();
   });
 
   it("a page whose save failed is saved again by the next pass or Finish", async () => {
@@ -75,6 +73,19 @@ describe("pageSaves: each page is recorded once", () => {
     expect(await finish).toBe(false);
     expect(save).toHaveBeenCalledTimes(2);
     expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it("a page that went in before a later step failed is not sent again", async () => {
+    const report = vi.fn();
+    const saves = pageSaves(report);
+    const save = vi.fn(async (recorded: () => void) => {
+      recorded();
+      throw new Error("Storage is full");
+    });
+    expect(await saves.record(0, save)).toBe(false);
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(await saves.record(0, save)).toBe(true);
+    expect(save).toHaveBeenCalledTimes(1);
   });
 
   it("a page before the resume point is not sent", async () => {

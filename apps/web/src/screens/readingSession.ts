@@ -77,11 +77,16 @@ export const pageSpeed = (wpm: number, p: SegmentPlan, ms: number): number =>
 export interface PageSaves {
   /**
    * Record page `seg` with `save`, unless it was recorded or `skip` says it is before the resume
-   * point. A pass and Finish can meet on one page: the second waits for the save that is running,
-   * and saves the page itself only when that one failed. False when the save failed or recording
-   * stopped.
+   * point. `save` calls `recorded` once the page is in, so a later step that fails does not send
+   * it again. A pass and Finish can meet on one page: the second waits for the save that is
+   * running, and saves the page itself only when that one failed. It returns false when the save
+   * failed or recording stopped.
    */
-  record(seg: number, save: () => Promise<void>, skip?: boolean): Promise<boolean>;
+  record(
+    seg: number,
+    save: (recorded: () => void) => Promise<void>,
+    skip?: boolean,
+  ): Promise<boolean>;
   /** No page is recorded after this. It resolves when the saves in flight are in. */
   stop(): Promise<void>;
   /** Recording goes on after a stop. */
@@ -89,9 +94,8 @@ export interface PageSaves {
 }
 
 /**
- * One save in flight per page, and one place that shows its error: `report` is called once per
- * failed save. A second save of the page after a shared failure keeps its error quiet, because the
- * reader already has that one.
+ * One save in flight per page, and one place that shows its error: `report` is called once for
+ * each failure the reader has not seen yet.
  */
 export function pageSaves(report: (e: unknown) => void): PageSaves {
   const running = new Map<number, Promise<boolean>>();
@@ -104,7 +108,7 @@ export function pageSaves(report: (e: unknown) => void): PageSaves {
         if (!(await run)) sharedFailed = true;
       if (stopped) return false;
       if (done.has(seg) || skip) return true;
-      const run: Promise<boolean> = save()
+      const run: Promise<boolean> = save(() => done.add(seg))
         .then(
           () => {
             done.add(seg);
@@ -271,9 +275,19 @@ export function useReadingSession(deps: SessionDeps) {
   const recordSegment = (s: Session, seg: number, p: SegmentPlan) => {
     const { data } = s;
     if (!data) return Promise.resolve(true);
-    return saves.record(seg, () => saveSegment(s, data, seg, p), seg < data.text.lastSegment);
+    return saves.record(
+      seg,
+      (recorded) => saveSegment(s, data, seg, p, recorded),
+      seg < data.text.lastSegment,
+    );
   };
-  const saveSegment = async (s: Session, data: ReadingView, seg: number, p: SegmentPlan) => {
+  const saveSegment = async (
+    s: Session,
+    data: ReadingView,
+    seg: number,
+    p: SegmentPlan,
+    recorded: () => void,
+  ) => {
     const { credits, revealed, mode } = s;
     const { blanks, english: shown } = s.view(seg);
     const words = p.tokens.filter(isWord).length;
@@ -301,6 +315,7 @@ export function useReadingSession(deps: SessionDeps) {
       },
       blankCredits,
     });
+    recorded();
     lookups.current.delete(seg);
     plainLookups.current.delete(seg);
     // The reader's speed, for the time left: this page's words over the time it was open.
@@ -386,7 +401,7 @@ export function useReadingSession(deps: SessionDeps) {
   };
 
   /**
-   * Mark as not read: a pass or Finish that is recording stops, and its page in flight is in
+   * Mark as not read: a pass or Finish that is recording stops, and its page in flight is saved
    * before the reset, so no page is recorded after it. Recording goes on when the reset fails.
    */
   const markNotRead = async () => {
