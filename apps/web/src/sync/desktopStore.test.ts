@@ -48,6 +48,27 @@ describe("desktop sync", () => {
     expect(await store.get("vuurtoren/vault.json")).toBeNull();
   });
 
+  it("a folder whose path is gone can't be reached; other folder errors keep their words", async () => {
+    // The app's words when the chosen folder is not there (an unplugged drive, a renamed folder).
+    const gone =
+      "The folder /media/usb/Sync cannot be opened: No such file or directory (os error 2)";
+    const sync = {
+      ...fakeSync(),
+      list: () => Promise.reject(gone),
+      get: () => Promise.reject(gone),
+    };
+    const store = folderStore(sync, "/media/usb/Sync");
+    for (const call of [() => store.list("vuurtoren"), () => store.get("vuurtoren/vault.json")]) {
+      expect(await call().catch((e: unknown) => e)).toMatchObject({
+        message: "Cannot reach the folder.",
+        unreachable: true,
+      });
+    }
+    const other = "vuurtoren/devices is a link to another place.";
+    const linked = folderStore({ ...fakeSync(), list: () => Promise.reject(other) }, "/r");
+    expect(await linked.list("vuurtoren/devices").catch((e: unknown) => e)).toBe(other);
+  });
+
   it("a folder keeps the old data aside and puts it back", async () => {
     const sync = fakeSync();
     const store = folderStore(sync, "/r", () => new Date("2026-12-04T09:15:00.123Z"));

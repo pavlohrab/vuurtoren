@@ -30,8 +30,8 @@ export function ScanOverlay({ onCancel }: { onCancel: () => void }) {
         <span className="scan-corner scan-corner--br" />
       </div>
       <p className="scan-hint">
-        Open your server&apos;s Your devices page and press Show the QR code. Hold your phone so the
-        code fits in the square.
+        Press Show the QR code on your computer (Settings → Your devices → Connect a phone) or on
+        your server&apos;s page. Scan with your phone.
       </p>
       <Button className="scan-cancel" onClick={onCancel}>
         Cancel

@@ -8,9 +8,12 @@ import {
   resetDegraded,
   retryDegraded,
   subscribeDegraded,
+  reportSyncFailed,
+  syncFailed,
   syncUnreachable,
   watchClient,
 } from "./degraded.js";
+import { SyncPlaceError } from "../sync/errors.js";
 import { freshnessHeld, holdFreshness, onFreshnessReleased } from "./freshness.js";
 import { nlpOutage } from "./liveSettings.js";
 
@@ -31,6 +34,43 @@ describe("degraded signal", () => {
     expect(degradedEntries().map((e) => e.source)).toEqual(["anki"]);
     expect(seen).toHaveBeenCalledTimes(4);
     off();
+  });
+
+  it("marks a sync that stopped, so the shell offers Your devices instead of Retry", () => {
+    reportDegraded("sync", "stopped", undefined, 1000, { stopped: true });
+    expect(degradedEntries()).toEqual([
+      { source: "sync", message: "stopped", since: 1000, stopped: true },
+    ]);
+    // The same message without the mark is a change, not a repeat.
+    reportDegraded("sync", "stopped", undefined, 2000);
+    expect(degradedEntries()).toEqual([{ source: "sync", message: "stopped", since: 1000 }]);
+  });
+
+  it("a sync that stopped says it once: no detail under the message", () => {
+    reportSyncFailed(
+      "server",
+      new Error("Your server did not accept the sync token."),
+      "refused",
+      1000,
+    );
+    expect(degradedEntries()).toEqual([
+      { source: "sync", message: syncFailed("server", "refused"), since: 1000, stopped: true },
+    ]);
+    // A place that can't be reached keeps the reason as its detail.
+    reportSyncFailed(
+      "server",
+      new SyncPlaceError("Cannot reach your server.", { unreachable: true }),
+      null,
+      2000,
+    );
+    expect(degradedEntries()).toEqual([
+      {
+        source: "sync",
+        message: syncUnreachable("server"),
+        detail: "Cannot reach your server.",
+        since: 1000,
+      },
+    ]);
   });
 
   it("retry clears everything and notifies", () => {
@@ -84,10 +124,66 @@ describe("freshness holds", () => {
 describe("sync that stopped answering", () => {
   it("names the place you chose", () => {
     expect(syncUnreachable("server")).toBe(
-      "Sync can't reach your server. Your changes stay here until it does.",
+      "Sync can't reach your server. Your changes stay on this device.",
     );
     expect(syncUnreachable("computer")).toMatch(/^Sync can't reach your computer\./);
     expect(syncUnreachable("folder")).toMatch(/^Sync can't reach the folder\./);
     expect(syncUnreachable("webdav")).toMatch(/^Sync can't reach the WebDAV address\./);
+  });
+});
+
+describe("sync that failed", () => {
+  it("says the server logged the device out, not that it can't be reached", () => {
+    expect(syncFailed("server", "loggedOut")).toBe(
+      "The server logged this device out, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
+    );
+    const offline = new SyncPlaceError("Cannot reach your server.", { unreachable: true });
+    expect(syncFailed("server", null, offline)).toBe(syncUnreachable("server"));
+  });
+
+  it("says can't reach only when the place did not answer, and names the reason Settings shows", () => {
+    // A full sync space (507), a refused vault write (403) and a crash (500) are answers.
+    const full = new SyncPlaceError("The sync space on this server is full (2048 MB).");
+    expect(syncFailed("server", null, full)).toBe(
+      "Sync with your server did not finish. Your changes stay on this device.",
+    );
+    expect(syncFailed("computer", null, full)).toMatch(/^Sync with your computer did not finish\./);
+    expect(syncFailed("server", null, new Error("Something else"))).not.toMatch(/can't reach/);
+    reportSyncFailed("server", full, null, 1000);
+    expect(degradedEntries()).toEqual([
+      {
+        source: "sync",
+        message: "Sync with your server did not finish. Your changes stay on this device.",
+        detail: full.message,
+        since: 1000,
+      },
+    ]);
+  });
+
+  it("says a refused place refused, never that it can't be reached", () => {
+    expect(syncFailed("server", "refused")).toBe(
+      "Your server did not accept this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
+    );
+    // A phone pairs with its computer again by scanning its code, as Settings offers.
+    expect(syncFailed("computer", "refused")).toBe(
+      "Your computer did not accept this device, so sync stopped. Open Settings → Your devices and press Scan the code again.",
+    );
+    expect(syncFailed("webdav", "refused")).toBe(
+      "The WebDAV address did not accept the username or password, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
+    );
+    for (const kind of ["server", "computer", "webdav"] as const)
+      for (const stopped of ["loggedOut", "refused", "otherData"] as const)
+        expect(syncFailed(kind, stopped)).not.toMatch(/can't reach/);
+  });
+
+  it("says a place no longer holds this device's sync data, also when it holds other data", () => {
+    expect(syncFailed("server", "otherData")).toBe(
+      "Your server no longer holds this device's sync data, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.",
+    );
+    expect(syncFailed("folder", "otherData")).toMatch(/^The folder no longer holds /);
+    // A phone gets the computer's key again by scanning its code, on the screen it is sent to.
+    expect(syncFailed("computer", "otherData")).toBe(
+      "Your computer no longer holds this device's sync data, so sync stopped. Open Settings → Your devices and press Scan the code again.",
+    );
   });
 });

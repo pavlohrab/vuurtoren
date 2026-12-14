@@ -8,6 +8,7 @@
 
 import { type PlaceKind, placeName } from "@app/db";
 import { NO_LANGUAGE_SERVER_SAID } from "./errors.js";
+import type { SyncStatus } from "./syncTypes.js";
 
 export type DegradedSource = "nlp" | "anki" | "ai" | "translate" | "sync";
 
@@ -19,6 +20,11 @@ export interface DegradedEntry {
   detail?: string;
   /** When this source first failed (ms since epoch); kept while it keeps failing. */
   since: number;
+  /**
+   * Sync stopped by itself (`SyncStatus.stopped`). Retry does not fix it, so the popover opens
+   * Your devices.
+   */
+  stopped?: boolean;
 }
 
 type Listener = () => void;
@@ -41,15 +47,19 @@ export function reportDegraded(
   message: string,
   cause?: unknown,
   now: number = Date.now(),
+  opts: { stopped?: boolean } = {},
 ): void {
   const prev = entries.find((e) => e.source === source);
   const detail = detailOf(cause);
-  if (prev && prev.message === message && prev.detail === detail) return;
+  const stopped = opts.stopped === true;
+  if (prev && prev.message === message && prev.detail === detail && !!prev.stopped === stopped)
+    return;
   const entry: DegradedEntry = {
     source,
     message,
     since: prev?.since ?? now,
     ...(detail ? { detail } : {}),
+    ...(stopped ? { stopped } : {}),
   };
   emit([...entries.filter((e) => e.source !== source), entry]);
 }
@@ -101,7 +111,7 @@ export const DEGRADED_MESSAGES = {
 
 /** Sync's message names the place the user chose. */
 export const syncUnreachable = (kind: PlaceKind): string =>
-  `Sync can't reach ${placeName(kind)}. Your changes stay here until it does.`;
+  `Sync can't reach ${placeName(kind)}. Your changes stay on this device.`;
 
 /**
  * Wrap a client so that every async method reports to the degraded signal: a resolved call
@@ -132,4 +142,63 @@ export function watchClient<T extends object>(
       };
     },
   });
+}
+
+/** Sync's message when the place answered, but not as it should (a full sync space, a crash). */
+const syncUnfinished = (kind: PlaceKind): string =>
+  `Sync with ${placeName(kind)} did not finish. Your changes stay on this device.`;
+
+/** True when `error` says no answer came at all (`SyncPlaceError.unreachable`). */
+const unreachable = (error: unknown): boolean =>
+  error instanceof Error && (error as { unreachable?: unknown }).unreachable === true;
+
+/** A phone gets its computer's sync again by scanning its code, which Your devices offers. */
+const SCAN_AGAIN = "Open Settings → Your devices and press Scan the code again.";
+
+/** Why a sync stopped, with the next step (`SyncStatus.stopped`). */
+function syncStopped(kind: PlaceKind, stopped: NonNullable<SyncStatus["stopped"]>): string {
+  const place = placeName(kind, "The");
+  switch (stopped) {
+    case "loggedOut":
+      return "The server logged this device out, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.";
+    case "refused":
+      return kind === "computer"
+        ? `Your computer did not accept this device, so sync stopped. ${SCAN_AGAIN}`
+        : `${place} did not accept ${kind === "webdav" ? "the username or password" : "this device"}, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.`;
+    // True for a place with different sync data and for one with none.
+    case "otherData":
+      return kind === "computer"
+        ? `Your computer no longer holds this device's sync data, so sync stopped. ${SCAN_AGAIN}`
+        : `${place} no longer holds this device's sync data, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.`;
+  }
+}
+
+/**
+ * The message for a failed sync: why it stopped, that the place can't be reached, or that it
+ * answered and the sync did not finish.
+ */
+export const syncFailed = (
+  kind: PlaceKind,
+  stopped: SyncStatus["stopped"],
+  error?: unknown,
+): string =>
+  stopped
+    ? syncStopped(kind, stopped)
+    : unreachable(error)
+      ? syncUnreachable(kind)
+      : syncUnfinished(kind);
+
+/**
+ * Report a failed sync. A sync that stopped carries no detail: its reason would repeat the
+ * message, and Your devices shows it in full.
+ */
+export function reportSyncFailed(
+  kind: PlaceKind,
+  error: unknown,
+  stopped: SyncStatus["stopped"],
+  now: number = Date.now(),
+): void {
+  const message = syncFailed(kind, stopped, error);
+  if (stopped) reportDegraded("sync", message, undefined, now, { stopped: true });
+  else reportDegraded("sync", message, error, now);
 }

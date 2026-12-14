@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFromEnv } from "./auth/config.js";
 import { type AuthOptions, createAuth } from "./auth/index.js";
 import { hashPassword, parsePasswordHash, verifyPassword } from "./auth/password.js";
@@ -68,11 +68,19 @@ function sessionOf(res: Response): string {
   return c.split(";")[0]!;
 }
 
-/** A state-changing request a signed-in page makes: writing a sync file. */
+/** A state-changing request a signed-in page makes: asking for a pairing code. */
 const write = (cookie?: string, headers: Record<string, string> = {}, type = "application/json") =>
+  fetch(`${base}/api/sync/pair-code`, {
+    method: "POST",
+    headers: { "content-type": type, ...(cookie ? { cookie } : {}), ...headers },
+    body: "{}",
+  });
+
+/** A write of a sync file with a bearer token. */
+const put = (headers: Record<string, string>) =>
   fetch(`${base}/api/sync/file?path=vuurtoren%2Fvault.json`, {
     method: "PUT",
-    headers: { "content-type": type, ...(cookie ? { cookie } : {}), ...headers },
+    headers: { "content-type": "application/json", ...headers },
     body: "{}",
   });
 
@@ -385,7 +393,7 @@ describe("CSRF", () => {
     expect((await write(c2, { origin: "https://vuurtoren.example.com" })).status).toBe(200);
   });
 
-  it("guards with auth off too (a page on another site must not change sync files)", async () => {
+  it("a page on another site cannot make a state-changing request, also with sign-in off", async () => {
     await stop();
     await start({ password: undefined, user: undefined });
     expect((await write(undefined, {}, "text/plain")).status).toBe(403);
@@ -425,19 +433,144 @@ describe("bearer token", () => {
     expect((await write(sessionOf(res))).status).toBe(200);
   });
 
+  it("the admin token has one budget, also when it is sent to sign-in", async () => {
+    await start({ token: "t0ken-t0ken-t0ken-t0ken" });
+    const ip = { "x-real-ip": "203.0.113.5" };
+    const h = { authorization: "Bearer guess", ...ip };
+    for (let i = 0; i < 4; i++) expect((await put(h)).status).toBe(401);
+    // The guesses as a Bearer and at sign-in share one count.
+    expect((await post("/api/auth/login", { token: "guess" }, ip)).status).toBe(429);
+    // The user and password keep their own.
+    expect((await login("anna", PASSWORD, ip)).status).toBe(200);
+  });
+
   it("wrong tokens count towards the rate limit", async () => {
     await start({ token: "t0ken-t0ken-t0ken-t0ken" });
     const h = { authorization: "Bearer guess", "x-real-ip": "203.0.113.1" };
-    for (let i = 0; i < 4; i++) expect((await write(undefined, h)).status).toBe(401);
-    expect((await write(undefined, h)).status).toBe(429);
+    for (let i = 0; i < 4; i++) expect((await put(h)).status).toBe(401);
+    expect((await put(h)).status).toBe(429);
+  });
+
+  it("a logged-out device that keeps trying does not lock the owner out of sign-in", async () => {
+    await start();
+    const ip = { "x-real-ip": "203.0.113.4" };
+    const made = auth!.syncTokens.create("Phone");
+    auth!.syncTokens.revokeAll();
+    const list = () =>
+      fetch(`${base}/api/sync/list?dir=`, {
+        headers: { authorization: `Bearer ${made.token}`, ...ip },
+      });
+    for (let i = 0; i < 4; i++) expect((await list()).status).toBe(401);
+    // The device's own tries slow down; the page's sign-in from the same address does not.
+    expect((await list()).status).toBe(429);
+    expect((await login("anna", PASSWORD, ip)).status).toBe(200);
+  });
+
+  it("a valid sync token gets in from an address that is held back", async () => {
+    await start({ token: "t0ken-t0ken-t0ken-t0ken" });
+    const ip = { "x-real-ip": "203.0.113.6" };
+    const made = auth!.syncTokens.create("Phone");
+    const list = (t: string) =>
+      fetch(`${base}/api/sync/list?dir=`, { headers: { authorization: `Bearer ${t}`, ...ip } });
+    for (let i = 0; i < 4; i++) expect((await list("guess")).status).toBe(401);
+    expect((await list("guess")).status).toBe(429);
+    expect((await list(made.token)).status).toBe(200);
+  });
+
+  it("sync-token failures do not hold back the admin token's sign-in", async () => {
+    await start({ token: "t0ken-t0ken-t0ken-t0ken" });
+    const ip = { "x-real-ip": "203.0.113.7" };
+    const made = auth!.syncTokens.create("Phone");
+    auth!.syncTokens.revokeAll();
+    const list = () =>
+      fetch(`${base}/api/sync/list?dir=`, {
+        headers: { authorization: `Bearer ${made.token}`, ...ip },
+      });
+    for (let i = 0; i < 4; i++) expect((await list()).status).toBe(401);
+    expect((await list()).status).toBe(429);
+    expect((await post("/api/auth/login", { token: "t0ken-t0ken-t0ken-t0ken" }, ip)).status).toBe(
+      200,
+    );
+  });
+
+  it("an admin token shaped like a sync token keeps one budget with wrong sync-shaped tries", async () => {
+    const admin = `ksync_${"A".repeat(43)}`;
+    await start({ token: admin });
+    const ip = { "x-real-ip": "203.0.113.9" };
+    const other = { "x-real-ip": "203.0.113.10" };
+    const made = auth!.syncTokens.create("Phone");
+    const list = (t: string, h: Record<string, string>) =>
+      fetch(`${base}/api/sync/list?dir=`, { headers: { authorization: `Bearer ${t}`, ...h } });
+    // Wrong sync-shaped tries and wrong admin sign-ins share one budget.
+    const wrong = `ksync_${"B".repeat(43)}`;
+    for (let i = 0; i < 2; i++) expect((await list(wrong, ip)).status).toBe(401);
+    for (let i = 0; i < 2; i++)
+      expect((await post("/api/auth/login", { token: wrong }, ip)).status).toBe(401);
+    expect((await list(wrong, ip)).status).toBe(429);
+    expect((await post("/api/auth/login", { token: admin }, ip)).status).toBe(429);
+    // Another address is not held back, and 3 wrong tries there leave the admin token working.
+    for (let i = 0; i < 3; i++) expect((await list(wrong, other)).status).toBe(401);
+    expect((await post("/api/auth/login", { token: admin }, other)).status).toBe(200);
+    // A valid sync token still gets in from the held-back address.
+    expect((await list(made.token, ip)).status).toBe(200);
+  });
+
+  it("a valid sync token on a page action is refused without counting as a failure", async () => {
+    await start({ token: "t0ken-t0ken-t0ken-t0ken" });
+    const ip = { "x-real-ip": "203.0.113.8" };
+    const made = auth!.syncTokens.create("Phone");
+    const page = () =>
+      fetch(`${base}/api/sync/archived`, {
+        headers: { authorization: `Bearer ${made.token}`, ...ip },
+      });
+    for (let i = 0; i < 6; i++) expect((await page()).status).toBe(401);
+    expect((await post("/api/auth/login", { token: "t0ken-t0ken-t0ken-t0ken" }, ip)).status).toBe(
+      200,
+    );
+  });
+});
+
+describe("a server error", () => {
+  it("answers 500 with a fixed text and keeps the details in the log", async () => {
+    await start();
+    await stop();
+    auth = createAuth({ sessionDb: join(dir, "auth.sqlite"), now: () => clock });
+    const broken = {
+      ...auth,
+      route: () => Promise.reject(new Error("ENOENT: no such file or directory, open '/data/x'")),
+    };
+    server = createApiServer({ auth: broken, syncDir: join(dir, "sync") });
+    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const logged: unknown[][] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => {
+      logged.push(a);
+    });
+    try {
+      const res = await fetch(`${base}/api/auth/check`);
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({
+        ok: false,
+        error: "The server could not do this. Try again later.",
+      });
+      expect(logged.flat().join(" ")).toContain("ENOENT: no such file or directory");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
 describe("sessions stay out of the sync files", () => {
-  it("keeps sessions in their own file, never next to the synced data", async () => {
-    await start();
+  it("a session and the server's token leave auth.sqlite outside the sync folder", async () => {
+    await start({ token: "t0ken-t0ken-t0ken-t0ken" });
     const cookie = sessionOf(await login());
     expect((await write(cookie)).status).toBe(200);
+    const put = await fetch(`${base}/api/sync/file?path=vuurtoren%2Fvault.json`, {
+      method: "PUT",
+      headers: { authorization: "Bearer t0ken-t0ken-t0ken-t0ken" },
+      body: "{}",
+    });
+    expect(put.status).toBe(200);
     expect(existsSync(join(dir, "auth.sqlite"))).toBe(true);
     expect(existsSync(join(dir, "sync", "vuurtoren", "vault.json"))).toBe(true);
     expect(readdirSync(join(dir, "sync"))).toEqual(["vuurtoren"]);

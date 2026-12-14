@@ -30,7 +30,6 @@ import { PageHeader } from "../../shell/PageHeader.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
 import { ENGLISH_VISIBILITY, type ReaderPrefs, useReaderPrefs } from "../reader/readerPrefs.js";
 import { useTheme } from "../../theme.js";
-import { AccountSettings } from "./AccountSettings.js";
 import { AISettings } from "./AISettings.js";
 import { ClaudeCodeSettings } from "./ClaudeCodeSettings.js";
 import { AnkiConnection } from "./AnkiSettings.js";
@@ -84,7 +83,7 @@ const SECTIONS: { id: SectionId; label: string; hint: string; icon: ReactNode }[
   {
     id: "data",
     label: "Data",
-    hint: "Backups, your account and server addresses.",
+    hint: "Backups and server addresses.",
     icon: <Database size={18} />,
   },
 ];
@@ -193,20 +192,11 @@ function useSettingsDraft() {
   return { form, set, setDraft, save };
 }
 
-/** Data: backups, then the account (on a server), then the technical details folded away. */
+/** Data: backups, then the technical details folded away. */
 function DataSection() {
-  const { account } = useAppInfo();
   return (
     <div className="stack settings-stack">
       <DataSettings />
-      {account ? (
-        <section className="stack" aria-labelledby="account-h">
-          <h3 className="settings-h3" id="account-h">
-            Account
-          </h3>
-          <AccountSettings />
-        </section>
-      ) : null}
       <FeedbackSettings />
       <details className="k-disclosure">
         <summary>

@@ -139,8 +139,67 @@ input:focus-visible {
   gap: 16px;
   align-items: start;
 }
-.code[hidden] {
+.card-summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 19px;
+  font-weight: 600;
+  list-style: none;
+}
+.card-summary::-webkit-details-marker {
   display: none;
+}
+/* A chevron like the app's disclosures: right when closed, down when open. */
+.card-summary::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: 2px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+details[open] > .card-summary::before {
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-summary::before {
+    transition: none;
+  }
+}
+details[open] > summary {
+  margin-bottom: 6px;
+}
+h3 {
+  margin: 8px 0 0;
+  font-size: 16px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.confirm-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
 }
 .qr svg {
   display: block;
@@ -171,7 +230,7 @@ input:focus-visible {
 .list li:first-child {
   border-top: 0;
 }
-.list li > div {
+.list li > :first-child {
   display: grid;
   min-width: 0;
 }

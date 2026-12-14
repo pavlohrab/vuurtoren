@@ -1,5 +1,5 @@
 /**
- * First-run onboarding: language → "Do you use Anki?" → (on a phone) Connect to your server.
+ * First-run onboarding: language → "Do you use Anki?" → (on a phone) Connect your phone.
  * - No (the easy start, three steps): Vuurtoren holds the cards (native mode, saved at once with
  *   the default decks) → the starter words, from the most common one (no question) → ready: Read
  *   opens with a story at the learner's level.
@@ -7,7 +7,7 @@
  *   imported with their review history (native mode) → first text.
  * - Yes, and keep using Anki (connected mode): connect Anki → confirm decks → where new words
  *   go → (start fresh) placement check → first text.
- * On a phone, Connect to your server comes after "Do you use Anki?": new texts and translations
+ * On a phone, Connect your phone comes after "Do you use Anki?": new texts and translations
  * come from the server ("Not now" goes on without one).
  * Not skippable: the step and choices are kept in localStorage until the last step, so leaving
  * the app (or a reload) brings the learner back where they were. Nothing is written to Anki here.

@@ -31,11 +31,11 @@ import { chunkText, createLiveTexts } from "./liveTexts.js";
 import { assumedFamiliarKeys } from "./assumedFamiliar.js";
 import { loadStarterWords } from "./starterWords.js";
 import { createLiveWords } from "./liveWords.js";
-import { type ThisServer, createLiveSync } from "./liveSync.js";
+import { createLiveSync } from "./liveSync.js";
 import { currentDevice } from "../platform/index.js";
 import { deviceDictionary } from "../dictionary/device.js";
 import type { DeviceAudio } from "../desktop/bridge.js";
-import { clearDegraded, reportDegraded, syncUnreachable } from "./degraded.js";
+import { clearDegraded, reportSyncFailed } from "./degraded.js";
 import { type Platform, browserPlatform } from "./platform.js";
 import type { AppServices } from "./types.js";
 import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
@@ -44,8 +44,6 @@ import { readPrefs } from "../screens/reader/readerPrefs.js";
 export interface LiveServicesOptions {
   /** Network and device storage; the browser's by default. */
   platform?: Platform;
-  /** The page comes from a Vuurtoren server, which can be its sync place. */
-  server?: ThisServer | undefined;
 }
 
 /** The phone's recordings as clips: an mp3 Blob, or null when the pack has none. */
@@ -313,7 +311,6 @@ export function createLiveServices(
     scanQr: device.scanQr,
     cancelScan: device.cancelScan,
     links: device.links,
-    server: options.server,
     changed: dropCaches,
     lanMoved: device.bridge?.lan?.moved ? () => device.bridge!.lan!.moved!() : undefined,
   });
@@ -339,6 +336,14 @@ export function createLiveServices(
     ...config.services,
 
     ...sync.services,
+    async stopSync() {
+      try {
+        await sync.services.stopSync();
+      } finally {
+        // The top bar's line about sync goes at once, not at the next automatic check.
+        clearDegraded("sync");
+      }
+    },
     wordEntry: (word, pos) => dictionary.entry(word, pos),
     async packSource() {
       const server = await sync.languageServer();
@@ -350,7 +355,7 @@ export function createLiveServices(
       // Texts analysed here (or arrived) may still need their English: made in the background.
       // Not on every 5 s look at the log (it read the texts each time).
       if (why !== "local" || r.changed) extras.fillLater();
-      if (r.error && r.place) reportDegraded("sync", syncUnreachable(r.place), r.error);
+      if (r.error && r.place) reportSyncFailed(r.place, r.error, r.stopped);
       else if (r.ran || !sync.configured()) clearDegraded("sync");
       if (r.ran && !r.error) noteSync(r.applied);
       return r.changed;

@@ -95,7 +95,7 @@ describe("pairing with a server", () => {
     });
   });
 
-  it("signs in with the server's user name and password instead of a code", async () => {
+  it("signs in with the server's username and password instead of a code", async () => {
     const fetch = vi.fn<(url: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
       async () => Response.json({ ok: true, token: "ksync_y", id: "a2", label: "Desktop" }),
     );

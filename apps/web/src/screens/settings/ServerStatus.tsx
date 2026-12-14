@@ -1,8 +1,8 @@
 /**
  * Settings → Data → Advanced → Server status: what a self-hoster checks first when something is off.
  * Everything is asked from this browser (so Anki's row is the real answer for this device):
- * the open health endpoints of the api (`/api/health`) and the language server (`<nlp>/health`),
- * the data counters, the AnkiConnect status. scripts/doctor.sh does the same from a shell.
+ * the open health endpoint of the language server (`<nlp>/health`), the data counters, the
+ * AnkiConnect status. scripts/doctor.sh does the same from a shell.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -16,10 +16,6 @@ import { appVersionLabel } from "../../version.js";
 
 type Tone = "ok" | "warn" | "error" | "pending";
 
-interface ApiHealth {
-  authRequired: boolean;
-  authMethods?: string[];
-}
 const DATA_NAMES: Record<string, string> = {
   dictionary: "dictionary",
   sentences: "example sentences",
@@ -52,23 +48,15 @@ interface Row {
 
 /** The status rows, newest answers first. */
 export function ServerStatus() {
-  const { data, account, demo } = useAppInfo();
+  const { data, demo } = useAppInfo();
   const appState = useBrowserAppState();
   const quiet = appState === "alone" || appState === "unknown";
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
-  // The page comes from a Vuurtoren server (its sync place and sign-in).
-  const server = Boolean(account);
   // The saved address is in the key: a new one (Settings saves it) is asked again.
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
 
-  const api = useQuery({
-    queryKey: ["server-status", "api"],
-    queryFn: () => getJson<ApiHealth>("/api/health"),
-    enabled: server,
-    retry: false,
-  });
   const conn = useQuery({
     queryKey: ["server-status", "connection", settings.data?.nlpUrl ?? ""],
     queryFn: () => services.languageConnection?.() ?? Promise.resolve(null),
@@ -118,30 +106,6 @@ export function ServerStatus() {
             value: `In this browser${data.persistent ? "" : ", in memory only (not saved)"}${size}`,
           },
     );
-  }
-
-  if (server) {
-    if (api.isPending) rows.push({ label: "Server", tone: "pending", value: "Checking…" });
-    else if (api.error) {
-      rows.push({ label: "Server", tone: "error", value: `No answer (${why(api.error)})` });
-    } else if (api.data) {
-      rows.push({ label: "Server", tone: "ok", value: "Sync and language server" });
-      rows.push(
-        api.data.authRequired
-          ? {
-              label: "Sign-in",
-              tone: "ok",
-              value: `On (${(api.data.authMethods ?? []).join(", ") || "password"})${
-                account?.user ? `, signed in as ${account.user}` : ""
-              }`,
-            }
-          : {
-              label: "Sign-in",
-              tone: "warn",
-              value: "Off: anyone who can open this address can sync through this server",
-            },
-      );
-    }
   }
 
   // The server the calls use; with a synced server, this computer's own is asked apart.

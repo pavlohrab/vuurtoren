@@ -1,19 +1,19 @@
 # deploy
 
 The Vuurtoren server: sync for your devices and a language server for phones. The full guide is
-[docs/guide/self-host.md](../docs/guide/self-host.md). Its "Which language server" section explains the
-three images (standard, `-slim`, `-full`).
+[docs/guide/self-host.md](../docs/guide/self-host.md). Its "Which language server" section explains
+the three images (standard, `-slim`, `-full`).
 
-| File                                    | What it is                                                                                           |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `compose.yml`                           | The server: `web` (the Your devices page and routes), `api` (sign-in, sync), `nlp` (language server) |
-| `.env.example`                          | Its settings: user, password hash, port, Cloudflare                                                  |
-| `devices/`                              | The Your devices page                                                                                |
-| `web.Dockerfile`, `nginx.conf.template` | The `web` image                                                                                      |
-| `data-host/`                            | A file server for the language packs (data.vuurtoren.app)                                            |
-| `push-images.sh`                        | Build the images here and load them on a server, without a registry                                  |
-| `news/`                                 | The daily news job: `compose.yml`, `run.sh`, `.env.example`                                          |
-| `compose.dev.yml`                       | Development: the language server on `127.0.0.1:8000`                                                 |
+| File                                    | What it is                                                                                       |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `compose.yml`                           | The server: `web` (the server's page and routes), `api` (sign-in, sync), `nlp` (language server) |
+| `.env.example`                          | Its settings: user, password hash, port, sync space, Cloudflare                                  |
+| `devices/`                              | The server's page                                                                                |
+| `web.Dockerfile`, `nginx.conf.template` | The `web` image                                                                                  |
+| `data-host/`                            | A file server for the language packs (data.vuurtoren.app)                                        |
+| `push-images.sh`                        | Build the images here and load them on a server, without a registry                              |
+| `news/`                                 | The daily news job: `compose.yml`, `run.sh`, `.env.example`                                      |
+| `compose.dev.yml`                       | Development: the language server on `127.0.0.1:8000`                                             |
 
 ## Start
 
@@ -25,6 +25,8 @@ docker compose -f deploy/compose.yml up -d
 Make the password hash with
 `docker run --rm -it ghcr.io/pavlohrab/vuurtoren-api:latest hash-password`. Put HTTPS in front of
 the port (a Cloudflare Tunnel or a reverse proxy) and open the address: it shows **Your devices**.
+Sign-in is off while `.env` sets no password (`VUURTOREN_PASSWORD_HASH` or
+`VUURTOREN_PASSWORD`). Leave it unset only for a server on localhost.
 
 ## Check it
 
@@ -42,6 +44,15 @@ It checks the page, sign-in, the sync folder and the language server with its da
 | the password is refused             | the hash in `.env` (the whole `scrypt:…` line, no spaces); open the page over HTTPS |
 | phones cannot add texts             | `docker compose -f deploy/compose.yml logs nlp`: its data may still be downloading  |
 | the language data does not download | that data.vuurtoren.app is reachable from the server, or set `VUURTOREN_PACKS_URL`  |
+
+## Start new sync
+
+**Start new sync** on the server's page moves the sync data aside and logs out every device. The
+earlier sync data is listed under **Earlier sync data** with its date and size. It is kept in
+folders called `vuurtoren-replaced-<time>` next to the sync data in the `api-data` volume, and it
+counts toward the server's sync space. That space is 2048 MB, unless you set another number of MB
+in `.env` with `VUURTOREN_SYNC_QUOTA_MB`. The steps for the devices are in
+[Start new sync](../docs/guide/sync.md#start-new-sync) in the guide.
 
 ## The data host
 

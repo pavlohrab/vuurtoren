@@ -515,6 +515,14 @@
   font-weight: 600;
   margin: var(--s-2) 0 0;
 }
+/* Connect with: one choice a line on a phone. The chosen label is bold, so wider, and on one line
+   it would push the other choice to a second one. */
+@media (max-width: 699px) {
+  .connect-with {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
 .sync-confirm {
   padding: var(--s-3);
   border: 1px solid var(--hairline);

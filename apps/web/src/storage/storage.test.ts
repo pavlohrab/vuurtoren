@@ -1,74 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { Account, ServerHealth } from "../auth/client.js";
-import { decideStartup, type StartupDeps } from "./startup.js";
 import {
   type ChannelLike,
   type LockManagerLike,
   type TabLockDeps,
   acquireTabLock,
 } from "./tabLock.js";
-
-const health: ServerHealth = { ok: true, service: "vuurtoren-api", authRequired: false };
-const locked: ServerHealth = { ...health, authRequired: true, authMethods: ["password"] };
-const anna: Account = { authEnabled: true, user: "anna", via: "session" };
-
-function deps(over: Partial<StartupDeps> = {}): StartupDeps {
-  return {
-    demo: false,
-    probe: () => Promise.resolve(health),
-    me: () => Promise.resolve(anna),
-    ...over,
-  };
-}
-
-describe("decideStartup", () => {
-  it("keeps the data in this browser and knows the server the page comes from", async () => {
-    expect(await decideStartup(deps())).toEqual({
-      kind: "browser",
-      server: { health, account: { authEnabled: false, user: null, via: "open" } },
-    });
-  });
-
-  it("without a server, the page works on its own", async () => {
-    expect(await decideStartup(deps({ probe: () => Promise.resolve(null) }))).toEqual({
-      kind: "browser",
-      server: null,
-    });
-  });
-
-  it("demo wins over everything", async () => {
-    expect(await decideStartup(deps({ demo: true }))).toEqual({ kind: "demo" });
-  });
-
-  it("signed out (401) shows sign-in first", async () => {
-    const r = await decideStartup(
-      deps({ probe: () => Promise.resolve(locked), me: () => Promise.reject(null) }),
-    );
-    expect(r).toEqual({ kind: "browser", server: null });
-    const out = await decideStartup(
-      deps({ probe: () => Promise.resolve(locked), me: () => Promise.resolve(null) }),
-    );
-    expect(out).toEqual({ kind: "signin", health: locked });
-  });
-
-  it("signed in opens with the account", async () => {
-    const r = await decideStartup(deps({ probe: () => Promise.resolve(locked) }));
-    expect(r).toEqual({ kind: "browser", server: { health: locked, account: anna } });
-  });
-
-  it("auth off: no sign-in check at all", async () => {
-    let asked = false;
-    await decideStartup(
-      deps({
-        me: () => {
-          asked = true;
-          return Promise.resolve(null);
-        },
-      }),
-    );
-    expect(asked).toBe(false);
-  });
-});
 
 /** Minimal Web Locks + BroadcastChannel fakes shared by "tabs" in one test. */
 function fakeBrowser(): { tab: () => TabLockDeps } {

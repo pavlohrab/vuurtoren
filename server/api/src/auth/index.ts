@@ -7,7 +7,6 @@
  *   GET  /api/auth/check       204 signed in (or auth off) / 401; nginx auth_request target
  *   GET  /api/auth/me          { authEnabled, user, via, expiresAt } or 401
  *   GET  /api/auth/sync-tokens       list sync tokens (devices that sync; see tokens.ts)
- *   POST /api/auth/sync-tokens       {label?, vault?} -> { token, id, ... } (token shown once)
  *   DELETE /api/auth/sync-tokens/:id revoke one
  *   POST /api/sync/pair-code         a one-time pairing code (signed in; see tokens.ts)
  *   POST /api/sync/pair              {code, name} -> { token, id, label } (no sign-in: the code)
@@ -21,7 +20,7 @@ import { createHash } from "node:crypto";
 import { HttpFail, json, readJson, safeEqual } from "../http-util.js";
 import { type PasswordHash, verifyPassword } from "./password.js";
 import { LoginLimiter, type LimiterOptions } from "./ratelimit.js";
-import { PAIR_CODE_MS, TokenStore } from "./tokens.js";
+import { PAIR_CODE_MS, TokenStore, TooManyTokensError, looksLikeSyncToken } from "./tokens.js";
 import { SessionStore, type SessionOptions } from "./sessions.js";
 
 type AuthMethod = "password" | "token";
@@ -190,6 +189,12 @@ export function createAuth(opts: AuthOptions = {}): Auth {
   const limiter = new LoginLimiter({ now, ...opts.limiter });
   // Wrong pairing codes: their own limit, so guessing codes does not lock out sign-in.
   const pairLimiter = new LoginLimiter({ now, ...opts.limiter });
+  // Wrong admin tokens, at sign-in or as a Bearer token, and wrong Bearer tokens that do not
+  // look like a sync token. Sync-shaped ones count here only when the admin token looks like one.
+  const tokenLimiter = new LoginLimiter({ now, ...opts.limiter });
+  // Wrong Bearer tokens that look like a sync token (from a device logged out by Start new
+  // sync, say): a limit of their own, so they do not hold back the admin token.
+  const syncTokenLimiter = new LoginLimiter({ now, ...opts.limiter });
   const syncTokens = new TokenStore(opts.sessionDb ?? ":memory:", now);
   const pruneTimer = setInterval(() => sessions.prune(), 3600_000);
   pruneTimer.unref();
@@ -237,7 +242,7 @@ export function createAuth(opts: AuthOptions = {}): Auth {
   };
 
   // One answer per request and scope: the CSRF check and the endpoint ask the same question,
-  // and a wrong token counts once towards the rate limit.
+  // and a wrong token counts once towards its rate limit.
   const identified = new WeakMap<IncomingMessage, Map<AuthScope, Identity | HttpFail>>();
   function identify(req: IncomingMessage, scope: AuthScope = "api"): Identity | HttpFail {
     let known = identified.get(req);
@@ -256,15 +261,26 @@ export function createAuth(opts: AuthOptions = {}): Auth {
     if (authz !== undefined) {
       const given = /^Bearer\s+(\S+)\s*$/i.exec(authz)?.[1];
       if (given !== undefined && (token || scope !== "api")) {
+        // A valid sync token gets in before the limit is checked. Sync tokens are 32 random
+        // bytes, so the limit is not what stops a guess. On a page action ("api") it is
+        // refused but not counted, as the CSRF check already looked it up as a sync token.
+        const tokenId = syncTokens.verify(given);
+        if (tokenId) {
+          return scope === "api"
+            ? new HttpFail(401, "Sign-in required.")
+            : { via: "sync", tokenId };
+        }
+        // A wrong token shaped like a sync token cannot be the admin token (unless that has
+        // the same shape), so it counts on its own budget and never holds back the admin token.
+        const budget =
+          looksLikeSyncToken(given) && !(token && looksLikeSyncToken(token))
+            ? syncTokenLimiter
+            : tokenLimiter;
         const ip = clientIp(req);
-        const verdict = limiter.check(ip);
+        const verdict = budget.check(ip);
         if (!verdict.ok) return tooMany(verdict.retryAfterMs);
         if (token && safeEqual(given, token)) return { via: "token" };
-        if (scope !== "api") {
-          const tokenId = syncTokens.verify(given);
-          if (tokenId) return { via: "sync", tokenId };
-        }
-        limiter.fail(ip);
+        budget.fail(ip);
       }
       return new HttpFail(401, "Sign-in required.");
     }
@@ -293,7 +309,10 @@ export function createAuth(opts: AuthOptions = {}): Auth {
       8 * 1024,
     );
     const ip = clientIp(req);
-    const verdict = limiter.check(ip);
+    // The admin token counts on the same budget as a Bearer token, so one secret has one budget.
+    const byToken = typeof body.token === "string";
+    const budget = byToken ? tokenLimiter : limiter;
+    const verdict = budget.check(ip);
     if (!verdict.ok) throw tooMany(verdict.retryAfterMs);
 
     let user: string | null = null;
@@ -318,16 +337,14 @@ export function createAuth(opts: AuthOptions = {}): Auth {
     }
 
     if (user === null || credential === null) {
-      limiter.fail(ip);
+      budget.fail(ip);
       console.warn(`[vuurtoren-api] failed sign-in from ${ip}`);
       throw new HttpFail(
         401,
-        typeof body.token === "string"
-          ? "That access token was not accepted."
-          : "Wrong username or password.",
+        byToken ? "That access token was not accepted." : "Wrong username or password.",
       );
     }
-    limiter.success(ip);
+    budget.success(ip);
     const s = sessions.create(user, credential);
     json(res, 200, { ok: true, user }, { "set-cookie": sessionCookie(s.id, s.expiresAt) });
   }
@@ -360,6 +377,16 @@ export function createAuth(opts: AuthOptions = {}): Auth {
     json(res, 200, { ok: true, ...made, validMs: PAIR_CODE_MS }, responseHeaders(id));
   }
 
+  /** A new token, or a 409 that names Remove when every token is in use. */
+  function tokenFor<T>(make: () => T): T {
+    try {
+      return make();
+    } catch (e) {
+      if (e instanceof TooManyTokensError) throw new HttpFail(409, e.message);
+      throw e;
+    }
+  }
+
   async function pair(
     req: IncomingMessage,
     res: ServerResponse,
@@ -383,28 +410,29 @@ export function createAuth(opts: AuthOptions = {}): Auth {
       name?: unknown;
     }>(req, 8 * 1024);
     const name = typeof body.name === "string" ? body.name : "Phone";
-    // A device signs in with the server's user name and password: checked as at sign-in (and
+    // A device signs in with the server's username and password: checked as at sign-in (and
     // limited the same way), then it gets a token of its own, as with a pairing code.
     if (typeof body.user === "string" && typeof body.password === "string") {
       await deviceSignIn(ip, body.user, body.password);
-      const made = syncTokens.pair(syncTokens.newPairCode().code, name);
+      const made = tokenFor(() => syncTokens.pair(syncTokens.newPairCode().code, name));
       if (!made) throw new HttpFail(500, "Could not make a token.");
       console.log(`[vuurtoren-api] sync token ${made.id} created by signing in`);
-      return json(res, 200, { ok: true, token: made.token, id: made.id, label: made.label }, headers);
+      return json(
+        res,
+        200,
+        { ok: true, token: made.token, id: made.id, label: made.label },
+        headers,
+      );
     }
     if (typeof body.code !== "string") throw new HttpFail(400, "Send {code, name}.");
-    let made;
-    try {
-      made = syncTokens.pair(body.code.slice(0, 64), name);
-    } catch (e) {
-      throw new HttpFail(409, e instanceof Error ? e.message : "Could not make a token.");
-    }
+    const code = body.code.slice(0, 64);
+    const made = tokenFor(() => syncTokens.pair(code, name));
     if (!made) {
       pairLimiter.fail(ip);
       console.warn(`[vuurtoren-api] wrong pairing code from ${ip}`);
       throw new HttpFail(
         403,
-        "This pairing code does not work: it was used already, it expired, or a character is wrong. Make a new one on the server's Your devices page.",
+        "This pairing code does not work. Open your server's page in a browser and show a new QR code.",
       );
     }
     pairLimiter.success(ip);
@@ -482,23 +510,11 @@ export function createAuth(opts: AuthOptions = {}): Auth {
         json(res, 200, { ok: true, tokens: syncTokens.list() });
         return true;
       }
-      if (path === base && method === "POST") {
-        const body = await readJson<{ label?: unknown; vault?: unknown }>(req, 4 * 1024);
-        let made;
-        try {
-          made = syncTokens.create(typeof body.label === "string" ? body.label : "", {
-            vault: body.vault === true,
-          });
-        } catch (e) {
-          throw new HttpFail(409, e instanceof Error ? e.message : "Could not make a token.");
-        }
-        console.log(`[vuurtoren-api] sync token ${made.id} created`);
-        json(res, 200, { ok: true, ...made });
-        return true;
-      }
       const tokenId = path.slice(base.length + 1);
       if (method === "DELETE" && /^[0-9a-f]{12}$/.test(tokenId)) {
-        if (!syncTokens.revoke(tokenId)) throw new HttpFail(404, "No such token.");
+        if (!syncTokens.revoke(tokenId)) {
+          throw new HttpFail(404, "This device was already removed. Reload this page.");
+        }
         console.log(`[vuurtoren-api] sync token ${tokenId} revoked`);
         json(res, 200, { ok: true });
         return true;

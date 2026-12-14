@@ -35,17 +35,6 @@ export interface DesktopLocal {
   nlp: DesktopBridge["nlp"];
 }
 
-/** Settings → Data → Account on a page served by a Vuurtoren server. */
-export interface AccountControls {
-  /** False when the server runs without sign-in. */
-  authEnabled: boolean;
-  /** The signed-in username (null with the access token or auth off). */
-  user: string | null;
-  via: "session" | "token" | "open";
-  signOut: () => Promise<void>;
-  signOutAll: () => Promise<void>;
-}
-
 /** App-level facts the shell shows: storage problems and demo mode. */
 export interface AppInfo {
   /** Persistent, quiet message shown at the top of the shell (e.g. data will not be saved). */
@@ -56,8 +45,6 @@ export interface AppInfo {
   onLeaveDemo?: (() => void) | undefined;
   /** Backup/restore and storage facts; absent in demo mode. */
   data?: DataControls | undefined;
-  /** Who is signed in on the Vuurtoren server this page comes from; absent elsewhere. */
-  account?: AccountControls | undefined;
   /** The desktop app (absent everywhere else). */
   desktop?: DesktopLocal | undefined;
 }
