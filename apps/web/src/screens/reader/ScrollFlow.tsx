@@ -106,7 +106,7 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
 
   /** The one writer of the lift on the text. */
   const showLift = (px: number) => liftRef.current?.style.setProperty("--book-lift", `${px}px`);
-  // Before the text opens on its word, which is measured without the lift.
+  // Set before opening, because the opening word is measured without the lift.
   useLayoutEffect(() => showLift(lift), [lift]);
 
   /**

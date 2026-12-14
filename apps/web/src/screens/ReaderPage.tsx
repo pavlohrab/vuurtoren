@@ -1068,7 +1068,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     el?.focus({ preventScroll: true });
   };
 
-  // The rest of Scroll's lift is not Book's.
+  // The lift Scroll kept at the end of the text does not carry over to Book.
   useEffect(() => {
     liftRest.current = 0;
   }, [book]);
@@ -1328,7 +1328,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       else scrollRef.current?.step(dir);
     };
   });
-  // Android: the volume keys do so while the text is open, when asked for.
+  // Android: the volume keys turn or scroll while the text is open, when that setting is on.
   const volumeOn = flow && !!plan && prefs.volumeKeys && !complete;
   useEffect(() => {
     if (!volumeOn) return;

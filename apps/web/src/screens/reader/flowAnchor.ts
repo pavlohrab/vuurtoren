@@ -23,7 +23,10 @@ export const reducedMotion = (): boolean =>
 
 /** What is on screen: both page modes report it in this shape. */
 export interface FlowAnchor {
-  /** Token index of the first word on screen, or of the word the reader is kept on. */
+  /**
+   * Token index of the first word on screen, or, in Book, the word the screen was opened or
+   * kept on.
+   */
   i: number;
   /** Its character offset in the text. */
   char: number;
@@ -58,8 +61,8 @@ export function wordAtChar(
 }
 
 /**
- * The first and the last word that start at least partly between `viewTop` and `viewBottom`. It
- * walks the words in order, so ask once per settle, not per frame.
+ * The first and the last word whose first line is at least partly between viewTop and viewBottom.
+ * It walks the words in order, so ask once per settle, not per frame.
  */
 export function firstVisibleWord(
   root: HTMLElement,
