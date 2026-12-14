@@ -89,9 +89,13 @@ test("files that stay busy: the page says so, waits, and opens the texts", async
       const files = await pool.getDirectoryHandle(".opaque");
       const held: unknown[] = [];
       for await (const f of (files as unknown as { values(): AsyncIterable<unknown> }).values()) {
-        held.push(
-          await (f as { createSyncAccessHandle(): Promise<unknown> }).createSyncAccessHandle(),
-        );
+        // The worker of the page before may still hold it for a moment.
+        for (let handle: unknown; !handle;) {
+          handle = await (f as { createSyncAccessHandle(): Promise<unknown> })
+            .createSyncAccessHandle()
+            .catch(() => new Promise((r) => setTimeout(r, 100)));
+          if (handle) held.push(handle);
+        }
       }
       Object.assign(self, { held });
       postMessage(held.length);
