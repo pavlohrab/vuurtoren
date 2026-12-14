@@ -51,7 +51,7 @@ function archiveOrder(a: string, b: string): number {
 
 /** The answer when a sync token may not replace vault.json. */
 export const VAULT_NOT_YOURS =
-  "This sync token may not change the passphrase or recovery key. Use the device that started the sync data.";
+  "Only the device that started the sync can change the passphrase or recovery key.";
 
 /** The parts of a relative sync path, or a 400 for anything else. */
 export function syncPath(path: string | null, allowEmpty = false): string[] {
@@ -95,7 +95,7 @@ export function syncWriteProblem(
     if (rights.device === null && method === "PUT") return { claim: device };
     return {
       problem:
-        "This sync token belongs to another device. Stop syncing on this device, then connect it again with a pairing code from your server's Your devices page.",
+        "Two devices use the same connection to your server. Press Stop syncing, then connect this device again with a new pairing code.",
     };
   }
   if (root === "vuurtoren" && area === "blobs" && parts.length === 3 && method === "PUT") return {};
@@ -196,7 +196,7 @@ export class SyncFiles {
       }
       throw new HttpFail(
         507,
-        `The sync space on this server is full (${mb} MB). Delete earlier sync data on the server's page.`,
+        `The sync space on this server is full (${mb} MB). On your server's page, open Start new sync and press Delete next to earlier sync data.`,
       );
     }
     this.fullSaid = false;
@@ -307,7 +307,7 @@ export class SyncFiles {
    */
   restore(name: string, replace = false): string | null {
     if (!name.startsWith(ARCHIVE_PREFIX) || !PART.test(name) || !this.isDir(this.file([name]))) {
-      throw new HttpFail(404, "No such earlier sync data.");
+      throw new HttpFail(404, "This earlier sync data is gone. Reload this page.");
     }
     let moved: string | null = null;
     if (this.isDir(this.file([ROOT]))) {
@@ -330,7 +330,7 @@ export class SyncFiles {
   /** Delete one archived copy for good; 404 for anything that is not one. */
   deleteArchive(name: string): void {
     if (!name.startsWith(ARCHIVE_PREFIX) || !PART.test(name) || !this.isDir(this.file([name]))) {
-      throw new HttpFail(404, "No such earlier sync data.");
+      throw new HttpFail(404, "This earlier sync data is gone. Reload this page.");
     }
     rmSync(this.file([name]), { recursive: true, force: true });
     this.used = null;

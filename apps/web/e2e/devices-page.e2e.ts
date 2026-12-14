@@ -153,7 +153,7 @@ test.describe("the server's Your devices page", () => {
     await expect(page.locator("#start-new-result")).toHaveText(
       "The earlier sync data was deleted.",
     );
-    await expect(page.getByText("No earlier sync data.")).toBeVisible();
+    await expect(page.getByText("Sync data that was moved aside is listed here.")).toBeVisible();
   });
 
   test("with sign-in on, the dialogs say every device is logged out", async ({ page }) => {
@@ -186,7 +186,7 @@ test.describe("the server's Your devices page", () => {
     await page.locator("#confirm button[value=cancel]").click();
     await page.getByRole("button", { name: "Put back" }).click();
     await expect(page.locator("#confirm-title")).toHaveText(
-      "Put this earlier sync data back? You will need to set up sync again on every device and join it with the passphrase it had.",
+      "Put this earlier sync data back? Any device that syncs different data must set up sync again, with the passphrase of this earlier data.",
     );
     await expect(page.locator("#confirm-note")).toHaveText(
       "The current sync data will be moved aside first.",
@@ -195,7 +195,7 @@ test.describe("the server's Your devices page", () => {
 
   test("with sign-in off the page shows no device list", async ({ page }) => {
     // With sign-in off the tokens live in memory and their last use is never noted, so a list
-    // would say "not synced yet", or "No device syncs yet" after a restart, while devices sync.
+    // would say only when a device was added, and be empty after a restart, while devices sync.
     const api = await devicesPage(page);
     await page.goto(ORIGIN);
     const devices = page.getByRole("heading", { name: "Devices", exact: true });
@@ -206,6 +206,6 @@ test.describe("the server's Your devices page", () => {
     await expect(page.getByRole("heading", { name: "Your devices" })).toBeVisible();
     await expect(devices).toBeHidden();
     await expect(page.getByText("Computer A")).toBeHidden();
-    await expect(page.getByText("No device syncs yet", { exact: false })).toBeHidden();
+    await expect(page.getByText("Press Show the QR code above to connect a device.")).toBeHidden();
   });
 });

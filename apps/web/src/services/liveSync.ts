@@ -486,7 +486,6 @@ export function createLiveSync(deps: LiveSyncDeps) {
    */
   async function connect(store: SyncStore, how: SetUpHow, passphrase: string | null) {
     const vault = await readVault(store);
-    const here = placeName(store.kind, "this");
     if (how === "join") {
       if (!vault) {
         const slow =
@@ -494,7 +493,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             ? " A synced folder can take a few minutes to bring the files."
             : "";
         throw new OurError(
-          `There is no Vuurtoren sync data ${placeName(store.kind, "in")} yet. If another device started it, check that it uses ${here} too.${slow} To begin here instead, choose Start syncing from this device.`,
+          `There is no sync data ${placeName(store.kind, "in")} yet.${slow} To start sync from this device, press Back and choose Start syncing from this device.`,
         );
       }
       if (passphrase === null) throw new Error("Type the passphrase of your synced data.");

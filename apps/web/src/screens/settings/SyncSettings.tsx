@@ -32,12 +32,12 @@ const HOWS: { how: SetUpHow; title: string; sub: string }[] = [
   {
     how: "join",
     title: "Join your synced data",
-    sub: "Your other device already syncs here. Type the passphrase you chose there.",
+    sub: "Get the data you synced before. You need its passphrase or recovery key.",
   },
   {
     how: "start",
     title: "Start syncing from this device",
-    sub: "This is your first device to sync. You choose a passphrase and get a recovery key.",
+    sub: "Start with the data on this device. You choose a passphrase and get a recovery key.",
   },
 ];
 /** SY-R's button shows only with this device's flag set (until the three-device check). */
@@ -57,7 +57,7 @@ function choices(status: SyncStatus): { id: Choice; title: string; sub: string }
           {
             id: "paired" as const,
             title: "Your Vuurtoren server",
-            sub: `${new URL(status.paired).host}, connected with a pairing code.`,
+            sub: `This device is connected to ${new URL(status.paired).host}.`,
           },
         ]
       : []),
@@ -259,8 +259,7 @@ function ChangeServer({ host }: { host: string }) {
   return (
     <div className="stack sync-confirm" role="group" aria-label="Change server">
       <p style={{ margin: 0 }}>
-        Forget {host}? This device&apos;s sync token for it is deleted; to come back, connect again
-        with a new pairing code.
+        Forget {host}? To sync with this server later, you will need to connect this device again.
       </p>
       <div className="row">
         <Button
@@ -372,7 +371,7 @@ function Secrets({ onRecovery }: { onRecovery: (key: string) => void }) {
                 value={next}
                 onChange={(e) => setNext(e.target.value)}
                 autoComplete="new-password"
-                hint="At least 8 characters. Your other devices keep syncing."
+                hint="Use at least 8 characters. Your other devices keep syncing."
               />
               <MakeOne
                 onMake={(p) => {
@@ -535,20 +534,20 @@ function SetUp({
   // Android Back goes one step back, like the step's own Back.
   useBackClose(at > 0, () => setStep(steps[at - 1]!));
   const errors = {
-    how: how === null ? "Choose one: join existing sync data, or start new sync data." : null,
+    how: how === null ? "Choose Join your synced data or Start syncing from this device." : null,
     url:
       needsDetails && kind !== "folder" && !/^https?:\/\/./.test(f("url").trim())
-        ? "An address that starts with https://"
+        ? "Type an address that starts with https://."
         : null,
     token:
       needsDetails && kind === "server" && !f("token").trim()
-        ? "Type the sync token you have. Without one, connect with a pairing code from your server's Your devices page."
+        ? "Type your sync token, or connect with a pairing code instead."
         : null,
-    user: kind === "webdav" && !f("user").trim() ? "Your user name on that server." : null,
-    password: kind === "webdav" && !f("password") ? "The app password you made there." : null,
+    user: kind === "webdav" && !f("user").trim() ? "Type your username on that server." : null,
+    password:
+      kind === "webdav" && !f("password") ? "Type the app password you made on that server." : null,
     path: kind === "folder" && !f("path") ? "Choose a folder." : null,
-    passphrase:
-      passphrase.trim().length < 8 ? "At least 8 characters; a few words work well." : null,
+    passphrase: passphrase.trim().length < 8 ? "Type at least 8 characters." : null,
   };
   const stepOk = (st: string) =>
     st === "how"
@@ -613,8 +612,7 @@ function SetUp({
           {placeName(kind, "This")} already has synced data.
         </h3>
         <p className="k-hint" style={{ margin: 0 }}>
-          Another device started sync here. Join it with that passphrase, or choose another sync
-          option.
+          Join this data with its passphrase, or choose another sync option.
         </p>
         <div className="row">
           <Button
@@ -634,7 +632,7 @@ function SetUp({
               setStep(needsDetails ? "where" : "how");
             }}
           >
-            Change destination
+            Choose another sync option
           </Button>
         </div>
         {canReplace ? (
@@ -661,7 +659,7 @@ function SetUp({
       <p className="k-hint" style={{ margin: 0 }}>
         Step {at + 1} of {steps.length}
         {step === "how"
-          ? ". Your words, texts, reviews and progress on every device, locked on this device with your passphrase before they leave."
+          ? ". Sync keeps your words, texts, reviews and progress the same on every device."
           : null}
       </p>
 
@@ -827,8 +825,8 @@ function SetUp({
               error={err("lock", "passphrase")}
               hint={
                 how === "join"
-                  ? "The passphrase you chose on your first device, or your recovery key."
-                  : "At least 8 characters; a few words are easy to remember. You type it on each of your devices. Only it or the recovery key opens your synced data, so keep both safe."
+                  ? "Type the passphrase of this synced data, or its recovery key."
+                  : "Use at least 8 characters, for example a few words. You need to use this passphrase on each of your devices, so keep it safe."
               }
             />
             {how === "join" ? null : (
@@ -944,8 +942,7 @@ function SyncOn({ status }: { status: SyncStatus }) {
         </p>
       ) : status.error ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>
-          The last sync did not finish: {status.error} Your changes stay on this device until it
-          does.
+          The last sync did not finish. {status.error} Your changes stay on this device.
         </p>
       ) : null}
       {scanAgain ? <ScanComputerAgain hint={!stopped} /> : null}
@@ -964,11 +961,11 @@ function SyncOn({ status }: { status: SyncStatus }) {
       {twins.map((d) => (
         <div key={d.id} className="row" style={{ alignItems: "center" }}>
           <span className="k-hint">
-            Another device is called “{d.name}” too
-            {d.at ? `, synced ${relativeTime(d.at)}` : ""}. Is it this one, from before?
+            Another device is also called “{d.name}”{d.at ? `, synced ${relativeTime(d.at)}` : ""}.
+            Was it this same device?
           </span>
           <Button variant="ghost" onClick={() => replace.mutate(d.id)} disabled={replace.isPending}>
-            It's this one
+            Yes, it was this device
           </Button>
         </div>
       ))}
@@ -993,20 +990,17 @@ function SyncOn({ status }: { status: SyncStatus }) {
         <div className="stack" style={{ gap: 8 }}>
           {stopped === "loggedOut" ? (
             <p style={{ margin: 0 }}>
-              Stop syncing on this device? Your data stays here. Then open your server's page, press
-              Show the QR code, and scan the code or paste its link under Connect with a pairing
-              code.
+              Stop syncing on this device? Your data stays here. Then connect it again with a new
+              pairing code from your server's page.
             </p>
           ) : stopped ? (
             <p style={{ margin: 0 }}>
-              Stop syncing on this device? Your data stays here. Then you can set up sync on this
-              device again.
+              Stop syncing on this device? Your data stays here, and you can set up sync again.
             </p>
           ) : (
             <p style={{ margin: 0 }}>
-              Stop syncing on this device? Your data stays here and in {status.place!.label}; other
-              devices keep syncing. Then you can start a new sync here, with another sync option or
-              a new passphrase.
+              Stop syncing on this device? Your data stays here, and you can set up sync again
+              later.
             </p>
           )}
           {phones.data?.length ? (
@@ -1087,7 +1081,7 @@ function ScanComputerAgain({ hint }: { hint: boolean }) {
     <div className="stack" style={{ gap: 6 }}>
       {hint ? (
         <p className="k-hint" style={{ margin: 0 }}>
-          If it doesn't sync at home, scan your computer’s QR code again.
+          If this phone doesn't sync at home, scan your computer's QR code again.
         </p>
       ) : null}
       <div className="row">
@@ -1141,7 +1135,7 @@ function Unlock() {
         value={secret}
         onChange={(e) => setSecret(e.target.value)}
         autoComplete="current-password"
-        hint="The passphrase of your synced data, or your recovery key."
+        hint="You can also type your recovery key."
       />
       <div className="row">
         <Button type="submit" variant="primary" disabled={!secret.trim() || unlock.isPending}>
@@ -1223,7 +1217,10 @@ function ConnectServer({
       if (!read) return;
       const link = parseConnectLink(read);
       if (link) start(link);
-      else setProblem("This is not a Vuurtoren code. Use the one on your computer or your server.");
+      else
+        setProblem(
+          "This QR code is from somewhere else. Scan the Vuurtoren code on your computer or on your server's page.",
+        );
     },
   });
   // A vuurtoren://connect link opened the app: connect with it once.
@@ -1284,7 +1281,7 @@ function ConnectServer({
             aria-pressed={withPassword}
             onClick={() => setWithPassword(true)}
           >
-            Server sign-in
+            Username and password
           </button>
         </div>
       )}
@@ -1302,7 +1299,7 @@ function ConnectServer({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
-            hint="The user name and password of your server. The password isn't saved."
+            hint="Type the username and password of your server."
           />
         </>
       ) : (
@@ -1312,7 +1309,7 @@ function ConnectServer({
           value={code}
           onChange={(e) => setCode(e.target.value)}
           autoComplete="off"
-          hint="From your server's Your devices page. It works once, for 10 minutes."
+          hint="Type the pairing code shown with the QR code. It works once, for 10 minutes."
         />
       )}
       <div className="row">
@@ -1326,7 +1323,9 @@ function ConnectServer({
   return (
     <form
       className="stack"
-      {...(bare ? { "aria-label": "Connect to your server" } : { "aria-labelledby": "connect-h" })}
+      {...(bare
+        ? { "aria-label": "Connect with a pairing code" }
+        : { "aria-labelledby": "connect-h" })}
       onSubmit={(e) => {
         e.preventDefault();
         if (link && !busy) start(link);
@@ -1334,19 +1333,19 @@ function ConnectServer({
     >
       {bare ? null : (
         <h3 className="settings-h3" id="connect-h">
-          Connect to your server
+          Connect with a pairing code
         </h3>
       )}
       <Input
         label="This device's name"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        hint="Your other devices and your server's Your devices page show this name."
+        hint="Your other devices show this name."
       />
       <p className="k-hint" style={{ margin: 0 }}>
         {status.scan
-          ? "Scan the code on your computer: Settings → Your devices → Connect a phone. Or the code on your server's Your devices page."
-          : "Type your server's address with its user name and password, or the pairing code from its Your devices page."}
+          ? "Scan the QR code on your computer (Settings → Your devices → Connect a phone) or on your server's page (open its address in a browser)."
+          : "Open your server's address in a browser, press Show the QR code and Copy the link, then paste it under Link or server address."}
       </p>
       {scan.isPending ? (
         <ScanOverlay onCancel={() => void services.cancelScan().catch(() => undefined)} />
@@ -1369,8 +1368,7 @@ function ConnectServer({
               <>
                 <h4 className="settings-h4">Use an existing sync token</h4>
                 <p className="k-hint" style={{ margin: 0 }}>
-                  A sync token you already have for this device. Without one, use the pairing code
-                  above.
+                  Use this only if you already have a sync token for this device.
                 </p>
                 <div className="row">
                   <Button type="button" onClick={onUseToken}>

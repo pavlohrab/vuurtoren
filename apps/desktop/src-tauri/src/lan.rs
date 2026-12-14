@@ -2,8 +2,8 @@
 //! core without any HTTP library. It follows the Vuurtoren server's sync API
 //! (`server/api/src/server.ts`, `sync.ts`) closely enough that the phone's existing server code
 //! works unchanged, but it is not a copy of it. It still answers `GET /api/sync/archives`, which
-//! the server dropped, and says "No such archive." where the server says "No such earlier sync
-//! data.". When the phone that made the vault is removed, no other phone can take the vault over.
+//! the server dropped, and says "No such archive." where the server says that the earlier sync data
+//! is gone. When the phone that made the vault is removed, no other phone can take the vault over.
 //! The HTTPS listener (with the certificate pinned in the QR code) goes on top of
 //! [`Lan::dispatch`].
 //!
@@ -94,7 +94,7 @@ impl Reply {
         eprintln!("[vuurtoren-lan] {what}: {e}");
         Self::fail(
             500,
-            "Your computer could not do this because of an error. Try again later.",
+            "Your computer could not do this. Try again later.",
         )
     }
 }
@@ -1255,7 +1255,7 @@ mod tests {
         let v: serde_json::Value = serde_json::from_slice(&failed.body).unwrap();
         assert_eq!(
             v["error"],
-            "Your computer could not do this because of an error. Try again later."
+            "Your computer could not do this. Try again later."
         );
     }
 

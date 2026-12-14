@@ -49,7 +49,7 @@ export class LoggedOutError extends TokenRefusedError {
   constructor() {
     super(
       "server",
-      "The server logged this device out. Stop syncing on this device (Settings → Your devices → Stop syncing), then connect it again: open the server's page, choose Connect a phone, and scan the code or paste its link.",
+      "The server logged this device out. Press Stop syncing, then connect this device again.",
     );
   }
 }

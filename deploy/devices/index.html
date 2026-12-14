@@ -25,7 +25,7 @@
       <section id="sign-in" hidden>
         <h1>Your devices</h1>
         <p class="lede">
-          This server keeps your devices in sync. Sign in to add a device or remove one.
+          This server keeps your devices in sync. Sign in to connect a device or remove one.
         </p>
         <form id="sign-in-form" class="card stack">
           <label>User name <input id="user" name="user" autocomplete="username" required /></label>
@@ -47,16 +47,17 @@
       <section id="devices" hidden>
         <h1>Your devices</h1>
         <p class="lede">
-          Your words and texts live on your devices. This server only passes them from one device to
-          another, locked with your passphrase, so it cannot read them.
+          This server keeps your devices in sync. Your words and texts are locked with your
+          passphrase, so the server cannot read them.
         </p>
 
         <div class="card">
-          <h2>Connect a phone</h2>
+          <h2>Connect a device</h2>
           <p class="hint">
-            In the Vuurtoren app: Settings → Your devices → Connect to your server. On a phone, scan
-            this code. On a computer, paste the link, or sign in there with this server's address,
-            user name and password.
+            On the device you want to connect, open Settings → Your devices in Vuurtoren. On an
+            Android phone, press Scan the code and scan the QR code from this page. On a computer or
+            an iPhone, press Copy the link on this page and paste it under Connect with a pairing
+            code.
           </p>
           <button type="button" id="make-code" class="primary">Show the QR code</button>
           <div id="code" class="code" hidden>
@@ -66,7 +67,7 @@
               <p class="big" id="code-text"></p>
               <p class="hint" id="code-valid"></p>
               <label
-                >Link for a computer
+                >Link for a computer or an iPhone
                 <input id="code-link" readonly />
               </label>
               <button type="button" id="copy-link">Copy the link</button>
@@ -77,10 +78,7 @@
         <div class="card" id="device-list">
           <h2>Devices</h2>
           <ul id="list" class="list"></ul>
-          <p id="empty" class="hint" hidden>
-            No device syncs yet. Add your first one above: it starts the sync with its words and
-            texts.
-          </p>
+          <p id="empty" class="hint" hidden>Press Show the QR code above to connect a device.</p>
         </div>
 
         <div class="card">
@@ -88,14 +86,16 @@
             <summary class="card-summary">Start new sync</summary>
             <div class="stack">
               <p class="hint">
-                Moves the data on this server aside and logs out every device. Use it when you want
-                to begin again with a clean server.
+                Start new sync only moves the sync data on this server aside. The data can be
+                recovered.
               </p>
               <button type="button" id="start-new-button">Start new sync</button>
               <p id="start-new-result" class="hint" role="status" hidden></p>
               <h3>Earlier sync data</h3>
               <ul id="archives" class="list"></ul>
-              <p id="no-archives" class="hint" hidden>No earlier sync data.</p>
+              <p id="no-archives" class="hint" hidden>
+                Sync data that was moved aside is listed here.
+              </p>
             </div>
           </details>
         </div>

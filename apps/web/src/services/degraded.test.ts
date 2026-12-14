@@ -124,7 +124,7 @@ describe("freshness holds", () => {
 describe("sync that stopped answering", () => {
   it("names the place you chose", () => {
     expect(syncUnreachable("server")).toBe(
-      "Sync can't reach your server. Your changes stay here until it does.",
+      "Sync can't reach your server. Your changes stay on this device.",
     );
     expect(syncUnreachable("computer")).toMatch(/^Sync can't reach your computer\./);
     expect(syncUnreachable("folder")).toMatch(/^Sync can't reach the folder\./);
@@ -162,14 +162,14 @@ describe("sync that failed", () => {
 
   it("says a refused place refused, never that it can't be reached", () => {
     expect(syncFailed("server", "refused")).toBe(
-      "Your server did not accept the sync token, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
+      "Your server did not accept this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
     );
     // A phone pairs with its computer again by scanning its code, as Settings offers.
     expect(syncFailed("computer", "refused")).toBe(
-      "Your computer did not accept the sync token, so sync stopped. Open Settings → Your devices and press Scan the code again.",
+      "Your computer did not accept this device, so sync stopped. Open Settings → Your devices and press Scan the code again.",
     );
     expect(syncFailed("webdav", "refused")).toBe(
-      "The WebDAV address did not accept the user name or password, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
+      "The WebDAV address did not accept the username or password, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.",
     );
     for (const kind of ["server", "computer", "webdav"] as const)
       for (const stopped of ["loggedOut", "refused", "otherData"] as const)
@@ -178,12 +178,12 @@ describe("sync that failed", () => {
 
   it("says a place no longer holds this device's sync data, also when it holds other data", () => {
     expect(syncFailed("server", "otherData")).toBe(
-      "Your server no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.",
+      "Your server no longer holds this device's sync data, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.",
     );
     expect(syncFailed("folder", "otherData")).toMatch(/^The folder no longer holds /);
     // A phone gets the computer's key again by scanning its code, on the screen it is sent to.
     expect(syncFailed("computer", "otherData")).toBe(
-      "Your computer no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices and press Scan the code again.",
+      "Your computer no longer holds this device's sync data, so sync stopped. Open Settings → Your devices and press Scan the code again.",
     );
   });
 });

@@ -513,7 +513,7 @@ export async function syncOnce(
   const limits = { ...LIMITS, ...opts.testLimits };
   const vault = await readVault(store);
   if (!vault) {
-    const gone = `${placeName(store.kind, "The")} no longer holds your Vuurtoren data. Set up sync again.`;
+    const gone = `${placeName(store.kind, "The")} no longer holds this device's sync data.`;
     // Only a Vuurtoren server knows that it holds none, and it has to say so twice: a proxy whose
     // server is down answers 404 to everything, so its list fails. A folder may still be copying
     // or its drive is not there, and WebDAV or a computer can serve such a folder.

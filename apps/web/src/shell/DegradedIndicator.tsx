@@ -10,7 +10,7 @@ import {
 } from "../services/degraded.js";
 
 const SOURCE_LABEL: Record<DegradedEntry["source"], string> = {
-  nlp: "Language server",
+  nlp: "New texts",
   translate: "Translation",
   anki: "Anki",
   ai: "AI provider",
@@ -70,7 +70,7 @@ export function DegradedIndicator() {
           variant="ghost"
           size="sm"
           className="topbar-degraded"
-          aria-label={`Some features limited: ${label}. Details`}
+          aria-label={`${label} Show details.`}
         >
           <CloudOff size={14} />
           <span className="topbar-degraded-text">{label}</span>

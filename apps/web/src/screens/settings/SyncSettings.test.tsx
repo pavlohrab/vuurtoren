@@ -63,7 +63,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     expect(screen.getByText(/Step 1 of 3/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(
-      screen.getByText(/Choose one: join existing sync data, or start new sync data/),
+      screen.getByText("Choose Join your synced data or Start syncing from this device."),
     ).toBeVisible();
     await user.click(screen.getByRole("radio", { name: /Start syncing from this device/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
@@ -75,7 +75,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     await user.type(screen.getByLabelText("Passphrase"), "short");
     const start = screen.getByRole("button", { name: "Start syncing" });
     await user.click(start);
-    expect(screen.getByText(/At least 8 characters; a few words work well/)).toBeVisible();
+    expect(screen.getByText("Type at least 8 characters.")).toBeVisible();
     await user.type(screen.getByLabelText("Passphrase"), " but longer now");
     await user.click(start);
 
@@ -107,10 +107,16 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     await user.type(screen.getByLabelText("New passphrase"), "nog een nieuwe zin");
     await user.click(screen.getByRole("button", { name: "Change passphrase" }));
     expect(
-      await screen.findByText("This passphrase does not open your synced data."),
+      await screen.findByText(
+        "This synced data has a different passphrase. Type its passphrase or its recovery key.",
+      ),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByText("This passphrase does not open your synced data.")).toBeNull();
+    expect(
+      screen.queryByText(
+        "This synced data has a different passphrase. Type its passphrase or its recovery key.",
+      ),
+    ).toBeNull();
     await user.click(screen.getByRole("button", { name: "Make a new recovery key…" }));
     expect(screen.queryByRole("alert")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -205,7 +211,10 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     expect(
       await screen.findByRole("heading", { name: "This server already has synced data." }),
     ).toBeVisible();
-    expect(screen.getByText(/or choose another sync option\./)).toBeVisible();
+    expect(
+      screen.getByText("Join this data with its passphrase, or choose another sync option."),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Choose another sync option" })).toBeVisible();
   });
   it("Replace it with this device's library: only with the flag, after a confirm (SY-R)", async () => {
     const setUpSync = vi.fn(async () => {
@@ -265,7 +274,9 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       server: "https://vuurtoren.example.org",
       code: "ABCDE-FGHJK",
     });
-    const paired = await screen.findByRole("radio", { name: /connected with a pairing code/ });
+    const paired = await screen.findByRole("radio", {
+      name: /This device is connected to vuurtoren\.example\.org\./,
+    });
     expect(paired).toBeChecked();
     expect(screen.getByRole("radio", { name: /Join your synced data/ })).toBeChecked();
     expect(screen.queryByLabelText("Link or server address")).toBeNull();
@@ -301,7 +312,9 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     );
     await user.type(screen.getByLabelText("Pairing code"), "abcde fghjk");
     await user.click(screen.getByRole("button", { name: "Connect" }));
-    await screen.findByRole("radio", { name: /connected with a pairing code/ });
+    await screen.findByRole("radio", {
+      name: /This device is connected to vuurtoren\.example\.org\./,
+    });
     expect(screen.getByRole("radio", { name: /Start syncing from this device/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /Join your synced data/ })).not.toBeChecked();
   });
@@ -329,7 +342,9 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       "Computer A",
       expect.any(Function),
     );
-    await screen.findByRole("radio", { name: /connected with a pairing code/ });
+    await screen.findByRole("radio", {
+      name: /This device is connected to vuurtoren\.example\.org\./,
+    });
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.queryByLabelText("This device's name")).toBeNull();
     await user.type(screen.getByLabelText("Passphrase or recovery key"), "lange zinnen lezen");
@@ -382,7 +397,11 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     });
     await screen.findByRole("button", { name: "Scan the code" });
     // The code is on the computer (Connect a phone) or the server's Your devices page.
-    expect(screen.getByText(/Scan the code on your computer/)).toBeVisible();
+    expect(
+      screen.getByText(
+        "Scan the QR code on your computer (Settings → Your devices → Connect a phone) or on your server's page (open its address in a browser).",
+      ),
+    ).toBeVisible();
     // No second form for the same server: address and token wait under Connect manually.
     expect(screen.queryByLabelText("Sync token")).toBeNull();
     expect(screen.queryByRole("radio", { name: /Your Vuurtoren server/ })).toBeNull();
@@ -419,7 +438,9 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.type(screen.getByLabelText("Server address"), "https://vuurtoren.example.org");
     await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByLabelText("Sync token")).toHaveAccessibleDescription(/pairing code/);
+    expect(screen.getByLabelText("Sync token")).toHaveAccessibleDescription(
+      "Type your sync token, or connect with a pairing code instead.",
+    );
     expect(document.body.textContent).not.toMatch(/Sync tokens|from Your devices on your server/);
     unmount();
 
@@ -427,9 +448,9 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     setup({ syncStatus: async () => ({ ...OFF, scan: true }) });
     await screen.findByRole("button", { name: "Scan the code" });
     const manual = screen.getByText("Connect manually").closest("details")!;
-    expect(within(manual).getByText(/sync token you already have/)).toHaveTextContent(
-      /pairing code/,
-    );
+    expect(
+      within(manual).getByText("Use this only if you already have a sync token for this device."),
+    ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Sync tokens|token made in the server/);
   });
 
@@ -547,7 +568,7 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     expect(screen.queryByText(/other devices keep syncing/)).toBeNull();
     expect(
       screen.getByText(
-        "Stop syncing on this device? Your data stays here. Then open your server's page, press Show the QR code, and scan the code or paste its link under Connect with a pairing code.",
+        "Stop syncing on this device? Your data stays here. Then connect it again with a new pairing code from your server's page.",
       ),
     ).toBeVisible();
     expect(syncNow).not.toHaveBeenCalled();
@@ -572,7 +593,7 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     expect(screen.queryByText(/other devices keep syncing/)).toBeNull();
     expect(
       screen.getByText(
-        "Stop syncing on this device? Your data stays here. Then you can set up sync on this device again.",
+        "Stop syncing on this device? Your data stays here, and you can set up sync again.",
       ),
     ).toBeVisible();
   });
@@ -592,13 +613,13 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     await user.click(stop);
     expect(
       screen.getByText(
-        "Stop syncing on this device? Your data stays here. Then you can set up sync on this device again.",
+        "Stop syncing on this device? Your data stays here, and you can set up sync again.",
       ),
     ).toBeVisible();
   });
 
   it("a phone its computer refused gets the button to scan again, without a line about syncing at home", async () => {
-    const LINE = /If it doesn't sync at home/;
+    const LINE = /If this phone doesn't sync at home/;
     const phone: SyncStatus = {
       ...OUT,
       scan: true,

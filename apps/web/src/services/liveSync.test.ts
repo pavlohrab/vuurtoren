@@ -299,7 +299,7 @@ describe("starting sync again in a folder", () => {
     const never = (async () => new Response("{}", { status: 500 })) as typeof globalThis.fetch;
     const phone = await device("bbbbbbbbbbbb", never, clock, { desktop });
     await expect(phone.sync.services.setUpSync(place, "join", PASS, "Phone")).rejects.toThrow(
-      "There is no Vuurtoren sync data in this folder yet. If another device started it, check that it uses this folder too. A synced folder can take a few minutes to bring the files. To begin here instead, choose Start syncing from this device.",
+      "There is no sync data in this folder yet. A synced folder can take a few minutes to bring the files. To start sync from this device, press Back and choose Start syncing from this device.",
     );
     const laptop = await device("aaaaaaaaaaaa", never, clock, { desktop });
     await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
@@ -345,7 +345,7 @@ describe("joining or starting", () => {
     const files = new Map<string, Uint8Array>();
     const phone = await device("bbbbbbbbbbbb", fakeServer(files, "ksync_t"), start());
     await expect(phone.sync.services.setUpSync(place, "join", PASS, "Phone")).rejects.toThrow(
-      /^There is no Vuurtoren sync data on this server yet\. If another device started it, check that it uses this server too\./,
+      /^There is no sync data on this server yet\. To start sync from this device, press Back and choose Start syncing from this device\.$/,
     );
     expect(files.size).toBe(0);
     expect(phone.sync.configured()).toBe(false);

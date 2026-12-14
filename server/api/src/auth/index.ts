@@ -421,7 +421,7 @@ export function createAuth(opts: AuthOptions = {}): Auth {
       console.warn(`[vuurtoren-api] wrong pairing code from ${ip}`);
       throw new HttpFail(
         403,
-        "This pairing code does not work: it was used already, it expired, or a character is wrong. Make a new one on the server's Your devices page.",
+        "This pairing code does not work. Open your server's page in a browser and show a new QR code.",
       );
     }
     pairLimiter.success(ip);
@@ -501,7 +501,9 @@ export function createAuth(opts: AuthOptions = {}): Auth {
       }
       const tokenId = path.slice(base.length + 1);
       if (method === "DELETE" && /^[0-9a-f]{12}$/.test(tokenId)) {
-        if (!syncTokens.revoke(tokenId)) throw new HttpFail(404, "No such token.");
+        if (!syncTokens.revoke(tokenId)) {
+          throw new HttpFail(404, "This device was already removed. Reload this page.");
+        }
         console.log(`[vuurtoren-api] sync token ${tokenId} revoked`);
         json(res, 200, { ok: true });
         return true;

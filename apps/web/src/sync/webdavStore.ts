@@ -53,7 +53,7 @@ export function webdavStore(
     }
     // A refused sign-in: a retry counts as another failed one there.
     if (res.status === 401) {
-      throw new SyncPlaceError("The WebDAV address did not accept the user name or password.", {
+      throw new SyncPlaceError("The WebDAV address did not accept the username or password.", {
         refused: true,
       });
     }
@@ -61,7 +61,7 @@ export function webdavStore(
     // next sync waits long, so a folder it may not write is not asked every 15 s.
     if (res.status === 403) {
       throw new SyncPlaceError(
-        "The WebDAV address did not let this user name read or change the sync files. Check that this user may read and change files in the folder.",
+        "The WebDAV address did not let your account read or change the sync files. Check that account's access to the folder.",
         { retryAfterMs: FORBIDDEN_WAIT_MS, startSkipsWait: true },
       );
     }

@@ -551,7 +551,7 @@ describe("a server error", () => {
       expect(res.status).toBe(500);
       expect(await res.json()).toEqual({
         ok: false,
-        error: "The server could not do this because of an error. Try again later.",
+        error: "The server could not do this. Try again later.",
       });
       expect(logged.flat().join(" ")).toContain("ENOENT: no such file or directory");
     } finally {

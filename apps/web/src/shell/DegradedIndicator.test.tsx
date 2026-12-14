@@ -7,7 +7,7 @@ import { reportDegraded, resetDegraded } from "../services/degraded.js";
 import { createMockServices } from "../services/mock.js";
 
 const STOPPED =
-  "Your server did not accept the sync token, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.";
+  "Your server did not accept this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.";
 
 function setup(path = "/") {
   const history = createMemoryHistory({ initialEntries: [path] });
@@ -22,7 +22,7 @@ describe("the top bar when sync stopped", { timeout: 20_000 }, () => {
     const { history, user } = setup();
     await screen.findByRole("navigation", { name: "Main" });
     act(() => reportDegraded("sync", STOPPED, new Error("refused"), Date.now(), { stopped: true }));
-    await user.click(screen.getByRole("button", { name: /Some features limited/ }));
+    await user.click(screen.getByRole("button", { name: `${STOPPED} Show details.` }));
     const pop = await screen.findByRole("dialog", { name: "Limited features" });
     expect(within(pop).queryByRole("button", { name: "Retry" })).toBeNull();
     await user.click(within(pop).getByRole("button", { name: "Open Your devices" }));
@@ -38,7 +38,9 @@ describe("the top bar when sync stopped", { timeout: 20_000 }, () => {
     const { user } = setup();
     await screen.findByRole("navigation", { name: "Main" });
     act(() => reportDegraded("sync", "Sync can't reach your server.", new Error("offline")));
-    await user.click(screen.getByRole("button", { name: /Some features limited/ }));
+    await user.click(
+      screen.getByRole("button", { name: "Sync can't reach your server. Show details." }),
+    );
     const pop = await screen.findByRole("dialog", { name: "Limited features" });
     expect(within(pop).getByRole("button", { name: "Retry" })).toBeVisible();
     expect(within(pop).queryByRole("button", { name: "Open Your devices" })).toBeNull();

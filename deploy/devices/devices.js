@@ -89,7 +89,7 @@ async function loadDevices() {
     meta.className = "hint";
     meta.textContent = t.lastUsedAt
       ? `Last connected ${when(t.lastUsedAt)}`
-      : `Added ${when(t.createdAt)}, not synced yet`;
+      : `Added ${when(t.createdAt)}`;
     text.append(name, meta);
     li.append(text);
     list.append(li);
@@ -189,8 +189,8 @@ function report({ moved, loggedOut }, back) {
       loggedOut === 0
         ? "No device was logged out."
         : loggedOut === 1
-          ? "1 device was logged out."
-          : `${loggedOut} devices were logged out.`,
+          ? "1 device was logged out. On that device, open Settings → Your devices in Vuurtoren and press Stop syncing."
+          : `${loggedOut} devices were logged out. On each one, open Settings → Your devices in Vuurtoren and press Stop syncing.`,
     );
   }
   problem($("start-new-result"), parts.join(" "));
@@ -231,8 +231,8 @@ async function startNew() {
 async function putBack(c) {
   const ok = await ask(
     authEnabled
-      ? "Put this earlier sync data back? Your devices will be logged out from the server, so you will need to reconnect them."
-      : "Put this earlier sync data back? You will need to set up sync again on every device and join it with the passphrase it had.",
+      ? "Put this earlier sync data back? Every device will be logged out, so you will need to connect each one again and type the passphrase of this earlier data."
+      : "Put this earlier sync data back? Any device that syncs different data must set up sync again, with the passphrase of this earlier data.",
     "The current sync data will be moved aside first.",
     "Put back",
   );
@@ -284,7 +284,7 @@ async function makeCode() {
     drawQr(link);
     $("code-text").textContent = code;
     $("code-valid").textContent =
-      `Works once, until ${new Date(expiresAt).toLocaleTimeString(undefined, { timeStyle: "short" })}.`;
+      `This code works once, until ${new Date(expiresAt).toLocaleTimeString(undefined, { timeStyle: "short" })}.`;
     $("code-link").value = link;
     $("code").hidden = false;
     $("make-code").textContent = "Show a new QR code";

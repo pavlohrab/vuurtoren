@@ -111,7 +111,7 @@ export const DEGRADED_MESSAGES = {
 
 /** Sync's message names the place the user chose. */
 export const syncUnreachable = (kind: PlaceKind): string =>
-  `Sync can't reach ${placeName(kind)}. Your changes stay here until it does.`;
+  `Sync can't reach ${placeName(kind)}. Your changes stay on this device.`;
 
 /**
  * Wrap a client so that every async method reports to the degraded signal: a resolved call
@@ -163,13 +163,13 @@ function syncStopped(kind: PlaceKind, stopped: NonNullable<SyncStatus["stopped"]
       return "The server logged this device out, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.";
     case "refused":
       return kind === "computer"
-        ? `Your computer did not accept the sync token, so sync stopped. ${SCAN_AGAIN}`
-        : `${place} did not accept ${kind === "webdav" ? "the user name or password" : "the sync token"}, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.`;
+        ? `Your computer did not accept this device, so sync stopped. ${SCAN_AGAIN}`
+        : `${place} did not accept ${kind === "webdav" ? "the username or password" : "this device"}, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.`;
     // True for a place with other sync data and for one with none.
     case "otherData":
       return kind === "computer"
-        ? `Your computer no longer holds the sync data of this device, so sync stopped. ${SCAN_AGAIN}`
-        : `${place} no longer holds the sync data of this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.`;
+        ? `Your computer no longer holds this device's sync data, so sync stopped. ${SCAN_AGAIN}`
+        : `${place} no longer holds this device's sync data, so sync stopped. Open Settings → Your devices, press Stop syncing, and set up sync again.`;
   }
 }
 

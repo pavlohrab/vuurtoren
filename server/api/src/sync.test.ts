@@ -289,7 +289,7 @@ describe("/api/sync: what a sync token may write", () => {
     );
     expect(verdict).toEqual({
       problem:
-        "This sync token belongs to another device. Stop syncing on this device, then connect it again with a pairing code from your server's Your devices page.",
+        "Two devices use the same connection to your server. Press Stop syncing, then connect this device again with a new pairing code.",
     });
   });
 
@@ -321,7 +321,7 @@ describe("/api/sync: what a sync token may write", () => {
     });
     expect(res.status).toBe(403);
     expect(((await res.json()) as { error: string }).error).toBe(
-      "This sync token may not change the passphrase or recovery key. Use the device that started the sync data.",
+      "Only the device that started the sync can change the passphrase or recovery key.",
     );
   });
 
@@ -410,7 +410,7 @@ describe("/api/sync: what a sync token may write", () => {
     expect(full.status).toBe(507);
     // The device's screen gets a sentence; the setting to raise is for the owner, in the log.
     expect(((await full.json()) as { error: string }).error).toBe(
-      "The sync space on this server is full (0 MB). Delete earlier sync data on the server's page.",
+      "The sync space on this server is full (0 MB). On your server's page, open Start new sync and press Delete next to earlier sync data.",
     );
     expect(warned.mock.calls.flat().join(" ")).toMatch(/VUURTOREN_SYNC_QUOTA_MB/);
     // Said once while the space stays full, not on every device's every try.
@@ -506,7 +506,7 @@ describe("/api/sync: what a sync token may write", () => {
       });
       const error = {
         status: 500,
-        error: "The server could not do this because of an error. Try again later.",
+        error: "The server could not do this. Try again later.",
       };
       const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
       try {
@@ -539,7 +539,7 @@ describe("/api/sync: what a sync token may write", () => {
     });
     expect(res.status).toBe(404);
     expect(((await res.json()) as { error: string }).error).toBe(
-      "The server does not know this address. Check that it runs the same version of Vuurtoren.",
+      "The server did not understand what this device asked. Check that the server and this device run the same version of Vuurtoren.",
     );
   });
 
@@ -551,7 +551,7 @@ describe("/api/sync: what a sync token may write", () => {
     });
     expect(res.status).toBe(403);
     expect(((await res.json()) as { error: string }).error).toBe(
-      "The server refused this request because it came from another site.",
+      "The server refused this because it came from another address.",
     );
     // Without the header a form can't send, the request did not come from Vuurtoren.
     const form = await fetch(file("vuurtoren/vault.json"), { method: "PUT", body: "{}" });
@@ -873,7 +873,7 @@ describe("/api/sync: start new sync from the page", () => {
           const res = await asSession(cookie, action);
           expect(res.status, action).toBe(500);
           expect(((await res.json()) as { error: string }).error).toBe(
-            "The server could not do this because of an error. Try again later.",
+            "The server could not do this. Try again later.",
           );
         }
         chmodSync(folder, 0o755);
@@ -926,7 +926,9 @@ describe("/api/sync: start new sync from the page", () => {
     const cookie = await session();
     const res = await asSession(cookie, "/api/sync/put-back?name=vuurtoren-replaced-x");
     expect(res.status).toBe(404);
-    expect(((await res.json()) as { error: string }).error).toBe("No such earlier sync data.");
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "This earlier sync data is gone. Reload this page.",
+    );
   });
 
   it("after Put back the app can start sync again", async () => {

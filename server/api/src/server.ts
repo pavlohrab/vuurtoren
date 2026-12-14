@@ -156,7 +156,7 @@ export function createApiServer(opts: ApiOptions): Server {
     }
     throw new HttpFail(
       404,
-      "The server does not know this address. Check that it runs the same version of Vuurtoren.",
+      "The server did not understand what this device asked. Check that the server and this device run the same version of Vuurtoren.",
     );
   }
 
@@ -323,7 +323,7 @@ export function createApiServer(opts: ApiOptions): Server {
         403,
         csrf.startsWith("missing")
           ? "The server refused this request because it did not come from Vuurtoren."
-          : "The server refused this request because it came from another site.",
+          : "The server refused this because it came from another address.",
       );
     }
     if (await auth.route(req, res, path)) return;
@@ -360,7 +360,7 @@ export function createApiServer(opts: ApiOptions): Server {
       console.error("[vuurtoren-api]", err);
       json(res, 500, {
         ok: false,
-        error: "The server could not do this because of an error. Try again later.",
+        error: "The server could not do this. Try again later.",
       });
     });
   });

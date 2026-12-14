@@ -783,7 +783,7 @@ describe("writing the vault", () => {
     );
     store.files.delete(VAULT_PATH);
     await expect(syncOnce(a, store, key, { deviceName: "Laptop" })).rejects.toThrow(
-      "Your computer no longer holds your Vuurtoren data. Set up sync again.",
+      "Your computer no longer holds this device's sync data.",
     );
   });
 

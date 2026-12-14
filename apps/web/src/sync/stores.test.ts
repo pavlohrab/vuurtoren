@@ -261,7 +261,7 @@ describe("credentials refused", () => {
     );
     const said = await forbidden.get("a").catch((e: unknown) => e);
     expect((said as Error).message).toBe(
-      "The WebDAV address did not let this user name read or change the sync files. Check that this user may read and change files in the folder.",
+      "The WebDAV address did not let your account read or change the sync files. Check that account's access to the folder.",
     );
     // Not refused: one analysis or image it may not read is skipped, and sync goes on.
     expect(isRefused(said)).toBe(false);

@@ -68,20 +68,26 @@ export function createMockSync(
     async unlockSync(secret) {
       await wait();
       if (secret.trim().length < 8)
-        throw new Error("This passphrase does not open your synced data.");
+        throw new Error(
+          "This synced data has a different passphrase. Type its passphrase or its recovery key.",
+        );
       state = { ...state, needsKey: false, error: null };
       return state;
     },
     async changeSyncPassphrase(current, next) {
       await wait();
       if (current.trim().length < 8)
-        throw new Error("This passphrase does not open your synced data.");
+        throw new Error(
+          "This synced data has a different passphrase. Type its passphrase or its recovery key.",
+        );
       if (next.trim().length < 8) throw new Error("Use a passphrase of at least 8 characters.");
     },
     async newSyncRecoveryKey(current) {
       await wait();
       if (current.trim().length < 8)
-        throw new Error("This passphrase does not open your synced data.");
+        throw new Error(
+          "This synced data has a different passphrase. Type its passphrase or its recovery key.",
+        );
       return "P3VD-8KQA-2MXN-7HTF-4WJC-9ZBE-6RGS-1YQK";
     },
     async stopSync() {
