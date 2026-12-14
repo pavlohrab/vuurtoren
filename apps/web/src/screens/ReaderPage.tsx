@@ -103,6 +103,7 @@ const HARD_SEEN = "vuurtoren-hard-seen:";
 const WPM_KEY = "vuurtoren-reading-wpm";
 /** How long the place waits before it is saved, so quick turns make one event. */
 const PLACE_DELAY = 1500;
+type Place = NonNullable<ReadingView["text"]["place"]>;
 /** On a phone the reading controls go again after this long without a touch on them. */
 const CONTROLS_IDLE_MS = 4000;
 /** On a computer the bar's reading tools fade after this long without the mouse or a key. */
@@ -1250,6 +1251,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       toast("Could not save your progress", errorText(e));
     } finally {
       passing.current = false;
+      // A place saved during this pass is older than the pages recorded after it, so it is saved
+      // again. The cache has the newest one, also when the text was left and opened again.
+      const ps = placeSave.current;
+      const place =
+        ps.duringPass &&
+        (qc.getQueryData<ReadingView | null>(["reading", textId])?.text.place ?? ps.duringPass);
+      ps.duringPass = null;
+      if (place) writePlace(place);
     }
   };
   // Which segment the screen starts in: the place moves with the reader. An effect, so a move
@@ -1302,11 +1311,18 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   }, [volumeOn]);
 
   // The place to the word, saved a little after the reader stops (and on leaving).
-  const placeSave = useRef<{ key: string; timer: number; run: (() => void) | null }>({
-    key: "",
-    timer: 0,
-    run: null,
-  });
+  const placeSave = useRef<{
+    key: string;
+    timer: number;
+    run: (() => void) | null;
+    /** The place saved while a pass was being recorded. */
+    duringPass: Place | null;
+  }>({ key: "", timer: 0, run: null, duringPass: null });
+  const writePlace = ({ segment, char }: Place) => {
+    services.savePlace?.(textId, segment, char).catch((e: unknown) => {
+      console.warn("Could not save the place:", e);
+    });
+  };
   const charOfToken = useCallback((i: number) => data?.tokens[i]?.start, [data]);
   const onBookScreen = (s: BookScreen) => {
     if (s.screen !== bookAt.screen) {
@@ -1329,20 +1345,20 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       if (ps.key === key) return;
     }
     if (key === ps.key) return;
+    ps.key = key;
     window.clearTimeout(ps.timer);
     // The page that holds the word: `current` is behind while a pass is being recorded.
     const at = segmentAtChar(plans ?? [], char);
-    const seg = at >= 0 ? at : current;
+    const place = { segment: at >= 0 ? at : current, char };
     ps.run = () => {
       ps.run = null;
-      ps.key = key;
       // The text opened again soon comes from the cache, so the place goes there too.
       qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
-        d ? { ...d, text: { ...d.text, place: { segment: seg, char } } } : d,
+        d ? { ...d, text: { ...d.text, place } } : d,
       );
-      services.savePlace?.(textId, seg, char).catch((e: unknown) => {
-        console.warn("Could not save the place:", e);
-      });
+      // Saved at once, because the app can close before the pass is done.
+      ps.duringPass = passing.current ? place : null;
+      writePlace(place);
     };
     ps.timer = window.setTimeout(() => ps.run?.(), PLACE_DELAY);
   };

@@ -860,11 +860,14 @@ const LONG = Array.from({ length: 20 }, (_, q) =>
   ).join(" "),
 ).join("\n\n");
 
-/** A long text of one's own, in Scroll. */
-async function openLong(page: Page): Promise<void> {
-  await page.addInitScript(() =>
-    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
-  );
+/** A long text of one's own. */
+async function openLong(page: Page, pages: Mode = "scroll"): Promise<void> {
+  await page.addInitScript((p) => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p }));
+    // The weekly cleanup of the database is done. It runs 20 s after the start, and a reload
+    // while it runs opens an empty database. That is a fault of its own.
+    localStorage.setItem("vuurtoren.compacted", String(Date.now()));
+  }, pages);
   await watchPlaceSaves(page);
   await fakeNlp(page);
   await fakeAnki(page);
@@ -874,8 +877,33 @@ async function openLong(page: Page): Promise<void> {
   await page.getByLabel("Dutch text", { exact: true }).fill(LONG);
   await page.getByRole("button", { name: "Add text" }).click();
   await expect(page).toHaveURL(/\/read\//);
-  await expect(page.locator(".scroll-flow .k-tok").first()).toBeVisible();
+  await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
   await settled(page);
+}
+
+/**
+ * Until the next load, the database takes `ms` longer over each page read. `saved` gives the
+ * pages and places it has saved, in order.
+ */
+async function slowPages(page: Page, ms: number): Promise<{ saved: () => Promise<string[]> }> {
+  await page.evaluate((wait) => {
+    const saved: string[] = [];
+    (window as unknown as { __saved: string[] }).__saved = saved;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, msg: unknown, ...rest: never[]) {
+      const text = JSON.stringify(msg) ?? "";
+      const type = /Reading(Progress|Place)/.exec(text)?.[1];
+      if (!type || !text.includes("INSERT INTO events")) return post.call(this, msg, ...rest);
+      const { id } = msg as { id: number };
+      this.addEventListener("message", (ev: MessageEvent<{ id?: number }>) => {
+        if (ev.data?.id === id) saved.push(type);
+      });
+      setTimeout(() => post.call(this, msg, ...rest), type === "Progress" ? wait : 0);
+    } as typeof Worker.prototype.postMessage;
+  }, ms);
+  return {
+    saved: () => page.evaluate(() => (window as unknown as { __saved: string[] }).__saved),
+  };
 }
 
 /** Text size by the keyboard, then the lines stand still again. */
@@ -883,6 +911,58 @@ async function textSize(page: Page, key: string): Promise<void> {
   await page.keyboard.press(key);
   await settled(page);
 }
+
+test.describe("the place in a slow database", () => {
+  test.use({ viewport: SIZES[0]!, hasTouch: true, isMobile: true });
+
+  for (const pages of ["scroll", "turn"] as const)
+    for (const closed of [false, true])
+      test(`opens on the saved word ${closed ? "when closed during" : "after"} a slow pass (${pages})`, async ({
+        page,
+      }) => {
+        // The slow database alone takes some 20 s of this.
+        test.setTimeout(120_000);
+        await openLong(page, pages);
+        // The help note does not come back after the reload, and Book's screens would move.
+        await page.getByRole("button", { name: "Dismiss", exact: true }).click();
+        await settled(page);
+        const { saved } = await slowPages(page, 2000);
+        if (pages === "scroll")
+          await page
+            .locator(".scroll-flow")
+            .evaluate((el) => (el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.6));
+        // Eight turns end inside a page, so its start is another word.
+        else for (let k = 0; k < 8; k++) await onward(page, pages);
+        /** No more of these are saved for `ms`. */
+        const still = async (type: string, ms: number) => {
+          let last = 0;
+          await expect
+            .poll(
+              async () => {
+                const was = last;
+                last = (await saved()).filter((t) => t === type).length;
+                return last > 0 && last === was;
+              },
+              { intervals: [ms], timeout: 40_000 },
+            )
+            .toBe(true);
+        };
+        await still("Place", PLACE_DELAY + 500);
+        // A page is recorded after the place.
+        await expect
+          .poll(async () => (await saved()).join(" "), { timeout: 20_000 })
+          .toContain("Place Progress");
+        if (!closed) await still("Progress", 4000);
+        const here = async () =>
+          pages === "scroll" ? (await topLine(page))?.i : await firstInView(page);
+        const word = await here();
+        expect(word).toBeGreaterThan(300);
+        await page.reload();
+        await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+        await settled(page);
+        await expect.poll(here).toBe(word);
+      });
+});
 
 test.describe("the place through a reflow", () => {
   for (const [width, height] of [
@@ -894,6 +974,8 @@ test.describe("the place through a reflow", () => {
     [768, 1024],
   ] as const) {
     test(`a reload at ${width} opens on the saved word, three times`, async ({ browser }) => {
+      // Onboarding, the long text and three reloads took up to 84 s with nine workers.
+      test.setTimeout(120_000);
       const phone = width < 700;
       const page = await browser.newPage({
         viewport: { width, height },

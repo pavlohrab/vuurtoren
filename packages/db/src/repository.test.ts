@@ -234,6 +234,32 @@ describe("projections", () => {
     }
   });
 
+  it("a page finished after the place, but before it in the text, leaves the place", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { repo } = await newRepo();
+      await repo.append(importText("t1", "abc"));
+      // The reader went from page 1 to page 3, and the app closed while the pages between were
+      // being recorded: the place is older than the last of them.
+      vi.setSystemTime(1000);
+      await repo.append({ type: "ReadingPlace", textId: "t1", segment: 2, char: 120 });
+      for (const segment of [0, 1]) {
+        vi.setSystemTime(2000 + segment);
+        await repo.append({
+          type: "ReadingProgress",
+          textId: "t1",
+          segment,
+          clozeAccuracy: null,
+          lookupsPer100: 0,
+        });
+        expect((await repo.listTexts())[0]?.place).toEqual({ segment: 2, char: 120 });
+      }
+      expect((await repo.listTexts())[0]?.lastSegment).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("ReadingReset makes a text unread again; its readAt follows the reading", async () => {
     const { repo } = await newRepo();
     await repo.append(importText("t1", "abc"));

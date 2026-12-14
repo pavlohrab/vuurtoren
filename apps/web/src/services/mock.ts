@@ -502,7 +502,7 @@ export function createMockServices(
 
   const texts = new Map<string, StoredText>();
   const lastSegments = new Map<string, number>();
-  /** The reader's place inside a page (savePlace), until the next finished page. */
+  /** The reader's place inside a page (savePlace), until that page or a later one is finished. */
   const places = new Map<string, { segment: number; char: number }>();
   let created = Date.now() - 86_400_000 * SAMPLE_TEXTS.length;
   for (const t of SAMPLE_TEXTS) {
@@ -1176,7 +1176,8 @@ export function createMockServices(
 
     async finishSegment(textId, segment, outcome) {
       await wait();
-      places.delete(textId);
+      // As in the database: a page before the place leaves the place.
+      if ((places.get(textId)?.segment ?? 0) <= segment) places.delete(textId);
       sessionActivity.push({ kind: "page", at: Date.now() });
       // Same semantic as the database projection: the NEXT segment to read.
       lastSegments.set(textId, segment + 1);

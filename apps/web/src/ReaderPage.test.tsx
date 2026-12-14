@@ -1142,6 +1142,166 @@ describe("ReaderPage: the place in Scroll", () => {
     await act(async () => release());
   });
 
+  /**
+   * A text of three pages in a slow database: each page is recorded only when `next` is called
+   * (`next(true)` fails it). `saved` lists the pages and the places in the order they are saved.
+   */
+  const slowPages = async () => {
+    const saved: string[] = [];
+    const held: ((fail: boolean) => void)[] = [];
+    const base = createMockServices({ latencyMs: 0 });
+    const id = await base.importText({
+      kind: "paste",
+      title: "Drie",
+      content: "Een kat slaapt.\n\nTwee honden blaffen.\n\nDrie vogels zingen buiten.",
+    });
+    const services: AppServices = {
+      ...base,
+      savePlace: async (...args) => {
+        await base.savePlace!(...args);
+        saved.push(`place ${args[1]}`);
+      },
+      finishSegment: async (...args) => {
+        const fail = await new Promise<boolean>((r) => held.push(r));
+        if (fail) throw new Error("Disk is full");
+        const state = await base.finishSegment(...args);
+        saved.push(`page ${args[1]}`);
+        return state;
+      },
+    };
+    const open = async () => {
+      const history = createMemoryHistory({ initialEntries: [`/read/${id}`] });
+      render(<App services={services} history={history} />);
+      await screen.findByText("vogels");
+      return history;
+    };
+    const next = async (fail = false) => {
+      await waitFor(() => expect(held).not.toHaveLength(0));
+      await act(async () => held.shift()!(fail));
+    };
+    const savedPlace = (place: string) =>
+      waitFor(() => expect(saved).toContain(place), { timeout: 4000 });
+    /** Opened again later (a new start of the app: nothing cached). */
+    const reopensOn = async (word: string) => {
+      cleanup();
+      await open();
+      await waitFor(() => expect(flowScroller().scrollTop).toBe(topOf(word)));
+    };
+    const history = await open();
+    return { id, saved, held, history, open, next, savedPlace, reopensOn };
+  };
+
+  it("a place saved during a slow pass is saved again after it", async () => {
+    const { saved, next, savedPlace, reopensOn } = await slowPages();
+    scrollToWord("blaffen");
+    await savedPlace("place 1");
+    await next();
+    await waitFor(() => expect(saved).toEqual(["place 1", "page 0", "place 1"]));
+    await reopensOn("blaffen");
+  });
+
+  it("going back during a slow pass keeps the word gone back to", async () => {
+    const { next, savedPlace, reopensOn } = await slowPages();
+    scrollToWord("zingen");
+    await savedPlace("place 2");
+    scrollToWord("blaffen");
+    await savedPlace("place 1");
+    await next();
+    await next();
+    await reopensOn("blaffen");
+  });
+
+  it("scrolling on during a slow pass keeps the newest word", async () => {
+    const { saved, next, savedPlace, reopensOn } = await slowPages();
+    scrollToWord("honden");
+    await savedPlace("place 1");
+    scrollToWord("zingen");
+    await savedPlace("place 2");
+    await next();
+    await next();
+    await waitFor(() => expect(saved).toContain("page 1"));
+    await reopensOn("zingen");
+  });
+
+  it("scrolling away and back within the pause saves the word it came back to", async () => {
+    const { next, savedPlace, reopensOn } = await slowPages();
+    scrollToWord("blaffen");
+    await savedPlace("place 1");
+    scrollToWord("zingen");
+    // The scroll settles, and the pause before a save is not over yet.
+    await new Promise((r) => setTimeout(r, 300));
+    scrollToWord("blaffen");
+    await new Promise((r) => setTimeout(r, 2000));
+    await next();
+    await reopensOn("blaffen");
+  });
+
+  it("the app closed during a slow pass reopens on the word", async () => {
+    const { saved, open, next, savedPlace } = await slowPages();
+    scrollToWord("zingen");
+    await savedPlace("place 2");
+    await next();
+    await waitFor(() => expect(saved).toEqual(["place 2", "page 0"]));
+    // Closed here: the page after it is never recorded, and the reader does not clean up.
+    document.body.replaceChildren();
+    await open();
+    await waitFor(() => expect(flowScroller().scrollTop).toBe(topOf("zingen")));
+    expect(saved).toEqual(["place 2", "page 0"]);
+  });
+
+  it("a pass that fails keeps the word", async () => {
+    const { saved, next, savedPlace, reopensOn } = await slowPages();
+    scrollToWord("zingen");
+    await savedPlace("place 2");
+    await next();
+    await next(true);
+    expect(await screen.findByText("Disk is full")).toBeInTheDocument();
+    await waitFor(() => expect(saved).toEqual(["place 2", "page 0", "place 2"]));
+    await reopensOn("zingen");
+  });
+
+  it("Finish during a slow pass keeps the word when a later page fails", async () => {
+    const { saved, next, savedPlace, reopensOn } = await slowPages();
+    scrollToWord("blaffen");
+    await savedPlace("place 1");
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+    await next();
+    await next(true);
+    expect(await screen.findByText("Disk is full")).toBeInTheDocument();
+    expect(saved).toEqual(["place 1", "page 0", "place 1"]);
+    await reopensOn("blaffen");
+  });
+
+  it("leaving during a slow pass saves the place at once and again after the pass", async () => {
+    const { id, saved, history, next } = await slowPages();
+    scrollToWord("blaffen");
+    // The scroll settles, and the pause before a save is not over yet.
+    await new Promise((r) => setTimeout(r, 300));
+    await act(async () => history.push("/"));
+    await waitFor(() => expect(saved).toEqual(["place 1"]));
+    await act(async () => history.push(`/read/${id}`));
+    await screen.findByText("vogels");
+    await waitFor(() => expect(flowScroller().scrollTop).toBe(topOf("blaffen")));
+    await next();
+    await waitFor(() => expect(saved).toEqual(["place 1", "page 0", "place 1"]));
+  });
+
+  it("a pass from the visit before does not bring its older place back", async () => {
+    const { id, saved, history, next, savedPlace, reopensOn } = await slowPages();
+    scrollToWord("blaffen");
+    await savedPlace("place 1");
+    await act(async () => history.push("/"));
+    await waitFor(() => expect(flowScroller()).toBeNull());
+    await act(async () => history.push(`/read/${id}`));
+    await screen.findByText("vogels");
+    await waitFor(() => expect(flowScroller().scrollTop).toBe(topOf("blaffen")));
+    scrollToWord("slaapt");
+    await savedPlace("place 0");
+    await next();
+    await waitFor(() => expect(saved).toEqual(["place 1", "place 0", "page 0", "place 0"]));
+    await reopensOn("slaapt");
+  });
+
   it("does not announce the line at the foot after each scroll", async () => {
     setup("/read/t-utrecht");
     expect(await screen.findByText(/^0% · \d+ min left$/)).not.toHaveAttribute("aria-live");
