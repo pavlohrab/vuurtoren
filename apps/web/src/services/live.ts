@@ -336,6 +336,14 @@ export function createLiveServices(
     ...config.services,
 
     ...sync.services,
+    async stopSync() {
+      try {
+        await sync.services.stopSync();
+      } finally {
+        // The top bar's line about sync goes at once, not at the next automatic check.
+        clearDegraded("sync");
+      }
+    },
     wordEntry: (word, pos) => dictionary.entry(word, pos),
     async packSource() {
       const server = await sync.languageServer();

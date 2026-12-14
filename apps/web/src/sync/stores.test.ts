@@ -221,13 +221,22 @@ describe("messages name the place you chose", () => {
 
 describe("credentials refused", () => {
   it("says so in plain words", async () => {
+    // A token a person typed is named; a paired one is this device.
     const wrong = serverStore(
       "https://vuurtoren.example",
       "nope",
       fakeServer(new Map(), "ksync_t"),
+      "server",
+      true,
     );
     await expect(wrong.list("")).rejects.toThrow("Your server did not accept the sync token.");
     await expect(wrong.list("")).rejects.toBeInstanceOf(TokenRefusedError);
+    const paired = serverStore(
+      "https://vuurtoren.example",
+      "nope",
+      fakeServer(new Map(), "ksync_t"),
+    );
+    await expect(paired.list("")).rejects.toThrow("Your server did not accept this device.");
     // Every 401 is the same refusal: with no token, and from your computer.
     const page = serverStore("https://vuurtoren.example", "", fakeServer(new Map(), "ksync_t"));
     await expect(page.list("")).rejects.toBeInstanceOf(TokenRefusedError);

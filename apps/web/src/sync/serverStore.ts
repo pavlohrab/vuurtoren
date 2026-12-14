@@ -1,6 +1,7 @@
 /**
  * Sync through a Vuurtoren server's `/api/sync`, with a sync token made on that server. The
  * user's own computer (Connect a phone) answers the same way: `kind` "computer" names it so.
+ * `typed`: a person typed the token, so a refusal names it.
  */
 import { type SyncStore, placeName } from "@app/db";
 import { SyncPlaceError, TokenRefusedError, readError, retryAfterMs } from "./errors.js";
@@ -11,7 +12,8 @@ export function serverStore(
   token: string,
   fetch: typeof globalThis.fetch,
   kind: "server" | "computer" = "server",
-): SyncStore {
+  typed = false,
+): SyncStore & { giveBack(): Promise<void> } {
   const base = url.replace(/\/+$/, "");
   // X-Vuurtoren: a server with sign-in off has no token to check, and asks for it on writes.
   const auth = { authorization: `Bearer ${token}`, "x-vuurtoren": "1" };
@@ -29,7 +31,7 @@ export function serverStore(
     if (res.status === 401) {
       // A token the server refused stays refused, so sync stops trying it. Whether the server
       // logged this device out is for liveSync to say: it knows whether the place synced.
-      throw new TokenRefusedError(kind);
+      throw new TokenRefusedError(kind, undefined, typed);
     }
     // Too many sign-in attempts from this address: the next try waits as long as the server asks.
     if (res.status === 429) {
@@ -68,7 +70,11 @@ export function serverStore(
         headers: { "content-type": "application/octet-stream" },
         body: bytes as BodyInit,
       });
-      if (!res.ok) throw await readError(res, kind);
+      if (!res.ok) {
+        const err = await readError(res, kind);
+        // The folder is another device's (`isForbidden`): Start leaves that device out.
+        throw res.status === 403 ? Object.assign(err, { forbidden: true }) : err;
+      }
     },
     async create(path, bytes) {
       const res = await call(file(path), {
@@ -88,6 +94,13 @@ export function serverStore(
       const res = await call("/api/sync/archive", { method: "POST" });
       if (!res.ok) throw await readError(res, kind);
       return ((await res.json()) as { archive: string | null }).archive;
+    },
+    /**
+     * Stop syncing: the server forgets this token, so its page no longer lists the device. An
+     * older server answers 404 and keeps it until Remove.
+     */
+    async giveBack() {
+      await call("/api/sync/token", { method: "DELETE" });
     },
     async restore(name) {
       const res = await call(`/api/sync/restore?name=${encodeURIComponent(name)}&replace=1`, {

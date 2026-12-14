@@ -14,6 +14,8 @@ export type SyncPlace =
        * here: the place keeps an empty `token`.
        */
       kept?: boolean;
+      /** A person typed the token (not a pairing code): a refusal names the token. */
+      typed?: boolean;
       /**
        * "Connect a phone": the place is the user's own computer on the home network, reached
        * over HTTPS with exactly this certificate (its SHA-256, from the QR code).

@@ -30,13 +30,15 @@ export class SyncPlaceError extends OurError {
 }
 
 /**
- * A phone pairs with its computer again by scanning, and nobody typed a token there. On a server
- * the person typed the sync token, so the sentence names it.
+ * A phone pairs with its computer again by scanning, and nobody typed a token there. Only where a
+ * person typed the sync token does the sentence name it.
  */
-const refusedText = (kind: PlaceKind): string =>
+const refusedText = (kind: PlaceKind, typed: boolean): string =>
   kind === "computer"
     ? "Your computer did not accept this device. Press Scan the code again and scan the QR code on your computer."
-    : `${placeName(kind, "The")} did not accept the sync token.`;
+    : typed
+      ? `${placeName(kind, "The")} did not accept the sync token.`
+      : `${placeName(kind, "The")} did not accept this device.`;
 
 /**
  * Your server or computer did not accept this device's sync token (a 401). Trying again cannot
@@ -44,8 +46,8 @@ const refusedText = (kind: PlaceKind): string =>
  */
 export class TokenRefusedError extends SyncPlaceError {
   override readonly name: string = "TokenRefusedError";
-  constructor(kind: PlaceKind = "server", message?: string) {
-    super(message ?? refusedText(kind), { refused: true });
+  constructor(kind: PlaceKind = "server", message?: string, typed = false) {
+    super(message ?? refusedText(kind, typed), { refused: true });
   }
 }
 

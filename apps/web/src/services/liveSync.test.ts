@@ -230,6 +230,186 @@ describe("starting sync again", () => {
   });
 });
 
+const SERVER_URL = "https://vuurtoren.example";
+
+/** The server page's Start new sync: the live data moves aside. */
+function startNewSync(files: Map<string, Uint8Array>, prefix = "") {
+  for (const k of [...files.keys()].filter((k) => k.startsWith(`${prefix}vuurtoren/`))) {
+    files.set(
+      `${prefix}vuurtoren-replaced-x/${k.slice(`${prefix}vuurtoren/`.length)}`,
+      files.get(k)!,
+    );
+    files.delete(k);
+  }
+}
+
+describe("starting after Start new sync", () => {
+  it("a device that joins later gets what came from a device that did not join again", async () => {
+    const clock = { t: Date.UTC(2026, 11, 14, 9) };
+    const files = new Map<string, Uint8Array>();
+    const fetch = fakeServer(files, "ksync_t");
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const a = await device("aaaaaaaaaaaa", fetch, clock);
+    const c = await device("cccccccccccc", fetch, clock);
+    await a.repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
+    await a.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    await c.sync.services.setUpSync(place, "join", PASS, "Tablet");
+    await c.repo.append({
+      type: "TextImported",
+      textId: "tc",
+      title: "Van C",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: "Een tekst van C.",
+    });
+    await c.repo.append({ type: "WordStateSet", lang: "nl", key: "gracht", state: "known" });
+    await c.sync.services.syncNow();
+    await a.sync.services.syncNow();
+    expect((await a.repo.listTexts()).map((t) => t.title)).toEqual(["Van C"]);
+
+    // C is lost. Start new sync; A connects again and starts.
+    startNewSync(files);
+    await a.sync.services.stopSync();
+    await a.sync.services.setUpSync(place, "start", "nieuwe zinnen lezen", "Laptop");
+
+    const d = await device("dddddddddddd", fetch, clock);
+    await d.sync.services.setUpSync(place, "join", "nieuwe zinnen lezen", "New phone");
+    expect((await d.repo.listTexts()).map((t) => t.title)).toEqual(["Van C"]);
+    expect((await d.repo.word("nl", "gracht"))?.state).toBe("known");
+    expect((await d.repo.word("nl", "fiets"))?.state).toBe("known");
+    // Only the devices that sync here are listed; C shows up when it joins.
+    expect((await d.sync.services.syncStatus()).devices.map((x) => x.name)).toEqual([
+      "New phone",
+      "Laptop",
+    ]);
+  });
+
+  /** A and C synced in `place`; C knows a word A got. A then stops syncing. */
+  async function cLeft(
+    place: SyncPlace,
+    fetch: typeof globalThis.fetch,
+    over: Partial<Parameters<typeof createLiveSync>[0]> = {},
+  ) {
+    const clock = { t: Date.UTC(2026, 11, 14, 9) };
+    const a = await device("aaaaaaaaaaaa", fetch, clock, over);
+    const c = await device("cccccccccccc", fetch, clock, over);
+    await a.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    await c.sync.services.setUpSync(place, "join", PASS, "Tablet");
+    await c.repo.append({ type: "WordStateSet", lang: "nl", key: "gracht", state: "known" });
+    await c.sync.services.syncNow();
+    await a.sync.services.syncNow();
+    await a.sync.services.stopSync();
+    return { a, c, clock };
+  }
+  const SERVER_PLACE: SyncPlace = { kind: "server", url: SERVER_URL, token: "ksync_t" };
+
+  it("a server that lets this device write only its own folder: Start still works", async () => {
+    // An older server, or your computer: another device's folder answers 403.
+    const files = new Map<string, Uint8Array>();
+    const inner = fakeServer(files, "ksync_t");
+    let strict = false;
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).searchParams.get("path") ?? "";
+      if (strict && init?.method === "PUT" && /^vuurtoren\/devices\/(?!aaaa)/.test(path))
+        return Response.json(
+          { ok: false, error: "Two devices use the same connection to your server." },
+          { status: 403 },
+        );
+      return inner(input, init);
+    }) as typeof globalThis.fetch;
+    const { a, clock } = await cLeft(SERVER_PLACE, fetch);
+    startNewSync(files);
+    strict = true;
+    const started = await a.sync.services.setUpSync(SERVER_PLACE, "start", PASS, "Laptop");
+    expect(started).toMatchObject({ error: null, last: { sent: 0 } });
+    strict = false;
+    const d = await device("dddddddddddd", fetch, clock);
+    await d.sync.services.setUpSync(SERVER_PLACE, "join", PASS, "New phone");
+    expect(await d.repo.word("nl", "gracht")).toBeNull();
+    expect((await a.sync.services.syncNow()).error).toBeNull();
+  });
+
+  it("a Start that stops halfway fills the rest on the next sync", async () => {
+    const files = new Map<string, Uint8Array>();
+    const inner = fakeServer(files, "ksync_t");
+    let down = false;
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).searchParams.get("path") ?? "";
+      if (down && init?.method === "PUT" && path.startsWith("vuurtoren/devices/cccc"))
+        return new Response("{}", { status: 500 });
+      return inner(input, init);
+    }) as typeof globalThis.fetch;
+    const { a, clock } = await cLeft(SERVER_PLACE, fetch);
+    startNewSync(files);
+    down = true;
+    const started = await a.sync.services.setUpSync(SERVER_PLACE, "start", PASS, "Laptop");
+    expect(started.error).toBe("Your server returned an error (500). Try again later.");
+    down = false;
+    expect((await a.sync.services.syncNow()).error).toBeNull();
+    const d = await device("dddddddddddd", fetch, clock);
+    await d.sync.services.setUpSync(SERVER_PLACE, "join", PASS, "New phone");
+    expect((await d.repo.word("nl", "gracht"))?.state).toBe("known");
+  });
+
+  it("in a folder and on WebDAV, Start brings what came from the other devices too", async () => {
+    const folderFiles = new Map<string, Uint8Array>();
+    const desktop = fakeDesktop(folderFiles);
+    const never = (async () => new Response("{}", { status: 500 })) as typeof globalThis.fetch;
+    const folder: SyncPlace = { kind: "folder", path: "/sync" };
+    const inFolder = await cLeft(folder, never, { desktop });
+    startNewSync(folderFiles, "/sync/");
+    await inFolder.a.sync.services.setUpSync(folder, "start", PASS, "Laptop");
+    const d = await device("dddddddddddd", never, inFolder.clock, { desktop });
+    await d.sync.services.setUpSync(folder, "join", PASS, "New phone");
+    expect((await d.repo.word("nl", "gracht"))?.state).toBe("known");
+
+    const davFiles = new Map<string, Uint8Array>();
+    const dirs = new Set<string>();
+    const viaApp = davBridge(fakeDav(davFiles, dirs));
+    const webdav: SyncPlace = {
+      kind: "webdav",
+      url: "https://dav.example/files/anna",
+      user: "anna",
+      password: "pw",
+    };
+    const onDav = await cLeft(webdav, never, { desktop: viaApp, tokens: memTokens() });
+    for (const k of [...davFiles.keys()].filter((k) => k.startsWith("vuurtoren/")))
+      davFiles.delete(k);
+    for (const x of [...dirs].filter((x) => x.startsWith("vuurtoren"))) dirs.delete(x);
+    await onDav.a.sync.services.setUpSync(webdav, "start", PASS, "Laptop");
+    const e = await device("eeeeeeeeeeee", never, onDav.clock, {
+      desktop: viaApp,
+      tokens: memTokens(),
+    });
+    await e.sync.services.setUpSync(webdav, "join", PASS, "New phone");
+    expect((await e.repo.word("nl", "gracht"))?.state).toBe("known");
+  });
+});
+
+/** The desktop app's fetch, passing requests to `inner` (WebDAV goes through the app). */
+function davBridge(inner: typeof globalThis.fetch) {
+  return {
+    ...fakeDesktop(new Map()),
+    fetch: async (req: {
+      url: string;
+      method: string;
+      headers: Record<string, string>;
+      body?: Uint8Array;
+    }) => {
+      const r = await inner(req.url, {
+        method: req.method,
+        headers: req.headers,
+        body: (req.body ?? null) as BodyInit | null,
+      });
+      return {
+        status: r.status,
+        headers: Object.fromEntries(r.headers),
+        body: new Uint8Array(await r.arrayBuffer()),
+      };
+    },
+  } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
+}
+
 /** A folder on this computer in memory; devices share it by root and path, as a shared folder. */
 function fakeDesktop(files: Map<string, Uint8Array>, withMove = true) {
   const move = async (root: string, from: string, to: string) => {
@@ -469,11 +649,12 @@ describe("joining or starting", () => {
 
   it("Stop doesn't wait for a sync that hangs, and that sync can't turn sync back on", async () => {
     const clock = start();
-    let release: () => void = () => {};
+    const waiting: (() => void)[] = [];
+    const release = () => waiting.splice(0).forEach((r) => r());
     const base = fakeServer(new Map(), "ksync_t");
     let hang = false;
     const fetch: typeof globalThis.fetch = async (input, init) => {
-      if (hang) await new Promise<void>((r) => (release = r));
+      if (hang) await new Promise<void>((r) => waiting.push(r));
       return base(input, init);
     };
     const laptop = await device("aaaaaaaaaaaa", fetch, clock);
@@ -779,6 +960,88 @@ describe("connecting to a server with a pairing code", () => {
     );
     await tokens.forget();
     await expect(phone.reopen().services.syncNow()).rejects.toThrow(/connect to the server again/);
+  });
+
+  it("Stop syncing gives the token back, keeps the name, and stops also offline", async () => {
+    const clock = { t: Date.UTC(2026, 11, 14, 9) };
+    const given: string[] = [];
+    let answer: "ok" | "offline" | "old" | "hang" = "ok";
+    const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (new URL(String(input)).pathname === "/api/sync/token") {
+        given.push(`${init?.method} ${new Headers(init?.headers).get("authorization")}`);
+        if (answer === "offline") throw new TypeError("Failed to fetch");
+        if (answer === "old") return new Response("{}", { status: 404 });
+        if (answer === "hang") return new Promise<Response>(() => undefined);
+        return Response.json({ ok: true });
+      }
+      return server.fetch(input, init);
+    }) as typeof globalThis.fetch;
+    const tokens = memTokens();
+    const phone = await device("bbbbbbbbbbbb", fetch, clock, { tokens });
+    const connect = async () => {
+      await tokens.save("ksync_phone");
+      await phone.sync.services.setUpSync(
+        { kind: "server", url: SERVER, token: "", kept: true },
+        "join",
+        PASS,
+        "Anna's phone",
+      );
+    };
+    await phone.sync.services.connectServer(
+      { server: SERVER, code: "ABCDE-FGHJK" },
+      "Anna's phone",
+    );
+    await phone.sync.services.setUpSync(
+      { kind: "server", url: SERVER, token: "", kept: true },
+      "start",
+      PASS,
+      "Anna's phone",
+    );
+    await phone.sync.services.stopSync();
+    expect(given).toEqual(["DELETE Bearer ksync_phone"]);
+    expect(tokens.token).toBeNull();
+    // The name stays for connecting again.
+    expect(await phone.sync.services.syncStatus()).toMatchObject({
+      place: null,
+      deviceName: "Anna's phone",
+    });
+
+    // Offline, or a server that does not know the route: Stop still stops.
+    for (const how of ["offline", "old"] as const) {
+      answer = how;
+      await connect();
+      await phone.sync.services.stopSync();
+      expect(await phone.sync.services.syncStatus()).toMatchObject({ place: null });
+      expect(tokens.token).toBeNull();
+    }
+    // A server that never answers does not hold Stop up.
+    answer = "hang";
+    await connect();
+    await phone.sync.services.stopSync();
+    expect(await phone.sync.services.syncStatus()).toMatchObject({ place: null });
+    expect(given).toHaveLength(4);
+  });
+
+  it("a paired token the server refuses says the server did not accept this device", async () => {
+    const clock = { t: Date.UTC(2026, 11, 14, 9) };
+    const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");
+    let refuse = false;
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      refuse && new URL(String(input)).pathname !== "/api/sync/pair"
+        ? new Response("{}", { status: 401 })
+        : server.fetch(input, init)) as typeof globalThis.fetch;
+    const phone = await device("bbbbbbbbbbbb", fetch, clock, { tokens: memTokens() });
+    await phone.sync.services.connectServer({ server: SERVER, code: "ABCDE-FGHJK" }, "Phone");
+    refuse = true;
+    await expect(
+      phone.sync.services.setUpSync(
+        { kind: "server", url: SERVER, token: "", kept: true },
+        "start",
+        PASS,
+        "Phone",
+      ),
+    ).rejects.toThrow(/^Your server did not accept this device\.$/);
   });
 
   it("after Start new sync the first device is offered Start", async () => {
