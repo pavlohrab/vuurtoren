@@ -1581,8 +1581,10 @@ describe("secrets in the key store, not in plain storage", () => {
     });
     // Its revoked token does not go to the server's language server either.
     expect(await phone.sync.languageServer()).toBeNull();
-    // Stop syncing clears it; the device connects again from the start.
+    // Stop syncing clears it; the device connects again from the start. Its token is gone
+    // already, so nothing is sent for it.
     await phone.sync.services.stopSync();
+    expect(gone.calls).toBe(tried);
     expect(await phone.sync.auto("timer")).toMatchObject({
       ran: false,
       error: null,

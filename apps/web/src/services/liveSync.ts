@@ -929,6 +929,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
    */
   async function giveBack(): Promise<void> {
     const saved = read();
+    // The server dropped or refused the token already.
+    if (saved?.stopped === "loggedOut" || saved?.stopped === "refused") return;
     const paired = saved ? null : readPaired();
     const place: SyncPlace | undefined =
       saved?.place ?? (paired ? { kind: "server", url: paired, token: "", kept: true } : undefined);

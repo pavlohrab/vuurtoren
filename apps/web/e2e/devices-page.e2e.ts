@@ -156,7 +156,7 @@ test.describe("the server's page", () => {
     ).toBeVisible();
     await expect(
       page.getByText(
-        /^Press Show the QR code, then open Settings → Your devices in Vuurtoren on the device you want to connect\. On an Android phone, press Scan the code and scan the QR code from this page\./,
+        "Press Show the QR code, then open Settings → Your devices in Vuurtoren on the device you want to connect. On an Android phone, press Scan the code and scan the QR code from this page. On a computer or an iPhone, press Copy the link on this page and paste it under Connect with a pairing code.",
       ),
     ).toBeVisible();
     await page.getByRole("button", { name: "Delete" }).click();
