@@ -1513,6 +1513,42 @@ describe("secrets in the key store, not in plain storage", () => {
     expect(busy.calls).toBe(2);
   });
 
+  it("while a 429's wait runs, leaving sends nothing and Retry says the reason again", async () => {
+    const clock = { t: Date.UTC(2026, 10, 26, 9) };
+    const busy = { on: false, calls: 0 };
+    const inner = fakeServer(new Map(), "ksync_t");
+    const said = "Too many sign-in attempts. Wait a moment and try again.";
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!busy.on) return inner(input, init);
+      busy.calls++;
+      return Response.json(
+        { ok: false, error: said },
+        { status: 429, headers: { "retry-after": "600" } },
+      );
+    }) as typeof globalThis.fetch;
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock, { tokens: memTokens() });
+    await laptop.sync.services.setUpSync(
+      { kind: "server", url: SERVER, token: "ksync_t" },
+      "start",
+      PASS,
+      "Laptop",
+    );
+    busy.on = true;
+    clock.t += 60_000;
+    await laptop.sync.auto("timer");
+    expect(busy.calls).toBe(1);
+    // A change waits to go out, and the app is left.
+    await laptop.repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
+    clock.t += 30_000;
+    await laptop.sync.services.syncBeforeLeaving!();
+    expect(busy.calls).toBe(1);
+    // Retry in the top bar's popover runs as a start: it sends nothing and gives the reason again.
+    const retried = await laptop.sync.auto("start");
+    expect(retried).toMatchObject({ ran: false, place: "server", stopped: null });
+    expect((retried.error as Error).message).toBe(said);
+    expect(busy.calls).toBe(1);
+  });
+
   it("a typed token the server refuses stops automatic sync until Sync now works", async () => {
     const clock = { t: Date.UTC(2026, 10, 26, 9) };
     const refused = { on: false, calls: 0 };
