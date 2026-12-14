@@ -32,11 +32,15 @@ function wrap(db: Database): SyncDb {
   };
 }
 
-/** A backup file opened in memory, apart from the saved database. */
-function openBackup(sqlite3: Sqlite3, bytes: Uint8Array): Database {
+/** Put a database file into `db`, which is in memory, in place of what it holds. */
+function load(sqlite3: Sqlite3, db: Database, bytes: Uint8Array): void {
   const { capi, wasm } = sqlite3;
-  const db = new sqlite3.oo1.DB(":memory:", "c");
-  const p = wasm.allocFromTypedArray(bytes);
+  let p;
+  try {
+    p = wasm.allocFromTypedArray(bytes);
+  } catch (e) {
+    throw e instanceof sqlite3.WasmAllocError ? new BackupError(NO_MEMORY) : e;
+  }
   // Out of WAL mode, which a database in memory does not have.
   wasm.heap8u().set([1, 1], Number(p) + 18);
   const rc = capi.sqlite3_deserialize(
@@ -47,11 +51,20 @@ function openBackup(sqlite3: Sqlite3, bytes: Uint8Array): Database {
     bytes.length,
     capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_RESIZEABLE,
   );
-  if (rc !== 0) {
+  if (rc === capi.SQLITE_NOMEM) throw new BackupError(NO_MEMORY);
+  if (rc !== 0) throw new Error(`Could not load the backup (SQLite error ${rc}).`);
+}
+
+/** A backup file opened in memory, apart from the saved database. */
+function openBackup(sqlite3: Sqlite3, bytes: Uint8Array): Database {
+  const db = new sqlite3.oo1.DB(":memory:", "c");
+  try {
+    load(sqlite3, db, bytes);
+    return db;
+  } catch (e) {
     db.close();
-    throw new Error(`Could not load the backup (SQLite error ${rc}).`);
+    throw e;
   }
-  return db;
 }
 
 /**
@@ -70,11 +83,18 @@ function restore(
   const backup = openBackup(sqlite3, bytes);
   try {
     prepare(wrap(backup));
+    // No saved database (no storage in this browser): the one in memory takes the backup as it
+    // is. A copy would need the same page size, which a database in memory cannot change.
+    if (!capi.sqlite3_db_filename(live.pointer as number, "main")) {
+      load(sqlite3, live, capi.sqlite3_js_db_export(backup.pointer as number));
+      return;
+    }
     const copy = capi.sqlite3_backup_init(live, "main", backup, "main");
     if (!copy) throw new Error(capi.sqlite3_errmsg(live));
     const rc = capi.sqlite3_backup_step(copy, -1);
     capi.sqlite3_backup_finish(copy);
     if (rc === capi.SQLITE_IOERR || rc === capi.SQLITE_FULL) throw new BackupError(NO_SPACE);
+    if (rc === capi.SQLITE_NOMEM) throw new BackupError(NO_MEMORY);
     if (rc !== capi.SQLITE_DONE) {
       throw new Error(`Could not restore the backup (SQLite error ${rc}).`);
     }
@@ -85,7 +105,10 @@ function restore(
 
 /** A write failed. The browser does not say why, and no space is the cause a person can fix. */
 const NO_SPACE =
-  "The backup could not be saved on this device. Your data has not changed. Free some space on the device and restore the backup again.";
+  "The backup could not be restored on this device. Your data has not changed. Free some space on the device and restore the backup again.";
+
+const NO_MEMORY =
+  "There is not enough memory to restore this backup. Your data has not changed. Close other tabs and apps, and restore the backup again.";
 
 type Sqlite3 = Awaited<ReturnType<typeof sqlite3InitModule>>;
 

@@ -21,17 +21,30 @@ vi.mock("@sqlite.org/sqlite-wasm", async () => {
   const wasm = await WebAssembly.compile(await readFile(new URL("sqlite3.wasm", WASM)));
   return {
     default: () =>
-      init.default({
-        instantiateWasm: (
-          imports: WebAssembly.Imports,
-          done: (i: WebAssembly.Instance, m: WebAssembly.Module) => void,
-        ) => {
-          void WebAssembly.instantiate(wasm, imports).then((i) => done(i, wasm));
-          return {};
-        },
+      (
+        init.default({
+          instantiateWasm: (
+            imports: WebAssembly.Imports,
+            done: (i: WebAssembly.Instance, m: WebAssembly.Module) => void,
+          ) => {
+            void WebAssembly.instantiate(wasm, imports).then((i) => done(i, wasm));
+            return {};
+          },
+        }) as Promise<Sqlite3>
+      ).then((sqlite3) => {
+        // A test turns this on: the worker's memory is used up.
+        const alloc = sqlite3.wasm.allocFromTypedArray.bind(sqlite3.wasm);
+        sqlite3.wasm.allocFromTypedArray = (bytes) => {
+          if (noMemory.on) throw new sqlite3.WasmAllocError("Allocation failed.");
+          return alloc(bytes);
+        };
+        return sqlite3;
       }),
   };
 });
+
+type Sqlite3 = Awaited<ReturnType<typeof import("@sqlite.org/sqlite-wasm").default>>;
+const noMemory = vi.hoisted(() => ({ on: false }));
 
 /**
  * A restore here has about 700 moments, and opening one takes about 40 ms. The first and last 20
@@ -122,8 +135,11 @@ class Storage {
   }
 }
 
-/** A page that opens this storage: a new worker (packages/db/src/web/worker.ts) and its driver. */
-async function openPage(storage: Storage): Promise<WebDriver> {
+/**
+ * A page that opens this storage: a new worker (packages/db/src/web/worker.ts) and its driver.
+ * Without storage the page has the worker's database in memory.
+ */
+async function openPage(storage: Storage | null): Promise<WebDriver> {
   const listeners: ((ev: { data: WorkerResponse }) => void)[] = [];
   const scope = {
     location: { href: "http://localhost/worker.js" },
@@ -133,19 +149,24 @@ async function openPage(storage: Storage): Promise<WebDriver> {
   vi.stubGlobal("self", scope);
   vi.stubGlobal("location", scope.location);
   vi.stubGlobal("navigator", {
-    storage: { getDirectory: () => Promise.resolve(storage.directory()) },
+    storage: {
+      getDirectory: () =>
+        storage ? Promise.resolve(storage.directory()) : Promise.reject(new Error("no storage")),
+    },
   });
   vi.resetModules();
   await import("./worker.js");
   const worker: WorkerLike = {
-    postMessage: (data) => scope.onmessage!({ data }),
+    // Structured clone, like a real worker boundary, with what the page hands over.
+    postMessage: (data, transfer) =>
+      scope.onmessage!({ data: structuredClone(data, transfer ? { transfer } : {}) }),
     addEventListener(type: string, fn: never) {
       if (type === "message") listeners.push(fn);
     },
     terminate() {},
   };
   const driver = await createWorkerDriver(worker, "t");
-  expect(driver.persistent).toBe(true);
+  expect(driver.persistent).toBe(storage !== null);
   return driver;
 }
 
@@ -248,8 +269,9 @@ describe("a restore the browser kills", () => {
     await killedAnywhere(await backup(80, 120), "PRAGMA cache_size = 10");
   }, 120_000);
 
-  it("opens the whole old or the whole new database (another page size)", async () => {
-    await killedAnywhere(await backup(20, 40, "PRAGMA page_size = 8192"));
+  it("opens the whole old or the whole new database (a backup with small pages)", async () => {
+    // The saved database has the library's 8192-byte pages, the other backups 4096.
+    await killedAnywhere(await backup(20, 40, "PRAGMA page_size = 1024"));
   }, 120_000);
 
   it("leaves the saved data when there is no space for the backup, and says what to do", async () => {
@@ -258,7 +280,7 @@ describe("a restore the browser kills", () => {
     // Enough for a small backup, not for the old data and this one.
     storage.quota = storage.size() + 100 * 1024;
     await expect(driver.importFile(await backup(80, 120))).rejects.toThrow(
-      "The backup could not be saved on this device. Your data has not changed. Free some space on the device and restore the backup again.",
+      "The backup could not be restored on this device. Your data has not changed. Free some space on the device and restore the backup again.",
     );
     expect(await contents(driver)).toBe(saved.before);
     // Still writable here once there is space, and the next page finds the same data.
@@ -293,5 +315,35 @@ describe("a restore the browser kills", () => {
     const driver = await openPage(new Storage(new Map(saved.files)));
     await driver.importFile(bytes);
     expect(await driver.exec("SELECT count(*) AS n FROM events")).toEqual([{ n: 5 }]);
+  });
+
+  it("says so in plain words when the memory runs out, and keeps the data", async () => {
+    const driver = await openPage(new Storage(new Map(saved.files)));
+    noMemory.on = true;
+    try {
+      await expect(driver.importFile(await backup(5, 4))).rejects.toThrow(
+        "There is not enough memory to restore this backup. Your data has not changed. Close other tabs and apps, and restore the backup again.",
+      );
+    } finally {
+      noMemory.on = false;
+    }
+    expect(await contents(driver)).toBe(saved.before);
+  });
+
+  it("restores a backup with other pages into the database in memory (no storage)", async () => {
+    for (const pages of [1024, 4096, 16384]) {
+      const driver = await openPage(null);
+      await createRepository(driver);
+      await driver.importFile(await backup(5, 4, `PRAGMA page_size = ${pages}`));
+      expect(await driver.exec("SELECT count(*) AS n FROM events")).toEqual([{ n: 5 }]);
+      expect(await driver.exec("PRAGMA integrity_check")).toEqual([{ integrity_check: "ok" }]);
+    }
+  });
+
+  it("hands the backup to the worker without a copy", async () => {
+    const driver = await openPage(new Storage(new Map(saved.files)));
+    const bytes = await backup(5, 4);
+    await driver.importFile(bytes);
+    expect(bytes.byteLength).toBe(0);
   });
 });
