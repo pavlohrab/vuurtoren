@@ -60,15 +60,24 @@ export function BlockedScreen({
   );
 }
 
-/** The app could not open its data (the desktop app's file). Nothing was changed. */
-export function StartFailedScreen({ reason }: { reason: string }) {
+/** The app could not open its data (the desktop app's file, or the browser's). Nothing was changed. */
+export function StartFailedScreen({
+  reason,
+  browser = false,
+}: {
+  reason: string;
+  browser?: boolean | undefined;
+}) {
   return (
     <Page title="Vuurtoren could not start">
       <p role="alert" style={{ margin: 0 }}>
         {reason}
       </p>
       <p style={{ margin: 0, color: "var(--ink-muted)" }}>
-        Nothing was changed or deleted. Close other programs that may use the file and try again.
+        Nothing was changed or deleted.{" "}
+        {browser
+          ? "Press Try again. If this page comes back, close your browser or the Vuurtoren app completely and open it again."
+          : "Close other programs that may use the file and try again."}
       </p>
       <div className="row">
         <Button variant="primary" onClick={() => location.reload()}>
@@ -141,8 +150,8 @@ export function ClosingScreen({ stuck }: { stuck: boolean }) {
         was changed or deleted.
       </p>
       <p style={{ margin: 0, color: "var(--ink-muted)" }}>
-        Close your other Vuurtoren tabs and press Try again. If that doesn&apos;t help, close your
-        browser and open it again.
+        Close Vuurtoren everywhere else and press Try again. If this page comes back, close your
+        browser or the Vuurtoren app completely and open it again.
       </p>
       <div className="row">
         <Button variant="primary" onClick={() => location.reload()}>
