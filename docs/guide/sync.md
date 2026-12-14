@@ -75,7 +75,8 @@ stop working.
 Connect every device again. On each device, open Settings → Your devices and choose **Stop
 syncing**. Your data stays on the device. Then connect it with a new pairing code, as described
 above. The first device that connects is offered **Start syncing from this device**, and the others
-are offered **Join your synced data**.
+are offered **Join your synced data**. The first device sends everything it holds, also the words
+and texts that came from devices you don't connect again.
 
 Next to an entry under **Earlier sync data**, **Put back** moves the current sync data aside and
 makes that earlier sync data the sync data again. Every device is logged out. Connect each one
@@ -121,9 +122,12 @@ the sync option you chose: your computer, your server, the folder or the WebDAV 
 
 ## Good to know
 
-You can change your passphrase in Settings → Your devices, and your other devices keep syncing. If
-you lose your passphrase, type the recovery key where Vuurtoren asks for the passphrase. To stop
-syncing on one device, use Settings → Your devices; its data stays on it.
+You can change your passphrase in Settings → Your devices, and your other devices keep syncing. On
+your server only one device can change the passphrase or make a new recovery key, the device that
+started the sync. After Put back, or when that device stops syncing, the first device that changes
+the passphrase can do it from then on. If you lose your passphrase, type the recovery key where
+Vuurtoren asks for the passphrase. To stop syncing on one device, use Settings → Your devices; its
+data stays on it. When the device can reach your server then, the server's page no longer lists it.
 
 If you lose a device, press **Remove** next to it on the server's page. The
 server logs that device out, so it can't sync until you connect it again. The words and texts on

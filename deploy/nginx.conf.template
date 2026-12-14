@@ -92,7 +92,8 @@ server {
         proxy_set_header X-Original-Method $request_method;
     }
 
-    # A refused check answers JSON (like the api), which the app turns into its sign-in screen.
+    # A refused check answers JSON (like the api): the page shows its sign-in again, and a device
+    # says the server logged it out or did not accept it.
     # (No add_header here: it would replace the security headers above for this response.)
     location @vuurtoren_signin_required {
         default_type application/json;
