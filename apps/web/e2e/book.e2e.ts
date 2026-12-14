@@ -28,6 +28,22 @@ async function openStory(page: Page): Promise<void> {
   await page.waitForTimeout(600);
 }
 
+/**
+ * A long story of several screens to a page, in the demo. A new learner's start writes 5,000 words
+ * to the database first. With ten tests at once that took 27 of the 60 s a test has.
+ */
+async function openLongStory(page: Page): Promise<void> {
+  await page.goto("/?demo");
+  await page.goto("/library");
+  await page.locator("summary", { hasText: "Other levels" }).first().click();
+  await page
+    .getByRole("button", { name: /Eline Vere/ })
+    .first()
+    .click();
+  await expect(page.locator(".book .k-tok").first()).toBeVisible();
+  await page.waitForTimeout(600);
+}
+
 /** The lowest word on this screen. */
 async function lowestWord(page: Page): Promise<Locator> {
   const i = await page.evaluate(() => {
@@ -209,16 +225,8 @@ test.describe("phone 412px", () => {
   });
 
   test("two quick taps turn two screens: a tap during a turn is not lost", async ({ page }) => {
-    await openStory(page);
-    // A long story, so two turns stay within its first page.
-    await page.goto("/library");
-    await page.locator("summary", { hasText: "Other levels" }).first().click();
-    await page
-      .getByRole("button", { name: /Eline Vere/ })
-      .first()
-      .click();
-    await expect(page.locator(".book .k-tok").first()).toBeVisible();
-    await page.waitForTimeout(600);
+    // Two turns stay within its first page.
+    await openLongStory(page);
     // Where the text stands: the first word fully on screen.
     const firstShown = () =>
       page.evaluate(() => {
@@ -302,16 +310,8 @@ test.describe("phone 412px", () => {
       if (m.type() === "error" && /reading 'slice'|undefined is not an object/.test(m.text()))
         errors.push(m.text());
     });
-    await openStory(page);
-    // A long story: its pages run over several screens, so turning moves to later pages.
-    await page.goto("/library");
-    await page.locator("summary", { hasText: "Other levels" }).first().click();
-    await page
-      .getByRole("button", { name: /Eline Vere/ })
-      .first()
-      .click();
-    await expect(page.locator(".book .k-tok").first()).toBeVisible();
-    await page.waitForTimeout(600);
+    // Turning moves to later pages.
+    await openLongStory(page);
     const words = page.locator(".book .k-tok[data-i]");
     const vp = (await page.locator(".book-vp").boundingBox())!;
     const onScreen = await words.evaluateAll((els) => {
