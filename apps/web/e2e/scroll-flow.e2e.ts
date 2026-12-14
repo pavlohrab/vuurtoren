@@ -1029,6 +1029,77 @@ test.describe("the place through a reflow", () => {
     });
   }
 
+  test.describe("while the text scrolls", () => {
+    test.use({ viewport: SIZES[0]!, hasTouch: true, isMobile: true });
+
+    /** The first paragraph grows by `px`, as when its English comes in, once past `from`. */
+    const growAt = (page: Page, from: number, px: number) =>
+      page.evaluate(
+        ([start, by]) =>
+          new Promise<void>((done) => {
+            const el = document.querySelector<HTMLElement>(".scroll-flow")!;
+            const look = () => {
+              if (el.scrollTop < start!) return void requestAnimationFrame(look);
+              el.querySelector<HTMLElement>(".k-reader p")!.style.paddingTop = `${by}px`;
+              done();
+            };
+            look();
+          }),
+        [from, px] as const,
+      );
+
+    test("a volume key's step goes on when the lines move", async ({ page }) => {
+      await withVolumeKeys(page);
+      await openLong(page);
+      await scrollTo(page, 2400);
+      await placeIsSaved(page);
+      const start = await scrollTopOf(page);
+      // A step on its own.
+      await pressVolume(page, 1);
+      const one = (await scrolledFrom(page, start)) - start;
+      expect(one).toBeGreaterThan(400);
+      const from = start + one;
+      const grown = growAt(page, from + 60, 300);
+      await pressVolume(page, 1);
+      await grown;
+      await expect.poll(() => scrollTopOf(page)).toBeGreaterThan(from + one + 298);
+      await settled(page);
+      expect(Math.abs((await scrollTopOf(page)) - (from + one + 300))).toBeLessThanOrEqual(2);
+    });
+
+    test("the word scrolled to is the one saved when the lines move before it is read", async ({
+      page,
+    }) => {
+      await openLong(page);
+      await scrollTo(page, 2400);
+      await placeIsSaved(page);
+      const saves = (await placeSaves(page)).length;
+      // One more small scroll in the frame after the lines moved, as a finger makes.
+      await page.locator(".scroll-flow").evaluate(
+        (el) =>
+          new Promise<void>((done) => {
+            el.scrollTop += 600;
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                el.querySelector<HTMLElement>(".k-reader p")!.style.paddingTop = "300px";
+                el.scrollTop += 50;
+                done();
+              }),
+            );
+          }),
+      );
+      await placeIsSaved(page, saves + 1);
+      await settled(page);
+      // 650 px on in the old lines, and the 300 px the text above grew by.
+      expect(Math.abs((await scrollTopOf(page)) - 3350)).toBeLessThanOrEqual(2);
+      const word = (await topLine(page))!.i;
+      await page.reload();
+      await expect(page.locator(".scroll-flow .k-tok").first()).toBeVisible();
+      await settled(page);
+      await expect.poll(async () => (await topLine(page))?.i).toBe(word);
+    });
+  });
+
   for (const size of SIZES) {
     test.describe(`${size.width}x${size.height}`, () => {
       test.use({ viewport: size, hasTouch: size.width < 700, isMobile: size.width < 700 });
