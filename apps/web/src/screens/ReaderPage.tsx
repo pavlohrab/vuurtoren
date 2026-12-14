@@ -104,6 +104,11 @@ const WPM_KEY = "vuurtoren-reading-wpm";
 /** How long the place waits before it is saved, so quick turns make one event. */
 const PLACE_DELAY = 1500;
 type Place = NonNullable<ReadingView["text"]["place"]>;
+/**
+ * The newest place asked for per text, kept across visits. A load of the text can bring an
+ * older place into the cache, so the save after a pass reads it from here.
+ */
+const newestPlace = new Map<string, Place>();
 /** On a phone the reading controls go again after this long without a touch on them. */
 const CONTROLS_IDLE_MS = 4000;
 /** On a computer the bar's reading tools fade after this long without the mouse or a key. */
@@ -1252,11 +1257,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     } finally {
       passing.current = false;
       // A place saved during this pass is older than the pages recorded after it, so it is saved
-      // again. The cache has the newest one, also when the text was left and opened again.
+      // again. The newest place is saved, also when the text was left and opened again since.
       const ps = placeSave.current;
-      const place =
-        ps.duringPass &&
-        (qc.getQueryData<ReadingView | null>(["reading", textId])?.text.place ?? ps.duringPass);
+      const place = ps.duringPass && newestPlace.get(textId);
       ps.duringPass = null;
       if (place) writePlace(place);
     }
@@ -1352,6 +1355,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const place = { segment: at >= 0 ? at : current, char };
     ps.run = () => {
       ps.run = null;
+      newestPlace.set(textId, place);
       // The text opened again soon comes from the cache, so the place goes there too.
       qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
         d ? { ...d, text: { ...d.text, place } } : d,
@@ -1361,6 +1365,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       writePlace(place);
     };
     ps.timer = window.setTimeout(() => ps.run?.(), PLACE_DELAY);
+  };
+  /** Mark as not read: no place is saved after it, also not by a pass that is running. */
+  const forgetPlace = () => {
+    const ps = placeSave.current;
+    window.clearTimeout(ps.timer);
+    ps.run = null;
+    ps.duringPass = null;
+    newestPlace.delete(textId);
   };
   useEffect(
     () => () => {
@@ -1769,7 +1781,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     onEditDetails={() => setDetailsOpen(true)}
                     onMarkNotRead={
                       services.markNotRead && (data.text.lastSegment > 0 || data.text.place)
-                        ? () =>
+                        ? () => {
+                            forgetPlace();
                             void services.markNotRead!(textId)
                               .then(async () => {
                                 await qc.invalidateQueries();
@@ -1781,7 +1794,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                               })
                               .catch((e: unknown) =>
                                 toast("Couldn't mark it as not read", errorText(e)),
-                              )
+                              );
+                          }
                         : undefined
                     }
                     onShortcuts={() => setShortcutsOpen(true)}

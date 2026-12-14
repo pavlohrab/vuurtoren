@@ -675,7 +675,7 @@ export interface TextSummary {
   lastSegment: number;
   /**
    * The place inside a page (ReadingPlace): the page and the character offset of the first word
-   * on the screen. Absent when the place's page was finished after the place was saved.
+   * on the screen. Absent when its page, or a later one, was finished after the place was saved.
    */
   place?: { segment: number; char: number };
   /** When it was last read on any device (its newest page or place, synced). */

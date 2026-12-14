@@ -865,7 +865,8 @@ async function openLong(page: Page, pages: Mode = "scroll"): Promise<void> {
   await page.addInitScript((p) => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p }));
     // The weekly cleanup of the database is done. It runs 20 s after the start, and a reload
-    // while it runs opens an empty database. That is a fault of its own.
+    // while it runs opens an empty database. That is a fault of its own. Take this line out when
+    // fix/db-reload is merged.
     localStorage.setItem("vuurtoren.compacted", String(Date.now()));
   }, pages);
   await watchPlaceSaves(page);
@@ -882,8 +883,8 @@ async function openLong(page: Page, pages: Mode = "scroll"): Promise<void> {
 }
 
 /**
- * Until the next load, the database takes `ms` longer over each page read. `saved` gives the
- * pages and places it has saved, in order.
+ * Until the next load, the database takes `ms` longer to record each page as read. `saved`
+ * gives the pages and places it has saved, in order.
  */
 async function slowPages(page: Page, ms: number): Promise<{ saved: () => Promise<string[]> }> {
   await page.evaluate((wait) => {

@@ -1149,6 +1149,8 @@ describe("ReaderPage: the place in Scroll", () => {
   const slowPages = async () => {
     const saved: string[] = [];
     const held: ((fail: boolean) => void)[] = [];
+    /** While set, a load of the text waits for it after reading the database. */
+    let readGate: Promise<void> | null = null;
     const base = createMockServices({ latencyMs: 0 });
     const id = await base.importText({
       kind: "paste",
@@ -1160,6 +1162,15 @@ describe("ReaderPage: the place in Scroll", () => {
       savePlace: async (...args) => {
         await base.savePlace!(...args);
         saved.push(`place ${args[1]}`);
+      },
+      getReading: async (...args) => {
+        const view = await base.getReading(...args);
+        if (readGate) await readGate;
+        return view;
+      },
+      markNotRead: async (...args) => {
+        await base.markNotRead!(...args);
+        saved.push("reset");
       },
       finishSegment: async (...args) => {
         const fail = await new Promise<boolean>((r) => held.push(r));
@@ -1187,8 +1198,18 @@ describe("ReaderPage: the place in Scroll", () => {
       await open();
       await waitFor(() => expect(flowScroller().scrollTop).toBe(topOf(word)));
     };
+    /** The next loads of the text wait until the returned function is called. */
+    const holdReads = () => {
+      let release = () => {};
+      readGate = new Promise<void>((r) => (release = r));
+      return () =>
+        act(async () => {
+          readGate = null;
+          release();
+        });
+    };
     const history = await open();
-    return { id, saved, held, history, open, next, savedPlace, reopensOn };
+    return { id, saved, held, history, open, next, savedPlace, reopensOn, holdReads };
   };
 
   it("a place saved during a slow pass is saved again after it", async () => {
@@ -1234,6 +1255,39 @@ describe("ReaderPage: the place in Scroll", () => {
     await new Promise((r) => setTimeout(r, 2000));
     await next();
     await reopensOn("blaffen");
+  });
+
+  it("a load of the text that started before the newest place does not bring an older one back", async () => {
+    const { saved, next, savedPlace, reopensOn, holdReads } = await slowPages();
+    scrollToWord("honden");
+    await savedPlace("place 1");
+    // A word action loads the text again, and that load read the database before the next move.
+    const release = holdReads();
+    await userEvent.click(screen.getByText("blaffen"));
+    await userEvent.click(await screen.findByRole("button", { name: "I know it" }));
+    scrollToWord("zingen");
+    await savedPlace("place 2");
+    await release();
+    await next();
+    await next();
+    await waitFor(() => expect(saved).toContain("page 1"));
+    expect(saved.filter((x) => x.startsWith("place")).at(-1)).toBe("place 2");
+    await reopensOn("zingen");
+  });
+
+  it("Mark as not read during a slow pass leaves no place", async () => {
+    const { saved, next, savedPlace } = await slowPages();
+    scrollToWord("zingen");
+    await savedPlace("place 2");
+    await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Mark as not read" }));
+    await waitFor(() => expect(saved).toContain("reset"));
+    // The pass goes on to the page before the word.
+    await next();
+    await next();
+    await waitFor(() => expect(saved).toContain("page 1"));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(saved.slice(saved.indexOf("reset"))).not.toContain("place 2");
   });
 
   it("the app closed during a slow pass reopens on the word", async () => {
