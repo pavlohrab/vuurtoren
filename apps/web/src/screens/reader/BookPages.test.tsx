@@ -84,8 +84,13 @@ async function finishAll() {
   await frames();
 }
 
-/** The first word of screen `n` and the last one on it, as the book reports them. */
-const first = (n: number) => ({ i: n * PER, char: n * PER * 10, last: n * PER + PER - 1 });
+/** Screen `n`, on its first word, as the book reports it. */
+const first = (n: number) => ({
+  first: n * PER,
+  i: n * PER,
+  char: n * PER * 10,
+  last: n * PER + PER - 1,
+});
 
 function renderBook(
   turn: ReaderPrefs["turn"],
@@ -243,6 +248,15 @@ describe("opening", () => {
     await frames();
     expect(b.flow.style.transform).toBe(b.at(2));
     expect(calls).toEqual([first(2), { screen: 2, screens: 5, anchor: first(2) }]);
+  });
+
+  it("opened on a word in the middle of a screen, it reports the screen's first word too", async () => {
+    const b = renderBook("fade", { start: { char: 230 } });
+    await frames();
+    expect(b.last()).toMatchObject({
+      screen: 2,
+      anchor: { first: 20, i: 23, char: 230, last: 29 },
+    });
   });
 });
 

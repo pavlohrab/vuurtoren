@@ -8,6 +8,12 @@ import { itemAtChar } from "./bookMath.js";
 /** The words of the text, in reading order. A blank still open is not one of them. */
 export const WORD = ".k-tok[data-i]";
 
+/** The words and the blanks still open, in reading order. */
+export const WORD_OR_BLANK = `${WORD}, .k-cloze[data-blank]`;
+
+/** The token index of a word or an open blank. */
+export const indexOf = (el: HTMLElement): number => Number(el.dataset["i"] ?? el.dataset["blank"]);
+
 /** Taps on these are the element's own (a word, a blank, a link, the practice card). */
 const OWN_TAP =
   ".k-tok, [data-tok], a, button, input, textarea, select, label, [role=button], [role=slider], .k-gmark, .page-end, .k-popover, [contenteditable=true]";
@@ -23,14 +29,16 @@ export const reducedMotion = (): boolean =>
 
 /** What is on screen: both page modes report it in this shape. */
 export interface FlowAnchor {
+  /** Token index of the first word or open blank on screen. */
+  first: number;
   /**
-   * Token index of the first word on screen, or, in Book, the word the screen was opened or
-   * kept on.
+   * Token index of the reader's word: the first word on screen, or, in Book, the one the screen
+   * was opened or kept on.
    */
   i: number;
   /** Its character offset in the text. */
   char: number;
-  /** Token index of the last word on screen. */
+  /** Token index of the last word or open blank on screen. */
   last: number;
 }
 
@@ -61,8 +69,8 @@ export function wordAtChar(
 }
 
 /**
- * The first and the last word whose first line is at least partly between viewTop and viewBottom.
- * It walks the words in order, so ask once per settle, not per frame.
+ * The words and open blanks whose first line is at least partly between viewTop and viewBottom.
+ * Null when no word is there. It walks the words in order, so ask once per settle, not per frame.
  */
 export function firstVisibleWord(
   root: HTMLElement,
@@ -71,17 +79,19 @@ export function firstVisibleWord(
   /** The character offset of word `i`. Words in the DOM carry only their index. */
   charOf: (i: number) => number | undefined,
 ): FlowAnchor | null {
+  let word = -1;
   let first = -1;
   let last = -1;
-  for (const el of root.querySelectorAll<HTMLElement>(WORD)) {
+  for (const el of root.querySelectorAll<HTMLElement>(WORD_OR_BLANK)) {
     const r = el.getBoundingClientRect();
     // Words run top to bottom, so once one starts below the view, none after it is visible.
     if (r.top >= viewBottom) break;
     if (r.bottom <= viewTop || wordStart(el).bottom <= viewTop) continue;
-    last = Number(el.dataset["i"]);
+    last = indexOf(el);
     if (first < 0) first = last;
+    if (word < 0 && el.matches(WORD)) word = last;
   }
-  return first < 0 ? null : { i: first, char: charOf(first) ?? 0, last };
+  return word < 0 ? null : { first, i: word, char: charOf(word) ?? 0, last };
 }
 
 /** The page that holds character `char`, or -1 when none does. */

@@ -28,6 +28,7 @@ function words() {
 function setup(props: Partial<React.ComponentProps<typeof ScrollFlow>> = {}) {
   const onAnchor = vi.fn();
   const onOpen = vi.fn();
+  const onReflow = vi.fn();
   const onLift = vi.fn();
   const onMiddle = vi.fn();
   const handle = createRef<ScrollHandle>();
@@ -37,6 +38,7 @@ function setup(props: Partial<React.ComponentProps<typeof ScrollFlow>> = {}) {
       charOf={charOf}
       onOpen={onOpen}
       onAnchor={onAnchor}
+      onReflow={onReflow}
       onMiddle={onMiddle}
       lift={0}
       onLift={onLift}
@@ -54,7 +56,7 @@ function setup(props: Partial<React.ComponentProps<typeof ScrollFlow>> = {}) {
   /** Render again with other props, as the reader page does when a setting changes. */
   const change = (more: typeof props) => view.rerender(flow(more));
   const step = (dir: 1 | -1) => act(() => handle.current!.step(dir));
-  return { onAnchor, onOpen, onLift, onMiddle, step, scroller, change, ...view };
+  return { onAnchor, onOpen, onReflow, onLift, onMiddle, step, scroller, change, ...view };
 }
 
 /** Scroll like a finger: several events, then the quiet that settles. */
@@ -177,7 +179,7 @@ describe("ScrollFlow", () => {
     onAnchor.mockClear();
     scrollTo(scroller, 400);
     expect(onAnchor).toHaveBeenCalledTimes(1);
-    expect(onAnchor).toHaveBeenCalledWith({ i: 20, char: 200, last: 29 }, false);
+    expect(onAnchor).toHaveBeenCalledWith({ first: 20, i: 20, char: 200, last: 29 }, false);
   });
 
   it("opens on the same word as Book when the start is a quote before it", () => {
@@ -189,7 +191,7 @@ describe("ScrollFlow", () => {
     );
     expect(scroller.scrollTop).toBe(book * 20);
     expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(onOpen).toHaveBeenCalledWith({ i: book, char: charOf(book), last: 19 });
+    expect(onOpen).toHaveBeenCalledWith({ first: book, i: book, char: charOf(book), last: 19 });
     // Opening is not a move of the reader's.
     expect(onAnchor).not.toHaveBeenCalled();
   });
@@ -225,7 +227,7 @@ describe("ScrollFlow", () => {
   it("a text size step and back puts the text where it was, and reads no new place", () => {
     const { onAnchor, scroller } = setup({ start: { char: 0 } });
     scrollTo(scroller, 415); // word 20 at the top, partly above the edge
-    expect(onAnchor).toHaveBeenLastCalledWith({ i: 20, char: 200, last: 30 }, false);
+    expect(onAnchor).toHaveBeenLastCalledWith({ first: 20, i: 20, char: 200, last: 30 }, false);
     onAnchor.mockClear();
     lineH = 10; // smaller text: word 20 goes above the edge
     reflow(scroller);
@@ -234,6 +236,18 @@ describe("ScrollFlow", () => {
     reflow(scroller);
     act(() => void vi.advanceTimersByTime(500));
     expect(scroller.scrollTop).toBe(415);
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  it("says what is on screen once the lines have moved, with no new place", () => {
+    const { onAnchor, onReflow, scroller } = setup({ start: { char: 0 } });
+    lineH = 40; // the English came in under every word
+    reflow(scroller);
+    reflow(scroller);
+    expect(onReflow).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(500));
+    expect(onReflow).toHaveBeenCalledTimes(1);
+    expect(onReflow).toHaveBeenCalledWith({ first: 0, i: 0, char: 0, last: 4 });
     expect(onAnchor).not.toHaveBeenCalled();
   });
 

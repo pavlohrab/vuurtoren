@@ -47,6 +47,11 @@ interface Props {
    * the lift became scroll, or the text came down as the sheet closed.
    */
   onAnchor: (a: FlowAnchor, byLift: boolean) => void;
+  /**
+   * The words on screen after the lines moved (an answer or a font came in, the text size
+   * changed). The reader did not move, so this is not a place to save.
+   */
+  onReflow: (a: FlowAnchor) => void;
   /** A tap that is not on a word: hide or show the bars. */
   onMiddle: () => void;
   /** Lift the text by this much, so a word stays above the word sheet (px). */
@@ -82,6 +87,7 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
   // What the last read found: the first word, and how much lift was left.
   const read = useRef({ i: -1, lift: 0 });
   const timer = useRef(0);
+  const reflowTimer = useRef(0);
   // Where the flow last put the scroll itself, on opening or after a reflow: that scroll is not
   // the reader's, so it is not read as a place.
   const ownTop = useRef<number | null>(null);
@@ -128,6 +134,10 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
     props.onLift(rest);
     return rest;
   };
+
+  /** The words on screen now. It walks the words, so ask once per settle. */
+  const wordsSeen = (root: HTMLElement) =>
+    firstVisibleWord(root, viewTop(root), root.getBoundingClientRect().bottom, props.charOf);
 
   /**
    * Read the first word on screen (once per settle: it walks the words) and tell the reader.
@@ -279,15 +289,24 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
     ownTop.current = root.scrollTop;
     const i = Number(el.dataset["i"]);
     read.current.i = i;
-    const seen = firstVisibleWord(
-      root,
-      viewTop(root),
-      root.getBoundingClientRect().bottom,
-      props.charOf,
-    );
-    props.onOpen({ i, char: props.charOf(i) ?? 0, last: seen?.last ?? i });
+    const seen = wordsSeen(root);
+    props.onOpen({
+      first: seen?.first ?? i,
+      i,
+      char: props.charOf(i) ?? 0,
+      last: seen?.last ?? i,
+    });
   });
   useLayoutEffect(() => open(), [open]);
+
+  /** Report the words on screen once the lines are still. */
+  const reflowed = useStableHandler(() => {
+    window.clearTimeout(reflowTimer.current);
+    reflowTimer.current = window.setTimeout(() => {
+      const seen = rootRef.current && wordsSeen(rootRef.current);
+      if (seen) props.onReflow(seen);
+    }, SETTLE_MS);
+  });
 
   // A resize (text size, rotation) moves the words: put the first word back where it was.
   useEffect(() => {
@@ -297,11 +316,15 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
     const ro = new ResizeObserver(() => {
       setSide();
       keep();
+      reflowed();
     });
     ro.observe(root);
     if (inner) ro.observe(inner);
-    return () => ro.disconnect();
-  }, [setSide, keep]);
+    return () => {
+      ro.disconnect();
+      window.clearTimeout(reflowTimer.current);
+    };
+  }, [setSide, keep, reflowed]);
 
   // The sheet closed on a text that was still lifted: the text comes down, so the place moves.
   useEffect(() => {

@@ -15,7 +15,7 @@ import { ModeMenu } from "./reader/ModeMenu.js";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
 import { BookScrub } from "./reader/BookScrub.js";
 import { minutesFor } from "./reader/bookMath.js";
-import type { FlowAnchor } from "./reader/flowAnchor.js";
+import { type FlowAnchor, segmentAtChar } from "./reader/flowAnchor.js";
 import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
@@ -351,6 +351,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [bookAt, setBookAt] = useState({ screen: 0, screens: 1 });
   /** The words on screen, from Book or Scroll. In Scroll null until the reader has scrolled. */
   const [at, setAt] = useState<FlowAnchor | null>(null);
+  /** The same, also when the text opens and when its lines move. The place is never read from it. */
+  const [screenWords, setScreenWords] = useState<FlowAnchor | null>(null);
   /** How far the text is lifted so the tapped word shows above the word sheet. */
   const [lift, setLift] = useState(0);
   // Book and Scroll switched mid-text, or the text planned again: the flow opens on the same word.
@@ -360,6 +362,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     if (at) setStartPlace({ char: at.char });
     if (shownFlow.book !== book) {
       setAt(null);
+      setScreenWords(null);
       setLift(0);
     }
   }
@@ -1113,6 +1116,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   }, [volumeOn]);
 
   const charOfToken = useCallback((i: number) => data?.tokens[i]?.start, [data]);
+  const onFlowOpen = (a: FlowAnchor) => {
+    onOpen(a);
+    setScreenWords(a);
+  };
   const onBookScreen = ({ screen, screens, anchor }: BookScreen) => {
     if (screen !== bookAt.screen) {
       setLift(0);
@@ -1121,11 +1128,13 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     }
     setBookAt({ screen, screens });
     setAt(anchor);
+    setScreenWords(anchor);
     if (anchor) savePlaceSoon(anchor.char);
   };
   /** Scroll mode: the words on screen, reported once the scrolling settles. */
   const onScrollAnchor = (a: FlowAnchor, byLift: boolean) => {
     setAt(a);
+    setScreenWords(a);
     // The same word again (a small scroll): the place did not move.
     if (a.char === at?.char) return;
     // Scrolling on puts the controls away on a phone, as a page turn does.
@@ -1226,7 +1235,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     );
   }
 
-  const allAnswered = plan.clozes.every((i) => credits.has(i) || revealed.has(i));
+  // Show answers opens the blanks of every page with a word on screen, or of the current page
+  // until Book or Scroll has reported its words.
+  const pageOf = (i: number) => segmentAtChar(flowPlans, charOfToken(i) ?? -1);
+  const from = screenWords ? pageOf(screenWords.first) : -1;
+  const screenPlans =
+    screenWords && from >= 0 ? flowPlans.slice(from, pageOf(screenWords.last) + 1) : [plan];
+  const screenBlanks = screenPlans.flatMap((p) => p.clozes);
+  const allAnswered = screenBlanks.every((i) => credits.has(i) || revealed.has(i));
   const closeHard = () => {
     writeLocal(`${HARD_SEEN}${textId}`, "1");
     setHardSeen(true);
@@ -1519,9 +1535,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     readingFocus={readingFocus}
                     onFocusMode={() => setReadingFocus((v) => !v)}
                     onShowAnswers={
-                      blanks && plan.clozes.length > 0 && !allAnswered
-                        ? () => session.reveal(new Set(plan.clozes))
-                        : undefined
+                      blanks && !allAnswered ? () => session.reveal(screenBlanks) : undefined
                     }
                     onSimplify={aiReady ? () => setSimplifyAt(current) : undefined}
                     onEditDetails={() => setDetailsOpen(true)}
@@ -1592,7 +1606,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             lang={data.text.lang}
             start={flowStart}
             charOf={charOfToken}
-            onOpen={onOpen}
+            onOpen={onFlowOpen}
             // One flow: only the end of the text leads on (to the finish).
             canLeave={(dir) => dir > 0 && !finishing && !complete}
             onLeave={() => void session.finishFlow()}
@@ -1608,8 +1622,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             key={`flow-${epoch}`}
             start={flowStart}
             charOf={charOfToken}
-            onOpen={onOpen}
+            onOpen={onFlowOpen}
             onAnchor={onScrollAnchor}
+            onReflow={setScreenWords}
             onMiddle={() => setBare((v) => !v)}
             lift={inspectorOpen ? lift : 0}
             onLift={(rest) => {

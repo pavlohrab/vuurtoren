@@ -25,7 +25,7 @@ describe("firstVisibleWord", () => {
       [40, 60],
       [60, 80],
     ]);
-    expect(firstVisibleWord(root, 50, 400, charOf)).toEqual({ i: 1, char: 10, last: 2 });
+    expect(firstVisibleWord(root, 50, 400, charOf)).toEqual({ first: 1, i: 1, char: 10, last: 2 });
   });
 
   it("skips a word that ends exactly at the top edge", () => {
@@ -34,6 +34,22 @@ describe("firstVisibleWord", () => {
       [50, 70],
     ]);
     expect(firstVisibleWord(root, 50, 400, charOf)?.i).toBe(1);
+  });
+
+  it("counts an open blank at the edge as on screen, and never as the word", () => {
+    const root = fakeRoot([
+      [0, 20],
+      [20, 40],
+      [40, 60],
+      [60, 80],
+    ]);
+    for (const k of [1, 3]) {
+      const el = root.children[k] as HTMLElement;
+      el.className = "k-cloze";
+      delete el.dataset["i"];
+      el.dataset["blank"] = String(k);
+    }
+    expect(firstVisibleWord(root, 20, 400, charOf)).toEqual({ first: 1, i: 2, char: 20, last: 3 });
   });
 
   it("returns null when nothing is on screen", () => {

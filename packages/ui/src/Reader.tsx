@@ -297,6 +297,7 @@ function ReaderView({
             ) : null}
             <input
               data-tok=""
+              data-blank={t.i}
               className="k-cloze"
               type="text"
               size={Math.max(3, surface.length + 1)}

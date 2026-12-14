@@ -35,9 +35,11 @@ import {
 } from "./bookMath.js";
 import {
   type FlowAnchor,
+  indexOf,
   isOwnTap,
   reducedMotion,
   WORD,
+  WORD_OR_BLANK,
   wordAtChar,
   wordStart,
 } from "./flowAnchor.js";
@@ -210,20 +212,27 @@ export function BookPages(props: Props) {
     return screenAt(x, s.layout.step, s.screens);
   };
 
-  /** The anchor as it is reported, with the last word on the screen. */
+  /** The anchor as it is reported, with the first and the last word or open blank on the screen. */
   const anchorNow = (): FlowAnchor | null => {
     const s = st.current;
-    const char = s.anchor === null ? undefined : latest.current.charOf(s.anchor);
-    if (s.anchor === null || char === undefined) return null;
-    const list = words();
-    const k = lastOnScreen(list.length, (i) => screenOf(list[i]!), s.screen);
-    return { i: s.anchor, char, last: k >= 0 ? Number(list[k]!.dataset["i"]) : s.anchor };
+    const i = s.anchor;
+    const char = i === null ? undefined : latest.current.charOf(i);
+    if (i === null || char === undefined) return null;
+    const list = flowRef.current?.querySelectorAll<HTMLElement>(WORD_OR_BLANK) ?? [];
+    const on = (n: number) => screenOf(list[n]!);
+    const at = (k: number) => (k >= 0 ? indexOf(list[k]!) : i);
+    return {
+      first: at(firstOnScreen(list.length, on, s.screen)),
+      i,
+      char,
+      last: at(lastOnScreen(list.length, on, s.screen)),
+    };
   };
 
   const report = () => {
     const s = st.current;
     const anchor = anchorNow();
-    const key = `${s.screen}/${s.screens}/${anchor?.i}/${anchor?.last}`;
+    const key = `${s.screen}/${s.screens}/${anchor?.first}/${anchor?.i}/${anchor?.last}`;
     if (key === s.lastReport) return;
     s.lastReport = key;
     latest.current.onScreen({ screen: s.screen, screens: s.screens, anchor });

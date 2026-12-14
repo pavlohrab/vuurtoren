@@ -844,6 +844,59 @@ test.describe("a long text", () => {
   });
 });
 
+/** Paragraphs the demo hides words in, each its own page or close to it. */
+const BLANKS = Array(12)
+  .fill(
+    "De markt is elke zaterdag open. Mijn buurvrouw koopt daar verse kaas en brood. Haar man heeft twee kinderen en een grote hond. De hond blaft hard als iemand langskomt.",
+  )
+  .join("\n\n");
+
+/** The open blanks the reader can see, and all of them. */
+const openBlanks = (page: Page) =>
+  page.evaluate(() => {
+    const view = document.querySelector(".scroll-flow, .book-vp")!.getBoundingClientRect();
+    const all = [...document.querySelectorAll("input.k-cloze")];
+    const seen = all.filter((el) => {
+      const r = el.getBoundingClientRect();
+      return (
+        r.bottom > view.top && r.top < view.bottom && r.right > view.left && r.left < view.right
+      );
+    });
+    return { seen: seen.length, all: all.length };
+  });
+
+for (const size of SIZES)
+  for (const mode of ["turn", "scroll"] as const)
+    test(`Show answers opens every blank on screen (${mode}, ${size.width})`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.addInitScript(
+        (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p })),
+        mode,
+      );
+      await page.goto("/import?demo");
+      await page.getByLabel("Dutch text", { exact: true }).fill(BLANKS);
+      await page.getByRole("button", { name: "Add text" }).click();
+      await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+      await tab(page, "Cloze");
+      const before = await openBlanks(page);
+      expect(before.seen).toBeGreaterThan(1);
+      expect(before.all).toBeGreaterThan(before.seen);
+      await shot(page, `answers-${mode}-${size.width}-before`);
+
+      const more = page.getByRole("button", { name: "More reading options" });
+      if (!(await more.isVisible()))
+        await page.getByRole("button", { name: "Reading controls" }).click();
+      await more.click();
+      await page.getByRole("menuitem", { name: "Show answers" }).click();
+      await expect.poll(async () => (await openBlanks(page)).seen).toBe(0);
+      // The text further on keeps its blanks.
+      expect((await openBlanks(page)).all).toBeGreaterThan(0);
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await shot(page, `answers-${mode}-${size.width}-${colorScheme}`);
+      }
+    });
+
 /** A made-up word for paragraph sentence `n`, so no two sentences are the same. */
 const noun = (n: number) => {
   let w = "";

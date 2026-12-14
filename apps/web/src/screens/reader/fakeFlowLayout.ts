@@ -37,8 +37,9 @@ export function fakeFlowLayout(maxTop = Infinity): () => void {
   Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
     if (this.classList.contains("scroll-flow")) return box(0, VIEW);
     const scroller = this.closest<HTMLElement>(".scroll-flow");
-    if (!scroller || this.dataset["i"] === undefined) return rect.call(this);
-    const top = FADE_PX + Number(this.dataset["i"]) * LINE - scroller.scrollTop - liftOf(this);
+    const index = this.dataset["i"] ?? this.dataset["blank"];
+    if (!scroller || index === undefined) return rect.call(this);
+    const top = FADE_PX + Number(index) * LINE - scroller.scrollTop - liftOf(this);
     return box(top, LINE);
   };
   return () => {
@@ -113,7 +114,14 @@ export function fakeBookLayout(start = 0): () => void {
     const step = css("--book-vw") + css("--book-gap");
     const last = () =>
       Math.max(...[...flow.querySelectorAll<HTMLElement>("[data-i]")].map((e) => +e.dataset["i"]!));
-    const i = this.dataset["i"] !== undefined ? Number(this.dataset["i"]) : last();
+    // A grammar mark is at its sentence's first word. Anything else without an index is the end.
+    const words = () => [...flow.querySelectorAll<HTMLElement>("[data-i]")];
+    const at = this.classList.contains("k-gmark")
+      ? words().find((w) => this.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING)
+      : this;
+    // An open blank has its index in data-blank.
+    const index = at?.dataset["i"] ?? at?.dataset["blank"];
+    const i = index !== undefined ? Number(index) : last();
     const left = Math.floor((i + shift) / BOOK_WORDS) * step;
     return { ...box(0, LINE), left, right: left + 10, x: left, width: 10 } as DOMRect;
   };

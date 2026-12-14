@@ -416,8 +416,8 @@ export function useReadingSession(deps: SessionDeps) {
 
   return {
     revealed,
-    /** Show answers: the blanks given count as revealed. */
-    reveal: setRevealed,
+    /** Show answers: these blanks count as revealed, next to the ones opened before. */
+    reveal: (blanks: readonly number[]) => setRevealed((r) => new Set([...r, ...blanks])),
     credits,
     pageTaps,
     finishing,

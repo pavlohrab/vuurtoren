@@ -16,6 +16,7 @@ import { recentErrors } from "./feedback/feedback.js";
 import { createMockServices } from "./services/mock.js";
 import {
   LINE,
+  fakeBookLayout,
   fakeFlowLayout,
   fakePhoneSheet,
   flowScroller,
@@ -876,6 +877,191 @@ describe("ReaderPage: while the analysis runs", () => {
       expect(document.querySelector(".book, .scroll-flow, .k-tok")).toBeNull();
     });
   }
+});
+
+describe("ReaderPage: Show answers opens the blanks on screen", () => {
+  let restoreLayout = () => {};
+  afterEach(() => {
+    restoreLayout();
+    restoreLayout = () => {};
+  });
+
+  /**
+   * The text in short pages that start at these words, each with the blanks given, opened at
+   * the saved word `at` (or at the start).
+   */
+  const inPages =
+    (pages: { first: string; blanks: string[] }[], at?: string) =>
+    (s: AppServices): AppServices => ({
+      ...s,
+      getReading: async (id: string) => {
+        const v = await s.getReading(id);
+        if (!v) return v;
+        const word = (w: string) =>
+          v.tokens.find((t) => v.text.content.slice(t.start, t.end) === w)!;
+        const starts = pages.map((p) => word(p.first).start);
+        const all = v.plans.flatMap((p) => p.tokens);
+        const place = at
+          ? { segment: segmentOf(starts, word(at).start), char: word(at).start }
+          : null;
+        return {
+          ...v,
+          text: { ...v.text, ...(place ? { place, lastSegment: place.segment } : {}) },
+          plans: starts.map((charStart, k) => {
+            const charEnd = starts[k + 1] ?? v.text.content.length;
+            const inPage = (i: number) =>
+              v.tokens[i]!.start >= charStart && v.tokens[i]!.start < charEnd;
+            const clozes = pages[k]!.blanks.map((b) => word(b).i);
+            return {
+              ...v.plans[0]!,
+              segment: { ...v.plans[0]!.segment, index: k, charStart, charEnd },
+              tokens: all
+                .filter((t) => inPage(t.i))
+                .map((t) =>
+                  clozes.includes(t.i)
+                    ? { ...t, label: "cloze" as const }
+                    : t.label === "cloze"
+                      ? { ...t, label: "known" as const }
+                      : t,
+                ),
+              clozes,
+            };
+          }),
+        };
+      },
+    });
+  const segmentOf = (starts: number[], char: number) => starts.filter((s) => s <= char).length - 1;
+  /**
+   * The blanks still open, by the word they hide. An open blank is an input with no token index;
+   * an opened one is the word, with its index.
+   */
+  const openBlanks = async (services: AppServices) => {
+    const v = (await services.getReading("t-utrecht"))!;
+    const text = new Map(v.tokens.map((t) => [t.i, v.text.content.slice(t.start, t.end)]));
+    return v.plans
+      .flatMap((p) => p.clozes)
+      .filter((i) => !document.querySelector(`.k-tok[data-i="${i}"]`))
+      .map((i) => text.get(i)!);
+  };
+  const showAnswers = async () => {
+    await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Show answers" }));
+  };
+
+  it("Show answers opens every blank on screen (Scroll, two pages on screen)", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    // «zus» and «woont» are on screen, on two pages; «trein» is further down, on a third.
+    const finish = vi.fn();
+    const { services } = setup("/read/t-utrecht", (s) => {
+      const paged = inPages([
+        { first: "Ik", blanks: ["zus"] },
+        { first: "Ze", blanks: ["woont"] },
+        { first: "Vandaag", blanks: ["trein"] },
+      ])(s);
+      return {
+        ...paged,
+        finishSegment: async (...args) => {
+          finish(...args);
+          return paged.finishSegment(...args);
+        },
+      };
+    });
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await waitFor(() => expect(document.querySelectorAll("input.k-cloze")).toHaveLength(3));
+    await showAnswers();
+    await waitFor(async () => expect(await openBlanks(services)).toEqual(["trein"]));
+    // Each page's own blank counts as revealed, once, and only where it was opened.
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+    await waitFor(() => expect(finish).toHaveBeenCalledTimes(3));
+    expect(finish.mock.calls.map((c) => [c[1], c[2].blankCredits])).toEqual([
+      [0, [0]],
+      [1, [0]],
+      [2, []],
+    ]);
+  });
+
+  it("Show answers in Book opens the blanks of the screen's pages", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    // Four words a screen. The first screen holds «Ik bel» (page 0) and «mijn zus» (page 1); the
+    // text opens at the saved «mijn», in the middle of that screen.
+    restoreLayout = fakeBookLayout();
+    const { services } = setup(
+      "/read/t-utrecht",
+      inPages(
+        [
+          { first: "Ik", blanks: ["bel"] },
+          { first: "mijn", blanks: ["zus"] },
+          { first: "Ze", blanks: ["woont"] },
+        ],
+        "mijn",
+      ),
+    );
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await waitFor(() => expect(document.querySelectorAll("input.k-cloze")).toHaveLength(3));
+    await showAnswers();
+    await waitFor(async () => expect(await openBlanks(services)).toEqual(["woont"]));
+  });
+
+  it("the answers shown stay open when the reader goes from Scroll to Book", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const { services } = setup(
+      "/read/t-utrecht",
+      inPages([
+        { first: "Ik", blanks: ["zus"] },
+        { first: "Vandaag", blanks: ["trein"] },
+      ]),
+    );
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await waitFor(() => expect(document.querySelectorAll("input.k-cloze")).toHaveLength(2));
+    await showAnswers();
+    await waitFor(async () => expect(await openBlanks(services)).toEqual(["trein"]));
+    act(() => writePrefs({ ...readPrefs(), pages: "turn" }));
+    await waitFor(() => expect(document.querySelector(".book")).not.toBeNull());
+    expect(await openBlanks(services)).toEqual(["trein"]);
+  });
+
+  it("opens a blank that is all the screen shows of its page", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    // The fourth screen holds «mooie stad met veel»: the end of page 0, hidden, and page 1.
+    restoreLayout = fakeBookLayout();
+    const { services } = setup(
+      "/read/t-utrecht",
+      inPages(
+        [
+          { first: "Ik", blanks: ["mooie"] },
+          { first: "stad", blanks: ["grachten"] },
+          { first: "Vandaag", blanks: ["trein"] },
+        ],
+        "met",
+      ),
+    );
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await waitFor(() => expect(document.querySelectorAll("input.k-cloze")).toHaveLength(3));
+    await showAnswers();
+    await waitFor(async () => expect(await openBlanks(services)).toEqual(["trein"]));
+  });
+
+  it("Show answers later on leaves the blanks opened before open", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const { services } = setup(
+      "/read/t-utrecht",
+      inPages([
+        { first: "Ik", blanks: ["zus"] },
+        { first: "Vandaag", blanks: ["trein", "boek"] },
+      ]),
+    );
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await waitFor(() => expect(document.querySelectorAll("input.k-cloze")).toHaveLength(3));
+    await showAnswers();
+    await waitFor(async () => expect(await openBlanks(services)).toEqual(["trein", "boek"]));
+    scrollToWord("Vandaag");
+    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await showAnswers();
+    await waitFor(async () => expect(await openBlanks(services)).toEqual([]));
+  });
 });
 
 describe("ReaderPage: every tap counts, wherever it is in the flow", () => {
