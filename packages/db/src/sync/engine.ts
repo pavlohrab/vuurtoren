@@ -527,10 +527,9 @@ export async function syncOnce(
     await checkKey(vault, key);
   } catch (err) {
     // A whole vault that this device's key does not open: the place holds other sync data now.
-    throw new OtherDataError(
-      "Sync was started again here from another device. Join it with the new passphrase.",
-      { cause: err },
-    );
+    throw new OtherDataError(`${placeName(store.kind, "The")} now holds different sync data.`, {
+      cause: err,
+    });
   }
   const state: SyncState = fresh ? { vault: vaultId(vault), received: {} } : saved;
   const me = repo.deviceId;

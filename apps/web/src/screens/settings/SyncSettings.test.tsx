@@ -7,7 +7,7 @@ import { createMockServices } from "../../services/mock.js";
 import type { SyncStatus } from "../../services/syncTypes.js";
 import type { AppServices } from "../../services/types.js";
 import { closeTopmost } from "../../shell/backStack.js";
-import { LoggedOutError } from "../../sync/errors.js";
+import { LoggedOutError, TokenRefusedError } from "../../sync/errors.js";
 
 function setup(over: Partial<AppServices> = {}): {
   services: AppServices;
@@ -169,6 +169,20 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByLabelText("App password")).toBeVisible();
     expect(screen.queryByText(/GitHub/)).toBeNull();
+  });
+
+  it("calls the second server Another Vuurtoren server once this device is connected to one", async () => {
+    const { unmount } = setup({ syncStatus: async () => OFF });
+    expect(await screen.findByRole("radio", { name: /^Your Vuurtoren server/ })).toBeVisible();
+    expect(screen.queryByRole("radio", { name: /^Another Vuurtoren server/ })).toBeNull();
+    unmount();
+    setup({ syncStatus: async () => ({ ...OFF, paired: "https://vuurtoren.example.org" }) });
+    expect(
+      await screen.findByRole("radio", {
+        name: /^Your Vuurtoren server\s*This device is connected to vuurtoren\.example\.org\.$/,
+      }),
+    ).toBeVisible();
+    expect(screen.getByRole("radio", { name: /^Another Vuurtoren server/ })).toBeVisible();
   });
 
   it("Start on a place that already has sync data shows its own screen: Join or change it", async () => {
@@ -599,8 +613,7 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
   });
 
   it("a place with other sync data says sync stopped too", async () => {
-    const error =
-      "Sync was started again here from another device. Join it with the new passphrase.";
+    const error = "Your server now holds different sync data.";
     const other: SyncStatus = { ...OUT, error, stopped: "otherData" };
     const { user } = setup({ syncStatus: async () => other });
     expect(await screen.findByRole("heading", { name: "Sync stopped" })).toBeVisible();
@@ -633,7 +646,7 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     setup({
       syncStatus: async () => ({
         ...phone,
-        error: "Your computer did not accept the sync token.",
+        error: new TokenRefusedError("computer").message,
         stopped: "refused" as const,
       }),
     });
@@ -648,7 +661,7 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
           ...OUT,
           scan: true,
           place: { kind: "server", label: "Your computer", computer: true },
-          error: "Your computer did not accept the sync token.",
+          error: new TokenRefusedError("computer").message,
           stopped,
         }),
       });

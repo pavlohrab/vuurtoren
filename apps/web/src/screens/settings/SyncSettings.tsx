@@ -67,7 +67,8 @@ function choices(status: SyncStatus): { id: Choice; title: string; sub: string }
       : [
           {
             id: "server" as const,
-            title: "Your Vuurtoren server",
+            // The connected server is Your Vuurtoren server, so this one is another.
+            title: status.paired ? "Another Vuurtoren server" : "Your Vuurtoren server",
             sub: "A Vuurtoren server you run yourself.",
           },
         ]),

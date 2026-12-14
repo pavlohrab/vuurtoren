@@ -43,6 +43,7 @@ import { HttpFail, json, readBody } from "./http-util.js";
 import {
   MAX_SYNC_FILE_BYTES,
   SyncFiles,
+  TOKEN_IN_USE,
   VAULT_NOT_YOURS,
   syncPath,
   syncWriteProblem,
@@ -259,7 +260,7 @@ export function createApiServer(opts: ApiOptions): Server {
     if (verdict.claim) {
       // Two first writes at once to different folders: one of them wins.
       if (!auth.syncTokens.claimDevice(who.tokenId, verdict.claim)) {
-        throw new HttpFail(403, "This sync token belongs to another device.");
+        throw new HttpFail(403, TOKEN_IN_USE);
       }
       console.log(`[vuurtoren-api] sync token ${who.tokenId} is now device ${verdict.claim}`);
     }

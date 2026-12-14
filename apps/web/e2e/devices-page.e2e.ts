@@ -129,6 +129,7 @@ test.describe("the server's Your devices page", () => {
     // And one far down the page: the line comes into view.
     api.state = "up";
     await page.getByRole("button", { name: "Remove" }).last().click();
+    await expect(page.locator("#confirm-title")).toHaveText("Remove “Device 8”?");
     api.state = "offline";
     await page.locator("#confirm-ok").click();
     await expect(error).toHaveText("The server did not answer. Try again in a minute.");
@@ -154,6 +155,25 @@ test.describe("the server's Your devices page", () => {
       "The earlier sync data was deleted.",
     );
     await expect(page.getByText("Sync data that was moved aside is listed here.")).toBeVisible();
+  });
+
+  test("Delete names the earlier sync data by its date, when it has one", async ({ page }) => {
+    const archives = [
+      { name: "vuurtoren-replaced-2", at: "2026-12-13T10:00:00Z", bytes: 4096 },
+      { name: "vuurtoren-replaced-1", at: "", bytes: 4096 },
+    ];
+    await devicesPage(page, { archives });
+    await page.goto(ORIGIN);
+    await page.locator("#start-new summary").click();
+    const title = page.locator("#confirm-title");
+    const rows = page.locator("#archives li");
+    const date = await rows.first().locator("strong").textContent();
+    expect(date).toMatch(/2026/);
+    await rows.first().getByRole("button", { name: "Delete" }).click();
+    await expect(title).toHaveText(`Delete the earlier sync data from ${date}?`);
+    await page.locator("#confirm button[value=cancel]").click();
+    await rows.last().getByRole("button", { name: "Delete" }).click();
+    await expect(title).toHaveText("Delete this earlier sync data?");
   });
 
   test("with sign-in on, the dialogs say every device is logged out", async ({ page }) => {

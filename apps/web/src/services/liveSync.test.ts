@@ -1090,7 +1090,11 @@ describe("a place that holds other sync data, or none (sign-in off: nobody is lo
     const s = await synced();
     await onServer(s.server, "archive");
     await staysStopped(s);
-    expect((await s.laptop.sync.services.syncStatus()).error).toMatch(/no longer holds/);
+    const gone = "Your server no longer holds this device's sync data.";
+    expect((await s.laptop.sync.services.syncStatus()).error).toBe(gone);
+    await expect(
+      s.laptop.sync.services.changeSyncPassphrase(PASS, "nieuwe lange zin"),
+    ).rejects.toThrow(gone);
   });
 
   it("after its own data is put back, opening the app again goes on and sends what waited", async () => {

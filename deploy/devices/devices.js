@@ -98,7 +98,7 @@ async function loadDevices() {
     remove.textContent = "Remove";
     remove.addEventListener("click", async () => {
       const ok = await ask(
-        "Remove this device?",
+        `Remove “${name.textContent}”?`,
         "It will be logged out from the server, and it syncs again only after you connect it again.",
         "Remove",
       );
@@ -241,8 +241,9 @@ async function putBack(c) {
 }
 
 async function deleteArchive(c) {
+  const date = when(c.at);
   const ok = await ask(
-    "Delete this earlier sync data for good?",
+    date ? `Delete the earlier sync data from ${date}?` : "Delete this earlier sync data?",
     "This can't be undone.",
     "Delete",
   );

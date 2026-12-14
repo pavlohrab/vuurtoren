@@ -475,7 +475,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     const store = await storeOf(saved.place);
     const vault = await readVault(store);
     if (!vault)
-      throw new Error(`${placeName(store.kind, "The")} no longer holds your Vuurtoren data.`);
+      throw new Error(`${placeName(store.kind, "The")} no longer holds this device's sync data.`);
     const key = await unlockVault(vault, secret);
     return { saved, store, vault, key };
   }

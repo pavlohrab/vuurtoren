@@ -33,7 +33,7 @@ import {
   writeVault,
 } from "./engine.js";
 import { LIGHT_ARGON2, memoryStore } from "../testing.js";
-import type { PlaceKind } from "./place.js";
+import { type PlaceKind, placeName } from "./place.js";
 import type { SyncStore } from "./store.js";
 
 const T0 = Date.UTC(2026, 10, 1, 12);
@@ -719,7 +719,7 @@ describe("sync vault", () => {
 
     // With its old key, B is told what happened, not that a passphrase is wrong.
     await expect(syncOnce(b, fresh, keyOld, { deviceName: "Phone" })).rejects.toThrow(
-      /started again here from another device/,
+      / now holds different sync data\.$/,
     );
     // B joins with the new passphrase: only its unsent change goes up, after what A wrote.
     const before = (await fresh.list("vuurtoren/devices/bbbbbbbbbbbb")).length;
@@ -805,7 +805,11 @@ describe("writing the vault", () => {
       // A whole vault that this device's key does not open: other sync data, on any place.
       const mine = store.files.get(VAULT_PATH)!;
       store.files.set(VAULT_PATH, theirs);
-      expect(await fails(), kind).toBeInstanceOf(OtherDataError);
+      const different = await fails();
+      expect(different, kind).toBeInstanceOf(OtherDataError);
+      expect((different as Error).message).toBe(
+        `${placeName(kind, "The")} now holds different sync data.`,
+      );
       // Half a file is damaged or still being copied, not other data.
       store.files.set(VAULT_PATH, theirs.slice(0, 40));
       expect(await fails(), kind).not.toBeInstanceOf(OtherDataError);

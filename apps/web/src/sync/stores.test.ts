@@ -238,7 +238,9 @@ describe("credentials refused", () => {
       "computer",
     );
     await expect(computer.list("")).rejects.toBeInstanceOf(TokenRefusedError);
-    await expect(computer.list("")).rejects.toThrow("Your computer did not accept the sync token.");
+    await expect(computer.list("")).rejects.toThrow(
+      "Your computer did not accept this device. Press Scan the code again and scan the QR code on your computer.",
+    );
     // Each 401 stops a sync that is under way, also in the middle of downloading files.
     for (const store of [wrong, page])
       expect(isRefused(await store.list("").catch((e) => e))).toBe(true);

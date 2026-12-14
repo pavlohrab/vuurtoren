@@ -53,6 +53,10 @@ function archiveOrder(a: string, b: string): number {
 export const VAULT_NOT_YOURS =
   "Only the device that started the sync can change the passphrase or recovery key.";
 
+/** The answer when a sync token writes to another device's folder: two devices share it. */
+export const TOKEN_IN_USE =
+  "Two devices use the same connection to your server. Press Stop syncing, then connect this device again with a new pairing code.";
+
 /** The parts of a relative sync path, or a 400 for anything else. */
 export function syncPath(path: string | null, allowEmpty = false): string[] {
   if (path === null || path === "") {
@@ -93,10 +97,7 @@ export function syncWriteProblem(
   if (root === "vuurtoren" && area === "devices" && device && parts.length >= 4) {
     if (rights.device === device) return {};
     if (rights.device === null && method === "PUT") return { claim: device };
-    return {
-      problem:
-        "Two devices use the same connection to your server. Press Stop syncing, then connect this device again with a new pairing code.",
-    };
+    return { problem: TOKEN_IN_USE };
   }
   if (root === "vuurtoren" && area === "blobs" && parts.length === 3 && method === "PUT") return {};
   if (root === "vuurtoren" && area === "vault.json" && parts.length === 2 && method === "PUT") {
