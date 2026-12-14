@@ -5,6 +5,8 @@ export interface BackupDriver {
   exec(sql: string): Promise<Record<string, unknown>[]>;
   exportFile(): Promise<Uint8Array>;
   importFile(bytes: Uint8Array): Promise<void>;
+  /** Let go of the database at once (the browser worker). */
+  terminate?(): void;
 }
 
 /**
@@ -19,6 +21,21 @@ export function createBrowserAdmin(repo: VuurtorenRepository, driver: BackupDriv
         deviceId: repo.deviceId,
       })),
     exportBackup: () => repo.exclusive(() => driver.exportFile()),
-    importBackup: (bytes) => repo.exclusive(() => driver.importFile(bytes)),
+    importBackup: (bytes) =>
+      new Promise((done, fail) => {
+        void repo.exclusive(async () => {
+          try {
+            await driver.importFile(bytes);
+          } catch (e) {
+            fail(e);
+            return;
+          }
+          // This page still has the old device id and a sync may be halfway: nothing it writes
+          // may reach the restored data. Its calls wait here until the page reloads.
+          driver.terminate?.();
+          done();
+          await new Promise(() => undefined);
+        });
+      }),
   };
 }
