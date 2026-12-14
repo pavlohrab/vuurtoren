@@ -269,6 +269,15 @@ async function restoreBackup(page: Page, file: string): Promise<void> {
   await page.getByRole("button", { name: "Replace my data" }).click();
 }
 
+/**
+ * The first start after a restore builds every table again from the events, after the worker of
+ * the page before let go: 2 s on a quiet computer, more than 10 s on a busy one. Read's heading
+ * comes when it is done.
+ */
+async function startedAfterRestore(page: Page): Promise<void> {
+  await page.getByRole("heading", { name: "Read", level: 1 }).waitFor();
+}
+
 /** SQLite reads every page of the open database and finds nothing wrong. */
 async function expectWhole(page: Page): Promise<void> {
   const answer = await page.evaluate(
@@ -295,11 +304,13 @@ test("a restored backup replaces the texts", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   const reloaded = page.waitForEvent("load");
   await restoreBackup(page, file);
-  await expect(page.getByText("Backup restored").first()).toBeVisible();
+  // The restore itself (7 MB here) took more than 10 s on a busy computer: the test's own limit.
+  await page.getByText("Backup restored").first().waitFor();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await reloaded;
   expect(errors).toEqual([]);
   await page.goto("/");
+  await startedAfterRestore(page);
   await expect(theText(page)).toBeVisible();
   await expect(theText(page, LATER)).toBeHidden();
   await expectWhole(page);
@@ -357,6 +368,7 @@ test.describe("a restore the browser kills", () => {
         await page.close();
       }
       await next.goto("/");
+      await startedAfterRestore(next);
       await expect(theText(next)).toBeVisible();
       if (kept === "old") await expect(theText(next, LATER)).toBeVisible();
       else await expect(theText(next, LATER)).toBeHidden();
