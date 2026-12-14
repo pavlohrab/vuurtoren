@@ -1445,7 +1445,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         style={prefsStyle(prefs)}
         {...(prefs.theme !== "app" ? { "data-reading-theme": prefs.theme } : {})}
         {...(readingFocus ? { "data-focus": "" } : {})}
-        {...(flow ? { "data-book": "" } : {})}
+        {...(flow ? { "data-book": "", "data-pages": prefs.pages } : {})}
+        {...(helpNote ? { "data-help-note": "" } : {})}
       >
         {toolbarEl
           ? createPortal(
