@@ -471,9 +471,9 @@ function ReaderView({
       if (t.sent !== lastSent) {
         lastSent = t.sent;
         const label = marks?.get(t.sent);
-        // The mark and the sentence's first word share one span. Right after the space, the
-        // mark sat at the end of the line before when the sentence started a new line. Every
-        // sentence has the span, so a mark that arrives later keeps the word and its focus.
+        // The mark and the sentence's first word share one span, so the mark goes to the next
+        // line with the word. Every sentence has the span, also without a mark. A mark that
+        // arrives later then leaves the word and its focus in place.
         out[out.length - 1]?.push(
           <span key={`sent-${t.i}`}>
             {label !== undefined ? renderMark(t.sent, label) : null}

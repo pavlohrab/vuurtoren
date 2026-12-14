@@ -1052,7 +1052,7 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     expect(calls.map((c) => c[1])).toEqual([0, 0, 1]);
   });
 
-  /** The page's save always fails: held until `gate` opens the first time. */
+  /** Every save of a page fails. The first one waits for `gate` before it fails. */
   const failing = (gate: Promise<void>) =>
     open(async (n) => {
       if (n === 1) await gate;
@@ -1069,9 +1069,9 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     await userEvent.click(finishButton());
     await release();
     await waitFor(() => expect(calls).toHaveLength(2));
-    await new Promise((r) => setTimeout(r, 100));
+    // Finish is over when its button works again.
+    await waitFor(() => expect(finishButton()).toBeEnabled());
     expect(errors()).toHaveLength(1);
-    expect(finishButton()).toBeInTheDocument();
   });
 
   it("a pass and Finish that share one failed save show one error (Finish first)", async () => {
@@ -1085,9 +1085,9 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     await new Promise((r) => setTimeout(r, 50));
     await release();
     await waitFor(() => expect(calls).toHaveLength(2));
-    await new Promise((r) => setTimeout(r, 100));
+    // Finish is over when its button works again.
+    await waitFor(() => expect(finishButton()).toBeEnabled());
     expect(errors()).toHaveLength(1);
-    expect(finishButton()).toBeInTheDocument();
   });
 });
 

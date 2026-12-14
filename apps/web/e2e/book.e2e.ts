@@ -141,7 +141,7 @@ test.describe("phone 412px", () => {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await cdp.detach();
     };
-    // Just inside the 20px Android keeps for its back gesture, on both sides.
+    // Each swipe starts 24px from a side, just past the 20px Android keeps for its back gesture.
     await swipe(412 - 24, 412 * 0.3);
     await expect(where).not.toHaveText(first ?? "");
     await page.waitForTimeout(800);
@@ -335,7 +335,7 @@ test.describe("computer 1440px", () => {
   });
 });
 
-/** Every sentence of the text has a grammar mark: the server finds a hit at its first word. */
+/** Give every sentence a grammar mark, with a fake server that finds a hit at its first word. */
 async function markEverySentence(page: Page): Promise<void> {
   await page.route("**/nlp/grammar", async (route) => {
     const { texts } = route.request().postDataJSON() as { texts: string[] };
