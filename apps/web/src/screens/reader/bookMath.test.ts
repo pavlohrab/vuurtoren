@@ -10,8 +10,9 @@ import {
   nextWpm,
   screenAt,
   screenCount,
+  lastOnScreen,
   segmentOfToken,
-  timeLeftLine,
+  sideMargin,
 } from "./bookMath.js";
 
 describe("bookLayout", () => {
@@ -41,6 +42,14 @@ describe("bookLayout", () => {
   it("a spread fits from two pages of the smallest width", () => {
     expect(fitsSpread(760, 320, 80, 20)).toBe(true);
     expect(fitsSpread(759, 320, 80, 20)).toBe(false);
+  });
+});
+
+describe("sideMargin", () => {
+  it("is the setting's on a phone, also on its side, and fixed on a wide screen", () => {
+    expect(sideMargin(412, 900, "wide")).toBe(34);
+    expect(sideMargin(900, 412, "narrow")).toBe(14);
+    expect(sideMargin(900, 900, "narrow")).toBe(32);
   });
 });
 
@@ -74,6 +83,15 @@ describe("screens", () => {
     expect(firstOnScreen(0, of, 0)).toBe(-1);
   });
 
+  it("finds the last word on a screen", () => {
+    const of = (i: number) => (i < 5 ? 0 : i < 10 ? 1 : 3);
+    expect(lastOnScreen(12, of, 0)).toBe(4);
+    expect(lastOnScreen(12, of, 1)).toBe(9);
+    expect(lastOnScreen(12, of, 2)).toBe(-1);
+    expect(lastOnScreen(12, of, 3)).toBe(11);
+    expect(lastOnScreen(0, of, 0)).toBe(-1);
+  });
+
   it("finds the word at a saved character offset", () => {
     const starts = [0, 4, 9, 15, 22];
     expect(itemAtChar(starts, 0)).toBe(0);
@@ -98,12 +116,6 @@ describe("time left", () => {
     expect(minutesFor(0, 100)).toBe(0);
     expect(minutesFor(20, 100)).toBe(1);
     expect(minutesFor(260, 100)).toBe(3);
-  });
-
-  it("says the page and the text", () => {
-    expect(timeLeftLine(300, 2500, 100)).toBe("About 3 min left on this page, 25 in the text");
-    expect(timeLeftLine(300, 300, 100)).toBe("About 3 min left in the text");
-    expect(timeLeftLine(0, 0, 100)).toBe("Nothing left to read");
   });
 
   it("a spread only when each page gets a full line at the text size, never on a short screen", () => {

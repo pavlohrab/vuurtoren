@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstVisibleWord, segmentAtChar } from "./flowAnchor.js";
+import { firstVisibleWord, segmentAtChar, wordAtChar, wordEnd, wordStart } from "./flowAnchor.js";
 
 /** A root of words, each with a fake line box: [top, bottom]. */
 function fakeRoot(lines: [number, number][]): HTMLElement {
@@ -25,7 +25,7 @@ describe("firstVisibleWord", () => {
       [40, 60],
       [60, 80],
     ]);
-    expect(firstVisibleWord(root, 50, 400, charOf)).toEqual({ i: 1, char: 10 });
+    expect(firstVisibleWord(root, 50, 400, charOf)).toEqual({ i: 1, char: 10, last: 2 });
   });
 
   it("skips a word that ends exactly at the top edge", () => {
@@ -43,6 +43,57 @@ describe("firstVisibleWord", () => {
     ]);
     expect(firstVisibleWord(root, 50, 400, charOf)).toBeNull();
     expect(firstVisibleWord(fakeRoot([]), 0, 100, charOf)).toBeNull();
+  });
+});
+
+describe("a word broken over two lines by a hyphen", () => {
+  const line = (top: number, left = 0, width = 10) =>
+    ({ top, bottom: top + 20, left, right: left + width, width, height: 20 }) as DOMRect;
+  /** Word 1 starts on the line at 20 and ends on the line at 40, where word 2 is too. */
+  const broken = () => {
+    const root = fakeRoot([
+      [20, 40],
+      [20, 60],
+      [40, 60],
+    ]);
+    const [, word] = root.querySelectorAll<HTMLElement>(".k-tok");
+    word!.getClientRects = () => [line(20, 90), line(40)] as unknown as DOMRectList;
+    return { root, word: word! };
+  };
+
+  it("is where it starts, so a view from its second line starts at the next word", () => {
+    const { root, word } = broken();
+    expect(wordStart(word)).toMatchObject({ top: 20, left: 90 });
+    expect(firstVisibleWord(root, 20, 400, charOf)?.i).toBe(0);
+    expect(firstVisibleWord(root, 45, 400, charOf)?.i).toBe(2);
+  });
+
+  it("ends on its last line, which stays when the word is no longer broken", () => {
+    expect(wordEnd(broken().word)).toMatchObject({ top: 40 });
+  });
+
+  it("does not start in the empty box a browser leaves at the end of the line before", () => {
+    const { word } = broken();
+    word.getClientRects = () => [line(20, 90, 0), line(40)] as unknown as DOMRectList;
+    expect(wordStart(word)).toMatchObject({ top: 40, left: 0 });
+  });
+});
+
+describe("wordAtChar", () => {
+  const root = fakeRoot([
+    [0, 20],
+    [20, 40],
+    [40, 60],
+  ]);
+  const at = (char: number) => wordAtChar(root, char, charOf)?.dataset["i"];
+  it("is the word at the character, or the first one after it", () => {
+    expect(at(10)).toBe("1");
+    // A quote or a dash before the word.
+    expect(at(8)).toBe("1");
+    expect(at(999)).toBe("2");
+  });
+  it("is null in a text without words", () => {
+    expect(wordAtChar(fakeRoot([]), 0, charOf)).toBeNull();
   });
 });
 
