@@ -93,6 +93,7 @@ pub fn allowed_root(root: &str, roots: &[String]) -> Result<PathBuf, String> {
 pub fn inside(root: &Path, path: &str, allow_empty: bool) -> Result<PathBuf, String> {
     let rel = relative(path, allow_empty)?;
     // The folder the user picked may itself be a link (a Dropbox folder kept on another disk).
+    // The web app's desktopStore.ts (FOLDER_GONE) reads this sentence as "Cannot reach the folder".
     let base = std::fs::canonicalize(root)
         .map_err(|e| format!("The folder {} cannot be opened: {e}", root.display()))?;
     let mut at = base.clone();
@@ -352,6 +353,14 @@ mod tests {
             assert!(move_dir(root, "vuurtoren", "z").is_err());
             assert!(other.path().exists());
         }
+    }
+
+    /// The web app tells a folder that is not there by this sentence (desktopStore.ts FOLDER_GONE).
+    #[test]
+    fn a_folder_that_is_not_there_says_it_cannot_be_opened() {
+        let err = inside(Path::new("/nonexistent-vuurtoren"), "", true).unwrap_err();
+        assert!(err.starts_with("The folder "), "{err}");
+        assert!(err.contains(" cannot be opened: "), "{err}");
     }
 
     #[test]

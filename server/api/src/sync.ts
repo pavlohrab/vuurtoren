@@ -3,8 +3,9 @@
  * (`/api/sync`). The server only stores files: they are sealed on the devices, and it cannot
  * read them. Each device writes its own files; a file is replaced as a whole.
  *
- * A sync token writes only its own device's folder and the shared images (`syncWriteProblem`);
- * all files together stay within a size quota.
+ * A sync token writes only its own device's folder and the shared images (`syncWriteProblem`).
+ * The token that made the vault may also write a device folder no token owns. All files together
+ * stay within a size quota.
  */
 import {
   linkSync,
@@ -32,6 +33,31 @@ const TMP = ".tmp-";
 const ROOT = "vuurtoren";
 const ARCHIVE_PREFIX = "vuurtoren-replaced-";
 
+/** An archive's name: `vuurtoren-replaced-20261212T101500Z`, maybe with `-2`, `-3`… */
+const ARCHIVE_NAME = /^vuurtoren-replaced-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z(?:-(\d+))?$/;
+
+/** The ISO time in an archive's name, or "". */
+function stampToIso(name: string): string {
+  const m = ARCHIVE_NAME.exec(name);
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z` : "";
+}
+
+/** Sorts archives oldest first: by the time, then by the `-n` suffix as a number. */
+function archiveOrder(a: string, b: string): number {
+  const time = stampToIso(a).localeCompare(stampToIso(b));
+  if (time !== 0) return time;
+  const n = (name: string) => Number(ARCHIVE_NAME.exec(name)?.[7] ?? 1);
+  return n(a) - n(b) || a.localeCompare(b);
+}
+
+/** The answer when a sync token may not replace vault.json. */
+export const VAULT_NOT_YOURS =
+  "Only the device that started the sync can change the passphrase or recovery key.";
+
+/** The answer when a sync token writes to another device's folder: two devices share it. */
+export const TOKEN_IN_USE =
+  "Two devices use the same connection to your server. Press Stop syncing, then connect this device again with a new pairing code.";
+
 /** The parts of a relative sync path, or a 400 for anything else. */
 export function syncPath(path: string | null, allowEmpty = false): string[] {
   if (path === null || path === "") {
@@ -51,46 +77,65 @@ export interface SyncTokenRights {
   device: string | null;
   /** It may replace vault.json. */
   vault: boolean;
+  /** It made vault.json. */
+  madeVault: boolean;
 }
 
 /**
  * Why a sync token may not write (PUT) or remove (DELETE) `parts`, or null. A token writes:
  *  - its own device's folder, vuurtoren/devices/<device>/… (the first folder it writes becomes
  *    its own: `claim` is then set);
+ *  - with PUT, a device folder no token owns, when it made the vault (`fills` is then set): Start
+ *    sends the events of the devices that did not connect again (`owned` says whether a token
+ *    owns a folder);
  *  - images, vuurtoren/blobs/<name> (named by content; never removed);
  *  - vuurtoren/vault.json when there is none yet (the first device; `madeVault` is then set),
- *    or when the token may replace it.
+ *    when the token may replace it, or when no token may (`takesVault` is then set).
  */
 export function syncWriteProblem(
   parts: string[],
   method: "PUT" | "DELETE",
   rights: SyncTokenRights,
   vaultExists: boolean,
-): { problem: string } | { claim?: string; madeVault?: boolean } {
+  vaultHeld: boolean,
+  owned: (device: string) => boolean = () => true,
+):
+  | { problem: string }
+  | { claim?: string; fills?: string; madeVault?: boolean; takesVault?: boolean } {
   const [root, area, device] = parts;
   if (root === "vuurtoren" && area === "devices" && device && parts.length >= 4) {
     if (rights.device === device) return {};
     if (rights.device === null && method === "PUT") return { claim: device };
-    return {
-      problem:
-        "This sync token belongs to another device. Make a sync token for this device in the server's Settings → Your devices → Sync tokens.",
-    };
+    if (rights.madeVault && method === "PUT" && !owned(device)) return { fills: device };
+    return { problem: TOKEN_IN_USE };
   }
   if (root === "vuurtoren" && area === "blobs" && parts.length === 3 && method === "PUT") return {};
   if (root === "vuurtoren" && area === "vault.json" && parts.length === 2 && method === "PUT") {
     if (!vaultExists) return { madeVault: true };
     if (rights.vault) return {};
-    return {
-      problem:
-        "This sync token may not change the passphrase or recovery key. Use the device that started the sync data, or a sync token made for it.",
-    };
+    // After Start new sync or Put back, the first device to write the vault owns it.
+    if (!vaultHeld) return { takesVault: true };
+    return { problem: VAULT_NOT_YOURS };
   }
   return { problem: "A sync token may not change this file." };
 }
 
+/**
+ * True when a file system error says the path is not there. Any other error (no permission, a
+ * broken mount) is passed on: a folder that can't be read is not an empty server.
+ */
+const missing = (e: unknown) => {
+  const code = (e as NodeJS.ErrnoException).code;
+  return code === "ENOENT" || code === "ENOTDIR";
+};
+
 export class SyncFiles {
   /** Bytes in use (null until first counted). */
   private used: number | null = null;
+  /** The full sync space was logged; it is said again only after a write fits. */
+  private fullSaid = false;
+  /** How often the sync data moved aside or back (`moves`). */
+  private moved = 0;
 
   constructor(
     readonly root: string,
@@ -104,24 +149,39 @@ export class SyncFiles {
   /** Total size of the files, counted once; half-written files left by a crash go. */
   private usage(): number {
     if (this.used !== null) return this.used;
+    this.used = this.sizeUnder(this.root, true);
+    return this.used;
+  }
+
+  /**
+   * Sum of the file sizes under `root`; with `clean`, half-written files are deleted. A folder
+   * below the sync folder that can't be read is left out and logged, so one bad folder does not
+   * stop every write; the sync folder itself that can't be read is an error.
+   */
+  private sizeUnder(root: string, clean = false): number {
     let total = 0;
     const walk = (dir: string) => {
       let names: string[];
       try {
         names = readdirSync(dir);
-      } catch {
+      } catch (e) {
+        if (missing(e)) return;
+        if (dir === this.root) throw e;
+        console.warn(
+          `[vuurtoren-api] ${dir} could not be read, so its files are left out of the sizes (${(e as NodeJS.ErrnoException).code ?? String(e)})`,
+        );
         return;
       }
       for (const n of names) {
         const p = join(dir, n);
         const st = lstatSync(p);
         if (st.isDirectory()) walk(p);
-        else if (n.startsWith(TMP)) rmSync(p, { force: true });
-        else if (st.isFile()) total += st.size;
+        else if (n.startsWith(TMP)) {
+          if (clean) rmSync(p, { force: true });
+        } else if (st.isFile()) total += st.size;
       }
     };
-    walk(this.root);
-    this.used = total;
+    walk(root);
     return total;
   }
 
@@ -129,8 +189,9 @@ export class SyncFiles {
     try {
       const st = statSync(path);
       return st.isFile() ? st.size : 0;
-    } catch {
-      return 0;
+    } catch (e) {
+      if (missing(e)) return 0;
+      throw e;
     }
   }
 
@@ -138,11 +199,22 @@ export class SyncFiles {
   private roomFor(target: string, bytes: Uint8Array): number {
     const after = this.usage() - this.sizeOf(target) + bytes.length;
     if (after > this.quotaBytes) {
+      const mb = Math.round(this.quotaBytes / 1024 / 1024);
+      // The setting is for the owner: the log names it once, the device's screen gets a sentence.
+      if (!this.fullSaid) {
+        console.warn(
+          `[vuurtoren-api] sync space full (${mb} MB): delete earlier sync data, or raise VUURTOREN_SYNC_QUOTA_MB`,
+        );
+        this.fullSaid = true;
+      }
       throw new HttpFail(
         507,
-        `The sync space on this server is full (${Math.round(this.quotaBytes / 1024 / 1024)} MB). Its owner can raise VUURTOREN_SYNC_QUOTA_MB.`,
+        this.archives().length > 0
+          ? `The sync space on this server is full (${mb} MB). On your server's page, open Start new sync and press Delete next to earlier sync data.`
+          : `The sync space on this server is full (${mb} MB). The person who runs your server can make it larger.`,
       );
     }
+    this.fullSaid = false;
     return after;
   }
 
@@ -151,8 +223,9 @@ export class SyncFiles {
       return readdirSync(this.file(dir))
         .filter((n) => PART.test(n) && !n.startsWith(TMP))
         .sort();
-    } catch {
-      return [];
+    } catch (e) {
+      if (missing(e)) return [];
+      throw e;
     }
   }
 
@@ -160,16 +233,18 @@ export class SyncFiles {
     try {
       if (!statSync(this.file(path)).isFile()) return null;
       return readFileSync(this.file(path));
-    } catch {
-      return null;
+    } catch (e) {
+      if (missing(e)) return null;
+      throw e;
     }
   }
 
   exists(path: string[]): boolean {
     try {
       return statSync(this.file(path)).isFile();
-    } catch {
-      return false;
+    } catch (e) {
+      if (missing(e)) return false;
+      throw e;
     }
   }
 
@@ -223,18 +298,30 @@ export class SyncFiles {
   archive(at: Date = new Date()): string | null {
     const live = this.file([ROOT]);
     if (!this.isDir(live)) return null;
-    const stamp = at.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    const stamp = at
+      .toISOString()
+      .replace(/[-:]/g, "")
+      .replace(/\.\d+Z$/, "Z");
     let name = `${ARCHIVE_PREFIX}${stamp}`;
     for (let n = 2; this.isDir(this.file([name])); n++) name = `${ARCHIVE_PREFIX}${stamp}-${n}`;
     renameSync(live, this.file([name]));
+    this.moved++;
     return name;
+  }
+
+  /**
+   * How often the sync data moved aside or back so far: a write that began before a move must
+   * not land in the data that came after it.
+   */
+  moves(): number {
+    return this.moved;
   }
 
   /** The archived sync data folders, newest first. */
   archives(): string[] {
     return this.list([])
       .filter((n) => n.startsWith(ARCHIVE_PREFIX))
-      .sort()
+      .sort(archiveOrder)
       .reverse();
   }
 
@@ -242,22 +329,44 @@ export class SyncFiles {
    * Put an archive back as the live sync data. Refused (409) when live data exists, unless
    * `replace`: then the live data is archived first, so nothing is lost either way.
    */
-  restore(name: string, replace = false): void {
+  restore(name: string, replace = false): string | null {
     if (!name.startsWith(ARCHIVE_PREFIX) || !PART.test(name) || !this.isDir(this.file([name]))) {
-      throw new HttpFail(404, "No such archive.");
+      throw new HttpFail(404, "This earlier sync data is gone. Reload this page.");
     }
+    let moved: string | null = null;
     if (this.isDir(this.file([ROOT]))) {
       if (!replace) throw new HttpFail(409, "This server already holds Vuurtoren sync data.");
-      this.archive();
+      moved = this.archive();
     }
     renameSync(this.file([name]), this.file([ROOT]));
+    this.moved++;
+    return moved;
+  }
+
+  /** The archives with their time (from the name) and size, newest first. */
+  archiveList(): { name: string; at: string; bytes: number }[] {
+    return this.archives().map((name) => ({
+      name,
+      at: stampToIso(name),
+      bytes: this.sizeUnder(this.file([name])),
+    }));
+  }
+
+  /** Delete one archived copy for good; 404 for anything that is not one. */
+  deleteArchive(name: string): void {
+    if (!name.startsWith(ARCHIVE_PREFIX) || !PART.test(name) || !this.isDir(this.file([name]))) {
+      throw new HttpFail(404, "This earlier sync data is gone. Reload this page.");
+    }
+    rmSync(this.file([name]), { recursive: true, force: true });
+    this.used = null;
   }
 
   private isDir(path: string): boolean {
     try {
       return statSync(path).isDirectory();
-    } catch {
-      return false;
+    } catch (e) {
+      if (missing(e)) return false;
+      throw e;
     }
   }
 

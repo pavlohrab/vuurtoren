@@ -7,6 +7,8 @@ import { type VuurtorenRepository, contentHash, createRepository } from "@app/db
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
+import { degradedEntries, reportSyncFailed } from "./degraded.js";
+import { LoggedOutError } from "../sync/errors.js";
 import type { DesktopSync } from "../desktop/bridge.js";
 
 const WORDS = [
@@ -163,6 +165,16 @@ describe("sync while the app is open", () => {
     const services = createLiveServices(repo);
     expect(await services.autoSync!("timer")).toBe(false);
     expect((await services.syncStatus()).place).toBeNull();
+  });
+
+  it("Stop syncing clears the top bar's line at once", async () => {
+    const repo = (toClose = await seed());
+    const services = createLiveServices(repo);
+    reportSyncFailed("server", new LoggedOutError(), "loggedOut");
+    expect(degradedEntries().map((e) => e.source)).toContain("sync");
+    // Node has no key store here, so forgetting the key fails; the line goes all the same.
+    await services.stopSync().catch(() => undefined);
+    expect(degradedEntries().map((e) => e.source)).not.toContain("sync");
   });
 });
 

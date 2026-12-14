@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
-import { SIGNED_IN_EVENT } from "../../auth/watch.js";
+import { retryDegraded } from "../../services/degraded.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, TextListItem } from "../../services/types.js";
 import { libraryCoverage } from "../Progress.js";
@@ -275,8 +275,8 @@ describe("Today row while counts load", () => {
     await within(await screen.findByRole("region", { name: "Today" })).findByRole("link", {
       name: cards,
     });
-    // Signing in again refetches every query.
-    dispatchEvent(new Event(SIGNED_IN_EVENT));
+    // Retry in the degraded indicator refetches every query.
+    retryDegraded();
     await waitFor(() => expect(reviewOverview.mock.calls.length).toBeGreaterThan(1));
     await new Promise((r) => setTimeout(r, 100));
     expect(

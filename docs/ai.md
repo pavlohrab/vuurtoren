@@ -109,11 +109,11 @@ filled in.
 What Claude saves goes into the data file, and the desktop app shows it and syncs it to your other
 devices.
 
-| Variable              | Meaning                                                                                        |
-| --------------------- | ---------------------------------------------------------------------------------------------- |
-| `VUURTOREN_DB`        | the desktop app's data file (default: where the app keeps it)                                  |
-| `VUURTOREN_NLP_URL`   | language server for `check_coverage` and `save_text`, e.g. `https://vuurtoren.example.com/nlp` |
-| `VUURTOREN_NLP_TOKEN` | a sync token of that server, sent as a bearer token                                            |
-| `VUURTOREN_ANKI_URL`  | AnkiConnect (default `http://127.0.0.1:8765`)                                                  |
-| `VUURTOREN_ANKI_KEY`  | the AnkiConnect API key, if you set one                                                        |
-| `VUURTOREN_DECK`      | deck override; by default the language profile decides                                         |
+| Variable              | Meaning                                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VUURTOREN_DB`        | the desktop app's data file (default: where the app keeps it)                                                                                                                  |
+| `VUURTOREN_NLP_URL`   | language server for `check_coverage` and `save_text`, e.g. `https://vuurtoren.example.com/nlp`                                                                                 |
+| `VUURTOREN_NLP_TOKEN` | A token the server accepts for `/nlp/`. Leave it empty when sign-in is off. Otherwise add `VUURTOREN_TOKEN` to the `api` environment in `compose.yml` and use that value here. |
+| `VUURTOREN_ANKI_URL`  | AnkiConnect (default `http://127.0.0.1:8765`)                                                                                                                                  |
+| `VUURTOREN_ANKI_KEY`  | the AnkiConnect API key, if you set one                                                                                                                                        |
+| `VUURTOREN_DECK`      | deck override; by default the language profile decides                                                                                                                         |

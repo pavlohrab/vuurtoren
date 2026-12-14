@@ -1,7 +1,7 @@
 /**
- * Connecting a device to a Vuurtoren server with a pairing code: the server's Settings → Your
- * devices → Connect a phone shows `vuurtoren://connect?server=<address>&code=<code>` as a QR code and as text;
- * the device scans or pastes it (or types the address and the code), and trades the code at
+ * Connecting a device to a Vuurtoren server with a pairing code: the server's page shows
+ * `vuurtoren://connect?server=<address>&code=<code>` as a QR code and as a link; the device scans
+ * or pastes it (or types the address and the code), and trades the code at
  * `<server>/api/sync/pair` for a sync token of its own. The passphrase is never in the link.
  */
 
@@ -15,7 +15,7 @@ export interface ConnectLink {
   pinned?: string;
 }
 
-/** A server and its user name and password: the device signs in by itself. */
+/** A server and its username and password: the device signs in by itself. */
 interface ServerSignIn {
   server: string;
   user: string;
@@ -56,7 +56,10 @@ export function lanLink(host: string, port: number, cert: string, code: string):
   return `vuurtoren://connect?${q.toString()}`;
 }
 
-/** The link the server shows for `server` and `code`. */
+/**
+ * The link the server's page shows for `server` and `code`. The page builds it itself
+ * (`deploy/devices/devices.js`); this copy is only for the tests, which check that format.
+ */
 export function connectLink(server: string, code: string): string {
   const q = new URLSearchParams({ server, code });
   return `vuurtoren://connect?${q.toString()}`;

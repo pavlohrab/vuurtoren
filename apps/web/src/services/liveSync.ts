@@ -16,11 +16,13 @@ import {
   type SyncProblem,
   type SyncStore,
   type VuurtorenRepository,
+  OtherDataError,
   changePassphrase,
   checkKey,
   createVault,
   fromBase64,
   holdsVuurtorenData,
+  isRefused,
   keyFromRaw,
   listDevices,
   seedSyncData,
@@ -50,14 +52,20 @@ import {
   saveSyncToken,
 } from "../sync/keyStore.js";
 import { placeLabel } from "../sync/labels.js";
+import { LoggedOutError, SyncPlaceError } from "../sync/errors.js";
 import { serverStore } from "../sync/serverStore.js";
 import { webdavStore } from "../sync/webdavStore.js";
 import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./syncTypes.js";
 import { OurError } from "./errors.js";
 
 const STORAGE_KEY = "vuurtoren.sync";
-/** The server connected with a pairing code, until sync is set up with it. */
+/**
+ * The server connected with a pairing code, until sync is set up with it: its address, the name
+ * this device paired with, and whether the server held no sync data then.
+ */
 const PAIRED_KEY = "vuurtoren.sync.paired";
+/** This device's name after Stop syncing, offered when it connects again. */
+const NAME_KEY = "vuurtoren.sync.name";
 /** The timer pulls at most this often; after a failed sync nothing runs sooner. */
 const PULL_EVERY_MS = 15_000;
 /** Coming back into view right after a sync does not sync again. */
@@ -78,6 +86,17 @@ interface Saved {
   problems?: SyncProblem[];
   /** Devices this one replaces (the same phone before a reinstall). */
   replaces?: string[];
+  /**
+   * This device started the sync data and has not written all it holds yet (`seedSyncData`):
+   * the other devices' events too, so a device that joins later gets them. Kept until done.
+   */
+  fill?: true;
+  /**
+   * Why this device no longer syncs by itself (`SyncStatus.stopped`). After a refused sign-in each
+   * try would count as a failed sign-in there. Stop syncing ends it. With `otherData` the app also
+   * looks once when it starts.
+   */
+  stopped?: NonNullable<SyncStatus["stopped"]>;
 }
 
 /** Where this device keeps the sync key (the OS keychain, or protected browser storage). */
@@ -93,13 +112,6 @@ interface TokenKeeper {
   save(token: string): Promise<unknown>;
   load(): Promise<string | null>;
   forget(): Promise<void>;
-}
-
-/** The Vuurtoren server this page comes from: it can be the place. */
-export interface ThisServer {
-  origin: string;
-  /** Make a sync token for this page; it may change the passphrase and recovery key. */
-  newToken(label: string): Promise<string>;
 }
 
 export interface LiveSyncDeps {
@@ -123,8 +135,6 @@ export interface LiveSyncDeps {
   links?: { take(): Promise<string[]> } | null | undefined;
   /** Where a paired server's token is kept (default: the key store). */
   tokens?: TokenKeeper;
-  /** The page comes from a Vuurtoren server, which can be the place. */
-  server?: ThisServer | undefined;
   /** Changes came in from another device: drop what is derived from the data. */
   changed: () => void;
   /**
@@ -163,17 +173,22 @@ function mergeProblems(before: SyncProblem[] = [], now: SyncProblem[]): SyncProb
   return [...kept, ...now].slice(-PROBLEMS_KEPT);
 }
 
-const sameOrigin = (a: string, b: string): boolean => {
-  try {
-    return new URL(a).origin === new URL(b).origin;
-  } catch {
-    return false;
-  }
-};
-
 /** The sync option a place is: a server place pinned to its certificate is the user's computer. */
 const placeKind = (p: SyncPlace): PlaceKind =>
   p.kind === "server" && p.pinned ? "computer" : p.kind;
+
+/**
+ * Whether `error` stops sync on this device. A refused sign-in does: on a server that synced
+ * with this device before, the server logged it out (its owner removed it, started new sync or
+ * put earlier sync data back); anywhere else, or before a first sync, the sign-in is refused.
+ * A place without this device's sync data does too (`OtherDataError`): with sign-in off that is
+ * how a device finds out about Start new sync or Put back.
+ */
+function stoppedBy(saved: Saved, error: unknown): Saved["stopped"] {
+  if (error instanceof OtherDataError) return "otherData";
+  if (!isRefused(error)) return undefined;
+  return placeKind(saved.place) === "server" && saved.last ? "loggedOut" : "refused";
+}
 
 export function createLiveSync(deps: LiveSyncDeps) {
   const now = deps.now ?? Date.now;
@@ -202,6 +217,14 @@ export function createLiveSync(deps: LiveSyncDeps) {
   let setups = 0;
   let lastAttempt = 0;
   let lastFailed = false;
+  /**
+   * The place asked to wait (a 429's Retry-After, a WebDAV 403): nothing is sent by itself before
+   * this, also not on leaving. `waitError` is why, said again when Retry asks during the wait.
+   */
+  let waitUntil = 0;
+  let waitError: unknown = null;
+  /** A start may go past the wait (a WebDAV 403 the person may have fixed); a 429's never. */
+  let startSkipsWait = false;
   /** The log's head after the last finished sync sent it all: unchanged means nothing to send. */
   let syncedAt: number | null = null;
   /** The head as last watched, and since when it is so (`auto("local")`). */
@@ -221,18 +244,19 @@ export function createLiveSync(deps: LiveSyncDeps) {
   };
   const write = (s: Saved | null) =>
     s ? deps.storage.setItem(STORAGE_KEY, JSON.stringify(s)) : deps.storage.removeItem(STORAGE_KEY);
-  const readPaired = (): string | null => {
+  type Pairing = { url: string; name?: string; empty?: boolean };
+  const readPairing = (): Pairing | null => {
     try {
       const raw = deps.storage.getItem(PAIRED_KEY);
-      return raw ? ((JSON.parse(raw) as { url?: string }).url ?? null) : null;
+      const p = raw ? (JSON.parse(raw) as Partial<Pairing>) : null;
+      return p?.url ? (p as Pairing) : null;
     } catch {
       return null;
     }
   };
-  const writePaired = (url: string | null) =>
-    url
-      ? deps.storage.setItem(PAIRED_KEY, JSON.stringify({ url }))
-      : deps.storage.removeItem(PAIRED_KEY);
+  const readPaired = (): string | null => readPairing()?.url ?? null;
+  const writePaired = (p: Pairing | null) =>
+    p ? deps.storage.setItem(PAIRED_KEY, JSON.stringify(p)) : deps.storage.removeItem(PAIRED_KEY);
 
   /** The place with its secret: a kept token or WebDAV password comes from the key store. */
   async function withToken(place: SyncPlace): Promise<SyncPlace> {
@@ -275,7 +299,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     }
     keptToken = secret;
     return place.kind === "server"
-      ? { ...place, token: "", kept: true }
+      ? { ...place, token: "", kept: true, typed: true }
       : place.kind === "webdav"
         ? { ...place, password: "", kept: true }
         : place;
@@ -311,7 +335,13 @@ export function createLiveSync(deps: LiveSyncDeps) {
     let store: SyncStore;
     switch (place.kind) {
       case "server":
-        store = serverStore(place.url, place.token, fetch, pinned ? "computer" : "server");
+        store = serverStore(
+          place.url,
+          place.token,
+          fetch,
+          pinned ? "computer" : "server",
+          place.typed === true || (!place.kept && !!place.token),
+        );
         break;
       case "webdav":
         if (!deps.desktop || !places.includes("webdav"))
@@ -328,21 +358,14 @@ export function createLiveSync(deps: LiveSyncDeps) {
     return store;
   }
 
-  /** The place as it is kept: on the page of that same server, with a token made for it. */
-  async function keptPlace(place: SyncPlace, deviceName: string): Promise<SyncPlace> {
-    if (place.kind !== "server" || place.token || place.kept || !deps.server) return place;
-    if (!sameOrigin(place.url, deps.server.origin)) return place;
-    const token = await deps.server.newToken(`${deviceName} (this browser)`);
-    return { ...place, url: deps.server.origin, token };
-  }
-
   function status(s: Saved | null): SyncStatus {
+    const pairing = s ? null : readPairing();
     return {
       desktop: places.includes("folder") || places.includes("webdav"),
       places: [...places],
       scan: !!deps.scanQr,
-      paired: s ? null : readPaired(),
-      thisServer: deps.server?.origin ?? null,
+      paired: pairing?.url ?? null,
+      pairedEmpty: pairing?.empty ?? false,
       place: s
         ? {
             kind: s.place.kind,
@@ -350,10 +373,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
             ...(s.place.kind === "server" && s.place.pinned ? { computer: true } : {}),
           }
         : null,
-      deviceName: s?.deviceName ?? defaultName(),
+      deviceName: s?.deviceName ?? pairing?.name ?? deps.storage.getItem(NAME_KEY) ?? defaultName(),
       last: s?.last ?? null,
       error: s?.error ?? null,
       needsKey: s?.needsKey ?? false,
+      stopped: s?.stopped ?? null,
       devices: s?.devices ?? [],
       problems: s?.problems ?? [],
     };
@@ -383,16 +407,31 @@ export function createLiveSync(deps: LiveSyncDeps) {
       },
     });
     try {
-      const r = await syncOnce(counting, await storeOf(saved.place), key, {
+      const store = await storeOf(saved.place);
+      let filled = 0;
+      if (saved.fill) {
+        ({ events: filled } = await seedSyncData(repo, store, key, {
+          deviceName: saved.deviceName,
+          announceOthers: false,
+          now,
+          ...(onProgress ? { onProgress } : {}),
+        }));
+        saved = { ...saved };
+        delete saved.fill;
+        save(saved);
+      }
+      const r = await syncOnce(counting, store, key, {
         deviceName: saved.deviceName,
         ...(saved.replaces?.length ? { replaces: saved.replaces } : {}),
         now,
         ...(onProgress ? { onProgress } : {}),
       });
       received = r.received;
+      const kept: Saved = { ...saved };
+      delete kept.stopped;
       const next: Saved = {
-        ...saved,
-        last: { at: now(), sent: r.sent, received: r.received },
+        ...kept,
+        last: { at: now(), sent: filled + r.sent, received: r.received },
         error: null,
         needsKey: false,
         devices: r.devices ?? saved.devices,
@@ -403,10 +442,19 @@ export function createLiveSync(deps: LiveSyncDeps) {
       const after = (await repo.head()).seq;
       syncedAt = after === before + applied ? after : before;
       lastFailed = false;
+      waitUntil = 0;
       return { status: status(next), applied, changed: applied > 0 || received > 0 };
-    } catch (e) {
+    } catch (caught) {
       lastFailed = true;
-      save({ ...saved, error: messageOf(e) });
+      waitUntil = now() + ((caught as { retryAfterMs?: number }).retryAfterMs ?? 0);
+      waitError = caught;
+      startSkipsWait = (caught as { startSkipsWait?: boolean }).startSkipsWait === true;
+      const stopped = stoppedBy(saved, caught);
+      const e = stopped === "loggedOut" ? new LoggedOutError() : caught;
+      const next: Saved = { ...saved, error: messageOf(e), ...(stopped ? { stopped } : {}) };
+      // The place did not say again that its data is another: it is only out of reach for now.
+      if (!stopped && saved.stopped === "otherData") delete next.stopped;
+      save(next);
       throw Object.assign(e instanceof Error ? e : new Error(messageOf(e)), { applied });
     } finally {
       if (applied > 0 || received > 0) deps.changed();
@@ -453,7 +501,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     const store = await storeOf(saved.place);
     const vault = await readVault(store);
     if (!vault)
-      throw new Error(`${placeName(store.kind, "The")} no longer holds your Vuurtoren data.`);
+      throw new Error(`${placeName(store.kind, "The")} no longer holds this device's sync data.`);
     const key = await unlockVault(vault, secret);
     return { saved, store, vault, key };
   }
@@ -464,7 +512,6 @@ export function createLiveSync(deps: LiveSyncDeps) {
    */
   async function connect(store: SyncStore, how: SetUpHow, passphrase: string | null) {
     const vault = await readVault(store);
-    const here = placeName(store.kind, "this");
     if (how === "join") {
       if (!vault) {
         const slow =
@@ -472,7 +519,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             ? " A synced folder can take a few minutes to bring the files."
             : "";
         throw new OurError(
-          `There is no Vuurtoren sync data ${placeName(store.kind, "in")} yet. If another device started it, check that it uses ${here} too.${slow} To begin here instead, choose Start syncing from this device.`,
+          `There is no sync data ${placeName(store.kind, "in")} yet.${slow} To start sync from this device, press Back and choose Start syncing from this device.`,
         );
       }
       if (passphrase === null) throw new Error("Type the passphrase of your synced data.");
@@ -510,7 +557,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       setups++;
       return exclusive(async () => {
         const name = deviceName.trim().slice(0, 60) || defaultName();
-        const kept = await keepSecret(await keptPlace(place, name));
+        const kept = await keepSecret(place);
         const store = await storeOf(kept);
         onProgress?.(how === "join" ? "Opening your synced data" : "Setting up sync");
         const { key, recoveryKey } = await connect(store, how, passphrase);
@@ -524,6 +571,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           last: null,
           error: null,
           devices: [],
+          ...(how === "start" ? { fill: true as const } : {}),
         };
         write(saved);
         writePaired(null);
@@ -542,7 +590,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       setups++;
       return exclusive(async () => {
         const name = deviceName.trim().slice(0, 60) || defaultName();
-        const kept = await keepSecret(await keptPlace(place, name));
+        const kept = await keepSecret(place);
         const store = await storeOf(kept);
         if (!store.archive)
           throw new Error(`Sync cannot start again ${placeName(store.kind, "in")}.`);
@@ -569,6 +617,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         try {
           started = await connect(store, "start", passphrase);
           await seedSyncData(deps.repo, store, started.key, {
+            deviceName: name,
             names,
             ...(onProgress ? { onProgress } : {}),
           });
@@ -663,6 +712,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
       // again when it ends, unless sync was set up again since.
       const mine = ++stops;
       const setupsBefore = setups;
+      const name = read()?.deviceName ?? readPairing()?.name;
+      if (name) deps.storage.setItem(NAME_KEY, name);
+      await giveBack();
       const forget = async () => {
         await keys.forget();
         const place = read()?.place;
@@ -713,6 +765,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           last: null,
           error: null,
           devices: [],
+          fill: true,
         };
         write(saved);
         try {
@@ -775,8 +828,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
         // In the app the request goes through it (no CORS setup on the server).
         const pinned = "pinned" in link ? link.pinned : undefined;
         const fetch = deps.desktop ? desktopFetch(deps.desktop, pinned) : deps.fetch;
+        // The name the app shows for this device; the server's page lists it under this name.
+        // Your computer asks "Is this your phone?" with the phone's model instead.
+        const name = (deviceName.trim() || now?.deviceName || defaultName()).slice(0, 60);
         const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
-        const label = pairedLabel(deviceName || defaultName(), ua, deps.phone ?? false);
+        const label = pinned ? pairedLabel(name, ua, deps.phone ?? false) : name;
         const paired = await pairWithServer(link, label, fetch, () =>
           onProgress?.("Say yes on your computer: it asks whether this is your phone."),
         );
@@ -789,7 +845,23 @@ export function createLiveSync(deps: LiveSyncDeps) {
         keptToken = paired.token;
         pendingLink = null;
         if (!pinned || !paired.key) {
-          writePaired(paired.url);
+          // A server that holds no sync data yet (new, or after Start new sync): this device
+          // starts it. Unknown when the check fails: joining stays the first choice.
+          let empty = false;
+          try {
+            // Your computer answers only with its certificate pinned.
+            const place: SyncPlace = {
+              kind: "server",
+              url: paired.url,
+              token: "",
+              kept: true,
+              ...(pinned ? { pinned } : {}),
+            };
+            empty = !(await readVault(await storeOf(place)));
+          } catch {
+            // Ignored here: setting up reads the server again (`connect`) and shows the error.
+          }
+          writePaired({ url: paired.url, name, empty });
           return status(null);
         }
         // "Connect a phone": the computer handed over the key, so the phone joins at once.
@@ -808,7 +880,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         await keys.save(key.raw);
         const saved: Saved = {
           place,
-          deviceName: (deviceName || defaultName()).trim().slice(0, 60),
+          deviceName: name,
           last: null,
           error: null,
           devices: [],
@@ -850,10 +922,36 @@ export function createLiveSync(deps: LiveSyncDeps) {
     },
   };
 
+  /**
+   * Stop syncing on a server: it forgets this device's token, so its page lists the device no
+   * more and the passphrase right is free again. The request is sent, not waited for: offline,
+   * or on a server that does not know it, the token stays there until Remove. Your computer
+   * forgets a phone with its own Remove.
+   */
+  async function giveBack(): Promise<void> {
+    const saved = read();
+    // The server dropped or refused the token already.
+    if (saved?.stopped === "loggedOut" || saved?.stopped === "refused") return;
+    const paired = saved ? null : readPaired();
+    const place: SyncPlace | undefined =
+      saved?.place ?? (paired ? { kind: "server", url: paired, token: "", kept: true } : undefined);
+    if (place?.kind !== "server" || place.pinned) return;
+    let token: string;
+    try {
+      token = ((await withToken(place)) as { token: string }).token;
+    } catch {
+      return;
+    }
+    const fetch = deps.desktop ? desktopFetch(deps.desktop) : deps.fetch;
+    void serverStore(place.url, token, fetch)
+      .giveBack()
+      .catch(() => undefined);
+  }
+
   /** Send what is not sent yet, if anything (never throws). */
   async function leave(): Promise<void> {
     const saved = read();
-    if (!saved || saved.needsKey) return;
+    if (!saved || saved.needsKey || saved.stopped || now() < waitUntil) return;
     if (syncedAt !== null && (await repo.head()).seq === syncedAt) return;
     try {
       await exclusive(() => once());
@@ -865,6 +963,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
   /** Should `why` sync now? */
   async function due(why: AutoSync): Promise<boolean> {
     const since = now() - lastAttempt;
+    if (now() < waitUntil && !(why === "start" && startSkipsWait)) return false;
     if (lastFailed && since < PULL_EVERY_MS) return false;
     switch (why) {
       case "start":
@@ -899,26 +998,51 @@ export function createLiveSync(deps: LiveSyncDeps) {
     error: unknown;
     /** The place this device syncs through, for the message when it failed. */
     place: PlaceKind | null;
+    /** Sync stopped by itself (`SyncStatus.stopped`). */
+    stopped: SyncStatus["stopped"];
   }> {
     const saved = read();
     const place = saved ? placeKind(saved.place) : null;
+    // Its own data may be back: one look when the app starts. A refused sign-in is not tried.
+    const again = saved?.stopped === "otherData" && why === "start" && (await due(why));
+    if (saved?.stopped && !again) {
+      const error =
+        saved.stopped === "loggedOut"
+          ? new LoggedOutError()
+          : new SyncPlaceError(saved.error ?? "", { refused: saved.stopped === "refused" });
+      return { ran: false, changed: false, applied: 0, error, place, stopped: saved.stopped };
+    }
+    // The place asked to wait: Retry gets the reason again and nothing is sent, unless the wait
+    // lets a start go first.
+    const waiting = now() < waitUntil && !(why === "start" && startSkipsWait);
+    if (saved && waiting) {
+      return { ran: false, changed: false, applied: 0, error: waitError, place, stopped: null };
+    }
     if (!saved || saved.needsKey || running || !(await due(why))) {
-      return { ran: false, changed: false, applied: 0, error: null, place };
+      return { ran: false, changed: false, applied: 0, error: null, place, stopped: null };
     }
     try {
       const r = await exclusive(() => once());
-      return { ran: true, changed: r.changed, applied: r.applied, error: null, place };
+      return {
+        ran: true,
+        changed: r.changed,
+        applied: r.applied,
+        error: null,
+        place,
+        stopped: null,
+      };
     } catch (e) {
       const applied = (e as { applied?: number }).applied ?? 0;
-      return { ran: true, changed: applied > 0, applied, error: e, place };
+      const stopped = read()?.stopped ?? null;
+      return { ran: true, changed: applied > 0, applied, error: e, place, stopped };
     }
   }
 
   /**
    * The language server of the server this device syncs with, for a device without one of its
-   * own: the place's `/nlp` and its sync token. Null for other places, on the page of that
-   * same server (it reaches `/nlp` with its sign-in), and for the user's own computer (a phone
-   * linked to its computer reads what the computer sends; it adds no texts itself).
+   * own: the place's `/nlp` and its sync token. Null for other places and for the user's own
+   * computer (a phone linked to its computer reads what the computer sends; it adds no texts
+   * itself).
    */
   async function languageServer(opts: { evenWithOwn?: boolean } = {}): Promise<{
     url: string;
@@ -926,13 +1050,15 @@ export function createLiveSync(deps: LiveSyncDeps) {
     fetch?: typeof globalThis.fetch;
   } | null> {
     if (bundledNlp && !opts.evenWithOwn) return null;
+    // The server logged this device out or refused its token, so the token is not sent there. A
+    // server with different sync data still accepts it.
+    const stopped = read()?.stopped;
+    if (stopped === "loggedOut" || stopped === "refused") return null;
     const saved = read()?.place;
     const pairedUrl = saved ? null : readPaired();
     const place: SyncPlace | undefined =
       saved ?? (pairedUrl ? { kind: "server", url: pairedUrl, token: "", kept: true } : undefined);
     if (place?.kind !== "server" || place.pinned) return null;
-    const here = deps.server?.origin ?? (typeof location === "undefined" ? "" : location.origin);
-    if (sameOrigin(place.url, here)) return null;
     let token: string;
     try {
       token = place.kept ? ((await withToken(place)) as { token: string }).token : place.token;

@@ -1,4 +1,4 @@
-# Vuurtoren web container: the Your devices page, the sync place (/api/sync), the language
+# Vuurtoren web container: the server's page, the sync place (/api/sync), the language
 # server (/nlp/) and the sign-in gate in front of them.
 #
 # This is an nginx *template*: the official image's entrypoint copies it to
@@ -92,7 +92,8 @@ server {
         proxy_set_header X-Original-Method $request_method;
     }
 
-    # A refused check answers JSON (like the api), which the app turns into its sign-in screen.
+    # A refused check answers JSON (like the api): the page shows its sign-in again, and a device
+    # says the server logged it out or did not accept it.
     # (No add_header here: it would replace the security headers above for this response.)
     location @vuurtoren_signin_required {
         default_type application/json;
@@ -197,13 +198,13 @@ server {
         client_max_body_size 64k;
     }
 
-    # ---- The Your devices page -------------------------------------------------------------
+    # ---- The server's page -----------------------------------------------------------------
     # Hashed build assets are immutable (Cache-Control from the map above).
     location /assets/ {
         try_files $uri =404;
     }
 
-    # The Your devices page; any other path shows it too.
+    # The server's page; any other path shows it too.
     location / {
         try_files $uri /index.html;
     }

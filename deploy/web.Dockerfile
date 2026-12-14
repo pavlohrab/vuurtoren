@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# The server's front door: nginx with the Your devices page (deploy/devices), the sync place
+# The server's front door: nginx with the server's page (deploy/devices), the sync place
 # (/api, the api service) and the language server (/nlp/, the nlp service). The app itself is
 # not served here: it runs on your devices. Build context: the repo root.
 # Base images are pinned to a patch release; .github/dependabot.yml proposes updates.

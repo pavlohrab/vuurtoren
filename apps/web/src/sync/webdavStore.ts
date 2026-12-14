@@ -4,8 +4,11 @@
  */
 import { type SyncStore, placeName, toBase64 } from "@app/db";
 import { archiveStamp } from "./archiveName.js";
-import { SyncPlaceError, readError } from "./errors.js";
+import { SyncPlaceError, readError, retryAfterMs } from "./errors.js";
 import { placeLabel } from "./labels.js";
+
+/** How long automatic sync waits after a 403 (signed in, but not allowed). */
+const FORBIDDEN_WAIT_MS = 15 * 60_000;
 
 /** File and folder names of a PROPFIND (Depth 1) answer, without the folder itself. */
 export function propfindNames(xml: string, dirUrl: string): string[] {
@@ -46,10 +49,26 @@ export function webdavStore(
         headers: { ...auth, ...init.headers },
       });
     } catch {
-      throw new SyncPlaceError(`Cannot reach ${placeName("webdav")}.`);
+      throw new SyncPlaceError(`Cannot reach ${placeName("webdav")}.`, { unreachable: true });
     }
-    if (res.status === 401 || res.status === 403) {
-      throw new SyncPlaceError("The WebDAV address did not accept the user name or password.");
+    // A refused sign-in: a retry counts as another failed one there.
+    if (res.status === 401) {
+      throw new SyncPlaceError("The WebDAV address did not accept the username or password.", {
+        refused: true,
+      });
+    }
+    // Signed in, but this user may not do this here. One file it may not read is skipped; the
+    // next sync waits long, so a folder it may not write is not asked every 15 s.
+    if (res.status === 403) {
+      throw new SyncPlaceError(
+        "The WebDAV address did not let your account read or change the sync files. Check that account's access to the folder.",
+        { retryAfterMs: FORBIDDEN_WAIT_MS, startSkipsWait: true },
+      );
+    }
+    if (res.status === 429) {
+      throw new SyncPlaceError((await readError(res, "webdav")).message, {
+        retryAfterMs: retryAfterMs(res),
+      });
     }
     return res;
   };

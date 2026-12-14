@@ -42,7 +42,7 @@ import { cardsToday } from "../today.js";
 import { useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
-import { DegradedIndicator } from "./DegradedIndicator.js";
+import { DegradedIndicator, SyncStoppedLine } from "./DegradedIndicator.js";
 import { SyncIndicator } from "./SyncIndicator.js";
 import { AnkiSyncLine } from "./AnkiSyncLine.js";
 import { useAnkiAutoSync } from "./ankiSync.js";
@@ -104,6 +104,9 @@ function roomOf(pathname: string): "read" | "words" | null {
   if (/^\/(words|review)(\/|$)/.test(pathname)) return "words";
   return null;
 }
+
+/** A text in the reader (`header.reader` comes a frame later, so the route decides first). */
+const READER_PATH = /^\/read\/[^/]+\/?$/;
 
 /** The three-column app frame: sidebar, top bar with content, and the inspector panel. */
 export function AppShell() {
@@ -487,6 +490,8 @@ export function AppShell() {
               <div className="main">
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
+                {/* Never on a reader page: the text must not move under the reader. */}
+                {header?.reader || READER_PATH.test(pathname) ? null : <SyncStoppedLine />}
                 {notice || demo ? (
                   <div className="shell-notices">
                     {demo ? (

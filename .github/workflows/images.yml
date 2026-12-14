@@ -1,6 +1,6 @@
 name: images
 
-# Publishes ghcr.io/<owner>/vuurtoren-{web,nlp,api} for amd64 and arm64, plus the language server
+# Publishes ghcr.io/<owner>/vuurtoren-{web,nlp,api,news} for amd64 and arm64, plus the language server
 # variants vuurtoren-nlp:<tag>-slim (no OCR) and vuurtoren-nlp:<tag>-full (data packs inside):
 #   push to main  -> :edge and :sha-<short>      (every merged change; for testing)
 #   tag v1.2.3    -> :1.2.3, :1.2 and :latest    (releases; what deploy/compose.yml uses by default)
@@ -34,6 +34,10 @@ jobs:
           - name: api
             context: .
             file: server/api/Dockerfile
+          # The daily news writer (deploy/news).
+          - name: news
+            context: .
+            file: server/news/Dockerfile
           # Code and libraries only: the data are packs on the /data volume.
           - name: nlp
             context: server/nlp

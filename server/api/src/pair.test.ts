@@ -164,7 +164,7 @@ describe("a device signing in by itself", () => {
       body: JSON.stringify({ user, password, name: "Desktop (Arch)" }),
     });
 
-  it("gets its own sync token with the server's user name and password", async () => {
+  it("gets its own sync token with the server's username and password", async () => {
     await serve();
     const res = await signIn("anna", PASSWORD);
     expect(res.status).toBe(200);
@@ -175,6 +175,19 @@ describe("a device signing in by itself", () => {
       headers: { authorization: `Bearer ${made.token}` },
     });
     expect(list.status).toBe(200);
+  });
+
+  it("with 20 devices, a code and a sign-in both say to remove one", async () => {
+    await serve();
+    for (let i = 0; i < 20; i++) auth.syncTokens.create(`Device ${i}`);
+    const said =
+      "Your server takes at most 20 devices. On your server's page, press Remove next to a device you no longer use, then try again.";
+    const viaCode = await pair(await newCode());
+    expect(viaCode.status).toBe(409);
+    expect(((await viaCode.json()) as { error: string }).error).toBe(said);
+    const viaSignIn = await signIn("anna", PASSWORD);
+    expect(viaSignIn.status).toBe(409);
+    expect(((await viaSignIn.json()) as { error: string }).error).toBe(said);
   });
 
   it("is refused with a wrong password, and slowed down like sign-in", async () => {

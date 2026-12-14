@@ -1,4 +1,4 @@
-# Build context for deploy/web.Dockerfile and server/api/Dockerfile (the repo root).
+# Build context for deploy/web.Dockerfile, server/api/Dockerfile and server/news/Dockerfile (the repo root).
 # server/nlp has its own context and .dockerignore.
 **/node_modules/
 **/dist/

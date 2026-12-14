@@ -20,6 +20,7 @@ import {
 } from "./crypto.js";
 import {
   NoVaultError,
+  OtherDataError,
   VAULT_PATH,
   changeVaultPassphrase,
   holdsVuurtorenData,
@@ -32,6 +33,7 @@ import {
   writeVault,
 } from "./engine.js";
 import { LIGHT_ARGON2, memoryStore } from "../testing.js";
+import { type PlaceKind, placeName } from "./place.js";
 import type { SyncStore } from "./store.js";
 
 const T0 = Date.UTC(2026, 10, 1, 12);
@@ -129,9 +131,9 @@ describe("sync engine", () => {
     store.files.clear();
     const fresh = (await openVault(store, PASS, true, LIGHT_ARGON2)).key;
     expect((await syncOnce(a, store, fresh, { deviceName: "L" })).sent).toBe(1);
-    // The old key no longer opens it.
+    // The old key no longer opens it: to a device that has it, this is other sync data.
     await expect(syncOnce(a, store, key, { deviceName: "L" })).rejects.toBeInstanceOf(
-      WrongPassphraseError,
+      OtherDataError,
     );
   });
 
@@ -222,6 +224,38 @@ describe("sync crypto", () => {
     const later = await syncOnce(b, flaky, keyB, { deviceName: "Phone" });
     expect((await b.getBlob(cover))?.bytes).toEqual(PNG);
     expect(later.received).toBeGreaterThan(0);
+  });
+
+  it("a cover download the place refuses (its token was revoked) stops the sync", async () => {
+    const store = memoryStore();
+    const a = await device("aaaaaaaaaaaa", T0);
+    const b = await device("bbbbbbbbbbbb", T0 + 1000);
+    const keyA = (await openVault(store, PASS, true, LIGHT_ARGON2)).key;
+    const keyB = (await openVault(store, PASS, false)).key;
+    await a.append({
+      type: "TextImported",
+      textId: "t1",
+      title: "De verloren fiets",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: "Een oude man wijst naar de gracht.",
+    });
+    const cover = await a.putBlob(PNG, "image/png");
+    await a.append({ type: "TextCoverSet", textId: "t1", blobId: cover });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+
+    const revoked: SyncStore = {
+      ...store,
+      get: async (path) => {
+        if (path.includes("/blobs/")) {
+          throw Object.assign(new Error("The server logged this device out."), { refused: true });
+        }
+        return store.get(path);
+      },
+    };
+    await expect(syncOnce(b, revoked, keyB, { deviceName: "Phone" })).rejects.toThrow(
+      "The server logged this device out.",
+    );
   });
 
   it("seals and opens, names blobs without revealing them, refuses other keys", async () => {
@@ -685,7 +719,7 @@ describe("sync vault", () => {
 
     // With its old key, B is told what happened, not that a passphrase is wrong.
     await expect(syncOnce(b, fresh, keyOld, { deviceName: "Phone" })).rejects.toThrow(
-      /started again here from another device/,
+      / now holds different sync data\.$/,
     );
     // B joins with the new passphrase: only its unsent change goes up, after what A wrote.
     const before = (await fresh.list("vuurtoren/devices/bbbbbbbbbbbb")).length;
@@ -698,6 +732,132 @@ describe("sync vault", () => {
     const keyC = (await openVault(fresh, "nieuwe zinnen lezen", false)).key;
     expect(await syncOnce(c, fresh, keyC, { deviceName: "Tablet" })).toMatchObject({ sent: 0 });
     expect((await c.listTexts()).map((t) => t.title).sort()).toEqual(["ta", "tb", "tb2", "tc"]);
+  });
+});
+
+/** A place that records every write, and refuses folders a token does not own, as a server does. */
+function guarded(owner: string | null) {
+  const store = memoryStore("Memory", "server");
+  const writes: string[] = [];
+  let mine: string | null = owner;
+  const put = store.put.bind(store);
+  store.put = async (path, bytes) => {
+    const dev = /^vuurtoren\/devices\/([^/]+)\//.exec(path)?.[1];
+    if (dev && owner !== null) {
+      mine ??= dev;
+      if (dev !== mine)
+        throw Object.assign(new Error("This phone may only change its own folder."), {
+          forbidden: true,
+        });
+    }
+    writes.push(path);
+    await put(path, bytes);
+  };
+  return { store, writes };
+}
+
+describe("Start fills the place with everything this device holds", () => {
+  const text = (r: VuurtorenRepository, id: string) =>
+    r.append({
+      type: "TextImported",
+      textId: id,
+      title: id,
+      lang: "nl",
+      source: { kind: "paste" },
+      content: `Tekst ${id}.`,
+    });
+  /** A and C synced in an old place; C then worked on without syncing. */
+  async function twoDevices() {
+    const old = memoryStore();
+    const a = await device("aaaaaaaaaaaa", T0);
+    const c = await device("cccccccccccc", T0 + 2000);
+    const keyOld = (await openVault(old, PASS, true, LIGHT_ARGON2)).key;
+    await text(a, "ta");
+    await text(c, "tc");
+    await c.append({ type: "WordStateSet", lang: "nl", key: "gracht", state: "known" });
+    await syncOnce(c, old, keyOld, { deviceName: "Tablet" });
+    await syncOnce(a, old, keyOld, { deviceName: "Laptop" });
+    await text(c, "tc2");
+    return { a, c };
+  }
+
+  it("writes its own folder first, and other devices' folders without naming them", async () => {
+    const { a } = await twoDevices();
+    const { store, writes } = guarded(null);
+    const key = (await openVault(store, PASS, true, LIGHT_ARGON2)).key;
+    const r = await seedSyncData(a, store, key, { deviceName: "Laptop", announceOthers: false });
+    expect(r).toMatchObject({ devices: 2, events: 3 });
+    expect(writes.find((w) => w.includes("/devices/"))).toBe(
+      "vuurtoren/devices/aaaaaaaaaaaa/device.kev",
+    );
+    expect(writes.filter((w) => w.startsWith("vuurtoren/devices/cccccccccccc/"))).toHaveLength(1);
+    expect(store.files.has("vuurtoren/devices/cccccccccccc/device.kev")).toBe(false);
+
+    // A new device gets C's text and word; only the devices that sync here are listed.
+    const d = await device("dddddddddddd", T0 + 5000);
+    await syncOnce(a, store, key, { deviceName: "Laptop" });
+    const got = await syncOnce(d, store, key, { deviceName: "New phone" });
+    expect((await d.listTexts()).map((t) => t.title).sort()).toEqual(["ta", "tc"]);
+    expect((await d.word("nl", "gracht"))?.state).toBe("known");
+    expect(got.devices!.map((x) => x.name)).toEqual(["New phone", "Laptop"]);
+  });
+
+  it("a place that lets it write only its own folder still starts, with its own data", async () => {
+    const { a } = await twoDevices();
+    const { store, writes } = guarded("aaaaaaaaaaaa");
+    const key = (await openVault(store, PASS, true, LIGHT_ARGON2)).key;
+    const r = await seedSyncData(a, store, key, { deviceName: "Laptop", announceOthers: false });
+    expect(r).toMatchObject({ devices: 1, events: 1 });
+    expect(writes.some((w) => w.includes("cccccccccccc"))).toBe(false);
+    expect(await syncOnce(a, store, key, { deviceName: "Laptop" })).toMatchObject({ sent: 0 });
+    // Its own folder refused is no folder of another device: Start fails.
+    const other = guarded("zzzzzzzzzzzz");
+    const keyZ = (await openVault(other.store, PASS, true, LIGHT_ARGON2)).key;
+    await expect(seedSyncData(a, other.store, keyZ, { deviceName: "Laptop" })).rejects.toThrow(
+      "This phone may only change its own folder.",
+    );
+  });
+
+  it("the device that did not join joins later: nothing lost, nothing doubled, no file of A replaced", async () => {
+    const { a, c } = await twoDevices();
+    const store = memoryStore("Memory", "server");
+    const key = (await openVault(store, PASS, true, LIGHT_ARGON2)).key;
+    await seedSyncData(a, store, key, { deviceName: "Laptop", announceOthers: false });
+    await syncOnce(a, store, key, { deviceName: "Laptop" });
+    const byA = new Map([...store.files].filter(([p]) => p.includes("/devices/")));
+
+    // C joins with unsent work: only that goes up, and A's files stay as A wrote them.
+    expect(await syncOnce(c, store, key, { deviceName: "Tablet" })).toMatchObject({ sent: 1 });
+    for (const [path, bytes] of byA) expect(store.files.get(path), path).toEqual(bytes);
+    expect(await syncOnce(a, store, key, { deviceName: "Laptop" })).toMatchObject({
+      received: 1,
+    });
+    expect((await a.listTexts()).map((t) => t.title).sort()).toEqual(["ta", "tc", "tc2"]);
+    expect((await a.exportEvents("", 100, c.deviceId)).length).toBe(3);
+    const d = await device("dddddddddddd", T0 + 5000);
+    await syncOnce(d, store, key, { deviceName: "New phone" });
+    expect((await d.exportEvents("", 100, c.deviceId)).length).toBe(3);
+    expect((await d.listTexts()).map((t) => t.title).sort()).toEqual(["ta", "tc", "tc2"]);
+  });
+
+  it("a restored backup starts with the events it holds under its old device id", async () => {
+    // A restored backup keeps the events it had sent under the old id (backup.ts).
+    const old = memoryStore();
+    const keyOld = (await openVault(old, PASS, true, LIGHT_ARGON2)).key;
+    const before = await device("oldoldoldold", T0);
+    await text(before, "t-old");
+    await syncOnce(before, old, keyOld, { deviceName: "Laptop" });
+    const restored = await device("newnewnewnew", T0 + 3000);
+    await restored.importEvents(await before.exportEvents());
+    await text(restored, "t-new");
+
+    const store = memoryStore("Memory", "server");
+    const key = (await openVault(store, PASS, true, LIGHT_ARGON2)).key;
+    await seedSyncData(restored, store, key, { deviceName: "Laptop", announceOthers: false });
+    await syncOnce(restored, store, key, { deviceName: "Laptop" });
+    const d = await device("dddddddddddd", T0 + 5000);
+    await syncOnce(d, store, key, { deviceName: "New phone" });
+    expect((await d.listTexts()).map((t) => t.title).sort()).toEqual(["t-new", "t-old"]);
   });
 });
 
@@ -749,8 +909,77 @@ describe("writing the vault", () => {
     );
     store.files.delete(VAULT_PATH);
     await expect(syncOnce(a, store, key, { deviceName: "Laptop" })).rejects.toThrow(
-      "Your computer no longer holds your Vuurtoren data. Set up sync again.",
+      "Your computer no longer holds this device's sync data.",
     );
+  });
+
+  it("tells other sync data, or none, from a place that may still bring this device's data", async () => {
+    const synced = async (kind: PlaceKind) => {
+      const store = memoryStore("Memory", kind);
+      const repo = await device(A, T0);
+      const { key } = await openVault(store, PASS, true, LIGHT_ARGON2);
+      await syncOnce(repo, store, key, { deviceName: "Laptop" });
+      const fails = (place: SyncStore = store) =>
+        syncOnce(repo, place, key, { deviceName: "Laptop" }).catch((e: unknown) => e);
+      return { store, fails };
+    };
+    const other = await createVault("other passphrase", LIGHT_ARGON2);
+    const theirs = new TextEncoder().encode(JSON.stringify(other.vault));
+
+    for (const kind of ["server", "computer", "folder", "webdav"] as const) {
+      const { store, fails } = await synced(kind);
+      // A whole vault that this device's key does not open: other sync data, on any place.
+      const mine = store.files.get(VAULT_PATH)!;
+      store.files.set(VAULT_PATH, theirs);
+      const different = await fails();
+      expect(different, kind).toBeInstanceOf(OtherDataError);
+      expect((different as Error).message).toBe(
+        `${placeName(kind, "The")} now holds different sync data.`,
+      );
+      // Half a file is damaged or still being copied, not other data.
+      store.files.set(VAULT_PATH, theirs.slice(0, 40));
+      expect(await fails(), kind).not.toBeInstanceOf(OtherDataError);
+      // No vault: only a server knows that it holds none. Files are copied into a folder by
+      // another program, and WebDAV and a computer can serve such a folder.
+      store.files.delete(VAULT_PATH);
+      const gone = await fails();
+      expect(gone, kind).toBeInstanceOf(Error);
+      expect(gone instanceof OtherDataError, kind).toBe(kind === "server");
+      store.files.set(VAULT_PATH, mine);
+      expect(await fails(), kind).not.toBeInstanceOf(Error);
+    }
+
+    // "Not found" for every request comes from a proxy whose server is down, not from a server
+    // without sync data: the list fails too.
+    const { store, fails } = await synced("server");
+    const proxy: SyncStore = {
+      ...store,
+      get: async () => null,
+      list: async () => {
+        throw new Error("Your server returned an error (404). Try again later.");
+      },
+    };
+    const said = await fails(proxy);
+    expect(said).not.toBeInstanceOf(OtherDataError);
+    expect((said as Error).message).toBe("Your server returned an error (404). Try again later.");
+    // The vault came back between the two requests.
+    expect(await fails({ ...store, get: async () => null })).not.toBeInstanceOf(OtherDataError);
+  });
+
+  it("other sync data is told by this device's key, also when its first sync never finished", async () => {
+    const store = memoryStore("Memory", "server");
+    const repo = await device(A, T0);
+    const first = await openVault(store, PASS, true, LIGHT_ARGON2);
+    await syncOnce(repo, store, first.key, { deviceName: "Laptop" });
+    const mine = store.files.get(VAULT_PATH)!;
+    // Set up again with new data whose first sync did not finish, then the earlier data came back.
+    store.files.clear();
+    const second = await openVault(store, "nieuwe zinnen lezen", true, LIGHT_ARGON2);
+    store.files.set(VAULT_PATH, mine);
+    for (const r of [repo, await device("bbbbbbbbbbbb", T0)])
+      await expect(syncOnce(r, store, second.key, { deviceName: "Laptop" })).rejects.toBeInstanceOf(
+        OtherDataError,
+      );
   });
 
   it("a passphrase change reads the vault back", async () => {

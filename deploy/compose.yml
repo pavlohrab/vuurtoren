@@ -8,7 +8,7 @@
 name: vuurtoren
 
 services:
-  # The front door: the Your devices page, and the routes to the two services below.
+  # The front door: the server's page, and the routes to the two services below.
   web:
     image: ghcr.io/${VUURTOREN_IMAGE_OWNER:-pavlohrab}/vuurtoren-web:${VUURTOREN_TAG:-latest}
     build:
@@ -32,6 +32,7 @@ services:
       VUURTOREN_PASSWORD: ${VUURTOREN_PASSWORD:-}
       VUURTOREN_TRUST_CF: ${VUURTOREN_TRUST_CF:-0}
       VUURTOREN_COOKIE_SECURE: ${VUURTOREN_COOKIE_SECURE:-1}
+      VUURTOREN_SYNC_QUOTA_MB: ${VUURTOREN_SYNC_QUOTA_MB:-}
     volumes:
       - api-data:/data
 

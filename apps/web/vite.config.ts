@@ -10,8 +10,9 @@ import { buildShelf } from "./src/services/storyShelfBuild.js";
 /**
  * Dev proxies keep the browser same-origin:
  *  - /nlp  -> the NLP service (docker/nginx does the same in production)
- *  - /api  -> the Vuurtoren API (server storage mode), only when VUURTOREN_API_TARGET is set, e.g.
- *    http://127.0.0.1:8787. Without it the dev server stays in browser (OPFS) mode.
+ *  - /api  -> the Vuurtoren API, only when VUURTOREN_API_TARGET is set, e.g.
+ *    http://127.0.0.1:8787. Then this dev server's address works as a server address in
+ *    Settings → Your devices.
  *  - /anki -> AnkiConnect on this machine. The Origin header is removed so AnkiConnect's
  *    default webCorsOriginList (http://localhost, no port) does not reject the dev server.
  */
