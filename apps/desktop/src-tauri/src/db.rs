@@ -287,7 +287,8 @@ pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(
             ));
         }
     }
-    const DAMAGED: &str = "This backup file is damaged. Your data has not changed.";
+    const DAMAGED: &str =
+        "This backup file is damaged. Your data has not changed. Choose another backup file.";
     let found: String = conn
         .query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))
         .map_err(|e| match e.sqlite_error_code() {
@@ -344,6 +345,9 @@ pub fn prepare_restore(
     max_schema: i64,
     device_id: &str,
 ) -> Result<(), String> {
+    if !db.exists() {
+        return Err(NO_DATA_FILE.into());
+    }
     clear_restore(db);
     let restore = restore_path(db);
     let done = fs::write(&restore, bytes)
@@ -355,21 +359,58 @@ pub fn prepare_restore(
     done
 }
 
-/// Put the prepared backup in the data file's place, and the data file aside as
-/// `.before-restore`. The connection to the data file is closed before this. When it fails, the
-/// data file is back in its place.
-pub fn swap_in_restore(db: &Path) -> Result<(), String> {
+/// The data file is gone: a restore stopped with the old file still aside. Nothing is created and
+/// nothing deleted, so the next start puts the old file back.
+const NO_DATA_FILE: &str =
+    "Vuurtoren could not find its data file. Close Vuurtoren and open it again.";
+
+/// Open the data file, which must be there (`open_conn` creates a missing one).
+fn open_existing(db: &Path) -> Result<Connection, String> {
+    if !db.exists() {
+        return Err(NO_DATA_FILE.into());
+    }
+    open_conn(db)
+}
+
+/// Put the prepared backup in the data file's place, the data file aside as `.before-restore`,
+/// and open it. The connection to the data file is closed before this. When a step fails, the
+/// old file goes back and is opened. No connection means that it could not go back: both files
+/// are still there, and the next start finds them (`put_back_before_restore`).
+pub fn swap_and_open(db: &Path) -> (Option<Connection>, Result<(), String>) {
+    swap_and_open_with(db, |from, to| fs::rename(from, to))
+}
+
+/// `swap_and_open` with the rename given, so a test can make one fail.
+fn swap_and_open_with(
+    db: &Path,
+    rename: impl Fn(&Path, &Path) -> std::io::Result<()>,
+) -> (Option<Connection>, Result<(), String>) {
+    if !db.exists() {
+        return (None, Err(NO_DATA_FILE.into()));
+    }
     let before = before_restore_path(db);
     let _ = fs::remove_file(&before);
-    if let Err(e) = fs::rename(db, &before) {
+    if let Err(e) = rename(db, &before) {
         clear_restore(db);
-        return Err(e.to_string());
+        return (open_existing(db).ok(), Err(e.to_string()));
     }
-    if let Err(e) = fs::rename(restore_path(db), db) {
-        let _ = fs::rename(&before, db);
-        return Err(e.to_string());
+    let failed = match rename(&restore_path(db), db) {
+        Err(e) => e.to_string(),
+        Ok(()) => match open_existing(db) {
+            Ok(conn) => return (Some(conn), Ok(())),
+            Err(e) => e,
+        },
+    };
+    if let Err(e) = rename(&before, db) {
+        return (
+            None,
+            Err(format!(
+                "Vuurtoren could not put your data file back after the restore: {e}. Close Vuurtoren and open it again."
+            )),
+        );
     }
-    Ok(())
+    clear_restore(db);
+    (open_existing(db).ok(), Err(failed))
 }
 
 /// A restore moves the data file aside (`.before-restore`) and then the backup (`.restore`) in
@@ -931,7 +972,7 @@ mod tests {
 
             // A second restore.
             prepare_restore(&db, &backup, 5, "new-device").unwrap();
-            swap_in_restore(&db).unwrap();
+            swap_and_open(&db).1.unwrap();
             assert_restored(&db);
             assert_eq!(device_id(&before), "\"old\"");
             assert_eq!(
@@ -972,8 +1013,53 @@ mod tests {
         .unwrap();
         fs::write(&restore, b"half a backup").unwrap();
         prepare_restore(&db, &a_backup(dir.path()), 5, "new-device").unwrap();
-        swap_in_restore(&db).unwrap();
+        swap_and_open(&db).1.unwrap();
         assert_restored(&db);
+    }
+
+    #[test]
+    fn when_the_old_file_cannot_go_back_nothing_is_created_and_the_next_start_finds_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before, restore) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        let backup = a_backup(dir.path());
+        prepare_restore(&db, &backup, 5, "new-device").unwrap();
+        // Only the first rename works: the backup cannot take the place, nor the old file go back.
+        let (conn, result) = swap_and_open_with(&db, |from, to| {
+            if to == db {
+                return Err(std::io::Error::other("the disk is gone"));
+            }
+            fs::rename(from, to)
+        });
+        assert!(conn.is_none());
+        assert!(result.unwrap_err().contains("the disk is gone"));
+        assert!(!db.exists());
+        // Another restore before the next start keeps the good copy.
+        assert!(prepare_restore(&db, &backup, 5, "new-device").is_err());
+        let (conn, result) = swap_and_open(&db);
+        assert!(conn.is_none() && result.is_err());
+        assert!(before.exists() && restore.exists() && !db.exists());
+        // The next start.
+        assert!(put_back_before_restore(&db).unwrap());
+        assert_eq!(device_id(&db), "\"old\"");
+        assert_eq!(integrity(&db), "ok");
+    }
+
+    #[test]
+    fn when_only_the_backup_cannot_take_the_place_the_old_file_is_open_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, _, restore) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        prepare_restore(&db, &a_backup(dir.path()), 5, "new-device").unwrap();
+        let (conn, result) = swap_and_open_with(&db, |from, to| {
+            if from == restore {
+                return Err(std::io::Error::other("refused"));
+            }
+            fs::rename(from, to)
+        });
+        assert!(conn.is_some());
+        assert!(result.unwrap_err().contains("refused"));
+        assert_eq!(device_id(&db), "\"old\"");
     }
 
     #[test]
@@ -991,7 +1077,7 @@ mod tests {
         let err = prepare_restore(&db, &backup, 5, "new-device").unwrap_err();
         assert_eq!(
             err,
-            "This backup file is damaged. Your data has not changed."
+            "This backup file is damaged. Your data has not changed. Choose another backup file."
         );
         assert_eq!(device_id(&db), "\"old\"");
     }

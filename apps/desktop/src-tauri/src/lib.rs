@@ -589,31 +589,23 @@ async fn db_import(
     let max_schema: i64 = header("x-max-schema")
         .and_then(|v| v.parse().ok())
         .ok_or("missing schema version")?;
-    with_db(&state, |open| {
-        db::prepare_restore(&open.path, bytes, max_schema, &device_id)?;
-        let before = db::before_restore_path(&open.path);
-        // Close, swap the files, reopen; on failure the old file is back in its place.
-        let old = std::mem::replace(
-            &mut open.conn,
-            rusqlite::Connection::open_in_memory().map_err(|e| e.to_string())?,
-        );
-        drop(old);
-        if let Err(e) = db::swap_in_restore(&open.path) {
-            open.conn = db::open_conn(&open.path)?;
-            return Err(e);
+    let mut guard = state.db.lock().unwrap();
+    let open = guard.as_mut().ok_or("The database is not open.")?;
+    db::prepare_restore(&open.path, bytes, max_schema, &device_id)?;
+    // Close, swap the files, reopen; on failure the old file is back in its place.
+    let closed = rusqlite::Connection::open_in_memory().map_err(|e| e.to_string())?;
+    drop(std::mem::replace(&mut open.conn, closed));
+    let (conn, result) = db::swap_and_open(&open.path);
+    match conn {
+        Some(conn) => open.conn = conn,
+        // Nothing to go on with: the database counts as closed, so nothing is written, and the
+        // next `db_open` puts the old file back.
+        None => {
+            db::release_lock(&open.path, &open.me);
+            *guard = None;
         }
-        match db::open_conn(&open.path) {
-            Ok(conn) => {
-                open.conn = conn;
-                Ok(())
-            }
-            Err(e) => {
-                let _ = std::fs::rename(&before, &open.path);
-                open.conn = db::open_conn(&open.path)?;
-                Err(e)
-            }
-        }
-    })
+    }
+    result
 }
 
 // ------------------------------------------------------------------ sync
