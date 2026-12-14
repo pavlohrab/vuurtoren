@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { App } from "../App.js";
@@ -115,6 +115,9 @@ const openMenu = async (user: ReturnType<typeof userEvent.setup>, title: string)
 };
 
 describe("Read screen", () => {
+  // The reader is a chunk of its own. Its first load can take longer than one findBy waits.
+  beforeAll(() => import("./ReaderPage.js"));
+
   it("shows the Stories shelf by level and opens a story once", async () => {
     const { user, history, services } = setup();
     const a1 = await screen.findByRole("region", { name: /A1 · Start here/ });
