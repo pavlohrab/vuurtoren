@@ -1572,7 +1572,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const helpNote =
     hardOffered && mode !== "gloss" && !hardSeen ? (
       <div className="reader-hard" role="note">
-        {/* The two modes that help with a hard text, named as their tabs are. */}
+        {/* The two modes that help with a hard text, by their full names. */}
         <span>
           This text has many new words. Side by side shows the English of each sentence, and Gloss
           shows the meaning of the new words.
