@@ -260,8 +260,9 @@ pub fn export(conn: &Connection, scratch: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// Check a candidate backup file (same rules as `inspectBackup` in packages/db/src/backup.ts)
-/// and prepare it for use: a new device id, and no projection version so every projection is
-/// rebuilt from the event log.
+/// and prepare it for use as `prepareImported` there does: a new device id, the backup's events
+/// not yet sent moved to it, and no projection version so every projection is rebuilt from the
+/// event log.
 pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(), String> {
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
     let version: i64 = conn
@@ -286,6 +287,7 @@ pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(
             ));
         }
     }
+    move_unsent(&conn, device_id).map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT OR REPLACE INTO meta (key, value) VALUES ('device_id', ?1)",
         [serde_json::to_string(device_id).unwrap_or_default()],
@@ -331,6 +333,64 @@ pub fn put_back_before_restore(db: &Path) -> Result<bool, String> {
         )
     })?;
     Ok(true)
+}
+
+/// Sync sends a device's own events. So that the backup's events not yet sent still reach the
+/// other devices, they move to the new id (same event ids, so a device that has them skips
+/// them), and the old id's events up to the last one sent count as received. Without any sync
+/// bookkeeping, all of the old id's events move: none were sent.
+fn move_unsent(conn: &Connection, device_id: &str) -> rusqlite::Result<()> {
+    let meta = |key: &str| -> Option<Json> {
+        conn.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| {
+            r.get::<_, String>(0)
+        })
+        .ok()
+        .and_then(|v| serde_json::from_str(&v).ok())
+    };
+    let Some(Json::String(old)) = meta("device_id") else {
+        return Ok(());
+    };
+    if old == device_id {
+        return Ok(());
+    }
+    let state = meta("sync_state");
+    let sent = match state.as_ref().and_then(|s| s.get("sent")) {
+        Some(Json::String(s)) => s.clone(),
+        _ => String::new(),
+    };
+    // The log is append-only (no UPDATE): copy the unsent rows out, then back in with the new id.
+    conn.execute_batch("BEGIN; DROP TABLE IF EXISTS temp.unsent;")?;
+    let moved = (|| {
+        conn.execute(
+            "CREATE TEMP TABLE unsent AS SELECT * FROM events WHERE device_id = ?1 AND id > ?2",
+            [&old, &sent],
+        )?;
+        conn.execute(
+            "DELETE FROM events WHERE id IN (SELECT id FROM temp.unsent)",
+            [],
+        )?;
+        conn.execute("UPDATE temp.unsent SET device_id = ?1", [device_id])?;
+        conn.execute_batch(
+            "INSERT INTO events SELECT * FROM temp.unsent; DROP TABLE temp.unsent;",
+        )?;
+        if let Some(Json::Object(mut next)) = state {
+            let mut received = match next.get("received") {
+                Some(Json::Object(r)) => r.clone(),
+                _ => Map::new(),
+            };
+            if !sent.is_empty() {
+                received.insert(old.clone(), Json::String(sent.clone()));
+            }
+            next.insert("received".into(), Json::Object(received));
+            conn.execute(
+                "UPDATE meta SET value = ?1 WHERE key = 'sync_state'",
+                [Json::Object(next).to_string()],
+            )?;
+        }
+        Ok(())
+    })();
+    conn.execute_batch(if moved.is_ok() { "COMMIT" } else { "ROLLBACK" })?;
+    moved
 }
 
 // ------------------------------------------------------------------------------- the lock
@@ -512,7 +572,7 @@ mod tests {
         let c = Connection::open(path).unwrap();
         c.execute_batch(
             "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
-             CREATE TABLE events (id INTEGER PRIMARY KEY);
+             CREATE TABLE events (id TEXT PRIMARY KEY, device_id TEXT NOT NULL);
              INSERT INTO meta VALUES ('device_id', '\"old\"'), ('projection_version', '3');",
         )
         .unwrap();
@@ -563,6 +623,97 @@ mod tests {
         let junk = dir.path().join("junk.sqlite");
         fs::write(&junk, b"not a database at all, really not").unwrap();
         assert!(prepare_import(&junk, 5, "x").is_err());
+    }
+
+    /// A backup of device `oldoldoldold` with three words, the first two already sent when
+    /// `synced` (the same cases as packages/db/src/backup.test.ts, so both restores agree).
+    fn backup_with_events(path: &Path, synced: bool) -> Vec<String> {
+        let c = Connection::open(path).unwrap();
+        c.execute_batch(
+            "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+             CREATE TABLE events (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, payload TEXT);
+             CREATE TRIGGER events_no_update BEFORE UPDATE ON events
+               BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
+             INSERT INTO meta VALUES ('device_id', '\"oldoldoldold\"'), ('projection_version', '3');",
+        )
+        .unwrap();
+        c.pragma_update(None, "user_version", 2).unwrap();
+        let ids: Vec<String> = ["01A", "01B", "01C"].map(String::from).to_vec();
+        for (id, word) in ids.iter().zip(["fiets", "huis", "boom"]) {
+            c.execute(
+                "INSERT INTO events VALUES (?1, 'oldoldoldold', ?2)",
+                [id.as_str(), word],
+            )
+            .unwrap();
+        }
+        if synced {
+            let state = json!({ "vault": "v", "sent": ids[1], "received": { "other": "x" } });
+            c.execute(
+                "INSERT INTO meta VALUES ('sync_state', ?1)",
+                [state.to_string()],
+            )
+            .unwrap();
+        }
+        ids
+    }
+
+    fn device_of(c: &Connection) -> Vec<(String, String)> {
+        let mut q = c
+            .prepare("SELECT id, device_id FROM events ORDER BY id")
+            .unwrap();
+        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    }
+
+    fn sync_state(c: &Connection) -> Option<Json> {
+        c.query_row("SELECT value FROM meta WHERE key = 'sync_state'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .ok()
+        .map(|v| serde_json::from_str(&v).unwrap())
+    }
+
+    #[test]
+    fn a_restore_moves_the_events_not_yet_sent_to_the_new_device_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("b.sqlite");
+        let ids = backup_with_events(&file, true);
+        prepare_import(&file, 5, "newnewnewnew").unwrap();
+        let c = Connection::open(&file).unwrap();
+        // The new id sends from where the old one stopped: just the third word.
+        assert_eq!(
+            device_of(&c),
+            vec![
+                (ids[0].clone(), "oldoldoldold".into()),
+                (ids[1].clone(), "oldoldoldold".into()),
+                (ids[2].clone(), "newnewnewnew".into()),
+            ]
+        );
+        assert_eq!(
+            sync_state(&c),
+            Some(json!({
+                "vault": "v",
+                "sent": ids[1],
+                "received": { "other": "x", "oldoldoldold": ids[1] },
+            }))
+        );
+    }
+
+    #[test]
+    fn a_restore_moves_every_event_when_the_backup_never_synced() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("b.sqlite");
+        let ids = backup_with_events(&file, false);
+        prepare_import(&file, 5, "newnewnewnew").unwrap();
+        let c = Connection::open(&file).unwrap();
+        let new: Vec<(String, String)> = ids
+            .iter()
+            .map(|id| (id.clone(), "newnewnewnew".into()))
+            .collect();
+        assert_eq!(device_of(&c), new);
+        assert_eq!(sync_state(&c), None);
     }
 
     /// The two files of a restore: the live one and the one moved aside before it.
