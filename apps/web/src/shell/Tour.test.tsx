@@ -110,6 +110,29 @@ describe("the walkthrough", () => {
     expect(screen.getByText("1 of 10")).toBeInTheDocument();
   }, 20_000);
 
+  it("waits for a story that loads slowly, then starts on its first step", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const services = createMockServices({ latencyMs: 0 });
+    const getReading = services.getReading.bind(services);
+    let loaded = () => {};
+    const slow = new Promise<void>((done) => (loaded = done));
+    const asked = vi
+      .spyOn(services, "getReading")
+      .mockImplementation((id) => slow.then(() => getReading(id)));
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    render(<App services={services} history={history} />);
+    await screen.findByRole("heading", { level: 1, name: "Read" });
+    act(() => startTour());
+    await waitFor(() => expect(asked).toHaveBeenCalled(), { timeout: 9000 });
+    // A step without its target is passed over after 3 s. The story's are not missing yet.
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    loaded();
+    await screen.findByRole("dialog", {}, { timeout: 9000 });
+    expect(screen.getByText("1 of 10")).toBeInTheDocument();
+    expect(history.location.pathname).toMatch(/^\/read\//);
+  }, 30_000);
+
   it("goes through the reader to Read and Words and ends on Practice; Read is the mode again", async () => {
     const history = createMemoryHistory({ initialEntries: ["/"] });
     render(<App services={createMockServices({ latencyMs: 0, native: true })} history={history} />);
