@@ -51,13 +51,13 @@ Start says so, for example "This server already holds Vuurtoren sync data".
 
 ## Your own server
 
-You can connect a device by typing the server's address, your user name and your password. The
+You can connect a device by typing the server's address, your username and your password. The
 device gets its own access, and the password itself isn't saved.
 
 It's easier with a code. Open the server's address in a browser, sign in and press **Show the QR
-code** under Connect a phone. On Android you scan the QR code, and on a computer or an iPhone you
-paste the link under it into **Connect with a pairing code** in Settings → Your devices. The code
-works once and expires after 10 minutes. It never holds your passphrase.
+code** under **Connect a device**. On Android you scan the QR code, and on a computer or an iPhone
+you paste the link under it into **Connect with a pairing code** in Settings → Your devices. The
+code works once and expires after 10 minutes. It never holds your passphrase.
 You can remove a device again on the server's page.
 
 A phone that syncs with your server also uses it as the server that prepares texts, so it can
@@ -85,7 +85,7 @@ Next to an entry under **Earlier sync data**, **Delete** removes it permanently.
 deletes it by itself, and it counts toward the server's sync space, so delete what you no longer
 need.
 
-With sign-in off no device is logged out. A device that finds other sync data on the server, or
+With sign-in off no device is logged out. A device that finds different sync data on the server, or
 none, stops syncing and says so. Choose **Stop syncing** on it and set up sync again. If you put its
 own data back, close Vuurtoren on that device and open it again, and it goes on syncing.
 
@@ -94,7 +94,7 @@ own data back, close Vuurtoren on that device and open it again, and it goes on 
 1. In Nextcloud Files, make a folder called `Vuurtoren`.
 2. Copy the WebDAV address from Files → Files settings, and add `/Vuurtoren` at the end.
 3. Make an app password in Settings → Security → Devices & sessions → Create new app password.
-4. In Vuurtoren, choose WebDAV and fill in the address, your user name and the app password.
+4. In Vuurtoren, choose WebDAV and fill in the address, your username and the app password.
 
 ## A synced folder (Syncthing)
 

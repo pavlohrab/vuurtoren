@@ -15,7 +15,7 @@ export interface ConnectLink {
   pinned?: string;
 }
 
-/** A server and its user name and password: the device signs in by itself. */
+/** A server and its username and password: the device signs in by itself. */
 interface ServerSignIn {
   server: string;
   user: string;

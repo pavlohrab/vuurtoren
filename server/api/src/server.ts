@@ -216,7 +216,7 @@ export function createApiServer(opts: ApiOptions): Server {
     if (who.via === "session") {
       throw new HttpFail(
         403,
-        "Only a device that syncs may move the sync data here. On your server's Your devices page, use Start new sync or Put back.",
+        "Only a device that syncs may move the sync data here. On your server's page, use Start new sync or Put back.",
       );
     }
     if (who.via !== "sync") return;

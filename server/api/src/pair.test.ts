@@ -164,7 +164,7 @@ describe("a device signing in by itself", () => {
       body: JSON.stringify({ user, password, name: "Desktop (Arch)" }),
     });
 
-  it("gets its own sync token with the server's user name and password", async () => {
+  it("gets its own sync token with the server's username and password", async () => {
     await serve();
     const res = await signIn("anna", PASSWORD);
     expect(res.status).toBe(200);

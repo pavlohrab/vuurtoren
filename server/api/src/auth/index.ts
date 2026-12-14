@@ -400,7 +400,7 @@ export function createAuth(opts: AuthOptions = {}): Auth {
       name?: unknown;
     }>(req, 8 * 1024);
     const name = typeof body.name === "string" ? body.name : "Phone";
-    // A device signs in with the server's user name and password: checked as at sign-in (and
+    // A device signs in with the server's username and password: checked as at sign-in (and
     // limited the same way), then it gets a token of its own, as with a pairing code.
     if (typeof body.user === "string" && typeof body.password === "string") {
       await deviceSignIn(ip, body.user, body.password);

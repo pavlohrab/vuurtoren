@@ -42,7 +42,7 @@ export interface SyncStatus {
   desktop: boolean;
   /** The places this device can use (a phone: a server only). */
   places: SyncPlace["kind"][];
-  /** This device can scan the QR code of a server's Connect a phone. */
+  /** This device can scan the QR code on a server's page. */
   scan: boolean;
   /**
    * The server this device connected to with a pairing code, while sync is not set up yet: the
@@ -72,7 +72,7 @@ export interface SyncStatus {
   /**
    * Why sync stopped by itself, or null. The place refused this device's sign-in: `loggedOut` when
    * a server place that synced before refused it, `refused` for any other place or a token that
-   * never synced. `otherData`: the place answered and holds other sync data, or none. Stop
+   * never synced. `otherData`: the place answered and holds different sync data, or none. Stop
    * syncing ends it. With `otherData` the app also looks once when it starts.
    */
   stopped: null | "loggedOut" | "refused" | "otherData";
@@ -97,7 +97,7 @@ export interface SyncServices {
     onProgress?: (msg: string) => void,
   ): Promise<SyncStatus & { created: boolean; recoveryKey: string | null }>;
   /**
-   * SY-R, behind a flag: start sync again on a place that holds other sync data. The old data
+   * SY-R, behind a flag: start sync again on a place that holds different sync data. The old data
    * moves aside as a backup (a server, WebDAV or a sync folder), new sync data is made with this
    * passphrase and filled with this device's whole library, every device's events under its
    * own name. Other devices join again with the new passphrase.
@@ -128,7 +128,7 @@ export interface SyncServices {
   stopSync(): Promise<void>;
   /**
    * Connect to a Vuurtoren server with a pairing code (scanned, from a link, or typed) or by
-   * signing in with the server's user name and password: the
+   * signing in with the server's username and password: the
    * server gives this device its own sync token, which goes into the device's key store. The
    * server becomes the place to join (`paired`) and, on a device without its own language
    * server, the language server. Set up then joins it with the passphrase.

@@ -215,8 +215,8 @@ async function change(path, init, back = false, done = "") {
   }
 }
 
-// With sign-in off nobody is logged out. A device that finds other sync data, or none, has to be
-// set up again, and these titles say that.
+// With sign-in off nobody is logged out. A device that finds different sync data, or none, has to
+// be set up again, and these titles say that.
 async function startNew() {
   const ok = await ask(
     authEnabled

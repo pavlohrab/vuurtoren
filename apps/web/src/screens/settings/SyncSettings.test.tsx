@@ -410,7 +410,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       stopSync,
     });
     await screen.findByRole("button", { name: "Scan the code" });
-    // The code is on the computer (Connect a phone) or the server's Your devices page.
+    // The code is on the computer (Connect a phone) or on the server's page.
     expect(
       screen.getByText(
         "Scan the QR code on your computer (Settings → Your devices → Connect a phone) or on your server's page (open its address in a browser).",

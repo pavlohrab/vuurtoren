@@ -1,4 +1,4 @@
-# Vuurtoren web container: the Your devices page, the sync place (/api/sync), the language
+# Vuurtoren web container: the server's page, the sync place (/api/sync), the language
 # server (/nlp/) and the sign-in gate in front of them.
 #
 # This is an nginx *template*: the official image's entrypoint copies it to
@@ -197,13 +197,13 @@ server {
         client_max_body_size 64k;
     }
 
-    # ---- The Your devices page -------------------------------------------------------------
+    # ---- The server's page -----------------------------------------------------------------
     # Hashed build assets are immutable (Cache-Control from the map above).
     location /assets/ {
         try_files $uri =404;
     }
 
-    # The Your devices page; any other path shows it too.
+    # The server's page; any other path shows it too.
     location / {
         try_files $uri /index.html;
     }

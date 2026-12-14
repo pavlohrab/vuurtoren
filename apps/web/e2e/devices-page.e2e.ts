@@ -1,5 +1,5 @@
 /**
- * The server's Your devices page (deploy/devices) against a fake API in the test: the page's
+ * The server's page (deploy/devices) against a fake API in the test: the page's
  * files are served as they are, every /api call is answered here. The fake can answer 502 like
  * nginx in front of an API that is down, or fail the request as a lost connection does.
  */
@@ -84,7 +84,7 @@ async function devicesPage(page: Page, over: Partial<Api> = {}): Promise<Api> {
   return api;
 }
 
-test.describe("the server's Your devices page", () => {
+test.describe("the server's page", () => {
   test("loaded while the API is down, it says so and works after a reload", async ({ page }) => {
     const api = await devicesPage(page, { state: "down" });
     await page.goto(ORIGIN);

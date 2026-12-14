@@ -224,7 +224,7 @@ export class NoVaultError extends Error {
 }
 
 /**
- * The place answered, and this device's sync data is not there: it holds other sync data, or a
+ * The place answered, and this device's sync data is not there: it holds different sync data, or a
  * server holds none. Trying again does not help until the data is put back.
  */
 export class OtherDataError extends Error {
@@ -526,7 +526,7 @@ export async function syncOnce(
   try {
     await checkKey(vault, key);
   } catch (err) {
-    // A whole vault that this device's key does not open: the place holds other sync data now.
+    // A whole vault that this device's key does not open: the place holds different sync data now.
     throw new OtherDataError(`${placeName(store.kind, "The")} now holds different sync data.`, {
       cause: err,
     });

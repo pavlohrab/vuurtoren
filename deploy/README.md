@@ -4,16 +4,16 @@ The Vuurtoren server: sync for your devices and a language server for phones. Th
 [docs/guide/self-host.md](../docs/guide/self-host.md). Its "Which language server" section explains
 the three images (standard, `-slim`, `-full`).
 
-| File                                    | What it is                                                                                           |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `compose.yml`                           | The server: `web` (the Your devices page and routes), `api` (sign-in, sync), `nlp` (language server) |
-| `.env.example`                          | Its settings: user, password hash, port, sync space, Cloudflare                                      |
-| `devices/`                              | The Your devices page                                                                                |
-| `web.Dockerfile`, `nginx.conf.template` | The `web` image                                                                                      |
-| `data-host/`                            | A file server for the language packs (data.vuurtoren.app)                                            |
-| `push-images.sh`                        | Build the images here and load them on a server, without a registry                                  |
-| `news/`                                 | The daily news job: `compose.yml`, `run.sh`, `.env.example`                                          |
-| `compose.dev.yml`                       | Development: the language server on `127.0.0.1:8000`                                                 |
+| File                                    | What it is                                                                                       |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `compose.yml`                           | The server: `web` (the server's page and routes), `api` (sign-in, sync), `nlp` (language server) |
+| `.env.example`                          | Its settings: user, password hash, port, sync space, Cloudflare                                  |
+| `devices/`                              | The server's page                                                                                |
+| `web.Dockerfile`, `nginx.conf.template` | The `web` image                                                                                  |
+| `data-host/`                            | A file server for the language packs (data.vuurtoren.app)                                        |
+| `push-images.sh`                        | Build the images here and load them on a server, without a registry                              |
+| `news/`                                 | The daily news job: `compose.yml`, `run.sh`, `.env.example`                                      |
+| `compose.dev.yml`                       | Development: the language server on `127.0.0.1:8000`                                             |
 
 ## Start
 

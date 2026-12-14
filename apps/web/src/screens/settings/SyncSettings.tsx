@@ -1,6 +1,6 @@
 /**
  * Settings → Your devices: your data on every device, through a place you choose, encrypted with a
- * passphrase before it leaves the device. Connect to your server trades a pairing code (scanned,
+ * passphrase before it leaves the device. Connect with a pairing code trades the code (scanned,
  * pasted as a link, or typed) for this device's own sync token.
  */
 import { ChevronRight, Dices } from "lucide-react";
@@ -137,7 +137,7 @@ export function SyncSettings() {
 }
 
 /**
- * The welcome's Connect to your server (phones): the same steps as here, without the rest of
+ * The welcome's Connect your phone (phones): the same steps as here, without the rest of
  * Settings. First the pairing code (scanned, a link or typed), then the passphrase to join the
  * synced data; once sync is on, one line says so. `onState` tells the welcome how far it got.
  */
@@ -182,7 +182,8 @@ export function ConnectYourServer({
 /**
  * Not syncing yet. On a phone (it scans) there is one way in: Scan QR code first, with Enter
  * pairing code and Use an existing sync token under Connect manually; once paired, the
- * connected server and the passphrase. Elsewhere Connect to your server sits above every place.
+ * connected server and the passphrase. Elsewhere Connect with a pairing code is a fold-out next to
+ * Set up sync.
  */
 function NotSyncing({
   status,
@@ -761,7 +762,7 @@ function SetUp({
             autoFocus
           />
           <Input
-            label="User name"
+            label="Username"
             value={f("user")}
             onChange={set("user")}
             autoComplete="username"
@@ -1177,8 +1178,8 @@ function Problems({ problems }: { problems: SyncStatus["problems"] }) {
 }
 
 /**
- * Connect to your server: the QR code of its Your devices page (scanned on a phone), the link
- * under it, its address with a pairing code, or its address with the server's user name and
+ * Connect with a pairing code: the QR code on the server's page (scanned on a phone), the link
+ * under it, its address with a pairing code, or its address with the server's username and
  * password. This device gets its own sync token; the passphrase then starts or joins the data
  * (Set up, below).
  */
@@ -1289,7 +1290,7 @@ function ConnectServer({
       {fromLink ? null : withPassword ? (
         <>
           <Input
-            label="User name"
+            label="Username"
             value={user}
             onChange={(e) => setUser(e.target.value)}
             autoComplete="username"

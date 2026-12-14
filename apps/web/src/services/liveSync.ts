@@ -993,7 +993,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
   } | null> {
     if (bundledNlp && !opts.evenWithOwn) return null;
     // The server logged this device out or refused its token, so the token is not sent there. A
-    // server with other sync data still accepts it.
+    // server with different sync data still accepts it.
     const stopped = read()?.stopped;
     if (stopped === "loggedOut" || stopped === "refused") return null;
     const saved = read()?.place;

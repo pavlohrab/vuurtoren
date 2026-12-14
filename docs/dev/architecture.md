@@ -166,7 +166,7 @@ for `/api/sync` and `/nlp/` also a device's sync token. A phone that syncs with 
 server's `/nlp` with its sync token, and the desktop app uses its bundled one. A session may read
 sync files but not write them (a 403); only a sync token or the server's token writes.
 
-**The page.** The owner signs in with the user name and password and gets **Connect a phone** (a
+**The page.** The owner signs in with the username and password and gets **Connect a device** (a
 pairing code as a QR code and a link, `POST /api/sync/pair-code`), the list of devices with
 **Remove** (`/api/auth/sync-tokens`), **Start new sync** (`POST /api/sync/start-new`) and the
 earlier sync data with **Put back** (`POST /api/sync/put-back?name=`) and **Delete** (`GET` and
@@ -182,7 +182,7 @@ logged out. With sign-in off the device gets no 401: it finds another `vault.jso
 sync stops on it.
 
 **Limits on wrong guesses** (`auth/ratelimit.ts`, in memory, per client address). There are four
-limiters in `auth/index.ts`: sign-in (user name and password), pairing codes, the server's token
+limiters in `auth/index.ts`: sign-in (username and password), pairing codes, the server's token
 (at sign-in or as a bearer token), and bearer tokens shaped like a sync token. The last one keeps
 a device that was logged out by Start new sync from holding back the server's own token. A wrong
 guess counts against the limiter that fits it, and a valid sync token is never counted.

@@ -145,7 +145,7 @@ export function watchClient<T extends object>(
 }
 
 /** Sync's message when the place answered, but not as it should (a full sync space, a crash). */
-export const syncUnfinished = (kind: PlaceKind): string =>
+const syncUnfinished = (kind: PlaceKind): string =>
   `Sync with ${placeName(kind)} did not finish. Your changes stay on this device.`;
 
 /** True when `error` says no answer came at all (`SyncPlaceError.unreachable`). */
@@ -165,7 +165,7 @@ function syncStopped(kind: PlaceKind, stopped: NonNullable<SyncStatus["stopped"]
       return kind === "computer"
         ? `Your computer did not accept this device, so sync stopped. ${SCAN_AGAIN}`
         : `${place} did not accept ${kind === "webdav" ? "the username or password" : "this device"}, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.`;
-    // True for a place with other sync data and for one with none.
+    // True for a place with different sync data and for one with none.
     case "otherData":
       return kind === "computer"
         ? `Your computer no longer holds this device's sync data, so sync stopped. ${SCAN_AGAIN}`

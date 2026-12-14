@@ -10,8 +10,8 @@
  * (a passphrase change, a new recovery key) only when it made that vault. When no token holds
  * that right (after Start new sync or Put back), the first token to write the vault takes it.
  *
- * Pairing codes connect a phone without copying a token: a signed-in page asks for a one-time
- * code (`newPairCode`, valid `PAIR_CODE_MS`, shown as a QR code), and the phone trades it for a
+ * Pairing codes connect a device without copying a token: a signed-in page asks for a one-time
+ * code (`newPairCode`, valid `PAIR_CODE_MS`, shown as a QR code), and the device trades it for a
  * token of its own (`pair`). Only the SHA-256 of a code is kept, and a code works once.
  */
 import { createHash, randomBytes } from "node:crypto";
