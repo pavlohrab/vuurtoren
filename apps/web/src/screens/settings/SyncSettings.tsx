@@ -1264,7 +1264,7 @@ function ConnectServer({
         autoComplete="off"
       />
       {fromLink ? null : (
-        <div className="practice-options" role="radiogroup" aria-label="Connect with">
+        <div className="practice-options connect-with" role="radiogroup" aria-label="Connect with">
           <button
             type="button"
             role="radio"
