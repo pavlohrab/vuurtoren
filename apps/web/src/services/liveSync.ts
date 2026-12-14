@@ -216,6 +216,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
    */
   let waitUntil = 0;
   let waitError: unknown = null;
+  /** A start may go past the wait (a WebDAV 403 the person may have fixed); a 429's never. */
+  let startSkipsWait = false;
   /** The log's head after the last finished sync sent it all: unchanged means nothing to send. */
   let syncedAt: number | null = null;
   /** The head as last watched, and since when it is so (`auto("local")`). */
@@ -420,6 +422,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       lastFailed = true;
       waitUntil = now() + ((caught as { retryAfterMs?: number }).retryAfterMs ?? 0);
       waitError = caught;
+      startSkipsWait = (caught as { startSkipsWait?: boolean }).startSkipsWait === true;
       const stopped = stoppedBy(saved, caught);
       const e = stopped === "loggedOut" ? new LoggedOutError() : caught;
       const next: Saved = { ...saved, error: messageOf(e), ...(stopped ? { stopped } : {}) };
@@ -903,7 +906,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
   /** Should `why` sync now? */
   async function due(why: AutoSync): Promise<boolean> {
     const since = now() - lastAttempt;
-    if (now() < waitUntil) return false;
+    if (now() < waitUntil && !(why === "start" && startSkipsWait)) return false;
     if (lastFailed && since < PULL_EVERY_MS) return false;
     switch (why) {
       case "start":
@@ -952,8 +955,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
           : new SyncPlaceError(saved.error ?? "", { refused: saved.stopped === "refused" });
       return { ran: false, changed: false, applied: 0, error, place, stopped: saved.stopped };
     }
-    // The place asked to wait: Retry gets the reason again, and nothing is sent.
-    if (saved && now() < waitUntil) {
+    // The place asked to wait: Retry gets the reason again and nothing is sent, unless the wait
+    // lets a start go first.
+    const waiting = now() < waitUntil && !(why === "start" && startSkipsWait);
+    if (saved && waiting) {
       return { ran: false, changed: false, applied: 0, error: waitError, place, stopped: null };
     }
     if (!saved || saved.needsKey || running || !(await due(why))) {

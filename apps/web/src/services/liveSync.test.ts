@@ -1362,6 +1362,70 @@ describe("secrets in the key store, not in plain storage", () => {
     });
   });
 
+  it("Retry goes past a WebDAV 403's wait, never past a 429's", async () => {
+    const clock = { t: Date.UTC(2026, 10, 26, 9) };
+    const dav = { status: 0, calls: 0 };
+    const inner = fakeDav(new Map(), new Set());
+    const desktop = {
+      fetch: async (req: {
+        url: string;
+        method: string;
+        headers: Record<string, string>;
+        body?: Uint8Array;
+      }) => {
+        if (dav.status) {
+          dav.calls++;
+          return {
+            status: dav.status,
+            headers: dav.status === 429 ? { "retry-after": "600" } : {},
+            body: new Uint8Array(),
+          };
+        }
+        const r = await inner(req.url, {
+          method: req.method,
+          headers: req.headers,
+          body: (req.body ?? null) as BodyInit | null,
+        });
+        return {
+          status: r.status,
+          headers: Object.fromEntries(r.headers),
+          body: new Uint8Array(await r.arrayBuffer()),
+        };
+      },
+    } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
+    const laptop = await device("aaaaaaaaaaaa", globalThis.fetch, clock, {
+      tokens: memTokens(),
+      desktop,
+    });
+    await laptop.sync.services.setUpSync(
+      { kind: "webdav", url: "https://dav.example/files/anna", user: "anna", password: "pw" },
+      "start",
+      PASS,
+      "Laptop",
+    );
+    // The share does not let this user change files: the timer waits 15 minutes.
+    dav.status = 403;
+    clock.t += 60_000;
+    await laptop.sync.auto("timer");
+    expect(dav.calls).toBe(1);
+    clock.t += 60_000;
+    expect(await laptop.sync.auto("timer")).toMatchObject({ ran: false });
+    expect(dav.calls).toBe(1);
+    // The person fixed the share and presses Retry: one try now.
+    await laptop.sync.auto("start");
+    expect(dav.calls).toBe(2);
+    // A 429 asks the app to wait: Retry sends nothing and says why again.
+    dav.status = 429;
+    clock.t += 16 * 60_000;
+    await laptop.sync.auto("timer");
+    expect(dav.calls).toBe(3);
+    clock.t += 60_000;
+    const retried = await laptop.sync.auto("start");
+    expect(retried).toMatchObject({ ran: false });
+    expect(retried.error).toBeTruthy();
+    expect(dav.calls).toBe(3);
+  });
+
   it("WebDAV and the computer stop on a refused sign-in", async () => {
     const clock = { t: Date.UTC(2026, 10, 26, 9) };
     /** The desktop app's bridge over a fetch; `refuse` answers every request with a 401. */

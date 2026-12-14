@@ -62,7 +62,7 @@ export function webdavStore(
     if (res.status === 403) {
       throw new SyncPlaceError(
         "The WebDAV address did not allow this. Check that this user may change files in the folder.",
-        { retryAfterMs: FORBIDDEN_WAIT_MS },
+        { retryAfterMs: FORBIDDEN_WAIT_MS, startSkipsWait: true },
       );
     }
     if (res.status === 429) {
