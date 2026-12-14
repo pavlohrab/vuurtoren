@@ -6,13 +6,10 @@
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { inspectBackup, prepareImported } from "../backup.js";
 import { createRepository } from "../repository.js";
 import { createNodeDriver } from "../node.js";
 import { type WebDriver, type WorkerLike, createWorkerDriver } from "./driver.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
-import type { SqlRow } from "../driver-core.js";
-import type { SqlValue } from "../types.js";
 
 const WASM = new URL("../../node_modules/@sqlite.org/sqlite-wasm/dist/", import.meta.url);
 
@@ -65,8 +62,20 @@ type Files = Map<string, Uint8Array>;
 
 /** Fake browser storage (OPFS), as far as opfs-sahpool uses it. */
 class Storage {
+  private watcher: ((files: Files) => void) | null = null;
+
   /** Called with the files after each change, and with a write that is half done. */
-  onChange: ((files: Files) => void) | null = null;
+  get onChange() {
+    return this.watcher;
+  }
+  set onChange(watcher: ((files: Files) => void) | null) {
+    this.watcher = watcher;
+    // A snapshot may hold the files of this moment: none of them changes in place from here on.
+    this.own = new WeakSet();
+  }
+
+  /** Bytes given to `write` so far. */
+  written = 0;
   /** Bytes all files together may hold. */
   quota = Infinity;
 
@@ -80,7 +89,7 @@ class Storage {
    * Files this storage may change in place: made by it while nobody keeps snapshots, with room to
    * grow. Every other file is copied before a change, so a snapshot never changes.
    */
-  private readonly own = new WeakSet<Uint8Array>();
+  private own = new WeakSet<Uint8Array>();
 
   private put(path: string, at: number, bytes: Uint8Array): void {
     const old = this.files.get(path)!;
@@ -110,6 +119,7 @@ class Storage {
       },
       write: (from: ArrayBufferView, { at = 0 } = {}): number => {
         const bytes = new Uint8Array(from.buffer, from.byteOffset, from.byteLength);
+        this.written += bytes.length;
         if (this.onChange) this.put(path, at, bytes.subarray(0, bytes.length >> 1));
         this.put(path, at, bytes);
         return bytes.length;
@@ -382,56 +392,21 @@ describe("a restore the browser kills", () => {
     }
   });
 
-  it("takes at most 3 times as long as the restore before this one (8 MB)", async () => {
-    // The restore of v0.4.1: the backup written over the saved file, then opened and checked.
-    // Both run on this storage in memory, so this measures SQLite's work, and both took about
-    // 40 ms here (medians of 5). In Chromium each write to the browser's storage costs more, and
-    // a restore there took about 5 times as long as before.
-    const sqlite3 = await (await import("@sqlite.org/sqlite-wasm")).default();
-    const bytes = await backup((8 * 1024 * 1024) / 1300, 1024);
-    const before = async (): Promise<number> => {
+  it("writes the old pages and the new ones once each, and nothing more", async () => {
+    const bytes = await backup(1500, 1024);
+    const written = async (): Promise<number> => {
       const storage = new Storage(new Map(saved.files));
-      vi.stubGlobal("navigator", {
-        storage: { getDirectory: () => Promise.resolve(storage.directory()) },
-      });
-      const pool = await sqlite3.installOpfsSAHPoolVfs({ name: "opfs-sahpool-t" });
-      let db = new pool.OpfsSAHPoolDb("/t.sqlite3");
-      const t0 = performance.now();
-      pool.exportFile("/t.sqlite3");
-      db.close();
-      await pool.importDb("/t.sqlite3", bytes);
-      db = new pool.OpfsSAHPoolDb("/t.sqlite3");
-      const sync = {
-        exec: (sql: string, bind: readonly SqlValue[] = []) =>
-          db.exec({
-            sql,
-            bind: [...bind],
-            rowMode: "object",
-            returnValue: "resultRows",
-          }) as SqlRow[],
-        close: () => db.close(),
-      };
-      inspectBackup(sync);
-      prepareImported(sync);
-      const ms = performance.now() - t0;
-      db.close();
-      await pool.removeVfs();
-      return ms;
+      const driver = await openPage(storage);
+      // The saved database is this backup too, so the journal is as big as the backup.
+      await driver.importFile(bytes.slice());
+      storage.written = 0;
+      await driver.importFile(bytes.slice());
+      return storage.written;
     };
-    const now = async (): Promise<number> => {
-      const driver = await openPage(new Storage(new Map(saved.files)));
-      const copy = bytes.slice();
-      const t0 = performance.now();
-      await driver.importFile(copy);
-      return performance.now() - t0;
-    };
-    const median = (xs: number[]) => xs.sort((a, b) => a - b)[xs.length >> 1]!;
-    const old: number[] = [];
-    const ours: number[] = [];
-    for (let i = 0; i < 5; i++) {
-      old.push(await before());
-      ours.push(await now());
-    }
-    expect(median(ours)).toBeLessThan(3 * median(old));
-  }, 120_000);
+    const first = await written();
+    expect(first / bytes.length).toBeGreaterThan(1.9);
+    expect(first / bytes.length).toBeLessThan(2.1);
+    // The same from run to run, so a busy computer cannot change it.
+    expect([await written(), await written()]).toEqual([first, first]);
+  });
 });
