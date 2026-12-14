@@ -129,6 +129,10 @@ export function browserPlayer(clip: PlayerDeps["clip"]): PlayerDeps {
         };
         const stop = () => {
           audio.pause();
+          // The browser may not have read the clip yet: take it away before its address goes, or
+          // the read fails with a "file not found" in the console.
+          audio.removeAttribute("src");
+          audio.load();
           done(true);
         };
         current = { stop };

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { type PlayerDeps, claimSay, say } from "./play.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type PlayerDeps, browserPlayer, claimSay, say, stopSaying } from "./play.js";
 
 function deps(over: Partial<PlayerDeps> = {}): PlayerDeps {
   return {
@@ -52,5 +52,54 @@ describe("saying a word", () => {
     const second = say({ clip: "word-2" }, 1, d);
     expect(await say({ clip: "word-1", text: "huis" }, 1, d, first)).toBe("none");
     expect(await second).toBe("clip");
+  });
+});
+
+describe("the browser's player", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("a clip stopped before the browser has read it is not read any more", async () => {
+    const made = new Set<string>();
+    vi.stubGlobal(
+      "URL",
+      Object.assign(Object.create(URL) as typeof URL, {
+        createObjectURL: () => {
+          made.add("blob:clip");
+          return "blob:clip";
+        },
+        revokeObjectURL: (url: string) => made.delete(url),
+      }),
+    );
+    const missing: string[] = [];
+    /** Reads its address a moment after it is made, as a browser does. */
+    class FakeAudio extends EventTarget {
+      playbackRate = 1;
+      onended = null;
+      onerror = null;
+      constructor(private src: string | null) {
+        super();
+        this.load();
+      }
+      load() {
+        setTimeout(() => {
+          if (this.src && !made.has(this.src)) missing.push(this.src);
+        }, 0);
+      }
+      removeAttribute() {
+        this.src = null;
+      }
+      play = () => Promise.resolve();
+      pause = () => {};
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const said = browserPlayer(async () => null).playBlob(new Blob(["x"]), 1);
+    stopSaying();
+    await said;
+    await new Promise((r) => setTimeout(r, 5));
+    expect(missing).toEqual([]);
+    expect(made.size).toBe(0);
   });
 });
