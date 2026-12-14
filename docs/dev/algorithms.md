@@ -1155,7 +1155,7 @@ Sync runs by itself, often enough that an open device sees another device's chan
 | every 15 s while visible | a sync, to pull what other devices sent                                            |
 | hidden or closed         | a sync whenever something is not sent yet                                          |
 
-So a change on one open device shows on another open device within about 5 to 20 seconds. After a failed sync nothing runs by itself for 15 seconds. After a 429 no automatic sync runs until its Retry-After has passed, and after a WebDAV 403 for 15 minutes. During a practice session (a screen holds sync) nothing runs, and what was asked runs when the hold ends.
+So a change on one open device shows on another open device within about 5 to 20 seconds. After a failed sync nothing runs by itself for 15 seconds. After a 429 no automatic sync runs until its Retry-After has passed, and after a WebDAV 403 none runs for 15 minutes. During a practice session (a screen holds sync) nothing runs, and what was asked runs when the hold ends.
 
 On closing, the desktop app holds the window's close request, the page syncs (at most about 5 s), and then it lets the window close. In a browser the sync starts when the page is hidden, and the page lets go of its database only after it (at most 3 s). Hidden and closed both ask for a sync, and one sync answers both.
 

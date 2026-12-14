@@ -61,7 +61,7 @@ export function webdavStore(
     // next sync waits long, so a folder it may not write is not asked every 15 s.
     if (res.status === 403) {
       throw new SyncPlaceError(
-        "The WebDAV address did not allow this. Check that this user may change files in the folder.",
+        "The WebDAV address did not let this user name read or change the sync files. Check that this user may read and change files in the folder.",
         { retryAfterMs: FORBIDDEN_WAIT_MS, startSkipsWait: true },
       );
     }
