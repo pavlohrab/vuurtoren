@@ -8,6 +8,10 @@ import { fakeAnki } from "./fakeAnki.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
 
+// Several tests start the app three times or more, and onboarding alone takes 30 s on a busy
+// computer.
+test.describe.configure({ timeout: 120_000 });
+
 const TITLE = "De tekst die blijft";
 
 /** The text on Read (a cover writes its title too, and hides it). */
@@ -76,7 +80,6 @@ test("files that stay busy: the page says so, waits, and opens the texts", async
   context,
 }) => {
   // The second screen comes after 10 s of waiting.
-  test.setTimeout(120_000);
   await withOneText(page);
   await page.goto("/manifest.webmanifest");
   // Another page holds every file of the saved database until it closes.
@@ -93,7 +96,11 @@ test("files that stay busy: the page says so, waits, and opens the texts", async
         for (let handle: unknown; !handle;) {
           handle = await (f as { createSyncAccessHandle(): Promise<unknown> })
             .createSyncAccessHandle()
-            .catch(() => new Promise((r) => setTimeout(r, 100)));
+            .catch(async (e: DOMException) => {
+              if (e.name !== "NoModificationAllowedError" && e.name !== "InvalidStateError")
+                throw e;
+              await new Promise((r) => setTimeout(r, 100));
+            });
           if (handle) held.push(handle);
         }
       }
@@ -281,17 +288,19 @@ async function expectWhole(page: Page): Promise<void> {
 }
 
 test("a restored backup replaces the texts", async ({ page }) => {
-  test.setTimeout(120_000);
   const file = await withBackup(page);
   await page.goto("/settings?section=data");
-  // The app reloads itself when the backup is in.
+  // Until the app reloads itself, the page shows no error and throws none.
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   const reloaded = page.waitForEvent("load");
   await restoreBackup(page, file);
+  await expect(page.getByText("Backup restored").first()).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await reloaded;
+  expect(errors).toEqual([]);
   await page.goto("/");
-  // The first start after a restore builds every table again from the events: 2 s on a quiet
-  // computer, and more than 10 s with six tests at once.
-  await expect(theText(page)).toBeVisible({ timeout: 30_000 });
+  await expect(theText(page)).toBeVisible();
   await expect(theText(page, LATER)).toBeHidden();
   await expectWhole(page);
 });
@@ -330,7 +339,6 @@ test.describe("a restore the browser kills", () => {
       page,
       context,
     }) => {
-      test.setTimeout(120_000);
       const file = await withBackup(page);
       await page.route(/\/worker-[^/]*\.js$/, async (route) => {
         const res = await route.fetch();
@@ -349,8 +357,7 @@ test.describe("a restore the browser kills", () => {
         await page.close();
       }
       await next.goto("/");
-      // It first waits for the browser to stop the old worker (2 s).
-      await expect(theText(next)).toBeVisible({ timeout: 30_000 });
+      await expect(theText(next)).toBeVisible();
       if (kept === "old") await expect(theText(next, LATER)).toBeVisible();
       else await expect(theText(next, LATER)).toBeHidden();
       await expectWhole(next);
@@ -363,7 +370,6 @@ test("a restore without space for it: the page says so, and the texts stay", asy
   context,
   baseURL,
 }) => {
-  test.setTimeout(120_000);
   const file = await withBackup(page);
   await page.goto("/settings?section=data");
   const { usage } = await page.evaluate(() => navigator.storage.estimate());
@@ -376,7 +382,7 @@ test("a restore without space for it: the page says so, and the texts stay", asy
   await quota(usage! + 50_000);
   await restoreBackup(page, file);
   await expect(page.getByRole("alert")).toHaveText(
-    "The backup could not be saved on this device. Your data has not changed. Free some space on the device and restore the backup again.",
+    "The backup could not be restored on this device. Your data has not changed. Free some space on the device and restore the backup again.",
   );
   await quota();
   await page.goto("/");
