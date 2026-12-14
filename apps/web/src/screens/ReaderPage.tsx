@@ -956,7 +956,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   );
   const openMarkData = openMark ? marks.get(openMark.sent) : undefined;
   // Focus topic: its hits on the pages near the reader (`grammarPages`), in text order (for the
-  // count and ‹ ›).
+  // highlighting and ‹ ›).
   const focusHits = useMemo(
     () =>
       focusTopic
@@ -982,6 +982,17 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       setHitIndex(k >= 0 ? k : null);
     }
   }
+  // The count covers the hits on screen.
+  const screenHits = useMemo(
+    () =>
+      screenWords
+        ? focusHits.filter((h) =>
+            h.tokens.some((i) => i >= screenWords.first && i <= screenWords.last),
+          )
+        : focusHits,
+    [focusHits, screenWords],
+  );
+  const hitOnScreen = hitIndex === null ? -1 : screenHits.indexOf(focusHits[hitIndex]!);
   const currentHitTokens = useMemo(
     () => new Set(hitIndex !== null ? (focusHits[hitIndex]?.tokens ?? []) : []),
     [hitIndex, focusHits],
@@ -1019,7 +1030,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const stepHit = (dir: 1 | -1) => {
     if (focusHits.length === 0) return;
     const n = focusHits.length;
-    const next = hitIndex === null ? (dir === 1 ? 0 : n - 1) : (hitIndex + dir + n) % n;
+    // The first step goes to a hit on screen, or to the nearest one in that direction.
+    const { first: from, last: to } = screenWords ?? { first: 0, last: Infinity };
+    const start =
+      dir === 1
+        ? focusHits.findIndex((h) => h.tokens.some((i) => i >= from))
+        : focusHits.findLastIndex((h) => h.tokens.some((i) => i <= to));
+    const next =
+      hitIndex !== null ? (hitIndex + dir + n) % n : start >= 0 ? start : dir === 1 ? 0 : n - 1;
     setHitIndex(next);
     const first = focusHits[next]?.tokens[0];
     const el = document.querySelector<HTMLElement>(`.k-reader [data-i="${first}"]`);
@@ -1449,8 +1467,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                 {focusTopic ? (
                   <FocusChip
                     topic={focusTopic}
-                    count={focusHits.length}
-                    current={hitIndex}
+                    count={screenHits.length}
+                    current={hitOnScreen < 0 ? null : hitOnScreen}
+                    canStep={focusHits.length > 0}
                     onStep={stepHit}
                     onClear={() => chooseFocus(null)}
                     onChange={() => {

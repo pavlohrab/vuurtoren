@@ -1857,15 +1857,19 @@ describe("ReaderPage: grammar marks cover the same pages as the English", () => 
         pageOfSent(Number(m.dataset["sent"])),
       ),
     );
-  /** The marks of one topic, then the count Highlight this gives for it. */
-  const countMatches = async () => {
+  /** Highlight this marks every hit the margin marks show, and counts the ones on screen. */
+  const countMatches = async (onScreen: number) => {
     const marks = screen.getAllByRole("button", { name: "Grammar: Separable verbs" });
     await userEvent.click(marks[0]!);
     await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
     const status = within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole(
       "status",
     );
-    expect(status).toHaveTextContent(`${marks.length} on this page`);
+    const marked = [...document.querySelectorAll(".k-tok--spot")].filter(
+      (w) => w.textContent === "bel",
+    );
+    expect(marked).toHaveLength(marks.length);
+    expect(status).toHaveTextContent(`· ${onScreen}${onScreen} on this page`);
   };
 
   it("in Scroll a page behind the reader keeps its marks", async () => {
@@ -1881,14 +1885,15 @@ describe("ReaderPage: grammar marks cover the same pages as the English", () => 
     fireEvent.scroll(flowScroller());
     await waitFor(() => expect(markPages(pageOfSent)).toContain(4));
     expect(markPages(pageOfSent)).toEqual(new Set([0, 1, 2, 3, 4]));
-    await countMatches();
+    await countMatches(1);
   });
 
   it("in Book the pages after the current one have their marks", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    restoreLayout = fakeBookLayout();
     const { pageOfSent } = await openFive();
     await screen.findAllByRole("button", { name: /^Grammar: / }, { timeout: 4000 });
     await waitFor(() => expect(markPages(pageOfSent)).toEqual(new Set([0, 1, 2, 3])));
-    await countMatches();
+    await countMatches(1);
   });
 });

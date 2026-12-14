@@ -72,7 +72,8 @@ describe("grammar margin marks", () => {
   });
 
   it("'Highlight this' marks the topic all through the text, with a count and ‹ ›", async () => {
-    // The scroll reader: the count covers the pages near the reader, here the whole text.
+    // The scroll reader: the marks cover the pages near the reader, here the whole text. The
+    // count is for the screen, which holds the first hit only.
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();
     setup();
@@ -85,22 +86,25 @@ describe("grammar margin marks", () => {
     ).toBeInTheDocument();
     const status = () =>
       within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status");
-    expect(status()).toHaveTextContent("3 on this page");
+    expect(status()).toHaveTextContent("1 on this page");
     // In focus, margin marks step aside.
     expect(screen.queryByRole("button", { name: /^Grammar: / })).toBeNull();
 
     // The second page's are marked while the first is the current one.
+    expect(tok("staat")).toHaveClass("k-tok--spot");
     expect(tok("neemt")).toHaveClass("k-tok--spot");
     expect(tok("trein")).not.toHaveClass("k-tok--spot");
 
     await userEvent.click(screen.getByRole("button", { name: "Next one" }));
-    expect(status()).toHaveTextContent("1 of 3 on this page");
+    expect(status()).toHaveTextContent("1 of 1 on this page");
     expect(tok("bel")).toHaveClass("k-tok--spot-current");
     await userEvent.click(screen.getByRole("button", { name: "Next one" }));
-    expect(status()).toHaveTextContent("2 of 3 on this page");
+    // Off the screen (jsdom does not scroll to it), so the count stays the screen's.
+    expect(status()).toHaveTextContent(/^· 11 on this page$/);
     expect(tok("staat")).toHaveClass("k-tok--spot-current");
     await userEvent.click(screen.getByRole("button", { name: "Next one" }));
-    expect(status()).toHaveTextContent("3 of 3 on this page");
+    // Off the screen (jsdom does not scroll to it), so the count stays the screen's.
+    expect(status()).toHaveTextContent(/^· 11 on this page$/);
     expect(tok("neemt")).toHaveClass("k-tok--spot-current");
     expect(tok("staat")).not.toHaveClass("k-tok--spot-current");
 
@@ -173,13 +177,18 @@ describe("grammar margin marks", () => {
       (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
     await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
-    expect(highlightStatus()).toHaveTextContent("2 on this page");
-    for (let k = 0; k < 2; k++)
-      await userEvent.click(screen.getByRole("button", { name: "Next one" }));
+    // «neemt» is on screen. «staat», before the screen, is marked too.
+    expect(highlightStatus()).toHaveTextContent("1 on this page");
+    expect(tok("staat")).toHaveClass("k-tok--spot");
+    expect(tok("bel")).not.toHaveClass("k-tok--spot");
+    await userEvent.click(screen.getByRole("button", { name: "Next one" }));
     expect(tok("neemt")).toHaveClass("k-tok--spot-current");
     scrollToWord("woont");
-    await waitFor(() => expect(highlightStatus()).toHaveTextContent("3 of 3 on this page"));
+    await waitFor(() => expect(tok("bel")).toHaveClass("k-tok--spot"));
+    expect(highlightStatus()).toHaveTextContent("None on this page");
     expect(tok("neemt")).toHaveClass("k-tok--spot-current");
+    scrollToWord("omdat");
+    await waitFor(() => expect(highlightStatus()).toHaveTextContent("1 of 1 on this page"));
   });
 
   it("in Book the hit jumped to stays the same one after a turn back", async () => {
@@ -195,13 +204,40 @@ describe("grammar margin marks", () => {
       (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
     await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
-    expect(highlightStatus()).toHaveTextContent("2 on this page");
+    // «staat» is on the screen, «neemt» is further on.
+    expect(highlightStatus()).toHaveTextContent("1 on this page");
+    expect(tok("neemt")).toHaveClass("k-tok--spot");
+    expect(tok("bel")).not.toHaveClass("k-tok--spot");
     await userEvent.click(screen.getByRole("button", { name: "Next one" }));
     expect(tok("staat")).toHaveClass("k-tok--spot-current");
+    expect(highlightStatus()).toHaveTextContent("1 of 1 on this page");
     act(() => document.body.focus());
     fireEvent.keyDown(document.body, { key: "ArrowLeft" });
-    await waitFor(() => expect(highlightStatus()).toHaveTextContent("2 of 3 on this page"));
+    await waitFor(() => expect(tok("bel")).toHaveClass("k-tok--spot"));
+    expect(highlightStatus()).toHaveTextContent("None on this page");
     expect(tok("staat")).toHaveClass("k-tok--spot-current");
+  });
+
+  it("the count is the hits on screen, and ‹ › goes on to the next one in the text", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    setup();
+    await userEvent.click(
+      (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    // «bel … op» is on screen; «staat … op» and «neemt … mee» are further down.
+    expect(highlightStatus()).toHaveTextContent("1 on this page");
+    expect(tok("neemt")).toHaveClass("k-tok--spot");
+    const next = () => userEvent.click(screen.getByRole("button", { name: "Next one" }));
+    await next();
+    expect(highlightStatus()).toHaveTextContent("1 of 1 on this page");
+    await next();
+    expect(tok("staat")).toHaveClass("k-tok--spot-current");
+    // jsdom does not scroll to it: not on screen yet, so it is not counted.
+    expect(highlightStatus()).toHaveTextContent("1 on this page");
+    scrollToWord("Vandaag");
+    await waitFor(() => expect(highlightStatus()).toHaveTextContent("1 of 1 on this page"));
   });
 
   it("the picker (in the … menu) suggests topics and searches the ones in the text", async () => {
@@ -222,8 +258,12 @@ describe("grammar margin marks", () => {
     await userEvent.click(option);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const focus = screen.getByRole("group", { name: "Highlight grammar" });
-    expect(within(focus).getByRole("status")).toHaveTextContent("1 on this page");
     expect(tok("omdat")).toHaveClass("k-tok--spot");
+    expect(within(focus).getByRole("status")).toHaveTextContent("None on this page");
+    scrollToWord("omdat");
+    await waitFor(() =>
+      expect(within(focus).getByRole("status")).toHaveTextContent("1 on this page"),
+    );
   });
 });
 
