@@ -32,17 +32,69 @@ export function withLaterPlans(
   seg: number,
   touched: (seg: number, plan: SegmentPlan) => boolean = () => false,
 ): ReadingView {
+  if (!samePages(view, fresh)) return view;
+  return {
+    ...view,
+    plans: view.plans.map((p, i) => (i <= seg || touched(i, p) ? p : fresh.plans[i]!)),
+  };
+}
+
+/** The same pages: as many, with the same text ranges. */
+function samePages(view: ReadingView, fresh: ReadingView): boolean {
   const a = view.plans;
   const b = fresh.plans;
-  const same =
+  return (
     a.length === b.length &&
     a.every(
       (p, i) =>
         p.segment.charStart === b[i]!.segment.charStart &&
         p.segment.charEnd === b[i]!.segment.charEnd,
-    );
-  if (!same) return view;
-  return { ...view, plans: a.map((p, i) => (i <= seg || touched(i, p) ? p : b[i]!)) };
+    )
+  );
+}
+
+/**
+ * The text planned again after the learner changed the words `keys`. A page for which `touched` is
+ * true keeps the plan it has in `view`, and only those words take their new state there.
+ */
+export function withUsedPlans(
+  view: ReadingView,
+  fresh: ReadingView,
+  keys: ReadonlySet<string>,
+  touched: (seg: number, plan: SegmentPlan) => boolean,
+): ReadingView {
+  if (!samePages(view, fresh)) return fresh;
+  const plans = fresh.plans.map((f, i) => {
+    const p = view.plans[i]!;
+    return touched(i, p) ? withWords(p, f, keys) : f;
+  });
+  return { ...fresh, plans };
+}
+
+/** The plan `p` with the state the words `keys` have in `fresh`. The blanks stay where they are. */
+function withWords(p: SegmentPlan, fresh: SegmentPlan, keys: ReadonlySet<string>): SegmentPlan {
+  const blanks = new Set(p.clozes);
+  const now = new Map(fresh.tokens.map((t) => [t.i, t]));
+  // A card for one meaning gives the word the meaning's key, so its old key changed too.
+  const changed = new Set(keys);
+  for (const t of p.tokens)
+    if (t.key !== null && keys.has(now.get(t.i)?.key ?? "")) changed.add(t.key);
+  const take = (old: string[], next: string[]) => [
+    ...old.filter((k) => !changed.has(k)),
+    ...next.filter((k) => changed.has(k)),
+  ];
+  return {
+    ...p,
+    tokens: p.tokens.map((t) => {
+      const f = now.get(t.i);
+      if (!f || t.key === null || !changed.has(t.key) || blanks.has(t.i)) return t;
+      // A blank of the fresh plan would be a new blank here: the word stays in sight.
+      return f.label === "cloze" ? { ...f, label: "known" } : f;
+    }),
+    newTypes: take(p.newTypes, fresh.newTypes),
+    introduce: take(p.introduce, fresh.introduce),
+    gloss: take(p.gloss, fresh.gloss),
+  };
 }
 
 /**
@@ -278,6 +330,37 @@ export function useReadingSession(deps: SessionDeps) {
     return lookups.current.has(seg) || p.clozes.some((i) => credits.has(i) || revealed.has(i));
   };
 
+  /** The words changed since the text was last planned again, and the number of that request. */
+  const changed = useRef({ keys: new Set<string>(), asked: 0 });
+  /**
+   * The word `key` got a new state: the text is planned again, and the pages the reader has used
+   * keep their blanks, by the same rule as after a page is recorded.
+   */
+  const replan = async (key: string) => {
+    const queryKey = ["reading", textId];
+    const c = changed.current;
+    c.keys.add(key);
+    const asked = ++c.asked;
+    // A load that started before the change would bring the old state back.
+    await qc.cancelQueries({ queryKey });
+    try {
+      const fresh = await services.getReading(textId);
+      if (asked !== c.asked) return;
+      const keys = new Set(c.keys);
+      c.keys.clear();
+      const { plan, current } = latest.current;
+      qc.setQueryData<ReadingView | null>(queryKey, (d) => {
+        if (!d || !fresh) return fresh;
+        // The current page is shown as it was frozen, so that is the plan it keeps.
+        const plans = d.plans.map((p, i) => (i === current && plan ? plan : p));
+        return withUsedPlans({ ...d, plans }, fresh, keys, touched);
+      });
+    } catch {
+      // The text on screen stays, and it loads again the next time it opens.
+      void qc.invalidateQueries({ queryKey, refetchType: "none" });
+    }
+  };
+
   type Session = typeof latest.current;
   /**
    * Record that segment `seg` was read (its stats, the reading speed, the resume point). A
@@ -442,5 +525,6 @@ export function useReadingSession(deps: SessionDeps) {
     onClozeAnswer,
     finishFlow,
     markNotRead,
+    replan,
   };
 }

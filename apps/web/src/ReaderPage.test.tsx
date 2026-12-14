@@ -1123,6 +1123,141 @@ describe("ReaderPage: Show answers opens the blanks on screen", () => {
     expect(isHidden(utrecht!)).toBe(false);
   });
 
+  /** The same text, whose plans change once a word is known. */
+  const withNewBlanksOnceKnown = () => {
+    const finish = vi.fn();
+    let known = false;
+    const pages = (one: string, two: string) =>
+      inPages([
+        { first: "Ik", blanks: ["zus"] },
+        { first: "Ze", blanks: [one] },
+        { first: "Vandaag", blanks: [two] },
+      ]);
+    const wrap = (s: AppServices): AppServices => ({
+      ...s,
+      getReading: (id) =>
+        (known ? pages("Utrecht", "boek") : pages("woont", "trein"))(s).getReading(id),
+      markKnown: async (...args) => {
+        const done = await s.markKnown(...args);
+        known = true;
+        return done;
+      },
+      finishSegment: async (...args) => {
+        finish(...args);
+        return s.finishSegment(...args);
+      },
+    });
+    return { finish, wrap };
+  };
+  const iKnow = async (word: string) => {
+    await userEvent.click(flowWord(word));
+    await userEvent.click(await screen.findByRole("button", { name: "I know it" }));
+    expect(await screen.findByText("Marked as known")).toBeInTheDocument();
+  };
+
+  for (const [how, credit] of [
+    ["opened with Show answers", 0],
+    ["answered", 1],
+  ] as const)
+    it(`a page with a blank ${how} keeps its blanks when a word of another page is known`, async () => {
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+      restoreLayout = fakeFlowLayout();
+      const { finish, wrap } = withNewBlanksOnceKnown();
+      const { services } = setup("/read/t-utrecht", wrap);
+      const [woont, utrecht, boek] = await Promise.all(
+        ["woont", "Utrecht", "boek"].map((w) => tokenOf(services, w)),
+      );
+      await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+      await waitFor(() => expect(isHidden(woont!)).toBe(true));
+      if (credit === 0) await showAnswers();
+      else
+        await userEvent.type(
+          document.querySelector(`input[data-blank="${woont}"]`)!,
+          "woont{Enter}",
+        );
+      await waitFor(() => expect(isHidden(woont!)).toBe(false));
+      await iKnow("bel");
+      // Page 2 is untouched, so it gets its new plan.
+      await waitFor(() => expect(isHidden(boek!)).toBe(true));
+      expect(isHidden(utrecht!)).toBe(false);
+      await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+      await waitFor(() => expect(finish).toHaveBeenCalledTimes(3));
+      expect(finish.mock.calls[1]!.slice(1)).toMatchObject([1, { blankCredits: [credit] }]);
+    });
+
+  it("a page whose word is known keeps its blanks, and the word shows as known", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const { wrap } = withNewBlanksOnceKnown();
+    const { services } = setup("/read/t-utrecht", wrap);
+    const [woont, utrecht, boek] = await Promise.all(
+      ["woont", "Utrecht", "boek"].map((w) => tokenOf(services, w)),
+    );
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await waitFor(() => expect(isHidden(woont!)).toBe(true));
+    const label = () => flowWord("grachten").dataset["label"];
+    expect(label()).toBe("gloss");
+    await iKnow("grachten");
+    await waitFor(() => expect(isHidden(boek!)).toBe(true));
+    expect(isHidden(woont!)).toBe(true);
+    expect(isHidden(utrecht!)).toBe(false);
+    expect(label()).toBe("known");
+  });
+
+  it("a word to learn next shows as learning on a later page that keeps its blanks", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    setup("/read/t-utrecht", (s) => ({
+      ...inPages([
+        { first: "Ik", blanks: ["zus"] },
+        { first: "Vandaag", blanks: ["trein"] },
+      ])(s),
+      // The demo's own learnNext leaves the word's label in the text as it was.
+      learnNext: async (e) => {
+        const at = await s.learnNext(e);
+        await s.setWordState(e.key, "learning");
+        return at;
+      },
+    }));
+    await waitFor(() => expect(flowWord("neemt")).toBeDefined());
+    expect(flowWord("neemt").dataset["label"]).not.toBe("learning");
+    await userEvent.click(flowWord("neemt"));
+    await userEvent.click(await screen.findByRole("button", { name: /^Learn \S+$/ }));
+    await waitFor(() => expect(flowWord("neemt").dataset["label"]).toBe("learning"));
+  });
+
+  it("the current page keeps its answered blank after the reader goes on, also after a known word", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    let known = false;
+    const pages = (zero: string) =>
+      inPages([
+        { first: "Ik", blanks: [zero] },
+        { first: "Ze", blanks: ["woont"] },
+        { first: "Vandaag", blanks: ["trein"] },
+      ]);
+    const { services } = setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: (id) => pages(known ? "mijn" : "zus")(s).getReading(id),
+      markKnown: async (...args) => {
+        const done = await s.markKnown(...args);
+        known = true;
+        return done;
+      },
+    }));
+    const [zus, mijn] = await Promise.all(["zus", "mijn"].map((w) => tokenOf(services, w)));
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await waitFor(() => expect(isHidden(zus!)).toBe(true));
+    await userEvent.type(document.querySelector(`input[data-blank="${zus}"]`)!, "zus{Enter}");
+    await iKnow("grachten");
+    scrollToWord("Vandaag");
+    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await waitFor(async () =>
+      expect((await services.getReading("t-utrecht"))!.text.lastSegment).toBeGreaterThan(0),
+    );
+    expect(isHidden(mijn!)).toBe(false);
+  });
+
   it("Show answers later on leaves the blanks opened before open", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();

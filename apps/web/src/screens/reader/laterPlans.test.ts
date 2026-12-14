@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SegmentPlan } from "@app/core";
-import { withLaterPlans } from "../readingSession.js";
+import { withLaterPlans, withUsedPlans } from "../readingSession.js";
 import type { ReadingView } from "../../services/types.js";
 
 const plan = (i: number, budget: number, start = i * 10): SegmentPlan =>
@@ -28,5 +28,77 @@ describe("the next pages get the new amount of help at the turn", () => {
     const moved = view([plan(0, 1), plan(1, 1, 12)]);
     expect(withLaterPlans(old, moved, 0)).toBe(old);
     expect(withLaterPlans(old, view([plan(0, 1)]), 0)).toBe(old);
+  });
+});
+
+describe("the text planned again after a word changed", () => {
+  type Label = SegmentPlan["tokens"][number]["label"];
+  const page = (words: [string, Label][], i = 0): SegmentPlan => ({
+    ...plan(i, 0),
+    tokens: words.map(([key, label], k) => ({ i: i * 10 + k, key, label, pKnown: 1 })),
+    gloss: words.filter(([, l]) => l === "gloss").map(([k]) => k),
+    clozes: words.flatMap(([, l], k) => (l === "cloze" ? [i * 10 + k] : [])),
+  });
+  const labels = (p: SegmentPlan) => p.tokens.map((t) => t.label);
+
+  it("a used page keeps its blanks and takes only the changed word's state", () => {
+    const old = view([
+      page([
+        ["fiets", "cloze"],
+        ["gracht", "gloss"],
+        ["toren", "gloss"],
+      ]),
+    ]);
+    const fresh = view([
+      page([
+        ["fiets", "known"],
+        ["gracht", "known"],
+        ["toren", "new"],
+      ]),
+    ]);
+    const next = withUsedPlans(old, fresh, new Set(["gracht"]), () => true).plans[0]!;
+    expect(labels(next)).toEqual(["cloze", "known", "gloss"]);
+    expect(next.clozes).toEqual([0]);
+    expect(next.gloss).toEqual(["toren"]);
+  });
+
+  it("the changed word does not become a new blank on a used page, and a blank stays one", () => {
+    const old = view([
+      page([
+        ["gracht", "gloss"],
+        ["fiets", "cloze"],
+      ]),
+    ]);
+    const fresh = view([
+      page([
+        ["gracht", "cloze"],
+        ["fiets", "known"],
+      ]),
+    ]);
+    const next = withUsedPlans(old, fresh, new Set(["gracht", "fiets"]), () => true).plans[0]!;
+    expect(labels(next)).toEqual(["known", "cloze"]);
+    expect(next.clozes).toEqual([1]);
+  });
+
+  it("a word that takes the key of one meaning changes on a used page too", () => {
+    const old = view([page([["bank", "gloss"]])]);
+    const fresh = view([page([["bank~bench", "learning"]])]);
+    const next = withUsedPlans(old, fresh, new Set(["bank~bench"]), () => true).plans[0]!;
+    expect(next.tokens[0]).toMatchObject({ key: "bank~bench", label: "learning" });
+    expect(next.gloss).toEqual([]);
+  });
+
+  it("the other pages, before and after, get the fresh plans as they are", () => {
+    const old = view([plan(0, 3), plan(1, 3), plan(2, 3)]);
+    const fresh = view([plan(0, 1), plan(1, 1), plan(2, 1)]);
+    const next = withUsedPlans(old, fresh, new Set(["gracht"]), (seg) => seg === 1);
+    expect(next.plans[0]).toBe(fresh.plans[0]);
+    expect(next.plans[1]!.introduce).toHaveLength(3);
+    expect(next.plans[2]).toBe(fresh.plans[2]);
+  });
+
+  it("takes the fresh text when the pages are not the same pages", () => {
+    const fresh = view([plan(0, 1), plan(1, 1, 12)]);
+    expect(withUsedPlans(view([plan(0, 3), plan(1, 3)]), fresh, new Set(), () => true)).toBe(fresh);
   });
 });

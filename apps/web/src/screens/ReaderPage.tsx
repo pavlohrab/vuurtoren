@@ -1112,7 +1112,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   const actions = useWordActions(
     reading.data?.text.sourceKind === "ai" ? "ai" : "reading",
-    () => qc.invalidateQueries({ queryKey: ["reading", textId] }),
+    session.replan,
     (key, change) => setFrozen((f) => (f ? { ...f, plan: relabelKey(f.plan, key, change) } : f)),
   );
 
