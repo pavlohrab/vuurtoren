@@ -29,7 +29,7 @@ export interface OpenSteps<Pool> {
   memory(cause: unknown): OpenedDb;
 }
 
-/** The error for a file another access handle holds (older Safari: InvalidStateError). */
+/** The error for a file another access handle holds (Safari: InvalidStateError). */
 function isBusy(err: unknown): boolean {
   const name = (err as { name?: unknown } | null)?.name;
   return name === "NoModificationAllowedError" || name === "InvalidStateError";
