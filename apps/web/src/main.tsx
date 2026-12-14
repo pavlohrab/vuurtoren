@@ -18,6 +18,7 @@ import { installFetchWatch } from "./auth/watch.js";
 import { desktopBridge, type DesktopBridge } from "./desktop/bridge.js";
 import { type LocalBoot, bootDesktopLocal } from "./desktop/local.js";
 import { LockedScreen } from "./desktop/LockedScreen.js";
+import type { WebDriver } from "@app/db/web";
 import type { AppServices } from "./services/types.js";
 import type { AccountControls, DataControls, DesktopLocal } from "./shell/AppInfo.js";
 import { SessionGate } from "./shell/SessionGate.js";
@@ -25,6 +26,7 @@ import { SignInScreen } from "./shell/SignIn.js";
 import {
   BlockedScreen,
   BusyTabScreen,
+  ClosingScreen,
   ElsewhereScreen,
   StartFailedScreen,
 } from "./shell/StorageScreens.js";
@@ -101,6 +103,8 @@ type Boot =
   | { kind: "blocked"; message: string; download: () => Promise<Uint8Array> }
   | { kind: "busy"; takeOver: () => Promise<void> }
   | { kind: "elsewhere" }
+  /** The page before still holds the saved data; the app opens by itself when it lets go. */
+  | { kind: "closing"; stuck: boolean }
   /** Desktop app: the data file is open on another computer. */
   | Extract<LocalBoot, { kind: "locked" }>;
 
@@ -112,6 +116,11 @@ const INSECURE_NOTICE =
 
 /** How long closing the page waits for the last sync before it lets go of the database. */
 const LEAVE_WAIT_MS = 3_000;
+
+/** The page before still holds the database: after this long the page says so… */
+const CLOSING_LINE_MS = 1_000;
+/** …and after this long it also says what to do (a browser stops a closed page within 2 s). */
+const CLOSING_STUCK_MS = 10_000;
 
 /** Browser mode: SQLite in OPFS, owned by exactly one tab. */
 async function bootBrowser(server: PageServer | null): Promise<Boot> {
@@ -129,12 +138,30 @@ async function openBrowser(lock: HeldLock, server: PageServer | null): Promise<B
   const [{ createRepository, isSchemaTooNew }, { createWebDriver }, { createLiveServices }] =
     await Promise.all([import("@app/db"), import("@app/db/web"), import("./services/live.js")]);
   mark("code loaded");
-  const driver = await createWebDriver("vuurtoren");
-  // Another tab may ask for the database ("Use Vuurtoren in this tab"): let go of OPFS at once.
+  // Another tab may ask for the database ("Use Vuurtoren in this tab"): let go of OPFS at once,
+  // or stop waiting for it.
+  const taken = new AbortController();
+  let driver: WebDriver | undefined;
+  let stuck: boolean | undefined;
   lock.onTakenOver(() => {
-    driver.terminate();
+    taken.abort();
+    driver?.terminate();
     void show({ kind: "elsewhere" });
   });
+  try {
+    driver = await createWebDriver("vuurtoren", {
+      signal: taken.signal,
+      onBusy: (ms) => {
+        // Asked after every try; the screen changes twice at most.
+        if (ms < CLOSING_LINE_MS || stuck === ms >= CLOSING_STUCK_MS) return;
+        stuck = ms >= CLOSING_STUCK_MS;
+        void show({ kind: "closing", stuck });
+      },
+    });
+  } catch (e) {
+    if (taken.signal.aborted) return { kind: "elsewhere" };
+    throw e;
+  }
   let repo;
   try {
     repo = named(await createRepository(driver, { probe }), "repo");
@@ -307,6 +334,9 @@ function show(b: Boot): Promise<void> {
       break;
     case "busy":
       node = <BusyTabScreen onUseHere={b.takeOver} />;
+      break;
+    case "closing":
+      node = <ClosingScreen stuck={b.stuck} />;
       break;
     case "elsewhere":
       node = <ElsewhereScreen />;

@@ -119,3 +119,36 @@ export function ElsewhereScreen() {
     </Page>
   );
 }
+
+/**
+ * The page before (a reload, another tab) still holds the saved data. This page keeps trying
+ * and opens by itself; `stuck` when that takes long.
+ */
+export function ClosingScreen({ stuck }: { stuck: boolean }) {
+  if (!stuck) {
+    return (
+      <Page title="Opening your data">
+        <p role="status" style={{ margin: 0 }}>
+          The last page of Vuurtoren is still closing. Your data opens here as soon as it is done.
+        </p>
+      </Page>
+    );
+  }
+  return (
+    <Page title="Your data is still in use">
+      <p role="alert" style={{ margin: 0 }}>
+        Another Vuurtoren page still uses your data, so this page can&apos;t open it yet. Nothing
+        was changed or deleted.
+      </p>
+      <p style={{ margin: 0, color: "var(--ink-muted)" }}>
+        Close your other Vuurtoren tabs and press Try again. If that doesn&apos;t help, close your
+        browser and open it again.
+      </p>
+      <div className="row">
+        <Button variant="primary" onClick={() => location.reload()}>
+          Try again
+        </Button>
+      </div>
+    </Page>
+  );
+}
