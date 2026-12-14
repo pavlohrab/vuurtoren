@@ -74,11 +74,18 @@ export function StartFailedScreen({
         {reason}
       </p>
       <p style={{ margin: 0, color: "var(--ink-muted)" }}>
-        Nothing was changed or deleted.{" "}
         {browser
-          ? "Press Try again. If this page comes back, close your browser or the Vuurtoren app completely and open it again."
-          : "Close other programs that may use the file and try again."}
+          ? "This page did not change or delete anything. Press Try again. If this page comes back, close your browser or the Vuurtoren app completely and open it again."
+          : "Nothing was changed or deleted. Close other programs that may use the file and try again."}
       </p>
+      {/* Damaged data never opens, and a page can't repair it. */}
+      {browser ? (
+        <p style={{ margin: 0, color: "var(--ink-muted)" }}>
+          If nothing helps, you can start again by deleting this site&apos;s data in your browser
+          settings. That also deletes everything Vuurtoren saved in this browser, so do it only when
+          you have a backup or your other devices have the data.
+        </p>
+      ) : null}
       <div className="row">
         <Button variant="primary" onClick={() => location.reload()}>
           Try again
