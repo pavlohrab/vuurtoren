@@ -8,7 +8,10 @@ import { archiveStamp } from "./archiveName.js";
 import { SyncPlaceError } from "./errors.js";
 import { placeLabel } from "./labels.js";
 
-/** The app's words when the chosen folder itself can't be opened (desktop sync.rs `inside`). */
+/**
+ * The app's words when the chosen folder itself can't be opened. sync.rs `inside` writes them,
+ * and its test `a_folder_that_is_not_there_says_it_cannot_be_opened` pins them.
+ */
 const FOLDER_GONE = /^The folder .* cannot be opened: /;
 
 /** A folder that is not there (an unplugged drive, a renamed folder) can't be reached. */
