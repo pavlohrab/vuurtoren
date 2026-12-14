@@ -1572,8 +1572,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const helpNote =
     hardOffered && mode !== "gloss" && !hardSeen ? (
       <div className="reader-hard" role="note">
-        {/* Help with the text: the English under each sentence, or the words' meanings. */}
-        <span>Want some help with this text?</span>
+        {/* The two modes that help with a hard text, named as their tabs are. */}
+        <span>
+          This text has many new words. Side by side shows the English of each sentence, and Gloss
+          shows the meaning of the new words.
+        </span>
         <Button
           size="sm"
           variant="secondary"
@@ -1582,7 +1585,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             setMode("side");
           }}
         >
-          Show English
+          Side by side
         </Button>
         <Button
           size="sm"
@@ -1592,7 +1595,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             setMode("gloss");
           }}
         >
-          Show word meanings
+          Gloss
         </Button>
         <Button size="sm" variant="ghost" onClick={closeHard}>
           Dismiss

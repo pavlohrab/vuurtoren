@@ -1462,7 +1462,21 @@ describe("ReaderPage: nothing before the reader's place changes after a turn", (
     const note = await screen.findByRole("note");
     expect(note).toHaveClass("reader-hard");
     expect(note.closest(".scroll-flow, .book-flow")).toBeNull();
-    expect(within(note).getByRole("button", { name: "Show English" })).toBeInTheDocument();
+    // The note names the two modes it offers, as their tabs do.
+    expect(note).toHaveTextContent(
+      "This text has many new words. Side by side shows the English of each sentence, and Gloss shows the meaning of the new words.",
+    );
+    expect(
+      within(note)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Side by side", "Gloss", "Dismiss"]);
+    await userEvent.click(within(note).getByRole("button", { name: "Side by side" }));
+    expect(screen.getByRole("tab", { name: "Side by side" })).toHaveAttribute(
+      "data-state",
+      "active",
+    );
+    expect(screen.queryByRole("note")).toBeNull();
   });
 });
 
