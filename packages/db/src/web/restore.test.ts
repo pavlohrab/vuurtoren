@@ -6,10 +6,13 @@
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { inspectBackup, prepareImported } from "../backup.js";
 import { createRepository } from "../repository.js";
 import { createNodeDriver } from "../node.js";
 import { type WebDriver, type WorkerLike, createWorkerDriver } from "./driver.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
+import type { SqlRow } from "../driver-core.js";
+import type { SqlValue } from "../types.js";
 
 const WASM = new URL("../../node_modules/@sqlite.org/sqlite-wasm/dist/", import.meta.url);
 
@@ -38,13 +41,18 @@ vi.mock("@sqlite.org/sqlite-wasm", async () => {
           if (noMemory.on) throw new sqlite3.WasmAllocError("Allocation failed.");
           return alloc(bytes);
         };
+        const exportDb = sqlite3.capi.sqlite3_js_db_export.bind(sqlite3.capi);
+        sqlite3.capi.sqlite3_js_db_export = (db, schema) => {
+          if (noMemory.onExport) throw new sqlite3.WasmAllocError("Allocation failed.");
+          return exportDb(db, schema);
+        };
         return sqlite3;
       }),
   };
 });
 
 type Sqlite3 = Awaited<ReturnType<typeof import("@sqlite.org/sqlite-wasm").default>>;
-const noMemory = vi.hoisted(() => ({ on: false }));
+const noMemory = vi.hoisted(() => ({ on: false, onExport: false }));
 
 /**
  * A restore here has about 700 moments, and opening one takes about 40 ms. The first and last 20
@@ -68,13 +76,27 @@ class Storage {
     return [...this.files.values()].reduce((n, f) => n + f.length, 0);
   }
 
+  /**
+   * Files this storage may change in place: made by it while nobody keeps snapshots, with room to
+   * grow. Every other file is copied before a change, so a snapshot never changes.
+   */
+  private readonly own = new WeakSet<Uint8Array>();
+
   private put(path: string, at: number, bytes: Uint8Array): void {
     const old = this.files.get(path)!;
-    const next = new Uint8Array(Math.max(old.length, at + bytes.length));
-    next.set(old);
-    next.set(bytes, at);
-    if (this.size() - old.length + next.length > this.quota && next.length > old.length)
+    const length = Math.max(old.length, at + bytes.length);
+    if (length > old.length && this.size() - old.length + length > this.quota)
       throw new DOMException("No space", "QuotaExceededError");
+    let next: Uint8Array;
+    if (this.own.has(old) && old.buffer.byteLength >= length) {
+      next = length === old.length ? old : new Uint8Array(old.buffer, 0, length);
+    } else {
+      const room = this.onChange ? length : Math.max(length, 2 * old.length, 1 << 16);
+      next = new Uint8Array(new ArrayBuffer(room), 0, length);
+      next.set(old);
+    }
+    next.set(bytes, at);
+    if (!this.onChange) this.own.add(next);
     this.files.set(path, next);
     this.onChange?.(this.files);
   }
@@ -88,7 +110,7 @@ class Storage {
       },
       write: (from: ArrayBufferView, { at = 0 } = {}): number => {
         const bytes = new Uint8Array(from.buffer, from.byteOffset, from.byteLength);
-        this.put(path, at, bytes.subarray(0, bytes.length >> 1));
+        if (this.onChange) this.put(path, at, bytes.subarray(0, bytes.length >> 1));
         this.put(path, at, bytes);
         return bytes.length;
       },
@@ -346,4 +368,70 @@ describe("a restore the browser kills", () => {
     await driver.importFile(bytes);
     expect(bytes.byteLength).toBe(0);
   });
+
+  it("says so in plain words when the memory runs out in the database in memory", async () => {
+    const driver = await openPage(null);
+    await createRepository(driver);
+    noMemory.onExport = true;
+    try {
+      await expect(driver.importFile(await backup(5, 4))).rejects.toThrow(
+        "There is not enough memory to restore this backup. Your data has not changed. Close other tabs and apps, and restore the backup again.",
+      );
+    } finally {
+      noMemory.onExport = false;
+    }
+  });
+
+  it("takes at most 3 times as long as the restore before this one (8 MB)", async () => {
+    // The restore of v0.4.1: the backup written over the saved file, then opened and checked.
+    // Both run on this storage in memory, so this measures SQLite's work, and both took about
+    // 40 ms here (medians of 5). In Chromium each write to the browser's storage costs more, and
+    // a restore there took about 5 times as long as before.
+    const sqlite3 = await (await import("@sqlite.org/sqlite-wasm")).default();
+    const bytes = await backup((8 * 1024 * 1024) / 1300, 1024);
+    const before = async (): Promise<number> => {
+      const storage = new Storage(new Map(saved.files));
+      vi.stubGlobal("navigator", {
+        storage: { getDirectory: () => Promise.resolve(storage.directory()) },
+      });
+      const pool = await sqlite3.installOpfsSAHPoolVfs({ name: "opfs-sahpool-t" });
+      let db = new pool.OpfsSAHPoolDb("/t.sqlite3");
+      const t0 = performance.now();
+      pool.exportFile("/t.sqlite3");
+      db.close();
+      await pool.importDb("/t.sqlite3", bytes);
+      db = new pool.OpfsSAHPoolDb("/t.sqlite3");
+      const sync = {
+        exec: (sql: string, bind: readonly SqlValue[] = []) =>
+          db.exec({
+            sql,
+            bind: [...bind],
+            rowMode: "object",
+            returnValue: "resultRows",
+          }) as SqlRow[],
+        close: () => db.close(),
+      };
+      inspectBackup(sync);
+      prepareImported(sync);
+      const ms = performance.now() - t0;
+      db.close();
+      await pool.removeVfs();
+      return ms;
+    };
+    const now = async (): Promise<number> => {
+      const driver = await openPage(new Storage(new Map(saved.files)));
+      const copy = bytes.slice();
+      const t0 = performance.now();
+      await driver.importFile(copy);
+      return performance.now() - t0;
+    };
+    const median = (xs: number[]) => xs.sort((a, b) => a - b)[xs.length >> 1]!;
+    const old: number[] = [];
+    const ours: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      old.push(await before());
+      ours.push(await now());
+    }
+    expect(median(ours)).toBeLessThan(3 * median(old));
+  }, 120_000);
 });

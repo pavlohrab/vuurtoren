@@ -32,15 +32,23 @@ function wrap(db: Database): SyncDb {
   };
 }
 
+/** Run `step`, which takes memory; when there is none, say so in the person's words. */
+function noMemory<T>(sqlite3: Sqlite3, step: () => T): T {
+  try {
+    return step();
+  } catch (e) {
+    const out =
+      e instanceof sqlite3.WasmAllocError ||
+      e instanceof RangeError ||
+      (e instanceof sqlite3.SQLite3Error && /SQLITE_NOMEM/.test(e.message));
+    throw out ? new BackupError(NO_MEMORY) : e;
+  }
+}
+
 /** Put a database file into `db`, which is in memory, in place of what it holds. */
 function load(sqlite3: Sqlite3, db: Database, bytes: Uint8Array): void {
   const { capi, wasm } = sqlite3;
-  let p;
-  try {
-    p = wasm.allocFromTypedArray(bytes);
-  } catch (e) {
-    throw e instanceof sqlite3.WasmAllocError ? new BackupError(NO_MEMORY) : e;
-  }
+  const p = noMemory(sqlite3, () => wasm.allocFromTypedArray(bytes));
   // Out of WAL mode, which a database in memory does not have.
   wasm.heap8u().set([1, 1], Number(p) + 18);
   const rc = capi.sqlite3_deserialize(
@@ -86,7 +94,8 @@ function restore(
     // No saved database (no storage in this browser): the one in memory takes the backup as it
     // is. A copy would need the same page size, which a database in memory cannot change.
     if (!capi.sqlite3_db_filename(live.pointer as number, "main")) {
-      load(sqlite3, live, capi.sqlite3_js_db_export(backup.pointer as number));
+      const prepared = noMemory(sqlite3, () => capi.sqlite3_js_db_export(backup.pointer as number));
+      load(sqlite3, live, prepared);
       return;
     }
     const copy = capi.sqlite3_backup_init(live, "main", backup, "main");
