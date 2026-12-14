@@ -47,8 +47,9 @@ export function DesktopDataFile({ file }: { file: DataFile }) {
         → Your devices; keep this file out of folders that Dropbox, OneDrive or Syncthing copy.
       </p>
       <p style={{ margin: 0, color: "var(--ink-muted)", overflowWrap: "anywhere" }}>
-        After you restore a backup, your old data stays in the same folder, in the file{" "}
-        {nameOf(path)}.before-restore. You can delete that file when you no longer need it.
+        When you restore a backup, your old data stays next to your data file, in {nameOf(path)}
+        .before-restore, until the next restore. You can delete that file when you no longer need
+        it.
       </p>
       <div className="row">
         <Button onClick={() => void file.reveal().catch(fail)}>Show in folder</Button>
