@@ -193,9 +193,7 @@ test.describe("the server's Your devices page", () => {
     );
   });
 
-  test("with sign-in off the page shows no device list: the server keeps none it can stand by", async ({
-    page,
-  }) => {
+  test("with sign-in off the page shows no device list", async ({ page }) => {
     // With sign-in off the tokens live in memory and their last use is never noted, so a list
     // would say "not synced yet", or "No device syncs yet" after a restart, while devices sync.
     const api = await devicesPage(page);

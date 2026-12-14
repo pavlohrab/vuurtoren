@@ -88,8 +88,8 @@ impl Reply {
     fn fail(status: u16, error: &str) -> Self {
         Self::json(status, json!({ "ok": false, "error": error }))
     }
-    /// A 500 for a file system error: the details go to the computer's log, the phone gets a
-    /// sentence (as the server's).
+    /// A 500 for a file system error: the details go to the computer's log, and the phone gets a
+    /// sentence, as it does from the server.
     fn failed(what: &str, e: &std::io::Error) -> Self {
         eprintln!("[vuurtoren-lan] {what}: {e}");
         Self::fail(
