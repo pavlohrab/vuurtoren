@@ -3,7 +3,7 @@
  * user's own computer (Connect a phone) answers the same way: `kind` "computer" names it so.
  */
 import { type SyncStore, placeName } from "@app/db";
-import { SyncPlaceError, TokenRefusedError, readError } from "./errors.js";
+import { SyncPlaceError, TokenRefusedError, readError, retryAfterMs } from "./errors.js";
 import { placeLabel } from "./labels.js";
 
 export function serverStore(
@@ -33,9 +33,8 @@ export function serverStore(
     }
     // Too many sign-in attempts from this address: the next try waits as long as the server asks.
     if (res.status === 429) {
-      const seconds = Number(res.headers.get("retry-after"));
       throw new SyncPlaceError((await readError(res, kind)).message, {
-        retryAfterMs: (seconds > 0 ? seconds : 60) * 1000,
+        retryAfterMs: retryAfterMs(res),
       });
     }
     // The user's computer moved to another place: it says where to go now.

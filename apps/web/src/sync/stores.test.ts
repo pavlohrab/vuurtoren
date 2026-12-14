@@ -224,7 +224,7 @@ describe("credentials refused", () => {
     expect(isRefused(await offline.get("a").catch((e) => e))).toBe(false);
   });
 
-  it("a WebDAV 403 is a refused sign-in too, so sync stops instead of trying every 15 s", async () => {
+  it("a WebDAV 403 is no refused sign-in: it says what to check, and the next try waits long", async () => {
     const forbidden = webdavStore(
       "https://dav.example/x",
       "a",
@@ -233,9 +233,30 @@ describe("credentials refused", () => {
     );
     const said = await forbidden.get("a").catch((e: unknown) => e);
     expect((said as Error).message).toBe(
-      "The WebDAV address did not accept the user name or password.",
+      "The WebDAV address did not allow this. Check that this user may change files in the folder.",
     );
-    expect(isRefused(said)).toBe(true);
+    // Not refused: one analysis or image it may not read is skipped, and sync goes on.
+    expect(isRefused(said)).toBe(false);
+    expect(said).toMatchObject({ retryAfterMs: 15 * 60_000 });
+    // A 401 is the refused sign-in.
+    const wrong = webdavStore(
+      "https://dav.example/x",
+      "a",
+      "b",
+      (async () => new Response("", { status: 401 })) as typeof fetch,
+    );
+    expect(isRefused(await wrong.get("a").catch((e: unknown) => e))).toBe(true);
+  });
+
+  it("WebDAV's 429 waits as long as its Retry-After asks", async () => {
+    const busy = webdavStore(
+      "https://dav.example/x",
+      "a",
+      "b",
+      (async () =>
+        new Response("", { status: 429, headers: { "retry-after": "120" } })) as typeof fetch,
+    );
+    expect(await busy.get("a").catch((e: unknown) => e)).toMatchObject({ retryAfterMs: 120_000 });
   });
 
   it("reads Nextcloud's PROPFIND answer", () => {

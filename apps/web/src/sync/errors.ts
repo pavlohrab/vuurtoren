@@ -46,6 +46,12 @@ export class LoggedOutError extends TokenRefusedError {
   }
 }
 
+/** How long a 429 asks to wait (its Retry-After in seconds), or a minute when it does not say. */
+export function retryAfterMs(res: Response): number {
+  const seconds = Number(res.headers.get("retry-after"));
+  return (seconds > 0 ? seconds : 60) * 1000;
+}
+
 /**
  * A readable error from a failed response. A Vuurtoren server or computer answers
  * `{ ok: false, error }` with a sentence we wrote, so it is shown as it is. The JSON `error` or
