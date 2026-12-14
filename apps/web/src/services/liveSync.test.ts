@@ -410,6 +410,31 @@ function davBridge(inner: typeof globalThis.fetch) {
   } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
 }
 
+describe("starting sync again writes this device's folder first", () => {
+  it("also when this device holds no events of its own", async () => {
+    const clock = { t: Date.UTC(2026, 11, 14, 9) };
+    const files = new Map<string, Uint8Array>();
+    const inner = fakeServer(files, "ksync_t");
+    const puts: string[] = [];
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).searchParams.get("path") ?? "";
+      if (init?.method === "PUT" && path.startsWith("vuurtoren/devices/")) puts.push(path);
+      return inner(input, init);
+    }) as typeof globalThis.fetch;
+    const place: SyncPlace = { kind: "server", url: SERVER_URL, token: "ksync_t" };
+    const c = await device("cccccccccccc", fetch, clock);
+    const b = await device("bbbbbbbbbbbb", fetch, clock);
+    await c.repo.append({ type: "WordStateSet", lang: "nl", key: "gracht", state: "known" });
+    await c.sync.services.setUpSync(place, "start", PASS, "Tablet");
+    // B holds only C's events.
+    await b.sync.services.setUpSync(place, "join", PASS, "Phone");
+    puts.length = 0;
+    await b.sync.services.replaceSyncData!(place, "nieuwe zinnen lezen", "Phone");
+    // On a server, the first folder a new token writes becomes its own.
+    expect(puts[0]).toBe("vuurtoren/devices/bbbbbbbbbbbb/device.kev");
+  });
+});
+
 /** A folder on this computer in memory; devices share it by root and path, as a shared folder. */
 function fakeDesktop(files: Map<string, Uint8Array>, withMove = true) {
   const move = async (root: string, from: string, to: string) => {

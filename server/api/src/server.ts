@@ -164,6 +164,8 @@ export function createApiServer(opts: ApiOptions): Server {
     if (path === "/api/sync/archive" && method === "POST") {
       mayReplace(who);
       const archive = sync.archive();
+      // The data it made moved aside: it fills folders again only in a vault it makes.
+      if (who.via === "sync") auth.syncTokens.dropMadeVault(who.tokenId);
       console.log(
         `[vuurtoren-api] ${caller(who)} started sync again (moved aside: ${archive ?? "nothing"})`,
       );
@@ -173,6 +175,8 @@ export function createApiServer(opts: ApiOptions): Server {
       mayReplace(who);
       const name = q.get("name") ?? "";
       const moved = sync.restore(name, q.get("replace") === "1");
+      // The data put back is not a vault this token made.
+      if (who.via === "sync") auth.syncTokens.dropMadeVault(who.tokenId);
       console.log(
         `[vuurtoren-api] ${caller(who)} put earlier sync data ${name} back (moved aside: ${moved ?? "nothing"})`,
       );

@@ -202,6 +202,11 @@ export class TokenStore {
       .run(made ? 1 : 0, id);
   }
 
+  /** The token no longer made the vault there (it moved the sync data aside or back). */
+  dropMadeVault(id: string): void {
+    this.db.prepare(`UPDATE sync_tokens SET made_vault = 0 WHERE id = ?`).run(id);
+  }
+
   /** The id of a token whose device folder `device` is, or null when no token owns it. */
   deviceOwner(device: string): string | null {
     const row = this.db

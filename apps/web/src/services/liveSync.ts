@@ -617,6 +617,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         try {
           started = await connect(store, "start", passphrase);
           await seedSyncData(deps.repo, store, started.key, {
+            deviceName: name,
             names,
             ...(onProgress ? { onProgress } : {}),
           });

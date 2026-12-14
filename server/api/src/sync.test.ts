@@ -415,6 +415,23 @@ describe("/api/sync: what a sync token may write", () => {
     expect(readFileSync(join(dir, "sync", "vuurtoren/devices/ccc/01K.kev"), "utf8")).toBe("x");
   });
 
+  it("a token that moves the sync data aside or back no longer fills folders there", async () => {
+    const a = syncToken();
+    expect(await put(a.token, "vuurtoren/vault.json", "{1}")).toBe(200);
+    expect(await put(a.token, "vuurtoren/devices/aaa/device.kev")).toBe(200);
+    const asA = (path: string) =>
+      fetch(`${base}${path}`, { method: "POST", headers: { authorization: `Bearer ${a.token}` } });
+    const { archive } = (await (await asA("/api/sync/archive")).json()) as { archive: string };
+    expect(auth.syncTokens.get(a.id)?.madeVault).toBe(false);
+    // Making the new vault gives the right again.
+    expect(await put(a.token, "vuurtoren/vault.json", "{2}")).toBe(200);
+    expect(auth.syncTokens.get(a.id)?.madeVault).toBe(true);
+    // Putting back data it did not make takes it away.
+    expect((await asA(`/api/sync/restore?name=${archive}&replace=1`)).status).toBe(200);
+    expect(auth.syncTokens.get(a.id)?.madeVault).toBe(false);
+    expect(await put(a.token, "vuurtoren/devices/ccc/01J.kev")).toBe(403);
+  });
+
   it("a token that did not make the vault writes only its own folder", async () => {
     const a = syncToken();
     expect(await put(a.token, "vuurtoren/vault.json", "{1}")).toBe(200);
