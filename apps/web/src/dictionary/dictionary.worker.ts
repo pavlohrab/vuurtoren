@@ -25,6 +25,16 @@ type Db = InstanceType<Pool["OpfsSAHPoolDb"]>;
 
 const PREFIX = "/dictionary-nl-";
 
+/**
+ * The same options as the library's database (packages/db/src/web/open.ts): without them a start
+ * while the page before still holds the files can delete the downloaded dictionary.
+ */
+const POOL = {
+  name: "opfs-sahpool-dictionary",
+  preserveOnInitFailure: true,
+  forceReinitIfPreviouslyFailed: true,
+};
+
 let ready: Promise<{ pool: Pool | null }> | null = null;
 let db: { path: string; handle: Db } | null = null;
 
@@ -32,7 +42,7 @@ function start(): Promise<{ pool: Pool | null }> {
   ready ??= (async () => {
     const sqlite3 = await sqlite3InitModule();
     try {
-      return { pool: await sqlite3.installOpfsSAHPoolVfs({ name: "opfs-sahpool-dictionary" }) };
+      return { pool: await sqlite3.installOpfsSAHPoolVfs(POOL) };
     } catch {
       // No private storage in this browser: no pack, meanings come from the server as before.
       return { pool: null };

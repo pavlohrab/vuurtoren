@@ -1,12 +1,14 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SCHEMA_VERSION } from "../schema.js";
 import { createRepository } from "../repository.js";
 import { createNodeSyncDb } from "../node.js";
 import { type WorkerLike, createWorkerDriver } from "./driver.js";
+import { type OpenSteps, type PoolOptions, openOnce } from "./open.js";
 import {
+  type OpenedDb,
   type WorkerRequest,
   type WorkerResponse,
   collectTransferables,
@@ -19,22 +21,32 @@ function fakeWorker(
   /** Make the next import fail to open (storage trouble), once. */
   failNextImport?: { on: boolean },
 ): WorkerLike & { requests: WorkerRequest[] } {
+  return workerOf(() => Promise.resolve(nodeDb(persistent, failNextImport)));
+}
+
+/** A database in a file of its own, as the worker's `open` returns it. */
+function nodeDb(persistent: boolean, failNextImport?: { on: boolean }): OpenedDb {
   const file = join(mkdtempSync(join(tmpdir(), "vuurtoren-w-")), "db.sqlite3");
-  const handle = createRequestHandler(() =>
-    Promise.resolve({
-      db: createNodeSyncDb(file),
-      persistent,
-      exportFile: () => new Uint8Array(readFileSync(file)),
-      importFile: (bytes) => {
-        if (failNextImport?.on) {
-          failNextImport.on = false;
-          return Promise.reject(new Error("storage failed"));
-        }
-        writeFileSync(file, bytes);
-        return Promise.resolve(createNodeSyncDb(file));
-      },
-    }),
-  );
+  return {
+    db: createNodeSyncDb(file),
+    persistent,
+    exportFile: () => new Uint8Array(readFileSync(file)),
+    importFile: (bytes) => {
+      if (failNextImport?.on) {
+        failNextImport.on = false;
+        return Promise.reject(new Error("storage failed"));
+      }
+      writeFileSync(file, bytes);
+      return Promise.resolve(createNodeSyncDb(file));
+    },
+  };
+}
+
+/** The real request handler over `open`, with async message delivery. */
+function workerOf(
+  open: (name: string) => Promise<OpenedDb>,
+): WorkerLike & { requests: WorkerRequest[] } {
+  const handle = createRequestHandler(open);
   const listeners: ((ev: { data: WorkerResponse }) => void)[] = [];
   const requests: WorkerRequest[] = [];
   return {
@@ -200,5 +212,94 @@ describe("web driver message protocol", () => {
       await repo.append({ type: "SettingChanged", key: "k", value: 2 });
       expect(await repo.setting("k")).toBe(2);
     });
+  });
+});
+
+/**
+ * The browser's storage with a saved database in it, behaving as `installOpfsSAHPoolVfs` does:
+ * a failed start is remembered, and its files are deleted unless the options say otherwise.
+ */
+function fakeStorage(state: { busy: boolean; saved: boolean; error?: Error }) {
+  let failed: Error | null = null;
+  const steps: OpenSteps<object> = {
+    install: (opts: PoolOptions) => {
+      if (failed && !opts.forceReinitIfPreviouslyFailed) return Promise.reject(failed);
+      failed =
+        state.error ??
+        (state.busy ? new DOMException("another open handle", "NoModificationAllowedError") : null);
+      if (!failed) return Promise.resolve({});
+      // The old page let go between the failed start and the clean-up.
+      if (!opts.preserveOnInitFailure) state.saved = false;
+      return Promise.reject(failed);
+    },
+    use: () => nodeDb(true),
+    hasSaved: () => Promise.resolve(state.saved),
+    memory: () => nodeDb(false),
+  };
+  return (name: string) => openOnce(steps, name);
+}
+
+describe("opening the saved database", () => {
+  it("waits while another page holds the files, and never opens empty", async () => {
+    vi.useFakeTimers();
+    try {
+      const state = { busy: true, saved: true };
+      const waits: number[] = [];
+      let driver: Awaited<ReturnType<typeof createWorkerDriver>> | null = null;
+      const opening = createWorkerDriver(workerOf(fakeStorage(state)), "t", {
+        onBusy: (ms) => waits.push(ms),
+      }).then((d) => (driver = d));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(driver).toBeNull();
+      expect(waits.at(-1)).toBeGreaterThan(50_000);
+      state.busy = false;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect((await opening).persistent).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the saved files when they are busy", async () => {
+    const state = { busy: true, saved: true };
+    await expect(fakeStorage(state)("t")).rejects.toThrow(/another open handle/);
+    expect(state.saved).toBe(true);
+  });
+
+  it("stops waiting when another tab takes the database", async () => {
+    const gone = new AbortController();
+    const w = workerOf(fakeStorage({ busy: true, saved: true }));
+    let killed = 0;
+    w.terminate = () => killed++;
+    const opening = createWorkerDriver(w, "t", {
+      onBusy: () => gone.abort(),
+      signal: gone.signal,
+    });
+    await expect(opening).rejects.toThrow();
+    expect(killed).toBe(1);
+  });
+
+  it("lets go when another tab takes the database just as it opens", async () => {
+    const gone = new AbortController();
+    const w = workerOf(() => {
+      gone.abort();
+      return Promise.resolve(nodeDb(true));
+    });
+    let killed = 0;
+    w.terminate = () => killed++;
+    await expect(createWorkerDriver(w, "t", { signal: gone.signal })).rejects.toThrow();
+    expect(killed).toBe(1);
+  });
+
+  it("uses memory when the browser has no storage", async () => {
+    const error = new Error("Missing required OPFS APIs.");
+    const open = fakeStorage({ busy: false, saved: false, error });
+    expect((await open("t")).persistent).toBe(false);
+  });
+
+  it("fails on any other error when there is saved data, rather than open empty", async () => {
+    const error = new Error("disk trouble");
+    const open = fakeStorage({ busy: false, saved: true, error });
+    await expect(open("t")).rejects.toThrow("disk trouble");
   });
 });
