@@ -17,10 +17,12 @@ import { createMockServices } from "./services/mock.js";
 import {
   LINE,
   fakeFlowLayout,
+  fakePhoneSheet,
   flowScroller,
   flowWord,
   scrollToWord,
 } from "./screens/reader/fakeFlowLayout.js";
+import { readPrefs, writePrefs } from "./screens/reader/readerPrefs.js";
 import type { AppServices } from "./services/types.js";
 
 /** The shell's word panel (inert, i.e. closed and out of reach, until a word is chosen). */
@@ -925,6 +927,28 @@ describe("ReaderPage: Scroll's controls", () => {
     await waitFor(() => expect(window.__vuurtorenVolumeKey).toBeUndefined());
   });
 
+  it("a volume key scrolls a screen, through the same step as the arrow keys", async () => {
+    (window as { VuurtorenKeys?: unknown }).VuurtorenKeys = { setVolumeKeys: vi.fn() };
+    const restoreLayout = fakeFlowLayout();
+    try {
+      setup("/read/t-utrecht");
+      await screen.findByText("zus");
+      await waitFor(() => expect(window.__vuurtorenVolumeKey).toBeDefined());
+      const to = vi.fn();
+      flowScroller().scrollTo = to as never;
+      Object.defineProperty(flowScroller(), "scrollHeight", { value: 10_000 });
+      Object.defineProperty(flowScroller(), "clientHeight", { value: 500 });
+      act(() => window.__vuurtorenVolumeKey!(1));
+      fireEvent.keyDown(document.body, { key: "ArrowRight" });
+      expect(to).toHaveBeenCalledTimes(2);
+      const [key, arrow] = to.mock.calls.map((c) => c[0].top as number);
+      expect(key).toBeGreaterThan(400);
+      expect(arrow).toBe(2 * key!);
+    } finally {
+      restoreLayout();
+    }
+  });
+
   it("a tap on the text away from a word hides or shows the controls; a word opens its sheet", async () => {
     setup("/read/t-utrecht");
     await screen.findByText("zus");
@@ -938,6 +962,78 @@ describe("ReaderPage: Scroll's controls", () => {
     await userEvent.click(screen.getByText("zus"));
     expect(await screen.findByRole("heading", { name: /zus/ })).toBeInTheDocument();
     expect(html).not.toHaveAttribute("data-book-bare");
+  });
+});
+
+describe("ReaderPage: the lift above the word sheet", () => {
+  let restoreLayout = () => {};
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    fakePhoneSheet();
+  });
+  afterEach(() => {
+    restoreLayout();
+    vi.unstubAllGlobals();
+  });
+  const liftOf = (selector: string) =>
+    parseFloat(
+      document.querySelector<HTMLElement>(selector)!.style.getPropertyValue("--book-lift"),
+    );
+  /** Tap a word some lines down and wait until the text is lifted above its sheet. */
+  const tapLow = async () => {
+    const top = flowScroller().scrollTop / LINE;
+    await userEvent.click(document.querySelector(`.scroll-flow [data-i="${top + 5}"]`)!);
+    await waitFor(() => expect(liftOf(".scroll-lift")).toBeGreaterThan(LINE));
+    // The sheet is measured again for a while as it slides up.
+    await act(() => new Promise((r) => setTimeout(r, 500)));
+    return liftOf(".scroll-lift");
+  };
+
+  it("switching to Book with the sheet open leaves no lift", async () => {
+    // The text ends right below where the reader is, so most of the lift has no room to land.
+    restoreLayout = fakeFlowLayout(10 * LINE);
+    setup("/read/t-utrecht");
+    await screen.findByText("trein");
+    flowScroller().scrollTop = 10 * LINE;
+    fireEvent.scroll(flowScroller());
+    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    const lift = await tapLow();
+    flowScroller().scrollTop -= LINE;
+    fireEvent.scroll(flowScroller());
+    await waitFor(() => expect(liftOf(".scroll-lift")).toBe(lift - LINE));
+    // A tap on Reading settings closes the sheet, so the change comes from another window.
+    act(() => writePrefs({ ...readPrefs(), pages: "turn" }));
+    await waitFor(() => expect(document.querySelector(".book")).not.toBeNull());
+    expect(inspector()).not.toHaveAttribute("inert");
+    expect(liftOf(".book")).toBe(0);
+    // Measured again as the sheet changes, it stays 0.
+    inspector().dataset["sheet"] = "full";
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(liftOf(".book")).toBe(0);
+  });
+
+  it("the controls stay when only the lift moved the place, and go on a scroll to another word", async () => {
+    restoreLayout = fakeFlowLayout();
+    setup("/read/t-utrecht");
+    await screen.findByText("trein");
+    const html = document.documentElement;
+    const hidden = () => html.hasAttribute("data-book-bare");
+    scrollToWord("grachten");
+    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    const line = screen.getByText(/% · \d+ min left$/);
+    const before = line.textContent;
+    await userEvent.click(screen.getByRole("button", { name: "Reading controls" }));
+    expect(hidden()).toBe(false);
+    await tapLow();
+    // A small scroll within the line: the lift lands, and the place moves with it.
+    flowScroller().scrollTop += 5;
+    fireEvent.scroll(flowScroller());
+    await waitFor(() => expect(line).not.toHaveTextContent(before!));
+    expect(liftOf(".scroll-lift")).toBe(0);
+    expect(hidden()).toBe(false);
+    flowScroller().scrollTop += 3 * LINE;
+    fireEvent.scroll(flowScroller());
+    await waitFor(() => expect(hidden()).toBe(true));
   });
 });
 
@@ -1130,6 +1226,20 @@ describe("ReaderPage: the place in Scroll", () => {
       expect(screen.getByText(/^0% · \d+ min left$/)).toBeInTheDocument();
     });
   }
+
+  it("Read again without a scroll saves the start, not the place it opened at", async () => {
+    const save = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...resumedAt("grachten")(s),
+      savePlace: async (...args) => void save(...args),
+    }));
+    await screen.findByText("trein");
+    await waitFor(() => expect(flowScroller().scrollTop).toBe(topOf("grachten")));
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+    expect(save).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: "Read it again" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith("t-utrecht", 0, 0), { timeout: 4000 });
+  });
 
   it("a new number of words to learn keeps the word on screen", async () => {
     setup("/read/t-utrecht");

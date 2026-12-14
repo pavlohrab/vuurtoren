@@ -4,7 +4,7 @@
  */
 import { act, render } from "@testing-library/react";
 import { createRef } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type BookHandle, type BookScreen, BookPages } from "./BookPages.js";
 import { DEFAULT_PREFS, type ReaderPrefs } from "./readerPrefs.js";
 
@@ -84,7 +84,13 @@ async function finishAll() {
   await frames();
 }
 
-function renderBook(turn: ReaderPrefs["turn"]) {
+/** The first word of screen `n` and the last one on it, as the book reports them. */
+const first = (n: number) => ({ i: n * PER, char: n * PER * 10, last: n * PER + PER - 1 });
+
+function renderBook(
+  turn: ReaderPrefs["turn"],
+  more: Partial<React.ComponentProps<typeof BookPages>> = {},
+) {
   const handle = createRef<BookHandle>();
   const seen: BookScreen[] = [];
   const book = (layoutKey: string) => (
@@ -94,13 +100,15 @@ function renderBook(turn: ReaderPrefs["turn"]) {
       prefs={{ ...DEFAULT_PREFS, turn, justify: false }}
       lang="nl"
       start={null}
-      charOf={(i) => i}
+      charOf={(i) => i * 10}
+      onOpen={() => {}}
       canLeave={() => false}
       onLeave={() => {}}
       onScreen={(s) => seen.push(s)}
       onMiddle={() => {}}
       lift={0}
       handle={handle}
+      {...more}
     >
       {Array.from({ length: WORDS }, (_, i) => (
         <span key={i} className="k-tok" data-i={i}>
@@ -139,13 +147,13 @@ describe("a turn keeps its page", () => {
     async (turn) => {
       const b = renderBook(turn);
       await frames();
-      expect(b.last()).toMatchObject({ screen: 0, screens: 5, anchor: 0 });
+      expect(b.last()).toMatchObject({ screen: 0, screens: 5, anchor: first(0) });
       act(() => b.handle.current!.turn(1));
       expect(playing.length).toBeGreaterThan(0);
       await grow(b.flow);
       await frames();
       await finishAll();
-      expect(b.last()).toMatchObject({ screen: 1, anchor: PER });
+      expect(b.last()).toMatchObject({ screen: 1, anchor: first(1) });
       expect(b.flow.style.transform).toBe(b.at(1));
       // The next turn starts from the new screen: the fade's leaf shows screen 1.
       act(() => b.handle.current!.turn(1));
@@ -154,7 +162,7 @@ describe("a turn keeps its page", () => {
         expect(leaf?.style.transform).toBe(b.at(1));
       }
       await finishAll();
-      expect(b.last()).toMatchObject({ screen: 2, anchor: 2 * PER });
+      expect(b.last()).toMatchObject({ screen: 2, anchor: first(2) });
     },
   );
 
@@ -168,7 +176,7 @@ describe("a turn keeps its page", () => {
     await grow(b.flow);
     await frames();
     expect(b.flow.style.transform).toBe(b.at(1));
-    expect(b.last()).toMatchObject({ screen: 1, anchor: PER });
+    expect(b.last()).toMatchObject({ screen: 1, anchor: first(1) });
   });
 
   it("a drag that goes back keeps the old page", async () => {
@@ -176,18 +184,18 @@ describe("a turn keeps its page", () => {
     await frames();
     // 20 % of the way: the corner goes back.
     await drag(b, 300 - (0.2 * 400) / 1.4 / 2);
-    expect(b.last()).toMatchObject({ screen: 0, anchor: 0 });
+    expect(b.last()).toMatchObject({ screen: 0, anchor: first(0) });
     expect(b.flow.style.transform).toBe(b.at(0));
     act(() => b.handle.current!.turn(1));
     await frames(700);
-    expect(b.last()).toMatchObject({ screen: 1, anchor: PER });
+    expect(b.last()).toMatchObject({ screen: 1, anchor: first(1) });
   });
 
   it("a drag that turns lands on the new page, its first word reported", async () => {
     const b = renderBook("paper");
     await frames();
     await drag(b, 60);
-    expect(b.last()).toMatchObject({ screen: 1, anchor: PER });
+    expect(b.last()).toMatchObject({ screen: 1, anchor: first(1) });
     expect(b.flow.style.transform).toBe(b.at(1));
     await grow(b.flow);
     await frames();
@@ -204,7 +212,7 @@ describe("a turn keeps its page", () => {
     b.relayout("l2");
     await frames();
     await finishAll();
-    expect(b.last()).toMatchObject({ screen: 1, anchor: PER });
+    expect(b.last()).toMatchObject({ screen: 1, anchor: first(1) });
     expect(b.seen.length - before).toBe(1);
     expect(b.flow.style.transform).toBe(b.at(1));
   });
@@ -215,10 +223,42 @@ describe("a turn keeps its page", () => {
     act(() => b.handle.current!.go(4));
     await frames();
     const before = b.seen.length;
-    expect(b.last()).toMatchObject({ screen: 4, anchor: 4 * PER });
+    expect(b.last()).toMatchObject({ screen: 4, anchor: first(4) });
     act(() => b.handle.current!.turn(1));
     await finishAll();
     expect(b.seen.length).toBe(before);
+    expect(b.flow.style.transform).toBe(b.at(4));
+  });
+});
+
+describe("opening", () => {
+  it("opens on the first word at or after the start, and says so before its report", async () => {
+    const calls: unknown[] = [];
+    // Word 19 is at 190 and word 20 at 200: the start is the quote before word 20.
+    const b = renderBook("fade", {
+      start: { char: 195 },
+      onOpen: (a) => calls.push(a),
+      onScreen: (s) => calls.push(s),
+    });
+    await frames();
+    expect(b.flow.style.transform).toBe(b.at(2));
+    expect(calls).toEqual([first(2), { screen: 2, screens: 5, anchor: first(2) }]);
+  });
+});
+
+describe("the end of the text", () => {
+  it("a book laid out again while the text finishes stays on its last screen", async () => {
+    const onLeave = vi.fn();
+    const b = renderBook("fade", { canLeave: (dir) => dir > 0, onLeave });
+    await frames();
+    act(() => b.handle.current!.go(4));
+    act(() => b.handle.current!.turn(1));
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".book-leaf")).not.toBeNull();
+    stageW = 300;
+    b.relayout("l2");
+    await frames();
+    expect(b.last()).toMatchObject({ screen: 4, anchor: first(4) });
     expect(b.flow.style.transform).toBe(b.at(4));
   });
 });

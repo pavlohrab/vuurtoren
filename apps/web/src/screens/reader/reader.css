@@ -1513,6 +1513,10 @@ dl.card-meaning dd,
      the sides let the grammar marks show beside the text; clip-path (not overflow-clip-margin)
      so they also take clicks there. */
   clip-path: inset(-8px -36px);
+}
+/* The text lifts above the word sheet, so the place does not move. */
+.book-vp,
+.scroll-lift {
   transform: translateY(calc(-1 * var(--book-lift, 0px)));
   transition: transform var(--dur) var(--ease-out);
 }
@@ -1750,6 +1754,7 @@ dl.card-meaning dd,
 }
 @media (prefers-reduced-motion: reduce) {
   .book-vp,
+  .scroll-lift,
   .book-chrome,
   :root[data-book] .topbar,
   :root[data-book] .sidebar {
@@ -2332,12 +2337,9 @@ dl.card-meaning dd,
 .scroll-flow:focus {
   outline: none;
 }
-/* The text lifts above the word sheet as in the book, so the place does not move. */
 .scroll-lift {
   /* The side space of a book page (ScrollFlow sets it from the width and the margin setting). */
   padding: var(--scroll-fade, 12px) var(--scroll-side, 32px) 0;
-  transform: translateY(calc(-1 * var(--book-lift, 0px)));
-  transition: transform var(--dur) var(--ease-out);
 }
 /* The end card sits in the text's column, as the book's finish screen does. */
 .scroll-flow .page-end,
@@ -2362,12 +2364,6 @@ dl.card-meaning dd,
     margin-bottom: calc(22px + var(--safe-bottom, 0px));
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .scroll-lift {
-    transition: none;
-  }
-}
-
 /* Scroll has the book's paper: the same grain, on the reader page behind the scroller (and
    behind the margin row on a phone). Night paper for a night reading theme or a dark app. The
    help note above a single page sits on that paper too. */

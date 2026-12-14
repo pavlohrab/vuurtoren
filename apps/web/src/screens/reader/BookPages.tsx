@@ -26,23 +26,25 @@ import {
   type BookLayout,
   bookLayout,
   firstOnScreen,
-  itemAtChar,
+  lastOnScreen,
   screenAt,
   screenCount,
   PHONE_WIDTH,
-  SPREAD_MIN_HEIGHT,
+  sideMargin,
   spreadFits,
 } from "./bookMath.js";
+import {
+  type FlowAnchor,
+  isOwnTap,
+  reducedMotion,
+  WORD,
+  wordAtChar,
+  wordStart,
+} from "./flowAnchor.js";
 import { clipOf, constrain, fold, paintFold, type Pt } from "./paperFold.js";
 import grainLight from "./paper-grain.png";
 import grainNight from "./paper-grain-night.png";
-import {
-  MEASURES,
-  type ReaderPrefs,
-  SIDE_MARGINS,
-  SPREAD_PAGES,
-  TEXT_SIZES,
-} from "./readerPrefs.js";
+import { MEASURES, type ReaderPrefs, SPREAD_PAGES, TEXT_SIZES } from "./readerPrefs.js";
 
 /** The fold between the two pages of a spread, in px. */
 const FOLD = 72;
@@ -59,46 +61,35 @@ const SLIDE_MS = 300;
 const PAPER_MS = 460;
 const PAPER_SPREAD_MS = 760;
 const FADE_MS = 180;
-/** Taps on these are the element's own (a word, a blank, a link, the practise card). Scroll too. */
-export const OWN_TAP =
-  ".k-tok, [data-tok], a, button, input, textarea, select, label, [role=button], [role=slider], .k-gmark, .page-end, .k-popover, [contenteditable=true]";
 const NO_SWIPE = "input, textarea, select, [role=slider], .k-popover";
 
 export interface BookScreen {
   screen: number;
   screens: number;
-  /** Token index of the first word on the screen (null while there is none). */
-  anchor: number | null;
+  /** The word the reader is on and the last one on the screen (null while there is none). */
+  anchor: FlowAnchor | null;
 }
 
 export interface BookHandle {
-  /** One screen on (1) or back (-1); at the ends, on to the next or previous page. */
+  /** One screen on (1) or back (-1). Past the last screen the text is done. */
   turn(dir: 1 | -1): void;
-  /** Leave this page with one slide: `go` changes the page, the new one opens on `land`. */
-  leave(dir: 1 | -1, go: () => void, land: "first" | "last"): void;
-  /** Straight to screen `n` of this page (the scrub bar), in one move. */
+  /** Straight to screen `n` (the scrub bar), in one move. */
   go(n: number): void;
 }
 
-interface Pending {
-  dir: 1 | -1;
-  leaf: HTMLElement | null;
-  land: "first" | "last";
-  dx: number;
-  timer: number;
-}
-
 interface Props {
-  /** Changes whenever the page's content is replaced (another page, a new plan, a mode). */
+  /** Changes when the text is planned again. */
   pageKey: string;
   /** Changes with anything that moves the text without replacing it (size, margins, …). */
   layoutKey: string;
   prefs: ReaderPrefs;
   lang: string;
-  /** Open this page on the word at `char` (the saved place), once. */
-  start: { pageKey: string; char: number } | null;
-  /** The character offset of token `i`, for the saved place. */
+  /** Open on the first word at or after `char`, once per `pageKey`. */
+  start: { char: number } | null;
+  /** The character offset of token `i`. */
   charOf: (i: number) => number | undefined;
+  /** The text has opened on `start`: the word there. */
+  onOpen: (a: FlowAnchor) => void;
   canLeave: (dir: 1 | -1) => boolean;
   onLeave: (dir: 1 | -1) => void;
   onScreen: (s: BookScreen) => void;
@@ -109,10 +100,6 @@ interface Props {
   handle: RefObject<BookHandle | null>;
   children: ReactNode;
 }
-
-const reducedMotion = (): boolean =>
-  typeof window.matchMedia !== "function" ||
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Run a Web Animation and wait for it (at once where there are none, as in tests). */
 function play(el: Element, frames: Keyframe[], ms: number, easing = EASE): Promise<void> {
@@ -165,14 +152,13 @@ export function BookPages(props: Props) {
   }, []);
   const st = useRef({
     layout: null as BookLayout | null,
-    stageW: 0,
     screen: 0,
     screens: 1,
     anchor: null as number | null,
     startChar: null as number | null,
-    usedStart: "",
     busy: false,
-    pending: null as Pending | null,
+    /** The text is finishing (a timer), its last screen held by a leaf; 0 when it is not. */
+    leaving: 0,
     /** A tap during a turn: the turn finishes at once and this one follows. */
     queued: 0 as 0 | 1 | -1,
     hurry: false,
@@ -213,24 +199,34 @@ export function BookPages(props: Props) {
   const style = (): ReaderPrefs["turn"] => (reducedMotion() ? "none" : latest.current.prefs.turn);
 
   /** The page's words in reading order. */
-  const words = () =>
-    Array.from(flowRef.current?.querySelectorAll<HTMLElement>(".k-tok[data-i]") ?? []);
+  const words = () => Array.from(flowRef.current?.querySelectorAll<HTMLElement>(WORD) ?? []);
 
   /** The screen an element is on, measured from the text's start. */
   const screenOf = (el: Element) => {
     const s = st.current;
     const flow = flowRef.current;
     if (!flow || !s.layout) return 0;
-    const x = el.getBoundingClientRect().left - flow.getBoundingClientRect().left;
+    const x = wordStart(el).left - flow.getBoundingClientRect().left;
     return screenAt(x, s.layout.step, s.screens);
+  };
+
+  /** The anchor as it is reported, with the last word on the screen. */
+  const anchorNow = (): FlowAnchor | null => {
+    const s = st.current;
+    const char = s.anchor === null ? undefined : latest.current.charOf(s.anchor);
+    if (s.anchor === null || char === undefined) return null;
+    const list = words();
+    const k = lastOnScreen(list.length, (i) => screenOf(list[i]!), s.screen);
+    return { i: s.anchor, char, last: k >= 0 ? Number(list[k]!.dataset["i"]) : s.anchor };
   };
 
   const report = () => {
     const s = st.current;
-    const key = `${s.screen}/${s.screens}/${s.anchor}`;
+    const anchor = anchorNow();
+    const key = `${s.screen}/${s.screens}/${anchor?.i}/${anchor?.last}`;
     if (key === s.lastReport) return;
     s.lastReport = key;
-    latest.current.onScreen({ screen: s.screen, screens: s.screens, anchor: s.anchor });
+    latest.current.onScreen({ screen: s.screen, screens: s.screens, anchor });
   };
 
   /**
@@ -262,9 +258,7 @@ export function BookPages(props: Props) {
     if (!w) return;
     const p = latest.current.prefs;
     const phone = w < PHONE;
-    // A phone on its side: one page, with the phone's margins.
-    const short = window.innerHeight < SPREAD_MIN_HEIGHT;
-    const margin = phone || short ? SIDE_MARGINS[p.margins] : 32;
+    const margin = sideMargin(w, window.innerHeight, p.margins);
     const wide = window.innerWidth >= 1100 || window.innerWidth > window.innerHeight;
     const spread =
       p.spread &&
@@ -281,7 +275,6 @@ export function BookPages(props: Props) {
     const maxPage = spread ? SPREAD_PAGES[p.margins] : phone ? w : remPx(MEASURES[p.margins]);
     const l = bookLayout({ stage: w, spread, margin, maxPage, fold: FOLD });
     s.layout = l;
-    s.stageW = w;
     stage.style.setProperty("--book-col", `${l.col}px`);
     stage.style.setProperty("--book-gap", `${l.gap}px`);
     stage.style.setProperty("--book-vw", `${l.viewport}px`);
@@ -300,23 +293,23 @@ export function BookPages(props: Props) {
     );
     s.screens = screenCount(x, l.step);
     let target = s.screen;
-    if (s.pending) {
-      target = s.pending.land === "first" ? 0 : s.screens - 1;
-    } else if (s.startChar !== null) {
-      const list = words();
-      const starts = list.map((el) => latest.current.charOf(Number(el.dataset["i"])) ?? 0);
-      const k = itemAtChar(starts, s.startChar);
+    let opened = false;
+    if (s.startChar !== null) {
+      const el = wordAtChar(flow, s.startChar, latest.current.charOf);
       s.startChar = null;
-      if (k >= 0) {
-        target = screenOf(list[k]!);
-        s.anchor = Number(list[k]!.dataset["i"]);
+      if (el) {
+        target = screenOf(el);
+        s.anchor = Number(el.dataset["i"]);
+        opened = true;
       }
     } else if (s.anchor !== null) {
       const el = flow.querySelector(`.k-tok[data-i="${s.anchor}"]`);
       if (el) target = screenOf(el);
     }
     s.screen = Math.min(s.screens - 1, Math.max(0, target));
-    if (!s.busy || s.pending) place();
+    if (!s.busy || s.leaving) place();
+    const at = opened ? anchorNow() : null;
+    if (at) latest.current.onOpen(at);
     if (s.anchor === null) settle();
     else report();
   };
@@ -606,62 +599,32 @@ export function BookPages(props: Props) {
     );
   };
 
-  const leave = (dir: 1 | -1, go: () => void, land: "first" | "last", dx = 0) => {
+  /** The book is the reader's again: the text did not finish, or it was planned again. */
+  const stay = () => {
     const s = st.current;
-    if (s.busy) return;
+    if (!s.leaving) return;
+    window.clearTimeout(s.leaving);
+    s.leaving = 0;
+    s.busy = false;
+    s.queued = 0;
+    s.hurry = false;
+    s.turning = false;
+    clearLeaves();
+    place();
+  };
+
+  /** Past the end: a copy of the last screen stays up while the text finishes. */
+  const leave = (dir: 1 | -1, dx: number) => {
+    const s = st.current;
     const how = style();
     const leaf = how === "none" || !s.layout ? null : leafAt(s.screen);
     if (leaf && how === "follow") leaf.style.transform = shift(dx);
     place();
     s.busy = true;
     s.turning = true;
-    const timer = window.setTimeout(() => {
-      // The page did not change (saving it failed): put everything back.
-      if (s.pending?.timer !== timer) return;
-      s.pending = null;
-      s.busy = false;
-      s.queued = 0;
-      s.hurry = false;
-      s.turning = false;
-      clearLeaves();
-      place();
-    }, 2500);
-    s.pending = { dir, leaf, land, dx, timer };
-    go();
-  };
-
-  /** The new page is laid out: bring it in over the leaf of the old one. */
-  const arrive = async (p: Pending) => {
-    const s = st.current;
-    const flow = flowRef.current;
-    window.clearTimeout(p.timer);
-    s.pending = null;
-    try {
-      const how = style();
-      if (!p.leaf || !flow || how === "none") return;
-      if (how === "follow") {
-        const w = s.stageW;
-        const at = offset(s.screen);
-        await Promise.all([
-          anim(p.leaf, [{ transform: shift(p.dx) }, { transform: shift(-p.dir * w) }], SLIDE_MS),
-          anim(
-            flow,
-            [{ transform: shift(at + p.dir * w + p.dx) }, { transform: shift(at) }],
-            SLIDE_MS,
-          ),
-        ]);
-      } else if (how === "paper") {
-        await paperTurn(p.dir, p.leaf, s.screen);
-      } else {
-        await anim(p.leaf, [{ opacity: 1 }, { opacity: 0 }], FADE_MS, "linear");
-      }
-    } finally {
-      clearLeaves();
-      s.busy = false;
-      place();
-      report();
-      next();
-    }
+    // The text did not finish (saving it failed): put everything back.
+    s.leaving = window.setTimeout(stay, 2500);
+    latest.current.onLeave(dir);
   };
 
   const turn = (dir: 1 | -1, dx = 0) => {
@@ -676,9 +639,8 @@ export function BookPages(props: Props) {
     }
     const to = s.screen + dir;
     if (!s.layout || to < 0 || to >= s.screens) {
-      if (latest.current.canLeave(dir)) {
-        leave(dir, () => latest.current.onLeave(dir), dir > 0 ? "first" : "last", dx);
-      } else bump(dir, dx);
+      if (latest.current.canLeave(dir)) leave(dir, dx);
+      else bump(dir, dx);
       return;
     }
     void within(dir, dx);
@@ -686,7 +648,6 @@ export function BookPages(props: Props) {
 
   useImperativeHandle(props.handle, () => ({
     turn: (dir) => turn(dir),
-    leave: (dir, go, land) => leave(dir, go, land),
     go: (n) => {
       const s = st.current;
       if (s.busy || !s.layout) return;
@@ -701,24 +662,20 @@ export function BookPages(props: Props) {
     },
   }));
 
-  // A new page: start at its first screen (or where the move from the last one says).
+  // A new plan: start at the first screen, or at the word to open on.
   useLayoutEffect(() => {
+    stay();
     const s = st.current;
     s.screen = 0;
     s.anchor = null;
     s.lastReport = "";
     // From the props: `latest` is a render behind here.
-    const start = props.start;
-    if (start && start.pageKey === props.pageKey && s.usedStart !== start.pageKey) {
-      s.usedStart = start.pageKey;
-      s.startChar = start.char;
-    }
+    s.startChar = props.start?.char ?? null;
     measure();
-    if (s.pending) void arrive(s.pending);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per page
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per plan
   }, [props.pageKey]);
 
-  // The same page, laid out again.
+  // The same text, laid out again.
   useLayoutEffect(() => {
     measure();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per layout change
@@ -944,8 +901,7 @@ export function BookPages(props: Props) {
         return;
       }
       if (e.defaultPrevented || !(e.target instanceof Element)) return;
-      if (e.target.closest(OWN_TAP)) return;
-      if (window.getSelection()?.toString()) return;
+      if (isOwnTap(e.target)) return;
       const r = stage.getBoundingClientRect();
       const x = (e.clientX - r.left) / Math.max(1, r.width);
       if (x < 1 / 3) turn(-1);
@@ -967,7 +923,13 @@ export function BookPages(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- set up once
   }, []);
 
-  useEffect(() => () => clearLeaves(), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(st.current.leaving);
+      clearLeaves();
+    },
+    [],
+  );
 
   return (
     <div
