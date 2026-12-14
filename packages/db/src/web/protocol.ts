@@ -6,6 +6,7 @@
 import { checkBackupHeader, inspectBackup, prepareImported } from "../backup.js";
 import type { SqlRow, SyncDb } from "../driver-core.js";
 import type { SqlValue } from "../types.js";
+import { DatabaseBusyError } from "./open.js";
 
 export type WorkerRequest =
   | { id: number; op: "open"; name: string }
@@ -19,7 +20,9 @@ export type WorkerRequest =
 export type WorkerResult = { persistent: boolean } | SqlRow[] | Uint8Array | null;
 
 export type WorkerResponse =
-  { id: number; ok: true; result: WorkerResult } | { id: number; ok: false; error: string };
+  | { id: number; ok: true; result: WorkerResult }
+  /** `busy`: another worker holds the saved database; opening can be tried again. */
+  | { id: number; ok: false; error: string; busy?: true };
 
 /** Result of opening: the database and whether it is persistent (OPFS) or in-memory. */
 export interface OpenedDb {
@@ -81,7 +84,12 @@ export function createRequestHandler(
         }
       }
     } catch (err) {
-      return { id: req.id, ok: false, error: err instanceof Error ? err.message : String(err) };
+      return {
+        id: req.id,
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+        ...(err instanceof DatabaseBusyError ? { busy: true } : {}),
+      };
     }
   };
 }
