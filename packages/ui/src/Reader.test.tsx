@@ -67,6 +67,19 @@ describe("Reader", () => {
     expect(word).toHaveFocus();
   });
 
+  it("the mark of a sentence that opens with a dash sits with its first word", () => {
+    const f = fixture("Het huis is groot. – Kom je mee?");
+    const dash = f.tokens.findIndex((t) => t.text === "–");
+    for (const t of f.tokens.slice(dash)) t.sent = 1;
+    // A line can break after the dash, so a mark before it would stay a line above the word.
+    const marks = new Map([[1, "Grammar: Questions"]]);
+    const { container } = render(<Reader {...f} marks={marks} />);
+    const start = container.querySelector(".k-gmark")!.parentElement!;
+    expect(start).toHaveClass("k-sent");
+    expect(start.textContent).toBe("Kom");
+    expect(container.querySelector("p")!.textContent).toBe("Het huis is groot. – Kom je mee?");
+  });
+
   it("marks word-state labels", () => {
     const f = fixture(TEXT, { 1: "introduce", 3: "new", 6: "learning", 7: "gloss" });
     render(<Reader {...f} />);
