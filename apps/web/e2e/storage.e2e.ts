@@ -275,7 +275,7 @@ async function restoreBackup(page: Page, file: string): Promise<void> {
  * comes when it is done.
  */
 async function startedAfterRestore(page: Page): Promise<void> {
-  await page.getByRole("heading", { name: "Read", level: 1 }).waitFor();
+  await page.getByRole("heading", { name: "Read", level: 1 }).waitFor({ timeout: 30_000 });
 }
 
 /** SQLite reads every page of the open database and finds nothing wrong. */
@@ -304,8 +304,8 @@ test("a restored backup replaces the texts", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   const reloaded = page.waitForEvent("load");
   await restoreBackup(page, file);
-  // The restore itself (7 MB here) took more than 10 s on a busy computer: the test's own limit.
-  await page.getByText("Backup restored").first().waitFor();
+  // The restore itself (7 MB here) took more than 10 s on a busy computer.
+  await page.getByText("Backup restored").first().waitFor({ timeout: 30_000 });
   await expect(page.getByRole("alert")).toHaveCount(0);
   await reloaded;
   expect(errors).toEqual([]);
