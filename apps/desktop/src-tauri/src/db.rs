@@ -298,6 +298,41 @@ pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(
     Ok(())
 }
 
+/// Where a restore keeps the old file: `vuurtoren.sqlite.before-restore`.
+pub fn before_restore_path(db: &Path) -> PathBuf {
+    let mut name = db.file_name().unwrap_or_default().to_os_string();
+    name.push(".before-restore");
+    db.with_file_name(name)
+}
+
+/// A restore moves the live file aside and then the backup in its place. When the app stopped
+/// between the two, there is no live file: put the old one back, before anything creates an empty
+/// database there. A journal, WAL or SHM file left at the live name belonged to the file that was
+/// there before, so it is moved aside too (`.stale`), and SQLite never applies it to this one.
+/// Returns whether the old file was put back.
+pub fn put_back_before_restore(db: &Path) -> Result<bool, String> {
+    let before = before_restore_path(db);
+    if db.exists() || !before.exists() {
+        return Ok(false);
+    }
+    for companion in ["-journal", "-wal", "-shm"] {
+        let mut name = db.file_name().unwrap_or_default().to_os_string();
+        name.push(companion);
+        let file = db.with_file_name(&name);
+        if file.exists() {
+            name.push(".stale");
+            fs::rename(&file, db.with_file_name(name)).map_err(|e| e.to_string())?;
+        }
+    }
+    fs::rename(&before, db).map_err(|e| {
+        format!(
+            "Could not put back the data file {} after a restore that stopped: {e}",
+            before.display()
+        )
+    })?;
+    Ok(true)
+}
+
 // ------------------------------------------------------------------------------- the lock
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -528,6 +563,55 @@ mod tests {
         let junk = dir.path().join("junk.sqlite");
         fs::write(&junk, b"not a database at all, really not").unwrap();
         assert!(prepare_import(&junk, 5, "x").is_err());
+    }
+
+    /// The two files of a restore: the live one and the one moved aside before it.
+    fn restore_files(dir: &Path) -> (PathBuf, PathBuf) {
+        let db = dir.join(DB_FILE);
+        (
+            db.clone(),
+            db.with_file_name("vuurtoren.sqlite.before-restore"),
+        )
+    }
+
+    #[test]
+    fn a_restore_stopped_between_its_two_renames_puts_the_old_file_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before) = restore_files(dir.path());
+        vuurtoren_db(&before, 2);
+        // What the file left at the live name belonged to (no file is there now).
+        fs::write(dir.path().join("vuurtoren.sqlite-journal"), b"stale").unwrap();
+        fs::write(dir.path().join("vuurtoren.sqlite-wal"), b"stale").unwrap();
+        fs::write(dir.path().join("vuurtoren.sqlite-shm"), b"stale").unwrap();
+        assert!(put_back_before_restore(&db).unwrap());
+        assert!(!before.exists());
+        for companion in ["-journal", "-wal", "-shm"] {
+            let name = format!("vuurtoren.sqlite{companion}");
+            assert!(!dir.path().join(&name).exists(), "{name} is still there");
+            assert!(dir.path().join(format!("{name}.stale")).exists());
+        }
+        let conn = open_conn(&db).unwrap();
+        let id: String = conn
+            .query_row("SELECT value FROM meta WHERE key = 'device_id'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(id, "\"old\"");
+    }
+
+    #[test]
+    fn a_finished_restore_and_a_first_start_are_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before) = restore_files(dir.path());
+        // A first start: neither file.
+        assert!(!put_back_before_restore(&db).unwrap());
+        assert!(!db.exists());
+        // After a restore: the restored file and the old one next to it.
+        vuurtoren_db(&db, 2);
+        fs::write(&before, b"the old data").unwrap();
+        assert!(!put_back_before_restore(&db).unwrap());
+        assert_eq!(fs::read(&before).unwrap(), b"the old data");
+        assert!(fs::read(&db).unwrap().starts_with(b"SQLite format 3\0"));
     }
 
     fn me(host: &str, pid: u32) -> LockInfo {

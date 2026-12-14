@@ -499,6 +499,11 @@ async fn db_open(force: bool, state: tauri::State<'_, State>) -> Result<DbOpened
             locked: Some(other),
         });
     }
+    // A restore that stopped halfway left the old file aside: back to its place first.
+    if let Err(e) = db::put_back_before_restore(&path) {
+        db::release_lock(&path, &me);
+        return Err(e);
+    }
     let created = !path.exists();
     let conn = match db::open_conn(&path) {
         Ok(conn) => conn,
@@ -592,7 +597,7 @@ async fn db_import(
             .to_string_lossy()
             .to_string();
         let restore = open.path.with_file_name(format!("{name}.restore"));
-        let before = open.path.with_file_name(format!("{name}.before-restore"));
+        let before = db::before_restore_path(&open.path);
         std::fs::write(&restore, bytes).map_err(|e| e.to_string())?;
         if let Err(e) = db::prepare_import(&restore, max_schema, &device_id) {
             let _ = std::fs::remove_file(&restore);
