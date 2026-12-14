@@ -590,31 +590,17 @@ async fn db_import(
         .and_then(|v| v.parse().ok())
         .ok_or("missing schema version")?;
     with_db(&state, |open| {
-        let restore = db::restore_path(&open.path);
+        db::prepare_restore(&open.path, bytes, max_schema, &device_id)?;
         let before = db::before_restore_path(&open.path);
-        std::fs::write(&restore, bytes).map_err(|e| e.to_string())?;
-        if let Err(e) = db::prepare_import(&restore, max_schema, &device_id) {
-            let _ = std::fs::remove_file(&restore);
-            return Err(e);
-        }
-        // Close, swap the files, reopen; on failure put the old file back.
+        // Close, swap the files, reopen; on failure the old file is back in its place.
         let old = std::mem::replace(
             &mut open.conn,
             rusqlite::Connection::open_in_memory().map_err(|e| e.to_string())?,
         );
         drop(old);
-        let _ = std::fs::remove_file(&before);
-        // The live file stays where it is if it can't be moved aside: reopen it, never leave the
-        // app on the empty stand-in connection above.
-        if let Err(e) = std::fs::rename(&open.path, &before) {
-            let _ = std::fs::remove_file(&restore);
+        if let Err(e) = db::swap_in_restore(&open.path) {
             open.conn = db::open_conn(&open.path)?;
-            return Err(e.to_string());
-        }
-        if let Err(e) = std::fs::rename(&restore, &open.path) {
-            let _ = std::fs::rename(&before, &open.path);
-            open.conn = db::open_conn(&open.path)?;
-            return Err(e.to_string());
+            return Err(e);
         }
         match db::open_conn(&open.path) {
             Ok(conn) => {

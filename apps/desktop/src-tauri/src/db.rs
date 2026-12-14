@@ -287,6 +287,16 @@ pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(
             ));
         }
     }
+    const DAMAGED: &str = "This backup file is damaged. Your data has not changed.";
+    let found: String = conn
+        .query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))
+        .map_err(|e| match e.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::DatabaseCorrupt) => DAMAGED.to_string(),
+            _ => e.to_string(),
+        })?;
+    if found != "ok" {
+        return Err(DAMAGED.into());
+    }
     move_unsent(&conn, device_id).map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT OR REPLACE INTO meta (key, value) VALUES ('device_id', ?1)",
@@ -314,17 +324,69 @@ pub fn restore_path(db: &Path) -> PathBuf {
     db.with_file_name(name)
 }
 
+/// What a restore that stopped leaves at the backup's name: the file and what SQLite kept next
+/// to it while it was prepared.
+fn clear_restore(db: &Path) {
+    let restore = restore_path(db);
+    for end in ["", "-journal", "-wal", "-shm"] {
+        let mut name = restore.file_name().unwrap_or_default().to_os_string();
+        name.push(end);
+        let _ = fs::remove_file(restore.with_file_name(name));
+    }
+}
+
+/// Write the backup next to the data file (`.restore`), check it and prepare it. The data file
+/// is not touched. What an earlier restore that stopped left there goes first: its journal must
+/// never reach this file.
+pub fn prepare_restore(
+    db: &Path,
+    bytes: &[u8],
+    max_schema: i64,
+    device_id: &str,
+) -> Result<(), String> {
+    clear_restore(db);
+    let restore = restore_path(db);
+    let done = fs::write(&restore, bytes)
+        .map_err(|e| e.to_string())
+        .and_then(|()| prepare_import(&restore, max_schema, device_id));
+    if done.is_err() {
+        clear_restore(db);
+    }
+    done
+}
+
+/// Put the prepared backup in the data file's place, and the data file aside as
+/// `.before-restore`. The connection to the data file is closed before this. When it fails, the
+/// data file is back in its place.
+pub fn swap_in_restore(db: &Path) -> Result<(), String> {
+    let before = before_restore_path(db);
+    let _ = fs::remove_file(&before);
+    if let Err(e) = fs::rename(db, &before) {
+        clear_restore(db);
+        return Err(e.to_string());
+    }
+    if let Err(e) = fs::rename(restore_path(db), db) {
+        let _ = fs::rename(&before, db);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
+
 /// A restore moves the data file aside (`.before-restore`) and then the backup (`.restore`) in
 /// its place. Only between the two is there no data file while `.restore` is there. Then the old
-/// file goes back, before anything creates an empty database, and `.restore` is deleted. A
-/// journal, WAL or SHM file at the data file's name can only belong to the old file, so it stays,
-/// and SQLite rolls a half-done write back. An old `.before-restore` alone is never moved: a
-/// synced folder can bring it, or lack the data file for a moment.
+/// file goes back, before anything creates an empty database. A journal, WAL or SHM file at the
+/// data file's name can only belong to the old file, so it stays, and SQLite rolls a half-done
+/// write back. An old `.before-restore` alone is never moved: a synced folder can bring it, or
+/// lack the data file for a moment. Otherwise the data file is the one in use, and a `.restore`
+/// left by a restore that stopped before its renames is deleted.
 /// Returns whether the old file was put back.
 pub fn put_back_before_restore(db: &Path) -> Result<bool, String> {
     let before = before_restore_path(db);
-    let restore = restore_path(db);
-    if db.exists() || !before.exists() || !restore.exists() {
+    if db.exists() {
+        clear_restore(db);
+        return Ok(false);
+    }
+    if !before.exists() || !restore_path(db).exists() {
         return Ok(false);
     }
     fs::rename(&before, db).map_err(|e| {
@@ -333,7 +395,7 @@ pub fn put_back_before_restore(db: &Path) -> Result<bool, String> {
             before.display()
         )
     })?;
-    let _ = fs::remove_file(&restore);
+    clear_restore(db);
     Ok(true)
 }
 
@@ -749,26 +811,37 @@ mod tests {
         assert_eq!(device_id(&db), "\"old\"");
     }
 
-    #[test]
-    fn a_hot_journal_of_the_old_file_is_rolled_back_after_the_put_back() {
-        let dir = tempfile::tempdir().unwrap();
-        let (db, before, restore) = restore_files(dir.path());
-        vuurtoren_db(&db, 2);
-        // The app stopped in the middle of a write that spilled to the file: the file and its
-        // journal as they were at that moment.
-        let conn = open_conn(&db).unwrap();
+    /// A file and its journal as they were when the app stopped in the middle of a write that
+    /// spilled to the file: the write sets the device id to "half".
+    fn stopped_in_a_write(file: &Path) -> (Vec<u8>, Vec<u8>) {
+        let conn = Connection::open(file).unwrap();
         conn.execute_batch(
-            "PRAGMA cache_size = 1; BEGIN;
+            "PRAGMA journal_mode = DELETE; PRAGMA cache_size = 1; BEGIN;
              UPDATE meta SET value = '\"half\"' WHERE key = 'device_id';
              CREATE TABLE filler (x);
              WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 2000)
              INSERT INTO filler SELECT randomblob(500) FROM c;",
         )
         .unwrap();
-        let journal = dir.path().join("vuurtoren.sqlite-journal");
-        let (file_then, journal_then) = (fs::read(&db).unwrap(), fs::read(&journal).unwrap());
+        let mut journal = file.as_os_str().to_os_string();
+        journal.push("-journal");
+        let then = (fs::read(file).unwrap(), fs::read(&journal).unwrap());
         conn.execute_batch("ROLLBACK").unwrap();
-        drop(conn);
+        then
+    }
+
+    #[test]
+    fn a_hot_journal_of_the_old_file_is_rolled_back_after_the_put_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before, restore) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        let (file_then, journal_then) = stopped_in_a_write(&db);
+        // Without its journal the file holds the half-done write.
+        let alone = dir.path().join("alone.sqlite");
+        fs::write(&alone, &file_then).unwrap();
+        assert_eq!(device_id(&alone), "\"half\"");
+
+        let journal = dir.path().join("vuurtoren.sqlite-journal");
         fs::remove_file(&db).unwrap();
         fs::write(&before, file_then).unwrap();
         fs::write(&journal, journal_then).unwrap();
@@ -776,12 +849,151 @@ mod tests {
 
         assert!(put_back_before_restore(&db).unwrap());
         assert_eq!(device_id(&db), "\"old\"");
-        let c = open_conn(&db).unwrap();
-        let ok: String = c
-            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(ok, "ok");
+        assert_eq!(integrity(&db), "ok");
         assert!(!journal.exists());
+    }
+
+    fn integrity(db: &Path) -> String {
+        Connection::open(db)
+            .unwrap()
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    /// The files a restore makes next to the data file, besides `.before-restore`.
+    fn restore_leftovers(dir: &Path) -> Vec<String> {
+        let mut found: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.contains("restore"))
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// A backup from another device, as bytes.
+    fn a_backup(dir: &Path) -> Vec<u8> {
+        let file = dir.join("backup-source.sqlite");
+        vuurtoren_db(&file, 2);
+        Connection::open(&file)
+            .unwrap()
+            .execute_batch(
+                "UPDATE meta SET value = '\"backup\"' WHERE key = 'device_id';
+                 WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 500)
+                 INSERT INTO events SELECT printf('%026d', n), 'phone' FROM c;",
+            )
+            .unwrap();
+        let bytes = fs::read(&file).unwrap();
+        fs::remove_file(file).unwrap();
+        bytes
+    }
+
+    /// The restored data file: the new device id, every event of the backup, nothing damaged.
+    fn assert_restored(db: &Path) {
+        assert_eq!(integrity(db), "ok");
+        assert_eq!(device_id(db), "\"new-device\"");
+        let events: i64 = Connection::open(db)
+            .unwrap()
+            .query_row("SELECT count(*) FROM events", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(events, 500);
+    }
+
+    #[test]
+    fn a_restore_killed_before_its_renames_leaves_nothing_that_comes_back() {
+        for killed in ["while writing the backup", "while preparing the backup"] {
+            let dir = tempfile::tempdir().unwrap();
+            let (db, before, restore) = restore_files(dir.path());
+            vuurtoren_db(&db, 2);
+            // An earlier restore's old file.
+            vuurtoren_db(&before, 1);
+            let backup = a_backup(dir.path());
+            if killed == "while writing the backup" {
+                fs::write(&restore, &backup[..backup.len() / 2]).unwrap();
+            } else {
+                fs::write(&restore, &backup).unwrap();
+                let (file_then, journal_then) = stopped_in_a_write(&restore);
+                fs::write(&restore, file_then).unwrap();
+                fs::write(
+                    dir.path().join("vuurtoren.sqlite.restore-journal"),
+                    journal_then,
+                )
+                .unwrap();
+            }
+
+            // The next start: the data file is fine, and what the restore left goes.
+            assert!(!put_back_before_restore(&db).unwrap(), "{killed}");
+            assert_eq!(
+                restore_leftovers(dir.path()),
+                ["vuurtoren.sqlite.before-restore"]
+            );
+            assert_eq!(device_id(&db), "\"old\"");
+
+            // A second restore.
+            prepare_restore(&db, &backup, 5, "new-device").unwrap();
+            swap_in_restore(&db).unwrap();
+            assert_restored(&db);
+            assert_eq!(device_id(&before), "\"old\"");
+            assert_eq!(
+                restore_leftovers(dir.path()),
+                ["vuurtoren.sqlite.before-restore"]
+            );
+        }
+    }
+
+    #[test]
+    fn a_restore_left_by_a_kill_never_brings_an_old_file_back_later() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before, restore) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        vuurtoren_db(&before, 1);
+        fs::write(&restore, b"half a backup").unwrap();
+        assert!(!put_back_before_restore(&db).unwrap());
+        // Later the sync tool takes the data file away for a moment.
+        fs::remove_file(&db).unwrap();
+        assert!(!put_back_before_restore(&db).unwrap());
+        assert!(!db.exists());
+        assert!(before.exists());
+    }
+
+    #[test]
+    fn a_restore_without_a_start_in_between_ignores_what_the_last_one_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, _, restore) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        // A hot journal of another file at the name the backup is written to.
+        let other = dir.path().join("other.sqlite");
+        vuurtoren_db(&other, 2);
+        let (_, journal_then) = stopped_in_a_write(&other);
+        fs::write(
+            dir.path().join("vuurtoren.sqlite.restore-journal"),
+            journal_then,
+        )
+        .unwrap();
+        fs::write(&restore, b"half a backup").unwrap();
+        prepare_restore(&db, &a_backup(dir.path()), 5, "new-device").unwrap();
+        swap_in_restore(&db).unwrap();
+        assert_restored(&db);
+    }
+
+    #[test]
+    fn a_damaged_backup_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, _, _) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        let mut backup = a_backup(dir.path());
+        // A table's page overwritten in the middle.
+        let pages = backup.len() / 4096;
+        assert!(pages >= 2);
+        for b in &mut backup[4096 + 8..4096 + 200] {
+            *b = 0xEE;
+        }
+        let err = prepare_restore(&db, &backup, 5, "new-device").unwrap_err();
+        assert_eq!(
+            err,
+            "This backup file is damaged. Your data has not changed."
+        );
+        assert_eq!(device_id(&db), "\"old\"");
     }
 
     #[test]
