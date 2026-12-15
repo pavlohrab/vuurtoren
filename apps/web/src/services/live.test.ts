@@ -10,6 +10,7 @@ import {
 } from "@app/core";
 import { type SqlDriver, type VuurtorenRepository, contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
+import { failOnce } from "@app/db/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
 import { asOldest } from "./liveStories.js";
@@ -526,6 +527,19 @@ describe("live finishing a page", () => {
     const types = (await repo.events()).map((e) => e.event.type);
     expect(types.filter((t) => t === "ReadingProgress")).toHaveLength(1);
     expect(types.filter((t) => t === "StaircaseUpdated")).toHaveLength(1);
+  });
+});
+
+describe("live shelves", () => {
+  it("a shelf whose save failed halfway is made once when it is tried again", async () => {
+    // The disk fails once, on the shelf's texts, after the shelf itself was written.
+    const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, [], (d) =>
+      failOnce(d, (type) => type === "ShelfTextAdded"),
+    );
+    repoToClose = repo;
+    await expect(services.createShelf("Thuis", [textId])).rejects.toThrow("Disk is full");
+    const shelfId = await services.createShelf("Thuis", [textId]);
+    expect((await repo.shelves()).map((s) => [s.id, s.textIds])).toEqual([[shelfId, [textId]]]);
   });
 });
 
