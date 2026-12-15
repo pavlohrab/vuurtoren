@@ -49,6 +49,8 @@ import {
   normalizeKey,
 } from "@app/core";
 import {
+  type AppEvent,
+  type Conversation,
   type GeneratedSentence,
   type VuurtorenRepository,
   type TextSource,
@@ -343,10 +345,17 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     return toConversationView(c);
   }
 
-  /** One turn: ask the model, record user + partner messages as events. */
-  async function turn(id: string, userText: string): Promise<ConversationView> {
-    const c = await loadConversation(id);
-    if (!c) throw new Error("Conversation not found");
+  /**
+   * One turn: ask the model, then record the user's message and the partner's reply in one
+   * write, so a reply that fails to save leaves no user message for a retry to repeat. The
+   * opening turn writes `started` (ConversationStarted) in that same write.
+   */
+  async function turn(
+    c: Conversation,
+    userText: string,
+    started?: AppEvent,
+  ): Promise<ConversationView> {
+    const id = c.id;
     const lang = c.lang;
     const [p, model, vocab, words, stair] = await Promise.all([
       provider(),
@@ -383,32 +392,38 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       history,
       userText,
     );
-    if (userText.trim()) {
-      await repo.append({
+    const user: AppEvent[] = userText.trim()
+      ? [
+          {
+            type: "MessageAdded",
+            conversationId: id,
+            messageId: crypto.randomUUID(),
+            role: "user",
+            text: userText.trim(),
+          },
+        ]
+      : [];
+    await repo.appendAll([
+      ...(started ? [started] : []),
+      ...user,
+      {
         type: "MessageAdded",
         conversationId: id,
         messageId: crypto.randomUUID(),
-        role: "user",
-        text: userText.trim(),
-      });
-    }
-    await repo.append({
-      type: "MessageAdded",
-      conversationId: id,
-      messageId: crypto.randomUUID(),
-      role: "assistant",
-      text: result.turn.reply,
-      meta: {
-        coverage: result.coverage,
-        rewritten: result.rewritten,
-        unknown: result.unknown,
-        glosses: result.glosses,
-        corrections: result.turn.corrections,
-        correctedMessage: result.turn.corrected,
-        newWords: result.turn.newWords,
-        parseFailed: result.parseFailed,
+        role: "assistant",
+        text: result.turn.reply,
+        meta: {
+          coverage: result.coverage,
+          rewritten: result.rewritten,
+          unknown: result.unknown,
+          glosses: result.glosses,
+          corrections: result.turn.corrections,
+          correctedMessage: result.turn.corrected,
+          newWords: result.turn.newWords,
+          parseFailed: result.parseFailed,
+        },
       },
-    });
+    ]);
     return view(id);
   }
 
@@ -754,22 +769,33 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       const id = crypto.randomUUID();
       // Fail early (no key, locked) before anything is stored.
       await provider();
-      await repo.append({
-        type: "ConversationStarted",
+      const started = {
+        type: "ConversationStarted" as const,
         conversationId: id,
         lang: (await deps.settings()).lang,
         topic: topic.trim() || "everyday life",
         targetWords: targetWords.map((w) => w.trim()).filter(Boolean),
-      });
+      };
+      const c: Conversation = {
+        id,
+        lang: started.lang,
+        topic: started.topic,
+        targetWords: started.targetWords,
+        messages: [],
+      };
       try {
-        return await turn(id, "");
+        // The conversation is stored with its opening, so a failed opening stores nothing.
+        return await turn(c, "", started);
       } catch (e) {
-        // The conversation exists but is empty; the screen can retry the opening via sendMessage.
         if (e instanceof Error) throw e;
         throw new AIError(String(e), "server");
       }
     },
-    sendConversationMessage: (id, text) => turn(id, text),
+    async sendConversationMessage(id, text) {
+      const c = await loadConversation(id);
+      if (!c) throw new Error("Conversation not found");
+      return turn(c, text);
+    },
     async suggestTargetWords() {
       const { lang } = await deps.settings();
       const learning = await repo.words(lang, { state: "learning" });

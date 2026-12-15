@@ -9,7 +9,7 @@ import type { LibraryServices } from "./libraryTypes.js";
 export interface LiveLibraryDeps {
   repo: Pick<
     VuurtorenRepository,
-    "append" | "shelves" | "putBlob" | "getBlob" | "getText" | "listTexts"
+    "append" | "appendAll" | "shelves" | "putBlob" | "getBlob" | "getText" | "listTexts"
   >;
   /** Called with the text id after its details changed (drops cached reading views). */
   forget?: (textId: string) => void;
@@ -49,8 +49,11 @@ export function createLiveLibrary(deps: LiveLibraryDeps): LibraryServices & {
     shelves: () => repo.shelves(),
     async createShelf(n, textIds = []) {
       const shelfId = nextId();
-      await repo.append({ type: "ShelfCreated", shelfId, name: name(n) });
-      if (textIds.length) await repo.append({ type: "ShelfTextAdded", shelfId, textIds });
+      // One write, so a save that fails halfway leaves no empty shelf for a retry to double.
+      await repo.appendAll([
+        { type: "ShelfCreated", shelfId, name: name(n) },
+        ...(textIds.length ? [{ type: "ShelfTextAdded" as const, shelfId, textIds }] : []),
+      ]);
       return shelfId;
     },
     async renameShelf(shelfId, n) {

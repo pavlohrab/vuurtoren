@@ -66,7 +66,13 @@ import {
   trainingSequences,
   tuningDue,
 } from "@app/core";
-import type { VuurtorenRepository, NativeCardChange, NativeCardView, NativeDayPlan } from "@app/db";
+import type {
+  AppEvent,
+  VuurtorenRepository,
+  NativeCardChange,
+  NativeCardView,
+  NativeDayPlan,
+} from "@app/db";
 import type { KeyValueStorage } from "@app/ai";
 import { createStudyDayPlan } from "./studyDayPlan.js";
 import type { NlpClient } from "@app/nlp-client";
@@ -398,35 +404,38 @@ export function createLiveNative(deps: LiveNativeDeps) {
         `Learning from your reviews… (${Math.round((100 * done) / Math.max(1, total))}%)`,
       ),
     );
-    await repo.append({
-      type: "FsrsParamsSet",
-      lang,
-      params: r.params,
-      reviews: r.reviews,
-      historySize: reviews.length,
-      logLoss: r.logLoss,
-      rmse: r.rmse,
-      previousLogLoss: r.previousLogLoss,
-      previousRmse: r.previousRmse,
-    });
-    if (r.improved) {
-      onProgress?.("Updating your schedule…");
-      await recomputeMemory(lang, r.params, reviews);
-    }
+    if (r.improved) onProgress?.("Updating your schedule…");
+    // One write, because a retry does not tune again for 30 days, so the cards' memory must go in with
+    // the parameters. Each memory change is applied after the parameters it names.
+    await repo.appendAll([
+      {
+        type: "FsrsParamsSet",
+        lang,
+        params: r.params,
+        reviews: r.reviews,
+        historySize: reviews.length,
+        logLoss: r.logLoss,
+        rmse: r.rmse,
+        previousLogLoss: r.previousLogLoss,
+        previousRmse: r.previousRmse,
+      },
+      ...(r.improved ? await memoryEvents(lang, r.params, reviews) : []),
+    ]);
     deps.changed();
     return { ...info(await repo.fsrsParams(lang), reviews.length), improved: r.improved };
   }
 
   /**
    * Stability and difficulty of every card with a complete history, replayed with new
-   * parameters. Due dates stay as they are. Only the memory travels, tied to the card's last
-   * answer, so a card answered on another device meanwhile keeps that answer.
+   * parameters, as events for the caller to write. Due dates stay as they are. Only the memory
+   * travels, tied to the card's last answer, so a card answered on another device meanwhile keeps
+   * that answer.
    */
-  async function recomputeMemory(
+  async function memoryEvents(
     lang: string,
     p: number[],
     reviews: Awaited<ReturnType<VuurtorenRepository["nativeReviews"]>>,
-  ): Promise<void> {
+  ): Promise<AppEvent[]> {
     const byCard = new Map<number, typeof reviews>();
     for (const r of reviews) byCard.set(r.cardId, [...(byCard.get(r.cardId) ?? []), r]);
     const changes: NativeCardChange[] = [];
@@ -447,8 +456,9 @@ export function createLiveNative(deps: LiveNativeDeps) {
         },
       });
     }
+    const events: AppEvent[] = [];
     for (let i = 0; i < changes.length; i += CHANGES_PER_EVENT) {
-      await repo.append({
+      events.push({
         type: "NativeCardsChanged",
         lang,
         reason: "memory",
@@ -456,6 +466,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         changes: changes.slice(i, i + CHANGES_PER_EVENT),
       });
     }
+    return events;
   }
 
   /**

@@ -38,7 +38,7 @@ import {
   tokenKey,
   type WordState,
 } from "@app/core";
-import type { VuurtorenRepository, WordInfo } from "@app/db";
+import type { AppEvent, VuurtorenRepository, WordInfo } from "@app/db";
 import type { NlpClient, NlpLang } from "@app/nlp-client";
 import { activitySince, groupActivity, knownByWeek, knownLemmaCards } from "./activity.js";
 import { absentAnki, ankiFromStatus, unavailableAnki } from "./ankiState.js";
@@ -1101,9 +1101,17 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const s = (await repo.suggestedWords(l)).find((x) => x.key === key);
       if (!s) throw new Error("That suggestion is gone.");
       const entry = suggestionEntry(await inspectWord(key), s);
-      const added = await addToAnki(entry, opts);
-      await repo.append({ type: "WordSuggestionDismissed", lang: l, key });
-      return added;
+      // The word and the dismissal in one write: a dismissal that fails to save leaves the
+      // suggestion open, and adding it again would add a second note in native mode.
+      const events: AppEvent[] = [];
+      const { noteId, deck } = await addWord(
+        anki,
+        async (e) => void events.push(e),
+        await addRequest(entry, opts),
+      );
+      await repo.appendAll([...events, { type: "WordSuggestionDismissed", lang: l, key }]);
+      learner.changed();
+      return { noteId, deck };
     },
 
     async dismissSuggestion(key) {

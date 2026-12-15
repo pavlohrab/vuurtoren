@@ -136,15 +136,18 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     if (!story) throw new Error(`There is no story "${slug}".`);
     // The same id on every device, so sync sees one text, not one per device.
     const textId = `story:${await deps.lang()}:${slug}`;
-    await deps.repo.append({
-      type: "TextImported",
-      textId,
-      title: story.title,
-      lang: await deps.lang(),
-      source: { kind: "paste", ref: storyRef(slug) },
-      content: story.content,
-    });
-    await deps.repo.append({ type: "TextMetaUpdated", textId, patch: { level: story.level } });
+    // One write, because a retry finds the text and returns, so its level must already be there.
+    await deps.repo.appendAll([
+      {
+        type: "TextImported",
+        textId,
+        title: story.title,
+        lang: await deps.lang(),
+        source: { kind: "paste", ref: storyRef(slug) },
+        content: story.content,
+      },
+      { type: "TextMetaUpdated", textId, patch: { level: story.level } },
+    ]);
     await deps.repo.saveTextAnalysis({
       textId,
       contentHash: contentHash(story.content),
@@ -271,32 +274,34 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     if (await keepBundledAnalysis(textId)) return textId;
     const item = await deps.news?.item(date, slug);
     if (!item) throw new Error(`There is no news item "${slug}" on ${date}.`);
-    await deps.repo.append({
-      type: "TextImported",
-      textId,
-      title: item.title,
-      lang,
-      source: { kind: "paste", ref: newsRef(date, slug) },
-      content: item.content,
-    });
     // The credit goes with the text (and syncs), so it stays after the day leaves the cache.
     const credit: NewsCredit = { kind: item.kind, date, sources: item.sources };
-    await deps.repo.append({
-      type: "TextMetaUpdated",
-      textId,
-      patch: { level: item.level, credit: JSON.stringify(credit) },
-    });
+    const shelfId = newsShelfId(lang);
+    const hasShelf = (await deps.repo.shelves()).some((s) => s.id === shelfId);
+    // One write, because a retry finds the text and returns, so its credit and shelf must already be there.
+    await deps.repo.appendAll([
+      {
+        type: "TextImported",
+        textId,
+        title: item.title,
+        lang,
+        source: { kind: "paste", ref: newsRef(date, slug) },
+        content: item.content,
+      },
+      {
+        type: "TextMetaUpdated",
+        textId,
+        patch: { level: item.level, credit: JSON.stringify(credit) },
+      },
+      ...(hasShelf ? [] : [{ type: "ShelfCreated" as const, shelfId, name: "Daily" }]),
+      { type: "ShelfTextAdded", shelfId, textIds: [textId] },
+    ]);
     await deps.repo.saveTextAnalysis({
       textId,
       contentHash: contentHash(item.content),
       tokens: item.tokens,
       analyzerVersion: item.analyzerVersion,
     });
-    const shelfId = newsShelfId(lang);
-    if (!(await deps.repo.shelves()).some((s) => s.id === shelfId)) {
-      await deps.repo.append({ type: "ShelfCreated", shelfId, name: "Daily" });
-    }
-    await deps.repo.append({ type: "ShelfTextAdded", shelfId, textIds: [textId] });
     return textId;
   }
 
