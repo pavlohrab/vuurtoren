@@ -1060,16 +1060,6 @@
   font-size: 12px;
   word-break: break-word;
 }
-/* Reader footer: "‹ 1 / 2 ›" and the primary Next → (Finish on the last page). */
-.reader-footer {
-  max-width: var(--measure);
-  margin: 40px auto 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 /* ---------- Practice ---------- */
 .nav-badge {
   margin-left: auto;

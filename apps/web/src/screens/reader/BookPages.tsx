@@ -29,6 +29,7 @@ import {
   itemAtChar,
   screenAt,
   screenCount,
+  PHONE_WIDTH,
   SPREAD_MIN_HEIGHT,
   spreadFits,
 } from "./bookMath.js";
@@ -48,7 +49,7 @@ const FOLD = 72;
 /** A spread needs two pages at least this wide. */
 const MIN_SPREAD_PAGE = 300;
 /** Below this the stage is a phone: side margins from the setting. */
-const PHONE = 700;
+const PHONE = PHONE_WIDTH;
 /** Swipes that start this close to the screen's edge belong to Android's back gesture. */
 const EDGE = 20;
 const EASE = "cubic-bezier(.2,.8,.2,1)";
@@ -58,8 +59,8 @@ const SLIDE_MS = 300;
 const PAPER_MS = 460;
 const PAPER_SPREAD_MS = 760;
 const FADE_MS = 180;
-/** Taps on these are the element's own (a word, a blank, a link, the practise card). */
-const OWN_TAP =
+/** Taps on these are the element's own (a word, a blank, a link, the practise card). Scroll too. */
+export const OWN_TAP =
   ".k-tok, [data-tok], a, button, input, textarea, select, label, [role=button], [role=slider], .k-gmark, .page-end, .k-popover, [contenteditable=true]";
 const NO_SWIPE = "input, textarea, select, [role=slider], .k-popover";
 
@@ -691,7 +692,8 @@ export function BookPages(props: Props) {
     s.screen = 0;
     s.anchor = null;
     s.lastReport = "";
-    const start = latest.current.start;
+    // From the props: `latest` is a render behind here.
+    const start = props.start;
     if (start && start.pageKey === props.pageKey && s.usedStart !== start.pageKey) {
       s.usedStart = start.pageKey;
       s.startChar = start.char;

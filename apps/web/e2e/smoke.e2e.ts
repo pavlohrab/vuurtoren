@@ -74,7 +74,7 @@ test("demo mode", async ({ page }) => {
 
 test("demo mode: side by side", async ({ page }) => {
   const errors = watchErrors(page);
-  // One page at a time (the scroll reader); in the book the English sits under each sentence.
+  // The scroll reader; in the book the English sits under each sentence.
   await page.addInitScript(() =>
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
   );
@@ -82,7 +82,8 @@ test("demo mode: side by side", async ({ page }) => {
   await page.goto("/read/t-regen");
   await page.getByRole("tab", { name: "Side by side" }).click();
   const rows = page.locator(".k-sbs-row");
-  await expect(rows).toHaveCount(2);
+  // The whole text as one flow: four sentences.
+  await expect(rows).toHaveCount(4);
   const row = rows.nth(1);
   const nl = row.locator(".k-sbs-nl");
   const en = row.locator(".k-sbs-en");

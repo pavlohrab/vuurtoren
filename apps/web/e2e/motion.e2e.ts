@@ -21,67 +21,6 @@ test("desktop reader: the word panel snaps open, the book keeps its page", async
   expect(await left.innerText()).toBe(before);
 });
 
-test("phone scroll mode: the bar hides by transform only", async ({ page }) => {
-  await page.setViewportSize({ width: 412, height: 340 });
-  await page.addInitScript(() => {
-    localStorage["vuurtoren-reader-prefs"] = '{"pages":"scroll"}';
-  });
-  // The first visit loads the demo data; the reader then opens on it.
-  await page.goto("/?demo");
-  await page.goto("/read/t-utrecht?demo");
-  const bar = page.locator(".topbar[data-reader]");
-  await expect(bar).toHaveCount(1);
-  const prop = await bar.evaluate((el) => getComputedStyle(el).transitionProperty);
-  expect(prop).not.toContain("margin-top");
-  // Scrolled, the bar slides away by transform.
-  await page.evaluate(() => {
-    const s = document.querySelector("main.content");
-    if (s) s.scrollTop = 300;
-  });
-  await expect(page.locator("html[data-reader-scrolled]")).toHaveCount(1);
-  await expect(bar).toHaveCSS("transform", /matrix/);
-});
-
-test("phone scroll mode: the text doesn't move while the bar goes and comes", async ({ page }) => {
-  await page.setViewportSize({ width: 412, height: 340 });
-  await page.addInitScript(() => {
-    localStorage["vuurtoren-reader-prefs"] = '{"pages":"scroll"}';
-  });
-  await page.goto("/?demo");
-  await page.goto("/read/t-utrecht?demo");
-  await expect(page.locator(".topbar[data-reader]")).toHaveCount(1);
-  await expect(page.locator(".k-tok").first()).toBeVisible();
-  // Every frame of the hide and the show: where the scroller starts, and whether the bar is away.
-  const frames = await page.evaluate(async () => {
-    const s = document.querySelector<HTMLElement>("main.content")!;
-    const frame = () => new Promise((r) => requestAnimationFrame(r));
-    const out: { top: number; away: boolean }[] = [];
-    const snap = () =>
-      out.push({
-        top: s.getBoundingClientRect().top,
-        away: document.documentElement.hasAttribute("data-reader-scrolled"),
-      });
-    // The demo text is short and has no help banner: the low window gives it room to scroll 100 px.
-    // 100 px down puts the bar away, 30 px back up brings it.
-    snap();
-    s.scrollTop = 100;
-    for (let i = 0; i < 20; i++) {
-      await frame();
-      snap();
-    }
-    s.scrollTop = 70;
-    for (let i = 0; i < 20; i++) {
-      await frame();
-      snap();
-    }
-    return out;
-  });
-  expect(frames.some((f) => f.away)).toBe(true);
-  expect(frames[frames.length - 1]!.away).toBe(false);
-  const tops = [...new Set(frames.map((f) => Math.round(f.top)))];
-  expect(tops).toEqual([tops[0]]);
-});
-
 test("a swiped toast follows the finger and comes back if let go early", async ({ page }) => {
   // A drag to a shelf toasts "Moved to ...", as in shelves.e2e.ts.
   await page.setViewportSize({ width: 1440, height: 2400 });

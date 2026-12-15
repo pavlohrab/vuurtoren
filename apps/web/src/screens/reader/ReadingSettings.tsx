@@ -348,20 +348,28 @@ export function ReadingSettings({
                 on={prefs.spread}
                 onToggle={() => onChange({ spread: !prefs.spread })}
               />
-              <Toggle
-                label="Justify"
-                hint="Straight edges, with hyphens."
-                on={prefs.justify}
-                onToggle={() => onChange({ justify: !prefs.justify })}
-              />
-              {hasVolumeKeys() ? (
-                <Toggle
-                  label="Volume keys turn pages"
-                  on={prefs.volumeKeys}
-                  onToggle={() => onChange({ volumeKeys: !prefs.volumeKeys })}
-                />
-              ) : null}
             </>
+          ) : null}
+          <Toggle
+            label="Justify"
+            hint="Straight edges, with hyphens."
+            on={prefs.justify}
+            onToggle={() => onChange({ justify: !prefs.justify })}
+          />
+          {prefs.pages === "scroll" ? (
+            <Toggle
+              label="Highlight the paragraph I'm reading"
+              on={prefs.highlightParagraph}
+              onToggle={() => onChange({ highlightParagraph: !prefs.highlightParagraph })}
+            />
+          ) : null}
+          {/* Book turns a page, Scroll scrolls a screen. */}
+          {hasVolumeKeys() ? (
+            <Toggle
+              label="Volume keys turn pages"
+              on={prefs.volumeKeys}
+              onToggle={() => onChange({ volumeKeys: !prefs.volumeKeys })}
+            />
           ) : null}
         </>,
       )}

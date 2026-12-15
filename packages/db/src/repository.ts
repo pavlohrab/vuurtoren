@@ -234,8 +234,11 @@ function textSummary(r: Row): TextSummary {
     wordCount: Number(r["word_count"]),
     analyzed: r["analyzed"] !== null,
     lastSegment: Number(r["last_segment"] ?? 0),
-    // The place counts only when it is at least as new as the last finished page.
-    ...(r["pl_segment"] != null && Number(r["pl_updated"]) >= Number(r["rp_updated"] ?? 0)
+    // The place counts when it is at least as new as the last finished page, or when its page is
+    // not finished yet (the app closed while the pages before the place were being recorded).
+    ...(r["pl_segment"] != null &&
+    (Number(r["pl_updated"]) >= Number(r["rp_updated"] ?? 0) ||
+      Number(r["pl_segment"]) >= Number(r["last_segment"] ?? 0))
       ? { place: { segment: Number(r["pl_segment"]), char: Number(r["pl_char"]) } }
       : {}),
     ...(r["pl_updated"] != null || r["rp_updated"] != null

@@ -1,17 +1,19 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { grammarTopic } from "@app/content";
 import type { GrammarHit } from "@app/core";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
+import type { AppServices } from "../../services/types.js";
 import { levelFromVocabulary, marginMarks, topicPriority } from "./grammarMarks.js";
 import { DEFAULT_PREFS, readPrefs, writePrefs } from "./readerPrefs.js";
+import { fakeFlowLayout, scrollToWord } from "./fakeFlowLayout.js";
 
-function setup(path = "/read/t-utrecht") {
+function setup(wrap: (s: AppServices) => AppServices = (s) => s, path = "/read/t-utrecht") {
   const history = createMemoryHistory({ initialEntries: [path] });
-  const services = createMockServices({ latencyMs: 0 });
+  const services = wrap(createMockServices({ latencyMs: 0 }));
   render(<App services={services} history={history} />);
   return { history, services };
 }
@@ -24,9 +26,14 @@ const tok = (text: string) =>
   screen.getAllByText(text).find((el) => el.hasAttribute("data-tok")) as HTMLElement;
 const page = () => document.querySelector<HTMLElement>(".reader-page")!;
 
+let restoreLayout = () => {};
 beforeEach(() => {
   localStorage.clear();
   delete document.documentElement.dataset["readingFocus"];
+});
+afterEach(() => {
+  restoreLayout();
+  restoreLayout = () => {};
 });
 
 describe("grammar margin marks", () => {
@@ -56,11 +63,12 @@ describe("grammar margin marks", () => {
   });
 
   it("'Highlight this' marks the topic all through the text, with a count and ‹ ›", async () => {
-    // Page by page with Next: the scroll reader (book mode is one flow).
+    // The scroll reader: the count covers the pages near the reader, here the whole text.
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
     setup();
     await userEvent.click(
-      await screen.findByRole("button", { name: "Grammar: Separable verbs" }, SLOW),
+      (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
     await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
     expect(
@@ -68,21 +76,22 @@ describe("grammar margin marks", () => {
     ).toBeInTheDocument();
     const status = () =>
       within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status");
-    expect(status()).toHaveTextContent("1 on this page");
+    expect(status()).toHaveTextContent("3 on this page");
     // In focus, margin marks step aside.
     expect(screen.queryByRole("button", { name: /^Grammar: / })).toBeNull();
 
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
-    await screen.findAllByText("staat");
-    await waitFor(() => expect(status()).toHaveTextContent("2 on this page"));
+    // The second page's are marked while the first is the current one.
     expect(tok("neemt")).toHaveClass("k-tok--spot");
     expect(tok("trein")).not.toHaveClass("k-tok--spot");
 
     await userEvent.click(screen.getByRole("button", { name: "Next one" }));
-    expect(status()).toHaveTextContent("1 of 2 on this page");
+    expect(status()).toHaveTextContent("1 of 3 on this page");
+    expect(tok("bel")).toHaveClass("k-tok--spot-current");
+    await userEvent.click(screen.getByRole("button", { name: "Next one" }));
+    expect(status()).toHaveTextContent("2 of 3 on this page");
     expect(tok("staat")).toHaveClass("k-tok--spot-current");
     await userEvent.click(screen.getByRole("button", { name: "Next one" }));
-    expect(status()).toHaveTextContent("2 of 2 on this page");
+    expect(status()).toHaveTextContent("3 of 3 on this page");
     expect(tok("neemt")).toHaveClass("k-tok--spot-current");
     expect(tok("staat")).not.toHaveClass("k-tok--spot-current");
 
@@ -93,11 +102,70 @@ describe("grammar margin marks", () => {
     expect(screen.queryByRole("group", { name: "Highlight grammar" })).toBeNull();
   });
 
-  it("the picker (in the … menu) suggests topics and searches the ones in the text", async () => {
-    // Page by page with Next: the scroll reader (book mode is one flow).
+  it("in Scroll the next page has its marks too; in Book only the current one", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
     setup();
-    await screen.findByRole("button", { name: "Grammar: Separable verbs" }, SLOW);
+    await screen.findAllByRole("button", { name: /^Grammar: / }, SLOW);
+    const scroll = screen.getAllByRole("button", { name: /^Grammar: / }).length;
+    expect(scroll).toBeGreaterThan(1);
+    cleanup();
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    setup();
+    await screen.findByRole("button", { name: /^Grammar: / }, SLOW);
+    expect(screen.getAllByRole("button", { name: /^Grammar: / })).toHaveLength(1);
+  });
+
+  it("in Scroll the hit jumped to stays the same one as the pages near the reader change", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    // A page per sentence: from the last page, the first one is out of reach.
+    setup((s) => ({
+      ...s,
+      getReading: async (id) => {
+        const v = await s.getReading(id);
+        if (!v) return v;
+        const starts = ["Ik", "Ze", "Vandaag", "Ze"].map((w, k) =>
+          v.text.content.indexOf(w, k === 3 ? v.text.content.indexOf("vertrekt") : 0),
+        );
+        const all = v.plans.flatMap((p) => p.tokens);
+        return {
+          ...v,
+          plans: starts.map((charStart, k) => {
+            const charEnd = starts[k + 1] ?? v.text.content.length;
+            const inPage = (i: number) =>
+              v.tokens[i]!.start >= charStart && v.tokens[i]!.start < charEnd;
+            return {
+              ...v.plans[0]!,
+              segment: { ...v.plans[0]!.segment, charStart, charEnd },
+              tokens: all.filter((t) => inPage(t.i)),
+              clozes: [],
+            };
+          }),
+        };
+      },
+    }));
+    await userEvent.click(
+      (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    const status = () =>
+      within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status");
+    expect(status()).toHaveTextContent("3 on this page");
+    for (let k = 0; k < 3; k++)
+      await userEvent.click(screen.getByRole("button", { name: "Next one" }));
+    expect(tok("neemt")).toHaveClass("k-tok--spot-current");
+    scrollToWord("neemt");
+    await waitFor(() => expect(status()).toHaveTextContent("2 of 2 on this page"));
+    expect(tok("neemt")).toHaveClass("k-tok--spot-current");
+  });
+
+  it("the picker (in the … menu) suggests topics and searches the ones in the text", async () => {
+    // The scroll reader: the next page's are marked too.
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    setup();
+    await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW);
     await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "Highlight grammar: off. Choose" }),
@@ -110,13 +178,7 @@ describe("grammar margin marks", () => {
     await userEvent.click(option);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const focus = screen.getByRole("group", { name: "Highlight grammar" });
-    expect(within(focus).getByRole("status")).toHaveTextContent("None on this page");
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status"),
-      ).toHaveTextContent("1 on this page"),
-    );
+    expect(within(focus).getByRole("status")).toHaveTextContent("1 on this page");
     expect(tok("omdat")).toHaveClass("k-tok--spot");
   });
 });
@@ -172,31 +234,68 @@ describe("reading comforts", () => {
     }
   });
 
-  it("focus mode hides the chrome, dims other paragraphs (scrolling) and leaves on Esc", async () => {
+  it("focus mode goes full screen and dims nothing, in Scroll as in Book", async () => {
+    for (const pages of ["scroll", "turn"]) {
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages }));
+      setup();
+      await screen.findAllByText("bel");
+      act(() => document.body.focus());
+      fireEvent.keyDown(document.body, { key: "f" });
+      expect(document.documentElement).toHaveAttribute("data-reading-focus");
+      expect(document.querySelector(".k-reader--focus")).toBeNull();
+      expect(screen.getByRole("button", { name: /Leave focus mode/ })).toBeInTheDocument();
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      await waitFor(() =>
+        expect(document.documentElement).not.toHaveAttribute("data-reading-focus"),
+      );
+      cleanup();
+    }
+  });
+
+  it("Justify is offered in Scroll too, and the text follows it", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     setup();
     await screen.findAllByText("bel");
-    act(() => document.body.focus());
-    fireEvent.keyDown(document.body, { key: "f" });
-    expect(document.documentElement).toHaveAttribute("data-reading-focus");
+    const flow = document.querySelector(".scroll-flow")!;
+    const before = flow.hasAttribute("data-justify");
+    await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
+    const pop = await screen.findByRole("dialog", { name: "Reading settings" });
+    await userEvent.click(within(pop).getByRole("button", { name: "Justify" }));
+    expect(flow.hasAttribute("data-justify")).toBe(!before);
+  });
+
+  it("highlighting the paragraph is off by default and the Aa menu turns it on and off (Scroll)", async () => {
+    expect(DEFAULT_PREFS.highlightParagraph).toBe(false);
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    setup();
+    await screen.findAllByText("bel");
+    expect(document.querySelector(".k-reader--focus")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
+    const pop = await screen.findByRole("dialog", { name: "Reading settings" });
+    const toggle = within(pop).getByRole("button", { name: "Highlight the paragraph I'm reading" });
+    await userEvent.click(toggle);
+    expect(readPrefs().highlightParagraph).toBe(true);
     const reader = document.querySelector(".k-reader")!;
     expect(reader).toHaveClass("k-reader--focus");
     expect(reader.querySelectorAll("p[data-current]")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /Leave focus mode/ })).toBeInTheDocument();
-    fireEvent.keyDown(document.body, { key: "Escape" });
-    await waitFor(() => expect(document.documentElement).not.toHaveAttribute("data-reading-focus"));
+    await userEvent.click(toggle);
+    expect(readPrefs().highlightParagraph).toBe(false);
     expect(reader).not.toHaveClass("k-reader--focus");
   });
 
-  it("focus mode on a book page dims nothing: there is no paragraph being scrolled to", async () => {
-    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+  it("the paragraph setting is offered in Scroll only, and Book never dims", async () => {
+    localStorage.setItem(
+      "vuurtoren-reader-prefs",
+      JSON.stringify({ pages: "turn", highlightParagraph: true }),
+    );
     setup();
     await screen.findAllByText("bel");
-    act(() => document.body.focus());
-    fireEvent.keyDown(document.body, { key: "f" });
-    expect(document.documentElement).toHaveAttribute("data-reading-focus");
     expect(document.querySelector(".k-reader--focus")).toBeNull();
-    fireEvent.keyDown(document.body, { key: "Escape" });
+    await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
+    const pop = await screen.findByRole("dialog", { name: "Reading settings" });
+    expect(
+      within(pop).queryByRole("button", { name: "Highlight the paragraph I'm reading" }),
+    ).toBeNull();
   });
 });
 

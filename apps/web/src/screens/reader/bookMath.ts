@@ -138,6 +138,8 @@ export function timeLeftLine(pageWords: number, textWords: number, wpm: number):
 const SPREAD_LINE_EM = 22;
 /** Below this height (a phone on its side) the book is one page, however wide. */
 export const SPREAD_MIN_HEIGHT = 560;
+/** Narrower than this a page is a phone's: one page, with the phone's side margins. */
+export const PHONE_WIDTH = 700;
 
 /**
  * Two pages side by side only when each still gets a full line at the text size, and the

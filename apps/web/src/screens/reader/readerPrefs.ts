@@ -54,10 +54,12 @@ export interface ReaderPrefs {
   /** Two pages side by side when the screen is wide enough. */
   spread: boolean;
   turn: (typeof TURN_STYLES)[number];
-  /** Book mode: justified text with hyphens. */
+  /** Justified text with hyphens. */
   justify: boolean;
   /** Android: the volume keys turn pages while the reader is open (on unless switched off). */
   volumeKeys: boolean;
+  /** Scroll: dim the paragraphs but the one in the middle of the view (or holding the selected word). */
+  highlightParagraph: boolean;
   /** The daily story and news on Read; off, nothing is fetched from the data host. */
   daily: boolean;
 }
@@ -76,6 +78,7 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   turn: "paper",
   justify: true,
   volumeKeys: true,
+  highlightParagraph: false,
   daily: true,
 };
 
@@ -120,6 +123,7 @@ export function readPrefs(): ReaderPrefs {
       // Off by default on a phone: a narrow justified line leaves wide gaps between words.
       justify: typeof v["justify"] === "boolean" ? v["justify"] : !narrow(),
       volumeKeys: bool("volumeKeys"),
+      highlightParagraph: bool("highlightParagraph"),
       daily: bool("daily"),
     };
   } catch {
