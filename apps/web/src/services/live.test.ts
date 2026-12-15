@@ -581,6 +581,20 @@ describe("live text import", () => {
   });
 });
 
+describe("live text import, tried again", () => {
+  it("a text whose analysis failed is not left behind, even when its clean-up fails to save", async () => {
+    // The fake server cannot analyse, and the disk fails once, on the clean-up's TextDeleted.
+    const { repo, services } = await setup(fakeBackend({}), KNOWN, [], (d) =>
+      failOnce(d, (type) => type === "TextDeleted"),
+    );
+    repoToClose = repo;
+    const input = { kind: "paste" as const, content: "Een kat zit op de mat." };
+    await expect(services.importText(input)).rejects.toThrow();
+    await expect(services.importText(input)).rejects.toThrow();
+    expect((await repo.listTexts()).map((t) => t.id)).toEqual(["t1"]);
+  });
+});
+
 describe("live bundled analysis", () => {
   it("a story synced from another device opens from Your texts with its bundled analysis, no server", async () => {
     const backend = fakeBackend({});
