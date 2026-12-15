@@ -1,7 +1,7 @@
 /**
  * The review session (native mode), in focus mode: no menus, the card alone. Front, then a tap,
  * Space or "Show answer" for the back, then Again / Hard / Good / Easy with the next interval on
- * each button (keys 1–4; Space is Good) or a swipe: left Again, right Good, up Easy.
+ * each button (keys 1–4; Space is Good) or a swipe: left Again, right Good, up Easy, down Hard.
  * Today's cards are the queue (due first, then new words within the daily limit). When they are
  * done, the session can go on with more new words or learning words ahead of time (`?more=`).
  * Answers can be taken back one by one (Undo or Z), also after a reload or on another day.
@@ -380,7 +380,9 @@ export function Review() {
           <div className="review-actions">
             {shown ? (
               <div className="review-ratings" role="group" aria-label="How well did you know it?">
-                <p className="review-swipe-hint">Swipe: ←&nbsp;Again · Good&nbsp;→ · ↑&nbsp;Easy</p>
+                <p className="review-swipe-hint">
+                  Swipe: ←&nbsp;Again · Good&nbsp;→ · ↑&nbsp;Easy · ↓&nbsp;Hard
+                </p>
                 {RATINGS.map(({ rating, label }) => (
                   <button
                     key={rating}
@@ -401,7 +403,9 @@ export function Review() {
               </div>
             ) : (
               <>
-                <p className="review-swipe-hint">Swipe: ←&nbsp;Again · Good&nbsp;→ · ↑&nbsp;Easy</p>
+                <p className="review-swipe-hint">
+                  Swipe: ←&nbsp;Again · Good&nbsp;→ · ↑&nbsp;Easy · ↓&nbsp;Hard
+                </p>
                 <Button variant="primary" onClick={() => setShown(true)}>
                   Show answer <kbd className="ex-key">Space</kbd>
                 </Button>

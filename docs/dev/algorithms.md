@@ -1025,6 +1025,8 @@ In native mode, an answer you give outside the review screen can answer the word
 
 You see the front, then press Space or **Show answer**, then Again / Hard / Good / Easy (keys 1–4, and Space or Enter is Good).
 
+A swipe answers too, also on the front: left is Again, right is Good, up is Easy and down is Hard (`useSwipe`). It counts past 90 px, or as a quick flick past 28 px, along the larger of the two directions. A shorter drag springs back. A card too long for the screen scrolls up and down inside itself, so a drag up or down on it gives no answer. A swipe that starts within 24 px of the top of the page is left to the system, where Android opens the notification shade.
+
 Z or **Undo** takes back the latest answer, then the one before, also after a reload or on another day. It takes back the newest answer given on the review screen of this device (`nativeLastReview`), as long as no later answer to that card came from another device. The card comes back with its answer hidden. When another device's answer to the card arrives after an undo, the card is replayed from its remaining answers in order, so that answer still counts.
 
 A vocabulary card whose template shows the word on the front is laid out by Vuurtoren, with the word and its sentence on the front, and the meaning and the sentence translation on the back. Clozes and other templates are rendered from the note type's own template (fields, conditional sections, `FrontSide`, clozes, hints). They are shown through an allow-list sanitizer that keeps formatting tags only, with no scripts, styles, frames, forms or event handlers, and only the card's own images. Sounds get a play button. After the answer, a sentence with the word from your own texts is shown when one exists.

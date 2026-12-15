@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
@@ -169,6 +169,33 @@ describe("Review", () => {
     await user.keyboard("3");
     expect(await screen.findByText("gezellig")).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("1 answered");
+  });
+
+  it("answers Hard by a swipe down, by its button and by the key 2", async () => {
+    const { user, services } = setup("/review");
+    const answerReview = vi.spyOn(services, "answerReview");
+    expect(await screen.findByText("de fiets")).toBeVisible();
+    const card = document.querySelector<HTMLElement>(".review-card")!;
+    const at = { pointerId: 3, clientX: 200 };
+    fireEvent.pointerDown(card, { ...at, clientY: 300 });
+    fireEvent.pointerMove(card, { ...at, clientY: 450, timeStamp: 1000 });
+    // The card shows Hard before it is let go.
+    expect(card).toHaveAttribute("data-swipe", "down");
+    fireEvent.pointerUp(card, { ...at, clientY: 450, timeStamp: 1000 });
+    await waitFor(() => expect(answerReview).toHaveBeenCalledTimes(1));
+    expect(answerReview.mock.calls[0]).toContain(2);
+
+    expect(await screen.findByText("gezellig")).toBeVisible();
+    await user.keyboard(" ");
+    await user.click(await screen.findByRole("button", { name: /Hard/ }));
+    await waitFor(() => expect(answerReview).toHaveBeenCalledTimes(2));
+    expect(answerReview.mock.calls[1]).toContain(2);
+
+    await waitFor(() => expect(screen.queryByText("gezellig")).toBeNull());
+    await user.keyboard(" ");
+    await user.keyboard("2");
+    await waitFor(() => expect(answerReview).toHaveBeenCalledTimes(3));
+    expect(answerReview.mock.calls[2]).toContain(2);
   });
 
   it("undoes the last answer", async () => {
