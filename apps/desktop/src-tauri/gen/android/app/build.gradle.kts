@@ -20,6 +20,15 @@ android {
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "app.vuurtoren"
+        // A test build (VUURTOREN_ANDROID_TEST=1) installs next to the app from the store: it has
+        // its own id, its own data and its own name.
+        val testBuild = System.getenv("VUURTOREN_ANDROID_TEST") == "1"
+        if (testBuild) applicationIdSuffix = ".test"
+        // A test build can be inspected from a computer (chrome://inspect over USB).
+        buildConfigField("boolean", "TEST_APP", testBuild.toString())
+        manifestPlaceholders["appLabel"] = if (testBuild) "Vuurtoren Test" else "@string/app_name"
+        manifestPlaceholders["activityLabel"] =
+            if (testBuild) "Vuurtoren Test" else "@string/main_activity_title"
         minSdk = 26
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
