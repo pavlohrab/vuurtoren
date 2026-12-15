@@ -1,6 +1,7 @@
 import type { AnalyzedToken, LearnerModel } from "@app/core";
 import { contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
+import { failOnce } from "@app/db/testing";
 import type { NlpClient } from "@app/nlp-client";
 import { describe, expect, it, vi } from "vitest";
 import { createLiveExtras } from "./liveExtras.js";
@@ -166,6 +167,29 @@ describe("stories", () => {
 });
 
 describe("opening a story", () => {
+  it("a story whose save failed halfway has its level when it is opened again", async () => {
+    // The disk fails once, on the story's level, after the text was written.
+    const repo = await createRepository(
+      failOnce(await createNodeDriver(), (type) => type === "TextMetaUpdated"),
+    );
+    const s = story({
+      slug: "klaas",
+      level: "A1",
+      title: "Klaas",
+      content: "Sam slaapt.",
+      sentences: [[0, 11, "Sam is asleep."]],
+    });
+    const live = createLiveStories({
+      repo,
+      model: async () => known("slaapt"),
+      lang: async () => "nl",
+      stories: async () => [s],
+    });
+    await expect(live.services.openStory("klaas")).rejects.toThrow("Disk is full");
+    const id = await live.services.openStory("klaas");
+    expect((await repo.listTexts()).map((t) => [t.id, t.level])).toEqual([[id, "A1"]]);
+  });
+
   it("adds it to Your texts once, with its analysis, and finds the same text again", async () => {
     const repo = await createRepository(await createNodeDriver());
     const s = story({
@@ -399,10 +423,13 @@ describe("opening the news", () => {
       stories?: boolean;
       empty?: boolean;
       daily?: boolean;
+      /** The disk fails once, on the first event of this type. */
+      failOn?: string;
     } = {},
   ) {
+    const driver = await createNodeDriver();
     const repo = await createRepository(
-      await createNodeDriver(),
+      opts.failOn ? failOnce(driver, (type) => type === opts.failOn) : driver,
       opts.device ? { deviceId: opts.device } : {},
     );
     const storage = cached(opts.analyzerVersion, opts);
@@ -459,6 +486,16 @@ describe("opening the news", () => {
     // The day's English and pairs read without a server.
     expect((await live.storyLines(stored!, stored!.tokens!)).size).toBeGreaterThan(0);
     expect((await live.storyPairs(stored!, stored!.tokens!)).size).toBeGreaterThan(0);
+  });
+
+  it("a news item whose save failed halfway is whole when it is opened again", async () => {
+    // The disk fails once, on the item's level and credit, after the text was written.
+    const { repo, live } = await setup({ failOn: "TextMetaUpdated" });
+    await expect(live.services.openNews(DATE, SLUG)).rejects.toThrow("Disk is full");
+    const id = await live.services.openNews(DATE, SLUG);
+    expect((await repo.listTexts()).map((t) => [t.id, t.level])).toEqual([[id, "A2"]]);
+    expect((await repo.getText(id))?.credit).toBeDefined();
+    expect((await repo.shelves()).map((s) => [s.name, s.textIds])).toEqual([["Daily", [id]]]);
   });
 
   it("a news item another device added first opens here with the bundled analysis", async () => {
