@@ -52,7 +52,7 @@ function Item({
 
 /**
  * The reader's "…" menu: the Highlight grammar picker (a second view of the same popover), focus
- * mode, Show answers, Simplify this page, Words from this text, Edit details, Mark as not read
+ * mode, Show answers, Simplify this part, Words from this text, Edit details, Mark as not read
  * and the keyboard shortcuts.
  */
 export function ReaderMenu({
@@ -77,7 +77,7 @@ export function ReaderMenu({
   view: MenuView;
   onViewChange: (view: MenuView) => void;
   textId: string;
-  /** "82% of this text known · 3 words to learn on this page". */
+  /** "82% of this text known". */
   summary: string;
   /** "A1 words · A2 grammar · 233 words" (the text's levels, apart), or null. */
   about?: string | null;
@@ -173,7 +173,7 @@ export function ReaderMenu({
               {readingFocus ? "Leave focus mode" : "Focus mode"}
             </Item>
             {onShowAnswers ? <Item onSelect={close(onShowAnswers)}>Show answers</Item> : null}
-            {onSimplify ? <Item onSelect={close(onSimplify)}>Simplify this page</Item> : null}
+            {onSimplify ? <Item onSelect={close(onSimplify)}>Simplify this part</Item> : null}
             <Link
               to="/read/$textId/words"
               params={{ textId }}
@@ -196,7 +196,6 @@ export function ReaderMenu({
 }
 
 const SHORTCUTS: [string, string][] = [
-  ["← →", "Previous / next page (from outside the text)"],
   ["j k", "Move into the text, then word by word with the arrows"],
   ["Enter", "Open the selected word"],
   ["Esc", "Close the word panel, then the highlighting, then focus mode"],

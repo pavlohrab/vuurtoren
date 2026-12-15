@@ -179,7 +179,7 @@ function SentenceChat({
 }
 
 /**
- * "Simplify this page" (started from the reader's "…" menu): a rewrite shown under the original,
+ * "Simplify this part" (started from the reader's "…" menu): a rewrite shown under the original,
  * re-scored. The text is untouched. It runs once when shown.
  */
 export function SimplifyPage({ text, onClose }: { text: string; onClose: () => void }) {
@@ -193,11 +193,11 @@ export function SimplifyPage({ text, onClose }: { text: string; onClose: () => v
     mutate();
   }, [mutate]);
   return (
-    <section className="stack reader-simplify" aria-label="Simplify this page">
+    <section className="stack reader-simplify" aria-label="Simplify this part">
       <div className="row">
         {simplify.isPending ? <Spinner label="Simplifying" /> : null}
         <span className="k-hint">
-          {simplify.isPending ? "Simplifying this page…" : "Simplified page"}
+          {simplify.isPending ? "Simplifying this part…" : "Simplified part"}
         </span>
         <span style={{ flex: 1 }} />
         {simplify.isError ? (
@@ -215,7 +215,7 @@ export function SimplifyPage({ text, onClose }: { text: string; onClose: () => v
         </p>
       ) : null}
       {simplify.data ? (
-        <div role="region" aria-label="Simplified page">
+        <div role="region" aria-label="Simplified part">
           <p className="k-hint" style={{ margin: "0 0 8px" }}>
             Words you know: {pct(simplify.data.before)} in the original, {pct(simplify.data.after)}{" "}
             in the simplified version.

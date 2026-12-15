@@ -182,10 +182,10 @@ export function FocusChip({
         </span>
         <span className="k-sr">
           {count === 0
-            ? "None on this page"
+            ? "None on screen"
             : current === null
-              ? `${count} on this page`
-              : `${current + 1} of ${count} on this page`}
+              ? `${count} on screen`
+              : `${current + 1} of ${count} on screen`}
         </span>
       </span>
       {canStep ? (
@@ -212,7 +212,6 @@ export function FocusChip({
         type="button"
         className="gfocus-btn"
         aria-label="Turn highlighting off (Esc)"
-        title="Clear (Esc)"
         onClick={onClear}
       >
         <X size={14} aria-hidden />

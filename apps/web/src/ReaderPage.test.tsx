@@ -106,7 +106,7 @@ describe("ReaderPage", () => {
     // state after the switch, so the test does not depend on timing.
     expect(await screen.findByRole("heading", { name: /trein/ })).toBeInTheDocument();
     await act(async () => history.push("/read/t-markt"));
-    expect(await screen.findByText(/^0% · \d+ min left$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^0% read · \d+ min left$/)).toBeInTheDocument();
     expect(await screen.findByText("buurvrouw")).toBeInTheDocument();
     expect(await screen.findByText(/Select a word in the text/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Add to Anki" })).toBeNull());
@@ -147,7 +147,7 @@ describe("ReaderPage", () => {
     expect(screen.queryByText("This text was not found")).toBeNull();
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText(/^0% · \d+ min left$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^0% read · \d+ min left$/)).toBeInTheDocument();
   });
 
   it("shows the language server's own error under the message, and a report carries it", async () => {
@@ -178,7 +178,7 @@ describe("ReaderPage", () => {
     expect(await screen.findByText("This text could not be opened")).toBeVisible();
     ready = true;
     await act(async () => void window.dispatchEvent(new Event("focus")));
-    expect(await screen.findByText(/^0% · \d+ min left$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^0% read · \d+ min left$/)).toBeInTheDocument();
   });
 
   it("shows the saved story while word help is unavailable and restores the reader on retry", async () => {
@@ -197,7 +197,7 @@ describe("ReaderPage", () => {
     valid = true;
     await userEvent.click(screen.getByRole("button", { name: "Retry word help" }));
     // Back on the page it was on: the second, part of the way in.
-    expect(await screen.findByText(/^[1-9]\d*% · \d+ min left$/)).toBeVisible();
+    expect(await screen.findByText(/^[1-9]\d*% read · \d+ min left$/)).toBeVisible();
   });
 
   it("counts unanswered blanks as answered with no credit", async () => {
@@ -381,14 +381,14 @@ describe("the reader bar and word panel", () => {
     setup("/read/t-utrecht");
     expect(await screen.findByText(/^\d+% known$/)).toHaveAttribute(
       "title",
-      expect.stringMatching(/to learn on this page/),
+      expect.stringMatching(/^\d+% of this text known$/),
     );
     expect(screen.getByRole("tablist", { name: "Reading mode" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Een dag in Utrecht" })).toHaveClass(
       "topbar-title--quiet",
     );
     expect(screen.queryByRole("button", { name: /inspector/i })).toBeNull();
-    expect(screen.queryByText("New words to learn per page")).toBeNull();
+    expect(screen.queryByText("New words to learn per 150 words")).toBeNull();
   });
 
   it("Aa holds the mode's reading help as well as the reading comforts", async () => {
@@ -405,7 +405,7 @@ describe("the reader bar and word panel", () => {
     expect(aa).toHaveAttribute("aria-expanded", "true");
     let pop = await screen.findByRole("dialog", { name: "Reading settings" });
     expect(within(pop).getByRole("region", { name: "Read mode" })).toBeInTheDocument();
-    expect(within(pop).getByText("New words to learn per page")).toBeInTheDocument();
+    expect(within(pop).getByText("New words to learn per 150 words")).toBeInTheDocument();
     expect(within(pop).queryByRole("slider", { name: "Translations" })).toBeNull();
     await userEvent.click(within(pop).getByRole("button", { name: "Grammar marks" }));
     expect(save).toHaveBeenCalledWith({ grammarMarks: false });
@@ -706,7 +706,7 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     expect(screen.queryByRole("button", { name: "Previous page" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
     expect(screen.queryByText(/1 \/ 2|Page 1 of 2/)).toBeNull();
-    expect(screen.getByText(/^0% · \d+ min left$/)).toBeInTheDocument();
+    expect(screen.getByText(/^0% read · \d+ min left$/)).toBeInTheDocument();
   });
 
   it("records each page passed once, and going back only moves the place", async () => {
@@ -720,11 +720,11 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     scrollToWord("trein");
     await waitFor(() => expect(finish).toHaveBeenCalledTimes(1));
     expect(finish.mock.calls[0]?.[1]).toBe(0);
-    expect(await screen.findByText(/^[1-9]\d*% · \d+ min left$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^[1-9]\d*% read · \d+ min left$/)).toBeInTheDocument();
     scrollToWord("Ik");
-    await waitFor(() => expect(screen.getByText(/^0% · /)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^0% read · /)).toBeInTheDocument());
     scrollToWord("trein");
-    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^0% read · /)).toBeNull());
     await passTime(300);
     expect(finish).toHaveBeenCalledTimes(1);
   });
@@ -849,7 +849,7 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     }));
     await screen.findByText("Vandaag");
     await waitFor(() => expect(scroller().scrollTop).toBe(indexOf("Vandaag") * LINE));
-    expect(screen.getByText(/^[1-9]\d*% · \d+ min left$/)).toBeInTheDocument();
+    expect(screen.getByText(/^[1-9]\d*% read · \d+ min left$/)).toBeInTheDocument();
   });
 
   it("opens a new text in Scroll when Scroll is set", async () => {
@@ -863,7 +863,7 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     setup("/read/t-utrecht");
     await screen.findByText("trein");
     scrollToWord("grachten");
-    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^0% read · /)).toBeNull());
     const settings = () => screen.getByRole("button", { name: "Reading settings" });
     await userEvent.click(settings());
     await userEvent.click(await screen.findByRole("radio", { name: "Book" }));
@@ -1263,7 +1263,7 @@ describe("ReaderPage: Show answers opens the blanks on screen", () => {
     await userEvent.type(document.querySelector(`input[data-blank="${zus}"]`)!, "zus{Enter}");
     await iKnow("grachten");
     scrollToWord("Vandaag");
-    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^0% read · /)).toBeNull());
     await waitFor(async () =>
       expect((await services.getReading("t-utrecht"))!.text.lastSegment).toBeGreaterThan(0),
     );
@@ -1285,7 +1285,7 @@ describe("ReaderPage: Show answers opens the blanks on screen", () => {
     await showAnswers();
     await waitFor(async () => expect(await openBlanks(services)).toEqual(["trein", "boek"]));
     scrollToWord("Vandaag");
-    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^0% read · /)).toBeNull());
     await showAnswers();
     // «boek» is on the same page as «trein», below the screen.
     await waitFor(async () => expect(await openBlanks(services)).toEqual(["boek"]));
@@ -1392,7 +1392,7 @@ describe("ReaderPage: Scroll's controls", () => {
     await waitFor(() => expect(window.__vuurtorenVolumeKey).toBeDefined());
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    const keys = within(pop).getByRole("button", { name: "Volume keys turn pages" });
+    const keys = within(pop).getByRole("button", { name: "Volume keys scroll the text" });
     expect(keys).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(keys);
     await waitFor(() => expect(window.__vuurtorenVolumeKey).toBeUndefined());
@@ -1467,7 +1467,7 @@ describe("ReaderPage: the lift above the word sheet", () => {
     await screen.findByText("trein");
     flowScroller().scrollTop = 10 * LINE;
     fireEvent.scroll(flowScroller());
-    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^0% read · /)).toBeNull());
     const lift = await tapLow();
     flowScroller().scrollTop -= LINE;
     fireEvent.scroll(flowScroller());
@@ -1490,8 +1490,8 @@ describe("ReaderPage: the lift above the word sheet", () => {
     const html = document.documentElement;
     const hidden = () => html.hasAttribute("data-book-bare");
     scrollToWord("grachten");
-    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
-    const line = screen.getByText(/% · \d+ min left$/);
+    await waitFor(() => expect(screen.queryByText(/^0% read · /)).toBeNull());
+    const line = screen.getByText(/% read · \d+ min left$/);
     const before = line.textContent;
     await userEvent.click(screen.getByRole("button", { name: "Reading controls" }));
     expect(hidden()).toBe(false);
@@ -1582,7 +1582,7 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     await waitFor(() => expect(calls).toHaveLength(1));
     scrollToWord("trein");
     // The scroll has settled when the line at the foot moves.
-    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^0% read · /)).toBeNull());
     await passTime(50);
     await release();
     await done();
@@ -1648,7 +1648,7 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     await userEvent.click(finishButton());
     await waitFor(() => expect(calls).toHaveLength(1));
     scrollToWord("trein");
-    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^0% read · /)).toBeNull());
     await passTime(50);
     await release();
     await waitFor(() => expect(calls).toHaveLength(2));
@@ -1687,14 +1687,14 @@ describe("ReaderPage: the place in Scroll", () => {
       await screen.findByText("trein");
       if (resumed) await waitFor(() => expect(flowScroller().scrollTop).toBe(topOf("grachten")));
       scrollToWord("trein");
-      await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+      await waitFor(() => expect(screen.queryByText(/^0% read · /)).toBeNull());
       await userEvent.click(screen.getByRole("button", { name: "Finish" }));
       await userEvent.click(await screen.findByRole("button", { name: "Read it again" }));
-      expect(await screen.findByText(/^0% · \d+ min left$/)).toBeInTheDocument();
+      expect(await screen.findByText(/^0% read · \d+ min left$/)).toBeInTheDocument();
       // It stays there: nothing passes back to the page the text ended on.
       await passTime(300);
       expect(flowScroller().scrollTop).toBe(0);
-      expect(screen.getByText(/^0% · \d+ min left$/)).toBeInTheDocument();
+      expect(screen.getByText(/^0% read · \d+ min left$/)).toBeInTheDocument();
     });
   }
 
@@ -1716,12 +1716,12 @@ describe("ReaderPage: the place in Scroll", () => {
     setup("/read/t-utrecht");
     await screen.findByText("trein");
     scrollToWord("grachten");
-    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^0% read · /)).toBeNull());
     const before = flowScroller();
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
     await userEvent.click(
-      within(pop).getByRole("combobox", { name: "New words to learn per page" }),
+      within(pop).getByRole("combobox", { name: "New words to learn per 150 words" }),
     );
     await userEvent.click(await screen.findByRole("option", { name: "2" }));
     // The flow is drawn again from the new plan.
@@ -1733,7 +1733,7 @@ describe("ReaderPage: the place in Scroll", () => {
     const { history } = setup("/read/t-utrecht");
     await screen.findByText("trein");
     scrollToWord("grachten");
-    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^0% read · /)).toBeNull());
     await act(async () => history.push("/"));
     await waitFor(() => expect(flowScroller()).toBeNull());
     await act(async () => history.push("/read/t-utrecht"));
@@ -1992,7 +1992,7 @@ describe("ReaderPage: the place in Scroll", () => {
 
   it("does not announce the line at the foot after each scroll", async () => {
     setup("/read/t-utrecht");
-    expect(await screen.findByText(/^0% · \d+ min left$/)).not.toHaveAttribute("aria-live");
+    expect(await screen.findByText(/^0% read · \d+ min left$/)).not.toHaveAttribute("aria-live");
   });
 });
 
@@ -2060,7 +2060,7 @@ describe("ReaderPage: nothing before the reader's place changes after a turn", (
     expect(note.closest(".scroll-flow, .book-flow")).toBeNull();
     // The note names the two modes it offers, as their tabs do.
     expect(note).toHaveTextContent(
-      "This text has many new words. Side by side shows the English of each sentence, and Gloss shows the meaning of the new words.",
+      "This text has many new words. Side by side shows the English of each sentence, and Gloss shows the English under the words you may not know.",
     );
     expect(
       within(note)
@@ -2130,7 +2130,7 @@ describe("ReaderPage: grammar marks cover the same pages as the English", () => 
       (w) => w.textContent === "bel",
     );
     expect(marked).toHaveLength(marks.length);
-    expect(status.querySelector(".k-sr")!.textContent).toBe(`${onScreen} on this page`);
+    expect(status.querySelector(".k-sr")!.textContent).toBe(`${onScreen} on screen`);
   };
 
   it("in Scroll a page behind the reader keeps its marks", async () => {

@@ -759,7 +759,7 @@ test.describe("a long text", () => {
       if (!(await settings.isVisible()))
         await page.getByRole("button", { name: "Reading controls" }).click();
       await settings.click();
-      await page.getByRole("combobox", { name: "New words to learn per page" }).click();
+      await page.getByRole("combobox", { name: "New words to learn per 150 words" }).click();
       await page.getByRole("option", { name: "2", exact: true }).click();
       // The text is drawn again from the new plan.
       await expect(page.locator(".k-reader[data-old]")).toHaveCount(0);

@@ -112,22 +112,22 @@ describe("AI settings and reader helpers", () => {
     expect(await screen.findByText(/^Connected to .+\./)).toBeInTheDocument();
   });
 
-  it("offers Simplify this page only with a provider, and keeps the original", async () => {
+  it("offers Simplify this part only with a provider, and keeps the original", async () => {
     // The scroll reader: Finish at the end of the flow shows the text is there.
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     const off = setup("/read/t-utrecht", false);
     await screen.findByRole("button", { name: "Finish" });
     await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
     await screen.findByRole("menu", { name: "More reading options" });
-    expect(screen.queryByRole("menuitem", { name: "Simplify this page" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Simplify this part" })).toBeNull();
     void off;
   });
 
   it("shows the simplified page beside the original", async () => {
     const { user } = setup("/read/t-utrecht");
     await user.click(await screen.findByRole("button", { name: "More reading options" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Simplify this page" }));
-    const region = await screen.findByRole("region", { name: "Simplified page" });
+    await user.click(await screen.findByRole("menuitem", { name: "Simplify this part" }));
+    const region = await screen.findByRole("region", { name: "Simplified part" });
     expect(region).toHaveTextContent("in the simplified version.");
     expect(region).toHaveTextContent("88.0%");
     expect(region).toHaveTextContent("97.0%");

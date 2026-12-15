@@ -434,7 +434,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         if ((data.tokens[t.i]?.start ?? 0) < flowChar) before++;
       }
     const pct = words > 0 ? Math.round((before / words) * 100) : 0;
-    return `${pct}% · ${minutesFor(words - before, wpm)} min left`;
+    return `${pct}% read · ${minutesFor(words - before, wpm)} min left`;
   }, [book, data, flowPlans, flowChar, wpm]);
   /**
    * The reading controls: hidden by a tap in the middle of the page, and on a phone hidden when
@@ -510,7 +510,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       delete root.dataset["readerCalm"];
     };
   }, []);
-  // The "…" menu (and its grammar view), the shortcuts list and Simplify this page.
+  // The "…" menu (and its grammar view), the shortcuts list and Simplify this part.
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuView, setMenuView] = useState<MenuView>("menu");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -1270,9 +1270,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   };
   // The whole text's coverage, the same number as on Read.
   const known = Math.round(difficulty.coverage * 100);
-  // The highlighted (amber) words to learn, not every unknown word.
-  const toLearn = plan.introduce.length;
-  const knownTitle = `${known}% of this text known · ${toLearn} ${toLearn === 1 ? "word" : "words"} to learn on this page`;
+  const knownTitle = `${known}% of this text known`;
 
   const credit = (
     <>
@@ -1324,7 +1322,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {/* The two modes that help with a hard text, by their full names. */}
         <span>
           This text has many new words. Side by side shows the English of each sentence, and Gloss
-          shows the meaning of the new words.
+          shows the English under the words you may not know.
         </span>
         <Button
           size="sm"
@@ -1358,7 +1356,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       {/* Every page shows as one flow, so the notice is for the whole text. */}
       {mode === "cloze" && flowPlans.every((p) => p.clozes.length === 0) ? (
         <p className="reader-cloze-empty" role="status">
-          Cloze hides only words you know well, and this page has none yet.
+          Cloze hides only words you know well, and this text has none yet.
         </p>
       ) : null}
       <div key="flow" className="reader-turn">
@@ -1406,7 +1404,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           credits on the finish screen instead. */}
       {book ? null : credit}
       {endTaps.length >= PRACTICE_FROM ? (
-        <section className="page-end" aria-label="Practice this page's words">
+        <section className="page-end" aria-label="Practice the words you tapped">
           <div className="page-end-chips" lang="nl">
             {/* The same list as the count and the link: in one flow a page with no taps of its
                 own still shows the text's words. */}
@@ -1577,7 +1575,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                                 void navigate({ to: "/" });
                               })
                               .catch((e: unknown) =>
-                                toast("Couldn't mark it as not read", errorText(e)),
+                                toast("Could not mark this text as not read", errorText(e)),
                               );
                           }
                         : undefined
@@ -1666,7 +1664,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {/* The easier version opens over the page, not in its flow: in the flow it made the page
             longer and the screens re-measure. */}
         {simplifyAt === current ? (
-          <div className="simplify-over" role="dialog" aria-label="Simplify this page">
+          <div className="simplify-over" role="dialog" aria-label="Simplify this part">
             <SimplifyPage
               key={current}
               text={data.text.content.slice(plan.segment.charStart, plan.segment.charEnd)}

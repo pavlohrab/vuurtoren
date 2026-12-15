@@ -13,7 +13,7 @@ cards use FSRS, a method that uses your review history to decide when a card sho
 
 While you read, the app marks a few words worth learning. It favors common words and ones that
 come up again in the text. Tap a word for help, or switch to **Gloss** to see English below
-words you may not know. With **New words to learn per page** set to **Auto**, the app uses the words you tap to
+words you may not know. With **New words to learn per 150 words** set to **Auto**, the app uses the words you tap to
 adjust how many words it marks.
 
 ## What runs on your device

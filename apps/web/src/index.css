@@ -2077,7 +2077,7 @@
 .import-page > form {
   max-width: var(--w-read);
 }
-/* Simplify this page: Dutch text in the reading face, small sentence-case labels. */
+/* Simplify this part: Dutch text in the reading face, small sentence-case labels. */
 .reader-ai-h {
   font-family: var(--font-ui);
   font-size: 12.5px;
