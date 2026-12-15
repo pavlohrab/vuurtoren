@@ -6,7 +6,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
-import { noun } from "./reader.js";
+import { expectTextStill, noun, pullSheetUpAndDown } from "./reader.js";
 
 const SHOTS = process.env["SCROLL_SHOTS"];
 /** The reader page saves the place this long after the scroll settles (usePlaceSave.ts). */
@@ -624,6 +624,26 @@ test.describe("a long text", () => {
       await expect.poll(() => scrollTopOf(page)).toBe(0);
       await pressVolume(page, 1, 2);
       await expect.poll(() => scrollTopOf(page)).toBeGreaterThan(one * 1.9);
+    });
+
+    test("pulling a low word's card up to full and back down leaves the text where it is", async ({
+      page,
+    }) => {
+      await openStory(page);
+      await scrollTo(page, 300);
+      const low = await page.evaluate(() => {
+        const r = document.querySelector(".scroll-flow")!.getBoundingClientRect();
+        let best: { i: string; y: number } | null = null;
+        for (const el of document.querySelectorAll<HTMLElement>(".scroll-flow .k-tok[data-i]")) {
+          const b = el.getBoundingClientRect();
+          if (b.top < r.top || b.bottom > r.bottom) continue;
+          if (!best || b.top > best.y) best = { i: el.dataset["i"]!, y: b.top };
+        }
+        return best?.i ?? null;
+      });
+      expect(low).not.toBeNull();
+      await page.locator(`.scroll-flow .k-tok[data-i="${low}"]`).click();
+      expectTextStill(await pullSheetUpAndDown(page));
     });
 
     test("the word sheet does not cover a word tapped near the bottom", async ({ page }) => {

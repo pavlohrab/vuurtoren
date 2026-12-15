@@ -8,7 +8,7 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { analyze, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
-import { openDemoStory } from "./reader.js";
+import { expectTextStill, openDemoStory, pullSheetUpAndDown } from "./reader.js";
 
 const SHOTS = process.env["BOOK_SHOTS"];
 
@@ -105,6 +105,14 @@ test.describe("phone 412px", () => {
     const s = (await sheet.boundingBox())!;
     expect(w.y + w.height).toBeLessThanOrEqual(s.y);
     await shot(page, "book-phone-word-low");
+  });
+
+  test("pulling a low word's card up to full and back down leaves the text where it is", async ({
+    page,
+  }) => {
+    await openDemoStory(page);
+    await (await lowestWord(page)).click();
+    expectTextStill(await pullSheetUpAndDown(page));
   });
 
   test("a word low on the screen lifts with the word card, not after it", async ({ page }) => {

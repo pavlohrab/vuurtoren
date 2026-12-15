@@ -1052,17 +1052,20 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   useEffect(() => {
     liftRest.current = 0;
   }, [book]);
-  // While a word's sheet is open, lift the text so the word stays above it, as the sheet slides
-  // up, fills with the entry, or is pulled up. Scroll lifts too: scrolling would move the place.
+  // While a word's sheet is open, lift the text so the word stays above its peek, as the sheet
+  // slides up and fills with the entry. Pulling the card up or down leaves the text where it is.
+  // Scroll lifts too: scrolling would move the place.
   useEffect(() => {
     if (!flow || selected === null || !inspectorOpen) {
       liftRest.current = 0;
       return;
     }
-    const sheet = document.querySelector(".inspector-panel");
+    const sheet = document.querySelector<HTMLElement>(".inspector-panel");
     if (!sheet) return;
     let frame = 0;
     const run = () => {
+      // A drag writes the sheet's style on every move, and the peek stays where it is.
+      if (sheet.dataset["dragging"] !== undefined) return;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const word = document.querySelector(
@@ -1078,10 +1081,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const later = [window.setTimeout(run, 200), window.setTimeout(run, 450)];
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(run) : null;
     ro?.observe(sheet);
-    // The sheet's box keeps its size when the entry arrives or the sheet is pulled up. Only the
-    // peek's height in its style, or `data-sheet`, says where it comes to rest now.
+    // The sheet's box keeps its size when the entry arrives. Only the peek's height in its style
+    // says where the peek comes to rest now.
     const grown = new MutationObserver(run);
-    grown.observe(sheet, { attributeFilter: ["style", "data-sheet"] });
+    grown.observe(sheet, { attributeFilter: ["style"] });
     sheet.addEventListener("transitionend", run);
     return () => {
       cancelAnimationFrame(frame);

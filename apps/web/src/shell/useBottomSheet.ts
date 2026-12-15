@@ -83,10 +83,13 @@ export function useBottomSheet(
       const offset = el.querySelector(".inspector-scroll")?.scrollTop ?? 0;
       const pad = parseFloat(getComputedStyle(el).paddingBottom) || 0;
       const peek = el.querySelector(".k-inspector-peek");
+      // At full the peek part has no box of its own (`display: contents`): the last height stays.
+      if (peek && peek.getClientRects().length === 0) return;
       const end = peek ?? el.querySelector(".inspector-body");
       if (!end) return;
       let height = end.getBoundingClientRect().bottom - top + offset + PEEK_GAP + pad;
       if (!peek) height = Math.min(height, window.innerHeight * PEEK_FALLBACK);
+      if (height <= 0) return;
       el.style.setProperty("--sheet-peek", `${Math.ceil(height)}px`);
     };
     measure();
