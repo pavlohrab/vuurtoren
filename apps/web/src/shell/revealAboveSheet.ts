@@ -36,18 +36,18 @@ function peekHeight(sheet: HTMLElement): number {
 const isSheet = () =>
   typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
 
-/** Where the sheet's top comes to rest (it may still be sliding up), or null without one. */
+/**
+ * Where the top of the sheet's peek comes to rest (the sheet may still be sliding), or null
+ * without a sheet. The peek is what the text keeps clear of. Pulled up to full, the card covers
+ * the text, and the text stays where it is.
+ */
 function sheetTop(): number | null {
   const sheet = document.querySelector<HTMLElement>(".inspector-panel");
   if (!sheet) return null;
-  // Its bottom edge is fixed, and it opens at the peek (useBottomSheet.ts).
+  // Its bottom edge is fixed (useBottomSheet.ts).
   const bottom = sheet.getBoundingClientRect().bottom;
   const slide = new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42;
-  const shown =
-    sheet.dataset["sheet"] === "full"
-      ? sheet.offsetHeight
-      : Math.min(sheet.offsetHeight, peekHeight(sheet));
-  return bottom - slide - shown;
+  return bottom - slide - Math.min(sheet.offsetHeight, peekHeight(sheet));
 }
 
 export function revealAboveSheet(target: Element | null): void {
@@ -72,9 +72,9 @@ export function liftedBy(el: Element | null): number {
 }
 
 /**
- * Book and Scroll: how far (px) to lift the text so `target` shows above the sheet where the sheet
- * is now (call it again as the sheet grows). Never so far that the word goes under the top of
- * `room` (the page's own box). 0 when it is clear; null without a sheet.
+ * Book and Scroll: how far (px) to lift the text so `target` shows above the sheet's peek (call it
+ * again as the peek grows). Never so far that the word goes under the top of `room` (the page's
+ * own box). 0 when it is clear; null without a sheet.
  */
 export function liftAboveSheet(target: Element | null, room: Element | null): number | null {
   if (!target || !room || !isSheet()) return null;

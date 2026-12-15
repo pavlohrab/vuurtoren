@@ -98,3 +98,108 @@ export const firstWordOnScreen = (page: Page): Promise<number> =>
     });
     return Number(el?.dataset["i"] ?? -1);
   });
+
+/** Every frame of a pull on the word sheet: the text's lift, where the text is, the peek's height. */
+export interface SheetPull {
+  /** `--book-lift` on the text, in px. */
+  lifts: number[];
+  /** How far the text is moved up, in px. */
+  moved: number[];
+  /** `--sheet-peek` on the sheet, in px. */
+  peeks: number[];
+}
+
+/**
+ * The sheet and the text under it are at rest: the card has its word (the peek part is there), no
+ * transition runs on either, and the lift is the same on two checks in a row.
+ */
+async function sheetAtRest(page: Page, size: "peek" | "full"): Promise<void> {
+  let last = "";
+  await expect
+    .poll(
+      async () => {
+        const now = await page.evaluate((size) => {
+          const sheet = document.querySelector<HTMLElement>(".inspector-panel")!;
+          const text = document.querySelector(".book-vp, .scroll-lift")!;
+          const moving = [sheet, text].some((el) => el.getAnimations().length > 0);
+          const ready =
+            sheet.dataset["sheet"] === size && !!sheet.querySelector(".k-inspector-peek");
+          return ready && !moving ? getComputedStyle(text).getPropertyValue("--book-lift") : "";
+        }, size);
+        const still = now !== "" && now === last;
+        last = now;
+        return still;
+      },
+      { intervals: [150] },
+    )
+    .toBe(true);
+}
+
+/**
+ * With a word's sheet open at its peek, pull the sheet up to full by its handle and back down to
+ * the peek: a finger at 60 Hz on a CPU 4 times slower, as a phone's. Every frame is recorded,
+ * from before the first touch until both are at rest again.
+ */
+export async function pullSheetUpAndDown(page: Page): Promise<SheetPull> {
+  await sheetAtRest(page, "peek");
+  await page.evaluate(() => {
+    const w = window as unknown as { __pull: SheetPull; __pulling: boolean };
+    w.__pull = { lifts: [], moved: [], peeks: [] };
+    w.__pulling = true;
+    const frame = () => {
+      if (!w.__pulling) return;
+      const sheet = document.querySelector<HTMLElement>(".inspector-panel")!;
+      const text = document.querySelector(".book-vp, .scroll-lift")!;
+      const style = getComputedStyle(text);
+      w.__pull.lifts.push(parseFloat(style.getPropertyValue("--book-lift")) || 0);
+      w.__pull.moved.push(style.transform === "none" ? 0 : -new DOMMatrix(style.transform).m42);
+      w.__pull.peeks.push(parseFloat(sheet.style.getPropertyValue("--sheet-peek")));
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  const drag = async (dy: number) => {
+    const grip = (await page.locator(".inspector-panel .sheet-grip").boundingBox())!;
+    const x = grip.x + grip.width / 2;
+    const y = grip.y + grip.height / 2;
+    const at = (k: number) => [
+      { x, y: y + (dy * k) / 36, id: 1, radiusX: 4, radiusY: 4, force: 1 },
+    ];
+    const t0 = Date.now();
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+    for (let k = 1; k <= 36; k++) {
+      const wait = t0 + k * 16.7 - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(k) });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  await drag(-300);
+  await sheetAtRest(page, "full");
+  await drag(300);
+  await sheetAtRest(page, "peek");
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await cdp.detach();
+  return page.evaluate(() => {
+    const w = window as unknown as { __pull: SheetPull; __pulling: boolean };
+    w.__pulling = false;
+    return w.__pull;
+  });
+}
+
+/** What a pull should leave alone: the text keeps its lift (above 0) and does not move, and the peek is never negative. */
+export function expectTextStill(pull: SheetPull): void {
+  const lift = pull.lifts[0]!;
+  expect.soft(lift, "a low word lifts the text at the peek").toBeGreaterThan(0);
+  expect
+    .soft(new Set(pull.lifts), "the lift stays the same while the card is pulled")
+    .toEqual(new Set([lift]));
+  expect
+    .soft(Math.min(...pull.lifts), "the lift never goes to 0 while the card is open")
+    .toBeGreaterThan(0);
+  const moved = pull.moved.map((m) => Math.abs(m - pull.moved[0]!));
+  expect.soft(Math.max(...moved), "the text does not move").toBeLessThan(1);
+  expect.soft(Math.min(...pull.peeks), "--sheet-peek is never negative").toBeGreaterThan(0);
+}
