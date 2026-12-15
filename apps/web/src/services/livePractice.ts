@@ -208,8 +208,14 @@ const UPOS: Record<string, string> = {
 };
 const FORM_POS = new Set(["VERB", "ADJ", "NOUN"]);
 
-/** Words that practice offers: those being learned or already known. */
+/** Words that practice offers as new: those being learned or already known. */
 const isPractisable = (w: WordInfo) => w.state === "learning" || w.state === "known";
+/**
+ * Words whose practice items count as today's and tomorrow's work: every word except an ignored
+ * one. A word you practiced comes back on its schedule whatever its state, also a word you only
+ * tapped. A word you never practiced has no items, so it is never due (algorithms.md 5.7.2).
+ */
+const keepsSchedule = (w: WordInfo) => w.state !== "ignored";
 
 /** What the texts tell about a word: lemma, part of speech, frequency, usable sentences. */
 interface Occurrence {
@@ -392,8 +398,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       repo.practiceLog(lang, 1),
     ]);
     tuneInBackground(lang);
-    // Only words that can be practised today count (ignored / reset / seen words do not).
-    const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
+    // Ignored words do not count.
+    const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
     const live = items.filter((i) => eligible.has(i.key));
     const planned = await plannedItems(lang, live, now);
     const stats = practiceStats(live, now);
@@ -468,6 +474,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     rng: () => number,
   ): WordInfo[] {
     const eligible = new Map(infos.filter(isPractisable).map((w) => [w.key, w]));
+    const scheduled = new Map(infos.filter(keepsSchedule).map((w) => [w.key, w]));
     const due = new Set(
       items.filter((i) => i.due <= now && (!skills || skills.includes(i.skill))).map((i) => i.key),
     );
@@ -479,7 +486,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         .sort((a, b) => a[0] - b[0])
         .map(([, w]) => w);
     const ordered = [
-      ...[...due].flatMap((k) => eligible.get(k) ?? []),
+      ...[...due].flatMap((k) => scheduled.get(k) ?? []),
       // never practised: shakiest first (recall in 0.1 bands), random within a band — the
       // database order is alphabetical and would always start at "a…"
       ...shuffled(learning.filter((w) => !practised.has(w.key))).sort(
@@ -648,7 +655,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const today = new Set(reviewed);
     const answers = toEloAnswers(rows, KNOWN_KINDS);
     const focus = opts.keys ? new Set(opts.keys) : null;
-    const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
+    const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
     const live = items.filter((item) => eligible.has(item.key));
     const planned = await plannedItems(lang, live, now);
     const states = opts.dueOnly ? planned : focus ? items : live;
@@ -790,7 +797,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       point && misses !== undefined && misses >= 2
         ? { topic: TOPIC_OF_POINT[point], misses }
         : null;
-    const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
+    const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
     const live = items.filter((i) => eligible.has(i.key));
     const tomorrow = [
       ...new Set(tomorrowItems(live, await plannedItems(lang, live, now), now).map((i) => i.key)),
@@ -829,7 +836,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       loadItems(lang),
       deps.model(),
     ]);
-    const eligible = new Set(infos.filter(isPractisable).map((w) => w.key));
+    const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
     const planned = await plannedItems(
       lang,
       items.filter((i) => eligible.has(i.key)),

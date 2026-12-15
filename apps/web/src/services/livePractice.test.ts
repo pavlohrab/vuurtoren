@@ -6,7 +6,7 @@ import {
   studyDayStart,
   type WordState,
 } from "@app/core";
-import { type VuurtorenRepository, createRepository } from "@app/db";
+import { type AppEvent, type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
@@ -425,5 +425,175 @@ describe("live practice: regressions", () => {
     const { services } = await setup();
     await services.startPractice({ size: 5 });
     expect((await services.practiceOverview()).degraded).toBe(true);
+  });
+});
+
+describe("live practice: a tapped word comes back on its schedule", () => {
+  /** One right answer to `key` at `at`, due again at `due`. */
+  const answered = (
+    key: string,
+    at: number,
+    due: number,
+    skill: "recall" | "recognition" = "recall",
+  ): AppEvent => ({
+    type: "ExerciseAnswered",
+    lang: "nl",
+    skill,
+    key,
+    kind: skill === "recall" ? "cloze-typed" : "meaning-choice",
+    correct: true,
+    ms: 3000,
+    at,
+    grade: "good",
+    state: {
+      key,
+      skill,
+      due,
+      lastReview: at,
+      stability: 1,
+      difficulty: 5,
+      elapsedDays: 0,
+      scheduledDays: 1,
+      reps: 1,
+      lapses: 0,
+      state: 2,
+    },
+  });
+
+  /** A text with "kat" tapped in it (not in Anki, so the word is "seen"); the clock at 8:00. */
+  async function tappedKat() {
+    backend();
+    const { repo } = await setup();
+    const start = studyDayStart(Date.now());
+    const now = start + 8 * 60 * 60_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    await repo.append({
+      type: "TextImported",
+      textId: "t1",
+      title: "De kat",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: "De kat slaapt op de bank.",
+    });
+    await repo.append({ type: "WordLookedUp", lang: "nl", key: "kat", textId: "t1" });
+    return { repo, start, now, clock };
+  }
+
+  const lessonKeys = (xs: { key: string }[]) => [...new Set(xs.map((e) => e.key))].sort();
+
+  it("counts a tapped word practiced yesterday and due today, and puts it in Today's exercises", async () => {
+    const { repo, start, clock } = await tappedKat();
+    try {
+      for (const key of ["kat", "fiets"])
+        await repo.append(answered(key, start - 3 * 3600_000, start + 3600_000, "recognition"));
+      const services = createLiveServices(repo);
+      const o = await services.practiceOverview();
+      expect(o.due).toBe(2);
+      // New words, the text lesson and the mistakes are as before.
+      expect(o.newAvailable).toBe(2);
+      const sources = await services.lessonSources!("t1");
+      expect(sources.page?.keys).toEqual(["kat"]);
+      expect(sources.mistakes).toEqual([]);
+      expect(lessonKeys(await services.startPractice({ dueOnly: true }))).toEqual(["fiets", "kat"]);
+      // The session with fewer skills takes it too.
+      const one = await services.startPractice({ dueOnly: true, skills: ["recognition"] });
+      expect(lessonKeys(one)).toEqual(["fiets", "kat"]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("keeps a tapped word practiced today out of today, and counts it tomorrow", async () => {
+    const { repo, now, clock } = await tappedKat();
+    try {
+      await repo.append(answered("kat", now - 3600_000, nextStudyDayStart(now) + 3600_000));
+      const services = createLiveServices(repo);
+      const o = await services.practiceOverview();
+      expect(o.due).toBe(0);
+      expect(o.tomorrow).toBe(1);
+      expect(await services.startPractice({ dueOnly: true })).toEqual([]);
+      expect((await services.lessonSources!("t1")).tomorrow).toEqual(["kat"]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("leaves out an ignored tapped word, practiced or not", async () => {
+    const { repo, start, clock } = await tappedKat();
+    try {
+      await repo.append(answered("kat", start - 3 * 3600_000, start + 3600_000));
+      await repo.append({ type: "WordStateSet", lang: "nl", key: "kat", state: "ignored" });
+      const services = createLiveServices(repo);
+      const o = await services.practiceOverview();
+      expect(o.due).toBe(0);
+      expect(o.tomorrow).toBe(0);
+      expect(await services.startPractice({ dueOnly: true })).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("puts a learning word practiced yesterday in today's exercises, not under New words", async () => {
+    const { repo, start, clock } = await tappedKat();
+    try {
+      await repo.append(answered("tuin", start - 3 * 3600_000, start + 3600_000));
+      const services = createLiveServices(repo);
+      const o = await services.practiceOverview();
+      expect(o.due).toBe(1);
+      expect(o.newAvailable).toBe(2);
+      expect(lessonKeys(await services.startPractice({ dueOnly: true }))).toEqual(["tuin"]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("brings back a word from your deck whose card is still new, once practiced", async () => {
+    const { repo, start, clock } = await tappedKat();
+    try {
+      // A new card in Anki: the word is "unknown" until the card is studied there.
+      await repo.append({
+        type: "AnkiSnapshotImported",
+        lang: "nl",
+        sources: ["Deck"],
+        entries: [
+          ...WORDS.map(([key, gloss, article, state]) => ({
+            key,
+            state,
+            pKnown: state === "known" ? 0.95 : 0.4,
+            noteIds: [1],
+            decks: ["Deck"],
+            gloss,
+            article,
+          })),
+          {
+            key: "kat",
+            state: "unknown" as const,
+            pKnown: 0,
+            noteIds: [2],
+            decks: ["Deck"],
+            gloss: "cat",
+          },
+        ],
+      });
+      await repo.append(answered("kat", start - 3 * 3600_000, start + 3600_000));
+      const services = createLiveServices(repo);
+      expect((await services.practiceOverview()).due).toBe(1);
+      expect(lessonKeys(await services.startPractice({ dueOnly: true }))).toEqual(["kat"]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("has nothing due on a new learner's first day, after tapping words", async () => {
+    const { repo, clock } = await tappedKat();
+    try {
+      const services = createLiveServices(repo);
+      const o = await services.practiceOverview();
+      expect(o.due).toBe(0);
+      expect(o.tomorrow).toBe(0);
+      expect(await services.startPractice({ dueOnly: true })).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });

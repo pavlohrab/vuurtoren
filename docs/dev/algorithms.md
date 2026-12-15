@@ -749,6 +749,8 @@ Practice runs in short lessons of about 10 words, which take 4 to 6 minutes. The
 
 Practice items that are due (FSRS, 5.1) come first. The rest of the places go to the words with the highest **need × use**.
 
+Every word you practiced keeps its schedule, also a word you only tapped while reading, and only an ignored word drops out. Its items are due on the day FSRS sets, count in today's exercises and in the number for tomorrow, and never come back on the day you answered them. A word you never practiced has no items, so on a new learner's first day nothing is due (`keepsSchedule` in `livePractice.ts`).
+
 - **Need** is highest when you recall the word only partly (0.3 to 0.9). The upper end, 0.9, comes from one study, where practice aimed at 86% and 94% recall kept memory best<sup>30</sup>, although a right answer that comes easily teaches less per trial<sup>31</sup>. The lower end, 0.3, is chosen, not fitted. Need goes up when you looked the word up twice or more, when you looked it up in the last 3 days, and when you got it wrong in the last 7 days. Spacing the answers out helps, and the total gap matters more than whether the gaps grow<sup>27,32,33,34</sup>.
 - **Use** is higher for more common words.
 - **Left out:** ignored words and words you reviewed on their own card today (the app's cards, or Anki as of the last sync). A word with recall 0.95 or more whose last three practice answers were all right keeps a tenth of its score, so it comes up only now and then as a check.
