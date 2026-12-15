@@ -186,9 +186,12 @@ export function createCourseImport(ctx: CourseContext) {
       pageCount: pages.length,
       created: clock(),
     };
-    await repo.append({ type: "CourseImported", course });
-    await repo.append({ type: "UnitDefined", courseId, units: outline });
-    await repo.append({ type: "BlocksExtracted", courseId, blocks });
+    // One write, so a save that fails halfway leaves no course behind for a retry to double.
+    await repo.appendAll([
+      { type: "CourseImported", course },
+      { type: "UnitDefined", courseId, units: outline },
+      { type: "BlocksExtracted", courseId, blocks },
+    ]);
     onProgress?.({ stage: "outline", done: 1, total: 1, message: "Outline ready" });
     return courseId;
   }

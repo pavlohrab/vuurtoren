@@ -1,5 +1,6 @@
-import { type VuurtorenRepository, createRepository } from "@app/db";
+import { type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
+import { failOnce } from "@app/db/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultProfile, parseCoursePack } from "@app/core";
 import { createLiveServices } from "./live.js";
@@ -145,9 +146,9 @@ afterEach(async () => {
   repoToClose = null;
 });
 
-async function setup() {
+async function setup(driver: (d: SqlDriver) => SqlDriver = (d) => d) {
   const backend = fakeBackend();
-  const repo = await createRepository(await createNodeDriver(":memory:"));
+  const repo = await createRepository(driver(await createNodeDriver(":memory:")));
   repoToClose = repo;
   await repo.append({
     type: "AnkiSnapshotImported",
@@ -226,6 +227,17 @@ describe("live courses", () => {
     expect(courses).toHaveLength(1);
     expect(courses[0]).toMatchObject({ unitCount: 2, continueUnit: 1 });
     expect(courses[0]?.course.title).toBe("Mijn boek");
+  });
+
+  it("a course whose save failed halfway is one course when it is imported again", async () => {
+    // The disk fails once, on the course's pages, after the course itself was written.
+    const { repo, services } = await setup((d) =>
+      failOnce(d, (type) => type === "BlocksExtracted"),
+    );
+    const input = { kind: "text" as const, text: PAGES.join("\f"), title: "Mijn boek" };
+    await expect(services.importCourse(input)).rejects.toThrow("Disk is full");
+    const id = await services.importCourse(input);
+    expect((await repo.courses()).map((c) => c.id)).toEqual([id]);
   });
 
   it("maps units to Vuurtoren's own decks in native mode without asking Anki", async () => {
@@ -445,6 +457,21 @@ describe("course packs", () => {
       answer: "woont",
       answerSource: "user",
     });
+  });
+
+  it("a pack whose save failed halfway makes one course when it is imported again", async () => {
+    const a = await preparedCourse();
+    const pack = parseCoursePack(
+      JSON.parse((await a.services.exportCoursePack(a.id, "full")).json),
+    );
+    await a.repo.close();
+    repoToClose = null;
+
+    // The disk fails once, on the unit's word list, after the course itself was written.
+    const b = await setup((d) => failOnce(d, (type) => type === "UnitWordsSet"));
+    await expect(b.services.importCoursePack(pack)).rejects.toThrow("Disk is full");
+    const r = await b.services.importCoursePack(pack);
+    expect((await b.repo.courses()).map((c) => c.id)).toEqual([r.courseId]);
   });
 
   it("applies a structure pack, which holds none of the book's text, to your own copy of the book", async () => {

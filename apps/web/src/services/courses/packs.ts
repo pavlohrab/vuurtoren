@@ -15,6 +15,7 @@ import {
   pagesFingerprint,
   readingTexts,
 } from "@app/core";
+import type { AppEvent } from "@app/db";
 import type {
   CourseServices,
   ExportedPack,
@@ -94,19 +95,18 @@ export function createCoursePacks(ctx: CourseContext, importer: CourseImport) {
       ...(pack.course.level ? { level: pack.course.level } : {}),
     };
     const units = packUnits(pack, courseId);
-    await repo.append({ type: "CourseImported", course });
-    await repo.append({ type: "UnitDefined", courseId, units });
-    await repo.append({ type: "BlocksExtracted", courseId, blocks });
-    for (const u of pack.units) {
-      await repo.append({
-        type: "BookExerciseExtracted",
-        courseId,
-        unitN: u.n,
-        exercises: packExercises(u),
-      });
-      if (u.words.length > 0)
-        await repo.append({ type: "UnitWordsSet", courseId, unitN: u.n, words: u.words });
-    }
+    // One write, so a save that fails halfway leaves no course behind for a retry to double.
+    await repo.appendAll([
+      { type: "CourseImported", course },
+      { type: "UnitDefined", courseId, units },
+      { type: "BlocksExtracted", courseId, blocks },
+      ...pack.units.flatMap((u): AppEvent[] => [
+        { type: "BookExerciseExtracted", courseId, unitN: u.n, exercises: packExercises(u) },
+        ...(u.words.length > 0
+          ? [{ type: "UnitWordsSet" as const, courseId, unitN: u.n, words: u.words }]
+          : []),
+      ]),
+    ]);
     onProgress?.({ stage: "outline", done: 1, total: 1, message: "Course created" });
     const withTexts = units.filter((u) => u.kind === "theme" || u.kind === "other");
     let texts: { texts: number; textsFailed: number };
