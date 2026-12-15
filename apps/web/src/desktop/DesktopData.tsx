@@ -3,6 +3,7 @@ import { Button, useToast } from "@app/ui";
 import type { DataFile } from "../shell/AppInfo.js";
 
 const folderOf = (path: string): string => path.replace(/[\\/][^\\/]*$/, "") || path;
+const nameOf = (path: string): string => path.replace(/^.*[\\/]/, "");
 
 /**
  * Settings → Data in the desktop app: where the file is, "Show in folder" and "Move…"
@@ -44,6 +45,11 @@ export function DesktopDataFile({ file }: { file: DataFile }) {
       <p style={{ margin: 0, color: "var(--ink-muted)" }}>
         Copy this file to back up everything. To have your data on another device too, use Settings
         → Your devices; keep this file out of folders that Dropbox, OneDrive or Syncthing copy.
+      </p>
+      <p style={{ margin: 0, color: "var(--ink-muted)", overflowWrap: "anywhere" }}>
+        When you restore a backup, your old data stays next to your data file, in {nameOf(path)}
+        .before-restore, until the next restore. You can delete that file when you no longer need
+        it.
       </p>
       <div className="row">
         <Button onClick={() => void file.reveal().catch(fail)}>Show in folder</Button>

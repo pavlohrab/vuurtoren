@@ -9,7 +9,7 @@ import type { WorkerRequest, WorkerResponse, WorkerResult } from "./protocol.js"
 
 /** The subset of `Worker` the client needs. */
 export interface WorkerLike {
-  postMessage(message: WorkerRequest): void;
+  postMessage(message: WorkerRequest, transfer?: Transferable[]): void;
   addEventListener(type: "message", fn: (ev: { data: WorkerResponse }) => void): void;
   addEventListener(type: "error", fn: (ev: { message?: string }) => void): void;
   terminate(): void;
@@ -27,8 +27,9 @@ export type WebDriver = SqlDriver & {
   /** The database file as bytes. Call through `repo.exclusive` so no transaction is open. */
   exportFile(): Promise<Uint8Array>;
   /**
-   * Replace the database with a backup (validated in the worker; the old data is restored if
-   * the file is rejected). Assigns a new device id. Reload the app afterwards.
+   * Replace the database with a backup, which is handed to the worker and empty afterwards
+   * (validated in the worker; the old data stays if the file is rejected or the page is killed
+   * before the end). Assigns a new device id. Reload the app afterwards.
    */
   importFile(bytes: Uint8Array): Promise<void>;
 };
@@ -75,12 +76,15 @@ export async function createWorkerDriver(
   });
   worker.addEventListener("error", (ev) => failAll(new Error(ev.message ?? "Worker error")));
 
-  const call = (req: DistributiveOmitId<WorkerRequest>): Promise<WorkerResult> => {
+  const call = (
+    req: DistributiveOmitId<WorkerRequest>,
+    transfer: Transferable[] = [],
+  ): Promise<WorkerResult> => {
     if (dead) return Promise.reject(dead);
     const id = nextId++;
     return new Promise((resolve, reject) => {
       pending.set(id, { resolve, reject });
-      worker.postMessage({ ...req, id } as WorkerRequest);
+      worker.postMessage({ ...req, id } as WorkerRequest, transfer);
     });
   };
 
@@ -129,7 +133,8 @@ export async function createWorkerDriver(
     return r;
   };
   const importFile = async (bytes: Uint8Array): Promise<void> => {
-    await call({ op: "import", bytes });
+    // Handed over, not copied: a backup can be big. `bytes` is empty afterwards.
+    await call({ op: "import", bytes }, bytes.buffer instanceof ArrayBuffer ? [bytes.buffer] : []);
   };
   return Object.assign(driver, { terminate, exportFile, importFile }) as WebDriver;
 }

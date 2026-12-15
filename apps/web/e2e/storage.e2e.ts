@@ -8,34 +8,53 @@ import { fakeAnki } from "./fakeAnki.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
 
+// Several tests start the app three times or more, and onboarding alone takes 30 s on a busy
+// computer.
+test.describe.configure({ timeout: 120_000 });
+
 const TITLE = "De tekst die blijft";
 
 /** The text on Read (a cover writes its title too, and hides it). */
-const theText = (page: Page) => page.getByText(TITLE).filter({ visible: true }).first();
+const theText = (page: Page, title = TITLE) =>
+  page.getByText(title).filter({ visible: true }).first();
 
-/** A learner with one text of their own, on Read. */
-async function withOneText(page: Page): Promise<void> {
-  // The app's database worker, so the test can give it a long statement.
+/** The fakes, and the app's database worker as `dbWorker`, so a test can talk to it. */
+async function prepare(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const Real = window.Worker;
     window.Worker = class extends Real {
       constructor(url: string | URL, opts?: WorkerOptions) {
         super(url, opts);
-        if (/\/worker-/.test(String(url))) Object.assign(window, { dbWorker: this });
+        if (!/\/worker-/.test(String(url))) return;
+        Object.assign(window, { dbWorker: this });
+        // What `stopAt` below sends.
+        this.addEventListener("message", (ev: MessageEvent<{ id: number }>) => {
+          if (ev.data.id === -2) Object.assign(window, { stopped: true });
+        });
       }
     };
   });
   await fakeNlp(page);
   await fakeAnki(page);
+}
+
+/** A learner with one text of their own, on Read. */
+async function withOneText(page: Page): Promise<void> {
+  await prepare(page);
   await page.goto("/");
   await finishOnboarding(page);
+  await addText(page, TITLE);
+  await expect(theText(page)).toBeVisible();
+}
+
+/** Add a text, and go back to Read. */
+async function addText(page: Page, title: string): Promise<void> {
   await page.goto("/import");
-  await page.getByLabel("Title").fill(TITLE);
+  await page.getByLabel("Title").fill(title);
   await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
   await page.getByRole("button", { name: "Add text" }).click();
   await expect(page).toHaveURL(/\/read\//);
   await page.goto("/");
-  await expect(theText(page)).toBeVisible();
 }
 
 test("a reload during a long statement finds the texts again", async ({ page }) => {
@@ -61,7 +80,6 @@ test("files that stay busy: the page says so, waits, and opens the texts", async
   context,
 }) => {
   // The second screen comes after 10 s of waiting.
-  test.setTimeout(120_000);
   await withOneText(page);
   await page.goto("/manifest.webmanifest");
   // Another page holds every file of the saved database until it closes.
@@ -74,9 +92,17 @@ test("files that stay busy: the page says so, waits, and opens the texts", async
       const files = await pool.getDirectoryHandle(".opaque");
       const held: unknown[] = [];
       for await (const f of (files as unknown as { values(): AsyncIterable<unknown> }).values()) {
-        held.push(
-          await (f as { createSyncAccessHandle(): Promise<unknown> }).createSyncAccessHandle(),
-        );
+        // The worker of the page before may still hold it for a moment.
+        for (let handle: unknown; !handle;) {
+          handle = await (f as { createSyncAccessHandle(): Promise<unknown> })
+            .createSyncAccessHandle()
+            .catch(async (e: DOMException) => {
+              if (e.name !== "NoModificationAllowedError" && e.name !== "InvalidStateError")
+                throw e;
+              await new Promise((r) => setTimeout(r, 100));
+            });
+          if (handle) held.push(handle);
+        }
       }
       Object.assign(self, { held });
       postMessage(held.length);
@@ -219,3 +245,159 @@ for (const moment of ["reading the database", "asking to keep the data"] as cons
     await takeOver(page, context, moment);
   });
 }
+
+const LATER = "Een tekst van na de backup";
+
+/**
+ * Two texts saved here, and a backup from before the second. So the saved data shows both, and
+ * the restored backup shows the first alone.
+ */
+async function withBackup(page: Page): Promise<string> {
+  await withOneText(page);
+  await page.goto("/settings?section=data");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download backup (.sqlite)" }).click();
+  const file = await (await download).path();
+  await addText(page, LATER);
+  await expect(theText(page, LATER)).toBeVisible();
+  return file;
+}
+
+/** On Settings → Data: restore `file`. */
+async function restoreBackup(page: Page, file: string): Promise<void> {
+  await page.getByLabel("Backup file").setInputFiles(file);
+  await page.getByRole("button", { name: "Replace my data" }).click();
+}
+
+/**
+ * The first start after a restore builds every table again from the events, after the worker of
+ * the page before let go: 2 s on a quiet computer, more than 10 s on a busy one. Read's heading
+ * comes when it is done.
+ */
+async function startedAfterRestore(page: Page): Promise<void> {
+  await page.getByRole("heading", { name: "Read", level: 1 }).waitFor({ timeout: 30_000 });
+}
+
+/** SQLite reads every page of the open database and finds nothing wrong. */
+async function expectWhole(page: Page): Promise<void> {
+  const answer = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const { dbWorker } = window as unknown as { dbWorker: Worker };
+        dbWorker.addEventListener(
+          "message",
+          (ev: MessageEvent<{ id: number; result: unknown }>) => {
+            if (ev.data.id === -3) done(ev.data.result);
+          },
+        );
+        dbWorker.postMessage({ id: -3, op: "exec", sql: "PRAGMA integrity_check", params: [] });
+      }),
+  );
+  expect(answer).toEqual([{ integrity_check: "ok" }]);
+}
+
+test("a restored backup replaces the texts", async ({ page }) => {
+  const file = await withBackup(page);
+  await page.goto("/settings?section=data");
+  // Until the app reloads itself, the page shows no error and throws none.
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const reloaded = page.waitForEvent("load");
+  await restoreBackup(page, file);
+  // The restore itself (7 MB here) took more than 10 s on a busy computer.
+  await page.getByText("Backup restored").first().waitFor({ timeout: 30_000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await reloaded;
+  expect(errors).toEqual([]);
+  await page.goto("/");
+  await startedAfterRestore(page);
+  await expect(theText(page)).toBeVisible();
+  await expect(theText(page, LATER)).toBeHidden();
+  await expectWhole(page);
+});
+
+/**
+ * Stops the database worker for good halfway one write of a restore: write number `at`, or
+ * ("journal") the write that throws SQLite's journal away (it clears the file's name).
+ */
+const stopAt = (at: string) => `{
+  let writes = -1;
+  addEventListener("message", (ev) => { if (ev.data.op === "import") writes = 0; });
+  const write = FileSystemSyncAccessHandle.prototype.write;
+  FileSystemSyncAccessHandle.prototype.write = function (bytes, opts) {
+    if (writes < 0) return write.call(this, bytes, opts);
+    writes++;
+    const here = ${JSON.stringify(at)} === "journal"
+      ? opts.at === 0 && bytes[0] === 0
+      : writes === ${Number(at) || 0};
+    if (!here) return write.call(this, bytes, opts);
+    write.call(this, bytes.subarray(0, bytes.length >> 1), opts);
+    postMessage({ id: -2 });
+    for (;;);
+  };
+}`;
+
+test.describe("a restore the browser kills", () => {
+  test.use({ serviceWorkers: "block" });
+
+  for (const [moment, at, how, kept] of [
+    ["the first write", "1", "reloaded", "old"],
+    ["the third write", "3", "closed", "old"],
+    ["write 300", "300", "reloaded", "old"],
+    ["the last step", "journal", "closed", "new"],
+  ] as const) {
+    test(`${moment}, page ${how}: the next start has the whole ${kept} data`, async ({
+      page,
+      context,
+    }) => {
+      const file = await withBackup(page);
+      await page.route(/\/worker-[^/]*\.js$/, async (route) => {
+        const res = await route.fetch();
+        await route.fulfill({ response: res, body: `${stopAt(at)}\n${await res.text()}` });
+      });
+      await page.goto("/settings?section=data");
+      await restoreBackup(page, file);
+      await page.waitForFunction(() => "stopped" in window);
+
+      let next = page;
+      await page.unroute(/\/worker-[^/]*\.js$/);
+      if (how === "reloaded") await page.reload();
+      else {
+        next = await context.newPage();
+        await prepare(next);
+        await page.close();
+      }
+      await next.goto("/");
+      await startedAfterRestore(next);
+      await expect(theText(next)).toBeVisible();
+      if (kept === "old") await expect(theText(next, LATER)).toBeVisible();
+      else await expect(theText(next, LATER)).toBeHidden();
+      await expectWhole(next);
+    });
+  }
+});
+
+test("a restore without space for it: the page says so, and the texts stay", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const file = await withBackup(page);
+  await page.goto("/settings?section=data");
+  const { usage } = await page.evaluate(() => navigator.storage.estimate());
+  const browser = await context.newCDPSession(page);
+  const quota = (quotaSize?: number) =>
+    browser.send("Storage.overrideQuotaForOrigin", {
+      origin: baseURL!,
+      ...(quotaSize === undefined ? {} : { quotaSize }),
+    });
+  await quota(usage! + 50_000);
+  await restoreBackup(page, file);
+  await expect(page.getByRole("alert")).toHaveText(
+    "The backup could not be restored on this device. Your data has not changed. Free some space on the device and restore the backup again.",
+  );
+  await quota();
+  await page.goto("/");
+  await expect(theText(page, LATER)).toBeVisible();
+  await expectWhole(page);
+});
