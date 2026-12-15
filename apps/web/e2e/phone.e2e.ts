@@ -283,8 +283,14 @@ for (const size of SIZES) {
       await shot(page, SHOTS, `reader-native-${size.width}`);
 
       // The mode is one button on a phone, with the four modes in a menu.
+      // The story opens in Read. A pass that is done again after the controls hid may find Gloss.
+      let first = true;
       await withControls(page, async () => {
-        await page.getByRole("button", { name: /^Reading mode:/ }).click({ timeout: 2000 });
+        const mode = page.getByRole("button", {
+          name: first ? /^Reading mode: Read/ : /^Reading mode:/,
+        });
+        first = false;
+        await mode.click({ timeout: 2000 });
         await page.getByRole("radio", { name: /^Gloss/ }).click({ timeout: 2000 });
         await expect(page.getByRole("button", { name: /^Reading mode: Gloss/ })).toBeVisible({
           timeout: 2000,

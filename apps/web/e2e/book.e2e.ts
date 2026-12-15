@@ -357,8 +357,8 @@ test.describe("computer 1440px", () => {
     await expect(page.locator("html")).toHaveAttribute("data-reader-calm", "", { timeout: 10_000 });
     await expect(tools).toHaveCSS("opacity", "0.15");
     await expect(home).toHaveCSS("opacity", "1");
-    // A page-turn key is reading: the tools stay quiet (← on the first page, so the short story
-    // doesn't end). The mouse at the top brings them back.
+    // A page-turn key is reading: the tools stay quiet (← on the first screen, so the screen
+    // stays). The mouse at the top brings them back.
     await page.keyboard.press("ArrowLeft");
     await expect(tools).toHaveCSS("opacity", "0.15");
     await page.mouse.move(700, 40);

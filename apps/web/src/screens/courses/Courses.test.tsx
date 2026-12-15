@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
@@ -15,6 +15,8 @@ function setup(path: string, patch: Partial<AppServices> = {}) {
 }
 
 describe("Courses", () => {
+  // A course unit is a chunk of its own. Its first load can take longer than one findBy waits.
+  beforeAll(() => import("./routes.js"));
   it("is in the sidebar and lists the course with its progress", async () => {
     const { user, history } = setup("/library");
     const nav = await screen.findByRole("navigation", { name: "Main" });

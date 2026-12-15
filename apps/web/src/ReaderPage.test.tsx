@@ -1292,6 +1292,39 @@ describe("ReaderPage: Show answers opens the blanks on screen", () => {
   });
 });
 
+describe("ReaderPage: the reading controls on a phone", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("go 4 s after the last touch on them, and a touch on the bar starts the 4 s again", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    setup("/read/t-utrecht");
+    await screen.findByText("trein");
+    const html = document.documentElement;
+    await waitFor(() => expect(html).toHaveAttribute("data-book-bare"));
+    // From here the clock moves only when the test moves it.
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Reading controls" }));
+    expect(html).not.toHaveAttribute("data-book-bare");
+    await passTime(3900);
+    expect(html).not.toHaveAttribute("data-book-bare");
+    await passTime(100);
+    expect(html).toHaveAttribute("data-book-bare");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reading controls" }));
+    await passTime(3000);
+    fireEvent.pointerDown(document.querySelector(".topbar")!);
+    await passTime(3900);
+    expect(html).not.toHaveAttribute("data-book-bare");
+    await passTime(100);
+    expect(html).toHaveAttribute("data-book-bare");
+  });
+});
+
 describe("ReaderPage: every tap counts, wherever it is in the flow", () => {
   const lookups = (s: AppServices, seen: string[]): AppServices => ({
     ...s,

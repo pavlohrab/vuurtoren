@@ -27,7 +27,7 @@ export async function slowGlosses(page: Page, ms: number, english = wide): Promi
 }
 
 /**
- * A long story of several screens to a page, in the demo. A new learner's start writes 5,000 words
+ * A long story of several screens to a page, in the demo, in Book. A new learner's start writes 5,000 words
  * to the database first, and with ten tests at once that took 27 of the 60 s a test has.
  */
 export async function openDemoStory(page: Page): Promise<void> {
@@ -38,7 +38,7 @@ export async function openDemoStory(page: Page): Promise<void> {
     .getByRole("button", { name: /Eline Vere/ })
     .first()
     .click();
-  await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+  await expect(page.locator(".book .k-tok").first()).toBeVisible();
   await page.waitForTimeout(600);
 }
 
