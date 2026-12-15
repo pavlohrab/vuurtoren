@@ -5,7 +5,13 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { contextGloss, expectedUnknown, type SegmentPlan } from "@app/core";
+import {
+  contextGloss,
+  expectedUnknown,
+  type SegmentPlan,
+  type TokenLabel,
+  type WordChange,
+} from "@app/core";
 import { type ReaderMode, matchAnswer, useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { errorText } from "../services/errors.js";
@@ -54,25 +60,39 @@ function samePages(view: ReadingView, fresh: ReadingView): boolean {
 }
 
 /**
- * The text planned again after the learner changed the words `keys`. A page for which `touched` is
- * true keeps the plan it has in `view`, and only those words take their new state there.
+ * The text planned again after the learner changed words: their keys, with the new state when the
+ * action says it (undefined after a reset or an undo). A page for which `touched` is true keeps the
+ * plan it has in `view`, and only those words take their new state there.
  */
 export function withUsedPlans(
   view: ReadingView,
   fresh: ReadingView,
-  keys: ReadonlySet<string>,
+  changes: ReadonlyMap<string, WordChange | undefined>,
   touched: (seg: number, plan: SegmentPlan) => boolean,
 ): ReadingView {
   if (!samePages(view, fresh)) return fresh;
+  /** The label a changed word has where it is not a blank, in the fresh plans. */
+  const labelOf = (key: string): TokenLabel => {
+    const change = changes.get(key);
+    if (change) return change;
+    for (const f of fresh.plans)
+      for (const t of f.tokens) if (t.key === key && t.label !== "cloze") return t.label;
+    return "known";
+  };
   const plans = fresh.plans.map((f, i) => {
     const p = view.plans[i]!;
-    return touched(i, p) ? withWords(p, f, keys) : f;
+    return touched(i, p) ? withWords(p, f, new Set(changes.keys()), labelOf) : f;
   });
   return { ...fresh, plans };
 }
 
 /** The plan `p` with the state the words `keys` have in `fresh`. The blanks stay where they are. */
-function withWords(p: SegmentPlan, fresh: SegmentPlan, keys: ReadonlySet<string>): SegmentPlan {
+function withWords(
+  p: SegmentPlan,
+  fresh: SegmentPlan,
+  keys: ReadonlySet<string>,
+  labelOf: (key: string) => TokenLabel,
+): SegmentPlan {
   const blanks = new Set(p.clozes);
   const now = new Map(fresh.tokens.map((t) => [t.i, t]));
   // A card for one meaning gives the word the meaning's key, so its old key changed too.
@@ -88,8 +108,8 @@ function withWords(p: SegmentPlan, fresh: SegmentPlan, keys: ReadonlySet<string>
     tokens: p.tokens.map((t) => {
       const f = now.get(t.i);
       if (!f || t.key === null || !changed.has(t.key) || blanks.has(t.i)) return t;
-      // A blank of the fresh plan would be a new blank here: the word stays in sight.
-      return f.label === "cloze" ? { ...f, label: "known" } : f;
+      // A blank of the fresh plan would be a new blank here: the word stays in sight, in its state.
+      return f.label === "cloze" && f.key !== null ? { ...f, label: labelOf(f.key) } : f;
     }),
     newTypes: take(p.newTypes, fresh.newTypes),
     introduce: take(p.introduce, fresh.introduce),
@@ -331,22 +351,22 @@ export function useReadingSession(deps: SessionDeps) {
   };
 
   /** The words changed since the text was last planned again, and the number of that request. */
-  const changed = useRef({ keys: new Set<string>(), asked: 0 });
+  const changed = useRef({ keys: new Map<string, WordChange | undefined>(), asked: 0 });
   /**
-   * The word `key` got a new state: the text is planned again, and the pages the reader has used
+   * The word `key` got a new state (`change`, when the action says it): the text is planned again, and the pages the reader has used
    * keep their blanks, by the same rule as after a page is recorded.
    */
-  const replan = async (key: string) => {
+  const replan = async (key: string, change?: WordChange) => {
     const queryKey = ["reading", textId];
     const c = changed.current;
-    c.keys.add(key);
+    c.keys.set(key, change);
     const asked = ++c.asked;
     // A load that started before the change would bring the old state back.
     await qc.cancelQueries({ queryKey });
     try {
       const fresh = await services.getReading(textId);
       if (asked !== c.asked) return;
-      const keys = new Set(c.keys);
+      const keys = new Map(c.keys);
       c.keys.clear();
       const { plan, current } = latest.current;
       qc.setQueryData<ReadingView | null>(queryKey, (d) => {

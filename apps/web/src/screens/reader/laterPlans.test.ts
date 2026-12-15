@@ -56,7 +56,8 @@ describe("the text planned again after a word changed", () => {
         ["toren", "new"],
       ]),
     ]);
-    const next = withUsedPlans(old, fresh, new Set(["gracht"]), () => true).plans[0]!;
+    const next = withUsedPlans(old, fresh, new Map([["gracht", "known" as const]]), () => true)
+      .plans[0]!;
     expect(labels(next)).toEqual(["cloze", "known", "gloss"]);
     expect(next.clozes).toEqual([0]);
     expect(next.gloss).toEqual(["toren"]);
@@ -75,15 +76,45 @@ describe("the text planned again after a word changed", () => {
         ["fiets", "known"],
       ]),
     ]);
-    const next = withUsedPlans(old, fresh, new Set(["gracht", "fiets"]), () => true).plans[0]!;
+    const next = withUsedPlans(
+      old,
+      fresh,
+      new Map([
+        ["gracht", "known" as const],
+        ["fiets", "known" as const],
+      ]),
+      () => true,
+    ).plans[0]!;
     expect(labels(next)).toEqual(["known", "cloze"]);
     expect(next.clozes).toEqual([1]);
+  });
+
+  it("Learn turns a word that would be a new blank on a used page into a learning word", () => {
+    const old = view([page([["gracht", "gloss"]])]);
+    const fresh = view([page([["gracht", "cloze"]])]);
+    const changes = new Map([["gracht", "learning" as const]]);
+    const next = withUsedPlans(old, fresh, changes, () => true).plans[0]!;
+    expect(labels(next)).toEqual(["learning"]);
+    expect(next.clozes).toEqual([]);
+  });
+
+  it("after a reset, a would-be blank takes the word's label from another place in the text", () => {
+    const old = view([page([["gracht", "known"]]), page([["toren", "known"]], 1)]);
+    const fresh = view([page([["gracht", "cloze"]]), page([["gracht", "learning"]], 1)]);
+    const changes = new Map([["gracht", undefined]]);
+    const next = withUsedPlans(old, fresh, changes, (seg) => seg === 0).plans[0]!;
+    expect(labels(next)).toEqual(["learning"]);
   });
 
   it("a word that takes the key of one meaning changes on a used page too", () => {
     const old = view([page([["bank", "gloss"]])]);
     const fresh = view([page([["bank~bench", "learning"]])]);
-    const next = withUsedPlans(old, fresh, new Set(["bank~bench"]), () => true).plans[0]!;
+    const next = withUsedPlans(
+      old,
+      fresh,
+      new Map([["bank~bench", "learning" as const]]),
+      () => true,
+    ).plans[0]!;
     expect(next.tokens[0]).toMatchObject({ key: "bank~bench", label: "learning" });
     expect(next.gloss).toEqual([]);
   });
@@ -91,7 +122,12 @@ describe("the text planned again after a word changed", () => {
   it("the other pages, before and after, get the fresh plans as they are", () => {
     const old = view([plan(0, 3), plan(1, 3), plan(2, 3)]);
     const fresh = view([plan(0, 1), plan(1, 1), plan(2, 1)]);
-    const next = withUsedPlans(old, fresh, new Set(["gracht"]), (seg) => seg === 1);
+    const next = withUsedPlans(
+      old,
+      fresh,
+      new Map([["gracht", "known" as const]]),
+      (seg) => seg === 1,
+    );
     expect(next.plans[0]).toBe(fresh.plans[0]);
     expect(next.plans[1]!.introduce).toHaveLength(3);
     expect(next.plans[2]).toBe(fresh.plans[2]);
@@ -99,6 +135,6 @@ describe("the text planned again after a word changed", () => {
 
   it("takes the fresh text when the pages are not the same pages", () => {
     const fresh = view([plan(0, 1), plan(1, 1, 12)]);
-    expect(withUsedPlans(view([plan(0, 3), plan(1, 3)]), fresh, new Set(), () => true)).toBe(fresh);
+    expect(withUsedPlans(view([plan(0, 3), plan(1, 3)]), fresh, new Map(), () => true)).toBe(fresh);
   });
 });

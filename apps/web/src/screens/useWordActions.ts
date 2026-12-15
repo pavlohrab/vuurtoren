@@ -32,13 +32,13 @@ const UNDO_MS = 5000;
 const WORD_VIEWS = ["texts", "words", "learner", "textWords", "home", "practice", "reading"];
 
 /**
- * Mutations for the inspector. `refresh` runs after a successful action (e.g. the reader
- * plans its text again); the word lists and summaries are marked stale either way. `changed`
+ * Mutations for the inspector. `refresh` runs after a successful action, with the word's new state when
+ * the action knows it (e.g. the reader plans its text again); the word lists and summaries are marked stale either way. `changed`
  * hears the word's new state at once, so a screen can update every place the word shows.
  */
 export function useWordActions(
   source: AddSource,
-  refresh?: (key: string) => Promise<unknown>,
+  refresh?: (key: string, change?: WordChange) => Promise<unknown>,
   changed?: (key: string, change: WordChange) => void,
 ) {
   const services = useServices();
@@ -56,9 +56,9 @@ export function useWordActions(
   const deckChoice = useDeckChoice(source);
   const deckOpts = deckChoice.chosen ? { deck: deckChoice.chosen } : undefined;
 
-  const done = async (key: string) => {
+  const done = async (key: string, change?: WordChange) => {
     await Promise.all([
-      refresh?.(key),
+      refresh?.(key, change),
       qc.invalidateQueries({ queryKey: ["inspect"] }),
       qc.invalidateQueries({ queryKey: ["inspect-word"] }),
     ]);
@@ -90,7 +90,7 @@ export function useWordActions(
       tell(e.key, "learning");
       toast(native ? "Added to your words" : "Added to Anki", deckName(deck));
       if (native && services.removeWord) setJustAdded({ key: e.key, noteId });
-      await done(e.key);
+      await done(e.key, "learning");
     },
     onError: (e) =>
       toast(native ? "Could not add the word" : "Could not add to Anki", errorText(e)),
@@ -119,7 +119,7 @@ export function useWordActions(
           ? { label: "Undo", onAct: () => undoKnown.mutate({ key: e.key, undo }) }
           : undefined,
       );
-      await done(e.key);
+      await done(e.key, "known");
     },
     onError: (e) => toast("Could not mark the word as known", errorText(e)),
   });
@@ -162,7 +162,7 @@ export function useWordActions(
     onSuccess: async (_r, e) => {
       tell(e.key, "learning");
       toast("Back to learning", "It comes back with your new words.");
-      await done(e.key);
+      await done(e.key, "learning");
     },
     onError: (e) => toast("Could not change the word", errorText(e)),
   });
