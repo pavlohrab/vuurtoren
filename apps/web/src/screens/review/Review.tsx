@@ -11,7 +11,7 @@
 import { type Retries, keepRetries, keptRetries } from "./reviewRetries.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Undo2, Volume2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Undo2, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, Skeleton } from "@app/ui";
 import { nextStudyDayStart, studyDayStart } from "@app/core";
@@ -49,6 +49,14 @@ const MORE = { new: 10, learning: 20 } as const;
 
 /** Where each answer throws the card: Again left, Hard down, Good right, Easy up. */
 const FLING = { 1: "left", 2: "down", 3: "right", 4: "up" } as const;
+
+/** Each answer's button carries the arrow of its swipe; the right arrow sits after Good. */
+const ARROW = {
+  1: <ArrowLeft size={16} className="swipe-arrow" aria-hidden />,
+  2: <ArrowDown size={16} className="swipe-arrow" aria-hidden />,
+  3: <ArrowRight size={16} className="swipe-arrow" aria-hidden />,
+  4: <ArrowUp size={16} className="swipe-arrow" aria-hidden />,
+} as const;
 
 export function Review() {
   usePageHeader("Review");
@@ -380,9 +388,6 @@ export function Review() {
           <div className="review-actions">
             {shown ? (
               <div className="review-ratings" role="group" aria-label="How well did you know it?">
-                <p className="review-swipe-hint">
-                  Swipe: ←&nbsp;Again · Good&nbsp;→ · ↑&nbsp;Easy · ↓&nbsp;Hard
-                </p>
                 {RATINGS.map(({ rating, label }) => (
                   <button
                     key={rating}
@@ -393,7 +398,11 @@ export function Review() {
                     // The card flies off the way this answer goes, as a swipe would.
                     onClick={() => swipe.fling(FLING[rating])}
                   >
-                    <span className="review-rating-label">{label}</span>
+                    <span className="review-rating-label">
+                      {rating === 3 ? label : null}
+                      {ARROW[rating]}
+                      {rating === 3 ? null : label}
+                    </span>
                     <span className="review-rating-ivl">{card.intervals[rating]}</span>
                     <kbd className="ex-key" aria-hidden>
                       {rating}
@@ -402,14 +411,9 @@ export function Review() {
                 ))}
               </div>
             ) : (
-              <>
-                <p className="review-swipe-hint">
-                  Swipe: ←&nbsp;Again · Good&nbsp;→ · ↑&nbsp;Easy · ↓&nbsp;Hard
-                </p>
-                <Button variant="primary" onClick={() => setShown(true)}>
-                  Show answer <kbd className="ex-key">Space</kbd>
-                </Button>
-              </>
+              <Button variant="primary" onClick={() => setShown(true)}>
+                Show answer <kbd className="ex-key">Space</kbd>
+              </Button>
             )}
           </div>
           {error ? (

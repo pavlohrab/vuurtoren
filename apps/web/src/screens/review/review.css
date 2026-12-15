@@ -224,6 +224,9 @@
   --rate: var(--rate-4);
 }
 .review-rating-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 600;
 }
 .review-rating-ivl {
@@ -278,21 +281,6 @@
 }
 .review-card[data-swipe="down"] {
   --swipe: var(--rate-2);
-}
-.review-swipe-hint {
-  display: none;
-  /* At a large font it wraps between the answers, never inside one ("↑" / "Easy"). */
-  text-wrap: balance;
-  grid-column: 1 / -1;
-  margin: 0 0 var(--s-1);
-  font-size: 13px;
-  color: var(--ink-muted);
-  text-align: center;
-}
-@media (pointer: coarse) {
-  .review-swipe-hint {
-    display: block;
-  }
 }
 /* Phones: the screen fits exactly and never moves; a long card scrolls inside itself. */
 @media (max-width: 699px) {
@@ -363,8 +351,12 @@
   .review > .review-card {
     margin-block: auto;
   }
+  /* The bar has the page's background, and its shadow fills the gap under it, so no card text
+     shows through when the screen scrolls. */
   .review .review-actions {
     position: sticky;
     bottom: calc(var(--s-3) + var(--safe-bottom, 0px));
+    background: var(--bg);
+    box-shadow: 0 calc(var(--s-3) + var(--safe-bottom, 0px)) 0 var(--bg);
   }
 }

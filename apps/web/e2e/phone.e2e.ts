@@ -941,7 +941,8 @@ test.describe("Review on a phone 412x915", () => {
     const word = page.locator(".review-word");
     const answered = page.getByRole("status").filter({ hasText: "answered" });
     await expect(answered).toHaveText(/^0 answered/);
-    await expect(page.getByText("Swipe: ← Again · Good → · ↑ Easy · ↓ Hard")).toBeVisible();
+    // No help line: the answer buttons carry the arrows of their swipes.
+    await expect(page.getByText(/^Swipe:/)).toHaveCount(0);
     const first = await word.textContent();
     // Let the page transition end: during it the page itself takes every touch.
     await page.waitForTimeout(600);
