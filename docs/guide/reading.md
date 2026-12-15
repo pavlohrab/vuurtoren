@@ -34,8 +34,8 @@ On a phone you turn pages like a book: swipe, or tap the left or right side of t
 computer you see two pages side by side. Tap the middle of the page to hide the bars around it.
 
 If you prefer to scroll, choose **Scroll** under **Aa → Pages**. In Scroll, tap the text away from a
-word to hide the bars. You can also turn on **Highlight the paragraph I'm reading** under **Aa → Pages**,
-so the paragraph you are reading stands out.
+word to hide the bars. **Highlight the paragraph I'm reading**, also under **Aa → Pages**, fades the
+other paragraphs.
 
 ## Four ways to read
 

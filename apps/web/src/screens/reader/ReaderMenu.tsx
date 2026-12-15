@@ -52,8 +52,8 @@ function Item({
 
 /**
  * The reader's "…" menu: the Highlight grammar picker (a second view of the same popover), focus
- * mode, Show answers, Simplify this page, Words from this text, Edit details and the keyboard
- * shortcuts.
+ * mode, Show answers, Simplify this page, Words from this text, Edit details, Mark as not read
+ * and the keyboard shortcuts.
  */
 export function ReaderMenu({
   open,
@@ -77,7 +77,7 @@ export function ReaderMenu({
   view: MenuView;
   onViewChange: (view: MenuView) => void;
   textId: string;
-  /** "82% known · 3 to learn on this page". */
+  /** "82% of this text known · 3 words to learn on this page". */
   summary: string;
   /** "A1 words · A2 grammar · 233 words" (the text's levels, apart), or null. */
   about?: string | null;

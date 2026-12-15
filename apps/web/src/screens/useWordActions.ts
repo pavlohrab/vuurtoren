@@ -32,9 +32,10 @@ const UNDO_MS = 5000;
 const WORD_VIEWS = ["texts", "words", "learner", "textWords", "home", "practice", "reading"];
 
 /**
- * Mutations for the inspector. `refresh` runs after a successful action, with the word's new state when
- * the action knows it (e.g. the reader plans its text again); the word lists and summaries are marked stale either way. `changed`
- * hears the word's new state at once, so a screen can update every place the word shows.
+ * Mutations for the inspector. `refresh` runs after a successful action, with the word's new
+ * state when the action knows it (e.g. the reader plans its text again); the word lists and
+ * summaries are marked stale either way. `changed` hears the word's new state at once, so a
+ * screen can update every place the word shows.
  */
 export function useWordActions(
   source: AddSource,

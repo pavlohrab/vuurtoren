@@ -1,6 +1,7 @@
 /**
  * For tests only. jsdom has no layout: here each word of the Scroll flow sits LINE px below the
- * one before it (by token index), the first one FADE_PX down (the text's top padding), and the scroller shows VIEW px, so a scroll moves the place.
+ * one before it (by token index), the first one FADE_PX down (the text's top padding), and the
+ * scroller shows VIEW px, so a scroll moves the place.
  */
 import { fireEvent } from "@testing-library/react";
 import { vi } from "vitest";

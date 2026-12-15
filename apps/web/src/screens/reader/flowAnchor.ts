@@ -38,7 +38,7 @@ export interface FlowAnchor {
   i: number;
   /** Its character offset in the text. */
   char: number;
-  /** Token index of the last one, or null. */
+  /** Token index of the last word or open blank on screen, or null. */
   last: number | null;
 }
 

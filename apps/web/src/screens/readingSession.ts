@@ -355,8 +355,9 @@ export function useReadingSession(deps: SessionDeps) {
   /** The words changed since the text was last planned again, and the number of that request. */
   const changed = useRef({ keys: new Map<string, WordChange | undefined>(), asked: 0 });
   /**
-   * The word `key` got a new state (`change`, when the action says it): the text is planned again, and the pages the reader has used
-   * keep their blanks, by the same rule as after a page is recorded.
+   * The word `key` got a new state (`change`, when the action says it): the text is planned
+   * again, and the pages the reader has used keep their blanks, by the same rule as after a page
+   * is recorded.
    */
   const replan = async (key: string, change?: WordChange) => {
     const queryKey = ["reading", textId];
@@ -470,8 +471,8 @@ export function useReadingSession(deps: SessionDeps) {
 
   /**
    * The text is one flow (Book and Scroll), its segments one after another. When the first word
-   * on the screen is in a later segment, the ones before are recorded as read (as Next did);
-   * going back just moves the place. The text stays on screen throughout.
+   * on the screen is in a later segment, the ones before are recorded as read; going back just
+   * moves the place. The text stays on screen throughout.
    */
   const passing = useRef(false);
   const passTo = async (n: number): Promise<void> => {

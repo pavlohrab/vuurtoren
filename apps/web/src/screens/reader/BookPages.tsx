@@ -68,7 +68,10 @@ const NO_SWIPE = "input, textarea, select, [role=slider], .k-popover";
 export interface BookScreen {
   screen: number;
   screens: number;
-  /** The word the reader is on and the last one on the screen (null while there is none). */
+  /**
+   * The word the reader is on, and the first and the last word or open blank on the screen (null
+   * while there is none).
+   */
   anchor: FlowAnchor | null;
 }
 
