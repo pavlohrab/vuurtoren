@@ -8,7 +8,7 @@ the card over to see its meaning and an example sentence.
 Open **Words** and start your review. The cards that are due are ready to review today. Try to
 remember what the Dutch word means, then show the answer and choose **Again**, **Hard**, **Good**
 or **Easy**. On a phone you can swipe
-instead: right if you knew it, left if you didn't, and up if it was easy. On a computer the keys 1
+instead: right if you knew it, left if you didn't, up if it was easy and down if it was hard. On a computer the keys 1
 to 4 do the same.
 
 Your answer affects when the card comes back. A word you forgot usually comes back sooner.
