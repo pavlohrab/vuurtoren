@@ -135,7 +135,7 @@ export function minutesFor(words: number, wpm: number): number {
 /** A spread's page holds at least this many ems of text: a full line at the chosen size. */
 const SPREAD_LINE_EM = 22;
 /** Below this height (a phone on its side) the book is one page, however wide. */
-export const SPREAD_MIN_HEIGHT = 560;
+const SPREAD_MIN_HEIGHT = 560;
 /** Narrower than this a page is a phone's: one page, with the phone's side margins. */
 export const PHONE_WIDTH = 700;
 
