@@ -6,7 +6,7 @@ import { fireEvent } from "@testing-library/react";
 import { FADE_PX } from "./ScrollFlow.js";
 
 export const LINE = 20;
-export const VIEW = 200;
+const VIEW = 200;
 
 const box = (top: number, height: number) =>
   ({ top, bottom: top + height, left: 0, right: 300, width: 300, height, x: 0, y: top }) as DOMRect;
