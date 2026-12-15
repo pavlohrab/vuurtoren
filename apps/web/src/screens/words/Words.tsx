@@ -687,11 +687,7 @@ function WordsList() {
     return (
       <div className="page page--list words-page">
         <WordsRoom />
-        <PageHeader
-          title="Check your level"
-          lede="Swipe right if you already know a word, left to leave it for learning. Tap a word for more."
-          actions={layoutToggle}
-        />
+        <PageHeader title="Check your level" actions={layoutToggle} />
         <WordStack
           levels={index.data?.levels.map((l) => l.level) ?? []}
           initialChoice={initialStackChoice(params.level)}
