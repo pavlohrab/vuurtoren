@@ -404,6 +404,23 @@ describe("ScrollFlow", () => {
       expect(liftOf(wrapper(scroller))).toBe(0);
     });
 
+    it("a word tapped as the scroll stops is lifted, and closing its sheet gives the page back", () => {
+      const { scroller, change, onAnchor, onLift } = setup({ start: { char: 0 } });
+      // The finger stops the scroll and taps a word before the place is read.
+      scroller.scrollTop = 400;
+      scroller.dispatchEvent(new Event("scroll"));
+      act(() => void vi.advanceTimersByTime(16));
+      change({ lift: 60 });
+      act(() => void vi.advanceTimersByTime(500));
+      expect(onAnchor.mock.lastCall![0]).toMatchObject({ i: 20 });
+      expect(scroller.scrollTop).toBe(400);
+      expect(liftOf(wrapper(scroller))).toBe(60);
+      expect(onLift).not.toHaveBeenCalled();
+      change({ lift: 0 });
+      act(() => void vi.advanceTimersByTime(500));
+      expect(scroller.scrollTop).toBe(400);
+    });
+
     it("tells a place the lift moved from one the reader scrolled to", () => {
       const { scroller, change, onAnchor } = setup({ start: { char: 0 } });
       scrollTo(scroller, 400);

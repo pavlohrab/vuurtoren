@@ -441,6 +441,13 @@ for (const size of SIZES) {
       const end = page.getByRole("button", { name: "End session" });
       await expect(end).toBeVisible();
       await expect(page.locator(".practice-count")).toBeVisible();
+      // A new route fades in through a view transition, and while it runs the page takes no tap.
+      // Start changes the route twice, and the lesson can show before the second fade ends.
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.documentElement.matches(":active-view-transition")),
+        )
+        .toBe(false);
       for (const loc of [end, page.locator(".practice-count")]) {
         const hit = await loc.evaluate((el) => {
           const r = el.getBoundingClientRect();

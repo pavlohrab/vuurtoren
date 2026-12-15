@@ -210,6 +210,7 @@ beforeEach(() => {
   repoToClose = null;
 });
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   await repoToClose?.close();
 });
@@ -1248,7 +1249,12 @@ describe("live words to decide: other meanings met while reading", () => {
         type: "LanguageProfileSet",
         profile: { ...defaultProfile("nl"), mode: "native" },
       });
+    // Words to decide lists the newest text first, so each text here is imported a second after
+    // the one before. On a fast machine the clock may not move between two imports, and texts
+    // imported in the same millisecond are listed by id.
+    let importedAt = Date.now();
     for (const t of texts) {
+      vi.setSystemTime((importedAt += 1000));
       const tokens = tokenize(t.content).map((k) => {
         const lemma = t.lemmas?.[k.text.toLowerCase()];
         return lemma ? { ...k, lemma, pos: "VERB" } : k;
