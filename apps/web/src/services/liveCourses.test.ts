@@ -28,7 +28,7 @@ function fakeBackend() {
   const uploads: string[] = [];
   let polls = 0;
   /** Polls to fail with a network error (the client retries a failed request once). */
-  const state = { failPoll: 0, flagged: false };
+  const state = { failPoll: 0, flagged: false, analyzeDown: false };
   const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     if (u.includes("/nlp/course/ocr")) {
@@ -81,6 +81,7 @@ function fakeBackend() {
     }
     const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
     if (u.includes("/nlp/analyze/text")) {
+      if (state.analyzeDown) return new Response("down", { status: 503 });
       return Response.json((body["texts"] as string[]).map(() => ({ tokens: [] })));
     }
     if (u.includes("/nlp/")) return Response.json({});
@@ -495,6 +496,35 @@ describe("course packs", () => {
     expect(unit?.exercises[0]).toMatchObject({ number: 1, type: "gapfill" });
     expect(unit?.exercises[0]?.raw).toContain("Nijmegen");
     expect(unit?.texts[0]?.textId).toBeDefined();
+  });
+
+  /** A structure pack of the prepared course, and a fresh database to import it into. */
+  async function structurePack(driver?: (d: SqlDriver) => SqlDriver) {
+    const a = await preparedCourse();
+    const pack = parseCoursePack(
+      JSON.parse((await a.services.exportCoursePack(a.id, "structure")).json),
+    );
+    await a.repo.close();
+    repoToClose = null;
+    return { ...(await setup(driver)), pack, files: [new File(["a"], "mijn.pdf")] };
+  }
+
+  it("a structure pack whose save failed halfway makes one course when it is imported again", async () => {
+    // The disk fails once, on the exercises, after the course was made from your pages.
+    const { repo, services, pack, files } = await structurePack((d) =>
+      failOnce(d, (type) => type === "BookExerciseExtracted"),
+    );
+    await expect(services.importCoursePack(pack, { files })).rejects.toThrow("Disk is full");
+    const r = await services.importCoursePack(pack, { files });
+    expect((await repo.courses()).map((c) => c.id)).toEqual([r.courseId]);
+  });
+
+  it("a structure pack whose texts cannot be analysed makes one course and counts the texts", async () => {
+    const { backend, repo, services, pack, files } = await structurePack();
+    backend.state.analyzeDown = true;
+    const r = await services.importCoursePack(pack, { files });
+    expect(r).toMatchObject({ texts: 0, textsFailed: 1 });
+    expect((await repo.courses()).map((c) => c.id)).toEqual([r.courseId]);
   });
 
   it("refuses a structure pack made for another book", async () => {

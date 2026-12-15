@@ -1,10 +1,12 @@
 /** Course packs: export a course's structure (or everything) and import a pack. */
 import { pct } from "../../format.js";
 import {
+  type Block,
   type BookExercise,
   type Course,
   type CoursePack,
   type PackMode,
+  type Unit,
   type UnitWord,
   MIN_FINGERPRINT_MATCH,
   buildCoursePack,
@@ -27,7 +29,29 @@ import type { CourseImport } from "./import.js";
 
 export function createCoursePacks(ctx: CourseContext, importer: CourseImport) {
   const { deps, repo, clock, courseOrThrow } = ctx;
-  const { ocrPages, buildCourse, writePending, analyzeCourse, importUnitTexts } = importer;
+  const { ocrPages, planCourse, writePending, unitAnalysis, importUnitTexts } = importer;
+
+  /**
+   * The units' texts in Your texts. A failure does not fail the import: the course is there, and
+   * its texts can be added later (Edit outline → analyse again).
+   */
+  async function unitTexts(
+    courseId: string,
+    units: readonly Unit[],
+    blocks: readonly Block[],
+    onProgress: ((p: ImportProgress) => void) | undefined,
+    step: number,
+    total: number,
+  ): Promise<{ texts: number; textsFailed: number }> {
+    try {
+      return await importUnitTexts(courseId, units, blocks, onProgress, step, total);
+    } catch {
+      return {
+        texts: 0,
+        textsFailed: units.reduce((n, u) => n + readingTexts(blocks, u).length, 0),
+      };
+    }
+  }
 
   async function exportCoursePack(courseId: string, mode: PackMode): Promise<ExportedPack> {
     const course = await courseOrThrow(courseId);
@@ -71,16 +95,31 @@ export function createCoursePacks(ctx: CourseContext, importer: CourseImport) {
         throw new Error(
           `Your file does not look like the book of this pack: only ${pct(fp.ratio)} of its pages match.`,
         );
-      const courseId = await buildCourse(
+      const plan = await planCourse(
         pages,
         pack.course.title,
         { kind, filename: first.name },
         onProgress,
         (id) => packUnits(pack, id),
       );
+      onProgress?.({ stage: "outline", done: 1, total: 1, message: "Outline ready" });
       writePending(null);
-      const r = await analyzeCourse(courseId, onProgress, pack);
-      return { courseId, ...counts, ...r, fingerprint: fp.ratio };
+      const { courseId } = plan;
+      const a = await unitAnalysis(courseId, plan.outline, plan.blocks, onProgress, pack);
+      // The course is stored with its analysis in one write, so an analysis that fails stores no
+      // course for a retry to double.
+      await repo.appendAll([...plan.events, ...a.events]);
+      const texts = await unitTexts(courseId, a.themes, plan.blocks, onProgress, a.step, a.total);
+      onProgress?.({ stage: "done", done: a.total, total: a.total, message: "Course ready" });
+      deps.changed();
+      return {
+        courseId,
+        ...counts,
+        matched: a.matched,
+        missing: a.missing,
+        ...texts,
+        fingerprint: fp.ratio,
+      };
     }
     const blocks = pack.blocks ?? [];
     onProgress?.({ stage: "outline", done: 0, total: 1, message: "Creating the course" });
@@ -109,16 +148,7 @@ export function createCoursePacks(ctx: CourseContext, importer: CourseImport) {
     ]);
     onProgress?.({ stage: "outline", done: 1, total: 1, message: "Course created" });
     const withTexts = units.filter((u) => u.kind === "theme" || u.kind === "other");
-    let texts: { texts: number; textsFailed: number };
-    try {
-      texts = await importUnitTexts(courseId, withTexts, blocks, onProgress, 0, withTexts.length);
-    } catch {
-      // The course is there; its texts can be added later (Edit outline → analyse again).
-      texts = {
-        texts: 0,
-        textsFailed: withTexts.reduce((n, u) => n + readingTexts(blocks, u).length, 0),
-      };
-    }
+    const texts = await unitTexts(courseId, withTexts, blocks, onProgress, 0, withTexts.length);
     onProgress?.({ stage: "done", done: 1, total: 1, message: "Course ready" });
     deps.changed();
     return { courseId, ...counts, ...texts };

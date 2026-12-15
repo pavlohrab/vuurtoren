@@ -17,6 +17,7 @@ import {
   unitWordLists,
   validateOutline,
 } from "@app/core";
+import type { AppEvent } from "@app/db";
 import { type CoursePage, type NlpClient, isOcrLang } from "@app/nlp-client";
 import { type DeriveClient, deriveAnswers } from "../courseDerive.js";
 import { type CourseReviewHandler, applyEditsToBlocks } from "../ocrReview.js";
@@ -159,14 +160,17 @@ export function createCourseImport(ctx: CourseContext) {
     return reviewPages(client, job.id, pages, review);
   }
 
-  /** Turn recognised pages into a saved course with its draft outline. */
-  async function buildCourse(
+  /**
+   * A course from recognised pages, with its draft outline, as the events that store it. Nothing
+   * is written yet.
+   */
+  async function planCourse(
     pages: OcrPage[],
     title: string,
     source: Course["source"],
     onProgress?: (p: ImportProgress) => void,
     units?: (courseId: string) => Unit[],
-  ): Promise<string> {
+  ): Promise<{ courseId: string; outline: Unit[]; blocks: Block[]; events: AppEvent[] }> {
     if (pages.every((p) => !p.text.trim())) throw new Error("No text was found in this file.");
     onProgress?.({ stage: "outline", done: 0, total: 1, message: "Finding units and exercises" });
     const courseId = crypto.randomUUID();
@@ -186,14 +190,31 @@ export function createCourseImport(ctx: CourseContext) {
       pageCount: pages.length,
       created: clock(),
     };
+    return {
+      courseId,
+      outline,
+      blocks,
+      events: [
+        { type: "CourseImported", course },
+        { type: "UnitDefined", courseId, units: outline },
+        { type: "BlocksExtracted", courseId, blocks },
+      ],
+    };
+  }
+
+  /** Turn recognised pages into a saved course with its draft outline. */
+  async function buildCourse(
+    pages: OcrPage[],
+    title: string,
+    source: Course["source"],
+    onProgress?: (p: ImportProgress) => void,
+    units?: (courseId: string) => Unit[],
+  ): Promise<string> {
+    const plan = await planCourse(pages, title, source, onProgress, units);
     // One write, so a save that fails halfway leaves no course behind for a retry to double.
-    await repo.appendAll([
-      { type: "CourseImported", course },
-      { type: "UnitDefined", courseId, units: outline },
-      { type: "BlocksExtracted", courseId, blocks },
-    ]);
+    await repo.appendAll(plan.events);
     onProgress?.({ stage: "outline", done: 1, total: 1, message: "Outline ready" });
-    return courseId;
+    return plan.courseId;
   }
 
   async function resumeImport(
@@ -297,26 +318,31 @@ export function createCourseImport(ctx: CourseContext) {
 
   // ------------------------------------------------------------------ analysis
 
-  async function analyzeCourse(
+  /**
+   * The exercises and word lists of the theme units, read from the blocks, as events. Nothing is
+   * written, so a pack can store its new course together with them.
+   */
+  async function unitAnalysis(
     courseId: string,
+    units: readonly Unit[],
+    blocks: readonly Block[],
     onProgress?: (p: ImportProgress) => void,
     overlay?: CoursePack,
-  ): Promise<{ matched: number; missing: number; texts: number; textsFailed: number }> {
-    const course = await courseOrThrow(courseId);
-    const blocks = await repo.courseBlocks(courseId);
+  ) {
     const client = await deps.nlp();
     const derive: DeriveClient = {
       // Forms are optional (fewer matches); an outage shows in the degraded indicator.
       forms: (lang, lemmas) => client.forms(lang, lemmas).catch(() => ({})),
       analyzeText: (lang, texts) => client.analyzeText(lang, texts),
     };
-    const themes = course.units.filter((u) => u.kind === "theme" || u.kind === "other");
-    const wordLists = unitWordLists(blocks, course.units);
+    const themes = units.filter((u) => u.kind === "theme" || u.kind === "other");
+    const wordLists = unitWordLists(blocks, units);
 
     let step = 0;
     let matched = 0;
     let missing = 0;
     const total = themes.length * 2 + 1;
+    const events: AppEvent[] = [];
     for (const unit of themes) {
       onProgress?.({
         stage: "exercises",
@@ -341,16 +367,27 @@ export function createCourseImport(ctx: CourseContext) {
           previous.find((p) => p.number === e.number),
         ),
       );
-      await repo.append({ type: "BookExerciseExtracted", courseId, unitN: unit.n, exercises });
+      events.push({ type: "BookExerciseExtracted", courseId, unitN: unit.n, exercises });
       const words = packUnit?.words.length ? packUnit.words : wordLists.get(unit.n);
       if (words && words.length > 0) {
-        await repo.append({ type: "UnitWordsSet", courseId, unitN: unit.n, words });
+        events.push({ type: "UnitWordsSet", courseId, unitN: unit.n, words });
       }
     }
-    const texts = await importUnitTexts(courseId, themes, blocks, onProgress, step, total);
-    onProgress?.({ stage: "done", done: total, total, message: "Course ready" });
+    return { events, themes, matched, missing, step, total };
+  }
+
+  async function analyzeCourse(
+    courseId: string,
+    onProgress?: (p: ImportProgress) => void,
+  ): Promise<{ matched: number; missing: number; texts: number; textsFailed: number }> {
+    const course = await courseOrThrow(courseId);
+    const blocks = await repo.courseBlocks(courseId);
+    const a = await unitAnalysis(courseId, course.units, blocks, onProgress);
+    await repo.appendAll(a.events);
+    const texts = await importUnitTexts(courseId, a.themes, blocks, onProgress, a.step, a.total);
+    onProgress?.({ stage: "done", done: a.total, total: a.total, message: "Course ready" });
     deps.changed();
-    return { matched, missing, ...texts };
+    return { matched: a.matched, missing: a.missing, ...texts };
   }
 
   /** Add the reading texts and transcripts of units to Your texts (skipping ones already there). */
@@ -427,8 +464,8 @@ export function createCourseImport(ctx: CourseContext) {
     readPending,
     writePending,
     ocrPages,
-    buildCourse,
-    analyzeCourse,
+    planCourse,
+    unitAnalysis,
     importUnitTexts,
     services: {
       importCourse,
