@@ -4,9 +4,9 @@
  * pages longer than one phone screen. `BOOK_SHOTS=<dir>` also saves screenshots there (phone
  * and computer, light and dark).
  */
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
-import { fakeNlp } from "./fakeNlp.js";
+import { analyze, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
 
 const SHOTS = process.env["BOOK_SHOTS"];
@@ -26,6 +26,38 @@ async function openStory(page: Page): Promise<void> {
   await finishOnboarding(page);
   await expect(page.locator(".book .k-reader .k-tok").first()).toBeVisible();
   await page.waitForTimeout(600);
+}
+
+/**
+ * A long story of several screens to a page, in the demo. A new learner's start writes 5,000 words
+ * to the database first. With ten tests at once that took 27 of the 60 s a test has.
+ */
+async function openLongStory(page: Page): Promise<void> {
+  await page.goto("/?demo");
+  await page.goto("/library");
+  await page.locator("summary", { hasText: "Other levels" }).first().click();
+  await page
+    .getByRole("button", { name: /Eline Vere/ })
+    .first()
+    .click();
+  await expect(page.locator(".book .k-tok").first()).toBeVisible();
+  await page.waitForTimeout(600);
+}
+
+/** The lowest word on this screen. */
+async function lowestWord(page: Page): Promise<Locator> {
+  const i = await page.evaluate(() => {
+    const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+    let best: { i: string; y: number } | null = null;
+    for (const el of document.querySelectorAll<HTMLElement>(".book .k-tok[data-i]")) {
+      const r = el.getBoundingClientRect();
+      if (r.left < vp.left || r.right > vp.right || r.bottom > vp.bottom) continue;
+      if (!best || r.top > best.y) best = { i: el.dataset["i"]!, y: r.top };
+    }
+    return best?.i ?? null;
+  });
+  expect(i).not.toBeNull();
+  return page.locator(`.book .k-tok[data-i="${i}"]`);
 }
 
 /** A point in the middle third of the page that is not on a word. */
@@ -69,27 +101,64 @@ test.describe("phone 412px", () => {
 
   test("a word low on the screen stays above the word card", async ({ page }) => {
     await openStory(page);
-    // The lowest word on this screen.
-    const i = await page.evaluate(() => {
-      const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
-      let best: { i: string; y: number } | null = null;
-      for (const el of document.querySelectorAll<HTMLElement>(".book .k-tok[data-i]")) {
-        const r = el.getBoundingClientRect();
-        if (r.left < vp.left || r.right > vp.right || r.bottom > vp.bottom) continue;
-        if (!best || r.top > best.y) best = { i: el.dataset["i"]!, y: r.top };
-      }
-      return best?.i ?? null;
-    });
-    expect(i).not.toBeNull();
-    const word = page.locator(`.book .k-tok[data-i="${i}"]`);
+    const word = await lowestWord(page);
     await word.click();
     const sheet = page.locator(".inspector-panel");
-    await expect(sheet).toBeVisible();
-    await page.waitForTimeout(700);
+    // The card has its word and stands still with its buttons on screen, and so does the text.
+    await expect
+      .poll(() =>
+        sheet.evaluate((el) => {
+          const buttons = el.querySelector(".k-inspector-peek")?.getBoundingClientRect();
+          const moving = [el, document.querySelector(".book-vp")!].some(
+            (x) => x.getAnimations().length > 0,
+          );
+          return !moving && !!buttons && buttons.bottom <= window.innerHeight;
+        }),
+      )
+      .toBe(true);
     const w = (await word.boundingBox())!;
     const s = (await sheet.boundingBox())!;
     expect(w.y + w.height).toBeLessThanOrEqual(s.y);
     await shot(page, "book-phone-word-low");
+  });
+
+  test("a word low on the screen lifts with the word card, not after it", async ({ page }) => {
+    await openStory(page);
+    const word = await lowestWord(page);
+    // The database answers nothing until the test lets it, so the card opens without its word.
+    await page.evaluate(() => {
+      const held: (() => void)[] = [];
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (this: Worker, ...args: never[]) {
+        held.push(() => Reflect.apply(post, this, args));
+      };
+      (window as unknown as { __answer: () => void }).__answer = () => {
+        Worker.prototype.postMessage = post;
+        for (const send of held) send();
+      };
+    });
+    await word.click();
+    const sheet = page.locator(".inspector-panel");
+    await expect(sheet).toBeVisible();
+    // The reader measures again for 450 ms after the tap. The word comes later than that.
+    await page.waitForTimeout(700);
+    await expect(sheet.locator(".k-inspector-peek")).toHaveCount(0);
+    // The card now takes a minute to grow, so a lift that waits for its end never comes.
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--dur-slow", "60s");
+      (window as unknown as { __answer: () => void }).__answer();
+    });
+    await expect(sheet.locator(".k-inspector-peek")).toBeVisible();
+    /** How far the word ends above the place where the card comes to rest. */
+    const clear = async () => {
+      const w = (await word.boundingBox())!;
+      const rest = await sheet.evaluate(
+        (el) => window.innerHeight - parseFloat(el.style.getPropertyValue("--sheet-peek")),
+      );
+      return rest - (w.y + w.height);
+    };
+    await expect.poll(clear).toBeGreaterThanOrEqual(0);
+    expect(await sheet.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0);
   });
 
   test("a tap on the right side turns to the next screen of the text", async ({ page }) => {
@@ -114,17 +183,50 @@ test.describe("phone 412px", () => {
     await expect(where).toHaveText(first ?? "");
   });
 
-  test("two quick taps turn two screens: a tap during a turn is not lost", async ({ page }) => {
+  test("a finger swipe near the screen's edge turns both ways (34px gesture line)", async ({
+    page,
+  }) => {
+    // The Android app's system bars: 32px on top, the 34px gesture line at the bottom.
+    await page.addInitScript(() => {
+      (window as { VuurtorenInsets?: { get(): string } }).VuurtorenInsets = {
+        get: () => '{"top":32,"right":0,"bottom":34,"left":0}',
+      };
+    });
     await openStory(page);
-    // A long story, so two turns stay within its first page.
-    await page.goto("/library");
-    await page.locator("summary", { hasText: "Other levels" }).first().click();
-    await page
-      .getByRole("button", { name: /Eline Vere/ })
-      .first()
-      .click();
-    await expect(page.locator(".book .k-tok").first()).toBeVisible();
-    await page.waitForTimeout(600);
+    const where = page.locator(".book-left");
+    await expect(where).toHaveText(/^(Page )?1 of \d+/);
+    const first = await where.textContent();
+    const vp = (await page.locator(".book-vp").boundingBox())!;
+    const y = vp.y + vp.height / 2;
+    const swipe = async (from: number, to: number) => {
+      const cdp = await page.context().newCDPSession(page);
+      const at = (x: number, k: number) => [{ x, y: y + k, id: 1, radiusX: 4, radiusY: 4 }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from, 0) });
+      for (let k = 1; k <= 6; k++)
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: at(from + ((to - from) * k) / 6, k),
+        });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.detach();
+    };
+    // The first two swipes start 24px from a side, just past the 20px Android keeps for its back
+    // gesture.
+    await swipe(412 - 24, 412 * 0.3);
+    await expect(where).not.toHaveText(first ?? "");
+    await page.waitForTimeout(800);
+    await swipe(24, 412 * 0.7);
+    await expect(where).toHaveText(first ?? "");
+    // A swipe from the very edge is Android's back gesture: the page stays.
+    await page.waitForTimeout(800);
+    await swipe(412 - 8, 412 * 0.3);
+    await page.waitForTimeout(800);
+    await expect(where).toHaveText(first ?? "");
+  });
+
+  test("two quick taps turn two screens: a tap during a turn is not lost", async ({ page }) => {
+    // Two turns stay within its first page.
+    await openLongStory(page);
     // Where the text stands: the first word fully on screen.
     const firstShown = () =>
       page.evaluate(() => {
@@ -208,16 +310,8 @@ test.describe("phone 412px", () => {
       if (m.type() === "error" && /reading 'slice'|undefined is not an object/.test(m.text()))
         errors.push(m.text());
     });
-    await openStory(page);
-    // A long story: its pages run over several screens, so turning moves to later pages.
-    await page.goto("/library");
-    await page.locator("summary", { hasText: "Other levels" }).first().click();
-    await page
-      .getByRole("button", { name: /Eline Vere/ })
-      .first()
-      .click();
-    await expect(page.locator(".book .k-tok").first()).toBeVisible();
-    await page.waitForTimeout(600);
+    // Turning moves to later pages.
+    await openLongStory(page);
     const words = page.locator(".book .k-tok[data-i]");
     const vp = (await page.locator(".book-vp").boundingBox())!;
     const onScreen = await words.evaluateAll((els) => {
@@ -294,3 +388,102 @@ test.describe("computer 1440px", () => {
     await shot(page, "book-desk-dark");
   });
 });
+
+/** Give every sentence a grammar mark, with a fake server that finds a hit at its first word. */
+async function markEverySentence(page: Page): Promise<void> {
+  await page.route("**/nlp/grammar", async (route) => {
+    const { texts } = route.request().postDataJSON() as { texts: string[] };
+    const hits = texts.map((text) => {
+      const first = new Map<number, { i: number; sent: number; start: number; end: number }>();
+      for (const t of analyze(text).tokens)
+        if (t.is_word && !first.has(t.sent)) first.set(t.sent, t);
+      return [...first.values()].map((t) => ({
+        topic: "separable-verbs",
+        tokens: [t.i],
+        sent: t.sent,
+        start: t.start,
+        end: t.end,
+        note: "",
+      }));
+    });
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(hits),
+    });
+  });
+}
+
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+]) {
+  for (const pages of ["turn", "scroll"] as const) {
+    test.describe(`${size.width}px, ${pages === "turn" ? "Book" : "Scroll"}`, () => {
+      test.use({ viewport: size });
+
+      test("a grammar mark sits beside the first line of its sentence", async ({ page }) => {
+        await page.addInitScript(
+          (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p })),
+          pages,
+        );
+        await fakeNlp(page);
+        await fakeAnki(page);
+        await page.goto("/");
+        await finishOnboarding(page);
+        await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+        await markEverySentence(page);
+        // Sentences of different lengths, so some start a line in the middle of a paragraph.
+        const sentences = [
+          "De buurvrouw koopt verse kaas op de markt.",
+          "Vandaag is het mooi weer in de stad.",
+          "Ik bel mijn zus op.",
+          "Ze woont in Utrecht, een mooie stad met veel grachten.",
+          "Zij neemt een boek mee, want de reis met de trein naar het noorden duurt lang.",
+          "Het regent.",
+          "Morgen gaan we samen naar de bakker.",
+          "De kat slaapt de hele dag op de bank bij het raam.",
+          "Wij eten om zes uur.",
+        ];
+        const text = Array.from({ length: 8 }, (_, q) =>
+          Array.from({ length: 7 }, (_, k) => sentences[(q * 2 + k) % 9]).join(" "),
+        ).join("\n\n");
+        await page.goto("/import");
+        await page.getByLabel("Dutch text", { exact: true }).fill(text);
+        await page.getByRole("button", { name: "Add text" }).click();
+        await page.waitForURL(/\/read\//);
+        await expect(page.locator(".k-gmark").first()).toBeAttached();
+        await page.evaluate(() => document.fonts.ready);
+        // Each mark against the first word of its sentence: the line that word is on, and
+        // whether the sentence starts that line after an earlier line of its paragraph.
+        const marks = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".k-gmark")].map((m) => {
+            const words = [...m.closest("p")!.querySelectorAll<HTMLElement>(".k-tok")];
+            const word = words.find(
+              (w) => m.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING,
+            )!;
+            const before = words[words.indexOf(word) - 1];
+            const line = word.getClientRects()[0]!;
+            const mark = m.getBoundingClientRect();
+            return {
+              sent: m.dataset["sent"],
+              middle: (mark.top + mark.bottom) / 2,
+              top: line.top,
+              bottom: line.bottom,
+              startsLine: !!before && before.getClientRects()[0]!.bottom <= line.top,
+            };
+          }),
+        );
+        expect(marks.length).toBeGreaterThan(4);
+        expect(
+          marks.some((m) => m.startsLine),
+          "a sentence starts a line",
+        ).toBe(true);
+        for (const m of marks) {
+          expect(m.middle, `the mark of sentence ${m.sent}`).toBeGreaterThan(m.top);
+          expect(m.middle, `the mark of sentence ${m.sent}`).toBeLessThan(m.bottom);
+        }
+      });
+    });
+  }
+}

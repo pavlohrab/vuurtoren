@@ -56,6 +56,17 @@ describe("Reader", () => {
     expect(paras[1]?.textContent).toBe("Het huis is groot.");
   });
 
+  it("a grammar mark that arrives keeps the first word of its sentence, and its focus", () => {
+    const f = fixture(TEXT);
+    const { container, rerender } = render(<Reader {...f} />);
+    const word = container.querySelector<HTMLElement>(".k-tok")!;
+    act(() => word.focus());
+    rerender(<Reader {...f} marks={new Map([[0, "Grammar: Separable verbs"]])} />);
+    expect(container.querySelector(".k-gmark")).not.toBeNull();
+    expect(word).toBeInTheDocument();
+    expect(word).toHaveFocus();
+  });
+
   it("marks word-state labels", () => {
     const f = fixture(TEXT, { 1: "introduce", 3: "new", 6: "learning", 7: "gloss" });
     render(<Reader {...f} />);

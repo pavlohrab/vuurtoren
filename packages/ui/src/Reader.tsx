@@ -471,9 +471,16 @@ function ReaderView({
       if (t.sent !== lastSent) {
         lastSent = t.sent;
         const label = marks?.get(t.sent);
-        if (label !== undefined) out[out.length - 1]?.push(renderMark(t.sent, label));
-      }
-      out[out.length - 1]?.push(renderToken(t));
+        // The mark and the sentence's first word share one span, so the mark goes to the next
+        // line with the word. Every sentence has the span, also without a mark. A mark that
+        // arrives later then leaves the word and its focus in place.
+        out[out.length - 1]?.push(
+          <span key={`sent-${t.i}`}>
+            {label !== undefined ? renderMark(t.sent, label) : null}
+            {renderToken(t)}
+          </span>,
+        );
+      } else out[out.length - 1]?.push(renderToken(t));
       cursor = t.end;
     }
     addGap(text.slice(cursor, regionEnd));

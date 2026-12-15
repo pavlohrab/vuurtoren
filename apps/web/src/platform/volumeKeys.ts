@@ -1,7 +1,7 @@
 /**
  * Android: the volume keys turn the reader's pages, when the reader asks for them. The app
  * (MainActivity.kt) offers `window.VuurtorenKeys`; while the page has said yes, a press of
- * volume down or up comes to `window.__vuurtorenVolumeKey(1 | -1)` instead of changing the
+ * volume down or up comes to `window.__vuurtorenVolumeKey(1 | -1, repeat)` instead of changing the
  * volume. Everywhere else there are no such keys.
  */
 import { onSounding } from "../audio/play.js";
@@ -9,7 +9,7 @@ import { onSounding } from "../audio/play.js";
 declare global {
   interface Window {
     VuurtorenKeys?: { setVolumeKeys(on: boolean): void };
-    __vuurtorenVolumeKey?: (dir: number) => void;
+    __vuurtorenVolumeKey?: (dir: number, repeat?: number) => void;
   }
 }
 
@@ -25,7 +25,11 @@ export function hasVolumeKeys(): boolean {
 export function takeVolumeKeys(onKey: (dir: 1 | -1) => void): () => void {
   const bridge = typeof window === "undefined" ? undefined : window.VuurtorenKeys;
   if (!bridge) return () => {};
-  const handler = (dir: number) => onKey(dir < 0 ? -1 : 1);
+  // A held key sends repeats (repeat > 0); only the first press turns. An older app sends no count.
+  const handler = (dir: number, repeat?: number) => {
+    if (repeat !== undefined && repeat > 0) return;
+    onKey(dir < 0 ? -1 : 1);
+  };
   window.__vuurtorenVolumeKey = handler;
   try {
     bridge.setVolumeKeys(true);

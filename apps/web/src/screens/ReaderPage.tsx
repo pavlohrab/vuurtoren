@@ -109,6 +109,8 @@ type Place = NonNullable<ReadingView["text"]["place"]>;
  * older place into the cache, so the save after a pass reads it from here.
  */
 const newestPlace = new Map<string, Place>();
+/** A page's save failed right after the save it waited for: the reader already has that error. */
+class SavedErrorShown extends Error {}
 /** On a phone the reading controls go again after this long without a touch on them. */
 const CONTROLS_IDLE_MS = 4000;
 /** On a computer the bar's reading tools fade after this long without the mouse or a key. */
@@ -125,6 +127,13 @@ const READING_KEYS = new Set([
 /** A phone-sized window: the reader opens there with its controls hidden. */
 const phoneWide = () =>
   window.matchMedia?.("(max-width: 699px), (max-height: 559px)").matches === true;
+
+/** The sentence numbers of a page's words, in text order. */
+function sentencesOf(p: SegmentPlan, tokens: readonly { sent: number }[]): number[] {
+  return [...new Set(p.tokens.map((t) => tokens[t.i]?.sent).filter((s) => s !== undefined))].sort(
+    (a, b) => a - b,
+  );
+}
 
 /** Words that count as reading on a page (not punctuation or ignored tokens). */
 const isWord = (t: { label: string }) => t.label !== "nonword" && t.label !== "ignored";
@@ -281,6 +290,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [complete, setComplete] = useState(startDone);
   /** The "this text is hard for you" note was closed for this text. */
   const [hardSeen, setHardSeen] = useState(() => readLocal(`${HARD_SEEN}${textId}`) === "1");
+  /** The help note was offered on the first page: it stays until it is dismissed. */
+  const [hardOffered, setHardOffered] = useState(false);
   /** The reader's speed (words a minute), read once and kept current as pages are finished. */
   const [wpm, setWpm] = useState(() => Number(readLocal(WPM_KEY)) || DEFAULT_WPM);
   /** Bumped when the plan is deliberately recomputed (new-word budget changed). */
@@ -822,23 +833,30 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // only the blanks' meanings (the hint), Gloss whatever the dial selects.
   // Blanks: always in Cloze mode; in Gloss mode only when the user turns them on.
   const blanks = mode === "cloze" || (mode === "gloss" && (settingsQ.data?.glossClozes ?? false));
-  // The words that get help, per segment: the current one and the ones near it in the flow, so
-  // help is there when the reader is. One query per segment, so moving on fetches
-  // only the new one (the pair used to be fetched again as a new set).
+  const englishAI = prefs.englishAI && aiReady;
+  // The segments that get their English, in the order they are asked for: the current one, three
+  // ahead (a spread shows up to four), the one behind. Then the ones asked for before: a segment
+  // behind the reader keeps its English, because dropping it moved the text after a turn. One
+  // the reader was never near is not asked for: its English would move the text as it lands.
+  const near = useMemo(
+    () => [current, current + 1, current + 2, current + 3, current - 1].filter((k) => !!plans?.[k]),
+    [plans, current],
+  );
+  // What was asked for counts for one way of asking. A new plan (`epoch`), mode or help setting
+  // lays the text out again anyway, and keeping the list would ask for all of it again at once.
+  // A new text is a new page (its key). "Read it again" keeps the list: those answers are here.
+  const askKey = [epoch, mode, glossHelp, blanks, prefs.clozeMeaning, englishAI].join();
+  const [asked, setAsked] = useState<{ key: string; segs: number[] }>({ key: askKey, segs: [] });
+  const helpSegs = useMemo(() => {
+    const before = asked.key === askKey ? asked.segs : [];
+    return [...near, ...before.filter((k) => !near.includes(k) && !!plans?.[k])];
+  }, [near, asked, askKey, plans]);
+  // The words that get help, per segment. One query per segment, so moving on fetches only the
+  // new one (the pair used to be fetched again as a new set).
   const glossSets = useMemo(() => {
     if (!plan) return [];
-    // A spread can show three or four segments: one back and three ahead (the left page after a
-    // turn had no English).
-    const near: [number, SegmentPlan][] = [
-      current - 1,
-      current,
-      current + 1,
-      current + 2,
-      current + 3,
-    ]
-      .filter((k) => k >= 0 && !!plans?.[k])
-      .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!]);
-    return near
+    return helpSegs
+      .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!])
       .map(([seg, p]) => {
         let idx: number[] = [];
         // Detached particles ("op" in "bel ... op") share their verb's translation: show it once.
@@ -853,7 +871,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         return { seg, idx: [...new Set(idx)].sort((a, b) => a - b) };
       })
       .filter((g) => g.idx.length > 0);
-  }, [plan, plans, current, glossHelp, mode, data?.tokens, blanks, prefs.clozeMeaning]);
+  }, [plan, plans, current, helpSegs, glossHelp, mode, data?.tokens, blanks, prefs.clozeMeaning]);
   // The segment on screen first; the others once it is in (SPEED: the language server takes
   // seconds per request, and five at once kept the one on screen waiting).
   const glossHere = glossSets.find((g) => g.seg === current);
@@ -888,11 +906,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     return { glosses: text, glossNotes: notes };
   }, [glossSets, glossData]);
 
-  // The pages whose grammar shows: the current one, and in Scroll the ones near it too (the same
-  // as Gloss), because several can be on screen.
+  // The pages whose grammar shows: the same ones as the English, in Book too (a spread shows two
+  // pages, and a mark sits in the margin, so it does not move the text).
   const grammarPages = useMemo(
-    () => (book ? (plan ? [plan] : []) : flowPlans.slice(Math.max(0, current - 1), current + 4)),
-    [book, plan, flowPlans, current],
+    () => helpSegs.map((k) => flowPlans[k]).filter((p) => p !== undefined),
+    [helpSegs, flowPlans],
   );
   const pageTokens = useMemo(
     () => new Set(grammarPages.flatMap((p) => p.tokens.map((t) => t.i))),
@@ -903,35 +921,37 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const side = mode === "side";
 
   const audio = useReaderAudio();
-  const englishAI = prefs.englishAI && aiReady;
-  // The sentences that get their English: the page's, one segment back and three ahead (what a
-  // spread can show), one query per segment, so moving on fetches only the new one.
+  // The sentences that get their English, per segment (the same segments, the same order), one
+  // query per segment.
   const pairSets = useMemo(() => {
     if (!plan || !side || !data) return [];
-    const near: [number, SegmentPlan][] = [
-      current - 1,
-      current,
-      current + 1,
-      current + 2,
-      current + 3,
-    ]
-      .filter((k) => k >= 0 && !!plans?.[k])
-      .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!]);
-    return near.map(([seg, p]) => {
-      const sents = new Set<number>();
-      for (const t of p.tokens) {
-        const sent = data.tokens[t.i]?.sent;
-        if (sent !== undefined) sents.add(sent);
-      }
-      return { seg, sents: [...sents].sort((a, b) => a - b) };
-    });
-  }, [plan, plans, current, side, data]);
+    return helpSegs.map((seg) => ({
+      seg,
+      sents: sentencesOf(seg === current ? plan : plans![seg]!, data.tokens),
+    }));
+  }, [plan, plans, current, helpSegs, side, data]);
   const sentenceList = useMemo(() => pairSets.flatMap((p) => p.sents), [pairSets]);
+  const pairKey = (p: (typeof pairSets)[number]) => [
+    "pairs",
+    textId,
+    p.seg,
+    englishAI,
+    p.sents.join(","),
+  ];
+  // The segment on screen first here too.
+  const pairsHere = pairSets.find((p) => p.seg === current && p.sents.length > 0);
+  const pairsReady = !pairsHere || qc.getQueryState(pairKey(pairsHere))?.status === "success";
+  // Remember what is asked for now. The ones near wait for the current one, so they count once
+  // it is in.
+  const asking = !plan ? [] : hereReady && pairsReady ? near : [current];
+  const askedSegs = asked.key === askKey ? asked.segs : [];
+  if (asked.key !== askKey || asking.some((k) => !askedSegs.includes(k)))
+    setAsked({ key: askKey, segs: [...new Set([...askedSegs, ...asking])] });
   const pairData = useQueries({
     queries: pairSets.map((p) => ({
-      queryKey: ["pairs", textId, p.seg, englishAI, p.sents.join(",")],
+      queryKey: pairKey(p),
       queryFn: () => services.sentencePairs(textId, p.sents, { ai: englishAI }),
-      enabled: p.sents.length > 0,
+      enabled: p.sents.length > 0 && (p.seg === current || pairsReady),
       staleTime: Infinity,
       // Without pairs because the language server was not ready: ask again until it answers;
       // slowly when every sentence already shows its English (a phone away from its computer).
@@ -972,11 +992,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     if (!marksOn || focusTopic || side) return out;
     // Each page on its own, so a page keeps its marks while the reader scrolls.
     for (const p of grammarPages) {
-      const sents = new Set<number>();
-      for (const t of p.tokens) {
-        const sent = data?.tokens[t.i]?.sent;
-        if (sent !== undefined) sents.add(sent);
-      }
+      const sents = new Set(sentencesOf(p, data?.tokens ?? []));
       for (const [sent, m] of marginMarks(hits, markContext, sents))
         if (!out.has(sent)) out.set(sent, m);
     }
@@ -987,7 +1003,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     [marks],
   );
   const openMarkData = openMark ? marks.get(openMark.sent) : undefined;
-  // Focus topic: its hits on this page, in text order (for the count and ‹ ›).
+  // Focus topic: its hits on the pages near the reader (`grammarPages`), in text order (for the
+  // count and ‹ ›).
   const focusHits = useMemo(
     () =>
       focusTopic
@@ -1003,12 +1020,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     for (const h of shown) for (const i of h.tokens) out.set(i, label);
     return out;
   }, [focusTopic, focusHits, openMarkData]);
-  // In Scroll the pages near the reader change as they move: the hit jumped to stays the same one.
+  // The pages near the reader change as they read: the hit jumped to stays the same one.
   const [hitsWere, setHitsWere] = useState(focusHits);
   if (plan && hitsWere !== focusHits) {
     setHitsWere(focusHits);
     const hit = hitIndex !== null ? hitsWere[hitIndex] : undefined;
-    if (!book && hit) {
+    if (hit) {
       const k = focusHits.indexOf(hit);
       setHitIndex(k >= 0 ? k : null);
     }
@@ -1084,11 +1101,16 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const later = [window.setTimeout(run, 200), window.setTimeout(run, 450)];
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(run) : null;
     ro?.observe(sheet);
+    // The sheet's box keeps its size when the entry arrives or the sheet is pulled up. Only the
+    // peek's height in its style, or `data-sheet`, says where it comes to rest now.
+    const grown = new MutationObserver(run);
+    grown.observe(sheet, { attributeFilter: ["style", "data-sheet"] });
     sheet.addEventListener("transitionend", run);
     return () => {
       cancelAnimationFrame(frame);
       later.forEach((t) => window.clearTimeout(t));
       ro?.disconnect();
+      grown.disconnect();
       sheet.removeEventListener("transitionend", run);
     };
   }, [flow, selected, inspectorOpen]);
@@ -1169,12 +1191,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const recordSegment = async (seg: number, p: SegmentPlan) => {
     // A pass and Finish can meet on one page: the second waits for the save that is running, and
     // saves the page itself only when that one failed.
-    while (saving.current.has(seg)) await saving.current.get(seg)!.catch(() => {});
+    let waitedFailed = false;
+    while (saving.current.has(seg))
+      await saving.current.get(seg)!.catch(() => {
+        waitedFailed = true;
+      });
     if (!data || finished.current.has(seg) || seg < data.text.lastSegment) return;
     const save = saveSegment(data, seg, p);
     saving.current.set(seg, save);
     try {
       await save;
+    } catch (e) {
+      // The save it waited for also failed, and that error is already on screen.
+      throw waitedFailed ? new SavedErrorShown() : e;
     } finally {
       saving.current.delete(seg);
     }
@@ -1253,7 +1282,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       }
       setSegment(n);
     } catch (e) {
-      toast("Could not save your progress", errorText(e));
+      if (!(e instanceof SavedErrorShown)) toast("Could not save your progress", errorText(e));
     } finally {
       passing.current = false;
       // A place saved during this pass is older than the pages recorded after it, so it is saved
@@ -1293,7 +1322,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       setComplete(true);
       void qc.invalidateQueries({ queryKey: ["activity"] });
     } catch (e) {
-      toast("Could not save your progress", errorText(e));
+      if (!(e instanceof SavedErrorShown)) toast("Could not save your progress", errorText(e));
     } finally {
       setFinishing(false);
     }
@@ -1525,48 +1554,58 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     );
   }
 
+  // The help note sits above the text, outside the flow. Offered on the first page of a text
+  // opened at its start, it stays until it is dismissed: leaving after a turn, it moved the text.
+  if (
+    !hardOffered &&
+    current === 0 &&
+    resume === 0 &&
+    pageNeedsHelp(
+      plan.newTypes.length,
+      settingsQ.data?.newWords ?? "auto",
+      data.staircase.newWordBudget,
+      plan.tokens.filter((t) => t.label !== "nonword").length,
+    ) &&
+    !data.text.sourceRef?.startsWith("story:")
+  )
+    setHardOffered(true);
+  const helpNote =
+    hardOffered && mode !== "gloss" && !hardSeen ? (
+      <div className="reader-hard" role="note">
+        {/* The two modes that help with a hard text, by their full names. */}
+        <span>
+          This text has many new words. Side by side shows the English of each sentence, and Gloss
+          shows the meaning of the new words.
+        </span>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            closeHard();
+            setMode("side");
+          }}
+        >
+          Side by side
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            closeHard();
+            setMode("gloss");
+          }}
+        >
+          Gloss
+        </Button>
+        <Button size="sm" variant="ghost" onClick={closeHard}>
+          Dismiss
+        </Button>
+      </div>
+    ) : null;
   // The words to practise at the end: all of the text's taps.
   const endTaps = [...new Set([...pageTaps.values()].flat())];
   const pageBody = (
     <>
-      {current === 0 &&
-      pageNeedsHelp(
-        plan.newTypes.length,
-        settingsQ.data?.newWords ?? "auto",
-        data.staircase.newWordBudget,
-        plan.tokens.filter((t) => t.label !== "nonword").length,
-      ) &&
-      mode !== "gloss" &&
-      !hardSeen &&
-      !data.text.sourceRef?.startsWith("story:") ? (
-        <div className="reader-hard" role="note">
-          {/* Help right where it's needed: the English under each sentence, in the book. */}
-          <span>Want some help with this text?</span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              closeHard();
-              setMode("side");
-            }}
-          >
-            Show English
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              closeHard();
-              setMode("gloss");
-            }}
-          >
-            Show word meanings
-          </Button>
-          <Button size="sm" variant="ghost" onClick={closeHard}>
-            Dismiss
-          </Button>
-        </div>
-      ) : null}
       {/* Every page shows as one flow, so the notice is for the whole text. */}
       {mode === "cloze" && flowPlans.every((p) => p.clozes.length === 0) ? (
         <p className="reader-cloze-empty" role="status">
@@ -1828,6 +1867,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             </button>
           </div>
         ) : null}
+        {book || flowStart ? helpNote : null}
         {book ? (
           <BookPages
             pageKey={`flow-${epoch}`}

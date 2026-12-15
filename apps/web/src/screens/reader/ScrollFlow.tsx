@@ -169,7 +169,8 @@ export function ScrollFlow(props: Props) {
       target = el;
     }
     if (!target) return;
-    // At the first word of the text the scroll stays at the top: a note can sit above it.
+    // At the first word of the text the scroll stays at the top, so the Cloze notice above the
+    // first word stays in view.
     const first = target === root.querySelector(WORD);
     // The whole word shows, also the first half of a word broken by a hyphen.
     if (!first) root.scrollTop += offsetOf(root, target, true);
@@ -227,7 +228,7 @@ export function ScrollFlow(props: Props) {
     const el = root.querySelector<HTMLElement>(`.k-tok[data-i="${a.i}"]`);
     if (!el) return;
     const off = offsetOf(root, el);
-    // At the top of the text it stays at the top, with what sits above the first word.
+    // At the top of the text it stays at the top, with the Cloze notice above the first word.
     if (root.scrollTop < 1 && el === root.querySelector(WORD)) a.offset = off;
     else if (off !== a.offset) {
       root.scrollTop += off - a.offset;

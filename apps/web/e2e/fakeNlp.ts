@@ -83,7 +83,8 @@ const LEXICON: Record<string, Lex> = {
 export const SAMPLE_TEXT =
   "De buurvrouw koopt verse kaas op de markt. Zij koopt een brood en fietst naar huis.";
 
-function analyze(text: string): TextAnalysis {
+/** The fake analysis of `text`: one token per word or sign, sentences end at . ! ? */
+export function analyze(text: string): TextAnalysis {
   const tokens: Token[] = [];
   let sent = 0;
   for (const m of text.matchAll(/\p{L}+|\d+|[^\s\p{L}\d]/gu)) {

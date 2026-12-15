@@ -9,7 +9,7 @@ import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { levelFromVocabulary, marginMarks, topicPriority } from "./grammarMarks.js";
 import { DEFAULT_PREFS, readPrefs, writePrefs } from "./readerPrefs.js";
-import { fakeFlowLayout, scrollToWord } from "./fakeFlowLayout.js";
+import { fakeBookLayout, fakeFlowLayout, scrollToWord } from "./fakeFlowLayout.js";
 
 function setup(wrap: (s: AppServices) => AppServices = (s) => s, path = "/read/t-utrecht") {
   const history = createMemoryHistory({ initialEntries: [path] });
@@ -38,11 +38,20 @@ afterEach(() => {
 
 describe("grammar margin marks", () => {
   it("marks a sentence quietly; the mark underlines its hits and opens a popover", async () => {
-    setup();
-    const mark = await screen.findByRole("button", { name: "Grammar: Separable verbs" }, SLOW);
+    const { services } = setup();
+    // The mark of the first sentence, «bel … op».
+    const mark = (
+      await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW)
+    ).find((m) => m.dataset["sent"] === "0")!;
+    // One mark per marked sentence, each on a sentence with a hit.
+    const hitSents = new Set((await services.textGrammar("t-utrecht")).map((h) => String(h.sent)));
+    const marked = screen
+      .getAllByRole("button", { name: /^Grammar: / })
+      .map((m) => m.dataset["sent"]!);
+    expect(new Set(marked).size).toBe(marked.length);
+    for (const sent of marked) expect(hitSents).toContain(sent);
     // Clean text by default: nothing is underlined until the mark is opened.
     expect(tok("bel")).not.toHaveClass("k-tok--spot");
-    expect(screen.getAllByRole("button", { name: /^Grammar: / })).toHaveLength(1);
 
     await userEvent.click(mark);
     expect(mark).toHaveAttribute("aria-expanded", "true");
@@ -102,62 +111,97 @@ describe("grammar margin marks", () => {
     expect(screen.queryByRole("group", { name: "Highlight grammar" })).toBeNull();
   });
 
-  it("in Scroll the next page has its marks too; in Book only the current one", async () => {
+  it("the next page has its marks too, in Scroll and in Book", async () => {
+    const markedSentences = () =>
+      screen
+        .getAllByRole("button", { name: /^Grammar: / })
+        .map((m) => m.dataset["sent"])
+        .sort();
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();
     setup();
     await screen.findAllByRole("button", { name: /^Grammar: / }, SLOW);
-    const scroll = screen.getAllByRole("button", { name: /^Grammar: / }).length;
-    expect(scroll).toBeGreaterThan(1);
+    const scroll = markedSentences();
+    expect(scroll.length).toBeGreaterThan(1);
     cleanup();
+    restoreLayout();
+    restoreLayout = () => {};
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
     setup();
-    await screen.findByRole("button", { name: /^Grammar: / }, SLOW);
-    expect(screen.getAllByRole("button", { name: /^Grammar: / })).toHaveLength(1);
+    await screen.findAllByRole("button", { name: /^Grammar: / }, SLOW);
+    await waitFor(() => expect(markedSentences()).toEqual(scroll));
   });
+
+  /**
+   * The text in short pages that start at these words, opened at the saved place `at` (a page
+   * number).
+   */
+  const inPages = (firsts: string[], at: number) => (s: AppServices) => ({
+    ...s,
+    getReading: async (id: string) => {
+      const v = await s.getReading(id);
+      if (!v) return v;
+      const starts = firsts.map((w) => v.text.content.indexOf(w));
+      const all = v.plans.flatMap((p) => p.tokens);
+      return {
+        ...v,
+        text: { ...v.text, place: { segment: at, char: starts[at]! } },
+        plans: starts.map((charStart, k) => {
+          const charEnd = starts[k + 1] ?? v.text.content.length;
+          const inPage = (i: number) =>
+            v.tokens[i]!.start >= charStart && v.tokens[i]!.start < charEnd;
+          return {
+            ...v.plans[0]!,
+            segment: { ...v.plans[0]!.segment, charStart, charEnd },
+            tokens: all.filter((t) => inPage(t.i)),
+            clozes: [],
+          };
+        }),
+      };
+    },
+  });
+  const highlightStatus = () =>
+    within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status");
 
   it("in Scroll the hit jumped to stays the same one as the pages near the reader change", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();
-    // A page per sentence: from the last page, the first one is out of reach.
-    setup((s) => ({
-      ...s,
-      getReading: async (id) => {
-        const v = await s.getReading(id);
-        if (!v) return v;
-        const starts = ["Ik", "Ze", "Vandaag", "Ze"].map((w, k) =>
-          v.text.content.indexOf(w, k === 3 ? v.text.content.indexOf("vertrekt") : 0),
-        );
-        const all = v.plans.flatMap((p) => p.tokens);
-        return {
-          ...v,
-          plans: starts.map((charStart, k) => {
-            const charEnd = starts[k + 1] ?? v.text.content.length;
-            const inPage = (i: number) =>
-              v.tokens[i]!.start >= charStart && v.tokens[i]!.start < charEnd;
-            return {
-              ...v.plans[0]!,
-              segment: { ...v.plans[0]!.segment, charStart, charEnd },
-              tokens: all.filter((t) => inPage(t.i)),
-              clozes: [],
-            };
-          }),
-        };
-      },
-    }));
+    // Six short pages, opened at «omdat» (page 4): «bel» on page 0 is out of reach, and comes
+    // near when the reader goes back to «woont» (page 1).
+    setup(inPages(["Ik bel", "Ze woont", "een mooie", "Vandaag", "omdat", "Ze neemt"], 4));
     await userEvent.click(
       (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
     await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
-    const status = () =>
-      within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status");
-    expect(status()).toHaveTextContent("3 on this page");
-    for (let k = 0; k < 3; k++)
+    expect(highlightStatus()).toHaveTextContent("2 on this page");
+    for (let k = 0; k < 2; k++)
       await userEvent.click(screen.getByRole("button", { name: "Next one" }));
     expect(tok("neemt")).toHaveClass("k-tok--spot-current");
-    scrollToWord("neemt");
-    await waitFor(() => expect(status()).toHaveTextContent("2 of 2 on this page"));
+    scrollToWord("woont");
+    await waitFor(() => expect(highlightStatus()).toHaveTextContent("3 of 3 on this page"));
     expect(tok("neemt")).toHaveClass("k-tok--spot-current");
+  });
+
+  it("in Book the hit jumped to stays the same one after a turn back", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    // A screen starts at «Vandaag», so the reader stays in page 2 until the turn back.
+    const v = (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!;
+    const vandaag = v.tokens.find((t) => v.text.content.slice(t.start, t.end) === "Vandaag")!.i;
+    restoreLayout = fakeBookLayout(vandaag);
+    // Four short pages, opened at «Vandaag» (page 2): «bel» on page 0 is out of reach, and
+    // comes near when a turn back brings the reader into page 1.
+    setup(inPages(["Ik bel", "Ze woont", "Vandaag", "Ze neemt"], 2));
+    await userEvent.click(
+      (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    expect(highlightStatus()).toHaveTextContent("2 on this page");
+    await userEvent.click(screen.getByRole("button", { name: "Next one" }));
+    expect(tok("staat")).toHaveClass("k-tok--spot-current");
+    act(() => document.body.focus());
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+    await waitFor(() => expect(highlightStatus()).toHaveTextContent("2 of 3 on this page"));
+    expect(tok("staat")).toHaveClass("k-tok--spot-current");
   });
 
   it("the picker (in the … menu) suggests topics and searches the ones in the text", async () => {

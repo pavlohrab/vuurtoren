@@ -233,13 +233,21 @@ export function BookPages(props: Props) {
     latest.current.onScreen({ screen: s.screen, screens: s.screens, anchor: s.anchor });
   };
 
-  /** After a turn: remember the first word on the screen. */
-  const settle = () => {
+  /**
+   * Remember the first word on `screen`, without reporting it. A turn does this as it starts, so
+   * a measure during the turn keeps the screen it turns to.
+   */
+  const anchorAt = (screen: number) => {
     const s = st.current;
     const list = words();
-    const k = firstOnScreen(list.length, (i) => screenOf(list[i]!), s.screen);
+    const k = firstOnScreen(list.length, (i) => screenOf(list[i]!), screen);
     const i = k >= 0 ? Number(list[k]!.dataset["i"]) : NaN;
     s.anchor = Number.isFinite(i) ? i : s.anchor;
+  };
+
+  /** Remember the first word on the screen, and report it. */
+  const settle = () => {
+    anchorAt(st.current.screen);
     report();
   };
 
@@ -541,6 +549,7 @@ export function BookPages(props: Props) {
     try {
       if (how === "follow") {
         s.screen = to;
+        anchorAt(to);
         place();
         const step = s.layout?.step ?? 1;
         const ms = Math.max(140, SLIDE_MS * (1 - Math.min(1, Math.abs(dx) / step)));
@@ -551,26 +560,31 @@ export function BookPages(props: Props) {
         );
       } else if (how === "paper" && dir < 0 && (s.layout?.perScreen ?? 1) === 1) {
         // A phone, going back: the previous page lies down over this one, then it's the page.
+        s.screen = to;
+        anchorAt(to);
         const prev = leafAt(to);
         if (prev) await paperBack(prev);
-        s.screen = to;
         place();
         clearLeaves();
       } else if (how === "paper" || how === "fade") {
-        const oldLeaf = leafAt(from);
         s.screen = to;
+        anchorAt(to);
+        const oldLeaf = leafAt(from);
         place();
         if (oldLeaf && how === "paper") await paperTurn(dir, oldLeaf, to);
         else if (oldLeaf) await anim(oldLeaf, [{ opacity: 1 }, { opacity: 0 }], FADE_MS, "linear");
         clearLeaves();
       } else {
         s.screen = to;
+        anchorAt(to);
         place();
       }
     } finally {
       s.busy = false;
     }
-    settle();
+    // Once more, in case the page was laid out again during the turn.
+    place();
+    report();
     next();
   };
 
@@ -644,7 +658,8 @@ export function BookPages(props: Props) {
     } finally {
       clearLeaves();
       s.busy = false;
-      settle();
+      place();
+      report();
       next();
     }
   };
@@ -762,7 +777,28 @@ export function BookPages(props: Props) {
     let shown = 0;
     let swallow = false;
     /** A paper turn that follows the finger, within this page. */
-    let paperDrag: { rig: PaperRig; from: number; to: number; p: Pt; back: boolean } | null = null;
+    let paperDrag: {
+      rig: PaperRig;
+      from: number;
+      /** The first word of `from`, for a drag that goes back. */
+      fromAnchor: number | null;
+      to: number;
+      p: Pt;
+      back: boolean;
+    } | null = null;
+    /** A paper drag is over: on to `to`, or back to where it started. */
+    const endDrag = (d: NonNullable<typeof paperDrag>, on: boolean) => {
+      const s = st.current;
+      if (!on) {
+        s.screen = d.from;
+        s.anchor = d.fromAnchor;
+      }
+      clearLeaves();
+      s.busy = false;
+      place();
+      report();
+      next();
+    };
     const local = (e: PointerEvent): Pt => {
       const r = stage.getBoundingClientRect();
       return [e.clientX - r.left, Math.max(0, Math.min(r.height, e.clientY - r.top))];
@@ -814,16 +850,25 @@ export function BookPages(props: Props) {
           const corner = "bottom";
           // A phone going back: the previous page follows the finger in from the spine.
           const back = dir < 0 && (s.layout.perScreen ?? 1) === 1;
-          const leaf = leafAt(back ? to : s.screen);
-          if (!leaf) return;
-          const rig = back ? paperRig(1, leaf, null, corner) : paperRig(dir, leaf, to, corner);
-          if (!rig) return;
-          s.busy = true;
-          paperDrag = { rig, from: s.screen, to, p: back ? paperEnd(rig) : rig.c, back };
-          if (!back) {
-            s.screen = to;
-            place();
+          const from = s.screen;
+          const fromAnchor = s.anchor;
+          s.screen = to;
+          anchorAt(to);
+          const leaf = leafAt(back ? to : from);
+          const rig = !leaf
+            ? null
+            : back
+              ? paperRig(1, leaf, null, corner)
+              : paperRig(dir, leaf, to, corner);
+          if (!rig) {
+            s.screen = from;
+            s.anchor = fromAnchor;
+            return;
           }
+          s.busy = true;
+          paperDrag = { rig, from, fromAnchor, to, p: back ? paperEnd(rig) : rig.c, back };
+          // Going back, the page stays put until the previous one lies down over it.
+          if (!back) place();
         }
         const r = paperDrag.rig;
         const [fx, fy] = local(e);
@@ -861,30 +906,14 @@ export function BookPages(props: Props) {
         if (d.back) {
           // The previous page: past the middle (or a flick right) it lies down, else it goes back.
           const on = paperProgress(r, d.p) < 0.6 || (flick && dx > 0);
-          void paperMove(r, d.p, on ? paperLift(r) : paperEnd(r), on ? 320 : 260).then(() => {
-            if (on) {
-              st.current.screen = d.to;
-              place();
-            }
-            clearLeaves();
-            st.current.busy = false;
-            settle();
-            next();
-          });
+          void paperMove(r, d.p, on ? paperLift(r) : paperEnd(r), on ? 320 : 260).then(() =>
+            endDrag(d, on),
+          );
           return;
         }
         const past = paperProgress(r, d.p) > 0.3;
         const on = past || (flick && Math.sign(-dx) === r.dir);
-        void paperMove(r, d.p, on ? paperEnd(r) : r.c, on ? 340 : 240).then(() => {
-          if (!on) {
-            st.current.screen = d.from;
-            place();
-          }
-          clearLeaves();
-          st.current.busy = false;
-          settle();
-          next();
-        });
+        void paperMove(r, d.p, on ? paperEnd(r) : r.c, on ? 340 : 240).then(() => endDrag(d, on));
         return;
       }
       if ((far || flick) && !st.current.busy) turn(dx < 0 ? 1 : -1, shown);
@@ -904,12 +933,7 @@ export function BookPages(props: Props) {
       if (paperDrag) {
         const d = paperDrag;
         paperDrag = null;
-        if (!d.back) st.current.screen = d.from;
-        place();
-        clearLeaves();
-        st.current.busy = false;
-        settle();
-        next();
+        endDrag(d, false);
       }
     };
     const onClick = (e: MouseEvent) => {

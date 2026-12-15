@@ -221,6 +221,11 @@ export function visible(selector: string): Element | null {
   return first;
 }
 
+/** A page still loads its code (a slow phone) or its data: its skeleton shows. */
+function loading(router: { state: { status: string } }): boolean {
+  return router.state.status === "pending" || !!document.querySelector("#content .k-skeleton");
+}
+
 /** The learner's current story: Continue reading, else the story at their level (opened). */
 async function currentStory(services: AppServices): Promise<string | null> {
   const cont = pickContinue(await services.listTexts(), readLastText(), readLastTextAt());
@@ -364,6 +369,10 @@ export function Tour() {
             ? old
             : { at, rect: r },
         );
+      } else if (loading(router)) {
+        // Not missing yet. A story that took 3 s to open lost the tour its first steps.
+        missing = 0;
+        setSpot(null);
       } else if (++missing > 10) {
         missing = 0;
         if (at + 1 < STEPS.length) setAt(at + 1);

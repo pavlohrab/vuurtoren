@@ -1037,6 +1037,32 @@ dl.card-meaning dd,
   line-height: 1.5;
 }
 
+/* Above the book or the scroller, outside the text. It takes room from the page, so it stays
+   until it is dismissed (ReaderPage). */
+.reader-page[data-book] > .reader-hard {
+  flex: none;
+  box-sizing: border-box;
+  width: calc(100% - 44px);
+  margin: 0 auto 14px;
+}
+/* In Scroll, as wide as the text. */
+.reader-page[data-book]:has(> .scroll-flow) > .reader-hard {
+  max-width: var(--measure);
+}
+@media (max-width: 699px), (max-height: 559px) {
+  /* Under the margin row, as the text is; the text then starts right under the note. */
+  .reader-page[data-book] > .reader-hard {
+    margin-top: calc(max(var(--safe-top, 0px), 40px) + 4px);
+    margin-bottom: 0;
+  }
+  .reader-page[data-book] > .reader-hard + .book:not([data-spread]) .book-vp {
+    top: 14px;
+  }
+  .reader-page[data-book] > .reader-hard + .scroll-flow {
+    margin-top: 0;
+  }
+}
+
 /* The Sentence tab's frame (SentenceFrameView.tsx): one row per clause, a label under each part;
    a clause inside another sits under it, indented, and shows as […] where it belongs. */
 .sframe-scroll {
@@ -1514,7 +1540,6 @@ dl.card-meaning dd,
   hyphens: auto;
   -webkit-hyphens: auto;
 }
-.book-flow .reader-hard,
 .book-flow .reader-cloze-empty,
 .book-flow .reader-story-credit,
 .book-flow .reader-simplify,
@@ -1972,8 +1997,9 @@ dl.card-meaning dd,
   vertical-align: baseline;
   line-height: 1.2;
 }
-/* Room under every line for the English, so lines keep one rhythm. */
-:is(.book, .scroll-flow) .k-reader:has(.k-gloss-mark) {
+/* Room under every line for the English, so lines keep one rhythm. From the mode, not from the
+   English being there: an answer landing must not change the lines. */
+:is(.book, .scroll-flow) .k-reader[data-mode="gloss"] {
   line-height: 2.45;
 }
 :is(.book, .scroll-flow) .k-gloss-mark {
@@ -2343,18 +2369,29 @@ dl.card-meaning dd,
 }
 
 /* Scroll has the book's paper: the same grain, on the reader page behind the scroller (and
-   behind the margin row on a phone). Night paper for a night reading theme or a dark app. */
-.reader-page[data-book]:has(> .scroll-flow) {
+   behind the margin row on a phone). Night paper for a night reading theme or a dark app. The
+   help note above a single page sits on that paper too. */
+.reader-page[data-book]:is(:has(> .scroll-flow), :has(> .reader-hard + .book:not([data-spread]))) {
   background-image: url("./paper-grain.png");
   background-size: 256px 256px;
 }
-.reader-page[data-book][data-reading-theme="night"]:has(> .scroll-flow),
-:root[data-theme="dark"] .reader-page[data-book]:not([data-reading-theme]):has(> .scroll-flow) {
+.reader-page[data-book][data-reading-theme="night"]:is(
+    :has(> .scroll-flow),
+    :has(> .reader-hard + .book:not([data-spread]))
+  ),
+:root[data-theme="dark"]
+  .reader-page[data-book]:not([data-reading-theme]):is(
+    :has(> .scroll-flow),
+    :has(> .reader-hard + .book:not([data-spread]))
+  ) {
   background-image: url("./paper-grain-night.png");
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"])
-    .reader-page[data-book]:not([data-reading-theme]):has(> .scroll-flow) {
+    .reader-page[data-book]:not([data-reading-theme]):is(
+      :has(> .scroll-flow),
+      :has(> .reader-hard + .book:not([data-spread]))
+    ) {
     background-image: url("./paper-grain-night.png");
   }
 }

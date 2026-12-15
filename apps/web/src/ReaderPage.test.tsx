@@ -1051,6 +1051,44 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     await done();
     expect(calls.map((c) => c[1])).toEqual([0, 0, 1]);
   });
+
+  /** Every save of a page fails. The first one waits for `gate` before it fails. */
+  const failing = (gate: Promise<void>) =>
+    open(async (n) => {
+      if (n === 1) await gate;
+      throw new Error("Disk is full");
+    });
+  const errors = () => screen.queryAllByText("Could not save your progress");
+
+  it("a pass and Finish that share one failed save show one error (pass first)", async () => {
+    const { gate, release } = gated();
+    const calls = failing(gate);
+    await screen.findByText("trein");
+    scrollToWord("trein");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await userEvent.click(finishButton());
+    await release();
+    await waitFor(() => expect(calls).toHaveLength(2));
+    // Finish is over when its button works again.
+    await waitFor(() => expect(finishButton()).toBeEnabled());
+    expect(errors()).toHaveLength(1);
+  });
+
+  it("a pass and Finish that share one failed save show one error (Finish first)", async () => {
+    const { gate, release } = gated();
+    const calls = failing(gate);
+    await screen.findByText("trein");
+    await userEvent.click(finishButton());
+    await waitFor(() => expect(calls).toHaveLength(1));
+    scrollToWord("trein");
+    await waitFor(() => expect(screen.queryByText(/^0% · /)).toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    await release();
+    await waitFor(() => expect(calls).toHaveLength(2));
+    // Finish is over when its button works again.
+    await waitFor(() => expect(finishButton()).toBeEnabled());
+    expect(errors()).toHaveLength(1);
+  });
 });
 
 describe("ReaderPage: the place in Scroll", () => {
@@ -1359,5 +1397,163 @@ describe("ReaderPage: the place in Scroll", () => {
   it("does not announce the line at the foot after each scroll", async () => {
     setup("/read/t-utrecht");
     expect(await screen.findByText(/^0% · \d+ min left$/)).not.toHaveAttribute("aria-live");
+  });
+});
+
+describe("ReaderPage: nothing before the reader's place changes after a turn", () => {
+  let restoreLayout = () => {};
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+  });
+  afterEach(() => restoreLayout());
+
+  it("the English stays for pages behind the reader", async () => {
+    const asked: number[][] = [];
+    const base = createMockServices({ latencyMs: 0 });
+    // Five pages, one per paragraph.
+    const para = "Ik bel mijn zus op. Ze woont in Utrecht, een mooie stad met veel grachten.";
+    const id = await base.importText({ kind: "paste", content: Array(5).fill(para).join("\n\n") });
+    const reading = (await base.getReading(id))!;
+    const segOf = (i: number) => reading.plans.findIndex((p) => p.tokens.some((t) => t.i === i));
+    const history = createMemoryHistory({ initialEntries: [`/read/${id}`] });
+    render(
+      <App
+        services={{
+          ...base,
+          async glosses(textId: string, tokenIdx: number[]) {
+            asked.push(tokenIdx);
+            return base.glosses(textId, tokenIdx);
+          },
+        }}
+        history={history}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("tab", { name: "Gloss" }));
+    const marked = (seg: number) =>
+      reading.plans[seg]!.tokens.some(
+        (t) => document.querySelector(`.k-tok[data-i="${t.i}"] .k-gloss-mark`) !== null,
+      );
+    await waitFor(() => expect(marked(0)).toBe(true));
+    // Into page 4 (segment 3).
+    const into = reading.plans[3]!.tokens.find((t) => t.label !== "nonword")!.i;
+    flowScroller().scrollTop = into * LINE;
+    fireEvent.scroll(flowScroller());
+    await waitFor(() => {
+      const segs = new Set(asked.flat().map(segOf));
+      for (const s of [0, 1, 2, 3]) expect(segs).toContain(s);
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(marked(0)).toBe(true);
+  });
+
+  it("the help note is not in the text", async () => {
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      // Many new words on the first page: it needs help.
+      getReading: async (id) => {
+        const view = await s.getReading(id);
+        if (!view) return view;
+        const [first, ...rest] = view.plans;
+        const many = Array.from({ length: 40 }, (_, k) => `nieuw${k}`);
+        return { ...view, plans: [{ ...first!, newTypes: many }, ...rest] };
+      },
+    }));
+    const note = await screen.findByRole("note");
+    expect(note).toHaveClass("reader-hard");
+    expect(note.closest(".scroll-flow, .book-flow")).toBeNull();
+    // The note names the two modes it offers, as their tabs do.
+    expect(note).toHaveTextContent(
+      "This text has many new words. Side by side shows the English of each sentence, and Gloss shows the meaning of the new words.",
+    );
+    expect(
+      within(note)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Side by side", "Gloss", "Dismiss"]);
+    await userEvent.click(within(note).getByRole("button", { name: "Side by side" }));
+    expect(screen.getByRole("tab", { name: "Side by side" })).toHaveAttribute(
+      "data-state",
+      "active",
+    );
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+});
+
+describe("ReaderPage: grammar marks cover the same pages as the English", () => {
+  let restoreLayout = () => {};
+  afterEach(() => restoreLayout());
+
+  /** Open a text of five pages, one per paragraph; returns the page of each sentence. */
+  const openFive = async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const para = "Ik bel mijn zus op. Ze woont in Utrecht, een mooie stad met veel grachten.";
+    const id = await base.importText({ kind: "paste", content: Array(5).fill(para).join("\n\n") });
+    const reading = (await base.getReading(id))!;
+    const pageOfSent = (sent: number) =>
+      reading.plans.findIndex((p) => p.tokens.some((t) => reading.tokens[t.i]!.sent === sent));
+    // One «bel … op» per page.
+    const surface = (i: number) =>
+      reading.text.content.slice(reading.tokens[i]!.start, reading.tokens[i]!.end);
+    const hits = reading.tokens
+      .filter((t) => surface(t.i) === "bel")
+      .map((t) => {
+        const op = reading.tokens.find((u) => u.i > t.i && surface(u.i) === "op")!;
+        return {
+          topic: "separable-verbs",
+          tokens: [t.i, op.i],
+          sent: t.sent,
+          start: t.start,
+          end: op.end,
+          note: "«bel … op»",
+        };
+      });
+    render(
+      <App
+        services={{ ...base, textGrammar: async () => hits }}
+        history={createMemoryHistory({ initialEntries: [`/read/${id}`] })}
+      />,
+    );
+    return { reading, pageOfSent };
+  };
+  const markPages = (pageOfSent: (sent: number) => number) =>
+    new Set(
+      [...document.querySelectorAll<HTMLElement>(".k-gmark")].map((m) =>
+        pageOfSent(Number(m.dataset["sent"])),
+      ),
+    );
+  /** The marks of one topic, then the count Highlight this gives for it. */
+  const countMatches = async () => {
+    const marks = screen.getAllByRole("button", { name: "Grammar: Separable verbs" });
+    await userEvent.click(marks[0]!);
+    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    const status = within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole(
+      "status",
+    );
+    expect(status).toHaveTextContent(`${marks.length} on this page`);
+  };
+
+  it("in Scroll a page behind the reader keeps its marks", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const { reading, pageOfSent } = await openFive();
+    await waitFor(() => expect(markPages(pageOfSent)).toEqual(new Set([0, 1, 2, 3])), {
+      timeout: 4000,
+    });
+    // Into page 5 (segment 4): pages 0 to 2 are more than one behind it.
+    const into = reading.plans[4]!.tokens.find((t) => t.label !== "nonword")!.i;
+    flowScroller().scrollTop = into * LINE;
+    fireEvent.scroll(flowScroller());
+    await waitFor(() => expect(markPages(pageOfSent)).toContain(4));
+    expect(markPages(pageOfSent)).toEqual(new Set([0, 1, 2, 3, 4]));
+    await countMatches();
+  });
+
+  it("in Book the pages after the current one have their marks", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    const { pageOfSent } = await openFive();
+    await screen.findAllByRole("button", { name: /^Grammar: / }, { timeout: 4000 });
+    await waitFor(() => expect(markPages(pageOfSent)).toEqual(new Set([0, 1, 2, 3])));
+    await countMatches();
   });
 });
