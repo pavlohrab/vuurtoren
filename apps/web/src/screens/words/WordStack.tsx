@@ -14,7 +14,7 @@
  * card, so .apkg export is unchanged.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, RotateCcw, Search, Undo2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search, Undo2 } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -515,11 +515,12 @@ export function WordStack({
             </div>
           </div>
           <div className="word-stack-actions">
+            {/* Each button carries the arrow of its swipe, on the side the card goes. */}
             <Button onClick={() => fling("learn")} disabled={!!leaving}>
-              <RotateCcw size={16} aria-hidden /> Keep learning
+              <ArrowLeft size={16} className="swipe-arrow" aria-hidden /> Keep learning
             </Button>
             <Button variant="primary" onClick={() => fling("known")} disabled={!!leaving}>
-              <Check size={16} aria-hidden /> I know it
+              I know it <ArrowRight size={16} className="swipe-arrow" aria-hidden />
             </Button>
           </div>
           <p className="word-stack-count" aria-live="polite">

@@ -63,6 +63,23 @@ describe("the word stack", () => {
     await waitFor(() => expect(sheet()).toBe("open"));
   });
 
+  it("the buttons carry the arrow of their swipe, hidden from screen readers; no help line", async () => {
+    setup();
+    await card();
+    const keep = screen.getByRole("button", { name: "Keep learning" });
+    const known = screen.getByRole("button", { name: "I know it" });
+    const arrow = (b: HTMLElement) => b.querySelector("svg.swipe-arrow");
+    expect(arrow(keep)?.getAttribute("class")).toMatch(/lucide-arrow-left/);
+    expect(arrow(known)?.getAttribute("class")).toMatch(/lucide-arrow-right/);
+    expect(arrow(keep)).toHaveAttribute("aria-hidden", "true");
+    expect(arrow(known)).toHaveAttribute("aria-hidden", "true");
+    // The arrow sits on the side its swipe goes: before Keep learning, after I know it.
+    expect(keep.firstElementChild).toBe(arrow(keep));
+    expect(known.lastElementChild).toBe(arrow(known));
+    expect(screen.queryByText(/Swipe right if you already know a word/)).toBeNull();
+    expect(screen.queryByText(/Tap a word for more/)).toBeNull();
+  });
+
   it("Undo brings the card back and saves nothing", async () => {
     const { markKnown, learnNext, addToAnki, user, view } = setup();
     const first = await wordOf();

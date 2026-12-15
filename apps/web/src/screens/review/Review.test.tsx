@@ -171,6 +171,22 @@ describe("Review", () => {
     expect(screen.getByRole("status")).toHaveTextContent("1 answered");
   });
 
+  it("each answer carries the arrow of its swipe, hidden from screen readers; no help line", async () => {
+    const { user } = setup("/review");
+    expect(await screen.findByText("de fiets")).toBeVisible();
+    expect(screen.queryByText(/Swipe:/)).toBeNull();
+    await user.keyboard(" ");
+    const group = await screen.findByRole("group", { name: "How well did you know it?" });
+    expect(screen.queryByText(/Swipe:/)).toBeNull();
+    const arrows = { Again: "left", Hard: "down", Good: "right", Easy: "up" };
+    for (const [label, way] of Object.entries(arrows)) {
+      const button = within(group).getByRole("button", { name: new RegExp(`^${label}\\s*\\S+$`) });
+      const arrow = button.querySelector("svg.swipe-arrow");
+      expect(arrow?.getAttribute("class"), label).toMatch(new RegExp(`lucide-arrow-${way}\\b`));
+      expect(arrow, label).toHaveAttribute("aria-hidden", "true");
+    }
+  });
+
   it("answers Hard by a swipe down, by its button and by the key 2", async () => {
     const { user, services } = setup("/review");
     const answerReview = vi.spyOn(services, "answerReview");

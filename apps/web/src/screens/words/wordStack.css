@@ -15,10 +15,23 @@
   color: var(--ink);
 }
 
-.word-stack {
+/* The page fits the screen, as Practice does: the card takes the room between the chips and the
+   buttons, and a long card scrolls inside itself. A screen too short for even a small card
+   scrolls as a whole. */
+.words-page:has(> .word-stack) {
   display: flex;
   flex-direction: column;
+  height: 100%;
+  padding-bottom: var(--s-4);
+}
+.word-stack {
+  display: grid;
+  grid-template: auto minmax(120px, max-content) auto auto / minmax(0, 1fr);
+  align-content: start;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: var(--s-4);
+  width: 100%;
   max-width: 520px;
   margin: 0 auto;
 }
@@ -65,19 +78,31 @@
   border-radius: var(--radius-card);
 }
 
-/* The deck: the top card over the edge of the next one. */
+/* The deck: the top card over the edge of the next one. Its empty ::before asks for a card at
+   least 300px tall (200px on a phone) where the screen has the room; the card fills the deck. */
 .word-stack-deck {
+  --card-min: 300px;
   position: relative;
-  min-height: 300px;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.word-stack-deck::before {
+  content: "";
+  grid-area: 1 / 1;
+  height: var(--card-min);
+  max-height: 100%;
 }
 .word-stack-card {
   --drag-x: 0px;
   --drag-r: 0deg;
   position: relative;
+  grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
-  min-height: 300px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--s-5);
   background: var(--surface);
   border: 1px solid var(--hairline);
@@ -196,6 +221,8 @@
 }
 .word-stack-actions .k-btn {
   min-height: 48px;
+  /* Room for the arrow and Keep learning on one line on a 360px phone. */
+  padding-inline: var(--s-3);
 }
 .word-stack-count {
   margin: 0;
@@ -231,9 +258,8 @@
   .word-stack {
     gap: var(--s-3);
   }
-  .word-stack-deck,
-  .word-stack-card {
-    min-height: 200px;
+  .word-stack-deck {
+    --card-min: 200px;
   }
   .word-stack-card {
     padding: var(--s-4);
@@ -244,9 +270,6 @@
   }
   .word-stack-word {
     font-size: 28px;
-  }
-  .words-page:has(.word-stack) .page-lede {
-    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
