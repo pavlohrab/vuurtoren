@@ -71,13 +71,13 @@ export function withUsedPlans(
   touched: (seg: number, plan: SegmentPlan) => boolean,
 ): ReadingView {
   if (!samePages(view, fresh)) return fresh;
-  /** The label a changed word has where it is not a blank, in the fresh plans. */
-  const labelOf = (key: string): TokenLabel => {
+  /** The label a changed word has where it is not a blank in the fresh plans, if it has one. */
+  const labelOf = (key: string): TokenLabel | undefined => {
     const change = changes.get(key);
     if (change) return change;
     for (const f of fresh.plans)
       for (const t of f.tokens) if (t.key === key && t.label !== "cloze") return t.label;
-    return "known";
+    return undefined;
   };
   const plans = fresh.plans.map((f, i) => {
     const p = view.plans[i]!;
@@ -91,7 +91,7 @@ function withWords(
   p: SegmentPlan,
   fresh: SegmentPlan,
   keys: ReadonlySet<string>,
-  labelOf: (key: string) => TokenLabel,
+  labelOf: (key: string) => TokenLabel | undefined,
 ): SegmentPlan {
   const blanks = new Set(p.clozes);
   const now = new Map(fresh.tokens.map((t) => [t.i, t]));
@@ -109,7 +109,9 @@ function withWords(
       const f = now.get(t.i);
       if (!f || t.key === null || !changed.has(t.key) || blanks.has(t.i)) return t;
       // A blank of the fresh plan would be a new blank here: the word stays in sight, in its state.
-      return f.label === "cloze" && f.key !== null ? { ...f, label: labelOf(f.key) } : f;
+      // With no state to take, it keeps the label it had here, or reads as a word being learned.
+      if (f.label !== "cloze" || f.key === null) return f;
+      return { ...f, label: labelOf(f.key) ?? (t.label === "cloze" ? "learning" : t.label) };
     }),
     newTypes: take(p.newTypes, fresh.newTypes),
     introduce: take(p.introduce, fresh.introduce),

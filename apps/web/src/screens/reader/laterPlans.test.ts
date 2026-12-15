@@ -106,6 +106,13 @@ describe("the text planned again after a word changed", () => {
     expect(labels(next)).toEqual(["learning"]);
   });
 
+  it("after a reset of a word that is nowhere else in the text, a would-be blank keeps the word's label", () => {
+    const old = view([page([["gracht", "new"]])]);
+    const fresh = view([page([["gracht", "cloze"]])]);
+    const next = withUsedPlans(old, fresh, new Map([["gracht", undefined]]), () => true).plans[0]!;
+    expect(labels(next)).toEqual(["new"]);
+  });
+
   it("a word that takes the key of one meaning changes on a used page too", () => {
     const old = view([page([["bank", "gloss"]])]);
     const fresh = view([page([["bank~bench", "learning"]])]);
