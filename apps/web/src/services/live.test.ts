@@ -543,6 +543,32 @@ describe("live shelves", () => {
   });
 });
 
+describe("live suggested words", () => {
+  it("a suggested word whose dismissal failed to save is added once when it is added again", async () => {
+    // The disk fails once, on the dismissal, after the word's note was written.
+    const { repo, services } = await setup(fakeBackend({}), KNOWN, [], (d) =>
+      failOnce(d, (type) => type === "WordSuggestionDismissed"),
+    );
+    repoToClose = repo;
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl"), mode: "native" },
+    });
+    await repo.append({
+      type: "WordSuggested",
+      lang: "nl",
+      key: "gracht",
+      word: "gracht",
+      by: "Claude",
+    });
+    await expect(services.addSuggestedToAnki("gracht")).rejects.toThrow("Disk is full");
+    await services.addSuggestedToAnki("gracht");
+    const notes = (await repo.nativeWordNotes("nl")).filter((n) => n.note.key === "gracht");
+    expect(notes).toHaveLength(1);
+    expect(await repo.suggestedWords("nl")).toEqual([]);
+  });
+});
+
 describe("live text import", () => {
   it("explains that a scanned PDF needs text recognition the server does not have", async () => {
     const { repo, services } = await setup(fakeBackend({ ocr: false }));
