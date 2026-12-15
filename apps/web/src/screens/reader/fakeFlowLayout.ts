@@ -51,7 +51,7 @@ export function scrollToWord(text: string): void {
 }
 
 /** Book's fake: the words on one screen. */
-export const BOOK_WORDS = 4;
+const BOOK_WORDS = 4;
 
 /**
  * For tests only. Book on a phone 412 px wide, with BOOK_WORDS words (by token index) on each
