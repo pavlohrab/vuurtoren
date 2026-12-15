@@ -260,9 +260,9 @@ pub fn export(conn: &Connection, scratch: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// Check a candidate backup file (same rules as `inspectBackup` in packages/db/src/backup.ts)
-/// and prepare it for use as `prepareImported` there does: a new device id, the backup's events
-/// not yet sent moved to it, and no projection version so every projection is rebuilt from the
-/// event log.
+/// and prepare it for use as `prepareImported` in that file does: a new device id, the backup's
+/// events not yet sent moved to it, and no projection version so every projection is rebuilt
+/// from the event log.
 pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(), String> {
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
     let version: i64 = conn

@@ -28,9 +28,8 @@ export type WebDriver = SqlDriver & {
   exportFile(): Promise<Uint8Array>;
   /**
    * Replace the database with a backup, which is handed to the worker and empty afterwards
-   * (validated in the worker; the old data stays if the file
-   * is rejected or the page is killed before the end). Assigns a new device id. Reload the app
-   * afterwards.
+   * (validated in the worker; the old data stays if the file is rejected or the page is killed
+   * before the end). Assigns a new device id. Reload the app afterwards.
    */
   importFile(bytes: Uint8Array): Promise<void>;
 };
