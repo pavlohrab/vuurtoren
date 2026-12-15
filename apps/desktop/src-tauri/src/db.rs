@@ -364,6 +364,11 @@ pub fn prepare_restore(
 const NO_DATA_FILE: &str =
     "Vuurtoren could not find its data file. Close Vuurtoren and open it again.";
 
+/// The old file could not go back after a failed restore. The next start puts it back
+/// (`put_back_before_restore`), so the data has not changed.
+const RESTORE_NOT_FINISHED: &str =
+    "The restore did not finish. Your data has not changed. Close Vuurtoren and open it again.";
+
 /// Open the data file, which must be there (`open_conn` creates a missing one).
 fn open_existing(db: &Path) -> Result<Connection, String> {
     if !db.exists() {
@@ -401,13 +406,8 @@ fn swap_and_open_with(
             Err(e) => e,
         },
     };
-    if let Err(e) = rename(&before, db) {
-        return (
-            None,
-            Err(format!(
-                "Vuurtoren could not put your data file back after the restore: {e}. Close Vuurtoren and open it again."
-            )),
-        );
+    if rename(&before, db).is_err() {
+        return (None, Err(RESTORE_NOT_FINISHED.into()));
     }
     clear_restore(db);
     (open_existing(db).ok(), Err(failed))
@@ -430,10 +430,12 @@ pub fn put_back_before_restore(db: &Path) -> Result<bool, String> {
     if !before.exists() || !restore_path(db).exists() {
         return Ok(false);
     }
-    fs::rename(&before, db).map_err(|e| {
+    // main.tsx puts "Vuurtoren could not open its data file: " before this text.
+    fs::rename(&before, db).map_err(|_| {
         format!(
-            "Could not put back the data file {} after a restore that stopped: {e}",
-            before.display()
+            "the last restore stopped, and your data is still in {}. Rename that file to {} and open Vuurtoren again.",
+            before.display(),
+            db.file_name().unwrap_or_default().to_string_lossy()
         )
     })?;
     clear_restore(db);
@@ -1032,7 +1034,10 @@ mod tests {
             fs::rename(from, to)
         });
         assert!(conn.is_none());
-        assert!(result.unwrap_err().contains("the disk is gone"));
+        assert_eq!(
+            result.unwrap_err(),
+            "The restore did not finish. Your data has not changed. Close Vuurtoren and open it again."
+        );
         assert!(!db.exists());
         // Another restore before the next start keeps the good copy.
         assert!(prepare_restore(&db, &backup, 5, "new-device").is_err());

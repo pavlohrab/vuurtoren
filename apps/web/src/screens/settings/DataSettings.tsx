@@ -137,7 +137,7 @@ export function DataSettings() {
           if (!open) setPending(null);
         }}
         title="Replace your data with this backup?"
-        description={`This replaces everything stored ${place} with the contents of ${pending?.name ?? "the file"}. The current data is gone unless you downloaded a backup first.`}
+        description={`This replaces everything stored ${place} with the contents of ${pending?.name ?? "the file"}. To keep a copy of your current data, press Cancel and then Download backup (.sqlite).`}
       >
         <div className="row">
           <Button variant="danger" onClick={() => void restore()} disabled={busy}>
