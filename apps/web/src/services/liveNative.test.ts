@@ -16,8 +16,9 @@ import {
   studyDayStart,
 } from "@app/core";
 import { inYourWords } from "@app/ui";
-import { type VuurtorenRepository, createRepository } from "@app/db";
+import { type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
+import { failOnce } from "@app/db/testing";
 import type { NlpClient } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RunOptimizer } from "../native/optimizer.js";
@@ -177,9 +178,13 @@ async function setup(
   optimizer?: RunOptimizer,
   reviewWeek: readonly number[] = [],
   audioClip?: (id: string) => Promise<Blob | null>,
+  driver: (d: SqlDriver) => SqlDriver = (d) => d,
 ) {
   let t = NOW;
-  const r = await createRepository(await createNodeDriver(), { deviceId: "d", now: () => t });
+  const r = await createRepository(driver(await createNodeDriver()), {
+    deviceId: "d",
+    now: () => t,
+  });
   repo = r;
   await r.append({ type: "LanguageProfileSet", profile });
   const anki = fakeAnki();
@@ -209,6 +214,51 @@ async function setup(
     tick: (ms: number) => (t += ms),
     at: () => t,
   };
+}
+
+/** 100 review cards with 5 answers each, enough history to tune on. */
+async function addHistory() {
+  const notes = Array.from({ length: 100 }, (_, i) => ({
+    id: 1000 + i,
+    notetypeId: "t",
+    fields: ["x"],
+    tags: [],
+  }));
+  const start = NOW - 200 * DAY;
+  await repo!.append({
+    type: "NativeNotesAdded",
+    lang: "nl",
+    origin: "apkg",
+    notetypes: [{ id: "t", name: "T", kind: "standard", fields: ["F"], templates: [], css: "" }],
+    notes,
+    cards: notes.map((n, i) => ({
+      id: n.id,
+      noteId: n.id,
+      ord: 0,
+      deck: "D",
+      position: i,
+      schedule: {
+        due: NOW + DAY,
+        stability: 10,
+        difficulty: 5,
+        scheduledDays: 10,
+        learningSteps: 0,
+        reps: 5,
+        lapses: 0,
+        state: 2,
+        lastReview: NOW - 9 * DAY,
+      },
+    })),
+    reviews: notes.flatMap((n) =>
+      [0, 1, 4, 12, 40].map((d, k) => ({
+        cardId: n.id,
+        at: start + d * DAY,
+        rating: 3 as const,
+        kind: k === 0 ? ("learn" as const) : ("review" as const),
+        durationMs: 1000,
+      })),
+    ),
+  });
 }
 
 describe("native services", () => {
@@ -462,6 +512,26 @@ describe("native services", () => {
     expect((await live.exportPackage(["Dutch"])).fileName).toMatch(/^Dutch-/);
   });
 
+  it("tuning whose memory failed to save recomputes the memory when it runs again", async () => {
+    const optimizer = vi.fn<RunOptimizer>(async (seqs) => ({
+      params: DEFAULT_FSRS_PARAMS.map((w, i) => (i === 0 ? w * 2 : w)),
+      reviews: seqs.reduce((n, s) => n + s.ratings.length - 1, 0),
+      logLoss: 0.3,
+      rmse: 0.02,
+      previousLogLoss: 0.35,
+      previousRmse: 0.04,
+      improved: true,
+    }));
+    // The disk fails once, on the cards' new memory, after the parameters were written.
+    const { live } = await setup(defaultProfile("nl"), optimizer, [], undefined, (d) =>
+      failOnce(d, (type) => type === "NativeCardsChanged"),
+    );
+    await addHistory();
+    await expect(live.autoTune()).rejects.toThrow("Disk is full");
+    await live.autoTune();
+    expect((await repo!.nativeCard("nl", 1000))?.card.schedule?.stability).not.toBe(10);
+  });
+
   it("tunes by itself once the history is long enough, and recomputes memory", async () => {
     const optimizer = vi.fn<RunOptimizer>(async (seqs) => ({
       params: DEFAULT_FSRS_PARAMS.map((w, i) => (i === 0 ? w * 2 : w)),
@@ -474,48 +544,7 @@ describe("native services", () => {
     }));
     const { live } = await setup(defaultProfile("nl"), optimizer);
     expect(await live.autoTune()).toBeNull();
-    // 100 cards with 5 answers each.
-    const notes = Array.from({ length: 100 }, (_, i) => ({
-      id: 1000 + i,
-      notetypeId: "t",
-      fields: ["x"],
-      tags: [],
-    }));
-    const start = NOW - 200 * DAY;
-    await repo!.append({
-      type: "NativeNotesAdded",
-      lang: "nl",
-      origin: "apkg",
-      notetypes: [{ id: "t", name: "T", kind: "standard", fields: ["F"], templates: [], css: "" }],
-      notes,
-      cards: notes.map((n, i) => ({
-        id: n.id,
-        noteId: n.id,
-        ord: 0,
-        deck: "D",
-        position: i,
-        schedule: {
-          due: NOW + DAY,
-          stability: 10,
-          difficulty: 5,
-          scheduledDays: 10,
-          learningSteps: 0,
-          reps: 5,
-          lapses: 0,
-          state: 2,
-          lastReview: NOW - 9 * DAY,
-        },
-      })),
-      reviews: notes.flatMap((n) =>
-        [0, 1, 4, 12, 40].map((d, k) => ({
-          cardId: n.id,
-          at: start + d * DAY,
-          rating: 3 as const,
-          kind: k === 0 ? ("learn" as const) : ("review" as const),
-          durationMs: 1000,
-        })),
-      ),
-    });
+    await addHistory();
     const r = await live.autoTune();
     expect(r).toMatchObject({ tuned: true, improved: true, reviewsUsed: 400, history: 500 });
     expect(optimizer).toHaveBeenCalledTimes(1);

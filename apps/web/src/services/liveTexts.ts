@@ -217,17 +217,24 @@ export function createLiveTexts({
     return bundled.tokens;
   }
 
-  async function analyze(text: StoredText): Promise<AnalyzedToken[]> {
-    let analysis: TextAnalysis;
+  /** The language server's analysis of a text, stored or not yet. */
+  async function analysisOf(
+    text: Pick<StoredText, "content" | "sourceKind" | "tokens">,
+  ): Promise<TextAnalysis> {
     try {
-      analysis = await analyzeText(text.content);
+      const analysis = await analyzeText(text.content);
       if (text.sourceKind === "ai" && !analysis.tokens.some((t) => t.is_word))
         throw new Error("The server that prepares texts returned no words for the story.");
+      return analysis;
     } catch (e) {
       if (nlpOutage(e) && !text.tokens)
         throw new OurError(waitingForAnalysis(deviceKind()), { cause: e });
       throw e;
     }
+  }
+
+  async function analyze(text: StoredText): Promise<AnalyzedToken[]> {
+    const analysis = await analysisOf(text);
     await storeAnalysis(text, analysis);
     return analysis.tokens;
   }
@@ -573,6 +580,10 @@ export function createLiveTexts({
       content = content.replace(/\r\n?/g, "\n");
       if (!content.trim()) throw new Error("No text found to import.");
       const textId = nextUlid();
+      onProgress?.("Analyzing the text…");
+      // The text is stored only once its analysis is in, so a failed analysis leaves no text
+      // behind for a retry to double.
+      const analysis = await analysisOf({ content, sourceKind: input.kind, tokens: null });
       await repo.append({
         type: "TextImported",
         textId,
@@ -581,15 +592,10 @@ export function createLiveTexts({
         source: ref === undefined ? { kind: input.kind } : { kind: input.kind, ref },
         content,
       });
-      onProgress?.("Analyzing the text…");
-      const stored = await repo.getText(textId);
-      try {
-        if (stored) await analyze(stored);
-      } catch (e) {
-        // Don't leave a half-imported text behind (a retry would create a duplicate).
-        await repo.append({ type: "TextDeleted", textId });
-        throw e;
-      }
+      // The text is in, so the import does not fail here: the reader analyses it when it opens.
+      await storeAnalysis({ id: textId, content }, analysis).catch((error: unknown) =>
+        console.warn("Could not save the text's analysis:", error),
+      );
       if (input.kind === "pdf" || input.kind === "image") {
         onProgress?.("Making a cover…");
         await autoCover(textId, input.file, input.file.name, client);

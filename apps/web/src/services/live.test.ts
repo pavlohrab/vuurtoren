@@ -10,6 +10,7 @@ import {
 } from "@app/core";
 import { type SqlDriver, type VuurtorenRepository, contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
+import { failOnce } from "@app/db/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
 import { asOldest } from "./liveStories.js";
@@ -529,6 +530,45 @@ describe("live finishing a page", () => {
   });
 });
 
+describe("live shelves", () => {
+  it("a shelf whose save failed halfway is made once when it is tried again", async () => {
+    // The disk fails once, on the shelf's texts, after the shelf itself was written.
+    const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, [], (d) =>
+      failOnce(d, (type) => type === "ShelfTextAdded"),
+    );
+    repoToClose = repo;
+    await expect(services.createShelf("Thuis", [textId])).rejects.toThrow("Disk is full");
+    const shelfId = await services.createShelf("Thuis", [textId]);
+    expect((await repo.shelves()).map((s) => [s.id, s.textIds])).toEqual([[shelfId, [textId]]]);
+  });
+});
+
+describe("live suggested words", () => {
+  it("a suggested word whose dismissal failed to save is added once when it is added again", async () => {
+    // The disk fails once, on the dismissal, after the word's note was written.
+    const { repo, services } = await setup(fakeBackend({}), KNOWN, [], (d) =>
+      failOnce(d, (type) => type === "WordSuggestionDismissed"),
+    );
+    repoToClose = repo;
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl"), mode: "native" },
+    });
+    await repo.append({
+      type: "WordSuggested",
+      lang: "nl",
+      key: "gracht",
+      word: "gracht",
+      by: "Claude",
+    });
+    await expect(services.addSuggestedToAnki("gracht")).rejects.toThrow("Disk is full");
+    await services.addSuggestedToAnki("gracht");
+    const notes = (await repo.nativeWordNotes("nl")).filter((n) => n.note.key === "gracht");
+    expect(notes).toHaveLength(1);
+    expect(await repo.suggestedWords("nl")).toEqual([]);
+  });
+});
+
 describe("live text import", () => {
   it("explains that a scanned PDF needs text recognition the server does not have", async () => {
     const { repo, services } = await setup(fakeBackend({ ocr: false }));
@@ -538,6 +578,20 @@ describe("live text import", () => {
       /needs text recognition/,
     );
     expect(await services.ocrAvailable()).toBe(false);
+  });
+});
+
+describe("live text import, tried again", () => {
+  it("a text whose analysis failed is not left behind, even when its clean-up fails to save", async () => {
+    // The fake server cannot analyse, and the disk fails once, on the clean-up's TextDeleted.
+    const { repo, services } = await setup(fakeBackend({}), KNOWN, [], (d) =>
+      failOnce(d, (type) => type === "TextDeleted"),
+    );
+    repoToClose = repo;
+    const input = { kind: "paste" as const, content: "Een kat zit op de mat." };
+    await expect(services.importText(input)).rejects.toThrow();
+    await expect(services.importText(input)).rejects.toThrow();
+    expect((await repo.listTexts()).map((t) => t.id)).toEqual(["t1"]);
   });
 });
 

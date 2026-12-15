@@ -1,6 +1,7 @@
 import type { AnalyzedToken } from "@app/core";
-import { createRepository } from "@app/db";
+import { type SqlDriver, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
+import { failOnce } from "@app/db/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KeyValueStorage } from "@app/ai";
 import { NlpClient } from "@app/nlp-client";
@@ -63,8 +64,8 @@ function memStorage(): KeyValueStorage & { all(): string } {
   };
 }
 
-async function setup() {
-  const repo = await createRepository(await createNodeDriver());
+async function setup(driver: (d: SqlDriver) => SqlDriver = (d) => d) {
+  const repo = await createRepository(driver(await createNodeDriver()));
   const storage = memStorage();
   const settings: Settings = {
     ankiUrl: "x",
@@ -171,6 +172,35 @@ describe("live AI services", () => {
     expect((await ai.listConversations())[0]!.topic).toBe("koffie");
     expect((await ai.getConversation(started.id))!.messages).toHaveLength(3);
     expect((await ai.aiUsage()).calls).toBe(3);
+  });
+
+  it("a message whose reply failed to save is stored once when it is sent again", async () => {
+    stubNetwork([turn("Ik drink koffie"), turn("Jij drink koffie"), turn("Jij drink koffie")]);
+    let replies = 0;
+    // The disk fails once, on the partner's second reply, after the learner's message.
+    const { ai } = await setup((d) =>
+      failOnce(
+        d,
+        (type, e) => type === "MessageAdded" && e["role"] === "assistant" && ++replies === 2,
+      ),
+    );
+    await ai.saveAIKey("sk-x");
+    const { id } = await ai.startConversation({ topic: "koffie" });
+    await expect(ai.sendConversationMessage(id, "Ik drink koffie")).rejects.toThrow("Disk is full");
+    const after = await ai.sendConversationMessage(id, "Ik drink koffie");
+    expect(after.messages.map((m) => m.role)).toEqual(["assistant", "user", "assistant"]);
+  });
+
+  it("a conversation whose opening failed to save is one conversation when it is started again", async () => {
+    stubNetwork([turn("Ik drink koffie"), turn("Ik drink koffie")]);
+    // The disk fails once, on the partner's opening, after the conversation was started.
+    const { ai } = await setup((d) => failOnce(d, (type) => type === "MessageAdded"));
+    await ai.saveAIKey("sk-x");
+    await expect(ai.startConversation({ topic: "koffie" })).rejects.toThrow("Disk is full");
+    const started = await ai.startConversation({ topic: "koffie" });
+    expect((await ai.listConversations()).map((c) => [c.id, c.messages])).toEqual([
+      [started.id, 1],
+    ]);
   });
 
   it("encrypts with a passphrase and needs unlock after a restart", async () => {
