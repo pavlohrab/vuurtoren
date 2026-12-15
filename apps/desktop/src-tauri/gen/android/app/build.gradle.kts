@@ -24,6 +24,8 @@ android {
         // its own id, its own data and its own name.
         val testBuild = System.getenv("VUURTOREN_ANDROID_TEST") == "1"
         if (testBuild) applicationIdSuffix = ".test"
+        // A test build can be inspected from a computer (chrome://inspect over USB).
+        buildConfigField("boolean", "TEST_APP", testBuild.toString())
         manifestPlaceholders["appLabel"] = if (testBuild) "Vuurtoren Test" else "@string/app_name"
         manifestPlaceholders["activityLabel"] =
             if (testBuild) "Vuurtoren Test" else "@string/main_activity_title"

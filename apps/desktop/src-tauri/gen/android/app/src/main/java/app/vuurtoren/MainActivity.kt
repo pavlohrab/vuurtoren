@@ -29,6 +29,7 @@ class MainActivity : TauriActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
+    if (BuildConfig.TEST_APP) WebView.setWebContentsDebuggingEnabled(true)
     super.onCreate(savedInstanceState)
     readShare(intent)
   }
