@@ -277,6 +277,11 @@ describe("offline app screens", () => {
 
   it("shows the data file in Settings with Show in folder and Move…", async () => {
     const { file } = renderOffline("/settings?section=data", ready({ ocr: false }));
+    expect(
+      await screen.findByText(/^When you restore a backup, your old data stays/),
+    ).toHaveTextContent(
+      "When you restore a backup, your old data stays next to your data file, in vuurtoren.sqlite.before-restore, until the next restore. You can delete that file when you no longer need it.",
+    );
     expect(await screen.findByTestId("data-file-path")).toHaveTextContent(
       "/home/a/Documents/Vuurtoren/vuurtoren.sqlite",
     );

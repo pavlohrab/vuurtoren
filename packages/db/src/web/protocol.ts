@@ -14,7 +14,7 @@ export type WorkerRequest =
   | { id: number; op: "close" }
   /** The raw database file (call only while no transaction is open). */
   | { id: number; op: "export" }
-  /** Replace the database with a backup file: validated, new device id, reopened. */
+  /** Replace the database with a backup file: validated, new device id. */
   | { id: number; op: "import"; bytes: Uint8Array };
 
 export type WorkerResult = { persistent: boolean } | SqlRow[] | Uint8Array | null;
@@ -30,8 +30,12 @@ export interface OpenedDb {
   persistent: boolean;
   /** The whole database file as bytes. */
   exportFile(): Uint8Array;
-  /** Replace the database file (the current `db` is already closed) and open it again. */
-  importFile(bytes: Uint8Array): Promise<SyncDb>;
+  /**
+   * Replace everything in `db` with a backup file, all of it or nothing, also when the page is
+   * killed on the way. `prepare` checks and changes the backup before `db` is touched; when it
+   * throws, `db` stays as it is.
+   */
+  restore(bytes: Uint8Array, prepare: (backup: SyncDb) => void): void;
 }
 
 /**
@@ -58,30 +62,14 @@ export function createRequestHandler(
         case "export":
           if (!opened) throw new Error("Database is not open");
           return { id: req.id, ok: true, result: opened.exportFile() };
-        case "import": {
+        case "import":
           if (!opened) throw new Error("Database is not open");
           checkBackupHeader(req.bytes); // reject obvious non-backups before touching anything
-          const previous = opened.exportFile();
-          opened.db.close();
-          let db: SyncDb | null = null;
-          try {
-            db = await opened.importFile(req.bytes);
-            inspectBackup(db);
-            prepareImported(db);
-          } catch (err) {
-            // Put the old data back so a bad file, or one that fails to open, never costs the
-            // user their database (the live connection was closed above).
-            try {
-              db?.close();
-            } catch {
-              // already unusable
-            }
-            opened = { ...opened, db: await opened.importFile(previous) };
-            throw err;
-          }
-          opened = { ...opened, db };
+          opened.restore(req.bytes, (backup) => {
+            inspectBackup(backup);
+            prepareImported(backup);
+          });
           return { id: req.id, ok: true, result: null };
-        }
       }
     } catch (err) {
       return {

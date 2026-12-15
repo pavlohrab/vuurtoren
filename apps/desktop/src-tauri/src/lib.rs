@@ -499,6 +499,11 @@ async fn db_open(force: bool, state: tauri::State<'_, State>) -> Result<DbOpened
             locked: Some(other),
         });
     }
+    // A restore that stopped halfway left the old file aside: back to its place first.
+    if let Err(e) = db::put_back_before_restore(&path) {
+        db::release_lock(&path, &me);
+        return Err(e);
+    }
     let created = !path.exists();
     let conn = match db::open_conn(&path) {
         Ok(conn) => conn,
@@ -584,51 +589,23 @@ async fn db_import(
     let max_schema: i64 = header("x-max-schema")
         .and_then(|v| v.parse().ok())
         .ok_or("missing schema version")?;
-    with_db(&state, |open| {
-        let name = open
-            .path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string();
-        let restore = open.path.with_file_name(format!("{name}.restore"));
-        let before = open.path.with_file_name(format!("{name}.before-restore"));
-        std::fs::write(&restore, bytes).map_err(|e| e.to_string())?;
-        if let Err(e) = db::prepare_import(&restore, max_schema, &device_id) {
-            let _ = std::fs::remove_file(&restore);
-            return Err(e);
+    let mut guard = state.db.lock().unwrap();
+    let open = guard.as_mut().ok_or("The database is not open.")?;
+    db::prepare_restore(&open.path, bytes, max_schema, &device_id)?;
+    // Close, swap the files, reopen; on failure the old file is back in its place.
+    let closed = rusqlite::Connection::open_in_memory().map_err(|e| e.to_string())?;
+    drop(std::mem::replace(&mut open.conn, closed));
+    let (conn, result) = db::swap_and_open(&open.path);
+    match conn {
+        Some(conn) => open.conn = conn,
+        // Nothing to go on with: the database counts as closed, so nothing is written, and the
+        // next `db_open` puts the old file back.
+        None => {
+            db::release_lock(&open.path, &open.me);
+            *guard = None;
         }
-        // Close, swap the files, reopen; on failure put the old file back.
-        let old = std::mem::replace(
-            &mut open.conn,
-            rusqlite::Connection::open_in_memory().map_err(|e| e.to_string())?,
-        );
-        drop(old);
-        let _ = std::fs::remove_file(&before);
-        // The live file stays where it is if it can't be moved aside: reopen it, never leave the
-        // app on the empty stand-in connection above.
-        if let Err(e) = std::fs::rename(&open.path, &before) {
-            let _ = std::fs::remove_file(&restore);
-            open.conn = db::open_conn(&open.path)?;
-            return Err(e.to_string());
-        }
-        if let Err(e) = std::fs::rename(&restore, &open.path) {
-            let _ = std::fs::rename(&before, &open.path);
-            open.conn = db::open_conn(&open.path)?;
-            return Err(e.to_string());
-        }
-        match db::open_conn(&open.path) {
-            Ok(conn) => {
-                open.conn = conn;
-                Ok(())
-            }
-            Err(e) => {
-                let _ = std::fs::rename(&before, &open.path);
-                open.conn = db::open_conn(&open.path)?;
-                Err(e)
-            }
-        }
-    })
+    }
+    result
 }
 
 // ------------------------------------------------------------------ sync

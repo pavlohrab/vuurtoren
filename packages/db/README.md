@@ -113,6 +113,10 @@ export default defineConfig({
   `new Worker(new URL("./worker.js", import.meta.url), { type: "module" })`, the form Vite
   recognizes; the worker and the `.wasm` asset are emitted into the build automatically.
 - opfs-sahpool needs no COOP/COEP headers, but OPFS needs a secure context (https or localhost).
+- A restore checks the backup in memory and then writes it over the saved database in one SQLite
+  transaction. When the page is killed on the way, the next open rolls it back from the journal.
+  The journal holds the old pages, so a restore needs free space of up to the size of the saved
+  database, plus the extra size when the backup is bigger.
 - Only one tab can hold the OPFS pool at a time; a second tab (or private mode) falls back to an
   in-memory database with `persistent === false`.
 

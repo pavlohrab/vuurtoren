@@ -71,22 +71,36 @@ export function checkBackupHeader(bytes: Uint8Array): number {
   return userVersion;
 }
 
+/** SQLite found a damaged page. The same text as the desktop app's (db.rs, `DAMAGED`). */
+const DAMAGED =
+  "This backup file is damaged. Your data has not changed. Choose another backup file.";
+
 /**
- * Deep check of an opened candidate: schema version, required tables, event count.
+ * Deep check of an opened candidate, before any live data is touched: schema version, required
+ * tables, every page whole, event count.
  * @throws BackupError / SchemaTooNewError
  */
 export function inspectBackup(db: SyncDb): BackupFacts {
-  const userVersion = Number(db.exec("PRAGMA user_version")[0]?.["user_version"] ?? 0);
-  if (userVersion > SCHEMA_VERSION) throw new SchemaTooNewError(userVersion);
-  const names = new Set(
-    db.exec("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => String(r["name"])),
-  );
-  for (const t of REQUIRED_TABLES) {
-    if (!names.has(t))
-      throw new BackupError(`This SQLite file is not a Vuurtoren backup (no ${t}).`);
+  try {
+    const userVersion = Number(db.exec("PRAGMA user_version")[0]?.["user_version"] ?? 0);
+    if (userVersion > SCHEMA_VERSION) throw new SchemaTooNewError(userVersion);
+    const names = new Set(
+      db.exec("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => String(r["name"])),
+    );
+    for (const t of REQUIRED_TABLES) {
+      if (!names.has(t))
+        throw new BackupError(`This SQLite file is not a Vuurtoren backup (no ${t}).`);
+    }
+    const found = db.exec("PRAGMA integrity_check(1)")[0]?.["integrity_check"];
+    if (found !== "ok") throw new BackupError(DAMAGED);
+    const eventCount = Number(db.exec("SELECT count(*) AS c FROM events")[0]?.["c"] ?? 0);
+    return { userVersion, eventCount };
+  } catch (e) {
+    // SQLite can also stop with an error at the damaged page.
+    if (e instanceof Error && /disk image is malformed/.test(e.message))
+      throw new BackupError(DAMAGED);
+    throw e;
   }
-  const eventCount = Number(db.exec("SELECT count(*) AS c FROM events")[0]?.["c"] ?? 0);
-  return { userVersion, eventCount };
 }
 
 /**

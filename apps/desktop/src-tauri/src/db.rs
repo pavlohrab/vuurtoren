@@ -260,8 +260,9 @@ pub fn export(conn: &Connection, scratch: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// Check a candidate backup file (same rules as `inspectBackup` in packages/db/src/backup.ts)
-/// and prepare it for use: a new device id, and no projection version so every projection is
-/// rebuilt from the event log.
+/// and prepare it for use as `prepareImported` in that file does: a new device id, the backup's
+/// events not yet sent moved to it, and no projection version so every projection is rebuilt
+/// from the event log.
 pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(), String> {
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
     let version: i64 = conn
@@ -286,6 +287,18 @@ pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(
             ));
         }
     }
+    const DAMAGED: &str =
+        "This backup file is damaged. Your data has not changed. Choose another backup file.";
+    let found: String = conn
+        .query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))
+        .map_err(|e| match e.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::DatabaseCorrupt) => DAMAGED.to_string(),
+            _ => e.to_string(),
+        })?;
+    if found != "ok" {
+        return Err(DAMAGED.into());
+    }
+    move_unsent(&conn, device_id).map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT OR REPLACE INTO meta (key, value) VALUES ('device_id', ?1)",
         [serde_json::to_string(device_id).unwrap_or_default()],
@@ -296,6 +309,195 @@ pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(
     conn.pragma_update(None, "journal_mode", "DELETE")
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Where a restore keeps the old file: `vuurtoren.sqlite.before-restore`.
+pub fn before_restore_path(db: &Path) -> PathBuf {
+    let mut name = db.file_name().unwrap_or_default().to_os_string();
+    name.push(".before-restore");
+    db.with_file_name(name)
+}
+
+/// Where a restore keeps the checked backup until it takes the data file's place.
+pub fn restore_path(db: &Path) -> PathBuf {
+    let mut name = db.file_name().unwrap_or_default().to_os_string();
+    name.push(".restore");
+    db.with_file_name(name)
+}
+
+/// What a restore that stopped leaves at the backup's name: the file and what SQLite kept next
+/// to it while it was prepared.
+fn clear_restore(db: &Path) {
+    let restore = restore_path(db);
+    for end in ["", "-journal", "-wal", "-shm"] {
+        let mut name = restore.file_name().unwrap_or_default().to_os_string();
+        name.push(end);
+        let _ = fs::remove_file(restore.with_file_name(name));
+    }
+}
+
+/// Write the backup next to the data file (`.restore`), check it and prepare it. The data file
+/// is not touched. What an earlier restore that stopped left there goes first: its journal must
+/// never reach this file.
+pub fn prepare_restore(
+    db: &Path,
+    bytes: &[u8],
+    max_schema: i64,
+    device_id: &str,
+) -> Result<(), String> {
+    if !db.exists() {
+        return Err(NO_DATA_FILE.into());
+    }
+    clear_restore(db);
+    let restore = restore_path(db);
+    let done = fs::write(&restore, bytes)
+        .map_err(|e| e.to_string())
+        .and_then(|()| prepare_import(&restore, max_schema, device_id));
+    if done.is_err() {
+        clear_restore(db);
+    }
+    done
+}
+
+/// The data file is gone: a restore stopped with the old file still aside. Nothing is created and
+/// nothing deleted, so the next start puts the old file back.
+const NO_DATA_FILE: &str =
+    "Vuurtoren could not find its data file. Close Vuurtoren and open it again.";
+
+/// The old file could not go back after a failed restore. The next start puts it back
+/// (`put_back_before_restore`), so the data has not changed.
+const RESTORE_NOT_FINISHED: &str =
+    "The restore did not finish. Your data has not changed. Close Vuurtoren and open it again.";
+
+/// Open the data file, which must be there (`open_conn` creates a missing one).
+fn open_existing(db: &Path) -> Result<Connection, String> {
+    if !db.exists() {
+        return Err(NO_DATA_FILE.into());
+    }
+    open_conn(db)
+}
+
+/// Put the prepared backup in the data file's place, the data file aside as `.before-restore`,
+/// and open it. The connection to the data file is closed before this. When a step fails, the
+/// old file goes back and is opened. No connection means that it could not go back: both files
+/// are still there, and the next start finds them (`put_back_before_restore`).
+pub fn swap_and_open(db: &Path) -> (Option<Connection>, Result<(), String>) {
+    swap_and_open_with(db, |from, to| fs::rename(from, to))
+}
+
+/// `swap_and_open` with the rename given, so a test can make one fail.
+fn swap_and_open_with(
+    db: &Path,
+    rename: impl Fn(&Path, &Path) -> std::io::Result<()>,
+) -> (Option<Connection>, Result<(), String>) {
+    if !db.exists() {
+        return (None, Err(NO_DATA_FILE.into()));
+    }
+    let before = before_restore_path(db);
+    let _ = fs::remove_file(&before);
+    if let Err(e) = rename(db, &before) {
+        clear_restore(db);
+        return (open_existing(db).ok(), Err(e.to_string()));
+    }
+    let failed = match rename(&restore_path(db), db) {
+        Err(e) => e.to_string(),
+        Ok(()) => match open_existing(db) {
+            Ok(conn) => return (Some(conn), Ok(())),
+            Err(e) => e,
+        },
+    };
+    if rename(&before, db).is_err() {
+        return (None, Err(RESTORE_NOT_FINISHED.into()));
+    }
+    clear_restore(db);
+    (open_existing(db).ok(), Err(failed))
+}
+
+/// A restore moves the data file aside (`.before-restore`) and then the backup (`.restore`) in
+/// its place. Only between the two is there no data file while `.restore` is there. Then the old
+/// file goes back, before anything creates an empty database. A journal, WAL or SHM file at the
+/// data file's name can only belong to the old file, so it stays, and SQLite rolls a half-done
+/// write back. An old `.before-restore` alone is never moved: a synced folder can bring it, or
+/// lack the data file for a moment. Otherwise the data file is the one in use, and a `.restore`
+/// left by a restore that stopped before its renames is deleted.
+/// Returns whether the old file was put back.
+pub fn put_back_before_restore(db: &Path) -> Result<bool, String> {
+    let before = before_restore_path(db);
+    if db.exists() {
+        clear_restore(db);
+        return Ok(false);
+    }
+    if !before.exists() || !restore_path(db).exists() {
+        return Ok(false);
+    }
+    // main.tsx puts "Vuurtoren could not open its data file: " before this text.
+    fs::rename(&before, db).map_err(|_| {
+        format!(
+            "the last restore stopped, and your data is still in {}. Rename that file to {} and open Vuurtoren again.",
+            before.display(),
+            db.file_name().unwrap_or_default().to_string_lossy()
+        )
+    })?;
+    clear_restore(db);
+    Ok(true)
+}
+
+/// Sync sends a device's own events. So that the backup's events not yet sent still reach the
+/// other devices, they move to the new id (same event ids, so a device that has them skips
+/// them), and the old id's events up to the last one sent count as received. Without any sync
+/// bookkeeping, all of the old id's events move: none were sent.
+fn move_unsent(conn: &Connection, device_id: &str) -> rusqlite::Result<()> {
+    let meta = |key: &str| -> Option<Json> {
+        conn.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| {
+            r.get::<_, String>(0)
+        })
+        .ok()
+        .and_then(|v| serde_json::from_str(&v).ok())
+    };
+    let Some(Json::String(old)) = meta("device_id") else {
+        return Ok(());
+    };
+    if old == device_id {
+        return Ok(());
+    }
+    let state = meta("sync_state");
+    let sent = match state.as_ref().and_then(|s| s.get("sent")) {
+        Some(Json::String(s)) => s.clone(),
+        _ => String::new(),
+    };
+    // The log is append-only (no UPDATE): copy the unsent rows out, then back in with the new id.
+    conn.execute_batch("BEGIN; DROP TABLE IF EXISTS temp.unsent;")?;
+    let moved = (|| {
+        conn.execute(
+            "CREATE TEMP TABLE unsent AS SELECT * FROM events WHERE device_id = ?1 AND id > ?2",
+            [&old, &sent],
+        )?;
+        conn.execute(
+            "DELETE FROM events WHERE id IN (SELECT id FROM temp.unsent)",
+            [],
+        )?;
+        conn.execute("UPDATE temp.unsent SET device_id = ?1", [device_id])?;
+        conn.execute_batch(
+            "INSERT INTO events SELECT * FROM temp.unsent; DROP TABLE temp.unsent;",
+        )?;
+        if let Some(Json::Object(mut next)) = state {
+            let mut received = match next.get("received") {
+                Some(Json::Object(r)) => r.clone(),
+                _ => Map::new(),
+            };
+            if !sent.is_empty() {
+                received.insert(old.clone(), Json::String(sent.clone()));
+            }
+            next.insert("received".into(), Json::Object(received));
+            conn.execute(
+                "UPDATE meta SET value = ?1 WHERE key = 'sync_state'",
+                [Json::Object(next).to_string()],
+            )?;
+        }
+        Ok(())
+    })();
+    conn.execute_batch(if moved.is_ok() { "COMMIT" } else { "ROLLBACK" })?;
+    moved
 }
 
 // ------------------------------------------------------------------------------- the lock
@@ -477,7 +679,7 @@ mod tests {
         let c = Connection::open(path).unwrap();
         c.execute_batch(
             "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
-             CREATE TABLE events (id INTEGER PRIMARY KEY);
+             CREATE TABLE events (id TEXT PRIMARY KEY, device_id TEXT NOT NULL);
              INSERT INTO meta VALUES ('device_id', '\"old\"'), ('projection_version', '3');",
         )
         .unwrap();
@@ -528,6 +730,388 @@ mod tests {
         let junk = dir.path().join("junk.sqlite");
         fs::write(&junk, b"not a database at all, really not").unwrap();
         assert!(prepare_import(&junk, 5, "x").is_err());
+    }
+
+    /// A backup of device `oldoldoldold` with three words, the first two already sent when
+    /// `synced` (the same cases as packages/db/src/backup.test.ts, so both restores agree).
+    fn backup_with_events(path: &Path, synced: bool) -> Vec<String> {
+        let c = Connection::open(path).unwrap();
+        c.execute_batch(
+            "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+             CREATE TABLE events (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, payload TEXT);
+             CREATE TRIGGER events_no_update BEFORE UPDATE ON events
+               BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
+             INSERT INTO meta VALUES ('device_id', '\"oldoldoldold\"'), ('projection_version', '3');",
+        )
+        .unwrap();
+        c.pragma_update(None, "user_version", 2).unwrap();
+        let ids: Vec<String> = ["01A", "01B", "01C"].map(String::from).to_vec();
+        for (id, word) in ids.iter().zip(["fiets", "huis", "boom"]) {
+            c.execute(
+                "INSERT INTO events VALUES (?1, 'oldoldoldold', ?2)",
+                [id.as_str(), word],
+            )
+            .unwrap();
+        }
+        if synced {
+            let state = json!({ "vault": "v", "sent": ids[1], "received": { "other": "x" } });
+            c.execute(
+                "INSERT INTO meta VALUES ('sync_state', ?1)",
+                [state.to_string()],
+            )
+            .unwrap();
+        }
+        ids
+    }
+
+    fn device_of(c: &Connection) -> Vec<(String, String)> {
+        let mut q = c
+            .prepare("SELECT id, device_id FROM events ORDER BY id")
+            .unwrap();
+        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    }
+
+    fn sync_state(c: &Connection) -> Option<Json> {
+        c.query_row("SELECT value FROM meta WHERE key = 'sync_state'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .ok()
+        .map(|v| serde_json::from_str(&v).unwrap())
+    }
+
+    #[test]
+    fn a_restore_moves_the_events_not_yet_sent_to_the_new_device_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("b.sqlite");
+        let ids = backup_with_events(&file, true);
+        prepare_import(&file, 5, "newnewnewnew").unwrap();
+        let c = Connection::open(&file).unwrap();
+        // The new id sends from where the old one stopped: just the third word.
+        assert_eq!(
+            device_of(&c),
+            vec![
+                (ids[0].clone(), "oldoldoldold".into()),
+                (ids[1].clone(), "oldoldoldold".into()),
+                (ids[2].clone(), "newnewnewnew".into()),
+            ]
+        );
+        assert_eq!(
+            sync_state(&c),
+            Some(json!({
+                "vault": "v",
+                "sent": ids[1],
+                "received": { "other": "x", "oldoldoldold": ids[1] },
+            }))
+        );
+    }
+
+    #[test]
+    fn a_restore_moves_every_event_when_the_backup_never_synced() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("b.sqlite");
+        let ids = backup_with_events(&file, false);
+        prepare_import(&file, 5, "newnewnewnew").unwrap();
+        let c = Connection::open(&file).unwrap();
+        let new: Vec<(String, String)> = ids
+            .iter()
+            .map(|id| (id.clone(), "newnewnewnew".into()))
+            .collect();
+        assert_eq!(device_of(&c), new);
+        assert_eq!(sync_state(&c), None);
+    }
+
+    /// The three files of a restore: the live one, the old one moved aside, the backup.
+    fn restore_files(dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
+        let db = dir.join(DB_FILE);
+        (
+            db.clone(),
+            db.with_file_name("vuurtoren.sqlite.before-restore"),
+            db.with_file_name("vuurtoren.sqlite.restore"),
+        )
+    }
+
+    fn device_id(db: &Path) -> String {
+        open_conn(db)
+            .unwrap()
+            .query_row("SELECT value FROM meta WHERE key = 'device_id'", [], |r| {
+                r.get(0)
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn a_restore_stopped_between_its_two_renames_puts_the_old_file_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before, restore) = restore_files(dir.path());
+        vuurtoren_db(&before, 2);
+        fs::write(&restore, b"the prepared backup").unwrap();
+        assert!(put_back_before_restore(&db).unwrap());
+        assert!(!before.exists());
+        assert!(!restore.exists());
+        assert_eq!(device_id(&db), "\"old\"");
+    }
+
+    /// A file and its journal as they were when the app stopped in the middle of a write that
+    /// spilled to the file: the write sets the device id to "half".
+    fn stopped_in_a_write(file: &Path) -> (Vec<u8>, Vec<u8>) {
+        let conn = Connection::open(file).unwrap();
+        conn.execute_batch(
+            "PRAGMA journal_mode = DELETE; PRAGMA cache_size = 1; BEGIN;
+             UPDATE meta SET value = '\"half\"' WHERE key = 'device_id';
+             CREATE TABLE filler (x);
+             WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 2000)
+             INSERT INTO filler SELECT randomblob(500) FROM c;",
+        )
+        .unwrap();
+        let mut journal = file.as_os_str().to_os_string();
+        journal.push("-journal");
+        let then = (fs::read(file).unwrap(), fs::read(&journal).unwrap());
+        conn.execute_batch("ROLLBACK").unwrap();
+        then
+    }
+
+    #[test]
+    fn a_hot_journal_of_the_old_file_is_rolled_back_after_the_put_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before, restore) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        let (file_then, journal_then) = stopped_in_a_write(&db);
+        // Without its journal the file holds the half-done write.
+        let alone = dir.path().join("alone.sqlite");
+        fs::write(&alone, &file_then).unwrap();
+        assert_eq!(device_id(&alone), "\"half\"");
+
+        let journal = dir.path().join("vuurtoren.sqlite-journal");
+        fs::remove_file(&db).unwrap();
+        fs::write(&before, file_then).unwrap();
+        fs::write(&journal, journal_then).unwrap();
+        fs::write(&restore, b"the prepared backup").unwrap();
+
+        assert!(put_back_before_restore(&db).unwrap());
+        assert_eq!(device_id(&db), "\"old\"");
+        assert_eq!(integrity(&db), "ok");
+        assert!(!journal.exists());
+    }
+
+    fn integrity(db: &Path) -> String {
+        Connection::open(db)
+            .unwrap()
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    /// The files a restore makes next to the data file, besides `.before-restore`.
+    fn restore_leftovers(dir: &Path) -> Vec<String> {
+        let mut found: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.contains("restore"))
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// A backup from another device, as bytes.
+    fn a_backup(dir: &Path) -> Vec<u8> {
+        let file = dir.join("backup-source.sqlite");
+        vuurtoren_db(&file, 2);
+        Connection::open(&file)
+            .unwrap()
+            .execute_batch(
+                "UPDATE meta SET value = '\"backup\"' WHERE key = 'device_id';
+                 WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 500)
+                 INSERT INTO events SELECT printf('%026d', n), 'phone' FROM c;",
+            )
+            .unwrap();
+        let bytes = fs::read(&file).unwrap();
+        fs::remove_file(file).unwrap();
+        bytes
+    }
+
+    /// The restored data file: the new device id, every event of the backup, nothing damaged.
+    fn assert_restored(db: &Path) {
+        assert_eq!(integrity(db), "ok");
+        assert_eq!(device_id(db), "\"new-device\"");
+        let events: i64 = Connection::open(db)
+            .unwrap()
+            .query_row("SELECT count(*) FROM events", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(events, 500);
+    }
+
+    #[test]
+    fn a_restore_killed_before_its_renames_leaves_nothing_that_comes_back() {
+        for killed in ["while writing the backup", "while preparing the backup"] {
+            let dir = tempfile::tempdir().unwrap();
+            let (db, before, restore) = restore_files(dir.path());
+            vuurtoren_db(&db, 2);
+            // An earlier restore's old file.
+            vuurtoren_db(&before, 1);
+            let backup = a_backup(dir.path());
+            if killed == "while writing the backup" {
+                fs::write(&restore, &backup[..backup.len() / 2]).unwrap();
+            } else {
+                fs::write(&restore, &backup).unwrap();
+                let (file_then, journal_then) = stopped_in_a_write(&restore);
+                fs::write(&restore, file_then).unwrap();
+                fs::write(
+                    dir.path().join("vuurtoren.sqlite.restore-journal"),
+                    journal_then,
+                )
+                .unwrap();
+            }
+
+            // The next start: the data file is fine, and what the restore left goes.
+            assert!(!put_back_before_restore(&db).unwrap(), "{killed}");
+            assert_eq!(
+                restore_leftovers(dir.path()),
+                ["vuurtoren.sqlite.before-restore"]
+            );
+            assert_eq!(device_id(&db), "\"old\"");
+
+            // A second restore.
+            prepare_restore(&db, &backup, 5, "new-device").unwrap();
+            swap_and_open(&db).1.unwrap();
+            assert_restored(&db);
+            assert_eq!(device_id(&before), "\"old\"");
+            assert_eq!(
+                restore_leftovers(dir.path()),
+                ["vuurtoren.sqlite.before-restore"]
+            );
+        }
+    }
+
+    #[test]
+    fn a_restore_left_by_a_kill_never_brings_an_old_file_back_later() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before, restore) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        vuurtoren_db(&before, 1);
+        fs::write(&restore, b"half a backup").unwrap();
+        assert!(!put_back_before_restore(&db).unwrap());
+        // Later the sync tool takes the data file away for a moment.
+        fs::remove_file(&db).unwrap();
+        assert!(!put_back_before_restore(&db).unwrap());
+        assert!(!db.exists());
+        assert!(before.exists());
+    }
+
+    #[test]
+    fn a_restore_without_a_start_in_between_ignores_what_the_last_one_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, _, restore) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        // A hot journal of another file at the name the backup is written to.
+        let other = dir.path().join("other.sqlite");
+        vuurtoren_db(&other, 2);
+        let (_, journal_then) = stopped_in_a_write(&other);
+        fs::write(
+            dir.path().join("vuurtoren.sqlite.restore-journal"),
+            journal_then,
+        )
+        .unwrap();
+        fs::write(&restore, b"half a backup").unwrap();
+        prepare_restore(&db, &a_backup(dir.path()), 5, "new-device").unwrap();
+        swap_and_open(&db).1.unwrap();
+        assert_restored(&db);
+    }
+
+    #[test]
+    fn when_the_old_file_cannot_go_back_nothing_is_created_and_the_next_start_finds_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before, restore) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        let backup = a_backup(dir.path());
+        prepare_restore(&db, &backup, 5, "new-device").unwrap();
+        // Only the first rename works: the backup cannot take the place, nor the old file go back.
+        let (conn, result) = swap_and_open_with(&db, |from, to| {
+            if to == db {
+                return Err(std::io::Error::other("the disk is gone"));
+            }
+            fs::rename(from, to)
+        });
+        assert!(conn.is_none());
+        assert_eq!(
+            result.unwrap_err(),
+            "The restore did not finish. Your data has not changed. Close Vuurtoren and open it again."
+        );
+        assert!(!db.exists());
+        // Another restore before the next start keeps the good copy.
+        assert!(prepare_restore(&db, &backup, 5, "new-device").is_err());
+        let (conn, result) = swap_and_open(&db);
+        assert!(conn.is_none() && result.is_err());
+        assert!(before.exists() && restore.exists() && !db.exists());
+        // The next start.
+        assert!(put_back_before_restore(&db).unwrap());
+        assert_eq!(device_id(&db), "\"old\"");
+        assert_eq!(integrity(&db), "ok");
+    }
+
+    #[test]
+    fn when_only_the_backup_cannot_take_the_place_the_old_file_is_open_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, _, restore) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        prepare_restore(&db, &a_backup(dir.path()), 5, "new-device").unwrap();
+        let (conn, result) = swap_and_open_with(&db, |from, to| {
+            if from == restore {
+                return Err(std::io::Error::other("refused"));
+            }
+            fs::rename(from, to)
+        });
+        assert!(conn.is_some());
+        assert!(result.unwrap_err().contains("refused"));
+        assert_eq!(device_id(&db), "\"old\"");
+    }
+
+    #[test]
+    fn a_damaged_backup_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, _, _) = restore_files(dir.path());
+        vuurtoren_db(&db, 2);
+        let mut backup = a_backup(dir.path());
+        // A table's page overwritten in the middle.
+        let pages = backup.len() / 4096;
+        assert!(pages >= 2);
+        for b in &mut backup[4096 + 8..4096 + 200] {
+            *b = 0xEE;
+        }
+        let err = prepare_restore(&db, &backup, 5, "new-device").unwrap_err();
+        assert_eq!(
+            err,
+            "This backup file is damaged. Your data has not changed. Choose another backup file."
+        );
+        assert_eq!(device_id(&db), "\"old\"");
+    }
+
+    #[test]
+    fn a_finished_restore_and_a_first_start_are_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before, _) = restore_files(dir.path());
+        // A first start: neither file.
+        assert!(!put_back_before_restore(&db).unwrap());
+        assert!(!db.exists());
+        // After a restore: the restored file and the old one next to it.
+        vuurtoren_db(&db, 2);
+        fs::write(&before, b"the old data").unwrap();
+        assert!(!put_back_before_restore(&db).unwrap());
+        assert_eq!(fs::read(&before).unwrap(), b"the old data");
+        assert!(fs::read(&db).unwrap().starts_with(b"SQLite format 3\0"));
+    }
+
+    #[test]
+    fn an_old_before_restore_without_a_restore_in_progress_is_left_alone() {
+        // A synced folder on another computer, or one whose sync tool removed the data file
+        // for a moment: the old file of a restore months ago stays where it is.
+        let dir = tempfile::tempdir().unwrap();
+        let (db, before, _) = restore_files(dir.path());
+        vuurtoren_db(&before, 2);
+        assert!(!put_back_before_restore(&db).unwrap());
+        assert!(!db.exists());
+        assert!(before.exists());
     }
 
     fn me(host: &str, pid: u32) -> LockInfo {
