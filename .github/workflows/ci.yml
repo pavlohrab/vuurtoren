@@ -24,6 +24,30 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  # The desktop app's Rust tests (restore of desktop and Android backups, sync, LAN). Tauri's build
+  # script needs neither the frontend nor the sidecar, so only the system libraries are installed.
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+      - name: Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libdbus-1-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+      - run: cargo fmt --check
+      - run: cargo clippy --locked -- -D warnings
+      - run: cargo test --locked
+
   # Browser smoke test (apps/web/e2e): demo mode and browser-storage mode against `vite preview`.
   e2e:
     runs-on: ubuntu-latest
