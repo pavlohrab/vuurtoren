@@ -92,10 +92,7 @@ impl Reply {
     /// sentence, as it does from the server.
     fn failed(what: &str, e: &std::io::Error) -> Self {
         eprintln!("[vuurtoren-lan] {what}: {e}");
-        Self::fail(
-            500,
-            "Your computer could not do this. Try again later.",
-        )
+        Self::fail(500, "Your computer could not do this. Try again later.")
     }
 }
 
