@@ -87,6 +87,8 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
   // What the last read found: the first word, and how much lift was left.
   const read = useRef({ i: -1, lift: 0 });
   const timer = useRef(0);
+  // A read of the place waits for the scroll to be still.
+  const settling = useRef(false);
   const reflowTimer = useRef(0);
   // Where the flow last put the scroll itself, on opening or after a reflow: that scroll is not
   // the reader's, so it is not read as a place.
@@ -112,8 +114,6 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
 
   /** The one writer of the lift on the text. */
   const showLift = (px: number) => liftRef.current?.style.setProperty("--book-lift", `${px}px`);
-  // The lift is set before the text opens, because the opening word is measured without it.
-  useLayoutEffect(() => showLift(lift), [lift]);
 
   /**
    * Turn the lift above the word sheet into scroll, so nothing moves on the screen and the place
@@ -171,12 +171,28 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
   const settleSoon = useStableHandler(() => {
     const later = () => {
       window.clearTimeout(timer.current);
+      settling.current = true;
       timer.current = window.setTimeout(() => {
+        settling.current = false;
         if (!settle()) later();
       }, SETTLE_MS);
     };
     later();
   });
+
+  // The lift is set before the text opens, because the opening word is measured without it.
+  // A word tapped as the scroll stops lifts the text before the place is read. The place is then
+  // read first, where the scroll stopped, or the lift would be taken for a scroll of the reader's.
+  const liftWas = useRef(lift);
+  useLayoutEffect(() => {
+    if (lift && !liftWas.current && settling.current) {
+      window.clearTimeout(timer.current);
+      settling.current = false;
+      settle();
+    }
+    liftWas.current = lift;
+    showLift(lift);
+  }, [lift, settle]);
 
   /** Scroll towards `to` (a step), as far as the text goes. */
   const stepTowards = (root: HTMLElement, to: number) => {
