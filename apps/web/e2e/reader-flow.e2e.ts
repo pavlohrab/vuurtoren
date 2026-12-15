@@ -68,6 +68,11 @@ test("phone: scrub to the end and turn past it to the finish, with its checkmark
   const num = page.locator(".text-done-learn a");
   await expect(num).toBeVisible();
   expect(await num.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("underline");
+  // The end card fades in and moves up 4 px. Measured during the move, the 44 px box can come out
+  // a fraction of a pixel short.
+  await page
+    .locator(".text-done")
+    .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const box = (await num.boundingBox())!;
   expect(box.width).toBeGreaterThanOrEqual(44);
   expect(box.height).toBeGreaterThanOrEqual(44);
