@@ -7,7 +7,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
+import { openDemoStory } from "./reader.js";
 
+/** A new learner's first story. */
 async function open(page: Page, w: number, h: number, prefs: object = {}) {
   await page.setViewportSize({ width: w, height: h });
   await fakeNlp(page);
@@ -23,6 +25,18 @@ async function open(page: Page, w: number, h: number, prefs: object = {}) {
   await page.waitForTimeout(800);
 }
 
+/** The demo's long story: a test that needs no learner of its own skips the 5,000 words. */
+async function openDemo(page: Page, w: number, h: number, prefs: object = {}) {
+  await page.setViewportSize({ width: w, height: h });
+  await page.addInitScript(
+    (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify(p)),
+    prefs,
+  );
+  await openDemoStory(page);
+  await page.locator(".book .k-reader .k-tok").first().waitFor();
+  await page.waitForTimeout(800);
+}
+
 function watch(page: Page): string[] {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -33,7 +47,7 @@ test("phone: scrub to the end and turn past it to the finish, with its checkmark
   page,
 }) => {
   const errors = watch(page);
-  await open(page, 412, 900);
+  await openDemo(page, 412, 900);
   const range = page.locator(".book-scrub input");
   const max = Number(await range.getAttribute("max"));
   await range.evaluate((el, max) => {

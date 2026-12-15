@@ -297,6 +297,7 @@ function ReaderView({
             ) : null}
             <input
               data-tok=""
+              data-blank={t.i}
               className="k-cloze"
               type="text"
               size={Math.max(3, surface.length + 1)}
@@ -468,14 +469,15 @@ function ReaderView({
         continue;
       }
       addGap(text.slice(cursor, t.start));
-      if (t.sent !== lastSent) {
+      // A dash or a quote before the first word is not it: a line can break after "– ".
+      if (t.sent !== lastSent && /[\p{L}\p{N}]/u.test(text.slice(t.start, t.end))) {
         lastSent = t.sent;
         const label = marks?.get(t.sent);
         // The mark and the sentence's first word share one span, so the mark goes to the next
         // line with the word. Every sentence has the span, also without a mark. A mark that
         // arrives later then leaves the word and its focus in place.
         out[out.length - 1]?.push(
-          <span key={`sent-${t.i}`}>
+          <span key={`sent-${t.i}`} className="k-sent">
             {label !== undefined ? renderMark(t.sent, label) : null}
             {renderToken(t)}
           </span>,

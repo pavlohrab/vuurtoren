@@ -347,7 +347,7 @@ describe("Reader grammar", () => {
       within(notes).getByRole("button", { name: "Highlight this: Separable verbs" }),
     );
     const focus = await screen.findByRole("group", { name: "Highlight grammar" });
-    expect(within(focus).getByRole("status")).toHaveTextContent("on this page");
+    expect(within(focus).getByRole("status")).toHaveTextContent("on screen");
   });
 
   it("explains words without a margin mark or detector hit", async () => {

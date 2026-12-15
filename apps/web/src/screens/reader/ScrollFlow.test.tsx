@@ -1,6 +1,8 @@
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
+import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FADE_PX, ScrollFlow } from "./ScrollFlow.js";
+import { itemAtChar } from "./bookMath.js";
+import { FADE_PX, ScrollFlow, type ScrollHandle } from "./ScrollFlow.js";
 
 const VIEW = 200;
 const WORDS = 40;
@@ -9,13 +11,11 @@ let lineH = 20;
 let above = 0;
 /** A word broken over two lines by a hyphen: it starts on the line of the word before it. */
 let split: number | null = null;
+/** The furthest the text can scroll, in px. */
+let maxTop = Infinity;
 let observers: (() => void)[] = [];
 
 const charOf = (i: number) => i * 10;
-// Ten words a page: page 0 is chars 0 to 100, and so on.
-const plans = Array.from({ length: 4 }, (_, k) => ({
-  segment: { charStart: k * 100, charEnd: (k + 1) * 100 },
-}));
 
 function words() {
   return Array.from({ length: WORDS }, (_, i) => (
@@ -27,14 +27,22 @@ function words() {
 
 function setup(props: Partial<React.ComponentProps<typeof ScrollFlow>> = {}) {
   const onAnchor = vi.fn();
-  const onPass = vi.fn();
+  const onOpen = vi.fn();
+  const onReflow = vi.fn();
+  const onLift = vi.fn();
+  const onMiddle = vi.fn();
+  const handle = createRef<ScrollHandle>();
   const flow = (more: typeof props) => (
     <ScrollFlow
-      plans={plans}
+      start={null}
       charOf={charOf}
+      onOpen={onOpen}
       onAnchor={onAnchor}
-      onPass={onPass}
-      volumeKeys={false}
+      onReflow={onReflow}
+      onMiddle={onMiddle}
+      lift={0}
+      onLift={onLift}
+      handle={handle}
       {...props}
       {...more}
     >
@@ -47,7 +55,8 @@ function setup(props: Partial<React.ComponentProps<typeof ScrollFlow>> = {}) {
   const scroller = view.container.querySelector<HTMLElement>(".scroll-flow")!;
   /** Render again with other props, as the reader page does when a setting changes. */
   const change = (more: typeof props) => view.rerender(flow(more));
-  return { onAnchor, onPass, scroller, change, ...view };
+  const step = (dir: 1 | -1) => act(() => handle.current!.step(dir));
+  return { onAnchor, onOpen, onReflow, onLift, onMiddle, step, scroller, change, ...view };
 }
 
 /** Scroll like a finger: several events, then the quiet that settles. */
@@ -68,6 +77,12 @@ function reflow(scroller: HTMLElement) {
   act(() => void vi.advanceTimersByTime(16));
 }
 
+/** How far the text is lifted above the word sheet, as its own style says. */
+const liftOf = (el: Element | null | undefined) =>
+  parseFloat(
+    el?.closest<HTMLElement>(".scroll-lift")?.style.getPropertyValue("--book-lift") ?? "",
+  ) || 0;
+
 const protos = {
   top: Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop"),
   rect: Element.prototype.getBoundingClientRect,
@@ -79,6 +94,7 @@ beforeEach(() => {
   lineH = 20;
   above = 0;
   split = null;
+  maxTop = Infinity;
   observers = [];
   Object.defineProperty(Element.prototype, "scrollTop", {
     configurable: true,
@@ -86,7 +102,7 @@ beforeEach(() => {
       return this._st ?? 0;
     },
     set(this: { _st?: number }, v: number) {
-      this._st = v;
+      this._st = Math.max(0, Math.min(maxTop, v));
     },
   });
   Object.defineProperty(HTMLElement.prototype, "clientHeight", {
@@ -104,7 +120,7 @@ beforeEach(() => {
     const st = scroller ? scroller.scrollTop : 0;
     const i = Number(this.dataset["i"] ?? 0);
     // The text starts FADE_PX down (the top padding); the first clear line is under the fade.
-    const top = FADE_PX + above + (i === split ? i - 1 : i) * lineH - st;
+    const top = FADE_PX + above + (i === split ? i - 1 : i) * lineH - st - liftOf(this);
     const height = i === split ? 2 * lineH : lineH;
     return { top, bottom: top + height, left: 0, right: 10, width: 10, height } as DOMRect;
   };
@@ -114,6 +130,20 @@ beforeEach(() => {
     const line = (top: number) => ({ ...box, top, bottom: top + lineH, height: lineH });
     return [line(box.top), line(box.top + lineH)] as unknown as DOMRectList;
   };
+  // The stylesheet's transform, which jsdom does not have.
+  const style = window.getComputedStyle;
+  vi.stubGlobal("getComputedStyle", (el: Element) =>
+    el.classList.contains("scroll-lift") ? { transform: String(liftOf(el)) } : style(el),
+  );
+  vi.stubGlobal(
+    "DOMMatrixReadOnly",
+    class {
+      m42: number;
+      constructor(transform: string) {
+        this.m42 = -Number(transform);
+      }
+    },
+  );
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -135,41 +165,47 @@ afterEach(() => {
   if (protos.top) Object.defineProperty(Element.prototype, "scrollTop", protos.top);
   delete (HTMLElement.prototype as { clientHeight?: unknown }).clientHeight;
   delete (HTMLElement.prototype as { scrollHeight?: unknown }).scrollHeight;
-  delete (window as { VuurtorenKeys?: unknown }).VuurtorenKeys;
-  delete (window as { __vuurtorenVolumeKey?: unknown }).__vuurtorenVolumeKey;
 });
 
 describe("ScrollFlow", () => {
   it("mounts scrolled to the word at start.char", () => {
-    const { scroller } = setup({ start: { segment: 1, char: 100 } });
+    const { scroller } = setup({ start: { char: 100 } });
     // Word 10 sits at 10 * 20.
     expect(scroller.scrollTop).toBe(200);
   });
 
   it("reports the anchor once per settle, not per frame", () => {
-    const { onAnchor, scroller } = setup({ start: { segment: 0, char: 0 } });
+    const { onAnchor, scroller } = setup({ start: { char: 0 } });
     onAnchor.mockClear();
     scrollTo(scroller, 400);
     expect(onAnchor).toHaveBeenCalledTimes(1);
-    expect(onAnchor).toHaveBeenCalledWith({ i: 20, char: 200, share: 20 / WORDS });
+    expect(onAnchor).toHaveBeenCalledWith({ first: 20, i: 20, char: 200, last: 29 }, false);
   });
 
-  it("reports each page passed once, also across a jump of three pages", () => {
-    const { onPass, scroller } = setup({ start: { segment: 0, char: 0 } });
-    scrollTo(scroller, 600); // word 30, page 3
-    expect(onPass.mock.calls.map((c) => c[0])).toEqual([0, 1, 2]);
-    scrollTo(scroller, 620);
-    expect(onPass).toHaveBeenCalledTimes(3);
+  it("opens on the same word as Book when the start is a quote before it", () => {
+    // Word 9 is at 90 and word 10 at 100: the saved place is the quote at 95.
+    const { scroller, onOpen, onAnchor } = setup({ start: { char: 95 } });
+    const book = itemAtChar(
+      Array.from({ length: WORDS }, (_, i) => charOf(i)),
+      95,
+    );
+    expect(scroller.scrollTop).toBe(book * 20);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith({ first: book, i: book, char: charOf(book), last: 19 });
+    // Opening is not a move of the reader's.
+    expect(onAnchor).not.toHaveBeenCalled();
   });
 
-  it("going back reports no pass", () => {
-    const { onPass, scroller } = setup({ start: { segment: 2, char: 200 } });
-    scrollTo(scroller, 20);
-    expect(onPass).not.toHaveBeenCalled();
+  it("a tap away from a word is the middle tap; a word's is its own", () => {
+    const { container, onMiddle } = setup();
+    fireEvent.click(container.querySelector(".k-tok")!);
+    expect(onMiddle).not.toHaveBeenCalled();
+    fireEvent.click(container.querySelector(".k-reader")!);
+    expect(onMiddle).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the first word at the top when the text reflows", () => {
-    const { scroller } = setup({ start: { segment: 0, char: 0 } });
+    const { scroller } = setup({ start: { char: 0 } });
     scrollTo(scroller, 400); // word 20 at the top
     lineH = 40; // bigger text
     act(() => observers.forEach((cb) => cb()));
@@ -177,7 +213,7 @@ describe("ScrollFlow", () => {
   });
 
   it("opens on the saved word when the lines move twice while opening", () => {
-    const { onAnchor, scroller } = setup({ start: { segment: 2, char: 200 } });
+    const { onAnchor, scroller } = setup({ start: { char: 200 } });
     expect(scroller.scrollTop).toBe(400);
     lineH = 24; // a late font
     reflow(scroller);
@@ -189,9 +225,9 @@ describe("ScrollFlow", () => {
   });
 
   it("a text size step and back puts the text where it was, and reads no new place", () => {
-    const { onAnchor, scroller } = setup({ start: { segment: 0, char: 0 } });
+    const { onAnchor, scroller } = setup({ start: { char: 0 } });
     scrollTo(scroller, 415); // word 20 at the top, partly above the edge
-    expect(onAnchor).toHaveBeenLastCalledWith({ i: 20, char: 200, share: 20 / WORDS });
+    expect(onAnchor).toHaveBeenLastCalledWith({ first: 20, i: 20, char: 200, last: 30 }, false);
     onAnchor.mockClear();
     lineH = 10; // smaller text: word 20 goes above the edge
     reflow(scroller);
@@ -203,9 +239,21 @@ describe("ScrollFlow", () => {
     expect(onAnchor).not.toHaveBeenCalled();
   });
 
+  it("says what is on screen once the lines have moved, with no new place", () => {
+    const { onAnchor, onReflow, scroller } = setup({ start: { char: 0 } });
+    lineH = 40; // the English came in under every word
+    reflow(scroller);
+    reflow(scroller);
+    expect(onReflow).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(500));
+    expect(onReflow).toHaveBeenCalledTimes(1);
+    expect(onReflow).toHaveBeenCalledWith({ first: 0, i: 0, char: 0, last: 4 });
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
   for (const more of [{ justify: true }, { margins: "wide" as const }]) {
     it(`keeps the first word at the top when ${Object.keys(more)[0]} changes`, () => {
-      const { onAnchor, scroller, change } = setup({ start: { segment: 2, char: 200 } });
+      const { onAnchor, scroller, change } = setup({ start: { char: 200 } });
       expect(scroller.scrollTop).toBe(400);
       // The lines break in other places and the words move down, but no size changes.
       above = 20;
@@ -219,7 +267,7 @@ describe("ScrollFlow", () => {
 
   it("keeps the line of a word broken by a hyphen when Justify is turned off", () => {
     split = 20;
-    const { scroller, change } = setup({ start: { segment: 2, char: 200 }, justify: true });
+    const { scroller, change } = setup({ start: { char: 200 }, justify: true });
     // Opening shows the word's first half, on the line above its second.
     expect(scroller.scrollTop).toBe(380);
     // Without hyphens the word moves whole to the line of its second half.
@@ -229,7 +277,7 @@ describe("ScrollFlow", () => {
   });
 
   it("keeps the line of a word that Justify breaks with a hyphen", () => {
-    const { onAnchor, scroller, change } = setup({ start: { segment: 2, char: 200 } });
+    const { onAnchor, scroller, change } = setup({ start: { char: 200 } });
     expect(scroller.scrollTop).toBe(400);
     // With hyphens the word's first half goes up to the line before it.
     split = 20;
@@ -242,7 +290,7 @@ describe("ScrollFlow", () => {
 
   it("opening at the first word shows what sits above it, also after a resize", () => {
     above = 60;
-    const { scroller } = setup({ start: { segment: 0, char: 0 } });
+    const { scroller } = setup({ start: { char: 0 } });
     expect(scroller.scrollTop).toBe(0);
     above = 90; // a narrower window: the note has a line more
     act(() => observers.forEach((cb) => cb()));
@@ -262,50 +310,167 @@ describe("ScrollFlow", () => {
     field.remove();
   });
 
-  describe("volume keys", () => {
-    const bridge = () => {
-      (window as { VuurtorenKeys?: unknown }).VuurtorenKeys = { setVolumeKeys: vi.fn() };
-    };
+  describe("a reflow while the reader scrolls", () => {
+    it("keeps the word the reader scrolled to", () => {
+      const { onAnchor, scroller } = setup({ start: { char: 0 } });
+      scroller.scrollTop = 400; // word 20
+      scroller.dispatchEvent(new Event("scroll"));
+      lineH = 24; // an answer lands before the scroll has settled
+      reflow(scroller);
+      expect(scroller.scrollTop).toBe(480);
+      act(() => void vi.advanceTimersByTime(500));
+      expect(onAnchor).toHaveBeenCalledTimes(1);
+      expect(onAnchor.mock.calls[0]![0]).toMatchObject({ i: 20, char: 200 });
+    });
 
-    it("scroll by the clear height minus one line of the text", () => {
-      bridge();
-      const { scroller } = setup({ volumeKeys: true, start: { segment: 0, char: 0 } });
-      act(() => window.__vuurtorenVolumeKey?.(1));
+    it("also when the next scroll event comes before the size is seen", () => {
+      const { onAnchor, scroller } = setup({ start: { char: 0 } });
+      scroller.scrollTop = 400;
+      scroller.dispatchEvent(new Event("scroll"));
+      lineH = 24;
+      scroller.scrollTop = 410; // the finger is still moving
+      scroller.dispatchEvent(new Event("scroll"));
+      expect(scroller.scrollTop).toBe(490);
+      reflow(scroller);
+      expect(scroller.scrollTop).toBe(490);
+      act(() => void vi.advanceTimersByTime(500));
+      expect(onAnchor.mock.calls[0]![0]).toMatchObject({ i: 20, char: 200 });
+    });
+
+    it("also when the size is seen before the scroll event", () => {
+      const { scroller } = setup({ start: { char: 0 } });
+      scroller.scrollTop = 400;
+      scroller.dispatchEvent(new Event("scroll"));
+      lineH = 24;
+      scroller.scrollTop = 410;
+      reflow(scroller);
+      expect(scroller.scrollTop).toBe(490);
+    });
+
+    it("at the end of the text, shorter lines and back put the text where it was", () => {
+      maxTop = FADE_PX + WORDS * 20 - VIEW;
+      const { scroller } = setup({ start: { char: 0 } });
+      scrollTo(scroller, maxTop);
+      const top = maxTop;
+      // The browser holds the scroll to the shorter text.
+      lineH = 15;
+      maxTop = FADE_PX + WORDS * 15 - VIEW;
+      scroller.scrollTop = maxTop;
+      reflow(scroller);
+      act(() => void vi.advanceTimersByTime(500));
+      lineH = 20;
+      maxTop = top;
+      reflow(scroller);
+      expect(scroller.scrollTop).toBe(top);
+    });
+
+    it("a step goes on to its end, and the next one starts there", () => {
+      const { scroller, step } = setup({ start: { char: 0 } });
+      const to = vi.fn();
+      scroller.scrollTo = to as never;
+      step(1);
+      expect(to.mock.lastCall![0].top).toBe(168);
+      scroller.scrollTop = 100; // part of the way, at word 5
+      scroller.dispatchEvent(new Event("scroll"));
+      lineH = 24;
+      reflow(scroller);
+      expect(scroller.scrollTop).toBe(120);
+      expect(to.mock.lastCall![0]).toEqual({ top: 188, behavior: "smooth" });
+      step(1);
+      expect(to.mock.lastCall![0].top).toBe(188 + 168);
+    });
+  });
+
+  describe("the lift above the word sheet", () => {
+    const wrapper = (scroller: HTMLElement) => scroller.querySelector<HTMLElement>(".scroll-lift")!;
+
+    it("has one writer: the flow, also while the lift lands", () => {
+      const { scroller, change, onLift } = setup({ start: { char: 0 } });
+      scrollTo(scroller, 400);
+      change({ lift: 60 });
+      expect(liftOf(wrapper(scroller))).toBe(60);
+      // At the end of the text only part of the lift has room to become scroll.
+      maxTop = 430;
+      scrollTo(scroller, 410);
+      expect(scroller.scrollTop).toBe(430);
+      expect(onLift).toHaveBeenLastCalledWith(40);
+      expect(liftOf(wrapper(scroller))).toBe(40);
+      // The page draws again before it has the new lift: the landed one stays.
+      change({ lift: 60 });
+      expect(liftOf(wrapper(scroller))).toBe(40);
+      change({ lift: 40 });
+      expect(liftOf(wrapper(scroller))).toBe(40);
+      change({ lift: 0 });
+      expect(liftOf(wrapper(scroller))).toBe(0);
+    });
+
+    it("tells a place the lift moved from one the reader scrolled to", () => {
+      const { scroller, change, onAnchor } = setup({ start: { char: 0 } });
+      scrollTo(scroller, 400);
+      change({ lift: 60 });
+      scrollTo(scroller, 405); // within the line: only the lift, three lines, moves the word
+      expect(scroller.scrollTop).toBe(465);
+      expect(onAnchor.mock.lastCall![0]).toMatchObject({ i: 23 });
+      expect(onAnchor.mock.lastCall![1]).toBe(true);
+      change({ lift: 0 });
+      scrollTo(scroller, 500);
+      expect(onAnchor.mock.lastCall![0]).toMatchObject({ i: 25 });
+      expect(onAnchor.mock.lastCall![1]).toBe(false);
+      // Lifted again, and the reader scrolls to another word.
+      change({ lift: 60 });
+      scrollTo(scroller, 600);
+      expect(onAnchor.mock.lastCall![0]).toMatchObject({ i: 33 });
+      expect(onAnchor.mock.lastCall![1]).toBe(false);
+    });
+
+    it("the text that comes down as the sheet closes is not a scroll of the reader's", () => {
+      const { scroller, change, onAnchor } = setup({ start: { char: 0 } });
+      maxTop = 420;
+      scrollTo(scroller, 420);
+      change({ lift: 60 });
+      scrollTo(scroller, 400); // 20 of the lift lands, 40 stays
+      change({ lift: 40 });
+      expect(onAnchor.mock.lastCall![0]).toMatchObject({ i: 23 });
+      onAnchor.mockClear();
+      change({ lift: 0 });
+      act(() => void vi.advanceTimersByTime(500));
+      expect(onAnchor).toHaveBeenCalledTimes(1);
+      expect(onAnchor.mock.lastCall![0]).toMatchObject({ i: 21 });
+      expect(onAnchor.mock.lastCall![1]).toBe(true);
+    });
+  });
+
+  describe("a step", () => {
+    it("scrolls by the clear height minus one line of the text", () => {
+      const { scroller, step } = setup({ start: { char: 0 } });
+      step(1);
       expect(scroller.scrollTop).toBe(VIEW - FADE_PX - 20);
-      act(() => window.__vuurtorenVolumeKey?.(-1));
+      step(-1);
       expect(scroller.scrollTop).toBe(0);
     });
 
-    it("a second press goes on from where the first one ends, up to the end of the text", () => {
-      bridge();
-      const { scroller } = setup({ volumeKeys: true, start: { segment: 0, char: 0 } });
+    it("goes on from where the one before ends, up to the end of the text", () => {
+      const { scroller, step } = setup({ start: { char: 0 } });
       // A smooth scroll that has not moved yet.
       const to = vi.fn();
       scroller.scrollTo = to as never;
-      for (let k = 0; k < 5; k++) act(() => window.__vuurtorenVolumeKey?.(1));
+      for (let k = 0; k < 5; k++) step(1);
       const end = FADE_PX + WORDS * 20 - VIEW;
       expect(to.mock.calls.map((c) => c[0].top)).toEqual([168, 336, 504, end, end]);
       expect(to.mock.calls[0]![0].behavior).toBe("smooth");
       // A finger on the text takes over: the next step starts where the text is.
       scroller.dispatchEvent(new Event("touchstart"));
-      act(() => window.__vuurtorenVolumeKey?.(1));
+      step(1);
       expect(to.mock.lastCall![0].top).toBe(168);
     });
 
-    it("jump without a movement under reduced motion", () => {
-      bridge();
+    it("jumps without a movement under reduced motion", () => {
       vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduced-motion") }));
-      const { scroller } = setup({ volumeKeys: true, start: { segment: 0, char: 0 } });
+      const { scroller, step } = setup({ start: { char: 0 } });
       const to = vi.fn();
       scroller.scrollTo = to as never;
-      act(() => window.__vuurtorenVolumeKey?.(1));
+      step(1);
       expect(to).toHaveBeenCalledWith({ top: 168, behavior: "auto" });
-    });
-
-    it("are left alone when the setting is off", () => {
-      bridge();
-      setup({ volumeKeys: false });
-      expect(window.__vuurtorenVolumeKey).toBeUndefined();
     });
   });
 });

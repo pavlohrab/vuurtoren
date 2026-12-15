@@ -6,10 +6,13 @@ import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
+import { noun } from "./reader.js";
 
 const SHOTS = process.env["SCROLL_SHOTS"];
-/** The reader page saves the place this long after the scroll settles (ReaderPage.tsx). */
+/** The reader page saves the place this long after the scroll settles (usePlaceSave.ts). */
 const PLACE_DELAY = 1500;
+/** Longer than the wait after which Scroll reads the words on screen (SETTLE_MS, ScrollFlow.tsx). */
+const SETTLE = 400;
 
 type Mode = "turn" | "scroll";
 
@@ -756,7 +759,7 @@ test.describe("a long text", () => {
       if (!(await settings.isVisible()))
         await page.getByRole("button", { name: "Reading controls" }).click();
       await settings.click();
-      await page.getByRole("combobox", { name: "New words to learn per page" }).click();
+      await page.getByRole("combobox", { name: "New words to learn per 150 words" }).click();
       await page.getByRole("option", { name: "2", exact: true }).click();
       // The text is drawn again from the new plan.
       await expect(page.locator(".k-reader[data-old]")).toHaveCount(0);
@@ -844,13 +847,83 @@ test.describe("a long text", () => {
   });
 });
 
-/** A made-up word for paragraph sentence `n`, so no two sentences are the same. */
-const noun = (n: number) => {
-  let w = "";
-  for (let k = 0, m = n + 7; k < 4; k++, m = Math.floor(m * 1.7) + 13)
-    w += "bdfgklmnprst"[m % 12]! + "aeou"[Math.floor(m / 12) % 4]!;
-  return `${w}k`;
-};
+/** Paragraphs the demo hides words in, each its own page or close to it. */
+const BLANKS = Array(12)
+  .fill(
+    "De markt is elke zaterdag open. Mijn buurvrouw koopt daar verse kaas en brood. Haar man heeft twee kinderen en een grote hond. De hond blaft hard als iemand langskomt.",
+  )
+  .join("\n\n");
+
+/** The hidden blanks the reader can see, all of them, and the first word on screen with its top. */
+const openBlanks = (page: Page) =>
+  page.evaluate(() => {
+    const view = document.querySelector(".scroll-flow, .book-vp")!.getBoundingClientRect();
+    const seen = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return (
+        r.bottom > view.top + 12 &&
+        r.top < view.bottom &&
+        r.right > view.left &&
+        r.left < view.right
+      );
+    };
+    const all = [...document.querySelectorAll<HTMLElement>("input.k-cloze")];
+    const first = [...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-i]")].find(
+      seen,
+    )!;
+    const r = first.getBoundingClientRect();
+    return {
+      seen: all.filter(seen).map((el) => Number(el.dataset["blank"])),
+      all: all.map((el) => Number(el.dataset["blank"])),
+      first: { i: Number(first.dataset["i"]), top: Math.round(r.top) },
+    };
+  });
+
+for (const size of SIZES)
+  for (const mode of ["turn", "scroll"] as const)
+    test(`Show answers opens the blanks on screen and no others (${mode}, ${size.width})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await page.addInitScript(
+        (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p })),
+        mode,
+      );
+      await page.goto("/import?demo");
+      await page.getByLabel("Dutch text", { exact: true }).fill(BLANKS);
+      await page.getByRole("button", { name: "Add text" }).click();
+      await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+      await tab(page, "Cloze");
+      await shot(page, `answers-${mode}-${size.width}-before`);
+
+      /** Press Show answers. The blanks on screen open, the others and the place stay. */
+      const press = async () => {
+        const more = page.getByRole("button", { name: "More reading options" });
+        if (!(await more.isVisible()))
+          await page.getByRole("button", { name: "Reading controls" }).click();
+        await settled(page);
+        const before = await openBlanks(page);
+        await more.click();
+        await page.getByRole("menuitem", { name: "Show answers" }).click();
+        await settled(page);
+        await page.waitForTimeout(SETTLE);
+        const after = await openBlanks(page);
+        expect(before.seen.length).toBeGreaterThan(0);
+        expect(after.all).toEqual(before.all.filter((i) => !before.seen.includes(i)));
+        expect(after.first).toEqual(before.first);
+      };
+      await press();
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await shot(page, `answers-${mode}-${size.width}-${colorScheme}`);
+      }
+      // The same one screen on, with the blanks opened before still open.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(1200);
+      await press();
+    });
+
 /** Twenty paragraphs of five sentences: long enough that the middle is far from the top. */
 const LONG = Array.from({ length: 20 }, (_, q) =>
   Array.from(
@@ -1024,6 +1097,77 @@ test.describe("the place through a reflow", () => {
       await page.close();
     });
   }
+
+  test.describe("while the text scrolls", () => {
+    test.use({ viewport: SIZES[0]!, hasTouch: true, isMobile: true });
+
+    /** The first paragraph grows by `px`, as when its English comes in, once past `from`. */
+    const growAt = (page: Page, from: number, px: number) =>
+      page.evaluate(
+        ([start, by]) =>
+          new Promise<void>((done) => {
+            const el = document.querySelector<HTMLElement>(".scroll-flow")!;
+            const look = () => {
+              if (el.scrollTop < start!) return void requestAnimationFrame(look);
+              el.querySelector<HTMLElement>(".k-reader p")!.style.paddingTop = `${by}px`;
+              done();
+            };
+            look();
+          }),
+        [from, px] as const,
+      );
+
+    test("a volume key's step goes on when the lines move", async ({ page }) => {
+      await withVolumeKeys(page);
+      await openLong(page);
+      await scrollTo(page, 2400);
+      await placeIsSaved(page);
+      const start = await scrollTopOf(page);
+      // A step on its own.
+      await pressVolume(page, 1);
+      const one = (await scrolledFrom(page, start)) - start;
+      expect(one).toBeGreaterThan(400);
+      const from = start + one;
+      const grown = growAt(page, from + 60, 300);
+      await pressVolume(page, 1);
+      await grown;
+      await expect.poll(() => scrollTopOf(page)).toBeGreaterThan(from + one + 298);
+      await settled(page);
+      expect(Math.abs((await scrollTopOf(page)) - (from + one + 300))).toBeLessThanOrEqual(2);
+    });
+
+    test("the word scrolled to is the one saved when the lines move before it is read", async ({
+      page,
+    }) => {
+      await openLong(page);
+      await scrollTo(page, 2400);
+      await placeIsSaved(page);
+      const saves = (await placeSaves(page)).length;
+      // One more small scroll in the frame after the lines moved, as a finger makes.
+      await page.locator(".scroll-flow").evaluate(
+        (el) =>
+          new Promise<void>((done) => {
+            el.scrollTop += 600;
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                el.querySelector<HTMLElement>(".k-reader p")!.style.paddingTop = "300px";
+                el.scrollTop += 50;
+                done();
+              }),
+            );
+          }),
+      );
+      await placeIsSaved(page, saves + 1);
+      await settled(page);
+      // 650 px on in the old lines, and the 300 px the text above grew by.
+      expect(Math.abs((await scrollTopOf(page)) - 3350)).toBeLessThanOrEqual(2);
+      const word = (await topLine(page))!.i;
+      await page.reload();
+      await expect(page.locator(".scroll-flow .k-tok").first()).toBeVisible();
+      await settled(page);
+      await expect.poll(async () => (await topLine(page))?.i).toBe(word);
+    });
+  });
 
   for (const size of SIZES) {
     test.describe(`${size.width}x${size.height}`, () => {

@@ -1,12 +1,14 @@
 /**
  * The arithmetic of book mode (BookPages.tsx, algorithms.md 4.9): how a reader page is cut into
- * screens, which screen holds a word, and how long the rest will take. No DOM here, so it can
- * be tested on its own.
+ * screens, which screen holds a word, and how long the rest will take. Scroll (ScrollFlow.tsx)
+ * shares the side margin and the opening word. No DOM here, so it can be tested on its own.
  *
  * One reader page flows into CSS columns. A screen is one column (a phone) or two side by side
  * (a spread). The columns are `col` wide with `gap` between them, and the viewport shows
  * exactly one screen, so turning moves the text sideways by `step = viewport + gap`.
  */
+
+import { type Margins, SIDE_MARGINS } from "./readerPrefs.js";
 
 export interface BookLayout {
   /** Columns on one screen: 1, or 2 for a spread. */
@@ -73,19 +75,31 @@ export function screenCount(lastX: number, step: number): number {
   return Math.max(1, Math.floor((Math.max(0, lastX) + 1) / step) + 1);
 }
 
+/** The first of `n` items that is no longer `before`, when all the ones before it are; else `n`. */
+function firstNot(n: number, before: (i: number) => boolean): number {
+  let lo = 0;
+  let hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (before(mid)) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 /**
  * The first item on `screen`, when items run in reading order and `screenOf(i)` never goes
  * down as `i` grows (text in columns does that). Returns -1 when the screen has none.
  */
 export function firstOnScreen(n: number, screenOf: (i: number) => number, screen: number): number {
-  let lo = 0;
-  let hi = n;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (screenOf(mid) < screen) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo < n && screenOf(lo) === screen ? lo : -1;
+  const k = firstNot(n, (i) => screenOf(i) < screen);
+  return k < n && screenOf(k) === screen ? k : -1;
+}
+
+/** The last item on `screen`, under the same conditions, or -1. */
+export function lastOnScreen(n: number, screenOf: (i: number) => number, screen: number): number {
+  const k = firstNot(n, (i) => screenOf(i) <= screen) - 1;
+  return k >= 0 && screenOf(k) === screen ? k : -1;
 }
 
 /**
@@ -93,15 +107,8 @@ export function firstOnScreen(n: number, screenOf: (i: number) => number, screen
  * from offsets in reading order. Past the end: the last item.
  */
 export function itemAtChar(starts: readonly number[], char: number): number {
-  if (starts.length === 0) return -1;
-  let lo = 0;
-  let hi = starts.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if ((starts[mid] ?? 0) < char) lo = mid + 1;
-    else hi = mid;
-  }
-  return Math.min(lo, starts.length - 1);
+  const k = firstNot(starts.length, (i) => (starts[i] ?? 0) < char);
+  return Math.min(k, starts.length - 1);
 }
 
 /** Words a minute before the reader's own speed is known: a slow, careful learner's pace. */
@@ -125,21 +132,17 @@ export function minutesFor(words: number, wpm: number): number {
   return Math.max(1, Math.round(words / Math.max(1, wpm)));
 }
 
-/** "About 3 min left on this page, 25 in the text", or the short form on the last page. */
-export function timeLeftLine(pageWords: number, textWords: number, wpm: number): string {
-  const page = minutesFor(pageWords, wpm);
-  const text = minutesFor(textWords, wpm);
-  if (text <= 0) return "Nothing left to read";
-  if (text === page) return `About ${text} min left in the text`;
-  return `About ${page} min left on this page, ${text} in the text`;
-}
-
 /** A spread's page holds at least this many ems of text: a full line at the chosen size. */
 const SPREAD_LINE_EM = 22;
 /** Below this height (a phone on its side) the book is one page, however wide. */
-export const SPREAD_MIN_HEIGHT = 560;
+const SPREAD_MIN_HEIGHT = 560;
 /** Narrower than this a page is a phone's: one page, with the phone's side margins. */
 export const PHONE_WIDTH = 700;
+
+/** The space at each side of the text, in px: the setting's on a phone, also on its side. */
+export function sideMargin(width: number, height: number, margins: Margins): number {
+  return width < PHONE_WIDTH || height < SPREAD_MIN_HEIGHT ? SIDE_MARGINS[margins] : 32;
+}
 
 /**
  * Two pages side by side only when each still gets a full line at the text size, and the

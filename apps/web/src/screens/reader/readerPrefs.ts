@@ -56,9 +56,15 @@ export interface ReaderPrefs {
   turn: (typeof TURN_STYLES)[number];
   /** Justified text with hyphens. */
   justify: boolean;
-  /** Android: the volume keys turn pages while the reader is open (on unless switched off). */
+  /**
+   * Android: the volume keys turn the page in Book and move one screen in Scroll while the reader
+   * is open (on unless switched off).
+   */
   volumeKeys: boolean;
-  /** Scroll: dim the paragraphs but the one in the middle of the view (or holding the selected word). */
+  /**
+   * Scroll: dim every paragraph but the one in the middle of the view, or the one that holds the
+   * selected word.
+   */
   highlightParagraph: boolean;
   /** The daily story and news on Read; off, nothing is fetched from the data host. */
   daily: boolean;

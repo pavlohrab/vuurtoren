@@ -982,6 +982,8 @@ export interface FsrsParamsRecord {
 /** Repository API used by apps (web/desktop/extension). */
 export interface Repository {
   append(event: AppEvent): Promise<StoredEvent>;
+  /** Append the events in order, in one transaction: all of them go in, or none. */
+  appendAll(events: readonly AppEvent[]): Promise<StoredEvent[]>;
   listTexts(options?: {
     includeCoverSample?: boolean;
   }): Promise<(TextSummary & { coverSample?: string })[]>;

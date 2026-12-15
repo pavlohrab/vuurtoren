@@ -1,8 +1,10 @@
 /**
  * For tests only. jsdom has no layout: here each word of the Scroll flow sits LINE px below the
- * one before it (by token index), the first one FADE_PX down (the text's top padding), and the scroller shows VIEW px, so a scroll moves the place.
+ * one before it (by token index), the first one FADE_PX down (the text's top padding), and the
+ * scroller shows VIEW px, so a scroll moves the place.
  */
 import { fireEvent } from "@testing-library/react";
+import { vi } from "vitest";
 import { FADE_PX } from "./ScrollFlow.js";
 
 export const LINE = 20;
@@ -11,8 +13,17 @@ const VIEW = 200;
 const box = (top: number, height: number) =>
   ({ top, bottom: top + height, left: 0, right: 300, width: 300, height, x: 0, y: top }) as DOMRect;
 
-/** Put the fake layout in place; returns the function that takes it away. */
-export function fakeFlowLayout(): () => void {
+/** How far the text around `el` is lifted above the word sheet, as its own style says. */
+const liftOf = (el: Element) =>
+  parseFloat(
+    el.closest<HTMLElement>(".scroll-lift")?.style.getPropertyValue("--book-lift") ?? "",
+  ) || 0;
+
+/**
+ * Put the fake layout in place; returns the function that takes it away. `maxTop` is the furthest
+ * the text scrolls, in px.
+ */
+export function fakeFlowLayout(maxTop = Infinity): () => void {
   const rect = Element.prototype.getBoundingClientRect;
   const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
   Object.defineProperty(Element.prototype, "scrollTop", {
@@ -21,19 +32,47 @@ export function fakeFlowLayout(): () => void {
       return this._st ?? 0;
     },
     set(this: { _st?: number }, v: number) {
-      this._st = v;
+      this._st = Math.min(maxTop, v);
     },
   });
   Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
     if (this.classList.contains("scroll-flow")) return box(0, VIEW);
     const scroller = this.closest<HTMLElement>(".scroll-flow");
-    if (!scroller || this.dataset["i"] === undefined) return rect.call(this);
-    return box(FADE_PX + Number(this.dataset["i"]) * LINE - scroller.scrollTop, LINE);
+    const index = this.dataset["i"] ?? this.dataset["blank"];
+    if (!scroller || index === undefined) return rect.call(this);
+    const top = FADE_PX + Number(index) * LINE - scroller.scrollTop - liftOf(this);
+    return box(top, LINE);
   };
   return () => {
     Element.prototype.getBoundingClientRect = rect;
     if (scrollTop) Object.defineProperty(Element.prototype, "scrollTop", scrollTop);
   };
+}
+
+/**
+ * A phone, where the word panel is a sheet that covers all of the window, so a word below the top
+ * line is lifted. The lift shows in the stylesheet's transform, which jsdom does not have.
+ * `vi.unstubAllGlobals` takes it away.
+ */
+export function fakePhoneSheet(): void {
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    matches: q.includes("max-width"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const style = window.getComputedStyle;
+  vi.stubGlobal("getComputedStyle", (el: Element) =>
+    el.classList.contains("scroll-lift") ? { transform: String(liftOf(el)) } : style(el),
+  );
+  vi.stubGlobal(
+    "DOMMatrixReadOnly",
+    class {
+      m42: number;
+      constructor(transform: string) {
+        this.m42 = -Number(transform) || 0;
+      }
+    },
+  );
 }
 
 export const flowScroller = () => document.querySelector<HTMLElement>(".scroll-flow")!;
@@ -76,7 +115,14 @@ export function fakeBookLayout(start = 0): () => void {
     const step = css("--book-vw") + css("--book-gap");
     const last = () =>
       Math.max(...[...flow.querySelectorAll<HTMLElement>("[data-i]")].map((e) => +e.dataset["i"]!));
-    const i = this.dataset["i"] !== undefined ? Number(this.dataset["i"]) : last();
+    // A grammar mark is at its sentence's first word. Anything else without an index is the end.
+    const words = () => [...flow.querySelectorAll<HTMLElement>("[data-i]")];
+    const at = this.classList.contains("k-gmark")
+      ? words().find((w) => this.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING)
+      : this;
+    // An open blank has its index in data-blank.
+    const index = at?.dataset["i"] ?? at?.dataset["blank"];
+    const i = index !== undefined ? Number(index) : last();
     const left = Math.floor((i + shift) / BOOK_WORDS) * step;
     return { ...box(0, LINE), left, right: left + 10, x: left, width: 10 } as DOMRect;
   };

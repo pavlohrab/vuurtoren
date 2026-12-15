@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
 import { App } from "../App.js";
 import { MOCK_EXERCISES } from "../services/mockPractice.js";
@@ -83,6 +83,8 @@ afterEach(() => {
 });
 
 describe("Practice start view", () => {
+  // Grammar is a chunk of its own. Its first load can take longer than one findBy waits.
+  beforeAll(() => import("./grammar/Grammar.js"));
   it("shows the overview, keeps one skill selected and starts with the chosen options", async () => {
     stubSpeech([{ lang: "nl-NL" }]);
     const { services, user } = setup();

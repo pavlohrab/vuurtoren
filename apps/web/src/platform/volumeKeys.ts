@@ -1,5 +1,5 @@
 /**
- * Android: the volume keys turn the reader's pages, when the reader asks for them. The app
+ * Android: the volume keys move the reader on or back, when the reader asks for them. The app
  * (MainActivity.kt) offers `window.VuurtorenKeys`; while the page has said yes, a press of
  * volume down or up comes to `window.__vuurtorenVolumeKey(1 | -1, repeat)` instead of changing the
  * volume. Everywhere else there are no such keys.
@@ -25,7 +25,7 @@ export function hasVolumeKeys(): boolean {
 export function takeVolumeKeys(onKey: (dir: 1 | -1) => void): () => void {
   const bridge = typeof window === "undefined" ? undefined : window.VuurtorenKeys;
   if (!bridge) return () => {};
-  // A held key sends repeats (repeat > 0); only the first press turns. An older app sends no count.
+  // A held key sends repeats (repeat > 0); only the first press counts. An older app sends no count.
   const handler = (dir: number, repeat?: number) => {
     if (repeat !== undefined && repeat > 0) return;
     onKey(dir < 0 ? -1 : 1);

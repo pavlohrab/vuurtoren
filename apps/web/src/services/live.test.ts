@@ -8,7 +8,7 @@ import {
   senseEntry,
   textDifficulty,
 } from "@app/core";
-import { type VuurtorenRepository, contentHash, createRepository } from "@app/db";
+import { type SqlDriver, type VuurtorenRepository, contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
@@ -162,9 +162,10 @@ async function setup(
   backend: ReturnType<typeof fakeBackend>,
   known: string[] = KNOWN,
   ankiNotes: { key: string; noteIds: number[]; state?: "learning" | "unknown" }[] = [],
+  driver: (d: SqlDriver) => SqlDriver = (d) => d,
 ): Promise<{ repo: VuurtorenRepository; services: AppServices; textId: string }> {
   vi.stubGlobal("fetch", backend.fetchFn);
-  const repo = await createRepository(await createNodeDriver());
+  const repo = await createRepository(driver(await createNodeDriver()));
   const tokens = tokenize(TEXT);
   await repo.append({
     type: "TextImported",
@@ -496,6 +497,34 @@ describe("live cloze for beginners", () => {
     const ignored = await clozeSetup(3);
     await ignored.services.setWordState("water", "ignored");
     expect(await ignored.clozeKeys()).toEqual([]);
+  });
+});
+
+describe("live finishing a page", () => {
+  it("a page whose save failed halfway is recorded once when it is tried again", async () => {
+    // The disk fails once, on the second of the page's two events.
+    let failOnce = true;
+    const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, [], (d) => ({
+      ...d,
+      exec: (sql, params) => {
+        if (
+          failOnce &&
+          sql.startsWith("INSERT INTO events") &&
+          params?.[3] === "StaircaseUpdated"
+        ) {
+          failOnce = false;
+          return Promise.reject(new Error("Disk is full"));
+        }
+        return d.exec(sql, params);
+      },
+    }));
+    repoToClose = repo;
+    const outcome = { clozeAccuracy: null, lookupsPer100: 0 };
+    await expect(services.finishSegment(textId, 0, outcome)).rejects.toThrow("Disk is full");
+    await services.finishSegment(textId, 0, outcome);
+    const types = (await repo.events()).map((e) => e.event.type);
+    expect(types.filter((t) => t === "ReadingProgress")).toHaveLength(1);
+    expect(types.filter((t) => t === "StaircaseUpdated")).toHaveLength(1);
   });
 });
 

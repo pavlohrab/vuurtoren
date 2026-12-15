@@ -19,9 +19,9 @@ and sync it to the phone. See [On your phone](../phones.md).
 ## The new words
 
 The highlighted words are ones the app picked for you to learn. Try guessing the meaning from
-the sentence, then tap the word to check. With **New words to learn per page** set to **Auto**, how many
+the sentence, then tap the word to check. With **New words to learn per 150 words** set to **Auto**, how many
 words you look up can change how many words the app picks. To set the number yourself, open
-**Aa → New words to learn per page**.
+**Aa → New words to learn per 150 words**.
 
 Tap a word to see what it means in this sentence. **Add to my words** adds it to your review, and
 **I know it** tells Vuurtoren you already know it. For a word with more than one meaning, the
@@ -34,8 +34,8 @@ On a phone you turn pages like a book: swipe, or tap the left or right side of t
 computer you see two pages side by side. Tap the middle of the page to hide the bars around it.
 
 If you prefer to scroll, choose **Scroll** under **Aa → Pages**. In Scroll, tap the text away from a
-word to hide the bars. You can also turn on **Highlight the paragraph I'm reading** under **Aa → Pages**,
-so the paragraph you are reading stands out.
+word to hide the bars. **Highlight the paragraph I'm reading**, also under **Aa → Pages**, fades the
+other paragraphs.
 
 ## Four ways to read
 

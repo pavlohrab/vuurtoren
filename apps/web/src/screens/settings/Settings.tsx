@@ -266,7 +266,7 @@ function ReadingSettings() {
       </div>
       <div style={{ maxWidth: 320 }}>
         <Select
-          label="New words to learn per page"
+          label="New words to learn per 150 words"
           value={String(form.newWords)}
           options={NEW_WORD_OPTIONS}
           onValueChange={(v) => set({ newWords: v === "auto" ? "auto" : Number(v) })}

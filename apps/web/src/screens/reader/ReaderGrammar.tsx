@@ -150,14 +150,18 @@ export function FocusChip({
   topic,
   count,
   current,
+  canStep,
   onStep,
   onClear,
   onChange,
 }: {
   topic: GrammarTopic;
+  /** The hits on screen. */
   count: number;
-  /** Index of the hit jumped to, or null. */
+  /** The hit jumped to, as an index among those on screen, or null. */
   current: number | null;
+  /** ‹ › have a hit to go to, on screen or off it. */
+  canStep: boolean;
   onStep: (dir: 1 | -1) => void;
   onClear: () => void;
   onChange: () => void;
@@ -178,13 +182,13 @@ export function FocusChip({
         </span>
         <span className="k-sr">
           {count === 0
-            ? "None on this page"
+            ? "None on screen"
             : current === null
-              ? `${count} on this page`
-              : `${current + 1} of ${count} on this page`}
+              ? `${count} on screen`
+              : `${current + 1} of ${count} on screen`}
         </span>
       </span>
-      {count > 0 ? (
+      {canStep ? (
         <>
           <button
             type="button"
@@ -208,7 +212,6 @@ export function FocusChip({
         type="button"
         className="gfocus-btn"
         aria-label="Turn highlighting off (Esc)"
-        title="Clear (Esc)"
         onClick={onClear}
       >
         <X size={14} aria-hidden />

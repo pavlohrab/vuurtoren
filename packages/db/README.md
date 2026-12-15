@@ -22,6 +22,7 @@ The root export never imports `node:sqlite` or the web driver, so apps tree-shak
 const repo = await createRepository(driver, { deviceId?, now? });
 
 await repo.append(event);              // event row + projection in one transaction
+await repo.appendAll(events);          // several events in one transaction: all or none
 await repo.listTexts();                // TextSummary[], newest first
 await repo.getText(id);                // StoredText | null (content + tokens)
 await repo.learnerModel("nl");         // LearnerModel (Map<key, {state, pKnown}>)

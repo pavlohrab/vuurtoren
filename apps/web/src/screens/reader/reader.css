@@ -1046,7 +1046,7 @@ dl.card-meaning dd,
   margin: 0 auto 14px;
 }
 /* In Scroll, as wide as the text. */
-.reader-page[data-book]:has(> .scroll-flow) > .reader-hard {
+.reader-page[data-pages="scroll"] > .reader-hard {
   max-width: var(--measure);
 }
 @media (max-width: 699px), (max-height: 559px) {
@@ -1055,10 +1055,10 @@ dl.card-meaning dd,
     margin-top: calc(max(var(--safe-top, 0px), 40px) + 4px);
     margin-bottom: 0;
   }
-  .reader-page[data-book] > .reader-hard + .book:not([data-spread]) .book-vp {
+  .reader-page[data-help-note] > .book:not([data-spread]) .book-vp {
     top: 14px;
   }
-  .reader-page[data-book] > .reader-hard + .scroll-flow {
+  .reader-page[data-help-note][data-pages="scroll"] > .scroll-flow {
     margin-top: 0;
   }
 }
@@ -1464,9 +1464,12 @@ dl.card-meaning dd,
   }
 }
 
-/* ---------- Book mode (BookPages.tsx) ----------
-   The reader page fills the room between the top bar and the tab bar; its text is cut into
-   screens by CSS columns and turned sideways. Nothing in it scrolls. */
+/* ---------- Book and Scroll (BookPages.tsx, ScrollFlow.tsx) ----------
+   data-book is on :root and on the reader page while the text shows as one flow, in Book or in
+   Scroll, except on the finish screen. data-pages on the reader page says which of the two: "turn" or "scroll".
+   The reader page fills the room between the top bar and the tab bar. In Book the text is cut
+   into screens by CSS columns and turned sideways, and nothing scrolls. In Scroll the text
+   scrolls in its own box. */
 :root[data-book] .content {
   overflow: clip;
 }
@@ -1513,6 +1516,10 @@ dl.card-meaning dd,
      the sides let the grammar marks show beside the text; clip-path (not overflow-clip-margin)
      so they also take clicks there. */
   clip-path: inset(-8px -36px);
+}
+/* The text lifts above the word sheet, so the place does not move. */
+.book-vp,
+.scroll-lift {
   transform: translateY(calc(-1 * var(--book-lift, 0px)));
   transition: transform var(--dur) var(--ease-out);
 }
@@ -1634,15 +1641,17 @@ dl.card-meaning dd,
     transform var(--dur) var(--ease-out),
     opacity var(--dur) var(--ease-out);
 }
+/* The line under the text: how far on the left, the time left on the right. */
 .book-left {
+  display: flex;
+  justify-content: space-between;
   margin: 0;
-  text-align: center;
+  padding: 0 2px;
   font-size: 12px;
   line-height: 1.4;
   color: var(--ink-muted);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .book-scrub {
   position: relative;
@@ -1750,6 +1759,7 @@ dl.card-meaning dd,
 }
 @media (prefers-reduced-motion: reduce) {
   .book-vp,
+  .scroll-lift,
   .book-chrome,
   :root[data-book] .topbar,
   :root[data-book] .sidebar {
@@ -1757,7 +1767,7 @@ dl.card-meaning dd,
   }
 }
 
-/* Simplify in book mode: a sheet over the page (bottom on a phone, right on a computer). */
+/* Simplify in Book and in Scroll: a sheet over the page (bottom on a phone, right on a computer). */
 .simplify-over {
   position: fixed;
   z-index: 30;
@@ -1808,32 +1818,30 @@ dl.card-meaning dd,
 
 /* Paper: a matte grain with a few fibres over the page and every turning leaf. A real
    texture (paper-grain.png, a seamless 256 px tile), dark specks on light paper and light ones
-   on night paper; no gloss, no highlights. */
-.book,
-.book-leaf,
-.book[data-spread] .book-paper {
-  background-image: url("./paper-grain.png");
-  background-size: 256px 256px;
+   on night paper; no gloss, no highlights. Night paper is for the night reading theme, and for a
+   dark app without a reading theme. */
+.reader-page[data-book] {
+  --paper-grain: url("./paper-grain.png");
 }
-.book[data-spread] {
-  background-image: none;
-}
-[data-reading-theme="night"] .book:not([data-spread]),
-[data-reading-theme="night"] .book-leaf,
-[data-reading-theme="night"] .book[data-spread] .book-paper,
-:root[data-theme="dark"] .book:not([data-spread]):not([data-reading-theme] .book),
-:root[data-theme="dark"] .book-leaf:not([data-reading-theme] .book-leaf),
-:root[data-theme="dark"] .book[data-spread] .book-paper:not([data-reading-theme] .book-paper) {
-  background-image: url("./paper-grain-night.png");
+.reader-page[data-book][data-reading-theme="night"],
+:root[data-theme="dark"] .reader-page[data-book]:not([data-reading-theme]) {
+  --paper-grain: url("./paper-grain-night.png");
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .book:not([data-spread]):not([data-reading-theme] .book),
-  :root:not([data-theme="light"]) .book-leaf:not([data-reading-theme] .book-leaf),
-  :root:not([data-theme="light"])
-    .book[data-spread]
-    .book-paper:not([data-reading-theme] .book-paper) {
-    background-image: url("./paper-grain-night.png");
+  :root:not([data-theme="light"]) .reader-page[data-book]:not([data-reading-theme]) {
+    --paper-grain: url("./paper-grain-night.png");
   }
+}
+/* The paper is the book's single page, each page of a spread and every leaf. In Scroll it is the
+   reader page, behind the text and the margin row. The help note above a single page is on
+   paper too. */
+.book:not([data-spread]),
+.book-leaf,
+.book[data-spread] .book-paper,
+.reader-page[data-pages="scroll"],
+.reader-page[data-help-note]:not(:has(> .book[data-spread])) {
+  background-image: var(--paper-grain);
+  background-size: 256px 256px;
 }
 
 /* On a spread a leaf is only its paper: around it the book's cover underneath shows through. */
@@ -1841,7 +1849,7 @@ dl.card-meaning dd,
   background: none;
 }
 
-/* The reader's bars in book mode. On a computer siteLook.css makes a plain square bar with the
+/* The reader's bars in Book and in Scroll. On a computer siteLook.css makes a plain square bar with the
    modes as one ruled row of cells. On a phone it is a flat row (below) with the mode menu as
    quiet text, and no tab bar (the ‹ goes back to Read). */
 .rbar-back {
@@ -1929,12 +1937,6 @@ dl.card-meaning dd,
     margin-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   }
 }
-/* The line under the scrub bar: how far on the left, the time left on the right. */
-.book-left {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 2px;
-}
 .book-left-dot {
   display: none;
 }
@@ -1953,7 +1955,6 @@ dl.card-meaning dd,
   visibility: hidden;
 }
 :root[data-book-bare] .book-left {
-  font-size: 11px;
   opacity: 0.7;
 }
 
@@ -1987,7 +1988,7 @@ dl.card-meaning dd,
   }
 }
 
-/* Gloss in book mode and in Scroll: the English sits under its word (interlinear), instead of after it
+/* Gloss in Book and in Scroll: the English sits under its word (interlinear), instead of after it
    (inline it made a text about twice as long, so twice the turning). The word stays on the
    line's baseline (it comes first); it is only wider where its English is wider. */
 :is(.book, .scroll-flow) .k-tok:has(> .k-gloss-mark) {
@@ -2093,9 +2094,6 @@ dl.card-meaning dd,
     color: var(--ink);
   }
 }
-:root[data-book-bare] .book-left {
-  font-size: 12px;
-}
 :root[data-book-bare] .book-left-page {
   display: none;
 }
@@ -2143,11 +2141,6 @@ dl.card-meaning dd,
     box-shadow: none;
   }
 }
-.book-left {
-  display: flex;
-  justify-content: space-between;
-}
-
 /* On a computer the reading tools fade while you read; Back to library stays as it is. */
 @media (min-width: 700px) {
   .topbar .rbar-known,
@@ -2332,12 +2325,9 @@ dl.card-meaning dd,
 .scroll-flow:focus {
   outline: none;
 }
-/* The text lifts above the word sheet as in the book, so the place does not move. */
 .scroll-lift {
   /* The side space of a book page (ScrollFlow sets it from the width and the margin setting). */
   padding: var(--scroll-fade, 12px) var(--scroll-side, 32px) 0;
-  transform: translateY(calc(-1 * var(--book-lift, 0px)));
-  transition: transform var(--dur) var(--ease-out);
 }
 /* The end card sits in the text's column, as the book's finish screen does. */
 .scroll-flow .page-end,
@@ -2360,38 +2350,5 @@ dl.card-meaning dd,
   .reader-page[data-book] > .scroll-flow {
     margin-top: calc(max(var(--safe-top, 0px), 40px) + 4px);
     margin-bottom: calc(22px + var(--safe-bottom, 0px));
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .scroll-lift {
-    transition: none;
-  }
-}
-
-/* Scroll has the book's paper: the same grain, on the reader page behind the scroller (and
-   behind the margin row on a phone). Night paper for a night reading theme or a dark app. The
-   help note above a single page sits on that paper too. */
-.reader-page[data-book]:is(:has(> .scroll-flow), :has(> .reader-hard + .book:not([data-spread]))) {
-  background-image: url("./paper-grain.png");
-  background-size: 256px 256px;
-}
-.reader-page[data-book][data-reading-theme="night"]:is(
-    :has(> .scroll-flow),
-    :has(> .reader-hard + .book:not([data-spread]))
-  ),
-:root[data-theme="dark"]
-  .reader-page[data-book]:not([data-reading-theme]):is(
-    :has(> .scroll-flow),
-    :has(> .reader-hard + .book:not([data-spread]))
-  ) {
-  background-image: url("./paper-grain-night.png");
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"])
-    .reader-page[data-book]:not([data-reading-theme]):is(
-      :has(> .scroll-flow),
-      :has(> .reader-hard + .book:not([data-spread]))
-    ) {
-    background-image: url("./paper-grain-night.png");
   }
 }

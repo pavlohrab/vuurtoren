@@ -8,6 +8,7 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 import { finishOnboarding } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
+import { openDemoStory, shot, swipe } from "./reader.js";
 
 const SIZES = [
   { width: 360, height: 800 },
@@ -71,33 +72,19 @@ async function drag(page: Page, target: Locator, dy: number, dx = 0): Promise<vo
 }
 
 /**
- * A real finger swipe (Chromium's touch input over CDP): the browser turns it into touch
- * pointer events, and decides itself whether the page may pan instead (touch-action).
+ * Do `act` with the reading controls shown. The reader hides them 4 s after the last touch on
+ * them, and a slow machine can take that long between two steps. Then the controls are shown
+ * again and `act` is done again, as a person would. `act` gives its own steps short timeouts.
  */
-async function swipe(page: Page, from: [number, number], to: [number, number]): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  const point = (x: number, y: number) => [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }];
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point(...from) });
-  for (let i = 1; i <= 6; i++) {
-    const x = from[0] + ((to[0] - from[0]) * i) / 6;
-    const y = from[1] + ((to[1] - from[1]) * i) / 6;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(x, y) });
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
-}
-
-/** Book mode on a phone opens with the reading controls hidden: show them. */
-async function showControls(page: Page): Promise<void> {
-  const more = page.getByRole("button", { name: "Reading controls" });
-  if (await more.isVisible()) await more.click();
-  await expect(page.locator("html")).not.toHaveAttribute("data-book-bare", "");
-}
-
-async function shot(page: Page, name: string): Promise<void> {
-  if (!SHOTS) return;
-  await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+async function withControls(page: Page, act: () => Promise<void>): Promise<void> {
+  await expect(async () => {
+    const more = page.getByRole("button", { name: "Reading controls" });
+    if (await more.isVisible()) await more.click({ timeout: 2000 });
+    await expect(page.locator("html")).not.toHaveAttribute("data-book-bare", "", {
+      timeout: 2000,
+    });
+    await act();
+  }).toPass({ timeout: 30_000 });
 }
 
 for (const size of SIZES) {
@@ -208,7 +195,7 @@ for (const size of SIZES) {
       // The level's separator has room on both sides ("A1 · Start here").
       await expect(page.locator(".lib-story-sep").first()).toBeVisible();
       expect(await overflowing(page, ".topbar *, .page-header *")).toEqual([]);
-      await shot(page, `read-${size.width}`);
+      await shot(page, SHOTS, `read-${size.width}`);
 
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
       await expect(page).toHaveURL(/\/read\//);
@@ -216,14 +203,14 @@ for (const size of SIZES) {
       expect(await overflowing(page, ".topbar button, .topbar [role=tab], .topbar span")).toEqual(
         [],
       );
-      await shot(page, `reader-${size.width}`);
+      await shot(page, SHOTS, `reader-${size.width}`);
 
       await page.locator(".k-reader .k-tok", { hasText: /^bel$/ }).first().click();
       const sheet = page.locator(".inspector-panel");
       await expect(sheet).toContainText("bel");
       await page.waitForTimeout(400);
       expect(await overflowing(page, ".inspector-panel, .inspector-panel button")).toEqual([]);
-      await shot(page, `word-${size.width}`);
+      await shot(page, SHOTS, `word-${size.width}`);
     });
 
     test("a new learner: the welcome, the story in the reader, the word sheet", async ({
@@ -242,14 +229,14 @@ for (const size of SIZES) {
         page.getByRole("heading", { name: "You start with the 500 most common words" }),
       ).toBeVisible();
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, `welcome-words-${size.width}`);
+      await shot(page, SHOTS, `welcome-words-${size.width}`);
       await page.getByRole("button", { name: "Next" }).click();
       // The first story comes first; a lesson and Check your level from there.
       await expect(page.getByRole("heading", { name: "Your first story is ready" })).toBeVisible({
         timeout: 60_000,
       });
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, `welcome-first-${size.width}`);
+      await shot(page, SHOTS, `welcome-first-${size.width}`);
       await page.getByRole("button", { name: "Try a lesson" }).click();
       await expect(page.getByRole("heading", { name: "Try a lesson" })).toBeVisible();
       await expect(page.locator(".ex-choices")).toBeVisible();
@@ -260,25 +247,25 @@ for (const size of SIZES) {
           Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))),
         );
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, `welcome-practice-${size.width}`);
+      await shot(page, SHOTS, `welcome-practice-${size.width}`);
       await page.getByRole("button", { name: "Back to your story" }).click();
       await expect(page.getByRole("heading", { name: "Your first story is ready" })).toBeVisible();
       await page.getByRole("button", { name: "Check your level" }).click();
       await expect(page.getByRole("heading", { name: "Check your level" })).toBeVisible();
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, `welcome-level-${size.width}`);
+      await shot(page, SHOTS, `welcome-level-${size.width}`);
       for (let i = 0; i < 20; i++)
         await page.getByRole("button", { name: i % 3 === 0 ? "Not yet" : "I know it" }).click();
       await expect(page.getByRole("heading", { name: /^You know about/ })).toBeVisible();
       expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, `welcome-ready-${size.width}`);
+      await shot(page, SHOTS, `welcome-ready-${size.width}`);
       await page.getByRole("button", { name: "Start reading" }).click();
       // The words go in first (about 5,000, a few seconds on a slow phone), then the story
       // opens and the walkthrough starts in it: its first word, the help, then Read.
       await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible({
         timeout: 60_000,
       });
-      await shot(page, `tour-${size.width}`);
+      await shot(page, SHOTS, `tour-${size.width}`);
       // Taps outside the bubble stay with the walkthrough: the reader's Reading controls (book
       // mode has no tab bar) don't take the story away.
       const back = page.getByRole("button", { name: "Reading controls" });
@@ -287,19 +274,28 @@ for (const size of SIZES) {
       await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible();
       await expect(page).toHaveURL(/[/]read[/]/);
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-      await shot(page, `tour-word-${size.width}`);
+      await shot(page, SHOTS, `tour-word-${size.width}`);
       await page.getByRole("button", { name: "Skip the tour" }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       expect(await overflowing(page, ".topbar button, .topbar [role=tab], .topbar span")).toEqual(
         [],
       );
-      await shot(page, `reader-native-${size.width}`);
+      await shot(page, SHOTS, `reader-native-${size.width}`);
 
       // The mode is one button on a phone, with the four modes in a menu.
-      await showControls(page);
-      await page.getByRole("button", { name: /^Reading mode: Read/ }).click();
-      await page.getByRole("radio", { name: /^Gloss/ }).click();
-      await expect(page.getByRole("button", { name: /^Reading mode: Gloss/ })).toBeVisible();
+      // The story opens in Read. A pass that is done again after the controls hid may find Gloss.
+      let first = true;
+      await withControls(page, async () => {
+        const mode = page.getByRole("button", {
+          name: first ? /^Reading mode: Read/ : /^Reading mode:/,
+        });
+        first = false;
+        await mode.click({ timeout: 2000 });
+        await page.getByRole("radio", { name: /^Gloss/ }).click({ timeout: 2000 });
+        await expect(page.getByRole("button", { name: /^Reading mode: Gloss/ })).toBeVisible({
+          timeout: 2000,
+        });
+      });
 
       // The word sheet opens at a peek, the handle shows everything, a tap outside closes it.
       await page.locator(".k-reader .k-tok").nth(1).click();
@@ -310,7 +306,7 @@ for (const size of SIZES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
-      await shot(page, `sheet-peek-${size.width}`);
+      await shot(page, SHOTS, `sheet-peek-${size.width}`);
       // A quiet "Word details" under the example opens the whole entry; the close button stays in
       // the same corner.
       await sheet.getByRole("button", { name: "Word details" }).click();
@@ -318,12 +314,15 @@ for (const size of SIZES) {
       await expect(sheet.getByRole("button", { name: /Close the word panel/ })).toBeVisible();
       await expect(sheet.getByRole("button", { name: "Word details" })).toBeHidden();
       await page.waitForTimeout(400);
-      await shot(page, `sheet-full-${size.width}`);
+      await shot(page, SHOTS, `sheet-full-${size.width}`);
       await page.getByRole("button", { name: "Show less of the word panel" }).click();
       // A tap on the bar's title closes the sheet.
-      await showControls(page);
-      await page.locator(".topbar .rbar-title").click();
-      await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
+      await withControls(page, async () => {
+        await page.locator(".topbar .rbar-title").click({ timeout: 2000 });
+        await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed", {
+          timeout: 2000,
+        });
+      });
     });
 
     test("a long word on the card: the speaker and the close button stay off the forms", async ({
@@ -411,13 +410,13 @@ for (const size of SIZES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
-      await shot(page, `words-home-${size.width}`);
+      await shot(page, SHOTS, `words-home-${size.width}`);
       await nav.getByRole("link", { name: /^Practice/ }).click();
       await expect(page.locator(".lesson-hero, .k-empty").first()).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
-      await shot(page, `practice-home-${size.width}`);
+      await shot(page, SHOTS, `practice-home-${size.width}`);
     });
 
     test("a lesson's End session and count are not under the top bar", async ({ page }) => {
@@ -475,7 +474,7 @@ for (const size of SIZES) {
         expect(box.height).toBeGreaterThanOrEqual(56);
         expect(box.bottom).toBeLessThanOrEqual(size.height - 34 - 8);
       }
-      await shot(page, `insets-${size.width}`);
+      await shot(page, SHOTS, `insets-${size.width}`);
     });
 
     test("side by side on a bundled story: English under each sentence, pairs, structure", async ({
@@ -500,9 +499,10 @@ for (const size of SIZES) {
         .first()
         .click();
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-      await showControls(page);
-      await page.getByRole("button", { name: /^Reading mode:/ }).click();
-      await page.getByRole("radio", { name: /^Side by side/ }).click();
+      await withControls(page, async () => {
+        await page.getByRole("button", { name: /^Reading mode:/ }).click({ timeout: 2000 });
+        await page.getByRole("radio", { name: /^Side by side/ }).click({ timeout: 2000 });
+      });
       // A phone has no mouse: a parked one would hover whatever word scrolls under it.
       await page.mouse.move(0, 0);
 
@@ -517,7 +517,7 @@ for (const size of SIZES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
-      await shot(page, `sbs-${size.width}`);
+      await shot(page, SHOTS, `sbs-${size.width}`);
 
       // A tap on a Dutch word lights its English partner.
       const word = row.locator('[data-side="nl"][data-pair]').first();
@@ -533,7 +533,7 @@ for (const size of SIZES) {
       const structure = row.getByRole("button", { name: "Structure" });
       await structure.tap();
       await expect(row.locator("[data-pc]").first()).toBeVisible();
-      await shot(page, `sbs-structure-${size.width}`);
+      await shot(page, SHOTS, `sbs-structure-${size.width}`);
       await structure.tap();
       await expect(row.locator("[data-pc]")).toHaveCount(0);
       expect(asked).toEqual([]);
@@ -607,7 +607,7 @@ for (const size of SIZES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
-      await shot(page, `words-stack-${size.width}`);
+      await shot(page, SHOTS, `words-stack-${size.width}`);
       // The two buttons sit above the tab bar without scrolling.
       const knownBox = (await page.getByRole("button", { name: "I know it" }).boundingBox())!;
       expect(knownBox.y + knownBox.height).toBeLessThanOrEqual(size.height - 34 - 64);
@@ -695,13 +695,13 @@ for (const size of SIZES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
-      await shot(page, `words-home-native-${size.width}`);
+      await shot(page, SHOTS, `words-home-native-${size.width}`);
       await page.getByRole("link", { name: /^Your level/ }).click();
       await expect(page.getByText(/^\d+ words? left in A1 · 1–500$/)).toBeVisible();
       await expect(page.getByRole("radio", { name: "A1 · 1–500", checked: true })).toBeInViewport({
         ratio: 1,
       });
-      await shot(page, `words-level-native-${size.width}`);
+      await shot(page, SHOTS, `words-level-native-${size.width}`);
     });
 
     test("the word sheet opens as a peek with the sentence, above the gesture line", async ({
@@ -727,7 +727,7 @@ for (const size of SIZES) {
       // The sentence shows at once; the Word and Sentence tabs come when the sheet is pulled up.
       await expect(sheet.locator(".k-inspector-context")).toBeInViewport();
       await expect(sheet.locator(".k-inspector-tabs")).toBeHidden();
-      await shot(page, `sheet-small-peek-${size.width}`);
+      await shot(page, SHOTS, `sheet-small-peek-${size.width}`);
 
       // A drag up shows the details; a drag down goes back, and once more closes it.
       const grip = sheet.locator(".sheet-grip");
@@ -802,11 +802,12 @@ for (const size of SIZES) {
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
       // The reader bar's buttons.
-      await showControls(page);
-      expect(await small(".topbar-page button", 44, "height")).toEqual([]);
-      expect(await small(".topbar-page .rbar-btn", 44)).toEqual([]);
-      // The reader's menu rows.
-      await page.getByRole("button", { name: "More reading options" }).click();
+      await withControls(page, async () => {
+        expect(await small(".topbar-page button", 44, "height")).toEqual([]);
+        expect(await small(".topbar-page .rbar-btn", 44)).toEqual([]);
+        // The reader's menu rows.
+        await page.getByRole("button", { name: "More reading options" }).click({ timeout: 2000 });
+      });
       // The menu scales in: measure once it has.
       await page.waitForTimeout(400);
       expect(await small(".rmenu-item", 48, "height")).toEqual([]);
@@ -823,8 +824,9 @@ for (const size of SIZES) {
       await page.goto("/?demo");
       await page.goto("/read/t-regen");
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-      await showControls(page);
-      await page.getByRole("button", { name: "More reading options" }).click();
+      await withControls(page, () =>
+        page.getByRole("button", { name: "More reading options" }).click({ timeout: 2000 }),
+      );
       await expect(page.getByRole("menuitem", { name: /Focus mode/ })).toBeVisible();
       await expect(page.locator(".rmenu-kbd").first()).toBeHidden();
       await expect(page.getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeHidden();
@@ -875,10 +877,7 @@ for (const size of SIZES) {
     });
 
     test("book mode keeps a way back and the title in one quiet row", async ({ page }) => {
-      await fakeNlp(page);
-      await fakeAnki(page);
-      await page.goto("/");
-      await finishOnboarding(page);
+      await openDemoStory(page);
       await expect(page.locator(".book .k-reader .k-tok").first()).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
       const row = page.locator(".book-margin");
@@ -906,7 +905,7 @@ for (const size of SIZES) {
       expect(await overflowing(page, ".book-margin, .book-margin *")).toEqual([]);
       const lines = await title.evaluate((el) => el.getBoundingClientRect().height);
       expect(lines).toBeLessThan(24);
-      await shot(page, `book-row-${size.width}`);
+      await shot(page, SHOTS, `book-row-${size.width}`);
       // Focus mode hides the row.
       await page.keyboard.press("f");
       await expect(page.locator(".reader-page")).toHaveAttribute("data-focus", "");
@@ -925,10 +924,7 @@ test.describe("phone landscape 844x390", () => {
   });
 
   test("book mode keeps the way back and the title in the row", async ({ page }) => {
-    await fakeNlp(page);
-    await fakeAnki(page);
-    await page.goto("/");
-    await finishOnboarding(page);
+    await openDemoStory(page);
     await expect(page.locator(".book .k-reader .k-tok").first()).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
     const row = page.locator(".book-margin");

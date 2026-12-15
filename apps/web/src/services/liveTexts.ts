@@ -728,14 +728,17 @@ export function createLiveTexts({
       const { lang } = await settings();
       const current = (await repo.staircase(lang)) ?? DEFAULT_STAIRCASE;
       const next = updateStaircase(current, outcome);
-      await repo.append({
-        type: "ReadingProgress",
-        textId,
-        segment,
-        clozeAccuracy: outcome.clozeAccuracy,
-        lookupsPer100: outcome.lookupsPer100,
-      });
-      await repo.append({ type: "StaircaseUpdated", lang, state: next });
+      // Both or neither: a page tried again after a failure must not be recorded twice.
+      await repo.appendAll([
+        {
+          type: "ReadingProgress",
+          textId,
+          segment,
+          clozeAccuracy: outcome.clozeAccuracy,
+          lookupsPer100: outcome.lookupsPer100,
+        },
+        { type: "StaircaseUpdated", lang, state: next },
+      ]);
       learner.changed();
       return next;
     },

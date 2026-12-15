@@ -1,9 +1,9 @@
 import { pageBudget } from "@app/core";
 
 /**
- * The page has more new words than the learner's "words to learn per page". A long page scales
- * the budget up as the planner does; a short page never lowers it. Auto means the learner's own
- * staircase budget.
+ * The page has more new words than the learner's "New words to learn per 150 words". A long page
+ * scales the budget up as the planner does; a short page never lowers it. Auto means the learner's
+ * own staircase budget.
  */
 export function pageNeedsHelp(
   newWords: number,

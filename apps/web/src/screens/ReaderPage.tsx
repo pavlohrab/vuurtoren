@@ -9,19 +9,17 @@ import {
 } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, Maximize2, MoreHorizontal } from "lucide-react";
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ModeMenu } from "./reader/ModeMenu.js";
-import { type BookHandle, BookPages, type BookScreen, OWN_TAP } from "./reader/BookPages.js";
+import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
 import { BookScrub } from "./reader/BookScrub.js";
-import { DEFAULT_WPM, minutesFor, nextWpm, segmentOfToken } from "./reader/bookMath.js";
-import { segmentAtChar } from "./reader/flowAnchor.js";
-import { type FlowAnchor, ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
+import { minutesFor } from "./reader/bookMath.js";
+import type { FlowAnchor } from "./reader/flowAnchor.js";
+import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import {
-  contextGloss,
-  expectedUnknown,
   formLine,
   glossTargets,
   type HelpLevel,
@@ -45,12 +43,11 @@ import {
   type StructureNote,
   Tabs,
   WordInspector,
-  matchAnswer,
   useToast,
 } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { storySlugOf } from "../services/stories.js";
-import type { InspectorEntry, ReadingView } from "../services/types.js";
+import type { InspectorEntry } from "../services/types.js";
 import { notesFor } from "./GrammarNotes.js";
 import {
   type MarginMark,
@@ -85,6 +82,8 @@ import { liftAboveSheet } from "../shell/revealAboveSheet.js";
 import { useReaderAudio } from "../audio/ReaderAudio.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { readLocal, writeLocal } from "../storage/local.js";
+import { isWord, type PageView, useReadingSession } from "./readingSession.js";
+import { usePlaceSave } from "./reader/usePlaceSave.js";
 import { ReaderLeave, rememberReader, takeReaderReturn } from "./reader/readerReturn.js";
 import { dictionaryCard, useWordEntry } from "./reader/WordEntry.js";
 import { DictionaryMissing } from "./reader/DictionaryMissing.js";
@@ -96,21 +95,9 @@ import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
 import { isTourTap } from "../shell/tourTap.js";
 
-/** Words tapped on a page before its end offers to practise them. */
-const PRACTISE_FROM = 2;
+/** From this many tapped words, the end of the text offers to practice them. */
+const PRACTICE_FROM = 2;
 const HARD_SEEN = "vuurtoren-hard-seen:";
-/** The reader's own speed, words a minute (book mode's time left), per device. */
-const WPM_KEY = "vuurtoren-reading-wpm";
-/** How long the place waits before it is saved, so quick turns make one event. */
-const PLACE_DELAY = 1500;
-type Place = NonNullable<ReadingView["text"]["place"]>;
-/**
- * The newest place asked for per text, kept across visits. A load of the text can bring an
- * older place into the cache, so the save after a pass reads it from here.
- */
-const newestPlace = new Map<string, Place>();
-/** A page's save failed right after the save it waited for: the reader already has that error. */
-class SavedErrorShown extends Error {}
 /** On a phone the reading controls go again after this long without a touch on them. */
 const CONTROLS_IDLE_MS = 4000;
 /** On a computer the bar's reading tools fade after this long without the mouse or a key. */
@@ -128,15 +115,16 @@ const READING_KEYS = new Set([
 const phoneWide = () =>
   window.matchMedia?.("(max-width: 699px), (max-height: 559px)").matches === true;
 
+/** A menu or a sheet is open, so the bar stays. */
+const toolsInUse = () =>
+  document.querySelector('.topbar [aria-expanded="true"], [role="menu"], [role="dialog"]') !== null;
+
 /** The sentence numbers of a page's words, in text order. */
 function sentencesOf(p: SegmentPlan, tokens: readonly { sent: number }[]): number[] {
   return [...new Set(p.tokens.map((t) => tokens[t.i]?.sent).filter((s) => s !== undefined))].sort(
     (a, b) => a - b,
   );
 }
-
-/** Words that count as reading on a page (not punctuation or ignored tokens). */
-const isWord = (t: { label: string }) => t.label !== "nonword" && t.label !== "ignored";
 
 const HELP_LABEL: Record<HelpLevel, string> = {
   off: "Off",
@@ -190,24 +178,6 @@ function belowHits(tokens: readonly number[]): DOMRect {
  * component (only `$textId` changed) start from a clean slate: segment, selection, answers
  * and counters of the previous text never carry over.
  */
-/**
- * The view with `fresh`'s plans for the pages after `seg`. Only when the pages are the same pages
- * (same count, same text ranges); otherwise the view stays as it is.
- */
-export function withLaterPlans(view: ReadingView, fresh: ReadingView, seg: number): ReadingView {
-  const a = view.plans;
-  const b = fresh.plans;
-  const same =
-    a.length === b.length &&
-    a.every(
-      (p, i) =>
-        p.segment.charStart === b[i]!.segment.charStart &&
-        p.segment.charEnd === b[i]!.segment.charEnd,
-    );
-  if (!same) return view;
-  return { ...view, plans: [...a.slice(0, seg + 1), ...b.slice(seg + 1)] };
-}
-
 export function ReaderRoute() {
   const { textId } = useParams({ from: "/read/$textId" });
   const { done } = useSearch({ from: "/read/$textId" });
@@ -269,31 +239,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const { stack, openWord, backWord, close: closeCard } = card;
   /** The restored word's sheet has not opened yet: closing logic must not clear it. */
   const restoring = useRef(back?.selected != null);
-  const [revealed, setRevealed] = useState<ReadonlySet<number>>(new Set());
-  /** Credit per answered cloze token: 1 unaided, 0.5 with the letter hint, 0 wrong or revealed. */
-  const [credits, setCredits] = useState<ReadonlyMap<number, number>>(new Map());
-  /** Taps on each page (by segment): the next page's words are on screen before it is read. */
-  const lookups = useRef(new Map<number, number>());
-  /**
-   * Words tapped on each page that are not blanks and have no English on screen, by token index:
-   * the look-ups of the signal for new words, each word once, as `expectedUnknown` counts it.
-   */
-  const plainLookups = useRef(new Map<number, Set<number>>());
-  /** The words tapped on each page, for "Practise these words" at its end (algorithms.md 5.7.7). */
-  const [pageTaps, setPageTaps] = useState<Map<number, string[]>>(new Map());
-  /** Segments finished in this visit; going back and forward again must not re-submit them. */
-  const finished = useRef(new Set<number>());
-  /** Segments being saved right now. */
-  const saving = useRef(new Map<number, Promise<void>>());
-  const [finishing, setFinishing] = useState(false);
-  /** The last page was finished: show the calm completion panel with the next steps. */
-  const [complete, setComplete] = useState(startDone);
   /** The "this text is hard for you" note was closed for this text. */
   const [hardSeen, setHardSeen] = useState(() => readLocal(`${HARD_SEEN}${textId}`) === "1");
   /** The help note was offered on the first page: it stays until it is dismissed. */
   const [hardOffered, setHardOffered] = useState(false);
-  /** The reader's speed (words a minute), read once and kept current as pages are finished. */
-  const [wpm, setWpm] = useState(() => Number(readLocal(WPM_KEY)) || DEFAULT_WPM);
   /** Bumped when the plan is deliberately recomputed (new-word budget changed). */
   const [epoch, setEpoch] = useState(0);
   /** Grammar: the focus topic, the open margin mark and the focus hit jumped to. */
@@ -308,20 +257,20 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // Wait for a settled (not refetching) result before starting, so a stale cached plan or
   // resume point is never used.
   const settled = data != null && !data.analysisPending && !reading.isFetching;
-  // Resume at the saved place (book mode keeps it to the word), else the next segment to
+  // Resume at the saved place (kept to the word), else the next segment to
   // read, clamped to the available segments.
   const resume = Math.min(
     data?.text.place?.segment ?? data?.text.lastSegment ?? 0,
     Math.max(0, (plans?.length ?? 1) - 1),
   );
   if (segment === null && settled) setSegment(resume);
-  /** Book mode opens on this word once: back from grammar, or the saved place. */
-  const [startPlace, setStartPlace] = useState<{ segment: number; char: number } | null>();
+  /** The flow opens on this word once: back from grammar, or the saved place. */
+  const [startPlace, setStartPlace] = useState<{ char: number } | null>();
   if (startPlace === undefined && settled && data) {
     const sel = back?.selected != null ? data.tokens[back.selected] : undefined;
     setStartPlace(
       sel && back
-        ? { segment: back.segment, char: sel.start }
+        ? { char: sel.start }
         : data.text.place?.segment === resume
           ? data.text.place
           : null,
@@ -358,11 +307,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const plan =
     frozen && frozen.segment === current && frozen.epoch === epoch ? frozen.plan : undefined;
 
-  usePageHeader(data?.text.title ?? "Reading", {
-    reader: !complete && !data?.analysisPending,
-    heading: !data?.analysisPending,
-  });
-
   useEffect(() => {
     if (data?.analysisPending) return;
     setInspectorAvailable(true);
@@ -374,21 +318,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     };
   }, [setInspectorAvailable, setInspectorOpen, back?.selected, data?.analysisPending]);
   useEffect(() => writeLastText(textId), [textId]);
-
-  /** When this page was opened, for the reading speed. */
-  const pageStart = useRef(0);
-  useEffect(() => {
-    pageStart.current = Date.now();
-  }, [current]);
-  const resetSegmentState = useCallback(() => {
-    setOpenMark(null);
-    setHitIndex(null);
-    setSelected(null);
-    setRevealed(new Set());
-    setCredits(new Map());
-    lookups.current.clear();
-    plainLookups.current.clear();
-  }, []);
 
   // Reading comforts (per device) and reading focus mode.
   const [prefs, setPrefs] = useReaderPrefs();
@@ -419,38 +348,69 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   );
   const bookRef = useRef<BookHandle | null>(null);
   const scrollRef = useRef<ScrollHandle | null>(null);
-  const [bookAt, setBookAt] = useState<BookScreen>({ screen: 0, screens: 1, anchor: null });
-  /** Scroll mode: the first word on screen, once the reader has scrolled. */
-  const [scrollAt, setScrollAt] = useState<{ i: number; char: number } | null>(null);
+  const [bookAt, setBookAt] = useState({ screen: 0, screens: 1 });
+  /** The words on screen, from Book or Scroll. In Scroll null until the reader has scrolled. */
+  const [at, setAt] = useState<FlowAnchor | null>(null);
+  /** The same, also when the text opens and when its lines move. The place is never read from it. */
+  const [screenWords, setScreenWords] = useState<{ first: number; last: number } | null>(null);
+  const showWords = (a: FlowAnchor | null) =>
+    setScreenWords(a?.first == null || a.last == null ? null : { first: a.first, last: a.last });
+  /** How far the text is lifted so the tapped word shows above the word sheet. */
+  const [lift, setLift] = useState(0);
   // Book and Scroll switched mid-text, or the text planned again: the flow opens on the same word.
   const [shownFlow, setShownFlow] = useState({ book, epoch });
   if (shownFlow.book !== book || shownFlow.epoch !== epoch) {
     setShownFlow({ book, epoch });
-    const char = shownFlow.book
-      ? bookAt.anchor !== null
-        ? data?.tokens[bookAt.anchor]?.start
-        : undefined
-      : scrollAt?.char;
-    if (char !== undefined) setStartPlace({ segment: current, char });
+    if (at) setStartPlace({ char: at.char });
     if (shownFlow.book !== book) {
-      setScrollAt(null);
-      setBookAt((b) => ({ ...b, anchor: null }));
+      setAt(null);
+      setScreenWords(null);
+      setLift(0);
     }
   }
   /** Where the flow opens: the saved word, else the start of the resume segment. */
-  const flowStart = plan
-    ? { segment: current, char: startPlace?.char ?? plan.segment.charStart }
-    : null;
+  const flowStart = plan ? { char: startPlace?.char ?? plan.segment.charStart } : null;
+  const { onOpen, savePlaceSoon, onPass, forgetPlace } = usePlaceSave(textId, plans, current);
+  // The session calls these only from events and effects, so they may use what is defined below.
+  const session = useReadingSession({
+    textId,
+    data,
+    plan,
+    current,
+    mode,
+    startDone,
+    anchorChar: at?.char,
+    view: (seg) => pageView(seg),
+    setSegment,
+    onFinished: () => {
+      resetSegmentState();
+      setInspectorOpen(false);
+    },
+    onPass,
+  });
+  const { revealed, credits, pageTaps, finishing, complete, setComplete, wpm, resetPage } = session;
+  const resetSegmentState = useCallback(() => {
+    setOpenMark(null);
+    setHitIndex(null);
+    setSelected(null);
+    resetPage();
+  }, [resetPage]);
+
+  usePageHeader(data?.text.title ?? "Reading", {
+    reader: !complete && !data?.analysisPending,
+    heading: !data?.analysisPending,
+  });
+
   // The whole text's coverage: once per change of the plans, not on every render.
   const difficulty = useMemo(
     () => (plan ? textDifficulty(plans ?? [plan]) : { coverage: 0 }),
     [plans, plan],
   );
   // Where the reader is in the text and the time left, from the first word on the screen and
-  // the reader's own speed: one line, the only counter in book mode.
+  // the reader's own speed: one line, the only counter in Book.
   const timeLeft = useMemo(() => {
     if (!book || !data) return null;
-    const anchor = bookAt.anchor ?? -1;
+    const anchor = at?.i ?? -1;
     const left = flowPlans.reduce(
       (n, p) => n + p.tokens.filter((t) => isWord(t) && t.i >= anchor).length,
       0,
@@ -459,10 +419,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       page: `${bookAt.screen + 1} of ${Math.max(1, bookAt.screens)}`,
       left: `${minutesFor(left, wpm)} min left`,
     };
-  }, [book, data, flowPlans, bookAt.anchor, bookAt.screen, bookAt.screens, wpm]);
+  }, [book, data, flowPlans, at?.i, bookAt.screen, bookAt.screens, wpm]);
   // Scroll mode's one line: the share of the words before the first word on screen, and the
   // time left.
-  const flowChar = scrollAt?.char ?? flowStart?.char;
+  const flowChar = at?.char ?? flowStart?.char;
   const scrollLeft = useMemo(() => {
     if (book || !data || flowChar === undefined) return null;
     let words = 0;
@@ -474,7 +434,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         if ((data.tokens[t.i]?.start ?? 0) < flowChar) before++;
       }
     const pct = words > 0 ? Math.round((before / words) * 100) : 0;
-    return `${pct}% · ${minutesFor(words - before, wpm)} min left`;
+    return `${pct}% read · ${minutesFor(words - before, wpm)} min left`;
   }, [book, data, flowPlans, flowChar, wpm]);
   /**
    * The reading controls: hidden by a tap in the middle of the page, and on a phone hidden when
@@ -482,8 +442,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
    * rows: the title with Reading controls (⋯), and the page with the time left.
    */
   const [bare, setBare] = useState(phoneWide);
-  /** How far the text is lifted so the tapped word shows above the word sheet. */
-  const [lift, setLift] = useState(0);
   /** Scroll, at the end of the text: the lift that could not become scroll. It stays meanwhile. */
   const liftRest = useRef(0);
   // Not on the finish screen: it is a normal page that scrolls, with the credit at its end.
@@ -506,10 +464,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const later = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        const busy = document.querySelector(
-          '.topbar [aria-expanded="true"], [role="menu"], [role="dialog"]',
-        );
-        if (busy) later();
+        if (toolsInUse()) later();
         else setBare(true);
       }, CONTROLS_IDLE_MS);
     };
@@ -530,10 +485,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const calm = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        if (
-          document.querySelector('.topbar [aria-expanded="true"], [role="menu"], [role="dialog"]')
-        )
-          calm();
+        if (toolsInUse()) calm();
         else root.dataset["readerCalm"] = "";
       }, TOOLS_IDLE_MS);
     };
@@ -558,7 +510,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       delete root.dataset["readerCalm"];
     };
   }, []);
-  // The "…" menu (and its grammar view), the shortcuts list and Simplify this page.
+  // The "…" menu (and its grammar view), the shortcuts list and Simplify this part.
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuView, setMenuView] = useState<MenuView>("menu");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -844,7 +796,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   );
   // What was asked for counts for one way of asking. A new plan (`epoch`), mode or help setting
   // lays the text out again anyway, and keeping the list would ask for all of it again at once.
-  // A new text is a new page (its key). "Read it again" keeps the list: those answers are here.
+  // A new text mounts a new ReaderPage (its key). "Read it again" keeps the list: those answers
+  // are here.
   const askKey = [epoch, mode, glossHelp, blanks, prefs.clozeMeaning, englishAI].join();
   const [asked, setAsked] = useState<{ key: string; segs: number[] }>({ key: askKey, segs: [] });
   const helpSegs = useMemo(() => {
@@ -852,7 +805,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     return [...near, ...before.filter((k) => !near.includes(k) && !!plans?.[k])];
   }, [near, asked, askKey, plans]);
   // The words that get help, per segment. One query per segment, so moving on fetches only the
-  // new one (the pair used to be fetched again as a new set).
+  // new one.
   const glossSets = useMemo(() => {
     if (!plan) return [];
     return helpSegs
@@ -881,6 +834,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
    */
   const englishOnScreen = (seg: number): ReadonlySet<number> | null =>
     mode === "side" ? null : new Set(glossSets.find((g) => g.seg === seg)?.idx ?? []);
+  /** How page `seg` shows, for the reading session. */
+  const pageView = (seg: number): PageView => ({ blanks, english: englishOnScreen(seg) });
   const glossHereKey = glossHere ? ["glosses", textId, current, glossHere.idx.join(",")] : null;
   const hereReady = !glossHereKey || qc.getQueryState(glossHereKey)?.status === "success";
   const glossData = useQueries({
@@ -1004,7 +959,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   );
   const openMarkData = openMark ? marks.get(openMark.sent) : undefined;
   // Focus topic: its hits on the pages near the reader (`grammarPages`), in text order (for the
-  // count and ‹ ›).
+  // highlighting and ‹ ›).
   const focusHits = useMemo(
     () =>
       focusTopic
@@ -1030,6 +985,17 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       setHitIndex(k >= 0 ? k : null);
     }
   }
+  // The count covers the hits on screen.
+  const screenHits = useMemo(
+    () =>
+      screenWords
+        ? focusHits.filter((h) =>
+            h.tokens.some((i) => i >= screenWords.first && i <= screenWords.last),
+          )
+        : focusHits,
+    [focusHits, screenWords],
+  );
+  const hitOnScreen = hitIndex === null ? -1 : screenHits.indexOf(focusHits[hitIndex]!);
   const currentHitTokens = useMemo(
     () => new Set(hitIndex !== null ? (focusHits[hitIndex]?.tokens ?? []) : []),
     [hitIndex, focusHits],
@@ -1067,7 +1033,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const stepHit = (dir: 1 | -1) => {
     if (focusHits.length === 0) return;
     const n = focusHits.length;
-    const next = hitIndex === null ? (dir === 1 ? 0 : n - 1) : (hitIndex + dir + n) % n;
+    // The first step goes to a hit on screen, or to the nearest one in that direction.
+    const { first: from, last: to } = screenWords ?? { first: 0, last: Infinity };
+    const start =
+      dir === 1
+        ? focusHits.findIndex((h) => h.tokens.some((i) => i >= from))
+        : focusHits.findLastIndex((h) => h.tokens.some((i) => i <= to));
+    const next =
+      hitIndex !== null ? (hitIndex + dir + n) % n : start >= 0 ? start : dir === 1 ? 0 : n - 1;
     setHitIndex(next);
     const first = focusHits[next]?.tokens[0];
     const el = document.querySelector<HTMLElement>(`.k-reader [data-i="${first}"]`);
@@ -1075,6 +1048,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     el?.focus({ preventScroll: true });
   };
 
+  // The lift Scroll kept at the end of the text does not carry over to Book.
+  useEffect(() => {
+    liftRest.current = 0;
+  }, [book]);
   // While a word's sheet is open, lift the text so the word stays above it, as the sheet slides
   // up, fills with the entry, or is pulled up. Scroll lifts too: scrolling would move the place.
   useEffect(() => {
@@ -1127,54 +1104,16 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // The tour opening a word's card is not the learner looking it up.
     if (isTourTap()) return;
     // In the flow the tap may be on another segment: the word is looked up and filed there.
-    const seg = plans ? segmentOfToken(plans, i, current) : current;
-    const segPlan = seg === current ? plan : plans?.[seg];
-    const key = segPlan?.tokens.find((t) => t.i === i)?.key;
-    const tok = data?.tokens[i];
-    const t = tok && tok.particle_of !== null ? (data?.tokens[tok.particle_of] ?? tok) : tok;
-    // A word that is another word here ("zijn hond" is not the verb "zijn"; a name; a
-    // diminutive) counts as help on this page, but must not bring the lemma's card back.
-    const shown = englishOnScreen(seg);
-    const blank = segPlan?.clozes.includes(i) || (t && segPlan?.clozes.includes(t.i));
-    if (key) lookups.current.set(seg, (lookups.current.get(seg) ?? 0) + 1);
-    if (key && t && shown && !shown.has(t.i) && !blank)
-      plainLookups.current.set(seg, (plainLookups.current.get(seg) ?? new Set()).add(t.i));
-    if (key && !(t && contextGloss(t).notTheCard)) {
-      setPageTaps((m) => {
-        const cur = m.get(seg) ?? [];
-        return cur.includes(key) ? m : new Map(m).set(seg, [...cur, key]);
-      });
-      // Fire and forget: a failed lookup count is not worth interrupting the reading.
-      services.recordLookup(textId, key).catch((e: unknown) => {
-        console.warn("Could not record the lookup:", e);
-      });
-    }
+    session.onTap(i);
   });
 
-  const onClozeAnswer = useStableHandler((i: number, answer: string, hints: number) => {
-    const tok = data?.tokens[i];
-    if (!tok) return;
-    // Credit by help used: unaided 1, first letter 0.5, half the word 0.25, revealed 0.
-    const correct = answer !== "" && matchAnswer(answer, tok.text) !== "incorrect";
-    const credit = !correct ? 0 : hints === 0 ? 1 : hints === 1 ? 0.5 : hints === 2 ? 0.25 : 0;
-    setCredits((prev) => new Map(prev).set(i, credit));
-    // The first answer per blank teaches the learner model; retries do not count. The blank may
-    // be on another segment of the flow: its key is in that segment's plan.
-    const seg = plans ? segmentOfToken(plans, i, current) : current;
-    const key = (seg === current ? plan : plans?.[seg])?.tokens.find((t) => t.i === i)?.key;
-    if (key && !credits.has(i)) {
-      services.recordClozeAnswer(key, correct && hints < 3, hints > 0).catch((e: unknown) => {
-        console.warn("Could not record the cloze answer:", e);
-      });
-    }
-  });
   const onMarkClick = useStableHandler((sent: number, el: HTMLElement) =>
     setOpenMark((cur) => (cur?.sent === sent ? null : { sent, el })),
   );
 
   const actions = useWordActions(
     reading.data?.text.sourceKind === "ai" ? "ai" : "reading",
-    () => qc.invalidateQueries({ queryKey: ["reading", textId] }),
+    session.replan,
     (key, change) => setFrozen((f) => (f ? { ...f, plan: relabelKey(f.plan, key, change) } : f)),
   );
 
@@ -1183,244 +1122,46 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setSegment(n);
   };
 
-  /**
-   * Record that segment `seg` was read (its stats, the reading speed, the resume point). A
-   * segment already recorded, or before the resume point, is not sent again: it would read as an
-   * "easy" signal with no stats.
-   */
-  const recordSegment = async (seg: number, p: SegmentPlan) => {
-    // A pass and Finish can meet on one page: the second waits for the save that is running, and
-    // saves the page itself only when that one failed.
-    let waitedFailed = false;
-    while (saving.current.has(seg))
-      await saving.current.get(seg)!.catch(() => {
-        waitedFailed = true;
-      });
-    if (!data || finished.current.has(seg) || seg < data.text.lastSegment) return;
-    const save = saveSegment(data, seg, p);
-    saving.current.set(seg, save);
-    try {
-      await save;
-    } catch (e) {
-      // The save it waited for also failed, and that error is already on screen.
-      throw waitedFailed ? new SavedErrorShown() : e;
-    } finally {
-      saving.current.delete(seg);
-    }
-  };
-  const saveSegment = async (data: ReadingView, seg: number, p: SegmentPlan) => {
-    const words = p.tokens.filter(isWord).length;
-    // In one flow (book mode) the answers of all pages are kept: count this page's own.
-    const own = new Set(p.clozes);
-    const mine = [...credits].filter(([i]) => own.has(i));
-    // Blanks shown in Cloze mode count as answered even if left empty or revealed (0 credit).
-    const tested = Math.max(mine.length, blanks ? p.clozes.length : 0);
-    const credit = mine.reduce((a, [, c]) => a + c, 0);
-    // Each answered or revealed blank's credit, in page order (revealed is 0). A blank skipped
-    // without an answer says nothing about the blank cut.
-    const blankCredits = p.clozes
-      .filter((i) => credits.has(i) || revealed.has(i))
-      .map((i) => credits.get(i) ?? 0);
-    const shown = englishOnScreen(seg);
-    const per100 = (n: number) => (words > 0 ? (n / words) * 100 : 0);
-    await services.finishSegment(textId, seg, {
-      clozeAccuracy: tested > 0 ? credit / tested : null,
-      lookupsPer100: per100(lookups.current.get(seg) ?? 0),
-      englishShown: mode === "gloss" || mode === "side",
-      // Look-ups against the unknown words the model expects, both over the words without
-      // their English on screen; Side by side shows every word's English.
-      signal: {
-        lookupsPer100: per100(plainLookups.current.get(seg)?.size ?? 0),
-        expectedPer100: shown ? per100(expectedUnknown(p, data.tokens, shown)) : 0,
-      },
-      blankCredits,
-    });
-    finished.current.add(seg);
-    lookups.current.delete(seg);
-    plainLookups.current.delete(seg);
-    // The reader's speed, for the time left: this page's words over the time it was open.
-    const faster = nextWpm(wpm, words, Date.now() - pageStart.current);
-    writeLocal(WPM_KEY, String(faster));
-    setWpm(faster);
-    pageStart.current = Date.now();
-    // Keep the cached resume point current so reopening the text does not use a stale one.
-    qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
-      d ? { ...d, text: { ...d.text, lastSegment: Math.max(d.text.lastSegment, seg + 1) } } : d,
-    );
-    // The page moved the amount of help; the pages after it get plans with the new amount now, so
-    // it shows at the turn. This page and the ones before keep theirs (nothing moves).
-    void services
-      .getReading(textId)
-      .then((fresh) => {
-        if (fresh)
-          qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
-            d ? withLaterPlans(d, fresh, seg) : d,
-          );
-      })
-      .catch(() => {});
-    void qc.invalidateQueries({ queryKey: ["texts"], refetchType: "none" });
-  };
-
-  /**
-   * The text is one flow (Book and Scroll), its segments one after another. When the first word
-   * on the screen is in a later segment, the ones before are recorded as read (as Next did);
-   * going back just moves the place. The text stays on screen throughout.
-   */
-  const passing = useRef(false);
-  const passTo = async (n: number): Promise<void> => {
-    if (passing.current) return;
-    if (!plans || n === current) return;
-    if (n < current) {
-      setSegment(n);
-      return;
-    }
-    passing.current = true;
-    try {
-      for (let k = current; k < n; k++) {
-        const p = k === current ? plan : plans[k];
-        if (p) await recordSegment(k, p);
-      }
-      setSegment(n);
-    } catch (e) {
-      if (!(e instanceof SavedErrorShown)) toast("Could not save your progress", errorText(e));
-    } finally {
-      passing.current = false;
-      // A place saved during this pass is older than the pages recorded after it, so it is saved
-      // again. The newest place is saved, also when the text was left and opened again since.
-      const ps = placeSave.current;
-      const place = ps.duringPass && newestPlace.get(textId);
-      ps.duringPass = null;
-      if (place) writePlace(place);
-    }
-  };
-  // Which segment the screen starts in: the place moves with the reader. An effect, so a move
-  // made while a pass was recording is caught up as soon as that pass is in (current changes).
-  const anchorChar = book
-    ? bookAt.anchor !== null
-      ? data?.tokens[bookAt.anchor]?.start
-      : undefined
-    : scrollAt?.char;
-  useEffect(() => {
-    if (anchorChar === undefined || !plans) return;
-    const seg = segmentAtChar(plans, anchorChar);
-    if (seg >= 0 && seg !== current) void Promise.resolve().then(() => passTo(seg));
-    // passTo reads the latest state; this runs when the place or the segment moves.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anchorChar, current]);
-  /** The end of the flow: every segment read, then the text is done. */
-  const finishFlow = async () => {
-    if (!plans || !data || finishing) return;
-    setFinishing(true);
-    try {
-      for (let k = current; k < plans.length; k++) {
-        const p = k === current ? plan : plans[k];
-        if (p) await recordSegment(k, p);
-      }
-      setSegment(plans.length - 1);
-      resetSegmentState();
-      setInspectorOpen(false);
-      setComplete(true);
-      void qc.invalidateQueries({ queryKey: ["activity"] });
-    } catch (e) {
-      if (!(e instanceof SavedErrorShown)) toast("Could not save your progress", errorText(e));
-    } finally {
-      setFinishing(false);
-    }
-  };
-
-  // ← → turn the book's page, or scroll a screen.
+  // ← → and the volume keys turn the book's page, or scroll a screen.
   useEffect(() => {
     stepRef.current = (dir) => {
       if (book) bookRef.current?.turn(dir);
       else scrollRef.current?.step(dir);
     };
   });
-  // Android: the volume keys turn pages while the reader is open, when asked for.
-  const volumeOn = book && prefs.volumeKeys && !complete;
+  // Android: the volume keys turn or scroll while the text is open, when that setting is on.
+  const volumeOn = flow && !!plan && prefs.volumeKeys && !complete;
   useEffect(() => {
     if (!volumeOn) return;
     return takeVolumeKeys((dir) => stepRef.current(dir));
   }, [volumeOn]);
 
-  // The place to the word, saved a little after the reader stops (and on leaving).
-  const placeSave = useRef<{
-    key: string;
-    timer: number;
-    run: (() => void) | null;
-    /** The place saved while a pass was being recorded. */
-    duringPass: Place | null;
-  }>({ key: "", timer: 0, run: null, duringPass: null });
-  const writePlace = ({ segment, char }: Place) => {
-    services.savePlace?.(textId, segment, char).catch((e: unknown) => {
-      console.warn("Could not save the place:", e);
-    });
-  };
   const charOfToken = useCallback((i: number) => data?.tokens[i]?.start, [data]);
-  const onBookScreen = (s: BookScreen) => {
-    if (s.screen !== bookAt.screen) {
+  const onFlowOpen = (a: FlowAnchor) => {
+    onOpen(a);
+    showWords(a);
+  };
+  const onBookScreen = ({ screen, screens, anchor }: BookScreen) => {
+    if (screen !== bookAt.screen) {
       setLift(0);
       // A page turn puts the controls away on a phone: the page is the screen.
       if (phoneWide()) setBare(true);
     }
-    setBookAt(s);
-    const char = s.anchor !== null ? charOfToken(s.anchor) : undefined;
-    if (char !== undefined) savePlaceSoon(char);
+    setBookAt({ screen, screens });
+    setAt(anchor);
+    showWords(anchor);
+    if (anchor) savePlaceSoon(anchor.char);
   };
-  /** Save the place at `char` after the pause. `opened` is where this visit opened, if known. */
-  const savePlaceSoon = (char: number, opened?: string) => {
-    if (!services.savePlace) return;
-    const ps = placeSave.current;
-    const key = String(char);
-    // The first place of a visit is where it opened: nothing new to save.
-    if (!ps.key) {
-      ps.key = opened ?? key;
-      if (ps.key === key) return;
-    }
-    if (key === ps.key) return;
-    ps.key = key;
-    window.clearTimeout(ps.timer);
-    // The page that holds the word: `current` is behind while a pass is being recorded.
-    const at = segmentAtChar(plans ?? [], char);
-    const place = { segment: at >= 0 ? at : current, char };
-    ps.run = () => {
-      ps.run = null;
-      newestPlace.set(textId, place);
-      // The text opened again soon comes from the cache, so the place goes there too.
-      qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
-        d ? { ...d, text: { ...d.text, place } } : d,
-      );
-      // Saved at once, because the app can close before the pass is done.
-      ps.duringPass = passing.current ? place : null;
-      writePlace(place);
-    };
-    ps.timer = window.setTimeout(() => ps.run?.(), PLACE_DELAY);
-  };
-  /** Mark as not read: no place is saved after it, also not by a pass that is running. */
-  const forgetPlace = () => {
-    const ps = placeSave.current;
-    window.clearTimeout(ps.timer);
-    ps.run = null;
-    ps.duringPass = null;
-    newestPlace.delete(textId);
-  };
-  useEffect(
-    () => () => {
-      const ps = placeSave.current;
-      window.clearTimeout(ps.timer);
-      ps.run?.();
-    },
-    [],
-  );
-  /** Scroll mode: the first word on screen, reported once the scrolling settles. */
-  const onScrollAnchor = (a: FlowAnchor) => {
-    // The same word again (a reflow, a small scroll): nothing moved.
-    if (a.char === scrollAt?.char) return;
+  /** Scroll mode: the words on screen, reported once the scrolling settles. */
+  const onScrollAnchor = (a: FlowAnchor, byLift: boolean) => {
+    setAt(a);
+    showWords(a);
+    // The same word again (a small scroll): the place did not move.
+    if (a.char === at?.char) return;
     // Scrolling on puts the controls away on a phone, as a page turn does.
-    if (phoneWide()) setBare(true);
-    setScrollAt({ i: a.i, char: a.char });
-    savePlaceSoon(a.char, flowStart ? String(flowStart.char) : undefined);
+    if (phoneWide() && !byLift) setBare(true);
+    savePlaceSoon(a.char);
   };
-
   if (reading.isError && !reading.data && waitingForComputer) {
     return (
       <div className="page">
@@ -1515,16 +1256,28 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     );
   }
 
-  const allAnswered = plan.clozes.every((i) => credits.has(i) || revealed.has(i));
+  // Show answers opens the blanks on screen, or the current page's until Book or Scroll has
+  // reported its words. An opened blank counts as missed, so the ones further on stay hidden.
+  const screenBlanks = screenWords
+    ? flowPlans.flatMap((p) =>
+        p.clozes.filter((i) => i >= screenWords.first && i <= screenWords.last),
+      )
+    : plan.clozes;
+  const allAnswered = screenBlanks.every((i) => credits.has(i) || revealed.has(i));
   const closeHard = () => {
     writeLocal(`${HARD_SEEN}${textId}`, "1");
     setHardSeen(true);
   };
   // The whole text's coverage, the same number as on Read.
   const known = Math.round(difficulty.coverage * 100);
-  // The highlighted (amber) words to learn, not every unknown word.
-  const toLearn = plan.introduce.length;
-  const knownTitle = `${known}% of this text known · ${toLearn} ${toLearn === 1 ? "word" : "words"} to learn on this page`;
+  const knownTitle = `${known}% of this text known`;
+
+  const credit = (
+    <>
+      <StoryCredit sourceRef={data.text.sourceRef} />
+      <NewsCredit sourceRef={data.text.sourceRef} />
+    </>
+  );
 
   if (complete) {
     return (
@@ -1536,20 +1289,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           onReadAgain={() => {
             setComplete(false);
             // From the first word: not where this visit opened, nor where it ended.
-            setScrollAt(null);
-            setBookAt((b) => ({ ...b, anchor: null }));
+            setAt(null);
             setStartPlace(null);
             goTo(0);
             savePlaceSoon(plans?.[0]?.segment.charStart ?? 0);
           }}
         />
-        {/* In book mode the credit waits for the end: under the book it took the pages' room. */}
-        {book ? (
-          <>
-            <StoryCredit sourceRef={data.text.sourceRef} />
-            <NewsCredit sourceRef={data.text.sourceRef} />
-          </>
-        ) : null}
+        {/* In Book the credit waits for the end: under the book it took the pages' room. */}
+        {book ? credit : null}
       </div>
     );
   }
@@ -1575,7 +1322,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {/* The two modes that help with a hard text, by their full names. */}
         <span>
           This text has many new words. Side by side shows the English of each sentence, and Gloss
-          shows the meaning of the new words.
+          shows the English under the words you may not know.
         </span>
         <Button
           size="sm"
@@ -1602,14 +1349,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         </Button>
       </div>
     ) : null;
-  // The words to practise at the end: all of the text's taps.
+  // The words to practice at the end: all of the text's taps.
   const endTaps = [...new Set([...pageTaps.values()].flat())];
   const pageBody = (
     <>
       {/* Every page shows as one flow, so the notice is for the whole text. */}
       {mode === "cloze" && flowPlans.every((p) => p.clozes.length === 0) ? (
         <p className="reader-cloze-empty" role="status">
-          Cloze hides only words you know well, and this page has none yet.
+          Cloze hides only words you know well, and this text has none yet.
         </p>
       ) : null}
       <div key="flow" className="reader-turn">
@@ -1649,23 +1396,18 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onMarkClick={onMarkClick}
             focusParagraphs={!book && prefs.highlightParagraph}
             onTokenClick={onTokenClick}
-            onClozeAnswer={onClozeAnswer}
+            onClozeAnswer={session.onClozeAnswer}
           />
         )}
       </div>
-      {/* Scroll's end card: the credits, the words to practise, Finish. The book shows the
+      {/* Scroll's end card: the credits, the words to practice, Finish. The book shows the
           credits on the finish screen instead. */}
-      {book ? null : (
-        <>
-          <StoryCredit sourceRef={data.text.sourceRef} />
-          <NewsCredit sourceRef={data.text.sourceRef} />
-        </>
-      )}
-      {endTaps.length >= PRACTISE_FROM ? (
-        <section className="page-end" aria-label="Practice this page's words">
+      {book ? null : credit}
+      {endTaps.length >= PRACTICE_FROM ? (
+        <section className="page-end" aria-label="Practice the words you tapped">
           <div className="page-end-chips" lang="nl">
             {/* The same list as the count and the link: in one flow a page with no taps of its
-                own still shows the text's words (it read pageTaps.get(current)! and crashed). */}
+                own still shows the text's words. */}
             {endTaps.slice(0, 6).map((k) => (
               <span key={k} className="page-end-chip">
                 {k}
@@ -1687,7 +1429,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       {book ? null : (
         <div className="scroll-end">
           {/* Only this ends the text: a fling to the bottom does not. */}
-          <Button variant="primary" disabled={finishing} onClick={() => void finishFlow()}>
+          <Button variant="primary" disabled={finishing} onClick={() => void session.finishFlow()}>
             Finish
           </Button>
         </div>
@@ -1702,7 +1444,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         style={prefsStyle(prefs)}
         {...(prefs.theme !== "app" ? { "data-reading-theme": prefs.theme } : {})}
         {...(readingFocus ? { "data-focus": "" } : {})}
-        {...(flow ? { "data-book": "" } : {})}
+        {...(flow ? { "data-book": "", "data-pages": prefs.pages } : {})}
+        {...(helpNote ? { "data-help-note": "" } : {})}
       >
         {toolbarEl
           ? createPortal(
@@ -1726,8 +1469,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                 {focusTopic ? (
                   <FocusChip
                     topic={focusTopic}
-                    count={focusHits.length}
-                    current={hitIndex}
+                    count={screenHits.length}
+                    current={hitOnScreen < 0 ? null : hitOnScreen}
+                    canStep={focusHits.length > 0}
                     onStep={stepHit}
                     onClear={() => chooseFocus(null)}
                     onChange={() => {
@@ -1812,9 +1556,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     readingFocus={readingFocus}
                     onFocusMode={() => setReadingFocus((v) => !v)}
                     onShowAnswers={
-                      blanks && plan.clozes.length > 0 && !allAnswered
-                        ? () => setRevealed(new Set(plan.clozes))
-                        : undefined
+                      blanks && !allAnswered ? () => session.reveal(screenBlanks) : undefined
                     }
                     onSimplify={aiReady ? () => setSimplifyAt(current) : undefined}
                     onEditDetails={() => setDetailsOpen(true)}
@@ -1822,7 +1564,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                       services.markNotRead && (data.text.lastSegment > 0 || data.text.place)
                         ? () => {
                             forgetPlace();
-                            void services.markNotRead!(textId)
+                            void session
+                              .markNotRead()
                               .then(async () => {
                                 await qc.invalidateQueries();
                                 toast(
@@ -1832,7 +1575,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                                 void navigate({ to: "/" });
                               })
                               .catch((e: unknown) =>
-                                toast("Couldn't mark it as not read", errorText(e)),
+                                toast("Could not mark this text as not read", errorText(e)),
                               );
                           }
                         : undefined
@@ -1882,14 +1625,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             ].join("-")}
             prefs={prefs}
             lang={data.text.lang}
-            start={
-              // Open where the reader was: the saved word, else the start of the resume segment.
-              { pageKey: `flow-${epoch}`, char: startPlace?.char ?? plan.segment.charStart }
-            }
+            start={flowStart}
             charOf={charOfToken}
+            onOpen={onFlowOpen}
             // One flow: only the end of the text leads on (to the finish).
             canLeave={(dir) => dir > 0 && !finishing && !complete}
-            onLeave={() => void finishFlow()}
+            onLeave={() => void session.finishFlow()}
             onScreen={onBookScreen}
             onMiddle={() => setBare((v) => !v)}
             lift={inspectorOpen ? lift : 0}
@@ -1901,12 +1642,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           <ScrollFlow
             key={`flow-${epoch}`}
             start={flowStart}
-            plans={plans ?? [plan]}
             charOf={charOfToken}
+            onOpen={onFlowOpen}
             onAnchor={onScrollAnchor}
-            // The place records the pages passed (passTo, as in the book): nothing to do here.
-            onPass={() => {}}
-            volumeKeys={prefs.volumeKeys && !complete}
+            onReflow={showWords}
+            onMiddle={() => setBare((v) => !v)}
             lift={inspectorOpen ? lift : 0}
             onLift={(rest) => {
               liftRest.current = rest;
@@ -1918,25 +1658,13 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             justify={prefs.justify}
             lang={data.text.lang}
           >
-            <div
-              className="scroll-lift"
-              onClick={(e) => {
-                // A tap on the text away from a word hides or shows the controls (Book's middle
-                // tap; Scroll has no sides to turn).
-                if (e.defaultPrevented || !(e.target instanceof Element)) return;
-                if (e.target.closest(OWN_TAP) || window.getSelection()?.toString()) return;
-                setBare((v) => !v);
-              }}
-              style={{ "--book-lift": `${inspectorOpen ? lift : 0}px` } as CSSProperties}
-            >
-              {pageBody}
-            </div>
+            {pageBody}
           </ScrollFlow>
         ) : null}
         {/* The easier version opens over the page, not in its flow: in the flow it made the page
             longer and the screens re-measure. */}
         {simplifyAt === current ? (
-          <div className="simplify-over" role="dialog" aria-label="Simplify this page">
+          <div className="simplify-over" role="dialog" aria-label="Simplify this part">
             <SimplifyPage
               key={current}
               text={data.text.content.slice(plan.segment.charStart, plan.segment.charEnd)}

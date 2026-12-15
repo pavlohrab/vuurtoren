@@ -8,6 +8,7 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { analyze, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
+import { openDemoStory } from "./reader.js";
 
 const SHOTS = process.env["BOOK_SHOTS"];
 
@@ -25,22 +26,6 @@ async function openStory(page: Page): Promise<void> {
   await page.goto("/");
   await finishOnboarding(page);
   await expect(page.locator(".book .k-reader .k-tok").first()).toBeVisible();
-  await page.waitForTimeout(600);
-}
-
-/**
- * A long story of several screens to a page, in the demo. A new learner's start writes 5,000 words
- * to the database first. With ten tests at once that took 27 of the 60 s a test has.
- */
-async function openLongStory(page: Page): Promise<void> {
-  await page.goto("/?demo");
-  await page.goto("/library");
-  await page.locator("summary", { hasText: "Other levels" }).first().click();
-  await page
-    .getByRole("button", { name: /Eline Vere/ })
-    .first()
-    .click();
-  await expect(page.locator(".book .k-tok").first()).toBeVisible();
   await page.waitForTimeout(600);
 }
 
@@ -89,7 +74,7 @@ test.describe("phone 412px", () => {
         setImmersive: (on: boolean) => calls.push(on),
       };
     });
-    await openStory(page);
+    await openDemoStory(page);
     const calls = () =>
       page.evaluate(() => (window as unknown as { __immersive: boolean[] }).__immersive);
     await expect.poll(calls).toContain(true);
@@ -100,7 +85,7 @@ test.describe("phone 412px", () => {
   });
 
   test("a word low on the screen stays above the word card", async ({ page }) => {
-    await openStory(page);
+    await openDemoStory(page);
     const word = await lowestWord(page);
     await word.click();
     const sheet = page.locator(".inspector-panel");
@@ -162,7 +147,7 @@ test.describe("phone 412px", () => {
   });
 
   test("a tap on the right side turns to the next screen of the text", async ({ page }) => {
-    await openStory(page);
+    await openDemoStory(page);
     // One flow: one quiet line says where the reader is ("2 of 11"), no other counters.
     const where = page.locator(".book-left");
     await expect(where).toHaveText(/^(Page )?\d+ of \d+ · \d+ min left$/);
@@ -192,7 +177,7 @@ test.describe("phone 412px", () => {
         get: () => '{"top":32,"right":0,"bottom":34,"left":0}',
       };
     });
-    await openStory(page);
+    await openDemoStory(page);
     const where = page.locator(".book-left");
     await expect(where).toHaveText(/^(Page )?1 of \d+/);
     const first = await where.textContent();
@@ -226,7 +211,7 @@ test.describe("phone 412px", () => {
 
   test("two quick taps turn two screens: a tap during a turn is not lost", async ({ page }) => {
     // Two turns stay within its first page.
-    await openLongStory(page);
+    await openDemoStory(page);
     // Where the text stands: the first word fully on screen.
     const firstShown = () =>
       page.evaluate(() => {
@@ -265,7 +250,7 @@ test.describe("phone 412px", () => {
   test("opens with the controls hidden; Reading controls or a middle tap shows them, a turn hides them", async ({
     page,
   }) => {
-    await openStory(page);
+    await openDemoStory(page);
     const html = page.locator("html");
     await expect(html).toHaveAttribute("data-book-bare", "");
     await expect(page.locator(".topbar")).toHaveCSS("opacity", "0");
@@ -311,7 +296,7 @@ test.describe("phone 412px", () => {
         errors.push(m.text());
     });
     // Turning moves to later pages.
-    await openLongStory(page);
+    await openDemoStory(page);
     const words = page.locator(".book .k-tok[data-i]");
     const vp = (await page.locator(".book-vp").boundingBox())!;
     const onScreen = await words.evaluateAll((els) => {
@@ -364,7 +349,7 @@ test.describe("computer 1440px", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test("the reading tools fade while reading; Back to library stays", async ({ page }) => {
-    await openStory(page);
+    await openDemoStory(page);
     const tools = page.locator(".topbar .rbar-tools");
     const home = page.getByRole("link", { name: "Back to library" });
     await expect(home).toBeVisible();
@@ -372,8 +357,8 @@ test.describe("computer 1440px", () => {
     await expect(page.locator("html")).toHaveAttribute("data-reader-calm", "", { timeout: 10_000 });
     await expect(tools).toHaveCSS("opacity", "0.15");
     await expect(home).toHaveCSS("opacity", "1");
-    // A page-turn key is reading: the tools stay quiet (← on the first page, so the short story
-    // doesn't end). The mouse at the top brings them back.
+    // A page-turn key is reading: the tools stay quiet (← on the first screen, so the screen
+    // stays). The mouse at the top brings them back.
     await page.keyboard.press("ArrowLeft");
     await expect(tools).toHaveCSS("opacity", "0.15");
     await page.mouse.move(700, 40);
@@ -381,7 +366,7 @@ test.describe("computer 1440px", () => {
   });
 
   test("a page is a two-page spread, turned as one", async ({ page }) => {
-    await openStory(page);
+    await openDemoStory(page);
     await expect(page.locator(".book")).toHaveAttribute("data-spread", "");
     await shot(page, "book-desk-light");
     await page.emulateMedia({ colorScheme: "dark" });

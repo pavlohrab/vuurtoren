@@ -241,7 +241,7 @@ export function ReadingSettings({
           ) : null}
           <div className="aa-select">
             <Select
-              label="New words to learn per page"
+              label="New words to learn per 150 words"
               value={settings.newWords.value}
               onValueChange={settings.newWords.onChange}
               options={NEW_WORD_OPTIONS}
@@ -352,7 +352,7 @@ export function ReadingSettings({
           ) : null}
           <Toggle
             label="Justify"
-            hint="Straight edges, with hyphens."
+            hint="The lines get straight edges, with hyphens."
             on={prefs.justify}
             onToggle={() => onChange({ justify: !prefs.justify })}
           />
@@ -366,7 +366,9 @@ export function ReadingSettings({
           {/* Book turns a page, Scroll scrolls a screen. */}
           {hasVolumeKeys() ? (
             <Toggle
-              label="Volume keys turn pages"
+              label={
+                prefs.pages === "scroll" ? "Volume keys scroll the text" : "Volume keys turn pages"
+              }
               on={prefs.volumeKeys}
               onToggle={() => onChange({ volumeKeys: !prefs.volumeKeys })}
             />
