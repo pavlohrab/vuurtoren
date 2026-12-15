@@ -103,12 +103,12 @@ export function createCoursePacks(ctx: CourseContext, importer: CourseImport) {
         (id) => packUnits(pack, id),
       );
       onProgress?.({ stage: "outline", done: 1, total: 1, message: "Outline ready" });
-      writePending(null);
       const { courseId } = plan;
       const a = await unitAnalysis(courseId, plan.outline, plan.blocks, onProgress, pack);
       // The course is stored with its analysis in one write, so an analysis that fails stores no
       // course for a retry to double.
       await repo.appendAll([...plan.events, ...a.events]);
+      writePending(null);
       const texts = await unitTexts(courseId, a.themes, plan.blocks, onProgress, a.step, a.total);
       onProgress?.({ stage: "done", done: a.total, total: a.total, message: "Course ready" });
       deps.changed();

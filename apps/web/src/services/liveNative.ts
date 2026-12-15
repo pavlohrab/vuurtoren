@@ -405,7 +405,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       ),
     );
     if (r.improved) onProgress?.("Updating your schedule…");
-    // One write: a retry does not tune again for 30 days, so the cards' memory must go in with
+    // One write, because a retry does not tune again for 30 days, so the cards' memory must go in with
     // the parameters. Each memory change is applied after the parameters it names.
     await repo.appendAll([
       {

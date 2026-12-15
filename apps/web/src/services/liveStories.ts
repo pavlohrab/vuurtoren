@@ -136,7 +136,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     if (!story) throw new Error(`There is no story "${slug}".`);
     // The same id on every device, so sync sees one text, not one per device.
     const textId = `story:${await deps.lang()}:${slug}`;
-    // One write: a retry finds the text and returns, so its level must already be there.
+    // One write, because a retry finds the text and returns, so its level must already be there.
     await deps.repo.appendAll([
       {
         type: "TextImported",
@@ -278,7 +278,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     const credit: NewsCredit = { kind: item.kind, date, sources: item.sources };
     const shelfId = newsShelfId(lang);
     const hasShelf = (await deps.repo.shelves()).some((s) => s.id === shelfId);
-    // One write: a retry finds the text and returns, so its credit and shelf must already be there.
+    // One write, because a retry finds the text and returns, so its credit and shelf must already be there.
     await deps.repo.appendAll([
       {
         type: "TextImported",
