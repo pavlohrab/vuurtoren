@@ -513,7 +513,9 @@ export function BookPages(props: Props) {
     new Promise<void>((done) => {
       const t0 = performance.now();
       const frame = (t: number) => {
-        const k = st.current.hurry ? 1 : Math.min(1, (t - t0) / ms);
+        // A frame's time can be before t0: on a slow phone the tap's own work (the leaf) runs
+        // past the start of the next frame. Below 0 the corner would jump past the page's edge.
+        const k = st.current.hurry ? 1 : Math.max(0, Math.min(1, (t - t0) / ms));
         // Ease out: the page moves the moment it's touched, then settles.
         const e = 1 - (1 - k) ** 3;
         // The corner rises a little on its way, as paper does.

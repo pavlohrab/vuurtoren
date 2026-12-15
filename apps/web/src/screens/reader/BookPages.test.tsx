@@ -35,7 +35,7 @@ function fakeLayout() {
   const ch = Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight");
   const animate = (Element.prototype as { animate?: unknown }).animate;
   const raf = window.requestAnimationFrame;
-  // jsdom's frame time runs behind performance.now(); a browser's does not.
+  // jsdom's frame time runs behind performance.now(). A browser's can too, on a slow phone.
   window.requestAnimationFrame = (cb) => window.setTimeout(() => cb(performance.now()), 16);
   Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
     if (this.classList.contains("book-flow") || this.classList.contains("book")) return box(0);
@@ -233,6 +233,44 @@ describe("a turn keeps its page", () => {
     await finishAll();
     expect(b.seen.length).toBe(before);
     expect(b.flow.style.transform).toBe(b.at(4));
+  });
+});
+
+/** The area a CSS polygon clip keeps, in px². */
+function keptArea(clip: string): number {
+  const pts = [...clip.matchAll(/(-?[\d.]+)px (-?[\d.]+)px/g)].map((m) => [+m[1]!, +m[2]!]);
+  let a = 0;
+  for (let k = 0; k < pts.length; k++) {
+    const [x1, y1] = pts[k]!;
+    const [x2, y2] = pts[(k + 1) % pts.length]!;
+    a += x1! * y2! - x2! * y1!;
+  }
+  return Math.abs(a) / 2;
+}
+
+describe("the paper turn of a tap or a key", () => {
+  it("the old page only goes away, also when the first frame started before the tap's work ended", async () => {
+    const b = renderBook("paper");
+    await frames();
+    // A phone: the turn's work (the leaf) runs past the start of the next frame, so that frame's
+    // time is before the turn's start.
+    let late = 30;
+    const kept: number[] = [];
+    window.requestAnimationFrame = (cb) =>
+      window.setTimeout(() => {
+        cb(performance.now() - late);
+        late = 0;
+        const leaf = document.querySelector<HTMLElement>(".book-leaf");
+        if (leaf?.style.clipPath) kept.push(keptArea(leaf.style.clipPath));
+      }, 16);
+    act(() => b.handle.current!.turn(1));
+    await frames(700);
+    expect(b.last()).toMatchObject({ screen: 1, anchor: first(1) });
+    expect(kept.length).toBeGreaterThan(3);
+    // The first frame shows the old page all but its lifted corner.
+    expect(kept[0]).toBeGreaterThan(0.95 * STAGE * 800);
+    for (let k = 1; k < kept.length; k++)
+      expect(kept[k], `frame ${k}: ${kept.join(", ")}`).toBeLessThanOrEqual(kept[k - 1]!);
   });
 });
 
