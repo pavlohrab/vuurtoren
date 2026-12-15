@@ -6,6 +6,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
+import { noun } from "./reader.js";
 
 const SHOTS = process.env["SCROLL_SHOTS"];
 /** The reader page saves the place this long after the scroll settles (usePlaceSave.ts). */
@@ -923,13 +924,6 @@ for (const size of SIZES)
       await press();
     });
 
-/** A made-up word for paragraph sentence `n`, so no two sentences are the same. */
-const noun = (n: number) => {
-  let w = "";
-  for (let k = 0, m = n + 7; k < 4; k++, m = Math.floor(m * 1.7) + 13)
-    w += "bdfgklmnprst"[m % 12]! + "aeou"[Math.floor(m / 12) % 4]!;
-  return `${w}k`;
-};
 /** Twenty paragraphs of five sentences: long enough that the middle is far from the top. */
 const LONG = Array.from({ length: 20 }, (_, q) =>
   Array.from(

@@ -2,42 +2,16 @@
  * Book mode's page turn on a phone, with the language server slow to answer (as on a phone
  * network): glosses land while a page turns. Each turn must move the text one screen, once.
  */
-import { type CDPSession, type Page, expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { segmentTokens } from "@app/core";
 import { analyze, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
+import { firstWordOnScreen, flowX, noun, slowGlosses, swipe, wide } from "./reader.js";
 
 test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
 // Three turns with pauses, after onboarding and a pasted text: much longer than the 60 s default.
 test.describe.configure({ timeout: 180_000 });
-
-/** An invented noun, so its English comes from the fake language server, not from the starter words. */
-const noun = (n: number): string => {
-  const first = "bdfgklmnprst";
-  const second = "aeou";
-  let word = "";
-  for (let k = 0, m = n + 7; k < 4; k++, m = Math.floor(m * 1.7) + 13)
-    word += first[m % 12]! + second[Math.floor(m / 12) % 4]!;
-  return `${word}k`;
-};
-
-/** English that is wider than its word. */
-const wide = (w: string) => `the rather long ${w} thing`;
-
-/** The fake language server answers glosses after `ms`, as a slow phone network does. */
-export async function slowGlosses(page: Page, ms: number, english = wide): Promise<void> {
-  await page.route("**/nlp/gloss", async (route) => {
-    const body = route.request().postDataJSON() as { words?: string[] };
-    await new Promise((r) => setTimeout(r, ms));
-    const answer = (w: string) => [{ pos: "noun", article: null, glosses: [english(w)] }];
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(Object.fromEntries((body.words ?? []).map((w) => [w, answer(w)]))),
-    });
-  });
-}
 
 /** A long text of our own in the reader, in Gloss mode, glosses answered late. */
 const openInGloss = (page: Page) => openIn(page, /^Gloss/);
@@ -144,26 +118,6 @@ async function chooseMode(page: Page, mode: RegExp): Promise<void> {
   );
 }
 
-/** Where the book's text is moved to, in px (0 on the first screen). */
-export const flowX = (page: Page): Promise<number> =>
-  page.evaluate(() => {
-    const flow = document.querySelector<HTMLElement>(".book > .book-inner .book-flow")!;
-    return new DOMMatrix(getComputedStyle(flow).transform).m41;
-  });
-
-/** The token index of the first word fully on screen. */
-export const firstWordOnScreen = (page: Page): Promise<number> =>
-  page.evaluate(() => {
-    const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
-    const el = [
-      ...document.querySelectorAll<HTMLElement>(".book > .book-inner .k-tok[data-i]"),
-    ].find((t) => {
-      const r = t.getBoundingClientRect();
-      return r.left >= vp.left && r.right <= vp.right;
-    });
-    return Number(el?.dataset["i"] ?? -1);
-  });
-
 /** The flow's moves since the last call, read each frame. */
 const moves = (page: Page) =>
   page.evaluate(() => (window as unknown as { __moves: number[] }).__moves.splice(0));
@@ -184,20 +138,6 @@ async function threeTurns(page: Page, press: () => Promise<void>): Promise<void>
   }
 }
 
-/** A real swipe from right to left, as a finger does it. */
-async function swipe(cdp: CDPSession): Promise<void> {
-  const y = 450;
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 330, y }] });
-  for (let k = 1; k <= 8; k++) {
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: 330 - k * 25, y: y + k }],
-    });
-    await new Promise((r) => setTimeout(r, 30));
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-}
-
 test("volume key: every press turns one page", async ({ page }) => {
   await openInGloss(page);
   await threeTurns(page, () =>
@@ -209,8 +149,10 @@ test("volume key: every press turns one page", async ({ page }) => {
 
 test("swipe: every swipe turns one page", async ({ page }) => {
   await openInGloss(page);
-  const cdp = await page.context().newCDPSession(page);
-  await threeTurns(page, () => swipe(cdp));
+  // From right to left, as a finger does it.
+  await threeTurns(page, () =>
+    swipe(page, [330, 450], [130, 458], { steps: 8, pause: 30, radius: false }),
+  );
 });
 
 const volumeKey = (page: Page) =>
