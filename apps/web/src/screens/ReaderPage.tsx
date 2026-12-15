@@ -95,7 +95,7 @@ import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
 import { isTourTap } from "../shell/tourTap.js";
 
-/** Words tapped in a text before its end offers to practice them. */
+/** From this many tapped words, the end of the text offers to practice them. */
 const PRACTICE_FROM = 2;
 const HARD_SEEN = "vuurtoren-hard-seen:";
 /** On a phone the reading controls go again after this long without a touch on them. */

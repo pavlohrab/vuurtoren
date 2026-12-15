@@ -1466,7 +1466,7 @@ dl.card-meaning dd,
 
 /* ---------- Book and Scroll (BookPages.tsx, ScrollFlow.tsx) ----------
    data-book is on :root and on the reader page while the text shows as one flow, in Book or in
-   Scroll. data-pages on the reader page says which of the two: "turn" or "scroll".
+   Scroll, except on the finish screen. data-pages on the reader page says which of the two: "turn" or "scroll".
    The reader page fills the room between the top bar and the tab bar. In Book the text is cut
    into screens by CSS columns and turned sideways, and nothing scrolls. In Scroll the text
    scrolls in its own box. */
