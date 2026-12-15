@@ -922,6 +922,74 @@ for (const size of SIZES) {
   });
 }
 
+test.describe("Review on a phone 412x915", () => {
+  test.use({
+    viewport: { width: 412, height: 915 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+  });
+
+  test("a swipe down answers Hard; the top edge, a short drag and a long card's scroll do not", async ({
+    page,
+  }) => {
+    await withInsets(page);
+    await page.goto("/?demo");
+    await expect(page.getByText("Demo data")).toBeVisible();
+    await page.goto("/review");
+    const card = page.locator(".review-card");
+    const word = page.locator(".review-word");
+    const answered = page.getByRole("status").filter({ hasText: "answered" });
+    await expect(answered).toHaveText(/^0 answered/);
+    await expect(page.getByText("Swipe: ← Again · Good → · ↑ Easy · ↓ Hard")).toBeVisible();
+    const first = await word.textContent();
+    // Let the page transition end: during it the page itself takes every touch.
+    await page.waitForTimeout(600);
+    const box = (await card.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+
+    // From the top edge, just under the 32 px status bar: the system's (the notification shade).
+    await swipe(page, [x, 40], [x, 400]);
+    // A short slow drag springs back.
+    await swipe(page, [x, y], [x, y + 40], { pause: 80 });
+    await page.waitForTimeout(400);
+    await expect(answered).toHaveText(/^0 answered/);
+    await expect(word).toHaveText(first!);
+
+    // Held down past the threshold, the card shows Hard; let go, it flies down.
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", ty?: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints:
+          ty === undefined ? [] : [{ x, y: ty, id: 1, radiusX: 4, radiusY: 4, force: 1 }],
+      });
+    await touch("touchStart", y);
+    for (let i = 1; i <= 6; i++) await touch("touchMove", y + 25 * i);
+    await expect(card).toHaveAttribute("data-swipe", "down");
+    await touch("touchEnd");
+    await cdp.detach();
+    await expect(answered).toHaveText(/^1 answered/);
+    await expect(word).not.toHaveText(first!);
+
+    // A card longer than the screen scrolls up and down inside itself and answers nothing.
+    await page.locator(".review-sentence").evaluate((el) => {
+      el.textContent = "Ik ga met de fiets naar mijn werk. ".repeat(80);
+    });
+    await expect(card).toHaveAttribute("data-long", "");
+    const top = () => card.evaluate((el) => el.scrollTop);
+    await swipe(page, [x, y + 200], [x, y - 200], { pause: 30 });
+    await expect.poll(top).toBeGreaterThan(100);
+    const scrolled = await top();
+    await swipe(page, [x, y - 200], [x, y + 100], { pause: 30 });
+    await expect.poll(top).toBeLessThan(scrolled);
+    await page.waitForTimeout(400);
+    await expect(answered).toHaveText(/^1 answered/);
+    await expect(card).not.toHaveAttribute("data-swipe");
+  });
+});
+
 test.describe("phone landscape 844x390", () => {
   test.use({
     viewport: { width: 844, height: 390 },

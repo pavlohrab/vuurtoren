@@ -1,6 +1,6 @@
 /**
- * Swipe a card to answer: left, right or up past a threshold, or a quick flick a shorter way,
- * calls the matching action; a slow, short drag springs back. The handlers go on the whole
+ * Swipe a card to answer: left, right, up or down past a threshold, or a quick flick a shorter
+ * way, calls the matching action; a slow, short drag springs back. The handlers go on the whole
  * screen, so a swipe can start anywhere, on a button too: the pointer is captured only once it
  * moves, so a tap stays a tap. The card follows the finger (or mouse) and tilts a little, and
  * `direction` names the answer it would give, so the screen can show it before letting go.
@@ -28,6 +28,11 @@ const MOVES = 10;
 const MOVES_TOUCH = 16;
 /** A drag that ends this close to where it started, without a swipe, was a tap after all. */
 const STILL_A_TAP = 24;
+/**
+ * A swipe that starts this close (px) to the top of the page, just under the status bar, is
+ * left to the system: on Android a swipe down from there opens the notification shade.
+ */
+const TOP_EDGE = 24;
 /** How long the card takes to fly off (ms). */
 const LEAVE_MS = 220;
 
@@ -38,14 +43,13 @@ export function useSwipe(opts: {
   onLeft: () => void;
   onRight: () => void;
   onUp: () => void;
+  onDown: () => void;
   /**
    * A press that moved a little but was no swipe: on a phone the finger moves while it taps,
    * and once the pointer was captured the card's own click never came (two taps to show the
    * answer). `target` is where the press started.
    */
   onTap?: (target: EventTarget | null) => void;
-  /** The card thrown down (only by `fling`, for Hard: no swipe goes down). */
-  onDown?: () => void;
 }) {
   const start = useRef<{
     x: number;
@@ -72,7 +76,7 @@ export function useSwipe(opts: {
     const a = actions.current;
     if (dir === "left") a.onLeft();
     else if (dir === "right") a.onRight();
-    else if (dir === "down") a.onDown?.();
+    else if (dir === "down") a.onDown();
     else a.onUp();
   };
 
@@ -85,13 +89,15 @@ export function useSwipe(opts: {
 
   const directionOf = (x: number, y: number, at: number): Direction | null => {
     if (Math.abs(x) >= at && Math.abs(x) > Math.abs(y)) return x < 0 ? "left" : "right";
-    if (-y >= at && -y > Math.abs(x)) return "up";
+    if (Math.abs(y) >= at && Math.abs(y) > Math.abs(x)) return y < 0 ? "up" : "down";
     return null;
   };
 
   const handlers = {
     onPointerDown(e: PointerEvent<HTMLElement>) {
       if (!opts.enabled || leaving) return;
+      const top = Math.max(0, e.currentTarget.getBoundingClientRect().top);
+      if (e.clientY - top < TOP_EDGE) return;
       start.current = {
         x: e.clientX,
         y: e.clientY,
@@ -113,14 +119,14 @@ export function useSwipe(opts: {
         e.currentTarget.setPointerCapture?.(e.pointerId);
       }
       trail.current = [...trail.current.slice(-1), { x: e.clientX, y: e.clientY, t: e.timeStamp }];
-      setOffset({ x, y: Math.min(0, y) });
+      setOffset({ x, y });
     },
     onPointerUp(e: PointerEvent<HTMLElement>) {
       const s = start.current;
       start.current = null;
       if (!s || s.id !== e.pointerId || !s.moved) return;
       const x = e.clientX - s.x;
-      const y = Math.min(0, e.clientY - s.y);
+      const y = e.clientY - s.y;
       const [a, b] = trail.current;
       const dt = a && b ? Math.max(1, b.t - a.t) : 0;
       // Fast at the end, and let go while still moving (not after holding still).
@@ -138,8 +144,8 @@ export function useSwipe(opts: {
       const far = Math.max(window.innerWidth, window.innerHeight) * 1.1;
       setOffset({ x, y });
       setLeaving(
-        dir === "up"
-          ? { x: x * 0.5, y: -far, dir }
+        dir === "up" || dir === "down"
+          ? { x: x * 0.5, y: Math.sign(y) * far, dir }
           : { x: Math.sign(x) * far, y: y + (y / Math.max(1, Math.abs(x))) * far * 0.3, dir },
       );
     },
@@ -151,7 +157,7 @@ export function useSwipe(opts: {
 
   /**
    * Throw the card the way an answer goes (a button or a key), as if it had been swiped: the
-   * same flight, then the same action. Hard goes down.
+   * same flight, then the same action.
    */
   const fling = (dir: Direction) => {
     // A quick second answer: the card in flight lands now, so the next one is there for the

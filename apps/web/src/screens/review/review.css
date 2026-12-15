@@ -250,7 +250,7 @@
    on the screen is a swipe, never a scroll: without this Android scrolls and cancels the
    pointer, so a swipe off the card, or on the front, did nothing. The card is set too: it is a
    scroll area of its own on phones, and the rule does not reach through one. A long card
-   scrolls up and down inside. */
+   scrolls up and down inside, so a drag up or down on it is a scroll and answers nothing. */
 .review,
 .review-card {
   touch-action: none;
