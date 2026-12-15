@@ -40,16 +40,19 @@ for (const size of SIZES) {
       await page.goto("/words/all?layout=cards");
       const card = page.getByRole("group", { name: /Swipe right/ });
       await expect(card.locator(".word-stack-meaning")).not.toBeEmpty();
-      await card.locator(".word-stack-meaning").evaluate((el, long) => {
-        el.textContent = long;
-      }, LONG);
-      await card.evaluate((el, long) => {
-        const p =
-          el.querySelector(".word-stack-sentence") ?? el.appendChild(document.createElement("p"));
-        p.className = "word-stack-sentence";
-        p.textContent = long.repeat(3);
-      }, LONG);
-      await page.waitForTimeout(400);
+      // The word's details can arrive after the first render and replace the text, so the long
+      // text goes in until it stays.
+      await expect(async () => {
+        await card.evaluate((el, long) => {
+          el.querySelector(".word-stack-meaning")!.textContent = long;
+          const p =
+            el.querySelector(".word-stack-sentence") ?? el.appendChild(document.createElement("p"));
+          p.className = "word-stack-sentence";
+          p.textContent = long.repeat(3);
+        }, LONG);
+        await page.waitForTimeout(300);
+        expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(50);
+      }).toPass({ timeout: 10_000 });
 
       // The bottom of the room: the top of the tab bar on a phone, the screen's edge otherwise.
       const floor = size.phone
@@ -99,5 +102,68 @@ test.describe("Practice with a long card on a phone 360x780", () => {
     expect(await bg(".review-actions")).toBe(await bg("html"));
     const bar = await box(page, ".review-actions");
     expect(bar.bottom).toBeLessThanOrEqual(780);
+  });
+});
+
+const COMPUTERS = [
+  { width: 1024, height: 700 },
+  { width: 1280, height: 800 },
+] as const;
+
+/** Practice with a long sentence on the card, front or back. */
+async function longReview(page: Page, side: "front" | "back"): Promise<void> {
+  await page.goto("/?demo");
+  await expect(page.getByText("Demo data")).toBeVisible();
+  await page.goto("/review");
+  await expect(page.locator(".review-sentence")).toBeVisible();
+  if (side === "back") {
+    await page.getByRole("button", { name: /Show answer/ }).click();
+    await expect(page.getByRole("group", { name: "How well did you know it?" })).toBeVisible();
+  }
+  await page.locator(".review-sentence").evaluate((el, long) => {
+    el.textContent = long.repeat(6);
+  }, LONG);
+  await page.waitForTimeout(300);
+}
+
+for (const size of COMPUTERS) {
+  test.describe(`Practice with a long card at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: size });
+
+    for (const side of ["front", "back"] as const) {
+      test(`the ${side} scrolls inside itself and the buttons stay on screen`, async ({ page }) => {
+        await longReview(page, side);
+        const top = await box(page, ".review-top");
+        const card = await box(page, ".review-card");
+        const bar = await box(page, ".review-actions");
+        expect(card.top).toBeGreaterThanOrEqual(top.bottom);
+        expect(bar.top).toBeGreaterThanOrEqual(card.bottom);
+        expect(bar.bottom).toBeLessThanOrEqual(size.height);
+        expect(
+          await page.locator(".content").evaluate((el) => el.scrollHeight - el.clientHeight),
+        ).toBeLessThanOrEqual(1);
+        expect(
+          await page.locator(".review-card").evaluate((el) => el.scrollHeight - el.clientHeight),
+        ).toBeGreaterThan(50);
+        await shot(page, SHOTS, `review-${side}-long-${size.width}x${size.height}`);
+      });
+    }
+  });
+}
+
+test.describe("Practice with a long card in landscape 844x390", () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  test("the answer buttons can be reached", async ({ page }) => {
+    await longReview(page, "back");
+    const answered = page.getByRole("status").filter({ hasText: "answered" });
+    await expect(answered).toHaveText(/^0 answered/);
+    const good = page
+      .getByRole("group", { name: "How well did you know it?" })
+      .getByRole("button", { name: /^Good/ });
+    await good.scrollIntoViewIfNeeded();
+    await expect(good).toBeInViewport();
+    await good.tap();
+    await expect(answered).toHaveText(/^1 answered/);
   });
 });

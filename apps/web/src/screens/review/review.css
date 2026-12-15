@@ -282,26 +282,29 @@
 .review-card[data-swipe="down"] {
   --swipe: var(--rate-2);
 }
-/* Phones: the screen fits exactly and never moves; a long card scrolls inside itself. */
+/* The card takes the room between the top row and the answers, and a long card scrolls inside
+   itself, so the answers stay on screen. A screen too short for the smallest card scrolls as a
+   whole. */
+.review:has(.review-card) {
+  box-sizing: border-box;
+  height: 100%;
+  padding-bottom: var(--s-4);
+}
+.review-card {
+  flex: 0 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Phones: the screen fits exactly and never moves. */
 @media (max-width: 699px) {
   .content:has(.review-card) {
     overflow: hidden;
     overscroll-behavior: none;
   }
-  .review:has(.review-card) {
-    box-sizing: border-box;
-    height: 100%;
-    padding-bottom: var(--s-4);
-  }
   /* The close button and the counter right under the status bar (the app's frame already
      keeps the status bar's space; counting it again put them a row lower). */
   .review {
     padding-top: 4px;
-  }
-  .review-card {
-    flex: 0 1 auto;
-    overflow-y: auto;
-    overscroll-behavior: contain;
   }
 }
 .review-end {
