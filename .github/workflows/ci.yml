@@ -27,7 +27,8 @@ jobs:
   # Browser smoke test (apps/web/e2e): demo mode and browser-storage mode against `vite preview`.
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 187 tests on 2 workers took 9 of 10 minutes before Scroll came in.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
