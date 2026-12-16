@@ -318,6 +318,40 @@ export function useBottomSheet(
     let held: Element | null = null;
     /** The finger `id` is still down on the card, as far as the card can tell. */
     const holds = (id: number) => !held || held.hasPointerCapture(id);
+    /**
+     * The card itself takes the finger's pointer: once it is dragged (its click then comes to the
+     * card, not the handle), or when the part holding it is re-rendered away under the finger.
+     */
+    const holdOnCard = (id: number) => {
+      if (held === el) return;
+      try {
+        el.setPointerCapture(id);
+        held = el.hasPointerCapture(id) ? el : null;
+      } catch {
+        held = null;
+      }
+    };
+    /** The card moved under the finger: the click that ends it is not a tap. */
+    let dragged = false;
+    /** After a drag, the next click is eaten, so the handle does not undo the drag. */
+    let uneat: (() => void) | null = null;
+    const eatNextClick = () => {
+      uneat?.();
+      const eat = (e: MouseEvent) => {
+        e.stopPropagation();
+        e.preventDefault();
+        uneat?.();
+      };
+      // A drag that ends with no click (touch): the next press keeps its own.
+      const off = () => uneat?.();
+      window.addEventListener("click", eat, true);
+      window.addEventListener("pointerdown", off, true);
+      uneat = () => {
+        window.removeEventListener("click", eat, true);
+        window.removeEventListener("pointerdown", off, true);
+        uneat = null;
+      };
+    };
     const onDown = (e: PointerEvent) => {
       if (!isSheet() || e.button !== 0) return;
       if (start) {
@@ -361,10 +395,12 @@ export function useBottomSheet(
         held = null;
       }
       dy = 0;
+      dragged = false;
       trail = [{ y: e.clientY, t: e.timeStamp }];
     };
     const onMove = (e: PointerEvent) => {
       if (!start || e.pointerId !== start.id || still) return;
+      if (held && !held.isConnected) holdOnCard(start.id);
       dy = e.clientY - start.y;
       trail = [...trail.slice(-1), { y: e.clientY, t: e.timeStamp }];
       if (!mv.run) {
@@ -391,6 +427,10 @@ export function useBottomSheet(
         if (m && to) mv.run = { m, to, target: to, base: m.y };
       }
       el.dataset["dragging"] = "";
+      if (Math.abs(dy) >= 6) {
+        dragged = true;
+        holdOnCard(start.id);
+      }
       const run = mv.run;
       if (run) run.m.set(sheetYForDrag(run.base, dy));
       else {
@@ -434,9 +474,22 @@ export function useBottomSheet(
       if (next === "full" || next === "peek") setSize(next);
       else if (next === "close") close();
     };
-    // Up, cancelled, or the pointer lost (released off the window, a gesture ended without a word).
+    // Up or cancelled. A drag's click is eaten, so only a tap reaches the handle.
     const onUp = (e: PointerEvent) => {
-      if (start && e.pointerId === start.id) letGoAt(e.timeStamp);
+      if (!start || e.pointerId !== start.id) return;
+      if (e.type === "pointerup" && dragged) eatNextClick();
+      letGoAt(e.timeStamp);
+    };
+    // A hold lost: the finger is gone, unless the card took it over (the old holder hears that)
+    // or the part holding it was re-rendered away (the card takes it then).
+    const onLost = (e: PointerEvent) => {
+      if (!start || e.pointerId !== start.id) return;
+      if (held && e.target !== held) {
+        if (held.isConnected) return;
+        holdOnCard(start.id);
+        if (held) return;
+      }
+      letGoAt(e.timeStamp);
     };
     // The window left with a finger down: no let-go will come.
     const onBlur = (e: Event) => {
@@ -462,7 +515,7 @@ export function useBottomSheet(
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
-    window.addEventListener("lostpointercapture", onUp);
+    window.addEventListener("lostpointercapture", onLost);
     window.addEventListener("blur", onBlur);
     return () => {
       el.removeEventListener("touchstart", onTouchStart);
@@ -471,7 +524,8 @@ export function useBottomSheet(
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
-      window.removeEventListener("lostpointercapture", onUp);
+      window.removeEventListener("lostpointercapture", onLost);
+      uneat?.();
       window.removeEventListener("blur", onBlur);
       // Closed or gone with the card still moving (Back with a finger on it, a tap outside):
       // it ends where it started, with nothing left on it.

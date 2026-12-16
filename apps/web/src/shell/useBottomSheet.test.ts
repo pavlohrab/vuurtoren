@@ -559,3 +559,67 @@ describe("the word card, fourth look", () => {
     }
   });
 });
+
+describe("the word card, held by the finger", () => {
+  it("a mouse drag up on the handle opens the details; its click does not turn the card back", async () => {
+    const t = harness();
+    const grip = t.panel.querySelector<HTMLElement>(".sheet-grip")!;
+    const toggle = vi.fn();
+    grip.addEventListener("click", toggle);
+    try {
+      t.at("pointerdown", 400, grip);
+      t.at("pointermove", 360);
+      t.at("pointermove", 320);
+      t.at("pointerup", 320);
+      // The browser sends the drag's click to the handle, which holds the pointer.
+      act(() => grip.click());
+      await wait(500);
+      expect(toggle).not.toHaveBeenCalled();
+      expect(t.panel.dataset["sheet"]).toBe("full");
+      expect(t.h.result.current.size).toBe("full");
+      // A real tap afterwards still toggles.
+      t.tapGrip();
+      expect(toggle).toHaveBeenCalledTimes(1);
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("the part under the finger re-rendered away: the card still follows the finger", () => {
+    // Pointer capture as a browser keeps it: on one element, lost when that element leaves.
+    const holder = new Map<number, Element>();
+    const set = vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(function (
+      this: Element,
+      id: number,
+    ) {
+      holder.set(id, this);
+    });
+    const has = vi.spyOn(Element.prototype, "hasPointerCapture").mockImplementation(function (
+      this: Element,
+      id: number,
+    ) {
+      return holder.get(id) === this && this.isConnected;
+    });
+    const t = harness();
+    try {
+      const part = t.panel.querySelector(".card-senses")!;
+      t.at("pointerdown", 400, part);
+      // The word arrives: the part goes, and its hold with it.
+      act(() => part.remove());
+      if (holder.get(1) === part) {
+        holder.delete(1);
+        t.at("lostpointercapture", 400);
+      }
+      t.at("pointermove", 380);
+      // 20 px above its rest at the peek (223 px below its full place).
+      expect(yOf(t.panel)).toBeCloseTo(203, 0);
+      t.at("pointermove", 340);
+      expect(yOf(t.panel)).toBeCloseTo(163, 0);
+      t.at("pointerup", 340);
+    } finally {
+      t.restore();
+      set.mockRestore();
+      has.mockRestore();
+    }
+  });
+});
