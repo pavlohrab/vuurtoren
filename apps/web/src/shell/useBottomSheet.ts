@@ -189,9 +189,22 @@ export function useBottomSheet(
   useEffect(() => {
     const el = panel.current;
     if (!el || !open) return;
-    const openedAt = performance.now();
-    /** The wait for the first word is over (the timer below), whatever the clock says. */
+    let openedAt = performance.now();
+    /** The wait for the word is over (the timer below), whatever the clock says. */
     let holdOver = false;
+    let late = 0;
+    /** The card showed a word's peek: its peek part going means another word is loading. */
+    let hadPeek = false;
+    // A word that never comes (an error) still shows its card once the hold is over.
+    const hold = () => {
+      openedAt = performance.now();
+      holdOver = false;
+      window.clearTimeout(late);
+      late = window.setTimeout(() => {
+        holdOver = true;
+        measure();
+      }, LOADING_HOLD);
+    };
     const measure = () => {
       if (!isSheet()) {
         el.style.removeProperty("--sheet-peek");
@@ -208,6 +221,12 @@ export function useBottomSheet(
       const end = peek ?? el.querySelector(".inspector-body");
       if (!end) return;
       let height = end.getBoundingClientRect().bottom - top + offset + PEEK_GAP + pad;
+      if (peek) hadPeek = true;
+      else if (hadPeek) {
+        // Another word in the open card: it loads at this word's peek, as the first one did.
+        hadPeek = false;
+        hold();
+      }
       if (!peek) {
         const holding = !holdOver && performance.now() - openedAt < LOADING_HOLD;
         const guess = loadingPeek(
@@ -236,11 +255,7 @@ export function useBottomSheet(
     const body = el.querySelector(".inspector-body");
     if (ro && body) ro.observe(body);
     window.addEventListener("resize", measure);
-    // A word that never comes (an error) still shows its card once the hold is over.
-    const late = window.setTimeout(() => {
-      holdOver = true;
-      measure();
-    }, LOADING_HOLD);
+    hold();
     return () => {
       window.clearTimeout(late);
       measurePeek.current = null;

@@ -542,4 +542,20 @@ describe("the word card, fourth look", () => {
       t.restore();
     }
   });
+
+  it("another word in the open card after the hold: the loading card keeps the last peek", async () => {
+    const boxes = peekBoxes();
+    const t = harness();
+    try {
+      expect(t.panel.style.getPropertyValue("--sheet-peek")).toBe("511px");
+      await wait(1300);
+      // A word in the card is tapped: its peek part goes while the new word loads.
+      t.panel.querySelector(".k-inspector-peek")!.remove();
+      resize();
+      expect(t.panel.style.getPropertyValue("--sheet-peek")).toBe("511px");
+    } finally {
+      t.restore();
+      boxes();
+    }
+  });
 });
