@@ -14,7 +14,7 @@
  * its parts from one layout to the other as it goes), and gives way a little past its top.
  */
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { loadingPeek, type Morph, sheetYForDrag, startMorph } from "./cardMorph.js";
+import { loadingPeek, type Morph, prepareMorph, sheetYForDrag, startMorph } from "./cardMorph.js";
 
 export type SheetSize = "peek" | "full";
 
@@ -185,6 +185,12 @@ export function useBottomSheet(
     let dy = 0;
     /** The card moving between its layouts under the finger. */
     let morph: { m: Morph; to: SheetSize; rest: number } | null = null;
+    /** Takes away the layers a finger on the card gave its parts (prepareMorph). */
+    let unprepare: (() => void) | null = null;
+    const unlayer = () => {
+      unprepare?.();
+      unprepare = null;
+    };
     /** The last two moves, for the speed at the end. */
     let trail: { y: number; t: number }[] = [];
     const onDown = (e: PointerEvent) => {
@@ -198,6 +204,9 @@ export function useBottomSheet(
       start = { y: e.clientY, id: e.pointerId };
       dy = 0;
       trail = [{ y: e.clientY, t: e.timeStamp }];
+      // A quick flick must not wait for the card to be painted in pieces: layers now.
+      unlayer();
+      unprepare = prepareMorph(el);
     };
     const onMove = (e: PointerEvent) => {
       if (!start || e.pointerId !== start.id) return;
@@ -208,6 +217,7 @@ export function useBottomSheet(
       if (sizeRef.current === "full" && dy < 0 && !morph) return;
       if (sizeRef.current === "full" && dy > 0 && body && body.scrollTop > 0) {
         start = null;
+        unlayer();
         return;
       }
       if (Math.abs(dy) < 6 && !morph) return;
@@ -233,14 +243,17 @@ export function useBottomSheet(
       if (morph) {
         const { m, to } = morph;
         morph = null;
-        void m.finish(next === to).then(() => {
+        // The spring carries on at the finger's speed.
+        void m.finish(next === to, speed).then(() => {
           delete el.dataset["dragging"];
           el.style.removeProperty("--sheet-drag");
+          unlayer();
           if (next === to) setSize(to);
           else if (next === "close") close();
         });
         return;
       }
+      unlayer();
       delete el.dataset["dragging"];
       el.style.removeProperty("--sheet-drag");
       if (next === "full" || next === "peek") setSize(next);
@@ -273,6 +286,7 @@ export function useBottomSheet(
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      unlayer();
     };
   }, [open, close, panel]);
 

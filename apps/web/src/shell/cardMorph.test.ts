@@ -6,7 +6,9 @@ import {
   partStyle,
   planPart,
   rubber,
+  prepareMorph,
   sheetYForDrag,
+  springMs,
   startMorph,
 } from "./cardMorph.js";
 
@@ -246,5 +248,59 @@ describe("the morph on a card", () => {
     } finally {
       s.restore();
     }
+  });
+});
+
+describe("a quick flick", () => {
+  it("the card's parts get layers of their own at touch-down and lose them after", async () => {
+    const s = fakeSheet();
+    try {
+      const undo = prepareMorph(s.panel);
+      expect(s.panel.style.willChange).toBe("transform");
+      expect(s.part("card-senses").style.willChange).toBe("transform, opacity");
+      const m = startMorph(s.panel, "full")!;
+      m.set(100);
+      await m.finish(true, 0);
+      undo();
+      expect(s.panel.style.willChange).toBe("");
+      expect(s.part("card-senses").style.willChange).toBe("");
+    } finally {
+      s.restore();
+    }
+  });
+
+  it("let go, the card moves in the very next frame", async () => {
+    const s = fakeSheet();
+    const raf = window.requestAnimationFrame;
+    const ys: number[] = [];
+    window.requestAnimationFrame = (cb) =>
+      window.setTimeout(() => {
+        cb(performance.now());
+        const t = s.panel.style.transform;
+        if (t) ys.push(offsetOf(t));
+      }, 16);
+    try {
+      const m = startMorph(s.panel, "full")!;
+      m.set(120);
+      await m.finish(true, 2);
+      expect(ys[0]).toBeLessThan(120);
+    } finally {
+      window.requestAnimationFrame = raf;
+      s.restore();
+    }
+  });
+
+  it("the spring takes the finger's speed: a quick flick lands sooner, never under the fast token", () => {
+    const ease = cubicBezier("cubic-bezier(0.25, 1.12, 0.4, 1)");
+    // Slow or no speed: the card's usual time.
+    expect(springMs(100, 0, ease, 150, 300)).toBe(300);
+    expect(springMs(100, 0.2, ease, 150, 300)).toBe(300);
+    // 2 px/ms over 100 px: the spring starts at the finger's speed.
+    const ms = springMs(100, 2, ease, 150, 300);
+    expect(ms).toBeGreaterThanOrEqual(150);
+    expect(ms).toBeLessThan(300);
+    const start = (100 * (ease(0.001) / 0.001)) / ms;
+    expect(start).toBeCloseTo(2, 1);
+    expect(springMs(30, 5, ease, 150, 300)).toBe(150);
   });
 });

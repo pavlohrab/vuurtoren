@@ -92,6 +92,24 @@ export function loadingPeek(
   return last ?? (holding ? 0 : Math.min(height, cap));
 }
 
+/**
+ * How long (ms) the card's spring takes over `dist` px so it leaves at the finger's `speed`
+ * (px/ms, toward where it goes): a flick carries on, not slows down at the let-go. Within the
+ * motion tokens `min` and `max`; a slow finger gets `max`.
+ */
+export function springMs(
+  dist: number,
+  speed: number,
+  ease: (t: number) => number,
+  min: number,
+  max: number,
+): number {
+  // The curve's slope at its start: how fast it leaves, per unit of time and distance.
+  const slope = ease(0.001) / 0.001;
+  if (!(speed > 0) || dist <= 0) return max;
+  return Math.max(min, Math.min(max, (dist * slope) / speed));
+}
+
 /** A CSS timing function (`cubic-bezier(…)`, `linear`, or one of the keywords) as a function. */
 export function cubicBezier(css: string): (t: number) => number {
   const named: Record<string, number[]> = {
@@ -126,9 +144,16 @@ type Size = "peek" | "full";
 export interface Morph {
   /** Put the card `y` px below its full place; its parts follow. */
   set(y: number): void;
-  /** Play on to the new layout (`done`) or back to the old one, in the card's curve, then tidy up. */
-  finish(done: boolean): Promise<void>;
+  /**
+   * Play on to the new layout (`done`) or back to the old one, in the card's curve, then tidy up.
+   * `speed` is the finger's at the let-go (px/ms, down positive): moving toward the end, the card
+   * leaves at it where it can.
+   */
+  finish(done: boolean, speed?: number): Promise<void>;
 }
+
+/** A layer for the card and one for each part, so a move is the compositor's, not a repaint. */
+const PART_LAYER = "transform, opacity";
 
 /** At the peek these wait out of sight until the card is pulled (index.css). */
 const PEEK_HIDDEN = ".k-inspector-more, .k-inspector-tabs";
@@ -160,6 +185,20 @@ function partsOf(panel: HTMLElement): HTMLElement[] {
   };
   walk(card);
   return out;
+}
+
+/**
+ * Give the card and its parts layers of their own now (a finger is down on the card), so the
+ * move that may follow starts without painting them. Returns the undo.
+ */
+export function prepareMorph(panel: HTMLElement): () => void {
+  const els = reduced() ? [] : partsOf(panel);
+  panel.style.willChange = "transform";
+  for (const el of els) el.style.willChange = PART_LAYER;
+  return () => {
+    panel.style.removeProperty("will-change");
+    for (const el of els) el.style.removeProperty("will-change");
+  };
 }
 
 /** Where `el` shows in the layout the card has now, from the card's top; null where it doesn't. */
@@ -251,8 +290,10 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
       }
     }
     target.style.transition = "none";
+    target.style.willChange = PART_LAYER;
     plans.push({ el: target, part });
   });
+  panel.style.willChange = "transform";
   let y = yFrom;
   let p = 0;
   const paint = () => {
@@ -273,9 +314,11 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
         el.style.removeProperty("transform");
         el.style.removeProperty("opacity");
         el.style.removeProperty("transition");
+        el.style.removeProperty("will-change");
       }
     }
     panel.style.removeProperty("transform");
+    panel.style.removeProperty("will-change");
   };
   paint();
   return {
@@ -284,7 +327,7 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
       p = clamp01(at(v));
       paint();
     },
-    finish(done) {
+    finish(done, speed = 0) {
       const end = done ? yTo : yFrom;
       if (quiet) {
         tidy(done);
@@ -296,14 +339,20 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
         return Promise.resolve();
       }
       const css = getComputedStyle(panel);
-      const ms = msOf(css.getPropertyValue("--dur-slow"), 300);
       const ease = cubicBezier(css.getPropertyValue("--ease-spring") || "ease-out");
+      const ms = springMs(
+        Math.abs(end - y),
+        speed * Math.sign(end - y),
+        ease,
+        msOf(css.getPropertyValue("--dur-fast"), 150),
+        msOf(css.getPropertyValue("--dur-slow"), 300),
+      );
       const y0 = y;
+      // From the let-go, not from the next frame: that frame already moves the card.
+      const t0 = performance.now();
       return new Promise<void>((resolve) => {
-        let t0: number | null = null;
-        const step = (t: number) => {
-          t0 ??= t;
-          const k = Math.min(1, (t - t0) / ms);
+        const step = () => {
+          const k = Math.min(1, (performance.now() - t0) / ms);
           y = y0 + (end - y0) * ease(k);
           // The card may spring past its place; its parts stay within their two places.
           p = clamp01(at(y));
