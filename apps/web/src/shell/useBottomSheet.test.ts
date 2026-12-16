@@ -113,6 +113,29 @@ function sheetCss(panel: HTMLElement) {
     });
   });
 }
+/**
+ * The peek part laid out as in a layout where it keeps its box at full: its bottom `atPeek()` px
+ * below the sheet's top at the peek (495: a peek of 495 + 16 = 511 px), 695 px at full.
+ */
+function peekBoxes(atPeek = () => 495) {
+  const rects = vi
+    .spyOn(Element.prototype, "getClientRects")
+    .mockImplementation(function (this: Element) {
+      return (this.matches(".k-inspector-peek") ? [{}] : []) as unknown as DOMRectList;
+    });
+  const box = vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: Element) {
+      const full = this.closest<HTMLElement>(".inspector-panel")?.dataset["sheet"] === "full";
+      const bottom = this.matches(".k-inspector-peek") ? (full ? 695 : atPeek()) : 0;
+      return { top: 0, bottom, height: bottom, left: 0, width: 0 } as DOMRect;
+    });
+  return () => {
+    rects.mockRestore();
+    box.mockRestore();
+  };
+}
+const resize = () => act(() => void window.dispatchEvent(new Event("resize")));
 const yOf = (panel: HTMLElement) =>
   Number(/translateY\((-?[\d.]+)px\)/.exec(panel.style.transform)?.[1]);
 
@@ -297,6 +320,70 @@ describe("the word card, third look", () => {
     } finally {
       css.mockRestore();
       t.restore();
+    }
+  });
+
+  it("a measure while the card moves or is full leaves the peek as it was", async () => {
+    const boxes = peekBoxes();
+    const t = harness();
+    try {
+      expect(t.panel.style.getPropertyValue("--sheet-peek")).toBe("511px");
+      t.at("pointerdown", 400);
+      t.at("pointermove", 300);
+      resize();
+      expect(t.panel.style.getPropertyValue("--sheet-peek")).toBe("511px");
+      t.at("pointerup", 300);
+      await wait(500);
+      expect(t.panel.dataset["sheet"]).toBe("full");
+      resize();
+      expect(t.panel.style.getPropertyValue("--sheet-peek")).toBe("511px");
+    } finally {
+      t.restore();
+      boxes();
+    }
+  });
+
+  it("after a full card, the next card opens at the last peek while its word loads", async () => {
+    const boxes = peekBoxes();
+    const t = harness();
+    try {
+      t.at("pointerdown", 400);
+      t.at("pointermove", 300);
+      t.at("pointerup", 300);
+      await wait(500);
+      resize();
+      t.h.rerender({ open: false });
+      t.panel.querySelector(".k-inspector")!.remove();
+      t.panel.style.removeProperty("--sheet-peek");
+      t.h.rerender({ open: true });
+      expect(t.panel.style.getPropertyValue("--sheet-peek")).toBe("511px");
+    } finally {
+      t.restore();
+      boxes();
+    }
+  });
+
+  it("a word that changes while the card is full gets its own peek back at the peek", async () => {
+    let bottom = 495;
+    const boxes = peekBoxes(() => bottom);
+    const t = harness();
+    try {
+      t.at("pointerdown", 400);
+      t.at("pointermove", 300);
+      t.at("pointerup", 300);
+      await wait(500);
+      // Another word, with a shorter peek, while the card is full.
+      bottom = 395;
+      resize();
+      t.at("pointerdown", 100);
+      t.at("pointermove", 300);
+      t.at("pointerup", 300);
+      await wait(500);
+      expect(t.panel.dataset["sheet"]).toBe("peek");
+      expect(t.panel.style.getPropertyValue("--sheet-peek")).toBe("411px");
+    } finally {
+      t.restore();
+      boxes();
     }
   });
 });

@@ -170,6 +170,8 @@ export function useBottomSheet(
     sizeRef.current = size;
   }, [size]);
   const moving = useRef<Moving>({ el: null, finger: false, run: null, unlayer: null });
+  /** The open card's peek measure (below), for its return to the peek. */
+  const measurePeek = useRef<(() => void) | null>(null);
 
   // The peek's height, measured from its content (and again whenever the content changes).
   useEffect(() => {
@@ -183,6 +185,8 @@ export function useBottomSheet(
         el.style.removeProperty("--sheet-peek");
         return;
       }
+      // The peek is measured at the peek, with the card at rest. Back there it is measured again.
+      if (el.dataset["sheet"] !== "peek" || moving.current.run) return;
       const top = el.getBoundingClientRect().top;
       const offset = el.querySelector(".inspector-scroll")?.scrollTop ?? 0;
       const pad = parseFloat(getComputedStyle(el).paddingBottom) || 0;
@@ -215,6 +219,7 @@ export function useBottomSheet(
       el.style.setProperty("--sheet-peek", `${Math.ceil(height)}px`);
     };
     measure();
+    measurePeek.current = measure;
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure());
     const body = el.querySelector(".inspector-body");
     if (ro && body) ro.observe(body);
@@ -226,11 +231,17 @@ export function useBottomSheet(
     }, LOADING_HOLD);
     return () => {
       window.clearTimeout(late);
+      measurePeek.current = null;
       waitBelow(el, false);
       ro?.disconnect();
       window.removeEventListener("resize", measure);
     };
   }, [open, panel]);
+
+  // Back at the peek, the peek is measured again (the word may have changed at full).
+  useEffect(() => {
+    if (size === "peek") measurePeek.current?.();
+  }, [size]);
 
   // Back at the peek, the details start from their top again.
   useEffect(() => {
