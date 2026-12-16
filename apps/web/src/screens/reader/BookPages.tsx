@@ -10,8 +10,10 @@
  * the reader was on (`anchor`).
  *
  * Turn styles: paper (a fold that follows the finger), a slide, a fade, or none. A turn that
- * needs the old screen on top (paper, fade, and the move to the end) uses a copy of it, a
- * "leaf", that lives only for the animation.
+ * lays one screen over another (paper, fade, and the move to the end) uses a copy of a screen, a
+ * "leaf", that lives only for the animation. The paper turn keeps the text where it is and lays
+ * a copy of the other page over it. On a slow phone a copy that is not painted yet shows the
+ * page the reader is on.
  */
 import {
   type CSSProperties,
@@ -26,6 +28,7 @@ import {
   type BookLayout,
   bookLayout,
   firstOnScreen,
+  firstPast,
   lastOnScreen,
   screenAt,
   screenCount,
@@ -43,7 +46,7 @@ import {
   wordAtChar,
   wordStart,
 } from "./flowAnchor.js";
-import { clipOf, constrain, fold, paintFold, type Pt } from "./paperFold.js";
+import { clipOf, clipOutside, constrain, fold, paintFold, type Pt } from "./paperFold.js";
 import grainLight from "./paper-grain.png";
 import grainNight from "./paper-grain-night.png";
 import { MEASURES, type ReaderPrefs, SPREAD_PAGES, TEXT_SIZES } from "./readerPrefs.js";
@@ -326,33 +329,80 @@ export function BookPages(props: Props) {
     else report();
   };
 
-  /** A copy of the page as it shows `screen`, laid over it for an animation. */
-  const leafAt = (screen: number): HTMLElement | null => {
+  /**
+   * A copy of the page as it shows `screen`, laid over it for an animation. With `hidden` it
+   * shows nothing until the turn's first frame. A phone has to paint the copy in time, so its
+   * text moves with a 2D translate and paints with the leaf, and its words' draw-in lines do not
+   * play again (reader.css). The words after the next screen are cut. The text before `screen`
+   * stays, so the columns set each line as the book does, and the next screen stays because its
+   * first line decides how this screen's last line is set.
+   */
+  const leafAt = (screen: number, hidden = false): HTMLElement | null => {
     const inner = innerRef.current;
     const leaves = leavesRef.current;
     if (!inner || !leaves) return null;
+    clearWaiting();
     const leaf = inner.cloneNode(true) as HTMLElement;
     leaf.className = "book-leaf";
     leaf.setAttribute("aria-hidden", "true");
     leaf.inert = true;
+    if (hidden) leaf.style.clipPath = clipOf([]);
     for (const el of leaf.querySelectorAll("[id]")) el.removeAttribute("id");
     const flow = leaf.querySelector<HTMLElement>(".book-flow");
-    if (flow) flow.style.transform = shift(offset(screen));
+    if (flow) {
+      flow.style.transform = `translate(${offset(screen)}px, 0px)`;
+      const list = words();
+      const k = firstPast(list.length, (i) => screenOf(list[i]!), screen + 1);
+      const cut = flow.querySelectorAll(WORD)[k];
+      if (cut && flow.lastChild) {
+        const past = document.createRange();
+        past.setStartBefore(cut);
+        past.setEndAfter(flow.lastChild);
+        past.deleteContents();
+      }
+    }
     const vp = leaf.querySelector<HTMLElement>(".book-vp");
     if (vp) vp.style.transform = "none";
     leaves.append(leaf);
     return leaf;
   };
 
-  const clearLeaves = () => leavesRef.current?.replaceChildren();
+  /** The frames a clear of the copies waits for (clearLeavesSoon), 0 when none waits. */
+  const clearing = useRef(0);
+  const clearLeaves = () => {
+    if (clearing.current) cancelAnimationFrame(clearing.current);
+    clearing.current = 0;
+    leavesRef.current?.replaceChildren();
+  };
+  /**
+   * Clear the copies two frames after the text has moved under them, so a slow phone has the
+   * moved text painted before the copy goes. A turn that starts in those frames clears them
+   * first (leafAt, within).
+   */
+  const clearLeavesSoon = () => {
+    if (clearing.current) cancelAnimationFrame(clearing.current);
+    clearing.current = requestAnimationFrame(() => {
+      clearing.current = requestAnimationFrame(clearLeaves);
+    });
+  };
+  /** The copies of a turn that has ended, if they still wait for their frames. */
+  const clearWaiting = () => {
+    if (clearing.current) clearLeaves();
+  };
 
   /**
-   * The paper turn (paperFold.ts): `leaf`, the old screen laid over the new one, folds away from
-   * its corner on the side it turns to. On a phone the flap is the plain back of the paper; on a
-   * spread `back`, the new spread, shows through the flap (the next page lands where it falls).
+   * The paper turn (paperFold.ts): the old screen folds away from its corner on the side it turns
+   * to. On a phone the flap is the plain back of the paper; on a spread `back`, the new spread,
+   * shows through the flap (the next page lands where it falls).
    */
   interface PaperRig {
+    /**
+     * The copy that shows the turn. Without `reveal` it is the old screen, clipped to the part
+     * that stays. With `reveal` it is the new screen, clipped to the part the fold has uncovered,
+     * and the text under it still shows the old screen.
+     */
     leaf: HTMLElement;
+    reveal: boolean;
     /** A spread: the new spread, inside `wrap`, bent onto the flap (the next page's face). */
     back: HTMLElement | null;
     wrap: HTMLElement | null;
@@ -377,6 +427,7 @@ export function BookPages(props: Props) {
     leaf: HTMLElement,
     backScreen: number | null,
     corner: "top" | "bottom",
+    reveal = false,
   ): PaperRig | null => {
     const stage = stageRef.current;
     const leaves = leavesRef.current;
@@ -391,6 +442,8 @@ export function BookPages(props: Props) {
       if (back) {
         wrap = document.createElement("div");
         wrap.className = "book-flapwrap";
+        // Hidden until the fold's first frame clips it to the flap.
+        wrap.style.clipPath = clipOf([]);
         leaves.append(wrap);
         wrap.append(back);
       }
@@ -418,6 +471,7 @@ export function BookPages(props: Props) {
     const pw = spread ? (right - left) / 2 : right - left;
     return {
       leaf,
+      reveal,
       back,
       wrap,
       svg,
@@ -485,7 +539,7 @@ export function BookPages(props: Props) {
           ];
       }
     }
-    r.leaf.style.clipPath = clipOf(keep);
+    r.leaf.style.clipPath = r.reveal ? clipOutside(keep, r.w, r.h) : clipOf(keep);
     if (r.back && r.wrap) {
       // The leaf's other face is the next page: mirror it over the spine, then over the fold
       // (two mirrors make a turn), so its text bends with the paper. Clip to the flap.
@@ -527,9 +581,9 @@ export function BookPages(props: Props) {
       requestAnimationFrame(frame);
     });
   const paperMs = (r: PaperRig) => (r.spread ? PAPER_SPREAD_MS : PAPER_MS);
-  /** A tap's turn on: the corner lifts and the page folds away. */
-  const paperTurn = async (dir: 1 | -1, leaf: HTMLElement, backScreen: number) => {
-    const r = paperRig(dir, leaf, backScreen, "bottom");
+  /** A tap's turn on. The corner lifts and the page folds away over `copy`, the new page. */
+  const paperTurn = async (dir: 1 | -1, copy: HTMLElement, backScreen: number) => {
+    const r = paperRig(dir, copy, backScreen, "bottom", true);
     if (!r) return;
     await paperMove(r, paperLift(r), paperEnd(r), paperMs(r));
   };
@@ -551,6 +605,7 @@ export function BookPages(props: Props) {
     const from = s.screen;
     const to = from + dir;
     const how = style();
+    clearWaiting();
     s.busy = true;
     s.turning = true;
     try {
@@ -573,13 +628,20 @@ export function BookPages(props: Props) {
         if (prev) await paperBack(prev);
         place();
         clearLeaves();
-      } else if (how === "paper" || how === "fade") {
+      } else if (how === "paper") {
+        // The text stays on this page while the fold reveals a copy of the next one, then moves.
+        s.screen = to;
+        anchorAt(to);
+        const copy = leafAt(to, true);
+        if (copy) await paperTurn(dir, copy, to);
+        place();
+        clearLeavesSoon();
+      } else if (how === "fade") {
         s.screen = to;
         anchorAt(to);
         const oldLeaf = leafAt(from);
         place();
-        if (oldLeaf && how === "paper") await paperTurn(dir, oldLeaf, to);
-        else if (oldLeaf) await anim(oldLeaf, [{ opacity: 1 }, { opacity: 0 }], FADE_MS, "linear");
+        if (oldLeaf) await anim(oldLeaf, [{ opacity: 1 }, { opacity: 0 }], FADE_MS, "linear");
         clearLeaves();
       } else {
         s.screen = to;
@@ -668,6 +730,7 @@ export function BookPages(props: Props) {
       const to = Math.max(0, Math.min(s.screens - 1, n));
       if (to === s.screen) return;
       const flow = flowRef.current;
+      clearWaiting();
       s.screen = to;
       place();
       if (flow && style() !== "none")
@@ -730,6 +793,7 @@ export function BookPages(props: Props) {
       if (s.busy || !(e.target instanceof Element)) return;
       const n = screenOf(e.target);
       if (n === s.screen) return;
+      clearWaiting();
       s.screen = n;
       place();
       settle();
@@ -764,7 +828,8 @@ export function BookPages(props: Props) {
         s.screen = d.from;
         s.anchor = d.fromAnchor;
       }
-      clearLeaves();
+      if (on && !d.back) clearLeavesSoon();
+      else clearLeaves();
       s.busy = false;
       place();
       report();
@@ -825,12 +890,15 @@ export function BookPages(props: Props) {
           const fromAnchor = s.anchor;
           s.screen = to;
           anchorAt(to);
-          const leaf = leafAt(back ? to : from);
+          // Both ways the copy shows the page the turn goes to. Going back it lies down over this
+          // one. Going on, the fold reveals it and the text stays on this page until the turn
+          // lands.
+          const leaf = leafAt(to, !back);
           const rig = !leaf
             ? null
             : back
               ? paperRig(1, leaf, null, corner)
-              : paperRig(dir, leaf, to, corner);
+              : paperRig(dir, leaf, to, corner, true);
           if (!rig) {
             s.screen = from;
             s.anchor = fromAnchor;
@@ -838,8 +906,6 @@ export function BookPages(props: Props) {
           }
           s.busy = true;
           paperDrag = { rig, from, fromAnchor, to, p: back ? paperEnd(rig) : rig.c, back };
-          // Going back, the page stays put until the previous one lies down over it.
-          if (!back) place();
         }
         const r = paperDrag.rig;
         const [fx, fy] = local(e);

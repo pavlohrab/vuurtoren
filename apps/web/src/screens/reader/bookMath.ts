@@ -96,6 +96,11 @@ export function firstOnScreen(n: number, screenOf: (i: number) => number, screen
   return k < n && screenOf(k) === screen ? k : -1;
 }
 
+/** The first item past `screen`, under the same conditions; `n` when there is none. */
+export function firstPast(n: number, screenOf: (i: number) => number, screen: number): number {
+  return firstNot(n, (i) => screenOf(i) <= screen);
+}
+
 /** The last item on `screen`, under the same conditions, or -1. */
 export function lastOnScreen(n: number, screenOf: (i: number) => number, screen: number): number {
   const k = firstNot(n, (i) => screenOf(i) <= screen) - 1;
