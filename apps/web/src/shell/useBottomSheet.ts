@@ -293,6 +293,8 @@ export function useBottomSheet(
     let grabbed: SheetSize | null = null;
     /** The last two moves, for the speed at the end. */
     let trail: { y: number; t: number }[] = [];
+    /** The finger is on a control in the moving card: the card holds still under it. */
+    let still = false;
     const layer = () => {
       mv.unlayer?.();
       mv.unlayer = prepareMorph(el);
@@ -310,19 +312,25 @@ export function useBottomSheet(
         letGoAt(e.timeStamp);
       }
       const run = mv.run;
+      const target = e.target as Element;
+      const grip = !!target.closest(".sheet-grip, .inspector-head");
+      // Buttons, links and fields keep their press: no drag starts on them.
+      const control =
+        !grip && !!target.closest("button, a, input, select, textarea, [role=slider]");
       grabbed = null;
+      still = false;
       if (run) {
-        // A finger on the moving card takes it from where it is.
+        // A finger on the moving card takes it from where it is. On a control it only stops it
+        // there; the card goes on at the let-go, as after a tap.
         run.base = run.m.stop();
         const near = Math.abs(run.base - run.m.yTo) < Math.abs(run.base - run.m.yFrom);
         grabbed = near ? run.to : run.to === "full" ? "peek" : "full";
+        still = control;
       } else {
-        const target = e.target as Element;
-        const grip = !!target.closest(".sheet-grip, .inspector-head");
         const body = el.querySelector(".inspector-scroll");
         const atTop = !body || body.scrollTop <= 0;
         if (!grip && !(sizeRef.current === "peek" || atTop)) return;
-        if (!grip && target.closest("button, a, input, select, textarea, [role=slider]")) return;
+        if (control) return;
         // A quick flick must not wait for the card to be painted in pieces: layers now.
         layer();
       }
@@ -341,7 +349,7 @@ export function useBottomSheet(
       trail = [{ y: e.clientY, t: e.timeStamp }];
     };
     const onMove = (e: PointerEvent) => {
-      if (!start || e.pointerId !== start.id) return;
+      if (!start || e.pointerId !== start.id || still) return;
       dy = e.clientY - start.y;
       trail = [...trail.slice(-1), { y: e.clientY, t: e.timeStamp }];
       if (!mv.run) {

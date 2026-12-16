@@ -521,4 +521,25 @@ describe("the word card, fourth look", () => {
       has.mockRestore();
     }
   });
+
+  it("a press and slide on a button in the moving card: the card does not follow, then goes on", async () => {
+    const t = harness();
+    const button = document.createElement("button");
+    t.panel.querySelector(".k-inspector-peek")!.append(button);
+    try {
+      act(() => t.h.result.current.toggle());
+      await wait(60);
+      t.at("pointerdown", 400, button);
+      const held = yOf(t.panel);
+      t.at("pointermove", 440);
+      expect(yOf(t.panel)).toBeCloseTo(held, 0);
+      t.at("pointerup", 440);
+      await wait(500);
+      expect(t.panel.dataset["sheet"]).toBe("full");
+      expect(t.h.result.current.size).toBe("full");
+      expect(t.panel.style.transform).toBe("");
+    } finally {
+      t.restore();
+    }
+  });
 });
