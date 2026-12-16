@@ -330,11 +330,12 @@ export function BookPages(props: Props) {
   };
 
   /**
-   * A copy of the page as it shows `screen`, laid over it for an animation (hidden until its
-   * first frame when `hidden`). The copy is kept small, so a phone paints it in time: its text
-   * moves in 2D and paints with the leaf (not as a layer as wide as the whole text), its words'
-   * draw-in lines do not play again (reader.css), and the text past the next screen is left out
-   * (the next screen stays, as its first line decides how this screen's last line is set).
+   * A copy of the page as it shows `screen`, laid over it for an animation. With `hidden` it
+   * shows nothing until the turn's first frame. A phone has to paint the copy in time, so its
+   * text moves with a 2D translate and paints with the leaf, and its words' draw-in lines do not
+   * play again (reader.css). The words after the next screen are cut. The text before `screen`
+   * stays, so the columns set each line as the book does, and the next screen stays because its
+   * first line decides how this screen's last line is set.
    */
   const leafAt = (screen: number, hidden = false): HTMLElement | null => {
     const inner = innerRef.current;
