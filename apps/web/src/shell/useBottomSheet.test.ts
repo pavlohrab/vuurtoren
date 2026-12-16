@@ -233,3 +233,21 @@ describe("the word card, second look", () => {
     }
   });
 });
+
+describe("the word card, third look", () => {
+  it("up from the peek and back near the start: the card goes back to the peek", async () => {
+    const t = harness();
+    try {
+      t.at("pointerdown", 400);
+      t.at("pointermove", 380);
+      t.at("pointermove", 398);
+      t.at("pointerup", 398);
+      await wait(500);
+      expect(t.h.result.current.size).toBe("peek");
+      expect(t.panel.dataset["sheet"]).toBe("peek");
+      expect(t.panel.style.transform).toBe("");
+    } finally {
+      t.restore();
+    }
+  });
+});

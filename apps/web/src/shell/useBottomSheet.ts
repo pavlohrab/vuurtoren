@@ -342,9 +342,10 @@ export function useBottomSheet(
       const from = grabbed ?? sizeRef.current;
       const next = sheetAfterDrag(from, dy, speed);
       const run = mv.run;
-      if (run && Math.abs(dy) < 6) {
+      if (run && grabbed !== null && Math.abs(dy) < 6) {
         // A tap on the moving card: it goes on where it was going (a tap on the handle then
-        // turns it around, from that direction).
+        // turns it around, from that direction). A drag that started the move and came back to
+        // where it began springs back below.
         playTo(el, mv, run, run.target, 0, setSize);
         return;
       }
