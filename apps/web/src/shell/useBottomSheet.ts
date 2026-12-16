@@ -7,9 +7,14 @@
  *
  * The peek's height is measured, not guessed: the bottom of `.k-inspector-peek` in the sheet,
  * a gap, and the sheet's bottom padding (`--safe-bottom`), so the buttons always end above the
- * gesture line. It is written to `--sheet-peek` on the panel.
+ * gesture line. It is written to `--sheet-peek` on the panel. While a word loads the card opens
+ * at the last word's peek, so it grows once rather than in steps.
+ *
+ * Between the peek and the full card the card follows the finger all the way (cardMorph.ts moves
+ * its parts from one layout to the other as it goes), and gives way a little past its top.
  */
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { loadingPeek, type Morph, sheetYForDrag, startMorph } from "./cardMorph.js";
 
 export type SheetSize = "peek" | "full";
 
@@ -49,8 +54,37 @@ export function sheetAfterDrag(
   return "stay";
 }
 
+/** The last peek a card measured: the next card opens there while its word loads. */
+let lastPeek: number | null = null;
+
 function isSheet(): boolean {
   return typeof window !== "undefined" && !!window.matchMedia?.(SHEET_QUERY).matches;
+}
+
+/** How far (px) below its full place the card rests at `size` (index.css: --sheet-rest). */
+function restBelowFull(el: HTMLElement, size: SheetSize): number {
+  if (size === "full") return 0;
+  const h = el.offsetHeight;
+  const measured = parseFloat(el.style.getPropertyValue("--sheet-peek"));
+  const peek = Number.isFinite(measured) ? measured : window.innerHeight * PEEK_FALLBACK;
+  return h - Math.min(h, peek);
+}
+
+/** Play the card's move to `to` on its own (no finger), then `after`; false when there is none. */
+function playMorph(
+  panel: RefObject<HTMLElement | null>,
+  to: SheetSize,
+  after: () => void,
+): boolean {
+  const el = panel.current;
+  const m = el && isSheet() ? startMorph(el, to) : null;
+  if (!el || !m) return false;
+  el.dataset["dragging"] = "";
+  void m.finish(true).then(() => {
+    delete el.dataset["dragging"];
+    after();
+  });
+  return true;
 }
 
 export function useBottomSheet(
@@ -88,8 +122,9 @@ export function useBottomSheet(
       const end = peek ?? el.querySelector(".inspector-body");
       if (!end) return;
       let height = end.getBoundingClientRect().bottom - top + offset + PEEK_GAP + pad;
-      if (!peek) height = Math.min(height, window.innerHeight * PEEK_FALLBACK);
+      if (!peek) height = loadingPeek(height, lastPeek, window.innerHeight * PEEK_FALLBACK);
       if (height <= 0) return;
+      if (peek) lastPeek = Math.ceil(height);
       el.style.setProperty("--sheet-peek", `${Math.ceil(height)}px`);
     };
     measure();
@@ -135,6 +170,8 @@ export function useBottomSheet(
     if (!el || !open) return;
     let start: { y: number; id: number } | null = null;
     let dy = 0;
+    /** The card moving between its layouts under the finger. */
+    let morph: { m: Morph; to: SheetSize; rest: number } | null = null;
     /** The last two moves, for the speed at the end. */
     let trail: { y: number; t: number }[] = [];
     const onDown = (e: PointerEvent) => {
@@ -155,24 +192,44 @@ export function useBottomSheet(
       trail = [...trail.slice(-1), { y: e.clientY, t: e.timeStamp }];
       const body = el.querySelector(".inspector-scroll");
       // Scrolling the full details up is a scroll, not a drag.
-      if (sizeRef.current === "full" && dy < 0) return;
+      if (sizeRef.current === "full" && dy < 0 && !morph) return;
       if (sizeRef.current === "full" && dy > 0 && body && body.scrollTop > 0) {
         start = null;
         return;
       }
-      if (Math.abs(dy) < 6) return;
+      if (Math.abs(dy) < 6 && !morph) return;
       el.dataset["dragging"] = "";
-      el.style.setProperty("--sheet-drag", `${Math.max(dy, -120)}px`);
+      // Up from the peek, or down from the full card: the card changes its layout as it goes.
+      const to: SheetSize | null =
+        sizeRef.current === "peek" && dy < 0 ? "full" : sizeRef.current === "full" ? "peek" : null;
+      if (!morph && to) {
+        const rest = restBelowFull(el, sizeRef.current);
+        const m = startMorph(el, to);
+        if (m) morph = { m, to, rest };
+      }
+      if (morph) morph.m.set(sheetYForDrag(morph.rest, dy));
+      else el.style.setProperty("--sheet-drag", `${dy}px`);
     };
     const onUp = (e: PointerEvent) => {
       if (!start || e.pointerId !== start.id) return;
       start = null;
-      delete el.dataset["dragging"];
-      el.style.removeProperty("--sheet-drag");
       const [a, b] = trail;
       // Speed of the last move, if the finger was still moving when it let go.
       const speed = a && b && e.timeStamp - b.t < 100 ? (b.y - a.y) / Math.max(1, b.t - a.t) : 0;
       const next = sheetAfterDrag(sizeRef.current, dy, speed);
+      if (morph) {
+        const { m, to } = morph;
+        morph = null;
+        void m.finish(next === to).then(() => {
+          delete el.dataset["dragging"];
+          el.style.removeProperty("--sheet-drag");
+          if (next === to) setSize(to);
+          else if (next === "close") close();
+        });
+        return;
+      }
+      delete el.dataset["dragging"];
+      el.style.removeProperty("--sheet-drag");
       if (next === "full" || next === "peek") setSize(next);
       else if (next === "close") close();
     };
@@ -206,7 +263,15 @@ export function useBottomSheet(
     };
   }, [open, close, panel]);
 
-  const toggle = useCallback(() => setSize((s) => (s === "peek" ? "full" : "peek")), []);
-  const expand = useCallback(() => setSize("full"), []);
+  /** To `to` with the card's parts moving from one layout to the other (the handle, a button). */
+  const moveTo = useCallback(
+    (to: SheetSize) => {
+      if (sizeRef.current === to) return;
+      if (!playMorph(panel, to, () => setSize(to))) setSize(to);
+    },
+    [panel],
+  );
+  const toggle = useCallback(() => moveTo(sizeRef.current === "peek" ? "full" : "peek"), [moveTo]);
+  const expand = useCallback(() => moveTo("full"), [moveTo]);
   return { size, toggle, expand };
 }

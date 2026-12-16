@@ -1,0 +1,296 @@
+/**
+ * The word card (the bottom sheet, useBottomSheet.ts) between its peek and its full layout. The
+ * two layouts differ (the full card has its tabs and the IPA above, and its buttons at the end),
+ * so the switch is a shared-element morph: each part is measured in the old layout, the layout
+ * changes, and the part is moved back to where it was with a transform that eases off as the
+ * card travels, in the card's own curve and time. Nothing is laid out while it plays.
+ *
+ * A part that would move against the card (it moves further inside the card than the card
+ * travels) fades out with the card and fades in at its new place. Parts only one layout has fade
+ * and slide in or out with the card. Under reduced motion the card's content cross-fades.
+ */
+
+/** A part's box, from the sheet's top (px). */
+export interface Box {
+  top: number;
+  height: number;
+}
+
+export type Part =
+  | { kind: "glide"; dy: number }
+  | { kind: "hop"; dy: number }
+  | { kind: "in"; dir: 1 | -1 }
+  | { kind: "out"; dir: 1 | -1; dy?: number };
+
+/** How far (px) a part that comes or goes slides with the card. */
+const SLIDE = 12;
+/** The most (px) the card gives way past its top. */
+const RUBBER = 48;
+
+/**
+ * What a part does: `first` and `last` its box in the old and the new layout (null where it does
+ * not show), `travel` how far the card moves (px), `dir` 1 up to the full card, -1 down to the peek.
+ */
+export function planPart(
+  first: Box | null,
+  last: Box | null,
+  travel: number,
+  dir: 1 | -1,
+): Part | null {
+  if (!first && !last) return null;
+  if (!first) return { kind: "in", dir };
+  if (!last) return { kind: "out", dir };
+  const dy = first.top - last.top;
+  // Inside the card the part moves by -dy; on the screen the card adds `travel` the other way.
+  return dir * -dy > travel ? { kind: "hop", dy } : { kind: "glide", dy };
+}
+
+const px = (v: number) => `${+v.toFixed(2)}px`;
+const move = (v: number) => (Math.abs(v) < 0.005 ? "none" : `translateY(${px(v)})`);
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+/** The part's transform and opacity at `p`, 0 the old layout to 1 the new (past 1 in an overshoot). */
+export function partStyle(part: Part, p: number): { transform: string; opacity: number } {
+  switch (part.kind) {
+    case "glide":
+      return { transform: move(part.dy * (1 - p)), opacity: 1 };
+    case "hop":
+      return p < 0.5
+        ? { transform: move(part.dy), opacity: clamp01(1 - 2 * p) }
+        : { transform: "none", opacity: clamp01(2 * p - 1) };
+    case "in":
+      return { transform: move(part.dir * SLIDE * (1 - clamp01(p))), opacity: clamp01(p) };
+    case "out":
+      return {
+        transform: move((part.dy ?? 0) - part.dir * SLIDE * clamp01(p)),
+        opacity: clamp01(1 - p),
+      };
+  }
+}
+
+/** Past the card's top: the finger's way in, giving way less and less, never past RUBBER. */
+export function rubber(over: number): number {
+  return over <= 0 ? 0 : (RUBBER * over) / (over + RUBBER);
+}
+
+/** The card's offset (px below its full place) for a drag `dy` from its peek, `rest` below. */
+export function sheetYForDrag(rest: number, dy: number): number {
+  const y = rest + dy;
+  return y >= 0 ? y : -rubber(-y);
+}
+
+/** While the word loads: the last card's peek if there was one, else the loading line, capped. */
+export function loadingPeek(height: number, last: number | null, cap: number): number {
+  return last ?? Math.min(height, cap);
+}
+
+/** A CSS timing function (`cubic-bezier(…)`, `linear`, or one of the keywords) as a function. */
+export function cubicBezier(css: string): (t: number) => number {
+  const named: Record<string, number[]> = {
+    ease: [0.25, 0.1, 0.25, 1],
+    "ease-in": [0.42, 0, 1, 1],
+    "ease-out": [0, 0, 0.58, 1],
+    "ease-in-out": [0.42, 0, 0.58, 1],
+  };
+  const m = /cubic-bezier\(([^)]+)\)/.exec(css);
+  const pts = m ? m[1]!.split(",").map(Number) : named[css.trim()];
+  if (!pts || pts.length !== 4 || pts.some((v) => !Number.isFinite(v))) return (t) => t;
+  const [x1, y1, x2, y2] = pts as [number, number, number, number];
+  const at = (a: number, b: number, s: number) =>
+    3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3;
+  return (t) => {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    // The curve's parameter for this x, by halving (x is monotonic in it).
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 30; k++) {
+      const mid = (lo + hi) / 2;
+      if (at(x1, x2, mid) < t) lo = mid;
+      else hi = mid;
+    }
+    return at(y1, y2, (lo + hi) / 2);
+  };
+}
+
+type Size = "peek" | "full";
+
+export interface Morph {
+  /** Put the card `y` px below its full place; its parts follow. */
+  set(y: number): void;
+  /** Play on to the new layout (`done`) or back to the old one, in the card's curve, then tidy up. */
+  finish(done: boolean): Promise<void>;
+}
+
+/** At the peek these wait out of sight until the card is pulled (index.css). */
+const PEEK_HIDDEN = ".k-inspector-more, .k-inspector-tabs";
+
+const reduced = () =>
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** How far (px) below its full place the card rests at `size`. */
+function restOf(panel: HTMLElement, size: Size): number {
+  if (size === "full") return 0;
+  const h = panel.offsetHeight;
+  const measured = parseFloat(panel.style.getPropertyValue("--sheet-peek"));
+  const peek = Number.isFinite(measured) ? measured : window.innerHeight * 0.3;
+  return h - Math.min(h, peek);
+}
+
+/** The card's parts: the children of the card, of its peek part and of its top, not nested. */
+function partsOf(panel: HTMLElement): HTMLElement[] {
+  const card = panel.querySelector<HTMLElement>(".k-inspector");
+  if (!card) return [];
+  const out: HTMLElement[] = [];
+  const walk = (parent: Element) => {
+    for (const el of parent.children) {
+      if (!(el instanceof HTMLElement)) continue;
+      if (el.matches(".k-inspector-peek, .k-card-top, .k-card-top > header")) walk(el);
+      else out.push(el);
+    }
+  };
+  walk(card);
+  return out;
+}
+
+/** Where `el` shows in the layout the card has now, from the card's top; null where it doesn't. */
+function boxOf(
+  panel: HTMLElement,
+  el: HTMLElement,
+): (Box & { left: number; width: number }) | null {
+  const r = el.getBoundingClientRect();
+  if (r.height <= 0 || getComputedStyle(el).opacity === "0") return null;
+  if (panel.dataset["sheet"] === "peek" && el.matches(PEEK_HIDDEN)) return null;
+  const p = panel.getBoundingClientRect();
+  return { top: r.top - p.top, height: r.height, left: r.left - p.left, width: r.width };
+}
+
+function msOf(css: string, fallback: number): number {
+  const v = parseFloat(css);
+  if (!Number.isFinite(v)) return fallback;
+  return /ms\s*$/.test(css.trim()) || !/s\s*$/.test(css.trim()) ? v : v * 1000;
+}
+
+const frame = (cb: (t: number) => void) =>
+  typeof requestAnimationFrame === "function"
+    ? requestAnimationFrame(cb)
+    : setTimeout(() => cb(performance.now()), 16);
+
+/**
+ * Start the card's move from its layout now to `to`: the layout changes at once (`data-sheet`),
+ * and every part is held where it showed. The caller moves the card with `set` (a drag) and ends
+ * with `finish`. Null when the card has no parts to move (it is loading).
+ */
+export function startMorph(panel: HTMLElement, to: Size): Morph | null {
+  const from = (panel.dataset["sheet"] as Size | undefined) ?? "peek";
+  if (from === to) return null;
+  const yFrom = restOf(panel, from);
+  const yTo = restOf(panel, to);
+  const dir: 1 | -1 = to === "full" ? 1 : -1;
+  const travel = Math.abs(yTo - yFrom);
+  const quiet = reduced();
+  const els = quiet ? [] : partsOf(panel);
+  const first = els.map((el) => boxOf(panel, el));
+  if (!quiet) panel.dataset["sheet"] = to;
+  const plans: { el: HTMLElement; part: Part }[] = [];
+  els.forEach((el, k) => {
+    const a = first[k] ?? null;
+    const b = boxOf(panel, el);
+    let part = planPart(a, b, travel, dir);
+    if (!part) return;
+    let target = el;
+    if (part.kind === "out" && a) {
+      if (el.getBoundingClientRect().height > 0) {
+        // Still in the new layout, only out of sight there: it fades where it was.
+        part = {
+          ...part,
+          dy: a.top - el.getBoundingClientRect().top + panel.getBoundingClientRect().top,
+        };
+      } else {
+        // Gone from the new layout: a copy of it fades out in its old place.
+        const ghost = el.cloneNode(true) as HTMLElement;
+        ghost.dataset["morphGhost"] = "";
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.inert = true;
+        Object.assign(ghost.style, {
+          position: "absolute",
+          top: `${a.top}px`,
+          left: `${a.left}px`,
+          width: `${a.width}px`,
+          margin: "0",
+          pointerEvents: "none",
+          boxSizing: "border-box",
+        });
+        panel.append(ghost);
+        target = ghost;
+      }
+    }
+    target.style.transition = "none";
+    plans.push({ el: target, part });
+  });
+  let y = yFrom;
+  let p = 0;
+  const paint = () => {
+    panel.style.transform = `translateY(${px(y)})`;
+    for (const { el, part } of plans) {
+      const s = partStyle(part, p);
+      el.style.transform = s.transform;
+      el.style.opacity = String(+s.opacity.toFixed(3));
+    }
+  };
+  const at = (v: number) => (travel ? (v - yFrom) / (yTo - yFrom) : 1);
+  const tidy = (done: boolean) => {
+    if (!done) panel.dataset["sheet"] = from;
+    else panel.dataset["sheet"] = to;
+    for (const { el } of plans) {
+      if (el.dataset["morphGhost"] !== undefined) el.remove();
+      else {
+        el.style.removeProperty("transform");
+        el.style.removeProperty("opacity");
+        el.style.removeProperty("transition");
+      }
+    }
+    panel.style.removeProperty("transform");
+  };
+  paint();
+  return {
+    set(v) {
+      y = v;
+      p = clamp01(at(v));
+      paint();
+    },
+    finish(done) {
+      const end = done ? yTo : yFrom;
+      if (quiet) {
+        tidy(done);
+        const card = panel.querySelector(".k-inspector");
+        if (done && card && typeof card.animate === "function")
+          card.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: msOf(getComputedStyle(panel).getPropertyValue("--dur-fast"), 150),
+          });
+        return Promise.resolve();
+      }
+      const css = getComputedStyle(panel);
+      const ms = msOf(css.getPropertyValue("--dur-slow"), 300);
+      const ease = cubicBezier(css.getPropertyValue("--ease-spring") || "ease-out");
+      const y0 = y;
+      return new Promise<void>((resolve) => {
+        let t0: number | null = null;
+        const step = (t: number) => {
+          t0 ??= t;
+          const k = Math.min(1, (t - t0) / ms);
+          y = y0 + (end - y0) * ease(k);
+          p = at(y);
+          paint();
+          if (k < 1) frame(step);
+          else {
+            tidy(done);
+            resolve();
+          }
+        };
+        frame(step);
+      });
+    },
+  };
+}

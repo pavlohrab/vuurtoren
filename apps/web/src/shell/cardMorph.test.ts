@@ -1,0 +1,209 @@
+/** The word card between its peek and its full layout: the parts move with the card. */
+import { describe, expect, it } from "vitest";
+import {
+  cubicBezier,
+  loadingPeek,
+  partStyle,
+  planPart,
+  rubber,
+  sheetYForDrag,
+  startMorph,
+} from "./cardMorph.js";
+
+/** "Saeftinghe" on Pavlo's phone: each part's top (px from the sheet's top), peek -> full. */
+const PHONE = {
+  head: [37, 105],
+  pos: [85, 175],
+  senses: [119, 218],
+  sentence: [249, 355],
+  buttons: [446, 674],
+} as const;
+/** The peek sat 199 px below the full card. */
+const TRAVEL = 199;
+
+const offsetOf = (t: string) => Number(/translateY\((-?[\d.]+)px\)/.exec(t)?.[1] ?? 0);
+
+describe("the card's parts as it is pulled up", () => {
+  it("never move against the card: each part's place on the screen only rises", () => {
+    for (const [name, [first, last]] of Object.entries(PHONE)) {
+      const part = planPart({ top: first, height: 40 }, { top: last, height: 40 }, TRAVEL, 1)!;
+      let prev = Infinity;
+      for (let k = 0; k <= 20; k++) {
+        const p = k / 20;
+        const s = partStyle(part, p);
+        // The card goes from 199 px down to 0; the part sits at its full place plus its offset.
+        const y = TRAVEL * (1 - p) + last + offsetOf(s.transform);
+        // A part that is out of sight for a moment (a hop) starts again where it shows.
+        if (s.opacity === 0) prev = Infinity;
+        else {
+          expect(y, `${name} at ${p}`).toBeLessThanOrEqual(prev + 1e-6);
+          prev = y;
+        }
+      }
+    }
+  });
+
+  it("start where the peek showed them and end in the full layout", () => {
+    const [first, last] = PHONE.head;
+    const part = planPart({ top: first, height: 44 }, { top: last, height: 44 }, TRAVEL, 1)!;
+    expect(last + offsetOf(partStyle(part, 0).transform)).toBe(first);
+    expect(partStyle(part, 1)).toEqual({ transform: "none", opacity: 1 });
+  });
+
+  it("a part that moves further than the card fades out with the card and in at its new place", () => {
+    // 228 px down inside the card while the card rises 199: gliding would take it down.
+    const part = planPart({ top: 446, height: 48 }, { top: 674, height: 48 }, TRAVEL, 1)!;
+    expect(part.kind).toBe("hop");
+    expect(partStyle(part, 0)).toEqual({ transform: "translateY(-228px)", opacity: 1 });
+    expect(partStyle(part, 0.25).opacity).toBeCloseTo(0.5);
+    expect(partStyle(part, 1)).toEqual({ transform: "none", opacity: 1 });
+  });
+
+  it("parts only the full card has fade in, rising with it", () => {
+    const tabs = planPart(null, { top: 37, height: 40 }, TRAVEL, 1)!;
+    expect(tabs.kind).toBe("in");
+    expect(partStyle(tabs, 0).opacity).toBe(0);
+    expect(offsetOf(partStyle(tabs, 0).transform)).toBeGreaterThan(0);
+    expect(partStyle(tabs, 1)).toEqual({ transform: "none", opacity: 1 });
+    const details = planPart({ top: 366, height: 44 }, null, TRAVEL, 1)!;
+    expect(details.kind).toBe("out");
+    expect(partStyle(details, 1).opacity).toBe(0);
+    expect(offsetOf(partStyle(details, 1).transform)).toBeLessThanOrEqual(0);
+  });
+
+  it("going down, the same parts move down with the card", () => {
+    const [peek, full] = PHONE.senses;
+    const part = planPart({ top: full, height: 121 }, { top: peek, height: 121 }, TRAVEL, -1)!;
+    let prev = -Infinity;
+    for (let k = 0; k <= 20; k++) {
+      const p = k / 20;
+      const y = TRAVEL * p + peek + offsetOf(partStyle(part, p).transform);
+      expect(y).toBeGreaterThanOrEqual(prev - 1e-6);
+      prev = y;
+    }
+  });
+});
+
+describe("the card under the finger", () => {
+  it("follows the finger all the way up, and only past the top gives way", () => {
+    expect(sheetYForDrag(199, -50)).toBe(149);
+    expect(sheetYForDrag(199, -150)).toBe(49);
+    expect(sheetYForDrag(199, -199)).toBe(0);
+    const past = sheetYForDrag(199, -299);
+    expect(past).toBeLessThan(0);
+    expect(past).toBeGreaterThan(-100);
+    expect(sheetYForDrag(199, -999)).toBeGreaterThan(-60);
+  });
+
+  it("the rubber band starts at the finger's pace and then stiffens", () => {
+    expect(rubber(0)).toBe(0);
+    expect(rubber(4)).toBeGreaterThan(3);
+    expect(rubber(400)).toBeLessThan(60);
+  });
+});
+
+describe("the card's curve", () => {
+  it("reads the spring token's cubic-bezier, overshoot included", () => {
+    const e = cubicBezier("cubic-bezier(0.25, 1.12, 0.4, 1)");
+    expect(e(0)).toBe(0);
+    expect(e(1)).toBe(1);
+    expect(Math.max(...Array.from({ length: 50 }, (_, k) => e(k / 50)))).toBeGreaterThan(1);
+    expect(cubicBezier("linear")(0.3)).toBeCloseTo(0.3);
+  });
+});
+
+describe("opening the card", () => {
+  it("while the word loads, the card opens at the last word's peek, not at the loading line", () => {
+    expect(loadingPeek(93, 535, 250)).toBe(535);
+    // The first card of a visit: the loading line, up to the usual share of the screen.
+    expect(loadingPeek(93, null, 250)).toBe(93);
+    expect(loadingPeek(400, null, 250)).toBe(250);
+  });
+});
+
+/** A sheet with a card of three parts, whose boxes depend on the layout (`data-sheet`). */
+function fakeSheet() {
+  const panel = document.createElement("aside");
+  panel.className = "inspector-panel";
+  panel.dataset["sheet"] = "peek";
+  panel.style.setProperty("--sheet-peek", "535px");
+  panel.innerHTML = `<div class="inspector-body"><div class="k-inspector">
+    <div class="k-inspector-tabs"></div>
+    <div class="k-inspector-peek"><div class="card-senses"></div>
+      <button class="k-inspector-expand"></button></div></div></div>`;
+  document.body.append(panel);
+  // peek: senses at 119, the expand button at 366, no tabs. full: tabs at 37, senses at 218.
+  const boxes: Record<string, Record<string, number | null>> = {
+    peek: { "k-inspector-tabs": null, "card-senses": 119, "k-inspector-expand": 366 },
+    full: { "k-inspector-tabs": 37, "card-senses": 218, "k-inspector-expand": null },
+  };
+  const rect = (top: number, height: number) =>
+    ({
+      top,
+      bottom: top + height,
+      left: 0,
+      right: 375,
+      width: 375,
+      height,
+      x: 0,
+      y: top,
+    }) as DOMRect;
+  const orig = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    if (this === panel) return rect(0, 734);
+    const layout = panel.dataset["sheet"] ?? "peek";
+    for (const [cls, top] of Object.entries(boxes[layout]!))
+      if (this.classList.contains(cls)) return top === null ? rect(0, 0) : rect(top, 40);
+    return orig.call(this);
+  };
+  Object.defineProperty(panel, "offsetHeight", { configurable: true, get: () => 734 });
+  return {
+    panel,
+    part: (cls: string) => panel.querySelector<HTMLElement>(`.${cls}`)!,
+    restore: () => {
+      Element.prototype.getBoundingClientRect = orig;
+      panel.remove();
+    },
+  };
+}
+
+describe("the morph on a card", () => {
+  it("swaps the layout at once and holds each part where it was, then lets go", async () => {
+    const s = fakeSheet();
+    try {
+      // The peek rests 199 px below the full card (734 - 535).
+      const m = startMorph(s.panel, "full")!;
+      expect(s.panel.dataset["sheet"]).toBe("full");
+      m.set(199);
+      expect(s.panel.style.transform).toBe("translateY(199px)");
+      expect(s.part("card-senses").style.transform).toBe("translateY(-99px)");
+      expect(s.part("k-inspector-tabs").style.opacity).toBe("0");
+      // The peek's "Word details" button has no place in the full card: a copy fades out.
+      const ghost = s.panel.querySelector<HTMLElement>("[data-morph-ghost]");
+      expect(ghost?.style.opacity).toBe("1");
+      m.set(0);
+      expect(s.part("card-senses").style.transform).toBe("none");
+      await m.finish(true);
+      expect(s.panel.dataset["sheet"]).toBe("full");
+      expect(s.panel.style.transform).toBe("");
+      expect(s.part("card-senses").style.transform).toBe("");
+      expect(s.panel.querySelector("[data-morph-ghost]")).toBeNull();
+    } finally {
+      s.restore();
+    }
+  });
+
+  it("let go before the decision: back to the peek layout", async () => {
+    const s = fakeSheet();
+    try {
+      const m = startMorph(s.panel, "full")!;
+      m.set(170);
+      await m.finish(false);
+      expect(s.panel.dataset["sheet"]).toBe("peek");
+      expect(s.part("card-senses").style.transform).toBe("");
+      expect(s.part("k-inspector-tabs").style.opacity).toBe("");
+    } finally {
+      s.restore();
+    }
+  });
+});
