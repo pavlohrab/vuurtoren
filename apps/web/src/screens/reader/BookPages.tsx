@@ -12,8 +12,8 @@
  * Turn styles: paper (a fold that follows the finger), a slide, a fade, or none. A turn that
  * lays one screen over another (paper, fade, and the move to the end) uses a copy of a screen, a
  * "leaf", that lives only for the animation. The paper turn keeps the text where it is and lays
- * a copy of the other page over it: on a slow phone a copy that is not painted yet then shows
- * the page the reader is on, never the one the turn goes to.
+ * a copy of the other page over it. On a slow phone a copy that is not painted yet shows the
+ * page the reader is on.
  */
 import {
   type CSSProperties,
@@ -397,9 +397,9 @@ export function BookPages(props: Props) {
    */
   interface PaperRig {
     /**
-     * The copy that shows the turn: the old screen, clipped to the part that stays, or with
-     * `reveal` the new screen, clipped to the part the fold has uncovered (the text under it
-     * still shows the old screen).
+     * The copy that shows the turn. Without `reveal` it is the old screen, clipped to the part
+     * that stays. With `reveal` it is the new screen, clipped to the part the fold has uncovered,
+     * and the text under it still shows the old screen.
      */
     leaf: HTMLElement;
     reveal: boolean;
@@ -581,7 +581,7 @@ export function BookPages(props: Props) {
       requestAnimationFrame(frame);
     });
   const paperMs = (r: PaperRig) => (r.spread ? PAPER_SPREAD_MS : PAPER_MS);
-  /** A tap's turn on: the corner lifts and the page folds away, revealing `copy`, the new page. */
+  /** A tap's turn on. The corner lifts and the page folds away over `copy`, the new page. */
   const paperTurn = async (dir: 1 | -1, copy: HTMLElement, backScreen: number) => {
     const r = paperRig(dir, copy, backScreen, "bottom", true);
     if (!r) return;
@@ -890,8 +890,9 @@ export function BookPages(props: Props) {
           const fromAnchor = s.anchor;
           s.screen = to;
           anchorAt(to);
-          // Both ways the copy is of the page it turns to: going back it lies down over this one;
-          // going on the fold reveals it, and the text stays on this page until the turn lands.
+          // Both ways the copy shows the page the turn goes to. Going back it lies down over this
+          // one. Going on, the fold reveals it and the text stays on this page until the turn
+          // lands.
           const leaf = leafAt(to, !back);
           const rig = !leaf
             ? null

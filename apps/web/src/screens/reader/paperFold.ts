@@ -61,9 +61,9 @@ export function clipOf(points: readonly Pt[]): string {
 }
 
 /**
- * A CSS clip-path for the box 0…w × 0…h outside a polygon: the box and the polygon as one path
- * under the even-odd rule, joined at the box's corner (the join is crossed twice, so it shows
- * nothing). Outside nothing: the whole box.
+ * A CSS clip-path that shows the box 0…w × 0…h outside a polygon. The box and the polygon are one
+ * path under the even-odd rule, joined at the box's corner. The join is crossed twice, so it
+ * shows nothing. With no polygon the clip shows the whole box.
  */
 export function clipOutside(points: readonly Pt[], w: number, h: number): string {
   const box: Pt[] = [

@@ -290,8 +290,8 @@ describe("the paper turn of a tap or a key", () => {
   it("the old page only goes away, also when the first frame started before the tap's work ended", async () => {
     const b = renderBook("paper");
     await frames();
-    // A phone: the turn's work (the copy) runs past the start of the next frame, so that frame's
-    // time is before the turn's start.
+    // On a phone the turn's work (the copy) can run past the start of the next frame, so that
+    // frame's time is before the turn's start.
     let late = 30;
     const kept: number[] = [];
     window.requestAnimationFrame = (cb) =>
@@ -316,12 +316,12 @@ describe("the paper turn of a tap or a key", () => {
     const b = renderBook("paper");
     await frames();
     act(() => b.handle.current!.turn(1));
-    // Before the first frame of the fold, and in it: the copy shows nothing yet.
+    // The copy shows nothing before the fold's first frame.
     const leaf = document.querySelector<HTMLElement>(".book-leaves > .book-leaf")!;
     expect(b.flow.style.transform).toBe(b.at(0));
     expect(shownShare(leaf.style.clipPath)).toBe(0);
     await frames(200);
-    // Halfway: the flow still shows the old page; the copy shows the new page beside the fold.
+    // Halfway the flow still shows the old page, and the copy shows the new page beside the fold.
     expect(b.flow.style.transform).toBe(b.at(0));
     const copyFlow = leaf.querySelector<HTMLElement>(".book-flow")!;
     expect(offsetOf(copyFlow.style.transform)).toBe(offsetOf(b.at(1)));
@@ -457,12 +457,12 @@ describe("a turn's copy of a page is small", () => {
     act(() => b.handle.current!.turn(1));
     const copy = document.querySelector<HTMLElement>(".book-leaves > .book-leaf")!;
     const flow = copy.querySelector<HTMLElement>(".book-flow")!;
-    // A 2D move: the copy paints with the leaf, not as a layer as wide as the whole text.
+    // Its text moves with a 2D translate, so it paints with the leaf.
     expect(flow.style.transform).not.toContain("3d");
     const kept = [...copy.querySelectorAll<HTMLElement>(".k-tok")].map((t) =>
       Number(t.dataset["i"]),
     );
-    // Screens 0 to 2: the text up to screen 1, and screen 2, whose first line decides how
+    // The copy keeps the text up to screen 1 and screen 2 after it, whose first line decides how
     // screen 1's last line is set.
     expect(kept).toEqual(Array.from({ length: 3 * PER }, (_, i) => i));
     await frames(700);
