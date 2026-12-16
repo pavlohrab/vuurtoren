@@ -280,7 +280,11 @@ function shownShare(clip: string): number {
   return on / n;
 }
 /** The offset in px of a transform that moves the text sideways (2D or 3D). */
-const offsetOf = (t: string) => Number(/translate(?:3d|X)?\((-?[\d.]+)px/.exec(t)?.[1]);
+function offsetOf(t: string): number {
+  const m = /translate(?:3d|X)?\((-?[\d.]+)px/.exec(t);
+  if (!m) throw new Error(`no sideways move in "${t}"`);
+  return Number(m[1]);
+}
 
 describe("the paper turn of a tap or a key", () => {
   it("the old page only goes away, also when the first frame started before the tap's work ended", async () => {
