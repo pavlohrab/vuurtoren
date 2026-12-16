@@ -462,7 +462,8 @@ describe("a turn's copy of a page is small", () => {
     const kept = [...copy.querySelectorAll<HTMLElement>(".k-tok")].map((t) =>
       Number(t.dataset["i"]),
     );
-    // Screen 1 and the screen after it (its first line decides how screen 1's last line is set).
+    // Screens 0 to 2: the text up to screen 1, and screen 2, whose first line decides how
+    // screen 1's last line is set.
     expect(kept).toEqual(Array.from({ length: 3 * PER }, (_, i) => i));
     await frames(700);
     // The book itself keeps all of its text.
