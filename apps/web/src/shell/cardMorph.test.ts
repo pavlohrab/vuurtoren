@@ -346,3 +346,125 @@ describe("a morph that is taken over", () => {
     }
   });
 });
+
+/**
+ * The sheet with what jsdom has no CSS for: `computed` overrides what getComputedStyle gives
+ * (a transition's start value, a rule that hides a part at the peek, a transform mid-spring).
+ */
+function withComputed(computed: (el: Element, prop: string) => string | undefined): () => void {
+  const orig = window.getComputedStyle;
+  window.getComputedStyle = ((el: Element, pseudo?: string | null) => {
+    const cs = orig.call(window, el, pseudo);
+    return new Proxy(cs, {
+      get(t, k) {
+        if (typeof k === "string") {
+          const v = computed(el, k);
+          if (v !== undefined) return v;
+        }
+        const v = Reflect.get(t, k, t) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+      },
+    });
+  }) as typeof window.getComputedStyle;
+  return () => {
+    window.getComputedStyle = orig;
+  };
+}
+
+describe("the morph, against the card's own CSS", () => {
+  it("a part whose opacity has a CSS transition is read at its end, not mid-way", () => {
+    const s = fakeSheet();
+    const more = document.createElement("div");
+    more.className = "k-inspector-more";
+    s.panel.querySelector(".k-inspector")!.append(more);
+    // index.css fades .k-inspector-more in over 300 ms when the card goes full: unless its
+    // transition is off, it reads 0 at the moment the layout changes.
+    const undo = withComputed((el, prop) =>
+      el === more && prop === "opacity"
+        ? s.panel.dataset["sheet"] === "full" && more.style.transition !== "none"
+          ? "0"
+          : "1"
+        : undefined,
+    );
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      if (this === more)
+        return { top: 542, bottom: 700, left: 0, right: 375, width: 375, height: 158 } as DOMRect;
+      return rect.call(this);
+    };
+    try {
+      startMorph(s.panel, "full")!.set(150);
+      // It fades in with the card's move, not on its own timer.
+      expect(more.style.opacity).not.toBe("");
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+      undo();
+      s.restore();
+    }
+  });
+
+  it("the copy of a part the peek hides stays shown while it fades", () => {
+    const s = fakeSheet();
+    s.panel.dataset["sheet"] = "full";
+    const yours = document.createElement("div");
+    yours.className = "k-card-yours";
+    s.panel.querySelector(".k-inspector")!.append(yours);
+    // index.css: at the peek .k-card-yours { display: none }.
+    const undo = withComputed((el, prop) =>
+      prop === "display" && el.classList.contains("k-card-yours")
+        ? s.panel.dataset["sheet"] === "peek" && !(el as HTMLElement).style.display
+          ? "none"
+          : "block"
+        : undefined,
+    );
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      if (this === yours)
+        return s.panel.dataset["sheet"] === "full"
+          ? ({ top: 500, bottom: 540, left: 0, right: 375, width: 375, height: 40 } as DOMRect)
+          : ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 } as DOMRect);
+      return rect.call(this);
+    };
+    try {
+      startMorph(s.panel, "peek");
+      const ghost = s.panel.querySelector<HTMLElement>(".k-card-yours[data-morph-ghost]");
+      expect(ghost?.style.display).toBe("block");
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+      undo();
+      s.restore();
+    }
+  });
+
+  it("going to the peek with the details scrolled, they are back at their top before measuring", () => {
+    const s = fakeSheet();
+    s.panel.dataset["sheet"] = "full";
+    const body = s.panel.querySelector<HTMLElement>(".inspector-body")!;
+    const scroll = document.createElement("div");
+    scroll.className = "inspector-scroll";
+    body.replaceWith(scroll);
+    scroll.append(body);
+    scroll.scrollTop = 80;
+    try {
+      startMorph(s.panel, "peek");
+      expect(scroll.scrollTop).toBe(0);
+    } finally {
+      s.restore();
+    }
+  });
+
+  it("a move that starts while the card is still springing starts where the card is", () => {
+    const s = fakeSheet();
+    const undo = withComputed((el, prop) =>
+      el === s.panel && prop === "transform" ? "matrix(1, 0, 0, 1, 0, 150)" : undefined,
+    );
+    try {
+      const m = startMorph(s.panel, "full")!;
+      expect(m.y).toBe(150);
+      expect(s.panel.style.transform).toBe("translateY(150px)");
+    } finally {
+      undo();
+      s.restore();
+    }
+  });
+});

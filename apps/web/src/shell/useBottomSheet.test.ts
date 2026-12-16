@@ -32,7 +32,8 @@ function harness() {
   panel.className = "inspector-panel";
   panel.dataset["sheet"] = "peek";
   panel.innerHTML = `<div class="inspector-scroll"><div class="inspector-body"><div class="k-inspector">
-    <div class="k-inspector-peek"><div class="card-senses">x</div></div></div></div></div>`;
+    <div class="k-inspector-peek"><div class="card-senses">x</div></div></div></div></div>
+    <button class="sheet-grip"></button>`;
   document.body.append(panel);
   Object.defineProperty(panel, "offsetHeight", { configurable: true, get: () => 734 });
   panel.style.setProperty("--sheet-peek", "511px");
@@ -55,16 +56,26 @@ function harness() {
     },
     { initialProps: { open: true } },
   );
-  const at = (type: string, y: number) => {
+  // The handle toggles on its click, as in AppShell.
+  const grip = panel.querySelector<HTMLElement>(".sheet-grip")!;
+  grip.addEventListener("click", () => h.result.current.toggle());
+  const at = (type: string, y: number, on: Element = panel) => {
     const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientY: y });
     Object.defineProperty(e, "pointerId", { value: 1 });
-    act(() => void (type === "pointerdown" ? panel : window).dispatchEvent(e));
+    act(() => void (type === "pointerdown" ? on : window).dispatchEvent(e));
+  };
+  /** A tap on the handle: down, up, click. */
+  const tapGrip = () => {
+    at("pointerdown", 100, grip);
+    at("pointerup", 100, grip);
+    act(() => grip.click());
   };
   return {
     panel,
     close,
     h,
     at,
+    tapGrip,
     restore: () => {
       h.unmount();
       panel.remove();
@@ -167,6 +178,56 @@ describe("the word card's moves, one after the other", () => {
       t.panel.style.removeProperty("--sheet-peek");
       t.h.rerender({ open: true });
       expect(t.panel.style.getPropertyValue("--sheet-peek")).not.toBe("0px");
+    } finally {
+      t.restore();
+    }
+  });
+});
+
+describe("the word card, second look", () => {
+  it("an early tap on the handle during the move turns it back", async () => {
+    const t = harness();
+    try {
+      t.tapGrip();
+      await wait(20);
+      t.tapGrip();
+      await wait(500);
+      expect(t.h.result.current.size).toBe("peek");
+      expect(t.panel.dataset["sheet"]).toBe("peek");
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("the first card does not stay below the screen when its timer comes a little early", async () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const t = harness();
+    try {
+      t.h.rerender({ open: false });
+      t.panel.querySelector(".k-inspector")!.remove();
+      t.h.rerender({ open: true });
+      expect(t.panel.dataset["sheetWait"]).toBe("");
+      // The clock has not moved when the hold's timer fires: the hold is over all the same.
+      await wait(1300);
+      expect(t.panel.dataset["sheetWait"]).toBeUndefined();
+    } finally {
+      now.mockRestore();
+      t.restore();
+    }
+  });
+
+  it("the handle or a key during a finger's drag leaves the card under the finger", async () => {
+    const t = harness();
+    const y = () => t.panel.style.transform;
+    try {
+      t.at("pointerdown", 400);
+      t.at("pointermove", 340);
+      const held = y();
+      expect(held).not.toBe("");
+      act(() => t.h.result.current.toggle());
+      await wait(60);
+      expect(y()).toBe(held);
+      t.at("pointerup", 340);
     } finally {
       t.restore();
     }

@@ -88,6 +88,8 @@ interface Run {
 interface Moving {
   /** The open sheet (null while closed). */
   el: HTMLElement | null;
+  /** A finger is on the card: the handle and the keys wait. */
+  finger: boolean;
   run: Run | null;
   unlayer: (() => void) | null;
 }
@@ -133,6 +135,7 @@ function moveSheet(
 ): void {
   const el = moving.el;
   const run = moving.run;
+  if (moving.finger) return;
   if (el && run) {
     run.m.stop();
     playTo(el, moving, run, to, 0, landed);
@@ -166,13 +169,15 @@ export function useBottomSheet(
   useLayoutEffect(() => {
     sizeRef.current = size;
   }, [size]);
-  const moving = useRef<Moving>({ el: null, run: null, unlayer: null });
+  const moving = useRef<Moving>({ el: null, finger: false, run: null, unlayer: null });
 
   // The peek's height, measured from its content (and again whenever the content changes).
   useEffect(() => {
     const el = panel.current;
     if (!el || !open) return;
     const openedAt = performance.now();
+    /** The wait for the first word is over (the timer below), whatever the clock says. */
+    let holdOver = false;
     const measure = () => {
       if (!isSheet()) {
         el.style.removeProperty("--sheet-peek");
@@ -188,7 +193,7 @@ export function useBottomSheet(
       if (!end) return;
       let height = end.getBoundingClientRect().bottom - top + offset + PEEK_GAP + pad;
       if (!peek) {
-        const holding = performance.now() - openedAt < LOADING_HOLD;
+        const holding = !holdOver && performance.now() - openedAt < LOADING_HOLD;
         const guess = loadingPeek(
           height,
           lastPeek,
@@ -210,12 +215,15 @@ export function useBottomSheet(
       el.style.setProperty("--sheet-peek", `${Math.ceil(height)}px`);
     };
     measure();
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure());
     const body = el.querySelector(".inspector-body");
     if (ro && body) ro.observe(body);
     window.addEventListener("resize", measure);
     // A word that never comes (an error) still shows its card once the hold is over.
-    const late = window.setTimeout(measure, LOADING_HOLD);
+    const late = window.setTimeout(() => {
+      holdOver = true;
+      measure();
+    }, LOADING_HOLD);
     return () => {
       window.clearTimeout(late);
       waitBelow(el, false);
@@ -286,6 +294,7 @@ export function useBottomSheet(
         layer();
       }
       start = { y: e.clientY, id: e.pointerId };
+      mv.finger = true;
       dy = 0;
       trail = [{ y: e.clientY, t: e.timeStamp }];
     };
@@ -299,6 +308,7 @@ export function useBottomSheet(
         if (sizeRef.current === "full" && dy < 0) return;
         if (sizeRef.current === "full" && dy > 0 && body && body.scrollTop > 0) {
           start = null;
+          mv.finger = false;
           letGo(el, mv);
           return;
         }
@@ -325,12 +335,19 @@ export function useBottomSheet(
     const onUp = (e: PointerEvent) => {
       if (!start || e.pointerId !== start.id) return;
       start = null;
+      mv.finger = false;
       const [a, b] = trail;
       // Speed of the last move, if the finger was still moving when it let go.
       const speed = a && b && e.timeStamp - b.t < 100 ? (b.y - a.y) / Math.max(1, b.t - a.t) : 0;
       const from = grabbed ?? sizeRef.current;
       const next = sheetAfterDrag(from, dy, speed);
       const run = mv.run;
+      if (run && Math.abs(dy) < 6) {
+        // A tap on the moving card: it goes on where it was going (a tap on the handle then
+        // turns it around, from that direction).
+        playTo(el, mv, run, run.target, 0, setSize);
+        return;
+      }
       if (run) {
         if (next === "close") {
           // Down to close: no move back to the peek first.
@@ -381,6 +398,7 @@ export function useBottomSheet(
       mv.run = null;
       run?.m.end(false);
       letGo(el, mv);
+      mv.finger = false;
       mv.el = null;
     };
   }, [open, close, panel]);

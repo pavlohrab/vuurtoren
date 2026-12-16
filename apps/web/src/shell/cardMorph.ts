@@ -167,6 +167,15 @@ export interface Morph {
 /** A layer for the card and one for each part, so a move is the compositor's, not a repaint. */
 const PART_LAYER = "transform, opacity";
 
+/** The vertical move of a computed `transform` (a matrix), or null without one. */
+function translateYOf(css: string): number | null {
+  const m = /^matrix(3d)?\(([^)]+)\)$/.exec(css.trim());
+  if (!m) return null;
+  const v = m[2]!.split(",").map(Number);
+  const y = m[1] ? v[13] : v[5];
+  return y !== undefined && Number.isFinite(y) ? y : null;
+}
+
 /** At the peek these wait out of sight until the card is pulled (index.css). */
 const PEEK_HIDDEN = ".k-inspector-more, .k-inspector-tabs";
 
@@ -217,9 +226,10 @@ export function prepareMorph(panel: HTMLElement): () => void {
 function boxOf(
   panel: HTMLElement,
   el: HTMLElement,
-): (Box & { boxTop: number; left: number; width: number }) | null {
+): (Box & { boxTop: number; left: number; width: number; display: string }) | null {
   const r = el.getBoundingClientRect();
-  if (r.height <= 0 || getComputedStyle(el).opacity === "0") return null;
+  const css = getComputedStyle(el);
+  if (r.height <= 0 || css.opacity === "0") return null;
   if (panel.dataset["sheet"] === "peek" && el.matches(PEEK_HIDDEN)) return null;
   const p = panel.getBoundingClientRect();
   return {
@@ -228,6 +238,7 @@ function boxOf(
     boxTop: r.top - p.top,
     left: r.left - p.left,
     width: r.width,
+    display: css.display,
   };
 }
 
@@ -266,8 +277,18 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
   const travel = Math.abs(yTo - yFrom);
   const quiet = reduced();
   const els = quiet ? [] : partsOf(panel);
+  // Where the card is now: it may be mid-way through a CSS move (opening, springing back).
+  const now = getComputedStyle(panel).transform;
+  const yNow = translateYOf(now) ?? yFrom;
+  // No CSS transition may run under the move: a part fading in on its own timer would read as
+  // hidden (index.css: .k-inspector-more), and the card would ease to each place it is given.
+  panel.style.transition = "none";
+  for (const el of els) el.style.transition = "none";
   const first = els.map((el) => boxOf(panel, el));
   if (!quiet) panel.dataset["sheet"] = to;
+  // Back at the peek the details start from their top (useBottomSheet.ts): before measuring.
+  const scroller = panel.querySelector(".inspector-scroll");
+  if (!quiet && to === "peek" && scroller) scroller.scrollTop = 0;
   const plans: { el: HTMLElement; part: Part }[] = [];
   els.forEach((el, k) => {
     const a = first[k] ?? null;
@@ -299,6 +320,8 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
           margin: "0",
           pointerEvents: "none",
           boxSizing: "border-box",
+          // Shown as it was: the new layout's rules may hide its class (index.css: .k-card-yours).
+          display: a.display,
         });
         panel.append(ghost);
         target = ghost;
@@ -309,7 +332,7 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
     plans.push({ el: target, part });
   });
   panel.style.willChange = "transform";
-  let y = yFrom;
+  let y = yNow;
   let p = 0;
   const paint = () => {
     panel.style.transform = `translateY(${px(y)})`;
@@ -321,6 +344,8 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
   };
   const at = (v: number) => (travel ? (v - yFrom) / (yTo - yFrom) : 1);
   const tidy = (done: boolean) => {
+    for (const el of els) el.style.removeProperty("transition");
+    panel.style.removeProperty("transition");
     if (!done) panel.dataset["sheet"] = from;
     else panel.dataset["sheet"] = to;
     for (const { el } of plans) {
@@ -335,6 +360,7 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
     panel.style.removeProperty("transform");
     panel.style.removeProperty("will-change");
   };
+  p = clamp01(at(y));
   paint();
   /** The finish under way, told when it is taken over. */
   let pending: ((ok: boolean) => void) | null = null;
