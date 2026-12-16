@@ -291,7 +291,8 @@ export function useBottomSheet(
       mv.unlayer = prepareMorph(el);
     };
     const onDown = (e: PointerEvent) => {
-      if (!isSheet() || e.button !== 0) return;
+      // A second finger during a drag: the first keeps the card.
+      if (!isSheet() || e.button !== 0 || start) return;
       const run = mv.run;
       grabbed = null;
       if (run) {

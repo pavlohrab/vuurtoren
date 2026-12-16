@@ -60,9 +60,9 @@ function harness() {
   // The handle toggles on its click, as in AppShell.
   const grip = panel.querySelector<HTMLElement>(".sheet-grip")!;
   grip.addEventListener("click", () => h.result.current.toggle());
-  const at = (type: string, y: number, on: Element = panel) => {
+  const at = (type: string, y: number, on: Element = panel, id = 1) => {
     const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientY: y });
-    Object.defineProperty(e, "pointerId", { value: 1 });
+    Object.defineProperty(e, "pointerId", { value: id });
     act(() => void (type === "pointerdown" ? on : window).dispatchEvent(e));
   };
   /** A tap on the handle: down, up, click. */
@@ -396,6 +396,24 @@ describe("the word card, third look", () => {
       t.panel.querySelector(".k-inspector")!.remove();
       t.h.rerender({ open: true });
       expect(t.panel.dataset["sheetWait"]).toBe("");
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("a second finger during a drag leaves the card to the first", () => {
+    const t = harness();
+    try {
+      t.at("pointerdown", 400);
+      t.at("pointermove", 340);
+      const held = yOf(t.panel);
+      t.at("pointerdown", 200, t.panel, 2);
+      t.at("pointermove", 100, t.panel, 2);
+      expect(yOf(t.panel)).toBeCloseTo(held, 0);
+      t.at("pointermove", 330);
+      expect(yOf(t.panel)).toBeCloseTo(held - 10, 0);
+      t.at("pointerup", 100, t.panel, 2);
+      t.at("pointerup", 330);
     } finally {
       t.restore();
     }
