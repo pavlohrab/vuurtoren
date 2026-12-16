@@ -132,12 +132,26 @@ function fakeSheet() {
   panel.innerHTML = `<div class="inspector-body"><div class="k-inspector">
     <div class="k-inspector-tabs"></div>
     <div class="k-inspector-peek"><div class="card-senses"></div>
-      <button class="k-inspector-expand"></button></div></div></div>`;
+      <button class="k-inspector-expand"></button>
+      <div class="k-inspector-quick"><button class="quick-btn"></button></div></div></div></div>`;
   document.body.append(panel);
   // peek: senses at 119, the expand button at 366, no tabs. full: tabs at 37, senses at 218.
   const boxes: Record<string, Record<string, number | null>> = {
-    peek: { "k-inspector-tabs": null, "card-senses": 119, "k-inspector-expand": 366 },
-    full: { "k-inspector-tabs": 37, "card-senses": 218, "k-inspector-expand": null },
+    // The buttons' bar gets more padding at full: the bar moves 221 px, its buttons 228.
+    peek: {
+      "k-inspector-tabs": null,
+      "card-senses": 119,
+      "k-inspector-expand": 366,
+      "k-inspector-quick": 442,
+      "quick-btn": 446,
+    },
+    full: {
+      "k-inspector-tabs": 37,
+      "card-senses": 218,
+      "k-inspector-expand": null,
+      "k-inspector-quick": 663,
+      "quick-btn": 674,
+    },
   };
   const rect = (top: number, height: number) =>
     ({
@@ -180,6 +194,8 @@ describe("the morph on a card", () => {
       expect(s.panel.style.transform).toBe("translateY(199px)");
       expect(s.part("card-senses").style.transform).toBe("translateY(-99px)");
       expect(s.part("k-inspector-tabs").style.opacity).toBe("0");
+      // A part is held by what it shows (its buttons), not by its box.
+      expect(s.part("k-inspector-quick").style.transform).toBe("translateY(-228px)");
       // The peek's "Word details" button has no place in the full card: a copy fades out.
       const ghost = s.panel.querySelector<HTMLElement>("[data-morph-ghost]");
       expect(ghost?.style.opacity).toBe("1");

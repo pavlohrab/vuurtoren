@@ -166,12 +166,28 @@ function partsOf(panel: HTMLElement): HTMLElement[] {
 function boxOf(
   panel: HTMLElement,
   el: HTMLElement,
-): (Box & { left: number; width: number }) | null {
+): (Box & { boxTop: number; left: number; width: number }) | null {
   const r = el.getBoundingClientRect();
   if (r.height <= 0 || getComputedStyle(el).opacity === "0") return null;
   if (panel.dataset["sheet"] === "peek" && el.matches(PEEK_HIDDEN)) return null;
   const p = panel.getBoundingClientRect();
-  return { top: r.top - p.top, height: r.height, left: r.left - p.left, width: r.width };
+  return {
+    top: contentTop(panel, el),
+    height: r.height,
+    boxTop: r.top - p.top,
+    left: r.left - p.left,
+    width: r.width,
+  };
+}
+
+/**
+ * Where `el`'s content starts, from the card's top: its first child where it has one. The
+ * buttons' bar has more padding at full, and it is the buttons that must not jump.
+ */
+function contentTop(panel: HTMLElement, el: HTMLElement): number {
+  const inner = el.firstElementChild?.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return (inner && inner.height > 0 ? inner.top : r.top) - panel.getBoundingClientRect().top;
 }
 
 function msOf(css: string, fallback: number): number {
@@ -213,7 +229,7 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
         // Still in the new layout, only out of sight there: it fades where it was.
         part = {
           ...part,
-          dy: a.top - el.getBoundingClientRect().top + panel.getBoundingClientRect().top,
+          dy: a.top - contentTop(panel, el),
         };
       } else {
         // Gone from the new layout: a copy of it fades out in its old place.
@@ -223,7 +239,7 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
         ghost.inert = true;
         Object.assign(ghost.style, {
           position: "absolute",
-          top: `${a.top}px`,
+          top: `${a.boxTop}px`,
           left: `${a.left}px`,
           width: `${a.width}px`,
           margin: "0",
