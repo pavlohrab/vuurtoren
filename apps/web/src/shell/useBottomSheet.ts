@@ -61,6 +61,11 @@ export function sheetAfterDrag(
 /** The last peek a card measured: the next card opens there while its word loads. */
 let lastPeek: number | null = null;
 
+/** A new visit: the next card has no last peek to open at (tests start each one so). */
+export function forgetLastPeek(): void {
+  lastPeek = null;
+}
+
 function isSheet(): boolean {
   return typeof window !== "undefined" && !!window.matchMedia?.(SHEET_QUERY).matches;
 }

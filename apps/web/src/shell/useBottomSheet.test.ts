@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { useLayoutEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { sheetAfterDrag, useBottomSheet } from "./useBottomSheet.js";
+import { forgetLastPeek, sheetAfterDrag, useBottomSheet } from "./useBottomSheet.js";
 
 describe("letting go of the word sheet", () => {
   it("a long drag decides, a short slow one springs back", () => {
@@ -28,6 +28,7 @@ describe("letting go of the word sheet", () => {
 
 /** The sheet as AppShell has it: `data-sheet` follows the size, on a phone-sized window. */
 function harness() {
+  forgetLastPeek();
   const panel = document.createElement("aside");
   panel.className = "inspector-panel";
   panel.dataset["sheet"] = "peek";
@@ -384,6 +385,19 @@ describe("the word card, third look", () => {
     } finally {
       t.restore();
       boxes();
+    }
+  });
+
+  // After the tests above measured a peek: each test starts as a new visit.
+  it("a visit's first card waits below the screen for its word", () => {
+    const t = harness();
+    try {
+      t.h.rerender({ open: false });
+      t.panel.querySelector(".k-inspector")!.remove();
+      t.h.rerender({ open: true });
+      expect(t.panel.dataset["sheetWait"]).toBe("");
+    } finally {
+      t.restore();
     }
   });
 });
