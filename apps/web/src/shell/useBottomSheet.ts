@@ -400,7 +400,7 @@ export function useBottomSheet(
       }
     };
     /** The finger is off the card at time `t`: the card goes where the drag says. */
-    function letGoAt(t: number) {
+    const letGoAt = (t: number) => {
       start = null;
       held = null;
       mv.finger = false;
@@ -433,7 +433,7 @@ export function useBottomSheet(
       letGo(el, mv);
       if (next === "full" || next === "peek") setSize(next);
       else if (next === "close") close();
-    }
+    };
     // Up, cancelled, or the pointer lost (released off the window, a gesture ended without a word).
     const onUp = (e: PointerEvent) => {
       if (start && e.pointerId === start.id) letGoAt(e.timeStamp);
