@@ -320,6 +320,8 @@ export function useBottomSheet(
             : sizeRef.current === "full"
               ? "peek"
               : null;
+        // The card starts its move from its rest: the pull down so far is in `dy` already.
+        if (to) el.style.removeProperty("--sheet-drag");
         const m = to ? startMorph(el, to) : null;
         if (m && to) mv.run = { m, to, target: to, base: m.y };
       }

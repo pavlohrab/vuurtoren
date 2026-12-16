@@ -85,6 +85,37 @@ function harness() {
 }
 const wait = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
 
+/**
+ * The sheet's transform as index.css computes it (jsdom has no stylesheet): the inline one while
+ * the card moves, else its rest at the peek (734 - 511 = 223 px) plus `--sheet-drag`.
+ */
+function sheetCss(panel: HTMLElement) {
+  const real = window.getComputedStyle.bind(window);
+  const transform = () => {
+    const inline = /translateY\((-?[\d.]+)px\)/.exec(panel.style.transform);
+    const drag = parseFloat(panel.style.getPropertyValue("--sheet-drag")) || 0;
+    const y = inline
+      ? Number(inline[1])
+      : panel.dataset["sheet"] === "full"
+        ? Math.max(0, drag)
+        : 223 + drag;
+    return `matrix(1, 0, 0, 1, 0, ${y})`;
+  };
+  return vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+    const cs = real(el, pseudo);
+    if (el !== panel) return cs;
+    return new Proxy(cs, {
+      get(target, key) {
+        if (key === "transform") return transform();
+        const v: unknown = Reflect.get(target, key);
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+      },
+    });
+  });
+}
+const yOf = (panel: HTMLElement) =>
+  Number(/translateY\((-?[\d.]+)px\)/.exec(panel.style.transform)?.[1]);
+
 describe("the word card's moves, one after the other", () => {
   it("a handle tap during the card's move turns it back; the state and the card agree", async () => {
     const t = harness();
@@ -247,6 +278,24 @@ describe("the word card, third look", () => {
       expect(t.panel.dataset["sheet"]).toBe("peek");
       expect(t.panel.style.transform).toBe("");
     } finally {
+      t.restore();
+    }
+  });
+
+  it("pulled down from the peek, then up past the start: the card follows the finger", () => {
+    const t = harness();
+    const css = sheetCss(t.panel);
+    try {
+      t.at("pointerdown", 400);
+      t.at("pointermove", 450);
+      t.at("pointermove", 390);
+      // 10 px above its rest at the peek (223 px below its full place), under the finger.
+      expect(yOf(t.panel)).toBeCloseTo(213, 0);
+      t.at("pointermove", 370);
+      expect(yOf(t.panel)).toBeCloseTo(193, 0);
+      t.at("pointerup", 370);
+    } finally {
+      css.mockRestore();
       t.restore();
     }
   });
