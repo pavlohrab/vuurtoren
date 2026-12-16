@@ -1615,6 +1615,14 @@ dl.card-meaning dd,
 .book-leaf {
   background: var(--bg);
 }
+/* A copy shows its page as it is: the words' draw-in lines do not play again. Each such line
+   would be a layer of its own, painted from nothing in the turn's first frames. */
+.book-leaf *,
+.book-leaf *::before,
+.book-leaf *::after {
+  animation: none !important;
+  transition: none !important;
+}
 .book[data-spread] .book-leaf .book-paper {
   box-shadow: none;
 }

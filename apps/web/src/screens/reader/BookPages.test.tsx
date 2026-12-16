@@ -164,7 +164,7 @@ describe("a turn keeps its page", () => {
       act(() => b.handle.current!.turn(1));
       if (turn === "fade") {
         const leaf = document.querySelector<HTMLElement>(".book-leaves .book-flow");
-        expect(leaf?.style.transform).toBe(b.at(1));
+        expect(offsetOf(leaf?.style.transform ?? "")).toBe(offsetOf(b.at(1)));
       }
       await finishAll();
       expect(b.last()).toMatchObject({ screen: 2, anchor: first(2) });
@@ -236,23 +236,50 @@ describe("a turn keeps its page", () => {
   });
 });
 
-/** The area a CSS polygon clip keeps, in px². */
-function keptArea(clip: string): number {
-  const pts = [...clip.matchAll(/(-?[\d.]+)px (-?[\d.]+)px/g)].map((m) => [+m[1]!, +m[2]!]);
-  let a = 0;
+/** A CSS polygon clip (nonzero or evenodd) as its points and fill rule. */
+function polygonOf(clip: string) {
+  const pts = [...clip.matchAll(/(-?[\d.]+)px (-?[\d.]+)px/g)].map(
+    (m) => [+m[1]!, +m[2]!] as const,
+  );
+  return { pts, evenodd: /polygon\(\s*evenodd/.test(clip) };
+}
+/** Whether a CSS polygon clip shows the point (x, y). */
+function shows(clip: string, x: number, y: number): boolean {
+  const { pts, evenodd } = polygonOf(clip);
+  let crossings = 0;
+  let winding = 0;
   for (let k = 0; k < pts.length; k++) {
     const [x1, y1] = pts[k]!;
     const [x2, y2] = pts[(k + 1) % pts.length]!;
-    a += x1! * y2! - x2! * y1!;
+    if (y1 <= y !== y2 <= y) {
+      const xc = x1 + ((y - y1) * (x2 - x1)) / (y2 - y1);
+      if (xc > x) {
+        crossings++;
+        winding += y2 > y1 ? 1 : -1;
+      }
+    }
   }
-  return Math.abs(a) / 2;
+  return evenodd ? crossings % 2 === 1 : winding !== 0;
 }
+/** The share of the stage (STAGE x 800) a clip shows, sampled on a grid. */
+function shownShare(clip: string): number {
+  let n = 0;
+  let on = 0;
+  for (let x = 2.5; x < STAGE; x += 5)
+    for (let y = 2.5; y < 800; y += 5) {
+      n++;
+      if (shows(clip, x, y)) on++;
+    }
+  return on / n;
+}
+/** The offset in px of a transform that moves the text sideways (2D or 3D). */
+const offsetOf = (t: string) => Number(/translate(?:3d|X)?\((-?[\d.]+)px/.exec(t)?.[1]);
 
 describe("the paper turn of a tap or a key", () => {
   it("the old page only goes away, also when the first frame started before the tap's work ended", async () => {
     const b = renderBook("paper");
     await frames();
-    // A phone: the turn's work (the leaf) runs past the start of the next frame, so that frame's
+    // A phone: the turn's work (the copy) runs past the start of the next frame, so that frame's
     // time is before the turn's start.
     let late = 30;
     const kept: number[] = [];
@@ -260,17 +287,83 @@ describe("the paper turn of a tap or a key", () => {
       window.setTimeout(() => {
         cb(performance.now() - late);
         late = 0;
+        // The copy of the new page lies over the old one where the fold has revealed it.
         const leaf = document.querySelector<HTMLElement>(".book-leaf");
-        if (leaf?.style.clipPath) kept.push(keptArea(leaf.style.clipPath));
+        if (leaf?.style.clipPath) kept.push(1 - shownShare(leaf.style.clipPath));
       }, 16);
     act(() => b.handle.current!.turn(1));
     await frames(700);
     expect(b.last()).toMatchObject({ screen: 1, anchor: first(1) });
     expect(kept.length).toBeGreaterThan(3);
     // The first frame shows the old page all but its lifted corner.
-    expect(kept[0]).toBeGreaterThan(0.95 * STAGE * 800);
+    expect(kept[0]).toBeGreaterThan(0.95);
     for (let k = 1; k < kept.length; k++)
       expect(kept[k], `frame ${k}: ${kept.join(", ")}`).toBeLessThanOrEqual(kept[k - 1]!);
+  });
+
+  it("the text stays on the old page while the fold reveals a copy of the new one", async () => {
+    const b = renderBook("paper");
+    await frames();
+    act(() => b.handle.current!.turn(1));
+    // Before the first frame of the fold, and in it: the copy shows nothing yet.
+    const leaf = document.querySelector<HTMLElement>(".book-leaves > .book-leaf")!;
+    expect(b.flow.style.transform).toBe(b.at(0));
+    expect(shownShare(leaf.style.clipPath)).toBe(0);
+    await frames(200);
+    // Halfway: the flow still shows the old page; the copy shows the new page beside the fold.
+    expect(b.flow.style.transform).toBe(b.at(0));
+    const copyFlow = leaf.querySelector<HTMLElement>(".book-flow")!;
+    expect(offsetOf(copyFlow.style.transform)).toBe(offsetOf(b.at(1)));
+    const share = shownShare(leaf.style.clipPath);
+    expect(share).toBeGreaterThan(0.05);
+    expect(share).toBeLessThan(1);
+    // The page's right edge is revealed, its left edge is still the old page.
+    expect(shows(leaf.style.clipPath, STAGE - 1, 790)).toBe(true);
+    expect(shows(leaf.style.clipPath, 1, 10)).toBe(false);
+    await frames(500);
+    expect(b.flow.style.transform).toBe(b.at(1));
+    expect(document.querySelector(".book-leaves")!.childElementCount).toBe(0);
+    expect(b.last()).toMatchObject({ screen: 1, anchor: first(1) });
+  });
+
+  it("a drag on keeps the text on the old page until the turn lands", async () => {
+    const b = renderBook("paper");
+    await frames();
+    const stage = document.querySelector<HTMLElement>(".book")!;
+    act(() => void stage.dispatchEvent(pointer("pointerdown", 300)));
+    act(() => void stage.dispatchEvent(pointer("pointermove", 285)));
+    act(() => void stage.dispatchEvent(pointer("pointermove", 200)));
+    const leaf = document.querySelector<HTMLElement>(".book-leaves > .book-leaf")!;
+    expect(b.flow.style.transform).toBe(b.at(0));
+    expect(offsetOf(leaf.querySelector<HTMLElement>(".book-flow")!.style.transform)).toBe(
+      offsetOf(b.at(1)),
+    );
+    expect(shows(leaf.style.clipPath, STAGE - 1, 790)).toBe(true);
+    expect(shows(leaf.style.clipPath, 1, 10)).toBe(false);
+    act(() => void stage.dispatchEvent(pointer("pointerup", 60)));
+    await frames(500);
+    expect(b.flow.style.transform).toBe(b.at(1));
+    expect(document.querySelector(".book-leaves")!.childElementCount).toBe(0);
+  });
+});
+
+describe("a turn's copy of a page is small", () => {
+  it("has no layer of its own, and none of the text past the screen after its own", async () => {
+    const b = renderBook("paper");
+    await frames();
+    act(() => b.handle.current!.turn(1));
+    const copy = document.querySelector<HTMLElement>(".book-leaves > .book-leaf")!;
+    const flow = copy.querySelector<HTMLElement>(".book-flow")!;
+    // A 2D move: the copy paints with the leaf, not as a layer as wide as the whole text.
+    expect(flow.style.transform).not.toContain("3d");
+    const kept = [...copy.querySelectorAll<HTMLElement>(".k-tok")].map((t) =>
+      Number(t.dataset["i"]),
+    );
+    // Screen 1 and the screen after it (its first line decides how screen 1's last line is set).
+    expect(kept).toEqual(Array.from({ length: 3 * PER }, (_, i) => i));
+    await frames(700);
+    // The book itself keeps all of its text.
+    expect(b.flow.querySelectorAll(".k-tok").length).toBe(WORDS);
   });
 });
 

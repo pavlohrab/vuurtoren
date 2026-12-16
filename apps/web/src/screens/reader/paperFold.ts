@@ -60,6 +60,24 @@ export function clipOf(points: readonly Pt[]): string {
   return `polygon(${points.map((q) => `${q[0].toFixed(1)}px ${q[1].toFixed(1)}px`).join(", ")})`;
 }
 
+/**
+ * A CSS clip-path for the box 0…w × 0…h outside a polygon: the box and the polygon as one path
+ * under the even-odd rule, joined at the box's corner (the join is crossed twice, so it shows
+ * nothing). Outside nothing: the whole box.
+ */
+export function clipOutside(points: readonly Pt[], w: number, h: number): string {
+  const box: Pt[] = [
+    [0, 0],
+    [w, 0],
+    [w, h],
+    [0, h],
+    [0, 0],
+  ];
+  const ring: Pt[] = points.length < 3 ? box : [...box, ...points, points[0]!, [0, 0]];
+  const list = ring.map((q) => `${q[0].toFixed(1)}px ${q[1].toFixed(1)}px`).join(", ");
+  return points.length < 3 ? `polygon(${list})` : `polygon(evenodd, ${list})`;
+}
+
 const pts = (a: readonly Pt[]) => a.map((q) => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(" ");
 
 /**
