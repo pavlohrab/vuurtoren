@@ -183,12 +183,15 @@ const reduced = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** How far (px) below its full place the card rests at `size`. */
-function restOf(panel: HTMLElement, size: Size): number {
+/** Without a measured peek the card shows at most this share of the screen at the peek. */
+export const PEEK_FALLBACK = 0.3;
+
+/** How far (px) below its full place the card rests at `size` (index.css: --sheet-rest). */
+export function restBelowFull(panel: HTMLElement, size: Size): number {
   if (size === "full") return 0;
   const h = panel.offsetHeight;
   const measured = parseFloat(panel.style.getPropertyValue("--sheet-peek"));
-  const peek = Number.isFinite(measured) ? measured : window.innerHeight * 0.3;
+  const peek = Number.isFinite(measured) ? measured : window.innerHeight * PEEK_FALLBACK;
   return h - Math.min(h, peek);
 }
 
@@ -271,8 +274,8 @@ const frame = (cb: (t: number) => void) =>
 export function startMorph(panel: HTMLElement, to: Size): Morph | null {
   const from = (panel.dataset["sheet"] as Size | undefined) ?? "peek";
   if (from === to) return null;
-  const yFrom = restOf(panel, from);
-  const yTo = restOf(panel, to);
+  const yFrom = restBelowFull(panel, from);
+  const yTo = restBelowFull(panel, to);
   const dir: 1 | -1 = to === "full" ? 1 : -1;
   const travel = Math.abs(yTo - yFrom);
   const quiet = reduced();

@@ -14,15 +14,21 @@
  * its parts from one layout to the other as it goes), and gives way a little past its top.
  */
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { loadingPeek, type Morph, prepareMorph, sheetYForDrag, startMorph } from "./cardMorph.js";
+import {
+  loadingPeek,
+  type Morph,
+  PEEK_FALLBACK,
+  prepareMorph,
+  restBelowFull,
+  sheetYForDrag,
+  startMorph,
+} from "./cardMorph.js";
 
 export type SheetSize = "peek" | "full";
 
 const SHEET_QUERY = "(max-width: 899px)";
 /** Space (px) between the peek's buttons and the bottom of the sheet's visible part. */
 const PEEK_GAP = 16;
-/** Without a peek part (loading, an error) the sheet shows at most this share of the screen. */
-const PEEK_FALLBACK = 0.3;
 /** The first card waits out of sight this long (ms) for its word, so it rises once. */
 const LOADING_HOLD = 1200;
 /** The last card's peek, as a guess for the next while it loads, is at most this share. */
@@ -68,15 +74,6 @@ export function forgetLastPeek(): void {
 
 function isSheet(): boolean {
   return typeof window !== "undefined" && !!window.matchMedia?.(SHEET_QUERY).matches;
-}
-
-/** How far (px) below its full place the card rests at `size` (index.css: --sheet-rest). */
-function restBelowFull(el: HTMLElement, size: SheetSize): number {
-  if (size === "full") return 0;
-  const h = el.offsetHeight;
-  const measured = parseFloat(el.style.getPropertyValue("--sheet-peek"));
-  const peek = Number.isFinite(measured) ? measured : window.innerHeight * PEEK_FALLBACK;
-  return h - Math.min(h, peek);
 }
 
 /** The card's move between its layouts, under a finger or on its own. */
