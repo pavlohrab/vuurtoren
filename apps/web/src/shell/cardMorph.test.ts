@@ -116,12 +116,14 @@ describe("the card's curve", () => {
 
 describe("opening the card", () => {
   it("while the word loads, the card opens at the last word's peek, not at the loading line", () => {
-    expect(loadingPeek(93, 535, 250, true)).toBe(535);
+    expect(loadingPeek(93, 535, true, 250, 600)).toBe(535);
+    // The last peek is a guess for this screen: never taller than the cap.
+    expect(loadingPeek(93, 800, true, 250, 600)).toBe(600);
     // The first card of a visit waits out of sight while its word loads, so it rises once.
-    expect(loadingPeek(93, null, 250, true)).toBe(0);
-    // A word that does not come (an error): the loading line, up to the usual share of the screen.
-    expect(loadingPeek(93, null, 250, false)).toBe(93);
-    expect(loadingPeek(400, null, 250, false)).toBe(250);
+    expect(loadingPeek(93, null, true, 250, 600)).toBeNull();
+    // Past the wait (an error, no word): the loading line, up to the usual share; not the last peek.
+    expect(loadingPeek(93, 535, false, 250, 600)).toBe(93);
+    expect(loadingPeek(400, null, false, 250, 600)).toBe(250);
   });
 });
 
@@ -134,7 +136,7 @@ function fakeSheet() {
   panel.innerHTML = `<div class="inspector-body"><div class="k-inspector">
     <div class="k-inspector-tabs"></div>
     <div class="k-inspector-peek"><div class="card-senses"></div>
-      <button class="k-inspector-expand"></button>
+      <button class="k-inspector-expand"><span id="expand-label"></span></button>
       <div class="k-inspector-quick"><button class="quick-btn"></button></div></div></div></div>`;
   document.body.append(panel);
   // peek: senses at 119, the expand button at 366, no tabs. full: tabs at 37, senses at 218.
@@ -175,6 +177,7 @@ function fakeSheet() {
     return orig.call(this);
   };
   Object.defineProperty(panel, "offsetHeight", { configurable: true, get: () => 734 });
+  Object.defineProperty(panel, "clientTop", { configurable: true, get: () => 1 });
   return {
     panel,
     part: (cls: string) => panel.querySelector<HTMLElement>(`.${cls}`)!,
@@ -198,9 +201,12 @@ describe("the morph on a card", () => {
       expect(s.part("k-inspector-tabs").style.opacity).toBe("0");
       // A part is held by what it shows (its buttons), not by its box.
       expect(s.part("k-inspector-quick").style.transform).toBe("translateY(-228px)");
-      // The peek's "Word details" button has no place in the full card: a copy fades out.
+      // The peek's "Word details" button has no place in the full card: a copy fades out, where
+      // it was (the copy sits in the panel's padding box, inside its 1 px top border).
       const ghost = s.panel.querySelector<HTMLElement>("[data-morph-ghost]");
       expect(ghost?.style.opacity).toBe("1");
+      expect(ghost?.style.top).toBe("365px");
+      expect(ghost?.querySelector("[id]")).toBeNull();
       m.set(0);
       expect(s.part("card-senses").style.transform).toBe("none");
       await m.finish(true);
@@ -302,5 +308,41 @@ describe("a quick flick", () => {
     const start = (100 * (ease(0.001) / 0.001)) / ms;
     expect(start).toBeCloseTo(2, 1);
     expect(springMs(30, 5, ease, 150, 300)).toBe(150);
+  });
+});
+
+describe("a morph that is taken over", () => {
+  it("stops where it is, and says so to the one waiting for it", async () => {
+    const s = fakeSheet();
+    try {
+      const m = startMorph(s.panel, "full")!;
+      m.set(150);
+      const first = m.finish(true, 0);
+      await new Promise((r) => setTimeout(r, 60));
+      const y = m.stop();
+      expect(y).toBeLessThan(150);
+      expect(y).toBeGreaterThan(0);
+      expect(await first).toBe(false);
+      // Taken back down from there, it ends in the peek layout.
+      expect(await m.finish(false, 0)).toBe(true);
+      expect(s.panel.dataset["sheet"]).toBe("peek");
+    } finally {
+      s.restore();
+    }
+  });
+
+  it("ends at once when it must (the card closes)", () => {
+    const s = fakeSheet();
+    try {
+      const m = startMorph(s.panel, "full")!;
+      m.set(100);
+      m.end(false);
+      expect(s.panel.dataset["sheet"]).toBe("peek");
+      expect(s.panel.style.transform).toBe("");
+      expect(s.part("card-senses").style.transform).toBe("");
+      expect(s.panel.querySelector("[data-morph-ghost]")).toBeNull();
+    } finally {
+      s.restore();
+    }
   });
 });

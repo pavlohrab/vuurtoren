@@ -485,6 +485,11 @@
   .shell[data-inspector="open"] .inspector-panel[data-dragging] {
     transition: none;
   }
+  /* The first card of a visit waits below the screen while its word loads, so it rises once
+     (useBottomSheet.ts). */
+  .shell[data-inspector="open"] .inspector-panel[data-sheet-wait] {
+    transform: translateY(100%);
+  }
   @media (prefers-reduced-motion: reduce) {
     .shell[data-inspector="open"] .inspector-panel,
     .inspector-panel .k-inspector-more {

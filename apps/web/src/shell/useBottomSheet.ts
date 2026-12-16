@@ -25,6 +25,8 @@ const PEEK_GAP = 16;
 const PEEK_FALLBACK = 0.3;
 /** The first card waits out of sight this long (ms) for its word, so it rises once. */
 const LOADING_HOLD = 1200;
+/** The last card's peek, as a guess for the next while it loads, is at most this share. */
+const LAST_PEEK_CAP = 0.75;
 /** A drag this far (px) is a decision; less springs back. */
 const DRAG_DECIDES = 56;
 /** A flick this fast (px/ms) at the end decides too, if it moved at least FLICK_MIN px that way. */
@@ -72,21 +74,80 @@ function restBelowFull(el: HTMLElement, size: SheetSize): number {
   return h - Math.min(h, peek);
 }
 
-/** Play the card's move to `to` on its own (no finger), then `after`; false when there is none. */
-function playMorph(
-  panel: RefObject<HTMLElement | null>,
-  to: SheetSize,
-  after: () => void,
-): boolean {
-  const el = panel.current;
-  const m = el && isSheet() ? startMorph(el, to) : null;
-  if (!el || !m) return false;
-  el.dataset["dragging"] = "";
-  void m.finish(true).then(() => {
-    delete el.dataset["dragging"];
-    after();
+/** The card's move between its layouts, under a finger or on its own. */
+interface Run {
+  m: Morph;
+  to: SheetSize;
+  /** Where it is heading now: `to`, or back. */
+  target: SheetSize;
+  /** Where the card was when the finger now on it took it (px below its full place). */
+  base: number;
+}
+
+/** Shared by the drags and the handle: the move under way, and the layers a finger gave. */
+interface Moving {
+  /** The open sheet (null while closed). */
+  el: HTMLElement | null;
+  run: Run | null;
+  unlayer: (() => void) | null;
+}
+
+/** The first card waits below the screen (index.css), or not. */
+function waitBelow(el: HTMLElement, on: boolean): void {
+  if (on) el.dataset["sheetWait"] = "";
+  else delete el.dataset["sheetWait"];
+}
+
+/** The card is no longer dragged or moved: the drag's marks and the layers go. */
+function letGo(el: HTMLElement, moving: Moving): void {
+  delete el.dataset["dragging"];
+  el.style.removeProperty("--sheet-drag");
+  moving.unlayer?.();
+  moving.unlayer = null;
+}
+
+/** Play `run` on to `target` from where the card is; `landed` once there (not if taken over). */
+function playTo(
+  el: HTMLElement,
+  moving: Moving,
+  run: Run,
+  target: SheetSize,
+  speed: number,
+  landed: (size: SheetSize) => void,
+): void {
+  run.target = target;
+  void run.m.finish(target === run.to, speed).then((ok) => {
+    if (!ok || moving.run !== run) return;
+    moving.run = null;
+    letGo(el, moving);
+    landed(target);
   });
-  return true;
+}
+
+/** The card's own move to `to` (the handle, a button): a move under way turns there instead. */
+function moveSheet(
+  moving: Moving,
+  now: SheetSize,
+  to: SheetSize,
+  landed: (size: SheetSize) => void,
+): void {
+  const el = moving.el;
+  const run = moving.run;
+  if (el && run) {
+    run.m.stop();
+    playTo(el, moving, run, to, 0, landed);
+    return;
+  }
+  if (now === to) return;
+  const m = el && isSheet() ? startMorph(el, to) : null;
+  if (!el || !m) {
+    landed(to);
+    return;
+  }
+  el.dataset["dragging"] = "";
+  const next: Run = { m, to, target: to, base: m.y };
+  moving.run = next;
+  playTo(el, moving, next, to, 0, landed);
 }
 
 export function useBottomSheet(
@@ -105,6 +166,7 @@ export function useBottomSheet(
   useLayoutEffect(() => {
     sizeRef.current = size;
   }, [size]);
+  const moving = useRef<Moving>({ el: null, run: null, unlayer: null });
 
   // The peek's height, measured from its content (and again whenever the content changes).
   useEffect(() => {
@@ -127,12 +189,22 @@ export function useBottomSheet(
       let height = end.getBoundingClientRect().bottom - top + offset + PEEK_GAP + pad;
       if (!peek) {
         const holding = performance.now() - openedAt < LOADING_HOLD;
-        height = loadingPeek(height, lastPeek, window.innerHeight * PEEK_FALLBACK, holding);
-        if (height === 0) {
-          el.style.setProperty("--sheet-peek", "0px");
+        const guess = loadingPeek(
+          height,
+          lastPeek,
+          holding,
+          window.innerHeight * PEEK_FALLBACK,
+          window.innerHeight * LAST_PEEK_CAP,
+        );
+        // The first card of a visit waits below the screen for its word (index.css), so it rises
+        // once. Its peek stays the usual guess meanwhile, which the page keeps the word clear of.
+        if (guess === null) {
+          waitBelow(el, true);
           return;
         }
+        height = guess;
       }
+      waitBelow(el, false);
       if (height <= 0) return;
       if (peek) lastPeek = Math.ceil(height);
       el.style.setProperty("--sheet-peek", `${Math.ceil(height)}px`);
@@ -146,6 +218,7 @@ export function useBottomSheet(
     const late = window.setTimeout(measure, LOADING_HOLD);
     return () => {
       window.clearTimeout(late);
+      waitBelow(el, false);
       ro?.disconnect();
       window.removeEventListener("resize", measure);
     };
@@ -183,55 +256,71 @@ export function useBottomSheet(
     if (!el || !open) return;
     let start: { y: number; id: number } | null = null;
     let dy = 0;
-    /** The card moving between its layouts under the finger. */
-    let morph: { m: Morph; to: SheetSize; rest: number } | null = null;
-    /** Takes away the layers a finger on the card gave its parts (prepareMorph). */
-    let unprepare: (() => void) | null = null;
-    const unlayer = () => {
-      unprepare?.();
-      unprepare = null;
-    };
+    const mv = moving.current;
+    mv.el = el;
+    /** The finger took a move under way: the size it was nearest to. */
+    let grabbed: SheetSize | null = null;
     /** The last two moves, for the speed at the end. */
     let trail: { y: number; t: number }[] = [];
+    const layer = () => {
+      mv.unlayer?.();
+      mv.unlayer = prepareMorph(el);
+    };
     const onDown = (e: PointerEvent) => {
       if (!isSheet() || e.button !== 0) return;
-      const target = e.target as Element;
-      const grip = !!target.closest(".sheet-grip, .inspector-head");
-      const body = el.querySelector(".inspector-scroll");
-      const atTop = !body || body.scrollTop <= 0;
-      if (!grip && !(sizeRef.current === "peek" || atTop)) return;
-      if (!grip && target.closest("button, a, input, select, textarea, [role=slider]")) return;
+      const run = mv.run;
+      grabbed = null;
+      if (run) {
+        // A finger on the moving card takes it from where it is.
+        run.base = run.m.stop();
+        const near = Math.abs(run.base - run.m.yTo) < Math.abs(run.base - run.m.yFrom);
+        grabbed = near ? run.to : run.to === "full" ? "peek" : "full";
+      } else {
+        const target = e.target as Element;
+        const grip = !!target.closest(".sheet-grip, .inspector-head");
+        const body = el.querySelector(".inspector-scroll");
+        const atTop = !body || body.scrollTop <= 0;
+        if (!grip && !(sizeRef.current === "peek" || atTop)) return;
+        if (!grip && target.closest("button, a, input, select, textarea, [role=slider]")) return;
+        // A quick flick must not wait for the card to be painted in pieces: layers now.
+        layer();
+      }
       start = { y: e.clientY, id: e.pointerId };
       dy = 0;
       trail = [{ y: e.clientY, t: e.timeStamp }];
-      // A quick flick must not wait for the card to be painted in pieces: layers now.
-      unlayer();
-      unprepare = prepareMorph(el);
     };
     const onMove = (e: PointerEvent) => {
       if (!start || e.pointerId !== start.id) return;
       dy = e.clientY - start.y;
       trail = [...trail.slice(-1), { y: e.clientY, t: e.timeStamp }];
-      const body = el.querySelector(".inspector-scroll");
-      // Scrolling the full details up is a scroll, not a drag.
-      if (sizeRef.current === "full" && dy < 0 && !morph) return;
-      if (sizeRef.current === "full" && dy > 0 && body && body.scrollTop > 0) {
-        start = null;
-        unlayer();
-        return;
+      if (!mv.run) {
+        const body = el.querySelector(".inspector-scroll");
+        // Scrolling the full details up is a scroll, not a drag.
+        if (sizeRef.current === "full" && dy < 0) return;
+        if (sizeRef.current === "full" && dy > 0 && body && body.scrollTop > 0) {
+          start = null;
+          letGo(el, mv);
+          return;
+        }
+        if (Math.abs(dy) < 6) return;
+        // Up from the peek, or down from the full card: the card changes its layout as it goes.
+        const to: SheetSize | null =
+          sizeRef.current === "peek" && dy < 0
+            ? "full"
+            : sizeRef.current === "full"
+              ? "peek"
+              : null;
+        const m = to ? startMorph(el, to) : null;
+        if (m && to) mv.run = { m, to, target: to, base: m.y };
       }
-      if (Math.abs(dy) < 6 && !morph) return;
       el.dataset["dragging"] = "";
-      // Up from the peek, or down from the full card: the card changes its layout as it goes.
-      const to: SheetSize | null =
-        sizeRef.current === "peek" && dy < 0 ? "full" : sizeRef.current === "full" ? "peek" : null;
-      if (!morph && to) {
+      const run = mv.run;
+      if (run) run.m.set(sheetYForDrag(run.base, dy));
+      else {
+        // Down from the peek (toward closing); up, never past the full card.
         const rest = restBelowFull(el, sizeRef.current);
-        const m = startMorph(el, to);
-        if (m) morph = { m, to, rest };
+        el.style.setProperty("--sheet-drag", `${sheetYForDrag(rest, dy) - rest}px`);
       }
-      if (morph) morph.m.set(sheetYForDrag(morph.rest, dy));
-      else el.style.setProperty("--sheet-drag", `${dy}px`);
     };
     const onUp = (e: PointerEvent) => {
       if (!start || e.pointerId !== start.id) return;
@@ -239,23 +328,23 @@ export function useBottomSheet(
       const [a, b] = trail;
       // Speed of the last move, if the finger was still moving when it let go.
       const speed = a && b && e.timeStamp - b.t < 100 ? (b.y - a.y) / Math.max(1, b.t - a.t) : 0;
-      const next = sheetAfterDrag(sizeRef.current, dy, speed);
-      if (morph) {
-        const { m, to } = morph;
-        morph = null;
+      const from = grabbed ?? sizeRef.current;
+      const next = sheetAfterDrag(from, dy, speed);
+      const run = mv.run;
+      if (run) {
+        if (next === "close") {
+          // Down to close: no move back to the peek first.
+          mv.run = null;
+          run.m.end(false);
+          letGo(el, mv);
+          close();
+          return;
+        }
         // The spring carries on at the finger's speed.
-        void m.finish(next === to, speed).then(() => {
-          delete el.dataset["dragging"];
-          el.style.removeProperty("--sheet-drag");
-          unlayer();
-          if (next === to) setSize(to);
-          else if (next === "close") close();
-        });
+        playTo(el, mv, run, next === "stay" ? from : next, speed, setSize);
         return;
       }
-      unlayer();
-      delete el.dataset["dragging"];
-      el.style.removeProperty("--sheet-drag");
+      letGo(el, mv);
       if (next === "full" || next === "peek") setSize(next);
       else if (next === "close") close();
     };
@@ -286,19 +375,25 @@ export function useBottomSheet(
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
-      unlayer();
+      // Closed or gone with the card still moving (Back with a finger on it, a tap outside):
+      // it ends where it started, with nothing left on it.
+      const run = mv.run;
+      mv.run = null;
+      run?.m.end(false);
+      letGo(el, mv);
+      mv.el = null;
     };
   }, [open, close, panel]);
 
   /** To `to` with the card's parts moving from one layout to the other (the handle, a button). */
   const moveTo = useCallback(
-    (to: SheetSize) => {
-      if (sizeRef.current === to) return;
-      if (!playMorph(panel, to, () => setSize(to))) setSize(to);
-    },
-    [panel],
+    (to: SheetSize) => moveSheet(moving.current, sizeRef.current, to, setSize),
+    [],
   );
-  const toggle = useCallback(() => moveTo(sizeRef.current === "peek" ? "full" : "peek"), [moveTo]);
+  const toggle = useCallback(() => {
+    const now = moving.current.run?.target ?? sizeRef.current;
+    moveTo(now === "peek" ? "full" : "peek");
+  }, [moveTo]);
   const expand = useCallback(() => moveTo("full"), [moveTo]);
   return { size, toggle, expand };
 }

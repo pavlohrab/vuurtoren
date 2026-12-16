@@ -80,16 +80,19 @@ export function sheetYForDrag(rest: number, dy: number): number {
 }
 
 /**
- * While the word loads: the last card's peek if there was one; else 0 (out of sight) while
- * `holding`, then the loading line, capped.
+ * The peek while a card has no peek part. While its word may still be loading (`holding`): the
+ * last card's peek, no taller than `lastCap`, or null to wait out of sight. After that (an
+ * error, no word): the card's own height, no taller than `cap`.
  */
 export function loadingPeek(
   height: number,
   last: number | null,
-  cap: number,
   holding: boolean,
-): number {
-  return last ?? (holding ? 0 : Math.min(height, cap));
+  cap: number,
+  lastCap: number,
+): number | null {
+  if (!holding) return Math.min(height, cap);
+  return last === null ? null : Math.min(last, lastCap);
 }
 
 /**
@@ -142,14 +145,23 @@ export function cubicBezier(css: string): (t: number) => number {
 type Size = "peek" | "full";
 
 export interface Morph {
+  /** Where the card rests in the old layout and in the new one (px below its full place). */
+  readonly yFrom: number;
+  readonly yTo: number;
+  /** Where the card is now. */
+  readonly y: number;
   /** Put the card `y` px below its full place; its parts follow. */
   set(y: number): void;
+  /** Stop a finish under way where the card is (its promise gives false); returns where. */
+  stop(): number;
+  /** End now, in the new layout (`done`) or the old one, with nothing left over. */
+  end(done: boolean): void;
   /**
    * Play on to the new layout (`done`) or back to the old one, in the card's curve, then tidy up.
    * `speed` is the finger's at the let-go (px/ms, down positive): moving toward the end, the card
    * leaves at it where it can.
    */
-  finish(done: boolean, speed?: number): Promise<void>;
+  finish(done: boolean, speed?: number): Promise<boolean>;
 }
 
 /** A layer for the card and one for each part, so a move is the compositor's, not a repaint. */
@@ -243,7 +255,7 @@ const frame = (cb: (t: number) => void) =>
 /**
  * Start the card's move from its layout now to `to`: the layout changes at once (`data-sheet`),
  * and every part is held where it showed. The caller moves the card with `set` (a drag) and ends
- * with `finish`. Null when the card has no parts to move (it is loading).
+ * with `finish` (or `end`). Null when the card is already in that layout.
  */
 export function startMorph(panel: HTMLElement, to: Size): Morph | null {
   const from = (panel.dataset["sheet"] as Size | undefined) ?? "peek";
@@ -273,13 +285,16 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
       } else {
         // Gone from the new layout: a copy of it fades out in its old place.
         const ghost = el.cloneNode(true) as HTMLElement;
+        ghost.removeAttribute("id");
+        for (const n of ghost.querySelectorAll("[id]")) n.removeAttribute("id");
         ghost.dataset["morphGhost"] = "";
         ghost.setAttribute("aria-hidden", "true");
         ghost.inert = true;
         Object.assign(ghost.style, {
           position: "absolute",
-          top: `${a.boxTop}px`,
-          left: `${a.left}px`,
+          // Placed in the panel's padding box: inside its border.
+          top: `${a.boxTop - panel.clientTop}px`,
+          left: `${a.left - panel.clientLeft}px`,
           width: `${a.width}px`,
           margin: "0",
           pointerEvents: "none",
@@ -321,28 +336,53 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
     panel.style.removeProperty("will-change");
   };
   paint();
+  /** The finish under way, told when it is taken over. */
+  let pending: ((ok: boolean) => void) | null = null;
+  let run = 0;
+  let over = false;
+  const stop = () => {
+    run++;
+    pending?.(false);
+    pending = null;
+    return y;
+  };
+  const end = (done: boolean) => {
+    stop();
+    if (over) return;
+    over = true;
+    tidy(done);
+  };
   return {
+    yFrom,
+    yTo,
+    get y() {
+      return y;
+    },
     set(v) {
       y = v;
       p = clamp01(at(v));
       paint();
     },
+    stop,
+    end,
     finish(done, speed = 0) {
-      const end = done ? yTo : yFrom;
+      stop();
+      if (over) return Promise.resolve(false);
+      const goal = done ? yTo : yFrom;
       if (quiet) {
-        tidy(done);
+        end(done);
         const card = panel.querySelector(".k-inspector");
         if (done && card && typeof card.animate === "function")
           card.animate([{ opacity: 0 }, { opacity: 1 }], {
             duration: msOf(getComputedStyle(panel).getPropertyValue("--dur-fast"), 150),
           });
-        return Promise.resolve();
+        return Promise.resolve(true);
       }
       const css = getComputedStyle(panel);
       const ease = cubicBezier(css.getPropertyValue("--ease-spring") || "ease-out");
       const ms = springMs(
-        Math.abs(end - y),
-        speed * Math.sign(end - y),
+        Math.abs(goal - y),
+        speed * Math.sign(goal - y),
         ease,
         msOf(css.getPropertyValue("--dur-fast"), 150),
         msOf(css.getPropertyValue("--dur-slow"), 300),
@@ -350,18 +390,24 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
       const y0 = y;
       // From the let-go, not from the next frame: that frame already moves the card.
       const t0 = performance.now();
-      return new Promise<void>((resolve) => {
+      const mine = run;
+      return new Promise<boolean>((resolve) => {
+        pending = resolve;
         const step = () => {
+          if (mine !== run) return;
           const k = Math.min(1, (performance.now() - t0) / ms);
-          y = y0 + (end - y0) * ease(k);
+          y = y0 + (goal - y0) * ease(k);
           // The card may spring past its place; its parts stay within their two places.
           p = clamp01(at(y));
           paint();
-          if (k < 1) frame(step);
-          else {
-            tidy(done);
-            resolve();
+          if (k < 1) {
+            frame(step);
+            return;
           }
+          pending = null;
+          over = true;
+          tidy(done);
+          resolve(true);
         };
         frame(step);
       });

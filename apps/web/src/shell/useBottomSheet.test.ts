@@ -1,6 +1,8 @@
 /** The word sheet listens to how fast it is flicked, not only how far. */
-import { describe, expect, it } from "vitest";
-import { sheetAfterDrag } from "./useBottomSheet.js";
+import { act, renderHook } from "@testing-library/react";
+import { useLayoutEffect } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { sheetAfterDrag, useBottomSheet } from "./useBottomSheet.js";
 
 describe("letting go of the word sheet", () => {
   it("a long drag decides, a short slow one springs back", () => {
@@ -21,5 +23,152 @@ describe("letting go of the word sheet", () => {
 
   it("a flick against the drag is not a decision (moved down, flicked back up)", () => {
     expect(sheetAfterDrag("peek", 30, -0.9)).toBe("stay");
+  });
+});
+
+/** The sheet as AppShell has it: `data-sheet` follows the size, on a phone-sized window. */
+function harness() {
+  const panel = document.createElement("aside");
+  panel.className = "inspector-panel";
+  panel.dataset["sheet"] = "peek";
+  panel.innerHTML = `<div class="inspector-scroll"><div class="inspector-body"><div class="k-inspector">
+    <div class="k-inspector-peek"><div class="card-senses">x</div></div></div></div></div>`;
+  document.body.append(panel);
+  Object.defineProperty(panel, "offsetHeight", { configurable: true, get: () => 734 });
+  panel.style.setProperty("--sheet-peek", "511px");
+  const mm = window.matchMedia;
+  window.matchMedia = ((q: string) => ({
+    matches: q.includes("max-width"),
+    media: q,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+  const close = vi.fn();
+  const ref = { current: panel };
+  const h = renderHook(
+    ({ open }: { open: boolean }) => {
+      const s = useBottomSheet(ref, open, close);
+      useLayoutEffect(() => {
+        panel.dataset["sheet"] = s.size;
+      }, [s.size]);
+      return s;
+    },
+    { initialProps: { open: true } },
+  );
+  const at = (type: string, y: number) => {
+    const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientY: y });
+    Object.defineProperty(e, "pointerId", { value: 1 });
+    act(() => void (type === "pointerdown" ? panel : window).dispatchEvent(e));
+  };
+  return {
+    panel,
+    close,
+    h,
+    at,
+    restore: () => {
+      h.unmount();
+      panel.remove();
+      window.matchMedia = mm;
+    },
+  };
+}
+const wait = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
+
+describe("the word card's moves, one after the other", () => {
+  it("a handle tap during the card's move turns it back; the state and the card agree", async () => {
+    const t = harness();
+    try {
+      act(() => t.h.result.current.toggle());
+      await wait(40);
+      act(() => t.h.result.current.toggle());
+      await wait(500);
+      expect(t.h.result.current.size).toBe("peek");
+      expect(t.panel.dataset["sheet"]).toBe("peek");
+      expect(t.panel.style.transform).toBe("");
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("a finger on the moving card takes it from where it is", async () => {
+    const t = harness();
+    const y = () => Number(/translateY\((-?[\d.]+)px\)/.exec(t.panel.style.transform)?.[1]);
+    try {
+      act(() => t.h.result.current.toggle());
+      await wait(60);
+      t.at("pointerdown", 400);
+      const grabbed = y();
+      expect(grabbed).toBeGreaterThan(0);
+      expect(grabbed).toBeLessThan(223);
+      t.at("pointermove", 440);
+      await wait(40);
+      // It stays under the finger: 40 px lower than where it was taken, not moving on its own.
+      expect(y()).toBeCloseTo(grabbed + 40, 0);
+      t.at("pointerup", 440);
+      await wait(500);
+      expect(t.panel.dataset["sheet"]).toBe(t.h.result.current.size);
+      expect(t.panel.style.transform).toBe("");
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("up a little, then down to close: it closes at once, without playing back first", () => {
+    const t = harness();
+    try {
+      t.at("pointerdown", 400);
+      t.at("pointermove", 390);
+      t.at("pointermove", 520);
+      t.at("pointerup", 520);
+      expect(t.close).toHaveBeenCalledTimes(1);
+      expect(t.panel.style.transform).toBe("");
+      expect(t.panel.dataset["sheet"]).toBe("peek");
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("closed with a finger still on it (Back): the card is put back as it was", () => {
+    const t = harness();
+    try {
+      t.at("pointerdown", 400);
+      t.at("pointermove", 340);
+      expect(t.panel.dataset["dragging"]).toBe("");
+      t.h.rerender({ open: false });
+      expect(t.panel.dataset["dragging"]).toBeUndefined();
+      expect(t.panel.style.transform).toBe("");
+      expect(t.panel.style.getPropertyValue("--sheet-drag")).toBe("");
+      expect(t.panel.dataset["sheet"]).toBe("peek");
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("closed during the card's move (a tap outside): the move stops, nothing comes after", async () => {
+    const t = harness();
+    try {
+      act(() => t.h.result.current.toggle());
+      await wait(40);
+      t.h.rerender({ open: false });
+      await wait(400);
+      expect(t.panel.style.transform).toBe("");
+      expect(t.h.result.current.size).toBe("peek");
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("while the first word loads, the card waits out of sight with a peek the page can keep clear of", () => {
+    const t = harness();
+    try {
+      // No peek part yet: the word is loading.
+      t.h.rerender({ open: false });
+      t.panel.querySelector(".k-inspector")!.remove();
+      t.panel.style.removeProperty("--sheet-peek");
+      t.h.rerender({ open: true });
+      expect(t.panel.style.getPropertyValue("--sheet-peek")).not.toBe("0px");
+    } finally {
+      t.restore();
+    }
   });
 });
