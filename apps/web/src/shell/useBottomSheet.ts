@@ -102,6 +102,16 @@ function waitBelow(el: HTMLElement, on: boolean): void {
   else delete el.dataset["sheetWait"];
 }
 
+/**
+ * The card's move to `to` starts (cardMorph.ts). A first card still waiting below the screen
+ * comes up with it: index.css would hold it there once the move is over.
+ */
+function beginMorph(el: HTMLElement, to: SheetSize): Morph | null {
+  const m = startMorph(el, to);
+  if (m) waitBelow(el, false);
+  return m;
+}
+
 /** The card is no longer dragged or moved: the drag's marks and the layers go. */
 function letGo(el: HTMLElement, moving: Moving): void {
   delete el.dataset["dragging"];
@@ -144,7 +154,7 @@ function moveSheet(
     return;
   }
   if (now === to) return;
-  const m = el && isSheet() ? startMorph(el, to) : null;
+  const m = el && isSheet() ? beginMorph(el, to) : null;
   if (!el || !m) {
     landed(to);
     return;
@@ -336,7 +346,7 @@ export function useBottomSheet(
               : null;
         // The card starts its move from its rest: the pull down so far is in `dy` already.
         if (to) el.style.removeProperty("--sheet-drag");
-        const m = to ? startMorph(el, to) : null;
+        const m = to ? beginMorph(el, to) : null;
         if (m && to) mv.run = { m, to, target: to, base: m.y };
       }
       el.dataset["dragging"] = "";

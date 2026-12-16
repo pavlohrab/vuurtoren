@@ -71,12 +71,21 @@ function harness() {
     at("pointerup", 100, grip);
     act(() => grip.click());
   };
+  /** A key on the handle: jsdom has no activation, so Enter and Space click it as a browser does. */
+  const pressGrip = (key: string) => {
+    act(() => {
+      grip.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      grip.click();
+      grip.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true, cancelable: true }));
+    });
+  };
   return {
     panel,
     close,
     h,
     at,
     tapGrip,
+    pressGrip,
     restore: () => {
       h.unmount();
       panel.remove();
@@ -414,6 +423,24 @@ describe("the word card, third look", () => {
       expect(yOf(t.panel)).toBeCloseTo(held - 10, 0);
       t.at("pointerup", 100, t.panel, 2);
       t.at("pointerup", 330);
+    } finally {
+      t.restore();
+    }
+  });
+});
+
+describe("the word card, fourth look", () => {
+  it("Enter on the handle while the first card waits below the screen: the card shows at full", async () => {
+    const t = harness();
+    try {
+      t.h.rerender({ open: false });
+      t.panel.querySelector(".k-inspector")!.remove();
+      t.h.rerender({ open: true });
+      expect(t.panel.dataset["sheetWait"]).toBe("");
+      t.pressGrip("Enter");
+      await wait(500);
+      expect(t.panel.dataset["sheet"]).toBe("full");
+      expect(t.panel.dataset["sheetWait"]).toBeUndefined();
     } finally {
       t.restore();
     }
