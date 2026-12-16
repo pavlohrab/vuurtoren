@@ -353,6 +353,19 @@ describe("the paper turn of a tap or a key", () => {
     expect(document.querySelector(".book-leaves")!.childElementCount).toBe(0);
   });
 
+  it("on a spread the flap shows nothing of the new spread before the fold's first frame", async () => {
+    stageW = 1600;
+    const b = renderBook("paper");
+    await frames();
+    expect(document.querySelector(".book")!.hasAttribute("data-spread")).toBe(true);
+    act(() => b.handle.current!.turn(1));
+    const wrap = document.querySelector<HTMLElement>(".book-leaves > .book-flapwrap")!;
+    expect(wrap).not.toBeNull();
+    expect(wrap.style.clipPath).not.toBe("");
+    expect(shownShare(wrap.style.clipPath)).toBe(0);
+    await frames(1000);
+  });
+
   it.each(["tap", "drag"] as const)(
     "%s: the copy stays up for the frames after the text moves to the new page",
     async (how) => {

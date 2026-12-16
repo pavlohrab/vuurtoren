@@ -441,6 +441,8 @@ export function BookPages(props: Props) {
       if (back) {
         wrap = document.createElement("div");
         wrap.className = "book-flapwrap";
+        // Hidden until the fold's first frame clips it to the flap.
+        wrap.style.clipPath = clipOf([]);
         leaves.append(wrap);
         wrap.append(back);
       }
