@@ -79,9 +79,17 @@ export function sheetYForDrag(rest: number, dy: number): number {
   return y >= 0 ? y : -rubber(-y);
 }
 
-/** While the word loads: the last card's peek if there was one, else the loading line, capped. */
-export function loadingPeek(height: number, last: number | null, cap: number): number {
-  return last ?? Math.min(height, cap);
+/**
+ * While the word loads: the last card's peek if there was one; else 0 (out of sight) while
+ * `holding`, then the loading line, capped.
+ */
+export function loadingPeek(
+  height: number,
+  last: number | null,
+  cap: number,
+  holding: boolean,
+): number {
+  return last ?? (holding ? 0 : Math.min(height, cap));
 }
 
 /** A CSS timing function (`cubic-bezier(…)`, `linear`, or one of the keywords) as a function. */
@@ -281,7 +289,8 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
           t0 ??= t;
           const k = Math.min(1, (t - t0) / ms);
           y = y0 + (end - y0) * ease(k);
-          p = at(y);
+          // The card may spring past its place; its parts stay within their two places.
+          p = clamp01(at(y));
           paint();
           if (k < 1) frame(step);
           else {

@@ -114,10 +114,12 @@ describe("the card's curve", () => {
 
 describe("opening the card", () => {
   it("while the word loads, the card opens at the last word's peek, not at the loading line", () => {
-    expect(loadingPeek(93, 535, 250)).toBe(535);
-    // The first card of a visit: the loading line, up to the usual share of the screen.
-    expect(loadingPeek(93, null, 250)).toBe(93);
-    expect(loadingPeek(400, null, 250)).toBe(250);
+    expect(loadingPeek(93, 535, 250, true)).toBe(535);
+    // The first card of a visit waits out of sight while its word loads, so it rises once.
+    expect(loadingPeek(93, null, 250, true)).toBe(0);
+    // A word that does not come (an error): the loading line, up to the usual share of the screen.
+    expect(loadingPeek(93, null, 250, false)).toBe(93);
+    expect(loadingPeek(400, null, 250, false)).toBe(250);
   });
 });
 
@@ -189,6 +191,29 @@ describe("the morph on a card", () => {
       expect(s.part("card-senses").style.transform).toBe("");
       expect(s.panel.querySelector("[data-morph-ghost]")).toBeNull();
     } finally {
+      s.restore();
+    }
+  });
+
+  it("let go past the top, the parts settle in their places and do not swing past them", async () => {
+    const s = fakeSheet();
+    const raf = window.requestAnimationFrame;
+    const seen: number[] = [];
+    window.requestAnimationFrame = (cb) =>
+      window.setTimeout(() => {
+        cb(performance.now());
+        seen.push(offsetOf(s.part("card-senses").style.transform));
+      }, 16);
+    try {
+      const m = startMorph(s.panel, "full")!;
+      // The finger took the card 29 px past its top: it gives way, then springs back.
+      m.set(-29);
+      await m.finish(true);
+      // The senses move up inside the card (-99 px at the start): never down past their place.
+      expect(seen.length).toBeGreaterThan(3);
+      for (const v of seen) expect(v).toBeLessThanOrEqual(0);
+    } finally {
+      window.requestAnimationFrame = raf;
       s.restore();
     }
   });

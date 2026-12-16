@@ -23,6 +23,8 @@ const SHEET_QUERY = "(max-width: 899px)";
 const PEEK_GAP = 16;
 /** Without a peek part (loading, an error) the sheet shows at most this share of the screen. */
 const PEEK_FALLBACK = 0.3;
+/** The first card waits out of sight this long (ms) for its word, so it rises once. */
+const LOADING_HOLD = 1200;
 /** A drag this far (px) is a decision; less springs back. */
 const DRAG_DECIDES = 56;
 /** A flick this fast (px/ms) at the end decides too, if it moved at least FLICK_MIN px that way. */
@@ -108,6 +110,7 @@ export function useBottomSheet(
   useEffect(() => {
     const el = panel.current;
     if (!el || !open) return;
+    const openedAt = performance.now();
     const measure = () => {
       if (!isSheet()) {
         el.style.removeProperty("--sheet-peek");
@@ -122,7 +125,14 @@ export function useBottomSheet(
       const end = peek ?? el.querySelector(".inspector-body");
       if (!end) return;
       let height = end.getBoundingClientRect().bottom - top + offset + PEEK_GAP + pad;
-      if (!peek) height = loadingPeek(height, lastPeek, window.innerHeight * PEEK_FALLBACK);
+      if (!peek) {
+        const holding = performance.now() - openedAt < LOADING_HOLD;
+        height = loadingPeek(height, lastPeek, window.innerHeight * PEEK_FALLBACK, holding);
+        if (height === 0) {
+          el.style.setProperty("--sheet-peek", "0px");
+          return;
+        }
+      }
       if (height <= 0) return;
       if (peek) lastPeek = Math.ceil(height);
       el.style.setProperty("--sheet-peek", `${Math.ceil(height)}px`);
@@ -132,7 +142,10 @@ export function useBottomSheet(
     const body = el.querySelector(".inspector-body");
     if (ro && body) ro.observe(body);
     window.addEventListener("resize", measure);
+    // A word that never comes (an error) still shows its card once the hold is over.
+    const late = window.setTimeout(measure, LOADING_HOLD);
     return () => {
+      window.clearTimeout(late);
       ro?.disconnect();
       window.removeEventListener("resize", measure);
     };
