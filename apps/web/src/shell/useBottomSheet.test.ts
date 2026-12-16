@@ -119,18 +119,18 @@ function sheetCss(panel: HTMLElement) {
  * below the sheet's top at the peek (495: a peek of 495 + 16 = 511 px), 695 px at full.
  */
 function peekBoxes(atPeek = () => 495) {
-  const rects = vi
-    .spyOn(Element.prototype, "getClientRects")
-    .mockImplementation(function (this: Element) {
-      return (this.matches(".k-inspector-peek") ? [{}] : []) as unknown as DOMRectList;
-    });
-  const box = vi
-    .spyOn(Element.prototype, "getBoundingClientRect")
-    .mockImplementation(function (this: Element) {
-      const full = this.closest<HTMLElement>(".inspector-panel")?.dataset["sheet"] === "full";
-      const bottom = this.matches(".k-inspector-peek") ? (full ? 695 : atPeek()) : 0;
-      return { top: 0, bottom, height: bottom, left: 0, width: 0 } as DOMRect;
-    });
+  const rects = vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (
+    this: Element,
+  ) {
+    return (this.matches(".k-inspector-peek") ? [{}] : []) as unknown as DOMRectList;
+  });
+  const box = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: Element,
+  ) {
+    const full = this.closest<HTMLElement>(".inspector-panel")?.dataset["sheet"] === "full";
+    const bottom = this.matches(".k-inspector-peek") ? (full ? 695 : atPeek()) : 0;
+    return { top: 0, bottom, height: bottom, left: 0, width: 0 } as DOMRect;
+  });
   return () => {
     rects.mockRestore();
     box.mockRestore();
@@ -168,7 +168,7 @@ describe("the word card's moves, one after the other", () => {
       expect(grabbed).toBeLessThan(223);
       t.at("pointermove", 440);
       await wait(40);
-      // It stays under the finger: 40 px lower than where it was taken, not moving on its own.
+      // It stays under the finger: 40 px lower than where it was taken.
       expect(y()).toBeCloseTo(grabbed + 40, 0);
       t.at("pointerup", 440);
       await wait(500);

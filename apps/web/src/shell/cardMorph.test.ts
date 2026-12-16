@@ -115,7 +115,7 @@ describe("the card's curve", () => {
 });
 
 describe("opening the card", () => {
-  it("while the word loads, the card opens at the last word's peek, not at the loading line", () => {
+  it("while the word loads, the card opens at the last word's peek", () => {
     expect(loadingPeek(93, 535, true, 250, 600)).toBe(535);
     // The last peek is a guess for this screen: never taller than the cap.
     expect(loadingPeek(93, 800, true, 250, 600)).toBe(600);
@@ -199,7 +199,7 @@ describe("the morph on a card", () => {
       expect(s.panel.style.transform).toBe("translateY(199px)");
       expect(s.part("card-senses").style.transform).toBe("translateY(-99px)");
       expect(s.part("k-inspector-tabs").style.opacity).toBe("0");
-      // A part is held by what it shows (its buttons), not by its box.
+      // A part is held by what it shows: its buttons.
       expect(s.part("k-inspector-quick").style.transform).toBe("translateY(-228px)");
       // The peek's "Word details" button has no place in the full card: a copy fades out, where
       // it was (the copy sits in the panel's padding box, inside its 1 px top border).
@@ -372,7 +372,7 @@ function withComputed(computed: (el: Element, prop: string) => string | undefine
 }
 
 describe("the morph, against the card's own CSS", () => {
-  it("a part whose opacity has a CSS transition is read at its end, not mid-way", () => {
+  it("a part whose opacity has a CSS transition is read at the end of its transition", () => {
     const s = fakeSheet();
     const more = document.createElement("div");
     more.className = "k-inspector-more";
@@ -394,7 +394,7 @@ describe("the morph, against the card's own CSS", () => {
     };
     try {
       startMorph(s.panel, "full")!.set(150);
-      // It fades in with the card's move, not on its own timer.
+      // It fades in with the card's move.
       expect(more.style.opacity).not.toBe("");
     } finally {
       Element.prototype.getBoundingClientRect = rect;

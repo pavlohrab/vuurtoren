@@ -8,7 +8,7 @@
  * The peek's height is measured, not guessed: the bottom of `.k-inspector-peek` in the sheet,
  * a gap, and the sheet's bottom padding (`--safe-bottom`), so the buttons always end above the
  * gesture line. It is written to `--sheet-peek` on the panel. While a word loads the card opens
- * at the last word's peek, so it grows once rather than in steps.
+ * at the last word's peek, so it grows once.
  *
  * Between the peek and the full card the card follows the finger all the way (cardMorph.ts moves
  * its parts from one layout to the other as it goes), and gives way a little past its top.
@@ -110,7 +110,7 @@ function letGo(el: HTMLElement, moving: Moving): void {
   moving.unlayer = null;
 }
 
-/** Play `run` on to `target` from where the card is; `landed` once there (not if taken over). */
+/** Play `run` on to `target` from where the card is; `landed` once there, unless it is taken over. */
 function playTo(
   el: HTMLElement,
   moving: Moving,
@@ -128,7 +128,7 @@ function playTo(
   });
 }
 
-/** The card's own move to `to` (the handle, a button): a move under way turns there instead. */
+/** The card's own move to `to` (the handle, a button): a move under way turns toward `to`. */
 function moveSheet(
   moving: Moving,
   now: SheetSize,
@@ -318,7 +318,7 @@ export function useBottomSheet(
       trail = [...trail.slice(-1), { y: e.clientY, t: e.timeStamp }];
       if (!mv.run) {
         const body = el.querySelector(".inspector-scroll");
-        // Scrolling the full details up is a scroll, not a drag.
+        // Up on the full details scrolls them.
         if (sizeRef.current === "full" && dy < 0) return;
         if (sizeRef.current === "full" && dy > 0 && body && body.scrollTop > 0) {
           start = null;

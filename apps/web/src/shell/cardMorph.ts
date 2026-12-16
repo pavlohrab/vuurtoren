@@ -97,7 +97,7 @@ export function loadingPeek(
 
 /**
  * How long (ms) the card's spring takes over `dist` px so it leaves at the finger's `speed`
- * (px/ms, toward where it goes): a flick carries on, not slows down at the let-go. Within the
+ * (px/ms, toward where it goes): a flick carries on at its speed after the let-go. Within the
  * motion tokens `min` and `max`; a slow finger gets `max`.
  */
 export function springMs(
@@ -164,7 +164,7 @@ export interface Morph {
   finish(done: boolean, speed?: number): Promise<boolean>;
 }
 
-/** A layer for the card and one for each part, so a move is the compositor's, not a repaint. */
+/** A layer for the card and one for each part, so the compositor moves them without a repaint. */
 const PART_LAYER = "transform, opacity";
 
 /** The vertical move of a computed `transform` (a matrix), or null without one. */
@@ -195,7 +195,7 @@ export function restBelowFull(panel: HTMLElement, size: Size): number {
   return h - Math.min(h, peek);
 }
 
-/** The card's parts: the children of the card, of its peek part and of its top, not nested. */
+/** The card's parts, one level deep: the children of the card, of its peek part and of its top. */
 function partsOf(panel: HTMLElement): HTMLElement[] {
   const card = panel.querySelector<HTMLElement>(".k-inspector");
   if (!card) return [];
@@ -417,7 +417,7 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
         msOf(css.getPropertyValue("--dur-slow"), 300),
       );
       const y0 = y;
-      // From the let-go, not from the next frame: that frame already moves the card.
+      // The time counts from the let-go: the next frame already moves the card.
       const t0 = performance.now();
       const mine = run;
       return new Promise<boolean>((resolve) => {
