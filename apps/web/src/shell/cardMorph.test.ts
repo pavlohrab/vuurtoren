@@ -467,4 +467,40 @@ describe("the morph, against the card's own CSS", () => {
       s.restore();
     }
   });
+
+  it("a part leaving from under the header leaves no copy over it, and one half under it is cut there", () => {
+    const s = fakeSheet();
+    s.panel.dataset["sheet"] = "full";
+    const body = s.panel.querySelector<HTMLElement>(".inspector-body")!;
+    const scroll = document.createElement("div");
+    scroll.className = "inspector-scroll";
+    body.replaceWith(scroll);
+    scroll.append(body);
+    const card = s.panel.querySelector(".k-inspector")!;
+    const hidden = document.createElement("div");
+    hidden.className = "k-gone-hidden";
+    const half = document.createElement("div");
+    half.className = "k-gone-half";
+    card.append(hidden, half);
+    // The details are scrolled: the visible part of them starts 60 px below the sheet's top.
+    const rect = Element.prototype.getBoundingClientRect;
+    const box = (top: number, height: number) =>
+      ({ top, bottom: top + height, left: 0, right: 375, width: 375, height }) as DOMRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      if (this === scroll) return box(60, 674);
+      const full = s.panel.dataset["sheet"] === "full";
+      if (this === hidden) return full ? box(10, 40) : box(0, 0);
+      if (this === half) return full ? box(40, 60) : box(0, 0);
+      return rect.call(this);
+    };
+    try {
+      startMorph(s.panel, "peek");
+      expect(s.panel.querySelector(".k-gone-hidden[data-morph-ghost]")).toBeNull();
+      const ghost = s.panel.querySelector<HTMLElement>(".k-gone-half[data-morph-ghost]");
+      expect(ghost?.style.clipPath).toBe("inset(20px 0px 0px)");
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+      s.restore();
+    }
+  });
 });

@@ -255,6 +255,17 @@ function contentTop(panel: HTMLElement, el: HTMLElement): number {
   return (inner && inner.height > 0 ? inner.top : r.top) - panel.getBoundingClientRect().top;
 }
 
+/** Where the details show, from the card's top (px); null without a scroller with a box. */
+function visibleOf(
+  panel: HTMLElement,
+  scroller: Element | null,
+): { top: number; bottom: number } | null {
+  const r = scroller?.getBoundingClientRect();
+  if (!r || r.height <= 0) return null;
+  const p = panel.getBoundingClientRect();
+  return { top: r.top - p.top, bottom: r.bottom - p.top };
+}
+
 function msOf(css: string, fallback: number): number {
   const v = parseFloat(css);
   if (!Number.isFinite(v)) return fallback;
@@ -288,9 +299,11 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
   panel.style.transition = "none";
   for (const el of els) el.style.transition = "none";
   const first = els.map((el) => boxOf(panel, el));
+  const scroller = panel.querySelector(".inspector-scroll");
+  // The details' visible part in the old layout: a copy of a part shows only what showed there.
+  const view = visibleOf(panel, scroller);
   if (!quiet) panel.dataset["sheet"] = to;
   // Back at the peek the details start from their top (useBottomSheet.ts): before measuring.
-  const scroller = panel.querySelector(".inspector-scroll");
   if (!quiet && to === "peek" && scroller) scroller.scrollTop = 0;
   const plans: { el: HTMLElement; part: Part }[] = [];
   els.forEach((el, k) => {
@@ -307,7 +320,11 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
           dy: a.top - contentTop(panel, el),
         };
       } else {
-        // Gone from the new layout: a copy of it fades out in its old place.
+        // Gone from the new layout: a copy of it fades out in its old place, cut to what showed
+        // of it (a part scrolled under the header stays out of sight). Nothing showed: no copy.
+        const cutTop = view ? Math.max(0, view.top - a.boxTop) : 0;
+        const cutBottom = view ? Math.max(0, a.boxTop + a.height - view.bottom) : 0;
+        if (cutTop + cutBottom >= a.height) return;
         const ghost = el.cloneNode(true) as HTMLElement;
         ghost.removeAttribute("id");
         for (const n of ghost.querySelectorAll("[id]")) n.removeAttribute("id");
@@ -326,6 +343,7 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
           // Shown as it was: the new layout's rules may hide its class (index.css: .k-card-yours).
           display: a.display,
         });
+        if (cutTop || cutBottom) ghost.style.clipPath = `inset(${px(cutTop)} 0px ${px(cutBottom)})`;
         panel.append(ghost);
         target = ghost;
       }
