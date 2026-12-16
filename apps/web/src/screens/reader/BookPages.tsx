@@ -340,6 +340,7 @@ export function BookPages(props: Props) {
     const inner = innerRef.current;
     const leaves = leavesRef.current;
     if (!inner || !leaves) return null;
+    clearWaiting();
     const leaf = inner.cloneNode(true) as HTMLElement;
     leaf.className = "book-leaf";
     leaf.setAttribute("aria-hidden", "true");
@@ -365,7 +366,28 @@ export function BookPages(props: Props) {
     return leaf;
   };
 
-  const clearLeaves = () => leavesRef.current?.replaceChildren();
+  /** The frames a clear of the copies waits for (clearLeavesSoon), 0 when none waits. */
+  const clearing = useRef(0);
+  const clearLeaves = () => {
+    if (clearing.current) cancelAnimationFrame(clearing.current);
+    clearing.current = 0;
+    leavesRef.current?.replaceChildren();
+  };
+  /**
+   * Clear the copies two frames after the text has moved under them, so a slow phone has the
+   * moved text painted before the copy goes. A turn that starts in those frames clears them
+   * first (leafAt, within).
+   */
+  const clearLeavesSoon = () => {
+    if (clearing.current) cancelAnimationFrame(clearing.current);
+    clearing.current = requestAnimationFrame(() => {
+      clearing.current = requestAnimationFrame(clearLeaves);
+    });
+  };
+  /** The copies of a turn that has ended, if they still wait for their frames. */
+  const clearWaiting = () => {
+    if (clearing.current) clearLeaves();
+  };
 
   /**
    * The paper turn (paperFold.ts): the old screen folds away from its corner on the side it turns
@@ -580,6 +602,7 @@ export function BookPages(props: Props) {
     const from = s.screen;
     const to = from + dir;
     const how = style();
+    clearWaiting();
     s.busy = true;
     s.turning = true;
     try {
@@ -609,7 +632,7 @@ export function BookPages(props: Props) {
         const copy = leafAt(to, true);
         if (copy) await paperTurn(dir, copy, to);
         place();
-        clearLeaves();
+        clearLeavesSoon();
       } else if (how === "fade") {
         s.screen = to;
         anchorAt(to);
@@ -704,6 +727,7 @@ export function BookPages(props: Props) {
       const to = Math.max(0, Math.min(s.screens - 1, n));
       if (to === s.screen) return;
       const flow = flowRef.current;
+      clearWaiting();
       s.screen = to;
       place();
       if (flow && style() !== "none")
@@ -766,6 +790,7 @@ export function BookPages(props: Props) {
       if (s.busy || !(e.target instanceof Element)) return;
       const n = screenOf(e.target);
       if (n === s.screen) return;
+      clearWaiting();
       s.screen = n;
       place();
       settle();
@@ -800,7 +825,8 @@ export function BookPages(props: Props) {
         s.screen = d.from;
         s.anchor = d.fromAnchor;
       }
-      clearLeaves();
+      if (on && !d.back) clearLeavesSoon();
+      else clearLeaves();
       s.busy = false;
       place();
       report();

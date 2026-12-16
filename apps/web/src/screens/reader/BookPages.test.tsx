@@ -34,9 +34,12 @@ function fakeLayout() {
   const cw = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth");
   const ch = Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight");
   const animate = (Element.prototype as { animate?: unknown }).animate;
+  const getAnimations = (Element.prototype as { getAnimations?: unknown }).getAnimations;
   const raf = window.requestAnimationFrame;
   // jsdom's frame time runs behind performance.now(). A browser's can too, on a slow phone.
   window.requestAnimationFrame = (cb) => window.setTimeout(() => cb(performance.now()), 16);
+  const caf = window.cancelAnimationFrame;
+  window.cancelAnimationFrame = (id) => window.clearTimeout(id);
   Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
     if (this.classList.contains("book-flow") || this.classList.contains("book")) return box(0);
     if (this.classList.contains("book-end")) return box(Math.floor((WORDS - 1) / PER) * step(this));
@@ -64,12 +67,16 @@ function fakeLayout() {
     playing.push(done);
     return { finished, finish: done, cancel: done };
   };
+  // jsdom has none: a tap during a turn finds no Web Animation to finish (paper uses frames).
+  (Element.prototype as { getAnimations?: unknown }).getAnimations = () => [];
   restore = () => {
     Element.prototype.getBoundingClientRect = rect;
     if (cw) Object.defineProperty(Element.prototype, "clientWidth", cw);
     if (ch) Object.defineProperty(Element.prototype, "clientHeight", ch);
     (Element.prototype as { animate?: unknown }).animate = animate;
+    (Element.prototype as { getAnimations?: unknown }).getAnimations = getAnimations;
     window.requestAnimationFrame = raf;
+    window.cancelAnimationFrame = caf;
   };
 }
 
@@ -343,6 +350,85 @@ describe("the paper turn of a tap or a key", () => {
     act(() => void stage.dispatchEvent(pointer("pointerup", 60)));
     await frames(500);
     expect(b.flow.style.transform).toBe(b.at(1));
+    expect(document.querySelector(".book-leaves")!.childElementCount).toBe(0);
+  });
+
+  it.each(["tap", "drag"] as const)(
+    "%s: the copy stays up for the frames after the text moves to the new page",
+    async (how) => {
+      const b = renderBook("paper");
+      await frames();
+      const copies = () => document.querySelectorAll(".book-leaves > .book-leaf").length;
+      // The copies on the stage when the text moves, and in each frame after it.
+      const atMove: number[] = [];
+      const after: number[] = [];
+      new MutationObserver(() => {
+        if (b.flow.style.transform !== b.at(1) || atMove.length) return;
+        atMove.push(copies());
+        for (let k = 1; k <= 3; k++) window.setTimeout(() => after.push(copies()), 16 * k - 8);
+      }).observe(b.flow, { attributes: true, attributeFilter: ["style"] });
+      if (how === "tap") act(() => b.handle.current!.turn(1));
+      else {
+        const stage = document.querySelector<HTMLElement>(".book")!;
+        act(() => void stage.dispatchEvent(pointer("pointerdown", 300)));
+        act(() => void stage.dispatchEvent(pointer("pointermove", 285)));
+        act(() => void stage.dispatchEvent(pointer("pointermove", 200)));
+        act(() => void stage.dispatchEvent(pointer("pointerup", 60)));
+      }
+      await frames(700);
+      expect(atMove).toEqual([1]);
+      // Kept for the next frame, gone after the second.
+      expect(after[0]).toBe(1);
+      expect(after[2]).toBe(0);
+      expect(document.querySelector(".book-leaves")!.childElementCount).toBe(0);
+    },
+  );
+
+  it("a tap that comes during a turn turns again with one copy, and none is left after", async () => {
+    const b = renderBook("paper");
+    await frames();
+    act(() => b.handle.current!.turn(1));
+    act(() => b.handle.current!.turn(1));
+    await frames(200);
+    // The second turn: its own copy only, of screen 2, the old one gone.
+    const leaves = document.querySelectorAll<HTMLElement>(".book-leaves > .book-leaf");
+    expect(leaves.length).toBe(1);
+    expect(offsetOf(leaves[0]!.querySelector<HTMLElement>(".book-flow")!.style.transform)).toBe(
+      offsetOf(b.at(2)),
+    );
+    expect(shownShare(leaves[0]!.style.clipPath)).toBeGreaterThan(0);
+    expect(b.flow.style.transform).toBe(b.at(1));
+    await frames(700);
+    expect(b.flow.style.transform).toBe(b.at(2));
+    expect(b.last()).toMatchObject({ screen: 2, anchor: first(2) });
+    expect(document.querySelector(".book-leaves")!.childElementCount).toBe(0);
+  });
+
+  it("a drag that starts just after a turn lands keeps its copy, and the old one goes", async () => {
+    const b = renderBook("paper");
+    await frames();
+    const stage = document.querySelector<HTMLElement>(".book")!;
+    let started = false;
+    new MutationObserver(() => {
+      if (b.flow.style.transform !== b.at(1) || started) return;
+      started = true;
+      stage.dispatchEvent(pointer("pointerdown", 300));
+      stage.dispatchEvent(pointer("pointermove", 285));
+      stage.dispatchEvent(pointer("pointermove", 200));
+    }).observe(b.flow, { attributes: true, attributeFilter: ["style"] });
+    act(() => b.handle.current!.turn(1));
+    await frames(700);
+    expect(started).toBe(true);
+    // The finger still holds the page: one copy, of screen 2, past the old copy's frames.
+    const leaves = document.querySelectorAll<HTMLElement>(".book-leaves > .book-leaf");
+    expect(leaves.length).toBe(1);
+    expect(offsetOf(leaves[0]!.querySelector<HTMLElement>(".book-flow")!.style.transform)).toBe(
+      offsetOf(b.at(2)),
+    );
+    expect(document.querySelectorAll(".book-leaves > svg").length).toBe(1);
+    act(() => void stage.dispatchEvent(pointer("pointerup", 60)));
+    await frames(500);
+    expect(b.flow.style.transform).toBe(b.at(2));
     expect(document.querySelector(".book-leaves")!.childElementCount).toBe(0);
   });
 });
