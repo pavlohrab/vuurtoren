@@ -445,4 +445,80 @@ describe("the word card, fourth look", () => {
       t.restore();
     }
   });
+
+  it("a drag whose let-go never comes (the pointer lost to another window): hover leaves the card, the keys work", async () => {
+    const t = harness();
+    try {
+      t.at("pointerdown", 400);
+      t.at("lostpointercapture", 400);
+      // The mouse goes on over the page with no button down.
+      t.at("pointermove", 520);
+      expect(t.panel.style.getPropertyValue("--sheet-drag")).toBe("");
+      expect(t.panel.style.transform).toBe("");
+      t.pressGrip("Enter");
+      await wait(500);
+      expect(t.panel.dataset["sheet"]).toBe("full");
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("a drag left when the window loses focus: hover leaves the card, the keys work", async () => {
+    const t = harness();
+    try {
+      t.at("pointerdown", 400);
+      act(() => void window.dispatchEvent(new Event("blur")));
+      t.at("pointermove", 520);
+      expect(t.panel.style.getPropertyValue("--sheet-drag")).toBe("");
+      t.pressGrip("Enter");
+      await wait(500);
+      expect(t.panel.dataset["sheet"]).toBe("full");
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("the same pointer down again with no let-go between: the new drag moves the card from where it began", () => {
+    const t = harness();
+    try {
+      t.at("pointerdown", 100);
+      t.at("pointerdown", 400);
+      t.at("pointermove", 380);
+      // 20 px above its rest at the peek (223 px below its full place).
+      expect(yOf(t.panel)).toBeCloseTo(203, 0);
+      t.at("pointerup", 380);
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("another finger down after the first was lost without a word: the new finger moves the card", () => {
+    // Pointer capture as a browser keeps it (the test DOM accepts it but holds nothing).
+    const holding = new Set<number>();
+    const set = vi
+      .spyOn(Element.prototype, "setPointerCapture")
+      .mockImplementation((id: number) => void holding.add(id));
+    const has = vi
+      .spyOn(Element.prototype, "hasPointerCapture")
+      .mockImplementation((id: number) => holding.has(id));
+    const t = harness();
+    try {
+      t.at("pointerdown", 100);
+      // Finger 1 is still held: finger 2 leaves the card to it.
+      t.at("pointerdown", 400, t.panel, 2);
+      t.at("pointermove", 380, t.panel, 2);
+      expect(t.panel.style.transform).toBe("");
+      t.at("pointerup", 380, t.panel, 2);
+      // Finger 1 is gone with no event: the next finger takes the card.
+      holding.clear();
+      t.at("pointerdown", 400, t.panel, 3);
+      t.at("pointermove", 380, t.panel, 3);
+      expect(yOf(t.panel)).toBeCloseTo(203, 0);
+      t.at("pointerup", 380, t.panel, 3);
+    } finally {
+      t.restore();
+      set.mockRestore();
+      has.mockRestore();
+    }
+  });
 });

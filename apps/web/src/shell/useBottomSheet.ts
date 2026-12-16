@@ -297,9 +297,18 @@ export function useBottomSheet(
       mv.unlayer?.();
       mv.unlayer = prepareMorph(el);
     };
+    /** The element holding the finger's pointer (its moves and let-go come there). */
+    let held: Element | null = null;
+    /** The finger `id` is still down on the card, as far as the card can tell. */
+    const holds = (id: number) => !held || held.hasPointerCapture(id);
     const onDown = (e: PointerEvent) => {
-      // A second finger during a drag: the first keeps the card.
-      if (!isSheet() || e.button !== 0 || start) return;
+      if (!isSheet() || e.button !== 0) return;
+      if (start) {
+        // A second finger during a drag: the first keeps the card. The same pointer down again,
+        // or a first finger the card no longer holds: that drag's let-go never came.
+        if (start.id !== e.pointerId && holds(start.id)) return;
+        letGoAt(e.timeStamp);
+      }
       const run = mv.run;
       grabbed = null;
       if (run) {
@@ -319,6 +328,15 @@ export function useBottomSheet(
       }
       start = { y: e.clientY, id: e.pointerId };
       mv.finger = true;
+      // Its let-go comes here even off the window; a lost hold (lostpointercapture) ends the drag.
+      held = e.target instanceof Element ? e.target : null;
+      try {
+        held?.setPointerCapture(e.pointerId);
+        // Only a hold the card can see tells it the finger is gone.
+        if (!held?.hasPointerCapture(e.pointerId)) held = null;
+      } catch {
+        held = null;
+      }
       dy = 0;
       trail = [{ y: e.clientY, t: e.timeStamp }];
     };
@@ -358,13 +376,14 @@ export function useBottomSheet(
         el.style.setProperty("--sheet-drag", `${sheetYForDrag(rest, dy) - rest}px`);
       }
     };
-    const onUp = (e: PointerEvent) => {
-      if (!start || e.pointerId !== start.id) return;
+    /** The finger is off the card at time `t`: the card goes where the drag says. */
+    function letGoAt(t: number) {
       start = null;
+      held = null;
       mv.finger = false;
       const [a, b] = trail;
       // Speed of the last move, if the finger was still moving when it let go.
-      const speed = a && b && e.timeStamp - b.t < 100 ? (b.y - a.y) / Math.max(1, b.t - a.t) : 0;
+      const speed = a && b && t - b.t < 100 ? (b.y - a.y) / Math.max(1, b.t - a.t) : 0;
       const from = grabbed ?? sizeRef.current;
       const next = sheetAfterDrag(from, dy, speed);
       const run = mv.run;
@@ -391,6 +410,14 @@ export function useBottomSheet(
       letGo(el, mv);
       if (next === "full" || next === "peek") setSize(next);
       else if (next === "close") close();
+    }
+    // Up, cancelled, or the pointer lost (released off the window, a gesture ended without a word).
+    const onUp = (e: PointerEvent) => {
+      if (start && e.pointerId === start.id) letGoAt(e.timeStamp);
+    };
+    // The window left with a finger down: no let-go will come.
+    const onBlur = (e: Event) => {
+      if (start) letGoAt(e.timeStamp);
     };
     // On a touch screen the browser takes a downward swipe as a scroll and cancels the drag. With
     // the details at their top (or at the peek, where nothing scrolls) the sheet keeps it: no
@@ -412,6 +439,8 @@ export function useBottomSheet(
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
+    window.addEventListener("lostpointercapture", onUp);
+    window.addEventListener("blur", onBlur);
     return () => {
       el.removeEventListener("touchstart", onTouchStart);
       el.removeEventListener("touchmove", onTouchMove);
@@ -419,6 +448,8 @@ export function useBottomSheet(
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("lostpointercapture", onUp);
+      window.removeEventListener("blur", onBlur);
       // Closed or gone with the card still moving (Back with a finger on it, a tap outside):
       // it ends where it started, with nothing left on it.
       const run = mv.run;
