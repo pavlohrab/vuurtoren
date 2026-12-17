@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 Lang = Literal["nl"]
 
@@ -174,6 +174,44 @@ class OcrResult(BaseModel):
     pages: int
     review: OcrReview | None = None
     """Only with ``?review=true``."""
+
+
+class ScanWord(BaseModel):
+    """One word ML Kit read on the phone; the box is in fractions of the page."""
+
+    text: str = Field(min_length=1, max_length=100)
+    conf: float | None = Field(default=None, ge=0, le=1)
+    """ML Kit's confidence, 0..1; ``None`` when the phone had none."""
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    w: float = Field(ge=0, le=1)
+    h: float = Field(ge=0, le=1)
+    block: int = Field(ge=0)
+    line: int = Field(ge=0)
+    """Line index within the page."""
+
+
+class ScanPage(BaseModel):
+    n: int = Field(ge=1)
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+    words: list[ScanWord] = Field(max_length=5000)
+
+
+class OcrTextRequest(BaseModel):
+    """``POST /ocr/text``: the pages of a scan as words read on the phone, never the photos."""
+
+    lang: str = Field(default="nl", pattern="^(nl)$")
+    pages: list[ScanPage] = Field(min_length=1, max_length=30)
+    """At most 30, the scanner's page limit."""
+    review: bool = False
+
+    @model_validator(mode="after")
+    def _distinct_pages(self) -> OcrTextRequest:
+        numbers = [p.n for p in self.pages]
+        if len(set(numbers)) != len(numbers):
+            raise ValueError("Page numbers must differ.")
+        return self
 
 
 class GlossRequest(BaseModel):
