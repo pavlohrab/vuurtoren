@@ -318,13 +318,16 @@ export function createLiveSettings({
   };
 
   /**
-   * The language server for adding a text: the paired computer's on a phone with no other
-   * (`computer: true`), else the one the calls use. A computer that is away is not an outage
+   * The language server for adding a text: the paired computer's on a phone without a server
+   * (`computer: true`), even with an address in Settings, else the one the calls use. A computer that is away is not an outage
    * of the phone, so its client is not watched.
    */
   const importNlp = async (): Promise<{ client: NlpClient; computer: boolean }> => {
     const c = await connection();
-    const pc = c.where === "none" ? await computerLanguageServer?.() : null;
+    // A phone with no server of its own: an address in Settings may be the computer's, synced
+    // here (localhost), so a paired computer comes first.
+    const pc =
+      c.where === "paired" || c.where === "server" ? null : await computerLanguageServer?.();
     if (pc && "unusable" in pc) throw new OurError(pc.unusable);
     if (pc)
       return {

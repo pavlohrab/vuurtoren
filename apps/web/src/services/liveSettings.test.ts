@@ -389,6 +389,30 @@ describe("one resolved language connection", () => {
     expect(local).not.toHaveBeenCalled();
   });
 
+  it("a computer's own address, synced to its phone, does not take the phone's imports", async () => {
+    site.on = false;
+    const pc = vi.fn(async () => ok());
+    const local = vi.fn(async () => ok());
+    const config = make(
+      "http://localhost:8000",
+      {
+        noOwnLanguageServer: true,
+        languageServer: () => null,
+        computerLanguageServer: async () => ({
+          url: "https://pc/nlp",
+          token: "t",
+          fetch: pc as unknown as typeof fetch,
+        }),
+      },
+      local as unknown as typeof fetch,
+    );
+    const imports = await config.importNlp();
+    expect(imports.computer).toBe(true);
+    await imports.client.health();
+    expect(asked(pc).url).toBe("https://pc/nlp/health");
+    expect(local).not.toHaveBeenCalled();
+  });
+
   it("a custom address is the learner's own", async () => {
     site.on = false;
     const config = make("https://my.server/nlp", { noOwnLanguageServer: true });
