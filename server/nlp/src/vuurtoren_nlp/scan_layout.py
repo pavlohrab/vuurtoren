@@ -54,6 +54,8 @@ class Line:
     furniture: str = ""
     """Empty for text, else ``head``, ``sideways``, ``address``, ``code``, ``label``, ``logo``
     or ``noise``."""
+    right: float = 0.0
+    """The right edge of its column block (set by :func:`layout_page`)."""
 
     @property
     def x0(self) -> float:
@@ -543,6 +545,9 @@ def layout_page(page: ScanPage) -> PageLayout:
     mark_furniture(chains, page.width, page.height, body_h)
     paras: list[Para] = []
     for ci, chain in enumerate(chains):
+        text = [ln.x1 for ln in chain if not ln.furniture]
+        for ln in chain:
+            ln.right = max(text, default=ln.x1)
         for p in split_paragraphs(chain, body_cw):
             p.chain = ci
             paras.append(p)

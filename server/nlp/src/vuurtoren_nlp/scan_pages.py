@@ -27,7 +27,7 @@ from vuurtoren_nlp.scan_dutch import (
     repair,
     tokens_of,
 )
-from vuurtoren_nlp.scan_layout import EDGE, Kind, Para, core, layout_page
+from vuurtoren_nlp.scan_layout import EDGE, Kind, PageLayout, Para, core, layout_page
 from vuurtoren_nlp.scan_text import _mean
 
 
@@ -43,7 +43,11 @@ class PageResult:
 
 
 def _runs_on(prev: Para, p: Para, log: list[Repair], repairs: bool) -> bool:
-    """B7: ``p`` continues ``prev`` (next column or next page). Joins it into ``prev`` if so."""
+    """B7: ``p`` continues ``prev`` (next column or next page). Joins it into ``prev`` if so.
+
+    Runs on the words as read, before the repairs, so that A7 does not take the half of a
+    word broken at the column or page end for a word of its own ("gemeent" for "gemeend").
+    """
     if p.kind != "para" or prev.kind != "para":
         return False
     a, b = prev.tokens, p.tokens
@@ -78,28 +82,39 @@ def _runs_on(prev: Para, p: Para, log: list[Repair], repairs: bool) -> bool:
             t=joined,
             conf=min(a[-1].conf, b[0].conf),
             words=a[-1].words + b[0].words,
+            end=b[0].end,
+            full=b[0].full,
         )
         b = b[1:]
+    else:
+        a[-1].end = False  # B7 decided: the line-end rule of the repairs does not join them
     prev.tokens = a + b
     prev.lines += p.lines
     return True
 
 
-def read_layout(page: ScanPage, th: Thresholds, repairs: bool = True) -> PageResult:
-    """One page: layout, repairs (or plain tokens), B7 between its columns, flags."""
+def _paras(page: ScanPage, log: list[Repair], repairs: bool) -> tuple[PageLayout, list[Para]]:
+    """One page's paragraphs with their words as read, joined by B7 between its columns."""
     lay = layout_page(page)
-    log: list[Repair] = []
     for p in lay.paras:
-        right = max(ln.x1 for ln in lay.chains[p.chain] if not ln.furniture)
-        if repairs:
-            repair(p, log, right, th)
-        else:
-            p.tokens = tokens_of(p)
+        p.tokens = tokens_of(p)
     merged: list[Para] = []
     for p in lay.paras:
         if merged and merged[-1].chain != p.chain and _runs_on(merged[-1], p, log, repairs):
             continue
         merged.append(p)
+    return lay, merged
+
+
+def read_layout(page: ScanPage, th: Thresholds, repairs: bool = True) -> PageResult:
+    """One page: layout, B7 between its columns, repairs (or plain tokens), flags."""
+    joins: list[Repair] = []
+    lay, merged = _paras(page, joins, repairs)
+    log: list[Repair] = []
+    if repairs:
+        for p in merged:
+            repair(p, log, None, th)
+    log += joins
     return PageResult(
         blocks=[(p.kind, " ".join(t.t for t in p.tokens)) for p in merged],
         furniture=[(ln.furniture, ln.text) for c in lay.chains for ln in c if ln.furniture],
@@ -140,10 +155,12 @@ def run_scan_pages(
     log: list[Repair] = []
     paras: list[Para] = []
     for page in ordered:
-        for i, p in enumerate(read_layout(page, th).paras):
+        for i, p in enumerate(_paras(page, log, True)[1]):
             if i == 0 and paras and _runs_on(paras[-1], p, log, True):
                 continue
             paras.append(p)
+    for p in paras:
+        repair(p, log, None, th)
 
     parts: list[str] = []
     title: str | None = None

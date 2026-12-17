@@ -143,3 +143,56 @@ def test_the_join_across_pages_keeps_punctuation_outside_the_word(
 ) -> None:
     dictionary(monkeypatch, JOIN_WORDS)
     assert want in across_pages(end, start)
+
+
+FRAGMENT_WORDS = WORDS | {"gemeend", "gemeentebestuur", "verhalen"}
+
+
+def test_halves_across_pages_are_joined_before_the_repairs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # alone, "gemeent" is one letter from "gemeend"; joined it is "gemeentebestuur"
+    dictionary(monkeypatch, FRAGMENT_WORDS)
+    text = across_pages("het gemeent", "ebestuur van de stad waar wij")
+    assert "het gemeentebestuur van de stad" in text
+
+
+def test_halves_across_columns_are_joined_before_the_repairs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dictionary(monkeypatch, FRAGMENT_WORDS)
+    left = lines(["Het verhaal van de man die naar", "huis is gekomen met gemeent"], 500, block=0)
+    right = [
+        line(t, 1100, 500 + 45 * i, block=1, line=i)
+        for i, t in enumerate(["ebestuur van de stad waar wij", "wonen sinds vorig jaar."])
+    ]
+    out = run(page(*left, *right))
+    assert out["text"] == (
+        "Het verhaal van de man die naar huis is gekomen met gemeentebestuur van de stad waar "
+        "wij wonen sinds vorig jaar."
+    )
+
+
+def test_a_word_broken_after_its_stem_is_joined(monkeypatch: pytest.MonkeyPatch) -> None:
+    dictionary(monkeypatch, FRAGMENT_WORDS)
+    text = across_pages("de verha", "len van de stad waar wij")
+    assert "de verhalen van de stad" in text
+
+
+def test_both_halves_keep_their_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    dictionary(monkeypatch, FRAGMENT_WORDS | {"schrijven"})
+    one = page(
+        line("Het verhaal van sehrijven die naar", 100, 500, block=0, line=0, conf=0.45),
+        line("het gemeent", 100, 545, block=0, line=1),
+        n=1,
+    )
+    two = page(
+        line("ebestuur van de stad waar wij", 100, 150, block=0, line=0),
+        line("wonen sinds sehrijven jaar.", 100, 195, block=0, line=1, conf=0.45),
+        n=2,
+    )
+    out = run(one, two, review=True)
+    flags = out["review"]["flags"]  # type: ignore[index]
+    assert [f["word"] for f in flags] == ["sehrijven", "sehrijven"]
+    assert [f["box"]["page"] for f in flags] == [1, 2]
+    assert "het gemeentebestuur van" in str(out["text"])

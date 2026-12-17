@@ -56,9 +56,11 @@ def test_the_port_gives_the_prototype_output(n: int) -> None:
     assert [{"kind": k, "text": t} for k, t in r.furniture] == [
         {"kind": FURNITURE.get(f["kind"], f["kind"]), "text": f["text"]} for f in want["furniture"]
     ]
-    assert [(x.rule, x.before, x.after, x.auto) for x in r.repairs] == [
+    # the same repairs; a paragraph that B7 joins across columns is repaired as one, after the
+    # join, so its repairs are not in the prototype's order
+    assert sorted((x.rule, x.before, x.after, x.auto) for x in r.repairs) == sorted(
         (x["rule"], x["from"], x["to"], x["auto"]) for x in want["repairs"]
-    ]
+    )
     assert [(core(f.token.t), f.reason, f.suggestions) for f in r.flags] == [
         (f["word"], REASONS[f["reason"]], f["suggestions"]) for f in want["flags"]
     ]

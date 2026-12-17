@@ -280,9 +280,13 @@ def tokens_of(p: Para) -> list[Token]:
     ]
 
 
-def repair(p: Para, log: list[Repair], right_edge: float, th: Thresholds) -> None:
-    """A1-A9 on the tokens of one paragraph (sets ``p.tokens``). Every change is logged."""
-    toks = tokens_of(p)
+def repair(p: Para, log: list[Repair], right_edge: float | None, th: Thresholds) -> None:
+    """A1-A9 on the tokens of one paragraph (sets ``p.tokens``). Every change is logged.
+
+    Starts from ``p.tokens`` when set (B7 joins a paragraph's halves first), else from its
+    words. ``right_edge`` is the column's right edge for A1; None takes each line's own.
+    """
+    toks = p.tokens or tokens_of(p)
 
     def note(rule: str, old: str, new: str, auto: bool, conf: float | None = None) -> None:
         log.append(Repair(rule, old, new, auto, None if conf is None else round(conf, 3)))
@@ -376,7 +380,8 @@ def repair(p: Para, log: list[Repair], right_edge: float, th: Thresholds) -> Non
                 joined = ca + cb
                 ja = a0[: len(a0) - len(a0.lstrip(EDGE))] + joined + b[b.find(cb) + len(cb) :]
                 assert t.full is not None
-                full = t.full.x1 >= right_edge - 3.0 * t.full.h
+                right = t.full.right if right_edge is None else right_edge
+                full = t.full.x1 >= right - 3.0 * t.full.h
                 merged = replace(
                     t,
                     t=ja,
