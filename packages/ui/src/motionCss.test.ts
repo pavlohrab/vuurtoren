@@ -1,9 +1,11 @@
+/// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cssRules } from "./test-fixtures.js";
 
-const css = readFileSync("src/styles.css", "utf8");
 const read = (f: string) => readFileSync(f, "utf8");
+const css = read("src/styles.css");
+const commandPalette = read("src/CommandPalette.tsx");
 const RM = "@media (prefers-reduced-motion: reduce)";
 const rm = () => cssRules(css).filter((r) => r.at.includes(RM));
 const frames = (n: string) =>
@@ -12,8 +14,8 @@ const frames = (n: string) =>
     .map((r) => r.body)
     .join();
 /** Where @app/ui renders a dialog, popover, tooltip or menu. */
-const UI_TSX = ["Overlay.tsx", "Select.tsx", "AddToAnki.tsx", "CommandPalette.tsx"].map(
-  (f) => `src/${f}`,
+const UI_TSX = ["Overlay.tsx", "Select.tsx", "AddToAnki.tsx", "CommandPalette.tsx"].map((f) =>
+  read(`src/${f}`),
 );
 
 describe("motion tokens", () => {
@@ -50,7 +52,7 @@ describe("reduced motion (D2)", () => {
   it("every dialog and popover in @app/ui is marked", () => {
     const tag =
       /<[A-Z][\w.]*\s[^>]*className=\{?[^>]*?"k-(overlay|dialog|popover|tooltip|select-content)(?![\w-])[^"]*"[^>]*>/g;
-    const found = UI_TSX.flatMap((f) => [...read(f).matchAll(tag)].map((m) => m[0]));
+    const found = UI_TSX.flatMap((f) => [...f.matchAll(tag)].map((m) => m[0]));
     expect(found.length).toBeGreaterThanOrEqual(7);
     for (const m of found) expect(m).toContain("data-rm-fade");
   });
@@ -71,7 +73,7 @@ describe("the command palette and the field shake (B8, D6)", () => {
     );
   });
   it("the palette's overlay is the still one", () => {
-    expect(read("src/CommandPalette.tsx")).toMatch(/className="k-overlay k-overlay--still"/);
+    expect(commandPalette).toMatch(/className="k-overlay k-overlay--still"/);
   });
   it("the field shake uses the tokens", () => {
     expect(css).toMatch(/animation:\s*k-shake var\(--dur-slow\) var\(--ease-in-out\) 1;/);

@@ -1,12 +1,14 @@
+/// <reference types="node" />
 import { renderHook } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flipFrom, MOTION, motionAttr, scrollBehavior, useMotion } from "./motion.js";
 import { cssRules, mockMatchMedia } from "./test-fixtures.js";
 
+const css = readFileSync("src/styles.css", "utf8");
+
 describe("MOTION", () => {
   it("mirrors the CSS tokens", () => {
-    const css = readFileSync("src/styles.css", "utf8");
     const token = (n: string) => new RegExp(`--${n}:\\s*([^;]+);`).exec(css)?.[1]?.trim();
     expect(`${MOTION.fast}ms`).toBe(token("dur-fast"));
     expect(`${MOTION.base}ms`).toBe(token("dur"));

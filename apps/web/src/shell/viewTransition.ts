@@ -18,7 +18,7 @@ export function viewTransitionTypes(info: { fromLocation?: At; toLocation: At })
 }
 
 /** The browser can style a view transition by its type. */
-export function typesSupported(): boolean {
+function typesSupported(): boolean {
   return (
     typeof CSS !== "undefined" && !!CSS.supports?.("selector(:active-view-transition-type(a))")
   );
