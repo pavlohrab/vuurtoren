@@ -22,7 +22,8 @@
 # ---- Stage 1: Python environment ----------------------------------------------------------
 FROM python:3.12.16-slim AS venv
 # OCR=1 (default) installs the `ocr` extra: RapidOCR, ONNX Runtime, OpenCV and the bundled
-# PaddleOCR models (~30 MB, inside the rapidocr wheel, so OCR works offline from the first start).
+# PaddleOCR models (~30 MB, inside the rapidocr wheel, so OCR works offline from the first start),
+# and fetches the scan engine's models (12.7 MB, see below).
 ARG OCR=1
 # Pinned uv binary from its official image (no pip, nothing extra in the layer).
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /usr/local/bin/uv
@@ -53,6 +54,9 @@ COPY src ./src
 COPY scripts ./scripts
 RUN extra=""; [ "$OCR" = 1 ] && extra="--extra ocr --extra speech"; \
     uv sync --locked --no-dev $extra && find /opt/venv /app -depth -name __pycache__ -exec rm -rf {} +
+# The scan engine's models (PP-OCRv5 mobile detection and Latin recognition, 12.7 MB), size and
+# SHA-256 checked against src/vuurtoren_nlp/scan_models.py. The -slim image has no OCR.
+RUN if [ "$OCR" = 1 ]; then /opt/venv/bin/python scripts/fetch_scan_models.py; fi
 
 # ---- Stage 1b: SyntaxDot (the sentence structure's parser; Linux x86_64 only) -----------
 # The binary with its libtorch and the Dutch model, ~850 MB (scripts/get_syntaxdot.py). On ARM
