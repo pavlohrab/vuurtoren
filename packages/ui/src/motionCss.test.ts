@@ -117,3 +117,36 @@ describe("toasts (D4, D5)", () => {
     expect(rmExit?.body).toMatch(/animation-name:\s*k-fade-out-plain/);
   });
 });
+
+describe("presses and hovers (E3, E4, E5, E7)", () => {
+  const PRESS = [".ex-choice", ".ex-piece", ".ex-pair"];
+  it.each(PRESS)("%s presses 1px at once and lets go in --dur-fast", (sel) => {
+    const active = cssRules(css).find((r) => r.selector.startsWith(`${sel}:active`))!;
+    expect(active.body).toMatch(/transform:\s*translateY\(1px\)/);
+    expect(active.body).toMatch(/transition-duration:\s*0s/);
+    expect(cssRules(css).find((r) => r.selector === sel)!.body).toMatch(
+      /transform var\(--dur-fast\) var\(--ease-out\)/,
+    );
+  });
+  it("rows tint on press and do not move", () => {
+    const row = cssRules(css).find((r) => r.selector.startsWith(".k-row:active"))!;
+    expect(row.body).toMatch(/background:\s*var\(--surface-2\)/);
+    expect(row.body).not.toMatch(/transform/);
+  });
+  it("no hover shade outside a hover-capable pointer (E4)", () => {
+    const loose = cssRules(css).filter(
+      (r) =>
+        r.selector.includes(":hover") &&
+        !r.at.some((a) => a.includes("(hover: hover) and (pointer: fine)")),
+    );
+    expect(loose.map((r) => r.selector)).toEqual([]);
+  });
+  it("cards do not lift (E5)", () => {
+    expect(
+      cssRules(css)
+        .filter((r) => r.selector.includes(".k-card:hover"))
+        .map((r) => r.body)
+        .join(),
+    ).not.toMatch(/translateY|--shadow-lift/);
+  });
+});

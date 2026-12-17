@@ -68,3 +68,26 @@ describe("the word sheet (C3)", () => {
     );
   });
 });
+
+describe("presses (E3)", () => {
+  const todayCss = read("src/screens/library/today.css");
+  const onboardingCss = read("src/screens/onboarding/onboarding.css");
+  const PRESS: [string, string][] = [
+    [".practice-option", indexCss],
+    [".today-tile", todayCss],
+    [".ob-choice", onboardingCss],
+  ];
+  it.each(PRESS)("%s presses 1px at once and lets go in --dur-fast", (sel, text) => {
+    const active = cssRules(text).find((r) => r.selector.startsWith(`${sel}:active`))!;
+    expect(active.body).toMatch(/transform:\s*translateY\(1px\)/);
+    expect(active.body).toMatch(/transition-duration:\s*0s/);
+    expect(cssRules(text).find((r) => r.selector === sel)!.body).toMatch(
+      /transform var\(--dur-fast\) var\(--ease-out\)/,
+    );
+  });
+  it("a tab tints on press and does not move", () => {
+    const tab = cssRules(indexCss).find((r) => r.selector.startsWith(".nav-link:active"))!;
+    expect(tab.body).toMatch(/background:\s*var\(--surface-2\)/);
+    expect(tab.body).not.toMatch(/transform/);
+  });
+});

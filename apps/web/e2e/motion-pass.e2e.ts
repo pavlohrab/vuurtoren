@@ -582,3 +582,37 @@ test("D4: under reduced motion a toast fades in where it rests", async ({ page }
   expect(o).toEqual([...o].sort((a, b) => a - b));
   await expect(page.locator(".k-toast")).toHaveCSS("opacity", "1");
 });
+
+/** Starts the demo lesson; its first exercise is "de gracht", and "1 canal" is right. */
+async function demoLesson(page: Page): Promise<Locator> {
+  await page.goto("/?demo");
+  await page.goto("/practice?demo");
+  await page.getByRole("button", { name: /^Start/ }).click();
+  return page.getByRole("button", { name: "1 canal" });
+}
+
+test("E3: a pressed choice sits 1px down (412)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  const choice = await demoLesson(page);
+  await finishAll(page);
+  const box = (await choice.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(choice).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 1)");
+  await still(page, info, "e3-press-412");
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  await expect(choice).toHaveCSS("transform", "none");
+});
+
+test("E4: a choice shades under a mouse (1440)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const choice = await demoLesson(page);
+  await finishAll(page);
+  const before = await choice.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await choice.hover();
+  await expect
+    .poll(() => choice.evaluate((el) => getComputedStyle(el).backgroundColor))
+    .not.toBe(before);
+  await still(page, info, "e4-hover-1440");
+});

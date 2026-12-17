@@ -826,6 +826,10 @@
     white-space: nowrap;
   }
 }
+/* A tab tints while pressed and does not move (after the phone's rules, which clear its background). */
+.nav-link:active {
+  background: var(--surface-2);
+}
 
 /* Phone "More" sheet (secondary destinations) */
 /* Always in the page; data-open shows it. It grows from the More tab and fades out where it is,
@@ -2615,7 +2619,13 @@
   cursor: pointer;
   transition:
     background var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    border-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease-out);
+}
+/* A chip presses like a button: down at once, back in --dur-fast. */
+.practice-option:active:not(:disabled) {
+  transform: translateY(1px);
+  transition-duration: 0s;
 }
 @media (hover: hover) {
   .practice-option:hover:not(:disabled) {
