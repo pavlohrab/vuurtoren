@@ -1,0 +1,207 @@
+"""A scan's pages into one text: layout (``scan_layout``), Dutch repairs (``scan_dutch``), flags.
+
+The second half of the compare-2 prototype's ``process()`` (``.plan/notes/mlkit/
+compare-2-data/rules.py``) and the step from pages to the ``OcrResult`` the check screen reads.
+Title, headings and list items are blocks of their own; a paragraph that runs on into the next
+column or onto the next page is joined (B7 in ``ocr-rules.md``), with A1 at the break.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+
+from vuurtoren_nlp.cleanup import normalize_text
+from vuurtoren_nlp.models import ScanPage
+from vuurtoren_nlp.ocr_review import MAX_FLAGS
+from vuurtoren_nlp.scan_dutch import (
+    NEVER_FIRST,
+    NEVER_SECOND,
+    PFlag,
+    Repair,
+    Thresholds,
+    Token,
+    flags_of,
+    listed,
+    real,
+    repair,
+    tokens_of,
+)
+from vuurtoren_nlp.scan_layout import Kind, Para, core, layout_page
+from vuurtoren_nlp.scan_text import _mean
+
+
+@dataclass
+class PageResult:
+    """One page read: its blocks in reading order, the furniture left out, repairs and flags."""
+
+    blocks: list[tuple[Kind, str]]
+    furniture: list[tuple[str, str]]
+    repairs: list[Repair]
+    flags: list[PFlag]
+    paras: list[Para]
+
+
+def _runs_on(prev: Para, p: Para, log: list[Repair], repairs: bool) -> bool:
+    """B7: ``p`` continues ``prev`` (next column or next page). Joins it into ``prev`` if so."""
+    if p.kind != "para" or prev.kind != "para":
+        return False
+    a, b = prev.tokens, p.tokens
+    if not (
+        a
+        and b
+        and p.cw > 0
+        and core(b[0].t)[:1].islower()
+        and a[-1].t[-1:] not in ".!?:…'\""
+        and abs(prev.cw / p.cw - 1) < 0.2
+    ):
+        return False
+    ca, cb = core(a[-1].t), core(b[0].t)
+    if (
+        repairs
+        and ca.isalpha()
+        and cb.isalpha()
+        and listed(ca + cb)
+        and len(ca + cb) >= 5
+        and not (
+            real(ca) and real(cb) and (ca.lower() in NEVER_FIRST or cb.lower() in NEVER_SECOND)
+        )
+    ):
+        log.append(Repair("A1 line-end break", f"{a[-1].t} {b[0].t}", ca + b[0].t, True, None))
+        a[-1] = replace(
+            a[-1],
+            t=a[-1].t + b[0].t,
+            conf=min(a[-1].conf, b[0].conf),
+            words=a[-1].words + b[0].words,
+        )
+        b = b[1:]
+    prev.tokens = a + b
+    prev.lines += p.lines
+    return True
+
+
+def read_layout(page: ScanPage, th: Thresholds, repairs: bool = True) -> PageResult:
+    """One page: layout, repairs (or plain tokens), B7 between its columns, flags."""
+    lay = layout_page(page)
+    log: list[Repair] = []
+    for p in lay.paras:
+        right = max(ln.x1 for ln in lay.chains[p.chain] if not ln.furniture)
+        if repairs:
+            repair(p, log, right, th)
+        else:
+            p.tokens = tokens_of(p)
+    merged: list[Para] = []
+    for p in lay.paras:
+        if merged and merged[-1].chain != p.chain and _runs_on(merged[-1], p, log, repairs):
+            continue
+        merged.append(p)
+    return PageResult(
+        blocks=[(p.kind, " ".join(t.t for t in p.tokens)) for p in merged],
+        furniture=[(ln.furniture, ln.text) for c in lay.chains for ln in c if ln.furniture],
+        repairs=log,
+        flags=[f for p in merged for f in flags_of(p, th)] if repairs else [],
+        paras=merged,
+    )
+
+
+def _box(token: Token, sizes: dict[int, tuple[int, int]]) -> dict[str, float | int]:
+    """The union of the token's words on their first line, in fractions of its page."""
+    first = token.words[0]
+    ws = [w for w in token.words if w.page == first.page and w.y0 < first.y1 and w.y1 > first.y0]
+    width, height = sizes[first.page]
+    x0, y0 = min(w.x0 for w in ws), min(w.y0 for w in ws)
+    x1, y1 = max(w.x1 for w in ws), max(w.y1 for w in ws)
+    return {
+        "page": first.page,
+        "x": x0 / width,
+        "y": y0 / height,
+        "w": (x1 - x0) / width,
+        "h": (y1 - y0) / height,
+    }
+
+
+def run_scan_pages(
+    pages: Sequence[ScanPage], lang: str, review: bool, th: Thresholds
+) -> dict[str, object]:
+    """The ``OcrResult`` dict for a scan's pages: text in reading order, title, flags.
+
+    Each block's text goes through :func:`normalize_text`; blocks are joined by a blank line.
+    ``confidence`` is the mean confidence of the words kept in the text. With ``review`` each
+    review page has an empty ``image`` (the phone shows its own photo) and every flag points
+    into the final text.
+    """
+    ordered = sorted(pages, key=lambda p: p.n)
+    sizes = {p.n: (p.width, p.height) for p in ordered}
+    log: list[Repair] = []
+    paras: list[Para] = []
+    for page in ordered:
+        for i, p in enumerate(read_layout(page, th).paras):
+            if i == 0 and paras and _runs_on(paras[-1], p, log, True):
+                continue
+            paras.append(p)
+
+    parts: list[str] = []
+    title: str | None = None
+    flags: list[dict[str, object]] = []
+    offset = 0
+    for p in paras:
+        starts: dict[int, tuple[int, str]] = {}
+        pieces: list[str] = []
+        pos = offset
+        for t in p.tokens:
+            norm = normalize_text(t.t)
+            if not norm:
+                continue
+            if pieces:
+                pos += 1
+            starts[id(t)] = (pos, norm)
+            pieces.append(norm)
+            pos += len(norm)
+        if not pieces:
+            continue
+        block = " ".join(pieces)
+        if p.kind == "title" and title is None:
+            title = block
+        for f in flags_of(p, th):
+            at = starts.get(id(f.token))
+            word = core(at[1]) if at else ""
+            if not at or not word:
+                continue
+            start = at[0] + at[1].find(word)
+            flags.append(
+                {
+                    "start": start,
+                    "end": start + len(word),
+                    "word": word,
+                    "reason": f.reason,
+                    "conf": f.token.conf,
+                    "suggestions": f.suggestions,
+                    "box": _box(f.token, sizes),
+                }
+            )
+        parts.append(block)
+        offset += len(block) + 2
+
+    kept = [w.conf for p in paras for t in p.tokens for w in t.words]
+    out: dict[str, object] = {
+        "text": "\n\n".join(parts),
+        "confidence": round(sum(kept) / len(kept), 3) if kept else 0.0,
+        "pages": len(ordered),
+    }
+    if title is not None:
+        out["title"] = title
+    if review:
+        out["review"] = {
+            "pages": [
+                {
+                    "n": p.n,
+                    "confidence": _mean([w.conf for w in p.words]),
+                    "image": "",
+                    "width": p.width,
+                    "height": p.height,
+                }
+                for p in ordered
+            ],
+            "flags": flags[:MAX_FLAGS],
+        }
+    return out
