@@ -31,6 +31,7 @@ import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { CoverDialog } from "./library/CoverDialog.js";
 import { DRAG_TYPE, FROM_SHELF_TYPE, LibraryItem, STORY_TYPE } from "./library/LibraryItem.js";
 import { AddingShelf } from "./library/AddingShelf.js";
+import { useTextImports } from "../services/textImports.js";
 import { type MenuItem, MenuButton } from "./library/MenuButton.js";
 import { moveTexts } from "./library/moveTexts.js";
 import { MoveToShelfDialog, ShelfNameDialog } from "./library/ShelfDialogs.js";
@@ -181,6 +182,7 @@ export function Read() {
   const [pendingDelete, setPendingDelete] = useState<TextListItem | null>(null);
   const [shelfToDelete, setShelfToDelete] = useState<Shelf | null>(null);
 
+  const adding = useTextImports().length > 0;
   const texts = useQuery({
     queryKey: ["texts"],
     queryFn: () => services.listTexts(),
@@ -385,7 +387,8 @@ export function Read() {
       />
     );
   } else if (texts.data.length === 0) {
-    body = (
+    // A text being added stands in AddingShelf above.
+    body = adding ? null : (
       <EmptyState
         icon={<LibraryIcon size={20} />}
         title="No texts of your own yet"

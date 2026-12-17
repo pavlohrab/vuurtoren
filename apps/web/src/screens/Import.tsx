@@ -264,18 +264,24 @@ export function ImportScreen() {
   // One file per tab, so a PDF can never be submitted as a photo (or the other way round).
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
   // The texts being added (also those started before this visit to the page), and their errors.
   const imports = useTextImports();
-  // The OCR review step: the recognised text waits here until the learner imports it.
-  const [review, setReview] = useState<{ doc: OcrReviewDoc; state: ReviewState } | null>(null);
-  const resolveReview = useRef<((text: string | null) => void) | null>(null);
-  // Leaving the page during the review cancels the import.
-  useEffect(() => () => resolveReview.current?.(null), []);
+  const busy = imports.some((j) => j.state === "preparing");
+  // The OCR review step: the recognized text waits on its import (textImports) until the
+  // learner checks it, also when they leave this page and come back.
+  const waiting = imports.find((j) => j.review);
+  const [checking, setChecking] = useState<{ id: string; state: ReviewState } | null>(null);
+  if (waiting?.review && checking?.id !== waiting.id)
+    setChecking({ id: waiting.id, state: initReview(waiting.review.text, waiting.review.flags) });
+  const review: { doc: OcrReviewDoc; state: ReviewState } | null =
+    waiting?.review && checking?.id === waiting.id
+      ? { doc: waiting.review, state: checking.state }
+      : null;
+  const setReview = (next: { state: ReviewState }) =>
+    waiting && setChecking({ id: waiting.id, state: next.state });
   const finishReview = (text: string | null) => {
-    resolveReview.current?.(text);
-    resolveReview.current = null;
-    setReview(null);
+    if (waiting) textImports.answer(waiting.id, text);
+    setChecking(null);
   };
 
   const input = (): ImportInput | null => {
@@ -291,15 +297,8 @@ export function ImportScreen() {
   const ready = input() !== null;
 
   // The import runs in textImports, so leaving the page does not stop it or hide it.
-  const run: ImportRun = (payload, onProgress) =>
-    services.importText(payload, onProgress, {
-      review: (doc) =>
-        new Promise((resolve) => {
-          if (!mounted.current) return resolve(doc.text);
-          resolveReview.current = resolve;
-          setReview({ doc, state: initReview(doc.text, doc.flags) });
-        }),
-    });
+  const run: ImportRun = (payload, { onProgress, ...opts }) =>
+    services.importText(payload, onProgress, opts);
 
   /** Open the new text once it is ready, if the learner is still here. */
   const follow = async (done: Promise<string>) => {
@@ -317,15 +316,12 @@ export function ImportScreen() {
       // Here the error stands under the form; elsewhere Your texts on Read shows it.
       if (!mounted.current)
         toast("This text could not be added.", "Open it in Your texts on Read to see why.");
-    } finally {
-      if (mounted.current) setBusy(false);
     }
   };
 
   const submit = async () => {
     const payload = input();
     if (!payload) return;
-    setBusy(true);
     await follow(textImports.start(payload, run).done);
   };
 
@@ -487,10 +483,8 @@ export function ImportScreen() {
                 <ImportStatus
                   key={job.id}
                   job={job}
-                  onRetry={() => {
-                    setBusy(true);
-                    void follow(textImports.retry(job.id, run));
-                  }}
+                  busy={busy}
+                  onRetry={() => void follow(textImports.retry(job.id, run))}
                 />
               ))}
 

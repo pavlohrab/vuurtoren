@@ -18,11 +18,13 @@ export function useResumeImports(services: AppServices, qc: QueryClient): void {
   const toast = useToast();
   useEffect(() => {
     textImports.resume(
-      (input, onProgress) => services.importText(input, onProgress),
+      (input, { onProgress, ...opts }) => services.importText(input, onProgress, opts),
       () => {
         void refreshTexts(qc);
         toast("Text added", "It is in Your texts on Read.");
       },
+      // A failed import may still have changed Your texts.
+      () => void refreshTexts(qc),
     );
   }, [services, qc, toast]);
 }
