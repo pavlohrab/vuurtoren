@@ -516,8 +516,12 @@ test.describe("a long text", () => {
       const url = page.url();
       await bar.click();
       await expect(page.locator(".scroll-flow")).toHaveCount(0);
-      await page.goBack();
-      expect(page.url()).toBe(url);
+      // Back to library replaces the reader (UpLink), so the text opens again from the library.
+      await page
+        .locator(`a[href="${new URL(url).pathname}"]`)
+        .first()
+        .click();
+      await expect(page).toHaveURL(url);
       await expect(note).toBeVisible();
       await settled(page);
       expect(await scrollTopOf(page)).toBe(0);
