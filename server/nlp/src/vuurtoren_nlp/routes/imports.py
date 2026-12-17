@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import Response
+from PIL import ImageOps
 from starlette.concurrency import run_in_threadpool
 
 from vuurtoren_nlp import scan_read
@@ -82,9 +83,11 @@ def _read_page(data: bytes, n: int, hint: ScanPage | None) -> ScanPage:
     frames = load_images(data)
     del data
     try:
-        img = frames[0]
+        # Upright first: the engine's boxes are fractions of the upright page, so is its size.
+        img = ImageOps.exif_transpose(frames[0])
         words = reader.read_page(img, hint)
         width, height = (hint.width, hint.height) if hint else img.size
+        img.close()
     finally:
         for f in frames:
             f.close()

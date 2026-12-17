@@ -114,3 +114,15 @@ def test_a_page_upload_past_the_limit_is_refused(monkeypatch: pytest.MonkeyPatch
         "/ocr/page", files={"photo": ("p.jpg", big_jpeg(), "image/jpeg")}, data={"n": "1"}
     )
     assert res.status_code == 413
+
+
+def test_the_page_size_is_the_upright_photo() -> None:
+    buf = io.BytesIO()
+    exif = Image.Exif()
+    exif[0x0112] = 6  # stored on its side: turn 90 degrees clockwise to view
+    Image.new("RGB", (200, 280), "white").save(buf, "JPEG", exif=exif)
+    res = TestClient(app).post(
+        "/ocr/page", files={"photo": ("p.jpg", buf.getvalue(), "image/jpeg")}, data={"n": "1"}
+    )
+    assert res.status_code == 200, res.text
+    assert (res.json()["width"], res.json()["height"]) == (280, 200)
