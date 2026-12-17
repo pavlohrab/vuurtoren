@@ -33,6 +33,10 @@ describe("UpLink", () => {
     render(<UpLink to="/settings">All settings</UpLink>);
     expect(links.at(-1)).toMatchObject({ viewTransition: false });
   });
+  it("a Back link replaces the screen, so a later history Back never slides the wrong way", () => {
+    render(<UpLink to="/settings">All settings</UpLink>);
+    expect(links.at(-1)).toMatchObject({ to: "/settings", replace: true });
+  });
   it("no Back link is a plain Link", () => {
     const plain = /<Link\b[^>]*>\s*(<ArrowLeft|<ChevronLeft|Back to |<span aria-hidden>‹)/g;
     expect(SCREENS_TSX.flatMap((f) => [...read(f).matchAll(plain)].map(() => f))).toEqual([]);
