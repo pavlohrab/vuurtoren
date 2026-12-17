@@ -68,7 +68,7 @@ const COMPUTER_CHECK_MS = 5000;
  * `detail`, the computer's own words. Null for an answer of the language server itself (a page
  * it could not read), which is passed on as it is.
  */
-export function computerTrouble(status: number | null, detail?: string): string | null {
+function computerTrouble(status: number | null, detail?: string): string | null {
   if (status === null) return COMPUTER_AWAY;
   if (status === 410) return COMPUTER_MOVED;
   if (status === 404) return COMPUTER_UNPAIRED;

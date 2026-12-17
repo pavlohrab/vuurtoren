@@ -97,9 +97,8 @@ pub fn known_health(
     fresh: Option<serde_json::Value>,
     kept: Option<serde_json::Value>,
 ) -> (StatusCode, serde_json::Value) {
-    let said = |status: StatusCode, message: &str| {
-        (status, serde_json::json!({ "detail": message }))
-    };
+    let said =
+        |status: StatusCode, message: &str| (status, serde_json::json!({ "detail": message }));
     match state {
         NlpState::Ready => match fresh.or(kept) {
             Some(h) => (StatusCode::OK, h),
@@ -265,12 +264,18 @@ mod tests {
         }
         let (s, b) = known_health(&NlpState::Missing, None, None);
         assert_eq!(s, StatusCode::BAD_GATEWAY);
-        assert_eq!(b["detail"], "This build of Vuurtoren has no language server.");
+        assert_eq!(
+            b["detail"],
+            "This build of Vuurtoren has no language server."
+        );
         let failed = NlpState::Failed {
             error: "It crashed.".into(),
         };
         let (s, b) = known_health(&failed, None, None);
-        assert_eq!((s, b["detail"].as_str()), (StatusCode::BAD_GATEWAY, Some("It crashed.")));
+        assert_eq!(
+            (s, b["detail"].as_str()),
+            (StatusCode::BAD_GATEWAY, Some("It crashed."))
+        );
     }
 
     #[test]
