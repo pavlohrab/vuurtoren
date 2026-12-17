@@ -509,6 +509,7 @@ export function createLiveTexts({
     // The text is stored only once its analysis is in, so a failed analysis leaves no text
     // behind for a retry to double.
     const analysis = await analysisOf({ content, sourceKind: input.kind, tokens: null }, client);
+    if (opts.signal?.aborted) throw new ImportCancelledError();
     await repo.append({
       type: "TextImported",
       textId,
@@ -517,6 +518,7 @@ export function createLiveTexts({
       source: ref === undefined ? { kind: input.kind } : { kind: input.kind, ref },
       content,
     });
+    opts.onSaved?.(textId);
     // The text is in, so the import does not fail here: the reader analyses it when it opens.
     await storeAnalysis({ id: textId, content }, analysis).catch((error: unknown) =>
       console.warn("Could not save the text's analysis:", error),

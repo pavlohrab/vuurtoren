@@ -935,12 +935,14 @@ export function createMockServices(
       if (!content) throw new Error("There is no text to import.");
       onProgress?.("Analyzing words");
       await delay(latency * 3);
+      if (opts.signal?.aborted) throw new ImportCancelledError();
       const id = addText(
         title,
         content,
         kind,
         input.kind === "paste" || input.kind === "talk" ? input.ref : undefined,
       );
+      opts.onSaved?.(id);
       onProgress?.("Planning the reading");
       await delay(latency);
       return id;

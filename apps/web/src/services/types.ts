@@ -131,6 +131,10 @@ export interface Settings {
 }
 export interface ImportOptions {
   review?: OcrReviewHandler;
+  /** Called once the text is saved, before its analysis and cover are. */
+  onSaved?: (textId: string) => void;
+  /** Stops the import while the text is not saved yet (ImportCancelledError). */
+  signal?: AbortSignal;
 }
 
 export type ImportInput =
