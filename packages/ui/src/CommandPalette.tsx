@@ -36,7 +36,7 @@ export function CommandPalette({
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
-        <RDialog.Overlay className="k-overlay" />
+        <RDialog.Overlay className="k-overlay" data-rm-fade="" />
         <RDialog.Content className="k-command" aria-describedby={undefined}>
           <RDialog.Title style={{ position: "absolute", left: -9999 }}>
             Command palette

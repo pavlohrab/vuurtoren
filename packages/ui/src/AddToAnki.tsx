@@ -109,7 +109,12 @@ export function AddToAnki({
         </Button>
       </RPopover.Trigger>
       <RPopover.Portal>
-        <RPopover.Content className="k-popover k-add-anki-menu" align="end" sideOffset={6}>
+        <RPopover.Content
+          className="k-popover k-add-anki-menu"
+          data-rm-fade=""
+          align="end"
+          sideOffset={6}
+        >
           <p className="k-add-anki-now">
             Goes to <strong>{deckName(deck)}</strong>
           </p>

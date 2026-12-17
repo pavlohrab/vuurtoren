@@ -81,7 +81,7 @@ CSS by default, `transform` and `opacity` (plus the SVG ring's dash offset and t
 
 Two planned moments go past the range on purpose: the stamp press (0.6 s) and the weekly postcard (1,050 ms, a rise and a turn). Practice's answer feedback, the end of a lesson, the end of a text and the Words card stack still use raw values (0.22–0.9 s, and Continue breathes twice over 1.6 s). Practice's movement plays only when Settings → Your words → Practice → Movement is on.
 
-Every moment has a reduced-motion version. Under `prefers-reduced-motion` the global rule in `styles.css` cuts every animation and transition to nothing, and each planned moment becomes a fade or an instant change.
+Every moment has a reduced-motion version. Under `prefers-reduced-motion` the global rule in `styles.css` cuts every animation and transition to nothing, and each planned moment becomes a fade or an instant change. Elements marked `data-rm-fade` (dialogs, popovers, tooltips, menus, the More sheet, toasts) keep a short fade of at most `--dur` and never move. Smooth scrolls jump (`scrollBehavior()`).
 
 Two libraries are allowed. NumberFlow (`@number-flow/react`) animates number changes, such as the count-up at the end of a lesson. Motion (`motion`) may be tried for layout moves (the Today card, a book going to its shelf). Vaul and Sonner are not used: the word sheet and the Radix toast stay our own.
 

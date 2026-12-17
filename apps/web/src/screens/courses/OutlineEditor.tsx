@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { mergeOutlineRow, splitOutlineAt } from "@app/core";
-import { Button, Input, Select } from "@app/ui";
+import { Button, Input, scrollBehavior, Select } from "@app/ui";
 import type { OutlineRow, PagePreview } from "../../services/courseTypes.js";
 
 const KINDS: { value: OutlineRow["kind"]; label: string }[] = [
@@ -33,7 +33,7 @@ export function OutlineEditor({
   const show = (page: number) =>
     strip.current
       ?.querySelector(`[data-page="${page}"]`)
-      ?.scrollIntoView({ block: "start", behavior: "smooth" });
+      ?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
 
   return (
     <div className="cs-outline">

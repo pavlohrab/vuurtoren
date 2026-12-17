@@ -277,13 +277,19 @@ kbd {
 * {
   scrollbar-width: thin;
 }
+/* Reduced motion: nothing moves. Elements marked data-rm-fade (dialogs, popovers, tooltips,
+   menus, the More sheet, toasts) appear from nothing, so they keep a short fade and only that. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *:not([data-rm-fade]),
+  *:not([data-rm-fade])::before,
+  *:not([data-rm-fade])::after {
     animation-duration: 0.001ms !important;
     animation-delay: 0ms !important;
     transition-duration: 0.001ms !important;
+  }
+  [data-rm-fade] {
+    transition-property: opacity, visibility !important;
+    transition-duration: var(--dur) !important;
   }
   ::view-transition-group(*),
   ::view-transition-old(*),
@@ -687,6 +693,23 @@ kbd {
 .k-popover[data-state="closed"],
 .k-tooltip[data-state="closed"] {
   animation: k-fade-out-plain var(--dur-fast) var(--ease-in-out) forwards;
+}
+/* Reduced motion: they fade in, never rise or grow, and fade out as before. */
+@media (prefers-reduced-motion: reduce) {
+  .k-overlay[data-rm-fade],
+  .k-dialog[data-rm-fade],
+  .k-popover[data-rm-fade],
+  .k-tooltip[data-rm-fade],
+  .k-select-content[data-rm-fade] {
+    animation-name: k-appear;
+  }
+  .k-overlay[data-rm-fade][data-state="closed"],
+  .k-dialog[data-rm-fade][data-state="closed"],
+  .k-popover[data-rm-fade][data-state="closed"],
+  .k-tooltip[data-rm-fade][data-state="closed"],
+  .k-select-content[data-rm-fade][data-state="closed"] {
+    animation-name: k-fade-out-plain;
+  }
 }
 
 /* ---------- Toast ---------- */

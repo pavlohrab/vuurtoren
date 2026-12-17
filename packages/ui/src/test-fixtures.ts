@@ -1,4 +1,5 @@
 import type { AnalyzedToken, SegmentPlan, TokenLabel } from "@app/core";
+import { vi } from "vitest";
 
 /**
  * Build tokens + one segment plan from a text. Words are \p{L}+ runs; `labels` maps a
@@ -111,4 +112,21 @@ export function cssRules(css: string): CssRule[] {
     }
   }
   return rules;
+}
+
+/**
+ * Stubs `matchMedia`: a query in `matches` answers with its value, any other does not match.
+ * Callers add `afterEach(() => vi.unstubAllGlobals())`.
+ */
+export function mockMatchMedia(matches: Record<string, boolean>): void {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: matches[query] ?? false,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }));
 }

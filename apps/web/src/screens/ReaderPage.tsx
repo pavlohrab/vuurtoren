@@ -38,6 +38,7 @@ import {
   EmptyState,
   Reader,
   type ReaderMode,
+  scrollBehavior,
   SideBySide,
   Skeleton,
   type StructureNote,
@@ -1044,7 +1045,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setHitIndex(next);
     const first = focusHits[next]?.tokens[0];
     const el = document.querySelector<HTMLElement>(`.k-reader [data-i="${first}"]`);
-    el?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    el?.scrollIntoView?.({ block: "center", behavior: scrollBehavior() });
     el?.focus({ preventScroll: true });
   };
 
