@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { grammarTopic } from "@app/content";
 import type { GrammarHit } from "@app/core";
 import { App } from "../../App.js";
@@ -27,6 +27,9 @@ const tok = (text: string) =>
 const page = () => document.querySelector<HTMLElement>(".reader-page")!;
 
 let restoreLayout = () => {};
+// The reader is a code-split route: load it before the first test, so a cold import on a busy
+// machine does not count against the first mark's wait.
+beforeAll(() => import("../ReaderPage.js"), 30_000);
 beforeEach(() => {
   localStorage.clear();
   delete document.documentElement.dataset["readingFocus"];
@@ -192,7 +195,9 @@ describe("grammar margin marks", () => {
   });
 
   it("in Book the hit jumped to stays the same one after a turn back", async () => {
-    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    // No turn animation: jsdom's frames come late on a busy machine, and the paper turn would
+    // outlast the wait. BookPages.test.tsx tests the paper turn on its own clock.
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
     // A screen starts at «Vandaag», so the reader stays in page 2 until the turn back.
     const v = (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!;
     const vandaag = v.tokens.find((t) => v.text.content.slice(t.start, t.end) === "Vandaag")!.i;
