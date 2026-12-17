@@ -723,6 +723,50 @@
       }
     }
   },
+  "POST /ocr/page": {
+    "name": "ocr_page_endpoint",
+    "operationId": "ocr_page_endpoint_ocr_page_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": false,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "multipart/form-data": "Body_ocr_page_endpoint_ocr_page_post"
+    },
+    "responses": {
+      "200": {
+        "application/json": "ScanPage"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
+  "POST /ocr/pages": {
+    "name": "ocr_pages_endpoint",
+    "operationId": "ocr_pages_endpoint_ocr_pages_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": true,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "OcrTextRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": "OcrResult"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
   "POST /ocr/text": {
     "name": "ocr_text_endpoint",
     "operationId": "ocr_text_endpoint_ocr_text_post",

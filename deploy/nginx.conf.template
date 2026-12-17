@@ -120,6 +120,8 @@ server {
         proxy_set_header Authorization "";
         proxy_read_timeout 120s;      # OCR of multi-page scans is slow
         client_max_body_size 32m;     # PDF/image uploads (service limit is 30 MB)
+        # keep uploads (scanned pages) in memory, never in a temporary file
+        client_body_buffer_size 32m;
     }
 
     # Course import: a whole scanned book in one upload (service limit 200 MB over all files).

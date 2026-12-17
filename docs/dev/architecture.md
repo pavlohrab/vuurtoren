@@ -248,7 +248,7 @@ confidences, and from those come the text, the layout blocks and the review flag
 
 RapidOCR and its models come with the `ocr` extra of the Python package. The standard image and
 the desktop sidecar have it (about 280 MB installed, 120 MB compressed: OpenCV 170 MB, ONNX
-Runtime 73 MB, models 32 MB), and the `-slim` image has no OCR. `GET /health` reports `ocr` and
+Runtime 73 MB, models 45 MB), and the `-slim` image has no OCR. `GET /health` reports `ocr` and
 `ocrEngine`; the web app offers photos and scanned PDFs only when `ocr` is true.
 
 The Android app reads scanned pages on the phone with ML Kit and sends only the words, their
@@ -256,6 +256,20 @@ boxes and confidences to `POST /ocr/text` (`scan_text.py`). The server rebuilds 
 from the lines and runs the same cleanup and review as `/ocr`, with ML Kit's 0-1 confidences
 mapped onto the review's 0-100 scale. This route needs no RapidOCR, so the `-slim` image has it
 too. Its review pages have no image, because the photos stay on the phone.
+
+The app reads a scan in two steps. For each page it sends the scanner's cleaned photo and ML
+Kit's words to `POST /ocr/page`. The server reads the letters with its own engine
+(`scan_read.reader()`: PP-OCRv5 mobile detection and Latin recognition through RapidOCR) and
+puts the lines it read into ML Kit's blocks, because ML Kit keeps columns apart and the engine
+does not. The photo is not straightened, so the words stay on ML Kit's boxes. The upload is
+closed before the page is read and nothing of the photo is written to disk, logged or kept; the
+answer is the page's words only. Then `POST /ocr/pages` takes the pages as `/ocr/page` answered
+them and makes the text, the title and the flags with the rules in `scan_layout.py`,
+`scan_dutch.py` and `scan_pages.py` (reading order, page furniture, headings, lists, joined
+words and the Dutch repairs). `/ocr/page` needs the engine and its two model files (12.7 MB,
+`scan_models.py`), which the standard image and the desktop sidecar fetch at build time with
+`scripts/fetch_scan_models.py` and check against pinned SHA-256 sums. On `-slim` it answers 503.
+`/ocr/pages` needs no engine. `/ocr/text` stays for older app builds.
 
 On the phone, `PageScanPlugin.kt` runs Google's document scanner (GmsDocumentScanning, up to 30
 pages, no gallery import) and reads each page with ML Kit Text Recognition (the bundled Latin

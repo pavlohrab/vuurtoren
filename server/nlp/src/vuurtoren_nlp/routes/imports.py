@@ -4,22 +4,25 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, File, Query, UploadFile
+from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
+from vuurtoren_nlp import scan_read
 from vuurtoren_nlp.course import COURSE_MAX_UPLOAD_BYTES, CourseOcr
-from vuurtoren_nlp.errors import ServiceError, read_upload
+from vuurtoren_nlp.errors import ServiceError, read_upload, take_photo
 from vuurtoren_nlp.extract_url import extract_from_url
 from vuurtoren_nlp.models import (
     ExtractUrlRequest,
     OcrResult,
     OcrTextRequest,
     PdfExtraction,
+    ScanPage,
     UrlExtraction,
 )
-from vuurtoren_nlp.ocr import OCR_LANGS, run_ocr
+from vuurtoren_nlp.ocr import OCR_LANGS, load_images, run_ocr
 from vuurtoren_nlp.pdf import cover_thumbnail, extract_pdf
+from vuurtoren_nlp.scan_pages import run_scan_pages
 from vuurtoren_nlp.scan_text import run_text_ocr
 
 router = APIRouter()
@@ -66,8 +69,65 @@ async def ocr_endpoint(
 async def ocr_text_endpoint(req: OcrTextRequest) -> OcrResult:
     """Pages read on the phone (ML Kit words, boxes and 0-1 confidences) -> the same answer as
     ``/ocr``. Needs no OCR engine. ``review.pages[].image`` is empty: the photos stay on the phone.
+
+    The app reads scans through ``/ocr/page`` and ``/ocr/pages``; this route stays for older app
+    builds.
     """
     return OcrResult(**await run_in_threadpool(run_text_ocr, req.pages, req.lang, req.review))
+
+
+def _read_page(data: bytes, n: int, hint: ScanPage | None) -> ScanPage:
+    """Decode the photo, read it, and let go of the bytes and the image before answering."""
+    reader = scan_read.reader()
+    frames = load_images(data)
+    del data
+    try:
+        img = frames[0]
+        words = reader.read_page(img, hint)
+        width, height = (hint.width, hint.height) if hint else img.size
+    finally:
+        for f in frames:
+            f.close()
+        del frames
+    return ScanPage(n=n, width=width, height=height, words=words)
+
+
+@router.post("/ocr/page")
+async def ocr_page_endpoint(
+    photo: Annotated[UploadFile, File()],
+    n: Annotated[int, Form(ge=1)],
+    hint: Annotated[str | None, Form()] = None,
+    lang: Annotated[str, Form(pattern="^(nl)$")] = "nl",
+) -> ScanPage:
+    """One scanned page: its photo (the scanner's cleaned page) and ML Kit's words as ``hint``
+    -> the words the server's engine reads, with boxes in fractions of the page, in ML Kit's
+    blocks (:mod:`vuurtoren_nlp.scan_read`). 503 without the engine.
+
+    The photo is read in memory: the upload is closed before reading, nothing is written to
+    disk, logged or cached, and the answer holds no image.
+    """
+    reader = scan_read.reader()
+    if not reader.available():
+        raise ServiceError(503, reader.missing())
+    layout = None
+    if hint is not None:
+        try:
+            layout = ScanPage.model_validate_json(hint)
+        except ValueError as e:
+            raise ServiceError(422, "hint is not a scanned page.") from e
+        if layout.n != n:
+            raise ServiceError(422, "hint is for another page.")
+    data = await take_photo(photo)
+    return await run_in_threadpool(_read_page, data, n, layout)
+
+
+@router.post("/ocr/pages", response_model_exclude_none=True)
+async def ocr_pages_endpoint(req: OcrTextRequest) -> OcrResult:
+    """The pages of a scan, as ``/ocr/page`` read them -> one text in reading order with title,
+    paragraphs and flags (:mod:`vuurtoren_nlp.scan_pages`). Needs no engine.
+    """
+    th = scan_read.reader().thresholds
+    return OcrResult(**await run_in_threadpool(run_scan_pages, req.pages, req.lang, req.review, th))
 
 
 # --------------------------------------------------------------------------- courses (C1)

@@ -34,3 +34,15 @@ async def read_upload(file: UploadFile, limit: int = MAX_UPLOAD_BYTES) -> bytes:
     if size == 0:
         raise ServiceError(400, "Uploaded file is empty.")
     return b"".join(chunks)
+
+
+async def take_photo(file: UploadFile) -> bytes:
+    """Read a scanned page's photo and close the upload at once.
+
+    Closing drops Starlette's spooled temporary file (in memory, or on disk past 1 MB) before
+    the page is read, so the photo is held only as the bytes returned here.
+    """
+    try:
+        return await read_upload(file)
+    finally:
+        await file.close()

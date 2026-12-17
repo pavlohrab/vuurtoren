@@ -39,6 +39,12 @@ IN_BLOCK = 0.5
 RAPID = Thresholds(repair=0.70, low=0.70, number=0.70)
 """Provisional, until the reference pages give the cuts."""
 
+MODELS_HINT = (
+    "The models that read scanned pages are not on the server. Fetch them with "
+    "`python scripts/fetch_scan_models.py` (from server/nlp) or use the standard vuurtoren-nlp "
+    "Docker image."
+)
+
 _local = threading.local()
 
 
@@ -47,6 +53,10 @@ class PageReader(Protocol):
     thresholds: Thresholds
 
     def available(self) -> bool: ...
+
+    def missing(self) -> str:
+        """What to install when :meth:`available` is false."""
+        ...
 
     def read_page(self, photo: Image.Image, layout_hint: ScanPage | None) -> list[ScanWord]: ...
 
@@ -184,6 +194,13 @@ class RapidReader:
 
     def available(self) -> bool:
         return rapid.available() and scan_models.present()
+
+    def missing(self) -> str:
+        if not rapid.available():
+            from vuurtoren_nlp.ocr import INSTALL_HINT
+
+            return INSTALL_HINT
+        return MODELS_HINT
 
     def read_page(self, photo: Image.Image, layout_hint: ScanPage | None) -> list[ScanWord]:
         img = ImageOps.exif_transpose(photo).convert("RGB")
