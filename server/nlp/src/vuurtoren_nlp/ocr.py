@@ -157,6 +157,25 @@ def load_images(data: bytes) -> list[Image.Image]:
         raise ServiceError(415, "Unsupported file: expected PDF, PNG, JPEG, WebP or TIFF.") from e
 
 
+def load_photo(data: bytes) -> Image.Image:
+    """Decode a photo of one page: only its first frame, and a file with several is refused.
+
+    Raises:
+        ServiceError: 422 for several frames, 415 if not a supported image, 413 if too big.
+    """
+    try:
+        img = Image.open(io.BytesIO(data))
+        if getattr(img, "n_frames", 1) > 1:
+            img.close()
+            raise ServiceError(422, "A photo holds one page, not several frames.")
+        img.load()
+        return img
+    except Image.DecompressionBombError as e:
+        raise ServiceError(413, "Image too large (too many pixels).") from e
+    except (UnidentifiedImageError, OSError) as e:
+        raise ServiceError(415, "Unsupported file: expected PNG, JPEG, WebP or TIFF.") from e
+
+
 def iter_pages(
     data: bytes, previews: bool = False
 ) -> Iterator[tuple[str | None, Image.Image | None]]:

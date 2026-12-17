@@ -1,0 +1,167 @@
+"""``POST /ocr/page`` and ``POST /ocr/pages``: the photo is read, then dropped."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import os
+import tempfile
+
+import pytest
+from fastapi import UploadFile
+from fastapi.testclient import TestClient
+from PIL import Image
+from scan_helpers import line, page
+
+from vuurtoren_nlp import errors, rapid, scan_models, scan_read
+from vuurtoren_nlp.app import app
+from vuurtoren_nlp.errors import take_photo
+from vuurtoren_nlp.models import ScanPage, ScanWord
+
+
+class Fake:
+    """Reads the hint's words back, as if the engine read the same letters."""
+
+    name = "fake"
+    thresholds = scan_read.RAPID
+
+    def available(self) -> bool:
+        return True
+
+    def missing(self) -> str:
+        return ""
+
+    def read_page(self, photo: Image.Image, hint: ScanPage | None) -> list[ScanWord]:
+        return list(hint.words) if hint else []
+
+
+@pytest.fixture(autouse=True)
+def fake_reader(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VUURTOREN_NLP_AUTH", "off")
+    monkeypatch.delenv("VUURTOREN_NLP_TOKEN", raising=False)
+    monkeypatch.setattr(scan_read, "reader", Fake)
+
+
+def jpeg() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (200, 280), "white").save(buf, "JPEG", quality=90)
+    return buf.getvalue()
+
+
+def test_the_upload_is_closed_before_reading() -> None:
+    spool = tempfile.SpooledTemporaryFile(max_size=1024)  # noqa: SIM115 (UploadFile closes it)
+    spool.write(b"x" * (2 << 20))
+    spool.seek(0)
+    file = UploadFile(spool, filename="p.jpg")
+    data = asyncio.run(take_photo(file))
+    assert len(data) == 2 << 20
+    assert file.file.closed
+
+
+def post_page(client: TestClient, hint: ScanPage) -> dict:
+    res = client.post(
+        "/ocr/page",
+        files={"photo": ("p.jpg", jpeg(), "image/jpeg")},
+        data={"n": str(hint.n), "hint": hint.model_dump_json()},
+    )
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def test_page_answer_holds_no_image() -> None:
+    body = post_page(TestClient(app), page(line("huis", 100, 100, block=0, line=0)))
+    assert set(body) == {"n", "width", "height", "words", "engine"}
+    assert len(json.dumps(body)) < 20_000
+
+
+def test_a_scan_reads_into_one_text() -> None:
+    client = TestClient(app)
+    one = post_page(client, page(line("Het eerste blad.", 100, 400, block=0, line=0), n=1))
+    two = post_page(client, page(line("Het tweede blad.", 100, 400, block=0, line=0), n=2))
+    res = client.post("/ocr/pages", json={"pages": [one, two]})
+    assert res.status_code == 200, res.text
+    text = res.json()["text"]
+    assert text.index("eerste") < text.index("tweede")
+
+
+def big_jpeg() -> bytes:
+    """A photo of about 2.5 MB: past Starlette's 1 MB spool, under the upload limit."""
+    side = 1400
+    img = Image.frombytes("RGB", (side, side), os.urandom(side * side * 3))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=100)
+    return buf.getvalue()
+
+
+def test_a_big_photo_is_never_written_to_disk(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_disk(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the photo went to a temporary file")
+
+    monkeypatch.setattr(tempfile, "TemporaryFile", no_disk)
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", no_disk)
+    photo = big_jpeg()
+    assert len(photo) > 2_500_000
+    res = TestClient(app).post(
+        "/ocr/page", files={"photo": ("p.jpg", photo, "image/jpeg")}, data={"n": "1"}
+    )
+    assert res.status_code == 200, res.text
+
+
+def test_a_page_upload_past_the_limit_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(errors, "MAX_UPLOAD_BYTES", 1 << 20)
+    res = TestClient(app).post(
+        "/ocr/page", files={"photo": ("p.jpg", big_jpeg(), "image/jpeg")}, data={"n": "1"}
+    )
+    assert res.status_code == 413
+
+
+def test_the_page_size_is_the_upright_photo() -> None:
+    buf = io.BytesIO()
+    exif = Image.Exif()
+    exif[0x0112] = 6  # stored on its side: turn 90 degrees clockwise to view
+    Image.new("RGB", (200, 280), "white").save(buf, "JPEG", exif=exif)
+    res = TestClient(app).post(
+        "/ocr/page", files={"photo": ("p.jpg", buf.getvalue(), "image/jpeg")}, data={"n": "1"}
+    )
+    assert res.status_code == 200, res.text
+    assert (res.json()["width"], res.json()["height"]) == (280, 200)
+
+
+def test_a_photo_with_several_frames_is_refused() -> None:
+    buf = io.BytesIO()
+    frames = [Image.new("RGB", (200, 280), c) for c in ("white", "gray")]
+    frames[0].save(buf, "TIFF", save_all=True, append_images=frames[1:])
+    res = TestClient(app).post(
+        "/ocr/page", files={"photo": ("p.tif", buf.getvalue(), "image/tiff")}, data={"n": "1"}
+    )
+    assert res.status_code == 422
+    assert "one page" in res.json()["detail"]
+
+
+def test_pages_say_which_engine_read_them() -> None:
+    body = post_page(TestClient(app), page(line("huis", 100, 100, block=0, line=0)))
+    assert body["engine"] == Fake.name
+
+
+def test_pages_another_engine_read_are_refused() -> None:
+    """The repair and flag thresholds are the engine's: ML Kit's words would get the wrong ones."""
+    client = TestClient(app)
+    mlkit = page(line("Het eerste blad.", 100, 400, block=0, line=0)).model_dump()
+    res = client.post("/ocr/pages", json={"pages": [mlkit]})
+    assert res.status_code == 422
+    other = post_page(client, page(line("Het eerste blad.", 100, 400, block=0, line=0)))
+    res = client.post("/ocr/pages", json={"pages": [{**other, "engine": "mlkit"}]})
+    assert res.status_code == 422
+
+
+def test_health_says_whether_the_scan_engine_is_here(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    monkeypatch.setattr(scan_read, "reader", scan_read.RapidReader)
+    monkeypatch.setattr(rapid, "available", lambda: True)
+    monkeypatch.setenv("VUURTOREN_SCAN_MODELS", str(tmp_path))
+    assert TestClient(app).get("/health").json()["scanEngine"] is False
+    for m in scan_models.MODELS:
+        (tmp_path / m.name).write_bytes(b"\0" * m.size)
+    assert TestClient(app).get("/health").json()["scanEngine"] is True

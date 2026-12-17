@@ -6,7 +6,8 @@ Steps: a fresh build venv from uv.lock (no dev tools), trimmed by scripts/trim_s
 with the lists in pack_policy.json, as the Docker image is, then PyInstaller with
 vuurtoren-nlp.spec. The result goes to ``apps/desktop/src-tauri/sidecar/vuurtoren-nlp/`` (bundled as
 a Tauri resource by ``tauri.sidecar.conf.json``). OCR is included: RapidOCR with its bundled
-PaddleOCR models (the ``ocr`` extra), so photo and scan import work offline from the first start
+PaddleOCR models (the ``ocr`` extra) and the scan engine's PP-OCRv5 mobile models
+(``scripts/fetch_scan_models.py``), so photo and scan import work offline from the first start
 and ``/health`` reports ``"ocr": true``.
 
 ``--packs DIR`` also copies the data pack archives (``<name>-<version>.tar.gz`` for the packs of
@@ -110,6 +111,15 @@ def main() -> None:
     py = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     run(["uv", "pip", "install", "--python", str(py), PYINSTALLER], cwd=NLP, env=env)
     run([sys.executable, str(NLP / "scripts" / "trim_site_packages.py"), str(site_packages(venv))])
+    # The scan engine's models (PP-OCRv5 mobile, 12.7 MB, checksums checked) next to the
+    # installed package, where the server looks and PyInstaller collects them.
+    run(
+        [
+            sys.executable,
+            str(NLP / "scripts" / "fetch_scan_models.py"),
+            str(site_packages(venv) / "vuurtoren_nlp" / "scan_models"),
+        ]
+    )
     built = site_packages(venv) / "vuurtoren_nlp" / "pairs.py"
     if not built.is_file() and (NLP / "src" / "vuurtoren_nlp" / "pairs.py").is_file():
         sys.exit(

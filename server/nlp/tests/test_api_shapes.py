@@ -39,6 +39,8 @@ from vuurtoren_nlp.analyzer import analyzer_version
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.course import CourseOcr
 from vuurtoren_nlp.dictionary import build_dictionary
+from vuurtoren_nlp.models import ScanPage, ScanWord
+from vuurtoren_nlp.scan_read import RapidReader
 from vuurtoren_nlp.sentences import build_sentence_db
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -316,6 +318,14 @@ def _ocr_text(body: Any) -> None:
     """Words read on the phone come back as today's OcrResult, with no page image."""
     assert body["text"] == "huis", body
     assert body["review"]["pages"][0]["image"] == "", body
+
+
+def _ocr_page(body: Any) -> None:
+    """The page's words as the engine read them, at the hint's size; no image."""
+    assert set(body) == {"n", "width", "height", "words", "engine"}, body
+    assert body["engine"] == "fake"
+    assert (body["width"], body["height"]) == (1000, 1400)
+    assert body["words"][0]["text"] == "huis"
 
 
 def _no_review(body: Any) -> None:
@@ -785,6 +795,65 @@ CASES: list[Case] = [
         request={"json": {"pages": [_BLANK_PAGE, _BLANK_PAGE]}},
     ),
     Case(
+        "ocr-page",
+        "POST",
+        "/ocr/page",
+        200,
+        request={
+            "files": {"photo": ("p.jpg", png((100, 140)), "image/jpeg")},
+            "data": {"n": "1", "hint": json.dumps(_SCAN_PAGE)},
+        },
+        uses=("fake_reader",),
+        check=_ocr_page,
+    ),
+    Case(
+        "ocr-page-no-engine",
+        "POST",
+        "/ocr/page",
+        503,
+        uses=("no_rapidocr",),
+        request={"files": {"photo": ("p.png", png(), "image/png")}, "data": {"n": "1"}},
+        check=detail("vuurtoren-nlp[ocr]"),
+    ),
+    Case(
+        "ocr-page-hint-n",
+        "POST",
+        "/ocr/page",
+        422,
+        uses=("fake_reader",),
+        request={
+            "files": {"photo": ("p.png", png(), "image/png")},
+            "data": {"n": "1", "hint": json.dumps({**_SCAN_PAGE, "n": 2})},
+        },
+    ),
+    Case(
+        "ocr-page-not-an-image",
+        "POST",
+        "/ocr/page",
+        415,
+        uses=("fake_reader",),
+        request={"files": {"photo": ("p.txt", b"plain", "text/plain")}, "data": {"n": "1"}},
+    ),
+    Case(
+        "ocr-pages",
+        "POST",
+        "/ocr/pages",
+        200,
+        # Needs no engine: the pages name the server's engine, which is not installed here.
+        request={"json": {"pages": [{**_SCAN_PAGE, "engine": RapidReader.name}], "review": True}},
+        uses=("no_rapidocr",),
+        check=_ocr_text,
+    ),
+    Case(
+        "ocr-pages-mlkit",
+        "POST",
+        "/ocr/pages",
+        422,
+        request={"json": {"pages": [_SCAN_PAGE]}},
+        uses=("fake_reader",),
+    ),
+    Case("ocr-pages-no-pages", "POST", "/ocr/pages", 422, request={"json": {"pages": []}}),
+    Case(
         "ocr-not-an-image",
         "POST",
         "/ocr",
@@ -897,13 +966,34 @@ def tts_voice(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+def fake_reader(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The scan engine reads one word at the hint's first word (CI has no models)."""
+    from vuurtoren_nlp import scan_read
+
+    class Fake:
+        name = "fake"
+        thresholds = scan_read.RAPID
+
+        def available(self) -> bool:
+            return True
+
+        def missing(self) -> str:
+            return ""
+
+        def read_page(self, photo: Image.Image, hint: ScanPage | None) -> list[ScanWord]:
+            return list(hint.words) if hint else []
+
+    monkeypatch.setattr(scan_read, "reader", Fake)
+
+
+@pytest.fixture
 def no_rapidocr(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rapid, "available", lambda: False)
 
 
 def test_the_table_covers_every_route() -> None:
     in_app = {(m, r.path) for r in api_routes() for m in sorted(r.methods or ())}
-    assert len(in_app) == 33
+    assert len(in_app) == 35
 
     from starlette.routing import compile_path
 
@@ -1050,7 +1140,7 @@ def test_openapi_snapshot() -> None:
     now = _snapshot()
     if os.environ.get("UPDATE_API_SNAPSHOT") == "1":
         SNAPSHOT.write_text(json.dumps(now, indent=2, sort_keys=True) + "\n")
-    assert len(now) == 33
+    assert len(now) == 35
     assert now == json.loads(SNAPSHOT.read_text())
 
 
@@ -1059,12 +1149,13 @@ def test_the_options_that_do_not_show_in_openapi_are_pinned() -> None:
     by_path = {r.path: r for r in api_routes()}
     assert by_path["/ocr"].response_model_exclude_none is True
     assert by_path["/ocr/text"].response_model_exclude_none is True
+    assert by_path["/ocr/pages"].response_model_exclude_none is True
     assert by_path["/forms"].response_model_exclude_none is True
     assert by_path["/gloss"].response_model_exclude_unset is True
     others = [
         p
         for p, r in by_path.items()
-        if p not in {"/ocr", "/ocr/text", "/forms", "/gloss"}
+        if p not in {"/ocr", "/ocr/text", "/ocr/pages", "/forms", "/gloss"}
         and (r.response_model_exclude_none or r.response_model_exclude_unset)
     ]
     assert others == []

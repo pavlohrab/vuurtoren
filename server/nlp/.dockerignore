@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+src/vuurtoren_nlp/scan_models/

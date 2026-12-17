@@ -22,7 +22,8 @@
 # ---- Stage 1: Python environment ----------------------------------------------------------
 FROM python:3.12.16-slim AS venv
 # OCR=1 (default) installs the `ocr` extra: RapidOCR, ONNX Runtime, OpenCV and the bundled
-# PaddleOCR models (~30 MB, inside the rapidocr wheel, so OCR works offline from the first start).
+# PaddleOCR models (~30 MB, inside the rapidocr wheel, so OCR works offline from the first start),
+# and fetches the scan engine's models (12.7 MB, see below).
 ARG OCR=1
 # Pinned uv binary from its official image (no pip, nothing extra in the layer).
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /usr/local/bin/uv
@@ -49,6 +50,12 @@ COPY scripts/trim_site_packages.py ./scripts/
 COPY src/vuurtoren_nlp/pack_policy.json ./src/vuurtoren_nlp/
 RUN set -eu; find /opt/venv -name '*.so*' -type f -exec strip --strip-unneeded {} +; \
     /opt/venv/bin/python scripts/trim_site_packages.py /opt/venv/lib/python3.12/site-packages
+# The scan engine's models (PP-OCRv5 mobile detection and Latin recognition, 12.7 MB), size and
+# SHA-256 checked against src/vuurtoren_nlp/scan_models.py. Their own layer before the code, so a
+# code change does not download them again. The -slim image has no OCR.
+COPY src/vuurtoren_nlp/__init__.py src/vuurtoren_nlp/scan_models.py ./src/vuurtoren_nlp/
+COPY scripts/fetch_scan_models.py ./scripts/
+RUN if [ "$OCR" = 1 ]; then /opt/venv/bin/python scripts/fetch_scan_models.py; fi
 COPY src ./src
 COPY scripts ./scripts
 RUN extra=""; [ "$OCR" = 1 ] && extra="--extra ocr --extra speech"; \

@@ -32,8 +32,8 @@ pub const MAX_FILE: usize = 64 * 1024 * 1024;
 /// The body of anything but a paired phone's upload: pairing and proof are a few hundred bytes
 /// (the listener read 64 MiB from anyone before it looked who asked).
 pub const SMALL_BODY: usize = 16 * 1024;
-/// The body of a paired phone's import (a PDF or a photo): nginx's `/nlp/` limit
-/// (`deploy/nginx.conf.template`).
+/// The body of a paired phone's import (a PDF, a photo, or a scanned page's photo with its
+/// hint): nginx's `/nlp/` limit (`deploy/nginx.conf.template`).
 pub const NLP_BODY: usize = 32 * 1024 * 1024;
 /// The language-server routes a paired phone may use on its computer: what Add text needs, and
 /// nothing else (no admin, packs, course, gloss or translation).
@@ -44,6 +44,8 @@ const NLP_ROUTES: &[(&str, &str)] = &[
     ("POST", "/extract/pdf"),
     ("POST", "/ocr"),
     ("POST", "/ocr/text"),
+    ("POST", "/ocr/page"),
+    ("POST", "/ocr/pages"),
     ("POST", "/thumbnail"),
 ];
 
@@ -1270,6 +1272,10 @@ mod tests {
         assert_eq!(lan.body_limit("POST", "/api/sync/pair", None), SMALL_BODY);
         assert_eq!(lan.body_limit("POST", "/nlp/ocr", Some(&t)), NLP_BODY);
         assert_eq!(lan.body_limit("POST", "/nlp/ocr", None), SMALL_BODY);
+        // A scanned page's photo and its hint: the server's 30 MB photo limit and the form.
+        assert_eq!(lan.body_limit("POST", "/nlp/ocr/page", Some(&t)), NLP_BODY);
+        assert_eq!(lan.body_limit("POST", "/nlp/ocr/page", None), SMALL_BODY);
+        assert_eq!(lan.body_limit("POST", "/nlp/ocr/pages", Some(&t)), NLP_BODY);
         assert_eq!(
             lan.body_limit("POST", "/nlp/admin/packs", Some(&t)),
             SMALL_BODY
@@ -1284,8 +1290,17 @@ mod tests {
             Some("/analyze/text")
         );
         assert_eq!(nlp_route("GET", "/nlp/health"), Some("/health"));
+        assert_eq!(nlp_route("POST", "/nlp/ocr/page"), Some("/ocr/page"));
+        assert_eq!(nlp_route("POST", "/nlp/ocr/pages"), Some("/ocr/pages"));
         for (m, p) in [
             ("GET", "/nlp/ocr/text"),
+            ("GET", "/nlp/ocr/page"),
+            ("PUT", "/nlp/ocr/page"),
+            ("GET", "/nlp/ocr/pages"),
+            ("POST", "/nlp/ocr/page/"),
+            ("POST", "/nlp/ocr/pagesx"),
+            ("POST", "/nlp/ocr/page/1"),
+            ("POST", "/nlp/ocr%2Fpage"),
             ("POST", "/nlp/admin/packs"),
             ("GET", "/nlp/admin/packs"),
             ("GET", "/nlp/packs/nl.zip"),
@@ -1317,6 +1332,7 @@ mod tests {
             "/ocr?lang=n%26l&review=1"
         );
         assert_eq!(nlp_target("/health", Some("lang=nl")), "/health");
+        assert_eq!(nlp_target("/ocr/page", Some("lang=nl")), "/ocr/page");
     }
 
     #[test]

@@ -547,6 +547,8 @@ mod tests {
             ("POST", "/nlp/extract/url"),
             ("POST", "/nlp/extract/pdf"),
             ("POST", "/nlp/ocr"),
+            ("POST", "/nlp/ocr/page"),
+            ("POST", "/nlp/ocr/pages"),
             ("POST", "/nlp/thumbnail"),
         ] {
             assert_eq!(
@@ -568,6 +570,9 @@ mod tests {
             ("POST", "/nlp/api/sync/archive"),
             ("POST", "/nlp/api/sync/restore"),
             ("DELETE", "/nlp/ocr/text"),
+            ("GET", "/nlp/ocr/page"),
+            ("POST", "/nlp/ocr/page/1"),
+            ("PUT", "/nlp/ocr/pages"),
         ] {
             assert_eq!(
                 send(&phone, m, &format!("{base}{p}"), Some(&token)).await,
@@ -598,6 +603,15 @@ mod tests {
             before,
             "the language server was asked for a refused request"
         );
+        // A paired phone's scanned page: a photo past the small body limit reaches the server.
+        let photo = phone
+            .post(format!("{base}/nlp/ocr/page"))
+            .bearer_auth(&token)
+            .body(vec![0u8; 3 * 1024 * 1024])
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(photo.status(), 200);
     }
 
     /// A slow import (OCR, a language server that starts first) is not cut by the connection's

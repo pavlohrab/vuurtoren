@@ -21,6 +21,8 @@ reports/
 
 # nlp service data (generated dictionary, downloads)
 server/nlp/data
+# the scan engine's model files (server/nlp/scripts/fetch_scan_models.py)
+server/nlp/src/vuurtoren_nlp/scan_models/
 
 # local agent worktrees
 .claude/

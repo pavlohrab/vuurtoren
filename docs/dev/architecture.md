@@ -199,10 +199,10 @@ A computer can be its phone's sync folder at home, with no server (Settings → 
 Connect a phone). The computer app runs a small HTTPS server on the home Wi-Fi
 (`apps/desktop/src-tauri/src/lan_server.rs`) that answers the phone's `/api/sync` calls
 like a Vuurtoren server (`lan.rs`). Its header lists what differs. The server listens on the port it
-used last time (47120 the first time). For a paired phone's sync token it also passes the seven
+used last time (47120 the first time). For a paired phone's sync token it also passes the nine
 `/nlp/` routes that Add text needs on to the computer's language server (`lan::nlp_route`):
 `GET /nlp/health` and `POST` to `/nlp/analyze/text`, `/nlp/extract/url`, `/nlp/extract/pdf`,
-`/nlp/ocr`, `/nlp/ocr/text` and `/nlp/thumbnail`. The list is short so that a phone never reaches
+`/nlp/ocr`, `/nlp/ocr/text`, `/nlp/ocr/page`, `/nlp/ocr/pages` and `/nlp/thumbnail`. The list is short so that a phone never reaches
 the language server's admin, pack, course, gloss or translation routes. Any other route, and any
 caller without a paired token, gets a 404 before the body is read. Only the body, its content
 type and, for `/nlp/ocr`, the `lang` and `review` parameters reach the language server
@@ -248,7 +248,7 @@ confidences, and from those come the text, the layout blocks and the review flag
 
 RapidOCR and its models come with the `ocr` extra of the Python package. The standard image and
 the desktop sidecar have it (about 280 MB installed, 120 MB compressed: OpenCV 170 MB, ONNX
-Runtime 73 MB, models 32 MB), and the `-slim` image has no OCR. `GET /health` reports `ocr` and
+Runtime 73 MB, models 45 MB), and the `-slim` image has no OCR. `GET /health` reports `ocr` and
 `ocrEngine`; the web app offers photos and scanned PDFs only when `ocr` is true.
 
 The Android app reads scanned pages on the phone with ML Kit and sends only the words, their
@@ -256,6 +256,24 @@ boxes and confidences to `POST /ocr/text` (`scan_text.py`). The server rebuilds 
 from the lines and runs the same cleanup and review as `/ocr`, with ML Kit's 0-1 confidences
 mapped onto the review's 0-100 scale. This route needs no RapidOCR, so the `-slim` image has it
 too. Its review pages have no image, because the photos stay on the phone.
+
+The app reads a scan in two steps. For each page it sends the scanner's cleaned photo and ML
+Kit's words to `POST /ocr/page`. The server reads the letters with its own engine
+(`scan_read.reader()`: PP-OCRv5 mobile detection and Latin recognition through RapidOCR) and
+puts the lines it read into ML Kit's blocks, because ML Kit keeps columns apart and the engine
+does not. The photo is not straightened, so the words stay on ML Kit's boxes. The upload is
+closed before the page is read and nothing of the photo is written to disk, logged or kept; the
+answer is the page's words and the name of the engine that read them (`engine`). Then `POST /ocr/pages` takes the pages as `/ocr/page` answered
+them and makes the text, the title and the flags with the rules in `scan_layout.py`,
+`scan_dutch.py` and `scan_pages.py` (reading order, page furniture, headings, lists, joined
+words and the Dutch repairs). `/ocr/page` needs the engine and its two model files (12.7 MB,
+`scan_models.py`), which the standard image and the desktop sidecar fetch at build time with
+`scripts/fetch_scan_models.py` and check against pinned SHA-256 sums. On `-slim` it answers 503.
+`GET /health` reports `scanEngine`, true when the engine and both model files are there.
+The server keeps one engine and reads one page at a time, with at most four ONNX Runtime threads
+(`VUURTOREN_OCR_THREADS` sets another number). `/ocr/pages` needs no engine. Its repairs and flags use the engine's thresholds, so it answers 422
+to a page whose `engine` is not the server's (ML Kit's words, for one). `/ocr/text` stays
+for older app builds.
 
 On the phone, `PageScanPlugin.kt` runs Google's document scanner (GmsDocumentScanning, up to 30
 pages, no gallery import) and reads each page with ML Kit Text Recognition (the bundled Latin
