@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { VuurtorenRepository } from "@app/db";
 import { createLiveSettings, DEFAULT_SETTINGS } from "./liveSettings.js";
 import { clearDegraded, degradedEntries, resetDegraded } from "./degraded.js";
+import { COMPUTER_AWAY, COMPUTER_MOVED, COMPUTER_UNPAIRED } from "./errors.js";
 
 const site = vi.hoisted(() => ({ on: false }));
 vi.mock("../platform/demoSite.js", () => ({
@@ -264,7 +265,7 @@ describe("one resolved language connection", () => {
     expect(asked(f)).toEqual({ url: "https://pc/nlp/health", bearer: "Bearer t" });
     // Glosses, packs and the rest never go to the computer.
     await expect((await config.nlp()).health()).rejects.toThrow("no language server on this phone");
-    expect(await config.services.computerReachable()).toBe(true);
+    expect(await config.services.computerState()).toEqual({ ready: true });
   });
 
   it("the computer that does not answer is not reachable", async () => {
@@ -282,7 +283,7 @@ describe("one resolved language connection", () => {
         fetch: f as unknown as typeof fetch,
       }),
     });
-    expect(await config.services.computerReachable()).toBe(false);
+    expect(await config.services.computerState()).toEqual({ ready: false, message: COMPUTER_AWAY });
     await (await config.importNlp()).client.health().catch(() => undefined);
     expect(degradedEntries()).toEqual([]);
   });
@@ -294,8 +295,78 @@ describe("one resolved language connection", () => {
       languageServer: () => null,
       computerLanguageServer: async () => null,
     });
-    expect(await config.services.computerReachable()).toBeNull();
+    expect(await config.services.computerState()).toBeNull();
     expect((await config.importNlp()).computer).toBe(false);
+  });
+
+  /** A phone paired with its computer, whose `/health` answers with `answer`. */
+  const pairedTo = (answer: () => Promise<Response>) => {
+    const f = vi.fn(answer);
+    const config = make(DEFAULT_SETTINGS.nlpUrl, {
+      noOwnLanguageServer: true,
+      languageServer: () => null,
+      computerLanguageServer: async () => ({
+        url: "https://pc/nlp",
+        token: "t",
+        fetch: f as unknown as typeof fetch,
+      }),
+    });
+    return { config, f };
+  };
+  const said = (status: number, body: unknown) => async () =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+  it("the computer's check gives up after 5 s, and asks once", async () => {
+    site.on = false;
+    vi.useFakeTimers();
+    try {
+      const { config, f } = pairedTo(() => new Promise<Response>(() => undefined));
+      const state = config.services.computerState();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await state).toEqual({ ready: false, message: COMPUTER_AWAY });
+      expect(f).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a computer that does not answer is asked once", async () => {
+    site.on = false;
+    const { config, f } = pairedTo(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    expect(await config.services.computerState()).toEqual({
+      ready: false,
+      message: COMPUTER_AWAY,
+    });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("a computer that answers says what is wrong in its own words", async () => {
+    site.on = false;
+    for (const status of [502, 503, 504]) {
+      const { config } = pairedTo(
+        said(status, { detail: "The language server is still starting. Try again in a moment." }),
+      );
+      expect(await config.services.computerState()).toEqual({
+        ready: false,
+        message: "The language server is still starting. Try again in a moment.",
+      });
+    }
+  });
+
+  it("a computer that moved, or no longer knows this phone, says what to do", async () => {
+    site.on = false;
+    const moved = pairedTo(said(410, { ok: false, error: COMPUTER_MOVED }));
+    expect(await moved.config.services.computerState()).toEqual({
+      ready: false,
+      message: COMPUTER_MOVED,
+    });
+    const unknown = pairedTo(said(404, { ok: false, error: "Not found." }));
+    expect(await unknown.config.services.computerState()).toEqual({
+      ready: false,
+      message: COMPUTER_UNPAIRED,
+    });
   });
 
   it("a custom address is the learner's own", async () => {

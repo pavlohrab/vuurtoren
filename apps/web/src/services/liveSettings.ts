@@ -12,10 +12,17 @@ import type { VuurtorenRepository } from "@app/db";
 import { NlpClient, NlpError } from "@app/nlp-client";
 import { DEMO_SITE } from "../platform/demoSite.js";
 import { DEGRADED_MESSAGES, clearDegraded, watchClient } from "./degraded.js";
+import {
+  COMPUTER_AWAY,
+  COMPUTER_MOVED,
+  COMPUTER_NO_LANGUAGE_SERVER,
+  COMPUTER_UNPAIRED,
+} from "./errors.js";
 import type { Platform } from "./platform.js";
 import type {
   AnkiStatus,
   AppServices,
+  ComputerState,
   HealthAnswer,
   LanguageConnection,
   LanguageHealth,
@@ -51,6 +58,23 @@ export const DEFAULT_SETTINGS: Settings = {
 /** The language server is down or unreachable (not: it refused one request). */
 export const nlpOutage = (e: unknown): boolean =>
   e instanceof NlpError && (e.status === null || e.status === 502 || e.status === 504);
+
+/** How long a phone waits for its computer's `/health` before it counts as away. */
+const COMPUTER_CHECK_MS = 5000;
+
+/**
+ * What stands in the way when a phone's computer answered `status` (null: no answer), with
+ * `detail`, the computer's own words. Null for an answer of the language server itself (a page
+ * it could not read), which is passed on as it is.
+ */
+export function computerTrouble(status: number | null, detail?: string): string | null {
+  if (status === null) return COMPUTER_AWAY;
+  if (status === 410) return COMPUTER_MOVED;
+  if (status === 404) return COMPUTER_UNPAIRED;
+  if (status === 502 || status === 503 || status === 504)
+    return detail?.trim() || COMPUTER_NO_LANGUAGE_SERVER;
+  return null;
+}
 
 /** Map the client's connection state to what the Settings screen shows. */
 function toAnkiStatus(c: AnkiConnectionState): AnkiStatus {
@@ -329,7 +353,7 @@ export function createLiveSettings({
     | "ankiStatus"
     | "connectAnki"
     | "ocrAvailable"
-    | "computerReachable"
+    | "computerState"
     | "analysisPlace"
     | "languageConnection"
     | "languageHealth"
@@ -431,16 +455,26 @@ export function createLiveSettings({
       }
     },
 
-    async computerReachable(): Promise<boolean | null> {
+    async computerState(): Promise<ComputerState | null> {
       const pc = await computerLanguageServer?.();
       if (!pc) return null;
-      try {
-        const fetch = withBearer(pc.fetch, pc.url, pc.token);
-        await new NlpClient({ url: pc.url, fetch, timeoutMs: 5000 }).health();
-        return true;
-      } catch {
-        return false;
-      }
+      // Asked once, and no longer than 5 s: the app's own request can't be cancelled, and a
+      // computer that doesn't answer at once is away for this check.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), COMPUTER_CHECK_MS);
+      });
+      const asked = withBearer(pc.fetch, pc.url, pc.token)(`${pc.url}/health`).catch(() => null);
+      const res = await Promise.race([asked, late]);
+      clearTimeout(timer);
+      if (!res) return { ready: false, message: COMPUTER_AWAY };
+      if (res.ok) return { ready: true };
+      const said = (await res.json().catch(() => ({}))) as { detail?: unknown };
+      const detail = typeof said.detail === "string" ? said.detail : undefined;
+      return {
+        ready: false,
+        message: computerTrouble(res.status, detail) ?? detail ?? COMPUTER_NO_LANGUAGE_SERVER,
+      };
     },
   };
 

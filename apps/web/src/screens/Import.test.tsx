@@ -84,7 +84,8 @@ describe("Add text on a phone paired with its computer", () => {
     setup("/import", {
       syncStatus: async () =>
         ({ place: { kind: "server", label: "Your computer", computer: true } }) as never,
-      computerReachable: async () => reachable,
+      computerState: async () =>
+        reachable ? { ready: true } : { ready: false, message: COMPUTER_AWAY },
     });
   }
 

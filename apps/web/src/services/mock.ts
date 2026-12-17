@@ -1207,7 +1207,7 @@ export function createMockServices(
       return true;
     },
 
-    async computerReachable() {
+    async computerState() {
       return null;
     },
 

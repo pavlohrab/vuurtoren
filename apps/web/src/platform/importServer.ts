@@ -7,7 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useServices } from "../services/context.js";
 import { currentDevice } from "./index.js";
 
-export type ImportServer = "ready" | "computer-away" | "none" | "checking";
+/** `trouble`: a phone paired with its computer can't add texts through it now, and why. */
+export type ImportServer = "ready" | "none" | "checking" | { trouble: string };
 
 export function useImportServer(): ImportServer {
   const services = useServices();
@@ -21,7 +22,7 @@ export function useImportServer(): ImportServer {
   const computer = place?.kind === "server" && place.computer === true;
   const reachable = useQuery({
     queryKey: ["import", "computer"],
-    queryFn: () => services.computerReachable(),
+    queryFn: () => services.computerState(),
     enabled: phone && computer,
     staleTime: 0,
     refetchInterval: 15_000,
@@ -32,5 +33,6 @@ export function useImportServer(): ImportServer {
   if (place === null) return "none";
   if (!computer) return "ready";
   if (reachable.isPending) return "checking";
-  return reachable.data === false ? "computer-away" : "ready";
+  const state = reachable.data;
+  return state && !state.ready ? { trouble: state.message } : "ready";
 }

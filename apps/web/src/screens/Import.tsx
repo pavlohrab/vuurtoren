@@ -19,7 +19,7 @@ import {
   suggestionCount,
 } from "../services/ocrReview.js";
 import { OcrReview } from "./ocr/OcrReview.js";
-import { ADD_TEXTS_ELSEWHERE, COMPUTER_AWAY, errorText } from "../services/errors.js";
+import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
 import { DOWNLOAD_URL } from "../platform/demoSite.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { useImportServer } from "../platform/importServer.js";
@@ -448,9 +448,9 @@ export function ImportScreen() {
           </Link>
           , or add the text on your computer: it comes here when you sync.
         </div>
-      ) : importServer === "computer-away" ? (
+      ) : typeof importServer === "object" ? (
         <div className="k-hint import-needs-server" role="note">
-          {COMPUTER_AWAY}
+          {importServer.trouble}
         </div>
       ) : null}
       {alone || appState === "unknown" ? null : (

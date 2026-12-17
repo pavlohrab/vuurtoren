@@ -7,7 +7,7 @@
  */
 
 import { type PlaceKind, placeName } from "@app/db";
-import { NO_LANGUAGE_SERVER_SAID } from "./errors.js";
+import { NO_LANGUAGE_SERVER_SAID, SCAN_AGAIN } from "./errors.js";
 import type { SyncStatus } from "./syncTypes.js";
 
 export type DegradedSource = "nlp" | "anki" | "ai" | "translate" | "sync";
@@ -152,8 +152,6 @@ const syncUnfinished = (kind: PlaceKind): string =>
 const unreachable = (error: unknown): boolean =>
   error instanceof Error && (error as { unreachable?: unknown }).unreachable === true;
 
-/** A phone gets its computer's sync again by scanning its code, which Your devices offers. */
-const SCAN_AGAIN = "Open Settings → Your devices and press Scan the code again.";
 
 /** Why a sync stopped, with the next step (`SyncStatus.stopped`). */
 function syncStopped(kind: PlaceKind, stopped: NonNullable<SyncStatus["stopped"]>): string {
