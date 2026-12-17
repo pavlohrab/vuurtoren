@@ -136,13 +136,19 @@ export function Review() {
   const speech = useSay();
   const { play } = speech;
   const audio = speech.settings;
+  // Kept by what is said, not by the card object: a fetched queue brings the card on screen again
+  // as a new object (its intervals or the counter changed), and that must not play it again.
+  const spoken = card?.spoken;
+  const wordAudio = card?.wordAudio;
+  const sentence = card?.sentence;
+  const sentenceAudio = card?.sentenceAudio;
   const wordSaying = useMemo<Saying | null>(
-    () => (card?.spoken ? { clip: card.wordAudio, text: card.spoken } : null),
-    [card],
+    () => (spoken ? { clip: wordAudio, text: spoken } : null),
+    [spoken, wordAudio],
   );
   const sentenceSaying = useMemo<Saying | null>(
-    () => (card?.sentence ? { clip: card.sentenceAudio, text: card.sentence } : null),
-    [card],
+    () => (sentence ? { clip: sentenceAudio, text: sentence } : null),
+    [sentence, sentenceAudio],
   );
   const autoWord = audio?.autoplayWord ?? false;
   const autoSentence = audio?.autoplaySentence ?? false;

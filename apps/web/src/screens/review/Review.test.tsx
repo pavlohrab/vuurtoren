@@ -142,6 +142,45 @@ describe("Review", () => {
     await waitFor(() => expect(said).toEqual(["word-demo1", "sentence-demo1"]), { timeout: 3000 });
   });
 
+  it("says a card's word once when the queue comes again with a new count", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    await base.saveSettings({ autoplaySentence: false });
+    const full = await base.reviewQueue();
+    let calls = 0;
+    // Each fetch builds the cards again: the same card, its intervals counted from a later now,
+    // and a new count. Once answered, the first card leaves the queue.
+    let answered = false;
+    const reviewQueue = vi.fn(async () => {
+      calls++;
+      const cards = full.cards
+        .filter((c) => !answered || c.cardId !== full.cards[0]!.cardId)
+        .map((c) => ({ ...c, intervals: { ...c.intervals, 4: `${calls}d` } }));
+      return { ...full, cards, remaining: cards.length + calls };
+    });
+    const answerReview = async (...args: Parameters<AppServices["answerReview"]>) => {
+      answered = true;
+      return base.answerReview(...args);
+    };
+    const { user } = setup("/review", { ...base, reviewQueue, answerReview });
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(said).toEqual(["word-demo1"]));
+    const before = reviewQueue.mock.calls.length;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(reviewQueue.mock.calls.length).toBeGreaterThan(before));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(said).toEqual(["word-demo1"]);
+    // The learner's own replay still plays it.
+    await user.keyboard("r");
+    await waitFor(() => expect(said).toEqual(["word-demo1", "word-demo1"]));
+    // The next card says its own word, once.
+    said.length = 0;
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    expect(await screen.findByText("gezellig")).toBeVisible();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(said.filter((s) => s.startsWith("word-"))).toHaveLength(1);
+  });
+
   it("plays nothing by itself with autoplay off", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
     await base.saveSettings({ autoplayWord: false });
