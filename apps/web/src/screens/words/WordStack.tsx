@@ -179,6 +179,8 @@ export function WordStack({
   /** Keys answered in this visit (saved or waiting), so they leave the stack at once. */
   const [answered, setAnswered] = useState<readonly string[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
+  /** Known answers saved whose level counts are not back yet: words left stays down for them. */
+  const [saving, setSaving] = useState<readonly string[]>([]);
   const pendingRef = useRef<Pending | null>(null);
   const entries = useRef(new Map<string, InspectorEntry>());
 
@@ -239,12 +241,13 @@ export function WordStack({
         pendingRef.current = null;
         setPending(null);
       }
+      if (p.answer === "known") setSaving((s) => [...s, p.key]);
       void (async () => {
         try {
           const e = entries.current.get(p.key) ?? (await services.inspectWord(p.key));
           await saveAnswer(services, e, p.answer, deck);
-          for (const k of WORD_VIEWS) void qc.invalidateQueries({ queryKey: [k] });
           void qc.invalidateQueries({ queryKey: ["inspect-word", p.key] });
+          await Promise.all(WORD_VIEWS.map((k) => qc.invalidateQueries({ queryKey: [k] })));
         } catch (err) {
           setAnswered((a) => a.filter((k) => k !== p.key));
           toast(
@@ -253,6 +256,8 @@ export function WordStack({
               : "Could not keep the word for learning",
             errorText(err),
           );
+        } finally {
+          setSaving((s) => s.filter((k) => k !== p.key));
         }
       })();
     },
@@ -387,9 +392,13 @@ export function WordStack({
   const stackLevel = choice.startsWith("level:") ? Number(choice.slice("level:".length)) : null;
   const inLevel = progress.data?.find((p) => p.level === stackLevel);
   const leftCount = inLevel
-    ? Math.max(0, inLevel.size - inLevel.known - (pending?.answer === "known" ? 1 : 0))
+    ? Math.max(
+        0,
+        inLevel.size - inLevel.known - saving.length - (pending?.answer === "known" ? 1 : 0),
+      )
     : null;
-  // The number rolls down as words go, and up again on Undo.
+  // The number rolls down as words go, and up again on Undo. A saved answer counts until the
+  // level's counts come back with it, so the number does not roll up and down again.
   const left =
     stackLevel !== null && leftCount !== null ? (
       <Count
