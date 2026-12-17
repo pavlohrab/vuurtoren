@@ -40,7 +40,7 @@ import {
   type OcrTextPage,
   type TextAnalysis,
 } from "@app/nlp-client";
-import type { PageScanner } from "../platform/pageScan.js";
+import { READ_SIDE, type PageScanner } from "../platform/pageScan.js";
 import {
   IN_SENTENCE,
   composeGlosses,
@@ -163,6 +163,18 @@ interface ReadingEvidence {
 /** Evidence is a side effect: a failure never stops reading. */
 const quietly = (p: Promise<unknown> | undefined) =>
   p?.catch((e: unknown) => console.warn("Could not update the card:", e));
+
+/**
+ * A page photo from the phone (`data:image/jpeg;base64,…`) as a JPEG Blob to send to the server.
+ * Any other URL is refused, so nothing but the phone's own photo is sent.
+ */
+function blobOf(src: string): Blob {
+  const prefix = "data:image/jpeg;base64,";
+  if (!src.startsWith(prefix))
+    throw new OurError("A scanned page could not be opened on the phone. Scan the pages again.");
+  const bytes = Uint8Array.from(atob(src.slice(prefix.length)), (c) => c.charCodeAt(0));
+  return new Blob([bytes], { type: "image/jpeg" });
+}
 
 export function createLiveTexts({
   repo,
@@ -477,27 +489,55 @@ export function createLiveTexts({
       return checked;
     };
     /**
-     * Pages scanned on the phone: read there, page by page; only the words go to the server,
-     * which cleans and checks the text. The check screen shows the phone's own photos.
+     * Pages scanned on the phone. ML Kit's layout of each page is read there; the page's photo
+     * and that layout go to the server (or the paired computer), whose engine reads the letters
+     * and drops the photo, and `/ocr/pages` builds the text and its title. A server that can't
+     * read photos (health `scanEngine` not true, or no `/ocr/page`) gets ML Kit's words instead,
+     * as before (`/ocr/text`). The check screen shows the phone's own photos.
      */
-    const readScan = async (scan: { id: string; pages: number }): Promise<string> => {
+    const readScan = async (scan: {
+      id: string;
+      pages: number;
+    }): Promise<{ text: string; title?: string }> => {
       const scanner = pageScanner();
       if (!scanner) throw new OurError("Scanning pages needs the Android app.");
-      const pages: OcrTextPage[] = [];
+      const photos = (await client.health().catch(() => null))?.scanEngine === true;
+      const layouts: OcrTextPage[] = [];
+      const read: OcrTextPage[] = [];
+      let fromPhotos = photos;
       for (let n = 1; n <= scan.pages; n++) {
         onProgress?.(`Reading page ${n} of ${scan.pages}…`);
-        pages.push(await scanner.read(scan.id, n));
+        const layout = await scanner.read(scan.id, n);
+        layouts.push(layout);
+        if (!fromPhotos) continue;
+        try {
+          read.push(
+            await client.ocrPage(
+              n,
+              blobOf((await scanner.photo(scan.id, n, READ_SIDE)).src),
+              layout,
+            ),
+          );
+        } catch (e) {
+          // A server older than `/ocr/page`, or one without its engine: ML Kit's words, as before.
+          if (!(e instanceof NlpError && [404, 405, 503].includes(e.status ?? 0))) throw e;
+          fromPhotos = false;
+        }
       }
       onProgress?.("Cleaning up and checking the text…");
       let r: OcrResult;
       try {
-        r = await client.ocrText(pages, "nl", { review: Boolean(opts.review) });
+        r = fromPhotos
+          ? await client.ocrPages(read, "nl", { review: Boolean(opts.review) })
+          : await client.ocrText(layouts, "nl", { review: Boolean(opts.review) });
       } catch (e) {
         if (e instanceof NlpError && (e.status === 404 || e.status === 405))
           throw new OurError(OLD_SERVER_SCAN, { cause: e });
         throw e;
       }
-      if (!opts.review || !r.review || r.review.flags.length === 0) return r.text;
+      const title = r.title ? { title: r.title } : {};
+      if (!opts.review || !r.review || r.review.flags.length === 0)
+        return { text: r.text, ...title };
       const shown = await Promise.all(
         r.review.pages.map(async (p) => ({ ...p, ...(await scanner.photo(scan.id, p.n)) })),
       );
@@ -508,7 +548,7 @@ export function createLiveTexts({
         pages: shown.map(({ src, ...p }) => ({ ...p, image: src })),
       });
       if (checked === null) throw new ImportCancelledError();
-      return checked;
+      return { text: checked, ...title };
     };
     let title: string;
     let content: string;
@@ -540,8 +580,9 @@ export function createLiveTexts({
       title = input.title?.trim() || pdfTitle(pdf.title, content, input.file.name);
       ref = input.file.name;
     } else if (input.kind === "scan") {
-      content = await readScan(input.scan);
-      title = input.title?.trim() || titleFrom(content);
+      const scanned = await readScan(input.scan);
+      content = scanned.text;
+      title = input.title?.trim() || scanned.title || titleFrom(content);
     } else {
       onProgress?.("Recognizing text in the photo…");
       content = await recognise(input.file);

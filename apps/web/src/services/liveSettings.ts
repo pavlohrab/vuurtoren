@@ -18,6 +18,10 @@ import {
   COMPUTER_NO_LANGUAGE_SERVER,
   COMPUTER_UNPAIRED,
   OurError,
+  SCAN_WORDS_NO_PHOTOS,
+  SCAN_WORDS_NO_PHOTOS_COMPUTER,
+  SCAN_WORDS_OLD_COMPUTER,
+  SCAN_WORDS_OLD_SERVER,
 } from "./errors.js";
 import type { Platform } from "./platform.js";
 import type {
@@ -33,6 +37,21 @@ import type {
 import { COMPUTER_CHECK_SECS, IMPORT_TIMEOUT_SECS, type ComputerLink } from "./liveSync.js";
 
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
+
+/**
+ * The Photo tab's note for a server (or the paired computer, `computer`) whose `/health` says it
+ * can't read a scanned page's photo: `scanEngine` false (no engine) or absent (older than
+ * `/ocr/page`). Null when it reads photos, or gave no answer (`health` null).
+ */
+export function scanNoteFor(
+  health: { scanEngine?: boolean } | null,
+  computer: boolean,
+): string | null {
+  if (!health || health.scanEngine === true) return null;
+  if (health.scanEngine === false)
+    return computer ? SCAN_WORDS_NO_PHOTOS_COMPUTER : SCAN_WORDS_NO_PHOTOS;
+  return computer ? SCAN_WORDS_OLD_COMPUTER : SCAN_WORDS_OLD_SERVER;
+}
 
 export const DEFAULT_NLP_URL = (import.meta.env["VITE_NLP_URL"] as string | undefined) ?? "/nlp";
 
@@ -406,6 +425,7 @@ export function createLiveSettings({
     | "ankiStatus"
     | "connectAnki"
     | "ocrAvailable"
+    | "scanNote"
     | "computerState"
     | "analysisPlace"
     | "languageConnection"
@@ -505,6 +525,15 @@ export function createLiveSettings({
         return (await (await importNlp()).client.health()).ocr === true;
       } catch {
         return false;
+      }
+    },
+
+    async scanNote(): Promise<string | null> {
+      try {
+        const { client, computer } = await importNlp();
+        return scanNoteFor(await client.health(), computer);
+      } catch {
+        return null;
       }
     },
 

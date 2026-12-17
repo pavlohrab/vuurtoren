@@ -75,6 +75,19 @@ export const OLD_SERVER_SCAN =
 /** The same through the phone's computer, which answered its own `/health`. */
 export const OLD_COMPUTER_SCAN =
   "Vuurtoren on your computer is too old to read scanned pages. Update it, then try again.";
+/**
+ * The Photo tab's note when scanned pages are read from the words ML Kit found on the phone,
+ * because the server or computer can't read their photos: older than `/ocr/page`, or without
+ * its engine (`-slim`).
+ */
+export const SCAN_WORDS_OLD_SERVER =
+  "Your server reads scanned pages from the words your phone found. Update your server so it reads the photos and finds more of the words.";
+export const SCAN_WORDS_OLD_COMPUTER =
+  "Vuurtoren on your computer reads scanned pages from the words your phone found. Update it so it reads the photos and finds more of the words.";
+export const SCAN_WORDS_NO_PHOTOS =
+  "Your server can't read photos, so it reads scanned pages from the words your phone found.";
+export const SCAN_WORDS_NO_PHOTOS_COMPUTER =
+  "Vuurtoren on your computer can't read photos, so it reads scanned pages from the words your phone found.";
 /** Said where a language server was expected and does not answer. */
 export const NO_LANGUAGE_SERVER_SAID =
   "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.";

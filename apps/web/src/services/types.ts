@@ -517,6 +517,12 @@ export interface AppServices
   /** Can the language server read photos and scanned pages? (its `/health` says; false when unreachable) */
   ocrAvailable(): Promise<boolean>;
   /**
+   * Android: the Photo tab's note when the server or computer that adds texts can't read the
+   * photos of scanned pages, so it reads them from the words found on the phone. Null when it
+   * reads the photos, or does not answer.
+   */
+  scanNote(): Promise<string | null>;
+  /**
    * A phone paired with its computer: can it add texts through the computer now (an answer
    * within 5 s)? If not, what stands in the way. Null when the phone is not paired with a
    * computer.

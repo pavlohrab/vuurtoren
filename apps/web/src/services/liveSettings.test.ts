@@ -1,8 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import type { VuurtorenRepository } from "@app/db";
-import { createLiveSettings, DEFAULT_SETTINGS } from "./liveSettings.js";
+import { createLiveSettings, DEFAULT_SETTINGS, scanNoteFor } from "./liveSettings.js";
 import { clearDegraded, degradedEntries, resetDegraded } from "./degraded.js";
-import { COMPUTER_AWAY, COMPUTER_MOVED, COMPUTER_NO_TOKEN, COMPUTER_UNPAIRED } from "./errors.js";
+import {
+  COMPUTER_AWAY,
+  COMPUTER_MOVED,
+  COMPUTER_NO_TOKEN,
+  COMPUTER_UNPAIRED,
+  SCAN_WORDS_NO_PHOTOS,
+  SCAN_WORDS_NO_PHOTOS_COMPUTER,
+  SCAN_WORDS_OLD_COMPUTER,
+  SCAN_WORDS_OLD_SERVER,
+} from "./errors.js";
 
 const site = vi.hoisted(() => ({ on: false }));
 vi.mock("../platform/demoSite.js", () => ({
@@ -575,5 +584,18 @@ describe("language health asks the server the calls use", () => {
       own: { health: { version: "1" } },
     });
     expect(String(local.mock.calls[0]![0])).toBe("http://127.0.0.1:9000/health");
+  });
+});
+
+describe("the note on scanned pages read from the phone's words", () => {
+  it("names the server or the computer, and says to update only an older one", () => {
+    expect(scanNoteFor({ scanEngine: true }, false)).toBeNull();
+    expect(scanNoteFor({ scanEngine: true }, true)).toBeNull();
+    expect(scanNoteFor({}, false)).toBe(SCAN_WORDS_OLD_SERVER);
+    expect(scanNoteFor({}, true)).toBe(SCAN_WORDS_OLD_COMPUTER);
+    expect(scanNoteFor({ scanEngine: false }, false)).toBe(SCAN_WORDS_NO_PHOTOS);
+    expect(scanNoteFor({ scanEngine: false }, true)).toBe(SCAN_WORDS_NO_PHOTOS_COMPUTER);
+    // No answer: the import's own trouble line says what is needed.
+    expect(scanNoteFor(null, false)).toBeNull();
   });
 });
