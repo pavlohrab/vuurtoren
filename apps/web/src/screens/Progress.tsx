@@ -91,15 +91,36 @@ export function Progress() {
       {q.isPending ? (
         <Skeleton style={{ height: 110, borderRadius: 10 }} />
       ) : s ? (
+        // The counts may be refetched as the page opens (another screen had them): they roll only
+        // once that refetch is back, for a sync that brings new ones while the page is open.
         <div className="stat-grid">
           {/* The estimate is only meaningful once there is a collection to read, and words in
               it: below 200 it shows its floor (200), which read as 200 words beside 0 known. */}
           {synced && s.known + s.learning >= 200 ? (
-            <Stat value={s.vocabEstimate} label="Estimated vocabulary" />
+            <Stat
+              value={s.vocabEstimate}
+              label="Estimated vocabulary"
+              animated={q.isFetchedAfterMount}
+            />
           ) : null}
-          <Stat value={s.known} label="Known words" state="known" />
-          <Stat value={s.learning} label="Learning" state="learning" />
-          <Stat value={s.unknown} label="New words" state="unknown" />
+          <Stat
+            value={s.known}
+            label="Known words"
+            animated={q.isFetchedAfterMount}
+            state="known"
+          />
+          <Stat
+            value={s.learning}
+            label="Learning"
+            animated={q.isFetchedAfterMount}
+            state="learning"
+          />
+          <Stat
+            value={s.unknown}
+            label="New words"
+            animated={q.isFetchedAfterMount}
+            state="unknown"
+          />
           {coverage !== null ? (
             <Stat value={pct(coverage)} label="Words you know in your texts" />
           ) : null}
@@ -146,12 +167,14 @@ function Stat({
   value: raw,
   label,
   state,
+  animated = true,
 }: {
   value: number | string;
   label: string;
   state?: "known" | "learning" | "unknown";
+  animated?: boolean;
 }) {
-  const value = typeof raw === "number" ? <Count value={raw} /> : raw;
+  const value = typeof raw === "number" ? <Count value={raw} animated={animated} /> : raw;
   if (state) {
     return (
       <Link to="/words/all" search={{ state }} className="stat stat--link">
