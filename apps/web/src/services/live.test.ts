@@ -17,6 +17,7 @@ import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
 import { loadStarterWords } from "./starterWords.js";
 import type { AppServices } from "./types.js";
+import { OLD_SERVER_SCAN } from "./errors.js";
 
 /** Common words the learner already knows; the rest of the text is new to them. */
 const KNOWN = ["de", "een", "in", "en", "ik", "zie", "het", "is", "mooi", "huis"];
@@ -70,10 +71,16 @@ function fakeBackend(opts: {
   ocr?: boolean;
   /** The language server's analyzer version, as `/health` gives it. */
   analyzer?: string;
+  /** `/analyze/text` answers (no tokens) instead of failing. */
+  analyze?: boolean;
+  /** `/ocr/text`: its status (default 200) and the review flags it gives. */
+  ocrText?: { status?: number; flags?: unknown[] };
 }) {
   const calls: string[] = [];
   const glossRequests: string[][] = [];
   const nlpCalls: string[] = [];
+  /** The bodies sent to `/ocr/text`. */
+  const ocrTextBodies: { pages: unknown[]; review: boolean }[] = [];
   const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     const body = (typeof init?.body === "string" ? JSON.parse(init.body) : {}) as Record<
@@ -91,6 +98,27 @@ function fakeBackend(opts: {
     if (u.includes("/nlp/extract/pdf"))
       return Response.json({ text: "", title: "", pages: 1, needs_ocr: true });
     if (u.includes("/nlp/")) nlpCalls.push(u.slice(u.indexOf("/nlp/") + 4));
+    if (u.includes("/nlp/ocr/text")) {
+      ocrTextBodies.push(body as { pages: unknown[]; review: boolean });
+      const status = opts.ocrText?.status ?? 200;
+      if (status !== 200) return Response.json({ detail: "Not Found" }, { status });
+      const pages = body["pages"] as { n: number; width: number; height: number }[];
+      return Response.json({
+        text: "Het huis is groot.",
+        confidence: 0.9,
+        pages: pages.length,
+        ...(body["review"]
+          ? {
+              review: {
+                pages: pages.map((p) => ({ ...p, confidence: 0.9, image: "" })),
+                flags: opts.ocrText?.flags ?? [],
+              },
+            }
+          : {}),
+      });
+    }
+    if (opts.analyze && u.includes("/nlp/analyze/text"))
+      return Response.json((body["texts"] as string[]).map(() => ({ tokens: [] })));
     if (u.includes("/nlp/translate/align")) {
       const items = body["items"] as { text: string; spans: [number, number][] }[];
       return Response.json(
@@ -156,7 +184,7 @@ function fakeBackend(opts: {
     };
     return Response.json({ result: answer(action, params), error: null });
   });
-  return { fetchFn, calls, glossRequests, nlpCalls };
+  return { fetchFn, calls, glossRequests, nlpCalls, ocrTextBodies };
 }
 
 async function setup(
@@ -578,6 +606,99 @@ describe("live text import", () => {
       /needs text recognition/,
     );
     expect(await services.ocrAvailable()).toBe(false);
+  });
+});
+
+describe("live scan import", () => {
+  const pageWith = (n: number, words: string[]) => ({
+    n,
+    width: 1000,
+    height: 1400,
+    words: words.map((text, i) => ({
+      text,
+      conf: 0.9,
+      x: 0.1 * i,
+      y: 0.1,
+      w: 0.1,
+      h: 0.02,
+      block: 0,
+      line: 0,
+    })),
+  });
+  function fakeScanner() {
+    return {
+      available: vi.fn(async () => ({ ok: true as const })),
+      scan: vi.fn(async () => ({ cancelled: true as const })),
+      list: vi.fn(async () => []),
+      read: vi.fn(async (_id: string, n: number) => pageWith(n, ["Het", "huis"])),
+      photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      discard: vi.fn(async () => {}),
+    };
+  }
+  const FLAG = {
+    start: 4,
+    end: 8,
+    word: "huis",
+    reason: "low",
+    conf: 0.3,
+    suggestions: [],
+    box: { page: 1, x: 0.1, y: 0.1, w: 0.1, h: 0.02 },
+  };
+  const SCAN = { kind: "scan" as const, scan: { id: "s1", pages: 2 } };
+
+  async function scanSetup(backendOpts: Parameters<typeof fakeBackend>[0] = {}) {
+    const backend = fakeBackend({ analyze: true, ...backendOpts });
+    const { repo } = await setup(backend);
+    repoToClose = repo;
+    const scanner = fakeScanner();
+    const services = createLiveServices(repo, { pageScanner: scanner });
+    return { backend, repo, scanner, services };
+  }
+
+  it("reads every page on the phone, sends only words, and adds the text", async () => {
+    const { backend, repo, scanner, services } = await scanSetup();
+    const progress: string[] = [];
+    const id = await services.importText(SCAN, (m) => progress.push(m));
+    expect(progress).toEqual(
+      expect.arrayContaining([
+        "Reading page 1 of 2…",
+        "Reading page 2 of 2…",
+        "Cleaning up and checking the text…",
+      ]),
+    );
+    expect(backend.ocrTextBodies).toHaveLength(1);
+    expect(backend.ocrTextBodies[0]?.pages).toHaveLength(2);
+    expect(backend.nlpCalls.filter((c) => c === "/ocr" || c.startsWith("/ocr?"))).toEqual([]);
+    expect(backend.nlpCalls.filter((c) => c.startsWith("/thumbnail"))).toEqual([]);
+    const text = await repo.getText(id);
+    expect(text?.content).toBe("Het huis is groot.");
+    expect(text?.sourceKind).toBe("image");
+    expect(scanner.discard).toHaveBeenCalledTimes(1);
+    expect(scanner.discard).toHaveBeenCalledWith("s1");
+  });
+
+  it("shows the check screen with the phone's own photos", async () => {
+    const { scanner, services } = await scanSetup({ ocrText: { flags: [FLAG] } });
+    const review = vi.fn(async ({ text }: { text: string }) => text);
+    await services.importText(SCAN, undefined, { review });
+    const shown = review.mock.calls[0]?.[0] as unknown as {
+      pages: { image: string; width: number; height: number }[];
+    };
+    expect(shown.pages[0]?.image).toBe("data:image/jpeg;base64,AA");
+    expect(shown.pages[0]?.width).toBe(10);
+    expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
+  });
+
+  it("an old server gets a clear message and the scan stays", async () => {
+    const { scanner, services } = await scanSetup({ ocrText: { status: 404 } });
+    await expect(services.importText(SCAN)).rejects.toThrow(OLD_SERVER_SCAN);
+    expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("a failed analysis keeps the scan", async () => {
+    const { scanner, services } = await scanSetup({ analyze: false });
+    await expect(services.importText(SCAN)).rejects.toThrow();
+    expect(scanner.discard).not.toHaveBeenCalled();
   });
 });
 
