@@ -112,8 +112,13 @@ function allowHost(sync: DesktopSync, url: string): Promise<void> {
 /**
  * A `fetch` sent by the desktop app, only to addresses the user allowed. Failures of the bridge
  * (no network, a refused address) surface as a `TypeError`, like a failed browser fetch.
+ * `timeoutSecs`: how long the app waits for an answer (its default is 2 min).
  */
-export function desktopFetch(sync: DesktopSync, pinned?: string): typeof fetch {
+export function desktopFetch(
+  sync: DesktopSync,
+  pinned?: string,
+  timeoutSecs?: number,
+): typeof fetch {
   return async (input, init) => {
     let method: string;
     let res: Awaited<ReturnType<DesktopSync["fetch"]>>;
@@ -122,7 +127,11 @@ export function desktopFetch(sync: DesktopSync, pinned?: string): typeof fetch {
       const req = await wireRequest(input, init);
       method = req.method;
       // "Connect a phone": only the computer's certificate from the QR code is trusted.
-      res = await sync.fetch(pinned ? { ...req, pinned } : req);
+      res = await sync.fetch({
+        ...req,
+        ...(pinned ? { pinned } : {}),
+        ...(timeoutSecs ? { timeoutSecs } : {}),
+      });
     } catch (e) {
       throw new TypeError(e instanceof Error ? e.message : String(e), { cause: e });
     }

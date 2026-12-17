@@ -1,9 +1,10 @@
 /**
- * Can this device add a new text? A computer analyses texts itself; a phone needs its server (a
- * phone alone has no language server). Without one, "Add text" is not offered on the phone: its
- * texts come from the computer through sync. A phone linked to its own computer doesn't add texts
- * either: you add them on the computer. Nor while its server can't be reached: a text added then
- * would wait without an analysis. Nor in the browser app without a server.
+ * Can this device add a new text? A computer analyses texts itself; a phone needs its server or
+ * the computer it is paired with (a phone alone has no language server). Without one, "Add text"
+ * is not offered on the phone: its texts come from the computer through sync. A phone paired with
+ * its computer adds texts through it, and Add text says what is needed while the computer is away.
+ * Not while a phone's server can't be reached: a text added then would wait without an analysis.
+ * Nor in the browser app without a server.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
@@ -58,5 +59,5 @@ export function useCanAddTexts(): boolean {
   if (state === "alone" || state === "unknown") return false;
   if (!phone) return true;
   const place = sync.isSuccess ? sync.data.place : null;
-  return place?.kind === "server" && !place.computer && !away;
+  return place?.kind === "server" && (place.computer === true || !away);
 }

@@ -288,11 +288,15 @@ export type KnownUndo =
   | { noteId: number }
   | { cards: { cardId: number; schedule: CardSchedule | null; suspended: boolean }[] };
 
+/** A phone paired with its computer: ready to add texts through it, or what stands in the way. */
+export type ComputerState = { ready: true } | { ready: false; message: string };
+
 /**
  * The language server the language calls use, resolved at each call. `here`: this computer, or
  * the default address. `server`: the synced server, with this computer behind it. `paired`: the
  * server a phone (or the web app) syncs with, with its token. `own`: an address the learner set.
- * `alone`: the browser app with no server. `none`: a phone without a server.
+ * `alone`: the browser app with no server. `none`: a phone without a server (a phone paired
+ * with its computer adds texts through the computer, apart from these calls).
  */
 export type LanguageConnection = {
   where: "here" | "server" | "paired" | "own" | "alone" | "none";
@@ -508,6 +512,12 @@ export interface AppServices
   };
   /** Can the language server read photos and scanned pages? (its `/health` says; false when unreachable) */
   ocrAvailable(): Promise<boolean>;
+  /**
+   * A phone paired with its computer: can it add texts through the computer now (an answer
+   * within 5 s)? If not, what stands in the way. Null when the phone is not paired with a
+   * computer.
+   */
+  computerState(): Promise<ComputerState | null>;
   /** Where texts are analysed now: the synced server (with this computer behind it) or here. */
   analysisPlace?(): Promise<{ where: "server"; url: string } | { where: "here" }>;
   /** The language server every language call uses now: where it is and its address. */

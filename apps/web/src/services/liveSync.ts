@@ -56,7 +56,8 @@ import { LoggedOutError, SyncPlaceError } from "../sync/errors.js";
 import { serverStore } from "../sync/serverStore.js";
 import { webdavStore } from "../sync/webdavStore.js";
 import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./syncTypes.js";
-import { OurError } from "./errors.js";
+import { COMPUTER_NO_TOKEN, OurError } from "./errors.js";
+import { syncFailed } from "./degraded.js";
 
 const STORAGE_KEY = "vuurtoren.sync";
 /**
@@ -94,6 +95,26 @@ const MIN_GAP_MS = 5_000;
 const QUIET_MS = 5_000;
 /** Problems listed in Settings. */
 const PROBLEMS_KEPT = 20;
+/**
+ * A phone's way to its computer's language server (`computerLanguageServer`), or why it is
+ * paired but can't use it.
+ */
+export type ComputerLink =
+  | {
+      url: string;
+      token: string;
+      fetch: typeof globalThis.fetch;
+      /** For the check whether the computer is there: its request ends after 5 s. */
+      check?: typeof globalThis.fetch;
+    }
+  | { unusable: string };
+/** How long the check whether a phone's computer is there waits for it, in seconds. */
+export const COMPUTER_CHECK_SECS = 5;
+/**
+ * How long a phone waits for its computer to add a text, in seconds: OCR of a scanned PDF, or
+ * the computer's language server starting first (`proxy.rs` waits 2 min for it, then 10 min).
+ */
+export const IMPORT_TIMEOUT_SECS = 900;
 
 interface Saved {
   place: SyncPlace;
@@ -1098,8 +1119,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
   /**
    * The language server of the server this device syncs with, for a device without one of its
    * own: the place's `/nlp` and its sync token. Null for other places and for the user's own
-   * computer (a phone linked to its computer reads what the computer sends; it adds no texts
-   * itself).
+   * computer (a phone linked to its computer asks it only to add texts: `computerLanguageServer`).
    */
   async function languageServer(opts: { evenWithOwn?: boolean } = {}): Promise<{
     url: string;
@@ -1130,5 +1150,39 @@ export function createLiveSync(deps: LiveSyncDeps) {
     };
   }
 
-  return { services, auto, languageServer, configured: () => read() !== null };
+  /**
+   * The language server of the computer this phone is paired with, for adding texts only: the
+   * computer's `/nlp`, the phone's sync token, and a fetch that trusts only the computer's pinned
+   * certificate. `unusable` when the phone is paired but can't use it (sync stopped, the token
+   * can't be read): what to do instead. Null for any other place.
+   */
+  async function computerLanguageServer(): Promise<ComputerLink | null> {
+    const saved = read();
+    const place = saved?.place;
+    if (place?.kind !== "server" || !place.pinned || !deps.desktop) return null;
+    // The computer refused this phone's token, so it is not sent there again.
+    if (saved?.stopped === "loggedOut" || saved?.stopped === "refused")
+      return { unusable: syncFailed("computer", saved.stopped) };
+    let token: string;
+    try {
+      token = place.kept ? ((await withToken(place)) as { token: string }).token : place.token;
+    } catch {
+      token = "";
+    }
+    if (!token) return { unusable: COMPUTER_NO_TOKEN };
+    return {
+      url: `${place.url.replace(/\/+$/, "")}/nlp`,
+      token,
+      fetch: desktopFetch(deps.desktop, place.pinned, IMPORT_TIMEOUT_SECS),
+      check: desktopFetch(deps.desktop, place.pinned, COMPUTER_CHECK_SECS),
+    };
+  }
+
+  return {
+    services,
+    auto,
+    languageServer,
+    computerLanguageServer,
+    configured: () => read() !== null,
+  };
 }

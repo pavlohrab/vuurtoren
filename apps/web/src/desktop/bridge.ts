@@ -212,6 +212,8 @@ export interface DesktopSync {
     body?: Uint8Array;
     /** "Connect a phone": the computer's certificate SHA-256 from the QR code, trusted alone. */
     pinned?: string;
+    /** How long the app waits for the answer, in seconds (default 120, at most 900). */
+    timeoutSecs?: number;
   }): Promise<{ status: number; headers: Record<string, string>; body: Uint8Array }>;
   /**
    * The typed code: ask the computer at `base` (a home-network address) to prove it knows the code,

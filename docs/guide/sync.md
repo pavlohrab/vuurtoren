@@ -29,7 +29,8 @@ Everything happens in **Settings → Your devices**.
 
 **Just your computer and an Android phone?** On the computer, choose Connect a phone → Show the QR
 code, and scan the QR code with the phone. There's no passphrase to make up. Keep the recovery key
-the computer shows you once. More on [Vuurtoren on your phone](../phones.md).
+the computer shows you once. On the same Wi-Fi, the phone can also add texts through the computer.
+More on [Vuurtoren on your phone](../phones.md).
 
 For the other options:
 
@@ -68,7 +69,9 @@ and the QR code private. If you prefer to keep the code inside Vuurtoren, use th
 You can remove a device again on the server's page.
 
 A phone that syncs with your server also uses it as the server that prepares texts, so it can
-prepare the texts you add on the phone. The desktop app doesn't need that, because it has its own.
+prepare the texts you add on the phone. A phone paired with your computer uses the computer for
+that, while both are on the same Wi-Fi and Vuurtoren is open on the computer. The desktop app
+doesn't need either, because it has its own.
 
 ## Start new sync
 

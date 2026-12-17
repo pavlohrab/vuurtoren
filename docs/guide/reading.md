@@ -20,8 +20,9 @@ your phone.
 **Read** also has 35 stories that come with the app, from A1 to B2. A course book (your textbook)
 goes in **Courses → Add a course book**, and you read it unit by unit.
 
-To add a text on Android, connect to your Vuurtoren server. You can also add it on your computer
-and sync it to the phone. See [On your phone](../phones.md).
+To add a text on Android, connect to your Vuurtoren server, or pair the phone with your computer.
+A paired phone adds texts while it is on the same Wi-Fi as the computer and Vuurtoren is open on
+the computer. You can also add a text on your computer and sync it to the phone. See [On your phone](../phones.md).
 
 ## The new words
 

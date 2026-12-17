@@ -51,6 +51,21 @@ export class OurError extends Error {
 
 /** Where adding texts works, said in the browser app (it has no language server of its own). */
 export const ADD_TEXTS_ELSEWHERE = "To add your own texts, use the desktop app or your own server.";
+/** A phone paired with its computer adds texts through it: said when the computer is away. */
+export const COMPUTER_AWAY =
+  "Adding a text needs your computer on the same Wi-Fi, with Vuurtoren open.";
+/** A phone gets its computer's sync again by scanning its code, which Your devices offers. */
+export const SCAN_AGAIN = "Open Settings → Your devices and press Scan the code again.";
+/** The computer moved to another sync option (410); the computer says the same (`lan.rs` MOVED). */
+export const COMPUTER_MOVED =
+  "Your computer syncs through another sync option now. On your phone, scan its new code, or choose that sync option in Settings → Your devices.";
+/** The computer no longer knows this phone (404 to its token). */
+export const COMPUTER_UNPAIRED = `Your computer did not accept this device. ${SCAN_AGAIN}`;
+/** A phone paired with its computer whose sync token can't be read from the key store. */
+export const COMPUTER_NO_TOKEN = `This phone no longer has its sync token for your computer. ${SCAN_AGAIN}`;
+/** The computer answered, without saying why its language server did not. */
+export const COMPUTER_NO_LANGUAGE_SERVER =
+  "The language server on your computer did not answer. Try again in a moment.";
 /** The same for a course book. */
 export const ADD_COURSE_ELSEWHERE =
   "Adding a course book needs the desktop app or your own server.";

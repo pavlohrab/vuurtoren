@@ -1,11 +1,10 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Camera, FileText, UploadCloud } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import { Button, Input, Spinner, Tabs, Textarea, useToast } from "@app/ui";
 import { useOcrAvailable } from "../desktop/DesktopSetup.js";
-import { currentDevice } from "../platform/index.js";
 import { sharedFor } from "../platform/share.js";
 import { useServices } from "../services/context.js";
 import type { ImportInput } from "../services/types.js";
@@ -27,6 +26,7 @@ import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
 import { DOWNLOAD_URL } from "../platform/demoSite.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
+import { useImportServer } from "../platform/importServer.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { StoryForm, useAIReady, type StoryPreset } from "./StoryForm.js";
@@ -229,15 +229,10 @@ export function ImportScreen() {
 
   // Photo import needs text recognition on the language server.
   const ocr = useOcrAvailable();
-  // A phone has no language server of its own: without its server a new text cannot be
-  // prepared here, so say so before anything is typed.
-  const phone = currentDevice().kind === "android";
-  const sync = useQuery({
-    queryKey: ["sync", "status"],
-    queryFn: () => services.syncStatus(),
-    enabled: phone,
-  });
-  const noServer = phone && sync.isSuccess && sync.data.place === null;
+  // A phone has no language server of its own: without its server, or its computer on the same
+  // Wi-Fi, a new text cannot be prepared here, so say so before anything is typed.
+  const importServer = useImportServer();
+  const noServer = importServer === "none";
   // Scan pages (Android): Google's scanner, the pages read on the phone.
   const pageScan = usePageScanner();
   const [scanUnavailable, setScanUnavailable] = useState<ScanUnavailable | null>(null);
@@ -562,6 +557,10 @@ export function ImportScreen() {
             Connect your server
           </Link>
           , or add the text on your computer: it comes here when you sync.
+        </div>
+      ) : typeof importServer === "object" ? (
+        <div className="k-hint import-needs-server" role="note">
+          {importServer.trouble}
         </div>
       ) : null}
       {alone || appState === "unknown" ? null : (

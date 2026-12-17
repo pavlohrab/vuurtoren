@@ -16,6 +16,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use tauri::Url;
 
@@ -233,6 +234,12 @@ pub fn check_request(url: &str, method: &str) -> Result<(Url, String), String> {
     Ok((parsed, m))
 }
 
+/// How long a sync request waits for its answer: two minutes, or what the page asks for, up to
+/// fifteen (adding a text through the computer: OCR, or its language server starting first).
+pub fn request_timeout(asked: Option<u64>) -> Duration {
+    Duration::from_secs(asked.unwrap_or(120).clamp(1, 900))
+}
+
 /// The address a permission is kept for: scheme, host and port (`https://dav.example.org`).
 pub fn origin(url: &Url) -> String {
     url.origin().ascii_serialization()
@@ -302,6 +309,16 @@ pub async fn read_capped(mut res: reqwest::Response, max: usize) -> Result<Vec<u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sync request waits two minutes; adding a text through the computer (OCR, a language
+    /// server that starts) may ask for longer, up to fifteen minutes.
+    #[test]
+    fn a_request_may_ask_for_a_longer_wait() {
+        assert_eq!(request_timeout(None), Duration::from_secs(120));
+        assert_eq!(request_timeout(Some(900)), Duration::from_secs(900));
+        assert_eq!(request_timeout(Some(100_000)), Duration::from_secs(900));
+        assert_eq!(request_timeout(Some(0)), Duration::from_secs(1));
+    }
 
     #[test]
     fn folders_move_aside_and_back() {

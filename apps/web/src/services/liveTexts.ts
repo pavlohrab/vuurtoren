@@ -50,7 +50,7 @@ import {
 import { DEFAULT_STAIRCASE, type LearnerCache } from "./liveLearner.js";
 import { fetchTexts } from "./textBatch.js";
 import { asOldest } from "./liveStories.js";
-import { nlpOutage } from "./liveSettings.js";
+import { computerFailure, nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError } from "./ocrReview.js";
 import { OLD_SERVER_SCAN, OurError, waitingForAnalysis } from "./errors.js";
 import { currentDevice } from "../platform/index.js";
@@ -128,6 +128,11 @@ export interface LiveTextsDeps {
   repo: VuurtorenRepository;
   settings: () => Promise<Settings>;
   nlp: () => Promise<NlpClient>;
+  /**
+   * The language server for adding a text: a phone paired with its computer uses the computer's
+   * (`computer: true`). Default: `nlp`.
+   */
+  importNlp?: () => Promise<{ client: NlpClient; computer: boolean }>;
   learner: LearnerCache;
   dictionary: LiveDictionary;
   /** After importing a PDF or a photo: make its cover (best effort; liveLibrary). */
@@ -167,6 +172,7 @@ export function createLiveTexts({
   repo,
   settings,
   nlp,
+  importNlp,
   learner,
   dictionary,
   autoCover,
@@ -195,8 +201,8 @@ export function createLiveTexts({
     };
   }
 
-  async function analyzeText(content: string): Promise<TextAnalysis> {
-    const client = await nlp();
+  async function analyzeText(content: string, through?: NlpClient): Promise<TextAnalysis> {
+    const client = through ?? (await nlp());
     const chunks = chunkText(content);
     const analyses = await client.analyzeText(
       "nl",
@@ -230,9 +236,10 @@ export function createLiveTexts({
   /** The language server's analysis of a text, stored or not yet. */
   async function analysisOf(
     text: Pick<StoredText, "content" | "sourceKind" | "tokens">,
+    client?: NlpClient,
   ): Promise<TextAnalysis> {
     try {
-      const analysis = await analyzeText(text.content);
+      const analysis = await analyzeText(text.content, client);
       if (text.sourceKind === "ai" && !analysis.tokens.some((t) => t.is_word))
         throw new Error("The server that prepares texts returned no words for the story.");
       return analysis;
@@ -453,6 +460,131 @@ export function createLiveTexts({
     return textId;
   }
 
+  /** Add a text through `client`: read it (a page, a PDF, a photo), analyse it, store it. */
+  async function importWith(
+    client: NlpClient,
+    input: ImportInput,
+    onProgress: ((msg: string) => void) | undefined,
+    opts: ImportOptions,
+  ): Promise<string> {
+    /** OCR, then (when asked for and something looks misread) the learner's review. */
+    const recognise = async (file: File): Promise<string> => {
+      const r = await client.ocr(file, "nl", file.name, { review: Boolean(opts.review) });
+      if (!opts.review || !r.review || r.review.flags.length === 0) return r.text;
+      onProgress?.("Waiting for you to check the text…");
+      const checked = await opts.review({
+        text: r.text,
+        flags: r.review.flags,
+        pages: r.review.pages,
+      });
+      if (checked === null) throw new ImportCancelledError();
+      return checked;
+    };
+    /**
+     * Pages scanned on the phone: read there, page by page; only the words go to the server,
+     * which cleans and checks the text. The check screen shows the phone's own photos.
+     */
+    const readScan = async (scan: { id: string; pages: number }): Promise<string> => {
+      const scanner = pageScanner();
+      if (!scanner) throw new OurError("Scanning pages needs the Android app.");
+      const pages: OcrTextPage[] = [];
+      for (let n = 1; n <= scan.pages; n++) {
+        onProgress?.(`Reading page ${n} of ${scan.pages}…`);
+        pages.push(await scanner.read(scan.id, n));
+      }
+      onProgress?.("Cleaning up and checking the text…");
+      let r: OcrResult;
+      try {
+        r = await client.ocrText(pages, "nl", { review: Boolean(opts.review) });
+      } catch (e) {
+        if (e instanceof NlpError && (e.status === 404 || e.status === 405))
+          throw new OurError(OLD_SERVER_SCAN, { cause: e });
+        throw e;
+      }
+      if (!opts.review || !r.review || r.review.flags.length === 0) return r.text;
+      const shown = await Promise.all(
+        r.review.pages.map(async (p) => ({ ...p, ...(await scanner.photo(scan.id, p.n)) })),
+      );
+      onProgress?.("Waiting for you to check the text…");
+      const checked = await opts.review({
+        text: r.text,
+        flags: r.review.flags,
+        pages: shown.map(({ src, ...p }) => ({ ...p, image: src })),
+      });
+      if (checked === null) throw new ImportCancelledError();
+      return checked;
+    };
+    let title: string;
+    let content: string;
+    let ref: string | undefined;
+    if (input.kind === "paste" || input.kind === "talk") {
+      content = input.content;
+      title = input.title?.trim() || titleFrom(content);
+      ref = input.ref;
+    } else if (input.kind === "url") {
+      onProgress?.("Fetching the page…");
+      const page = await client.extractUrl(input.url);
+      content = page.text;
+      title = (page.title && pageTitle(page.title, page.url)) || titleFrom(content);
+      ref = page.url;
+    } else if (input.kind === "pdf") {
+      onProgress?.("Reading the PDF…");
+      const pdf = await client.extractPdf(input.file, input.file.name);
+      if (pdf.needs_ocr) {
+        if ((await client.health().catch(() => null))?.ocr === false) {
+          throw new OurError(
+            "This PDF is scanned. Reading scanned pages needs text recognition, which the server that prepares texts does not have.",
+          );
+        }
+        onProgress?.(
+          "This PDF is scanned, so Vuurtoren is reading the text from the pages. This can take a while…",
+        );
+        content = await recognise(input.file);
+      } else content = pdf.text;
+      title = input.title?.trim() || pdfTitle(pdf.title, content, input.file.name);
+      ref = input.file.name;
+    } else if (input.kind === "scan") {
+      content = await readScan(input.scan);
+      title = input.title?.trim() || titleFrom(content);
+    } else {
+      onProgress?.("Recognizing text in the photo…");
+      content = await recognise(input.file);
+      title = input.title?.trim() || titleFrom(content);
+      ref = input.file.name;
+    }
+    // Normalise line endings so paragraph detection ("\n\n") works for Windows text too.
+    content = content.replace(/\r\n?/g, "\n");
+    if (!content.trim()) throw new Error("No text found to import.");
+    const textId = nextUlid();
+    onProgress?.("Analyzing the text…");
+    // The text is stored only once its analysis is in, so a failed analysis leaves no text
+    // behind for a retry to double.
+    const sourceKind = input.kind === "scan" ? "image" : input.kind;
+    const analysis = await analysisOf({ content, sourceKind, tokens: null }, client);
+    await repo.append({
+      type: "TextImported",
+      textId,
+      title,
+      lang: (await settings()).lang,
+      source: ref === undefined ? { kind: sourceKind } : { kind: sourceKind, ref },
+      content,
+    });
+    // The text is in, so the import does not fail here: the reader analyses it when it opens.
+    await storeAnalysis({ id: textId, content }, analysis).catch((error: unknown) =>
+      console.warn("Could not save the text's analysis:", error),
+    );
+    if (input.kind === "pdf" || input.kind === "image") {
+      onProgress?.("Making a cover…");
+      await autoCover(textId, input.file, input.file.name, client);
+    }
+    // The text is in the library: the scan's photos leave the phone.
+    if (input.kind === "scan")
+      await pageScanner()
+        ?.discard(input.scan.id)
+        .catch((e: unknown) => console.warn("Could not delete the scanned pages:", e));
+    return textId;
+  }
+
   const services: Pick<
     AppServices,
     | "listTexts"
@@ -537,123 +669,18 @@ export function createLiveTexts({
       onProgress?: (msg: string) => void,
       opts: ImportOptions = {},
     ): Promise<string> {
-      const client = await nlp();
-      /** OCR, then (when asked for and something looks misread) the learner's review. */
-      const recognise = async (file: File): Promise<string> => {
-        const r = await client.ocr(file, "nl", file.name, { review: Boolean(opts.review) });
-        if (!opts.review || !r.review || r.review.flags.length === 0) return r.text;
-        onProgress?.("Waiting for you to check the text…");
-        const checked = await opts.review({
-          text: r.text,
-          flags: r.review.flags,
-          pages: r.review.pages,
-        });
-        if (checked === null) throw new ImportCancelledError();
-        return checked;
-      };
-      /**
-       * Pages scanned on the phone: read there, page by page; only the words go to the server,
-       * which cleans and checks the text. The check screen shows the phone's own photos.
-       */
-      const readScan = async (scan: { id: string; pages: number }): Promise<string> => {
-        const scanner = pageScanner();
-        if (!scanner) throw new OurError("Scanning pages needs the Android app.");
-        const pages: OcrTextPage[] = [];
-        for (let n = 1; n <= scan.pages; n++) {
-          onProgress?.(`Reading page ${n} of ${scan.pages}…`);
-          pages.push(await scanner.read(scan.id, n));
-        }
-        onProgress?.("Cleaning up and checking the text…");
-        let r: OcrResult;
-        try {
-          r = await client.ocrText(pages, "nl", { review: Boolean(opts.review) });
-        } catch (e) {
-          if (e instanceof NlpError && (e.status === 404 || e.status === 405))
-            throw new OurError(OLD_SERVER_SCAN, { cause: e });
-          throw e;
-        }
-        if (!opts.review || !r.review || r.review.flags.length === 0) return r.text;
-        const shown = await Promise.all(
-          r.review.pages.map(async (p) => ({ ...p, ...(await scanner.photo(scan.id, p.n)) })),
-        );
-        onProgress?.("Waiting for you to check the text…");
-        const checked = await opts.review({
-          text: r.text,
-          flags: r.review.flags,
-          pages: shown.map(({ src, ...p }) => ({ ...p, image: src })),
-        });
-        if (checked === null) throw new ImportCancelledError();
-        return checked;
-      };
-      let title: string;
-      let content: string;
-      let ref: string | undefined;
-      if (input.kind === "paste" || input.kind === "talk") {
-        content = input.content;
-        title = input.title?.trim() || titleFrom(content);
-        ref = input.ref;
-      } else if (input.kind === "url") {
-        onProgress?.("Fetching the page…");
-        const page = await client.extractUrl(input.url);
-        content = page.text;
-        title = (page.title && pageTitle(page.title, page.url)) || titleFrom(content);
-        ref = page.url;
-      } else if (input.kind === "pdf") {
-        onProgress?.("Reading the PDF…");
-        const pdf = await client.extractPdf(input.file, input.file.name);
-        if (pdf.needs_ocr) {
-          if ((await client.health().catch(() => null))?.ocr === false) {
-            throw new OurError(
-              "This PDF is scanned. Reading scanned pages needs text recognition, which the server that prepares texts does not have.",
-            );
-          }
-          onProgress?.(
-            "This PDF is scanned, so Vuurtoren is reading the text from the pages. This can take a while…",
-          );
-          content = await recognise(input.file);
-        } else content = pdf.text;
-        title = input.title?.trim() || pdfTitle(pdf.title, content, input.file.name);
-        ref = input.file.name;
-      } else if (input.kind === "scan") {
-        content = await readScan(input.scan);
-        title = input.title?.trim() || titleFrom(content);
-      } else {
-        onProgress?.("Recognizing text in the photo…");
-        content = await recognise(input.file);
-        title = input.title?.trim() || titleFrom(content);
-        ref = input.file.name;
+      const { client, computer } = importNlp
+        ? await importNlp()
+        : { client: await nlp(), computer: false };
+      try {
+        return await importWith(client, input, onProgress, opts);
+      } catch (e) {
+        // The paired computer did not answer, or can't add texts now: say what it needs.
+        const cause = e instanceof OurError ? e.cause : e;
+        const said = computer ? computerFailure(cause) : null;
+        if (said) throw new OurError(said, { cause });
+        throw e;
       }
-      // Normalise line endings so paragraph detection ("\n\n") works for Windows text too.
-      content = content.replace(/\r\n?/g, "\n");
-      if (!content.trim()) throw new Error("No text found to import.");
-      const textId = nextUlid();
-      onProgress?.("Analyzing the text…");
-      // The text is stored only once its analysis is in, so a failed analysis leaves no text
-      // behind for a retry to double.
-      const sourceKind = input.kind === "scan" ? "image" : input.kind;
-      const analysis = await analysisOf({ content, sourceKind, tokens: null });
-      await repo.append({
-        type: "TextImported",
-        textId,
-        title,
-        lang: (await settings()).lang,
-        source: ref === undefined ? { kind: sourceKind } : { kind: sourceKind, ref },
-        content,
-      });
-      // The text is in, so the import does not fail here: the reader analyses it when it opens.
-      await storeAnalysis({ id: textId, content }, analysis).catch((error: unknown) =>
-        console.warn("Could not save the text's analysis:", error),
-      );
-      if (input.kind === "pdf" || input.kind === "image") {
-        onProgress?.("Making a cover…");
-        await autoCover(textId, input.file, input.file.name, client);
-      }
-      // The text is in the library: the scan's photos leave the phone.
-      if (input.kind === "scan")
-        await pageScanner()
-          ?.discard(input.scan.id)
-          .catch((e: unknown) => console.warn("Could not delete the scanned pages:", e));
-      return textId;
     },
 
     async deleteText(textId: string): Promise<void> {

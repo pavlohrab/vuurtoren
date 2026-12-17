@@ -6,16 +6,17 @@ devices sync first.
 
 To add a new text directly on the phone, connect it to a Vuurtoren server. The server works out
 the words and grammar and provides translations. Pairing with your computer brings over texts
-the computer has already prepared.
+the computer has already prepared, and the phone can add texts through the computer while both
+are on the same Wi-Fi and Vuurtoren is open on the computer.
 
 ## What works where
 
-| What you want to do                                  | Phone alone | Paired with a computer | With a Vuurtoren server        |
-| ---------------------------------------------------- | ----------- | ---------------------- | ------------------------------ |
-| Read the app's stories or texts already on the phone | Yes         | Yes                    | Yes                            |
-| Review your cards or do a grammar lesson             | Yes         | Yes                    | Yes                            |
-| Get a new text from your computer                    | No          | On the same Wi-Fi      | When both can reach the server |
-| Add and prepare a new text on your phone             | No          | No                     | Yes                            |
+| What you want to do                                  | Phone alone | Paired with a computer                                 | With a Vuurtoren server        |
+| ---------------------------------------------------- | ----------- | ------------------------------------------------------ | ------------------------------ |
+| Read the app's stories or texts already on the phone | Yes         | Yes                                                    | Yes                            |
+| Review your cards or do a grammar lesson             | Yes         | Yes                                                    | Yes                            |
+| Get a new text from your computer                    | No          | On the same Wi-Fi                                      | When both can reach the server |
+| Add and prepare a new text on your phone             | No          | On the same Wi-Fi, with Vuurtoren open on the computer | Yes                            |
 
 With a server, **Add text → Photo → Scan pages** scans printed pages with Google's scanner and
 reads them on the phone. Only the text goes to the server. See
@@ -37,8 +38,10 @@ Without them the app can use your phone's Dutch voice, if one is installed.
    setup. If the camera doesn't work, type the address and the code the computer shows.
 3. The computer asks "Is this your phone?". Say yes.
 
-The phone syncs when both devices are on the same Wi-Fi and the computer app is running. Away
-from home, you can still read the texts already on your phone.
+The phone syncs when both devices are on the same Wi-Fi and the computer app is running. Then you
+can also add a text on the phone in **Add text** (**Paste**, **Web link**, **PDF** or **Photo**),
+and the computer prepares it. Away from home, you can still read the texts already on your phone,
+and **Add text** says that it needs your computer.
 
 If it stops syncing at home, your computer may have a new address on the Wi-Fi. Show the QR code
 again and scan it. To sync from anywhere, use WebDAV or your own server instead, see

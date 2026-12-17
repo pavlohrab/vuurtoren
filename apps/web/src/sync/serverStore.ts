@@ -5,6 +5,7 @@
  */
 import { type SyncStore, placeName } from "@app/db";
 import { SyncPlaceError, TokenRefusedError, readError, retryAfterMs } from "./errors.js";
+import { COMPUTER_MOVED } from "../services/errors.js";
 import { placeLabel } from "./labels.js";
 
 export function serverStore(
@@ -42,10 +43,7 @@ export function serverStore(
     // The user's computer moved to another place: it says where to go now.
     if (res.status === 410) {
       const said = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new SyncPlaceError(
-        said.error ??
-          "Your computer syncs through another sync option now. On your phone, scan its new code, or choose that sync option in Settings → Your devices.",
-      );
+      throw new SyncPlaceError(said.error ?? COMPUTER_MOVED);
     }
     return res;
   };
