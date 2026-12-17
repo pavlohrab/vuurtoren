@@ -12,8 +12,9 @@ you can also press **Write with AI** to get a new story at your level about a to
 
 On Android, **Photo → Scan pages** opens Google's scanner. It finds the page, straightens it and
 reads the text on your phone, and you can scan several pages in a row. The pages stay on your
-phone, and only the text goes to your server. Scanning needs Google Play services. Without them
-you can still use **Take photo** and **Choose photo**. A scan that was not added yet is listed
+phone, and only the text goes to your server. A phone paired with your computer can scan too,
+while both are on the same Wi-Fi and Vuurtoren is open on the computer. Scanning needs Google Play
+services. Without them you can still use **Take photo** and **Choose photo**. A scan that was not added yet is listed
 under **Saved scans** on the same tab. **Finish** adds it, and **Delete** removes its pages from
 your phone.
 
