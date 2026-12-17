@@ -179,3 +179,73 @@ for (const w of WIDTHS) {
     );
   });
 }
+
+test("B3: the tapped tab's pill grows (412); the sidebar stays as it was (1440)", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/?demo");
+  await expect(page.locator('a[href^="/read/"]').first()).toBeVisible({ timeout: 20000 });
+  const words = page.locator(".nav-link", { hasText: "Words" }).first();
+  // Watch every frame for a second from before the tap: the pill's transition is 150 ms.
+  const watching = page.evaluate(
+    () =>
+      new Promise<{ tab: string; kind: string; duration: unknown }[]>((done) => {
+        const seen = new Map<Animation, { tab: string; kind: string; duration: unknown }>();
+        const t0 = performance.now();
+        const look = () => {
+          for (const a of document.getAnimations()) {
+            const effect = a.effect as KeyframeEffect | null;
+            const tab = effect?.target?.closest(".nav-link");
+            if (effect?.pseudoElement !== "::before" || !tab || seen.has(a)) continue;
+            seen.set(a, {
+              tab: tab.textContent ?? "",
+              kind: a.constructor.name,
+              duration: effect.getTiming().duration,
+            });
+          }
+          if (performance.now() - t0 < 1000) requestAnimationFrame(look);
+          else done([...seen.values()]);
+        };
+        look();
+      }),
+  );
+  await words.click();
+  const seen = await watching;
+  expect(seen.filter((s) => s.kind === "CSSTransition").map((s) => s.tab)).toEqual(
+    expect.arrayContaining([expect.stringContaining("Words")]),
+  );
+  expect(seen.some((s) => s.tab?.includes("Read"))).toBe(false);
+  expect(seen.every((s) => s.duration === 150)).toBe(true);
+  expect(
+    await words.evaluate(
+      (el) => getComputedStyle(el.querySelector(".nav-icon")!, "::before").borderRadius,
+    ),
+  ).toBe("999px");
+  // The still: tap Practice and hold its pill 75 ms in.
+  const held = page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const look = () => {
+          const pill = document
+            .getAnimations()
+            .find(
+              (a) =>
+                (a.effect as KeyframeEffect | null)?.pseudoElement === "::before" &&
+                (a.effect as KeyframeEffect).target?.closest(".nav-link"),
+            );
+          if (!pill) return void requestAnimationFrame(look);
+          pill.pause();
+          pill.currentTime = 75;
+          done();
+        };
+        look();
+      }),
+  );
+  await page.locator(".nav-link", { hasText: "Practice" }).first().click();
+  await held;
+  await still(page, info, "b3-tab-412");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await finishAll(page);
+  await still(page, info, "b3-sidebar-1440");
+});

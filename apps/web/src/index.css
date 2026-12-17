@@ -140,8 +140,12 @@
   margin: 10px 10px;
   background: var(--hairline);
 }
-.nav-link svg {
+.nav-link svg,
+.nav-icon {
   flex: none;
+}
+.nav-icon {
+  display: inline-flex;
 }
 .shell[data-sidebar="collapsed"] .nav-label,
 .shell[data-sidebar="collapsed"] .nav-link .beta-tag,
@@ -723,12 +727,14 @@
   }
   .nav-link svg,
   .nav-more svg {
-    box-sizing: content-box;
     width: 24px;
     height: 24px;
+  }
+  /* The icon's box: the pill sits behind it. */
+  .nav-icon {
+    position: relative;
+    isolation: isolate;
     padding: 2px 14px;
-    border-radius: var(--radius-chip);
-    transition: background-color var(--dur-fast) var(--ease);
   }
   .nav-link:hover {
     background: none;
@@ -738,11 +744,27 @@
     background: none;
     color: var(--accent);
   }
-  /* The current tab: amber icon and label, a small pill behind the icon. */
-  .nav-link[data-status="active"] svg,
-  .nav-link[data-active] svg,
-  .nav-more[aria-expanded="true"] svg {
+  /* The current tab: amber icon and label, a small pill behind the icon. The tapped tab's pill
+     grows from the middle; the one it leaves goes at once, so only one thing moves. */
+  .nav-link .nav-icon::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: var(--radius-chip);
     background: var(--accent-soft);
+    opacity: 0;
+    transform: scaleX(0.6);
+  }
+  .nav-link[data-status="active"] .nav-icon::before,
+  .nav-link[data-active] .nav-icon::before,
+  .nav-more[aria-expanded="true"] .nav-icon::before {
+    opacity: 1;
+    transform: none;
+    transform-origin: center;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
   }
   /* The open More sheet: its tab shows it, like a page's tab. */
   .nav-more[aria-expanded="true"] {
