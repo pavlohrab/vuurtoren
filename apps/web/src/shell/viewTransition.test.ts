@@ -1,8 +1,13 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { renderHook } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createAppRouter } from "../router.js";
 import {
   backTransition,
   followHistory,
   routerViewTransition,
+  useFollowHistory,
   viewTransitionTypes,
 } from "./viewTransition.js";
 
@@ -45,5 +50,21 @@ describe("view transition types", () => {
     expect(backTransition()).toBe(false);
     vi.stubGlobal("CSS", { supports: () => true });
     expect(backTransition()).toEqual({ types: ["back"] });
+  });
+});
+
+describe("following history", () => {
+  it("a router not yet drawn still loads on navigate (no subscriber of ours)", async () => {
+    const router = createAppRouter(createMemoryHistory({ initialEntries: ["/library"] }));
+    expect(router.history.subscribers.size).toBe(0);
+    await router.navigate({ to: "/settings" });
+    expect(router.state.location.pathname).toBe("/settings");
+  });
+  it("follows from inside the tree: one subscriber under StrictMode, none after unmount", () => {
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    const { unmount } = renderHook(() => useFollowHistory(history), { wrapper: StrictMode });
+    expect(history.subscribers.size).toBe(1);
+    unmount();
+    expect(history.subscribers.size).toBe(0);
   });
 });

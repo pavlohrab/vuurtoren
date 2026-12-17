@@ -4,6 +4,7 @@
  * without view-transition types gets no transition at all, never the old whole-page cross-fade.
  * The motion itself is in styles.css (`:active-view-transition-type`).
  */
+import { useEffect } from "react";
 
 interface At {
   state: { __TSR_index?: number };
@@ -32,12 +33,23 @@ let lastAction: string | undefined;
  * (a `<Navigate replace>` from Words' home) finds the router's last screen one index lower,
  * so the index alone would call it a push.
  */
-export function followHistory(history: {
-  subscribe: (cb: (e: { action: { type: string } }) => void) => () => void;
-}): () => void {
+export function followHistory(history: Followed): () => void {
   return history.subscribe(({ action }) => {
     lastAction = action.type;
   });
+}
+
+interface Followed {
+  subscribe: (cb: (e: { action: { type: string } }) => void) => () => void;
+}
+
+/**
+ * `followHistory` while the app is drawn, next to RouterProvider. Never from outside the tree:
+ * a router whose history has no subscriber loads on navigate by itself, and one we left behind
+ * would stop that.
+ */
+export function useFollowHistory(history: Followed): void {
+  useEffect(() => followHistory(history), [history]);
 }
 
 type Types = (info: Parameters<typeof viewTransitionTypes>[0]) => string[] | false;

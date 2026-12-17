@@ -11,7 +11,7 @@ import { EmptyState } from "@app/ui";
 import type { RouterHistory } from "@tanstack/react-router";
 import { Root } from "./shell/Root.js";
 import { RouteError } from "./shell/CrashScreens.js";
-import { followHistory, routerViewTransition } from "./shell/viewTransition.js";
+import { routerViewTransition } from "./shell/viewTransition.js";
 
 /** An unknown URL: a short message and the way back, inside the shell. */
 function NotFound() {
@@ -247,7 +247,6 @@ export function createAppRouter(history?: RouterHistory) {
     defaultNotFoundComponent: NotFound,
     ...(history ? { history } : {}),
   });
-  followHistory(router.history);
   return router;
 }
 
