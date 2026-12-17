@@ -792,16 +792,34 @@ html:active-view-transition-type(back)::view-transition-new(root) {
 .k-toast-action:hover {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
-.k-toast[data-state="open"] {
-  animation: k-fade-in var(--dur) var(--ease);
+/* Toasts rise from the bottom edge and leave the same way. The rise is a transition from
+   @starting-style, so a toast that arrives while another moves never restarts. The exit stays a
+   keyframe: Radix keeps a closing toast in the page while an animation runs (Toast.tsx). */
+.k-toast {
+  transition:
+    opacity var(--dur-slow) var(--ease-out),
+    transform var(--dur-slow) var(--ease-out);
+}
+@starting-style {
+  .k-toast {
+    opacity: 0;
+    transform: translateY(100%);
+  }
 }
 .k-toast[data-state="closed"] {
-  animation: k-fade-out var(--dur) var(--ease);
+  animation: k-toast-out var(--dur) var(--ease-out) forwards;
 }
-/* A swipe follows the finger, comes back if let go early, and leaves if it was far enough.
+@keyframes k-toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+/* A swipe down follows the finger, comes back if let go early, and leaves if it was far enough.
    Radix sets the data-swipe state and the two variables. */
 .k-toast[data-swipe="move"] {
-  transform: translateX(var(--radix-toast-swipe-move-x));
+  transform: translateY(var(--radix-toast-swipe-move-y));
+  transition: none;
 }
 .k-toast[data-swipe="cancel"] {
   transform: none;
@@ -812,11 +830,26 @@ html:active-view-transition-type(back)::view-transition-new(root) {
 }
 @keyframes k-toast-swipe-out {
   from {
-    transform: translateX(var(--radix-toast-swipe-end-x));
+    transform: translateY(var(--radix-toast-swipe-end-y));
   }
   to {
-    transform: translateX(-100%);
+    transform: translateY(100%);
     opacity: 0;
+  }
+}
+/* Reduced motion: a toast fades in and out where it rests (data-rm-fade). */
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .k-toast[data-rm-fade] {
+      transform: none;
+    }
+  }
+  .k-toast[data-rm-fade][data-state="closed"] {
+    animation-name: k-fade-out-plain;
+  }
+  .k-toast[data-rm-fade][data-swipe="end"] {
+    transform: translateY(var(--radix-toast-swipe-end-y));
+    animation-name: k-fade-out-plain;
   }
 }
 .k-toast-title {
@@ -830,11 +863,6 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   from {
     opacity: 0;
     transform: translateY(4px);
-  }
-}
-@keyframes k-fade-out {
-  to {
-    opacity: 0;
   }
 }
 

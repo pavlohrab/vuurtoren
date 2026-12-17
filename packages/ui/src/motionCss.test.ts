@@ -85,3 +85,22 @@ describe("inspector tabs (C7)", () => {
     expect(css).toMatch(/--tab-from:\s*-16px/);
   });
 });
+
+describe("toasts (D4, D5)", () => {
+  it("enter by transition from below and swipe down", () => {
+    const rules = cssRules(css);
+    expect(
+      rules.find((r) => r.at.includes("@starting-style") && r.selector.includes(".k-toast"))?.body,
+    ).toMatch(/transform:\s*translateY\(100%\)/);
+    expect(rules.find((r) => r.selector === '.k-toast[data-swipe="move"]')?.body).toMatch(
+      /translateY\(var\(--radix-toast-swipe-move-y\)\)/,
+    );
+  });
+  it("leave the way they came, and only fade under reduced motion", () => {
+    expect(frames("k-toast-out")).toMatch(/opacity:\s*0; transform:\s*translateY\(100%\)/);
+    const rmExit = rm().find((r) =>
+      r.selector.includes('.k-toast[data-rm-fade][data-state="closed"]'),
+    );
+    expect(rmExit?.body).toMatch(/animation-name:\s*k-fade-out-plain/);
+  });
+});

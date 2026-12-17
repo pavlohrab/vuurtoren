@@ -491,3 +491,93 @@ test("C7: inspector tabs slide in (1440)", async ({ page }, info) => {
   await holdNext(page, ".k-inspector", 100, () => tab.click());
   await still(page, info, "c7-tabs-1440");
 });
+
+/** Deletes the first text whose menu is on the page, and confirms. */
+async function deleteAText(page: Page) {
+  await page
+    .getByRole("button", { name: /^More for / })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: /^Delete/ }).click();
+  await page.locator(".k-dialog").getByRole("button", { name: "Delete" }).click();
+}
+
+for (const w of WIDTHS) {
+  test(`D4 D5: toasts come from the bottom edge and leave the same way (${w})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: w, height: w < 700 ? 915 : 900 });
+    await page.goto("/?demo");
+    await expect(page.getByRole("button", { name: /^More for / }).first()).toBeVisible({
+      timeout: 20000,
+    });
+    await deleteAText(page);
+    const toasts = page.locator(".k-toast");
+    await expect(toasts.first()).toContainText("Text deleted");
+    await expect(toasts.first()).toHaveCSS("transform", "none");
+    // While the second arrives, every animation on the first: it moves up by `translate`, and
+    // its own entry never plays again.
+    const watched = page.evaluate(
+      () =>
+        new Promise<string[]>((done) => {
+          const first = document.querySelector(".k-toast")!;
+          const seen = new Map<Animation, string>();
+          const t0 = performance.now();
+          const look = () => {
+            for (const a of first.getAnimations()) {
+              if (seen.has(a)) continue;
+              const frames = (a.effect as KeyframeEffect).getKeyframes();
+              seen.set(
+                a,
+                `${a.constructor.name}:${frames.some((f) => "translate" in f) ? "translate" : "other"}`,
+              );
+            }
+            if (performance.now() - t0 < 2500 && document.querySelectorAll(".k-toast").length < 2)
+              requestAnimationFrame(look);
+            else setTimeout(() => done([...seen.values()]), 50);
+          };
+          look();
+        }),
+    );
+    await deleteAText(page);
+    const seen = await watched;
+    await freezeAt(page, 150);
+    expect(seen).toContain("Animation:translate");
+    expect(seen.filter((x) => x.startsWith("CSSAnimation"))).toEqual([]);
+    await still(page, info, `d4-stack-${w}`);
+  });
+}
+
+test("D4: under reduced motion a toast fades in where it rests", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?demo");
+  await expect(page.getByRole("button", { name: /^More for / }).first()).toBeVisible({
+    timeout: 20000,
+  });
+  const sampled = page.evaluate(
+    () =>
+      new Promise<{ t: string[]; o: number[] }>((done) => {
+        const t: string[] = [];
+        const o: number[] = [];
+        const wait = () => {
+          const el = document.querySelector(".k-toast");
+          if (!el) return void requestAnimationFrame(wait);
+          const read = () => {
+            const cs = getComputedStyle(el);
+            t.push(cs.transform);
+            o.push(Number(cs.opacity));
+            if (t.length < 3) setTimeout(read, 100);
+            else done({ t, o });
+          };
+          read();
+        };
+        wait();
+      }),
+  );
+  await deleteAText(page);
+  const { t, o } = await sampled;
+  expect(new Set(t)).toEqual(new Set(["none"]));
+  expect(o).toEqual([...o].sort((a, b) => a - b));
+  await expect(page.locator(".k-toast")).toHaveCSS("opacity", "1");
+});

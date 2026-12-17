@@ -45,9 +45,9 @@ test("a swiped toast follows the finger and comes back if let go early", async (
   await page.waitForTimeout(400);
   await toast.evaluate((el) => {
     el.setAttribute("data-swipe", "move");
-    (el as HTMLElement).style.setProperty("--radix-toast-swipe-move-x", "-30px");
+    (el as HTMLElement).style.setProperty("--radix-toast-swipe-move-y", "30px");
   });
-  await expect(toast).toHaveCSS("transform", "matrix(1, 0, 0, 1, -30, 0)");
+  await expect(toast).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 30)");
   await toast.evaluate((el) => el.setAttribute("data-swipe", "cancel"));
   await expect(toast).toHaveCSS("transform", "none");
 });
