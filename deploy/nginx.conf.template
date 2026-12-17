@@ -120,7 +120,23 @@ server {
         proxy_set_header Authorization "";
         proxy_read_timeout 120s;      # OCR of multi-page scans is slow
         client_max_body_size 32m;     # PDF/image uploads (service limit is 30 MB)
-        # keep uploads (scanned pages) in memory, never in a temporary file
+    }
+
+    # A scanned page's photo: as /nlp/, but the body stays in memory, never in a temporary file.
+    location = /nlp/ocr/page {
+        auth_request /_vuurtoren_auth_nlp;
+        error_page 401 = @vuurtoren_signin_required;
+        resolver 127.0.0.11 valid=10s;
+        set $nlp_upstream http://nlp:8000;
+        rewrite ^/nlp/(.*)$ /$1 break;
+        proxy_pass $nlp_upstream;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Cookie "";
+        proxy_set_header Authorization "";
+        proxy_read_timeout 120s;
+        client_max_body_size 32m;
         client_body_buffer_size 32m;
     }
 
