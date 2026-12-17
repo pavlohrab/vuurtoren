@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-page-scan"
+description = "Enables the page_scan command without any pre-configured scope."
+commands.allow = ["page_scan"]
+
+[[permission]]
+identifier = "deny-page-scan"
+description = "Denies the page_scan command without any pre-configured scope."
+commands.deny = ["page_scan"]

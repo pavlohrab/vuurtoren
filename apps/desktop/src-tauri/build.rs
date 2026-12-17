@@ -49,6 +49,13 @@ fn main() {
             "lan_firewall",
             "lan_firewall_allow",
             "app_exit",
+            "page_scan_available",
+            "page_scan",
+            "page_scan_list",
+            "page_scan_read",
+            "page_scan_photo",
+            "page_scan_discard",
+            "page_scan_bench_mirror",
         ]),
     ))
     .expect("failed to run tauri-build");

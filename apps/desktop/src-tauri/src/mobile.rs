@@ -1,6 +1,8 @@
 //! What only a phone has: the QR scanner (to connect to a server), Android App Links
 //! and, on Android, the sync key in the Android Keystore through the Kotlin plugin
-//! `KeystorePlugin` (gen/android/app/src/main/java/app/vuurtoren/KeystorePlugin.kt).
+//! `KeystorePlugin` (gen/android/app/src/main/java/app/vuurtoren/KeystorePlugin.kt), and the
+//! page scanner through `PageScanPlugin` (Google's document scanner, pages read with ML Kit on
+//! the phone; the photos stay in the app's private files).
 
 use std::sync::Arc;
 
@@ -16,14 +18,94 @@ pub fn app_exit(app: AppHandle) {
     app.exit(0);
 }
 
-/// The phone's plugins: the QR scanner, links, and the key store.
+/// The phone's plugins: the QR scanner, links, the key store and the page scanner.
 pub fn plugins(builder: tauri::Builder<Wry>) -> tauri::Builder<Wry> {
     let builder = builder
         .plugin(tauri_plugin_barcode_scanner::init())
         .plugin(tauri_plugin_deep_link::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(android::plugin());
+    let builder = builder
+        .plugin(android::plugin())
+        .plugin(android::page_scan_plugin());
     builder
+}
+
+/// One call to the Kotlin `PageScanPlugin` (Android), or the answer that there is none.
+#[cfg(target_os = "android")]
+async fn page_scan_call(
+    app: &AppHandle,
+    command: &str,
+    args: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    use tauri::Manager as _;
+    let scan = app.state::<android::PageScan>();
+    scan.0
+        .run_mobile_plugin_async::<serde_json::Value>(command, args)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "android"))]
+async fn page_scan_call(
+    _app: &AppHandle,
+    _command: &str,
+    _args: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    Err("Scanning pages needs Android.".into())
+}
+
+/// Google Play services are there: `{ok: true}` or `{ok: false, reason: "no-play-services"}`.
+#[tauri::command]
+pub async fn page_scan_available(app: AppHandle) -> Result<serde_json::Value, String> {
+    page_scan_call(&app, "available", serde_json::json!({})).await
+}
+
+/// Open Google's scanner: `{id, pages}`, `{cancelled: true}` or `{unavailable: reason}`.
+#[tauri::command]
+pub async fn page_scan(app: AppHandle) -> Result<serde_json::Value, String> {
+    page_scan_call(&app, "scan", serde_json::json!({})).await
+}
+
+/// The scans kept on the phone, newest first: `{scans: [{id, created, pages}]}`.
+#[tauri::command]
+pub async fn page_scan_list(app: AppHandle) -> Result<serde_json::Value, String> {
+    page_scan_call(&app, "list", serde_json::json!({})).await
+}
+
+/// Page `n` of scan `id` read on the phone: `{n, width, height, words}`.
+#[tauri::command]
+pub async fn page_scan_read(
+    app: AppHandle,
+    id: String,
+    n: u32,
+) -> Result<serde_json::Value, String> {
+    page_scan_call(&app, "read", serde_json::json!({ "id": id, "n": n })).await
+}
+
+/// Page `n` of scan `id` as a small JPEG data URL: `{src, width, height}`.
+#[tauri::command]
+pub async fn page_scan_photo(
+    app: AppHandle,
+    id: String,
+    n: u32,
+) -> Result<serde_json::Value, String> {
+    page_scan_call(&app, "photo", serde_json::json!({ "id": id, "n": n })).await
+}
+
+/// Delete scan `id` from the phone.
+#[tauri::command]
+pub async fn page_scan_discard(app: AppHandle, id: String) -> Result<(), String> {
+    page_scan_call(&app, "discard", serde_json::json!({ "id": id }))
+        .await
+        .map(|_| ())
+}
+
+/// Test app only: copy every page read to the app's external files (ML Kit vs RapidOCR bench).
+#[tauri::command]
+pub async fn page_scan_bench_mirror(app: AppHandle, on: bool) -> Result<(), String> {
+    page_scan_call(&app, "benchMirror", serde_json::json!({ "on": on }))
+        .await
+        .map(|_| ())
 }
 
 /// The link the app was opened with, and every link that opens it later, go to the page.
@@ -93,6 +175,19 @@ mod android {
             .setup(|app, api| {
                 let handle = api.register_android_plugin(PACKAGE, CLASS)?;
                 app.manage(AndroidKeys(handle));
+                Ok(())
+            })
+            .build()
+    }
+
+    /// The Kotlin page scanner (`PageScanPlugin`).
+    pub struct PageScan(pub PluginHandle<Wry>);
+
+    pub fn page_scan_plugin() -> TauriPlugin<Wry> {
+        Builder::new("vuurtoren-pagescan")
+            .setup(|app, api| {
+                let handle = api.register_android_plugin(PACKAGE, "PageScanPlugin")?;
+                app.manage(PageScan(handle));
                 Ok(())
             })
             .build()
