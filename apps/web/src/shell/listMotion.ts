@@ -43,14 +43,24 @@ export async function leaveThen(
       { duration: MOTION.fast, easing: MOTION.easeOut, fill: "forwards" },
     ),
   );
+  /** The rest closing up; cancelled when the item comes back, so the move back starts true. */
+  let moves: (Animation | null)[] = [];
+  // The item takes its place again and the rest move back from where they are now.
   const back = () => {
+    const closed = less
+      ? []
+      : rest.filter((el) => el.isConnected).map((el) => [el, el.getBoundingClientRect()] as const);
+    for (const m of moves) m?.cancel();
     for (const el of items) el.removeAttribute("data-gone");
     for (const a of fades) a.cancel();
+    for (const [el, box] of closed)
+      flipFrom(el, box, { duration: MOTION.base, easing: MOTION.easeInOut });
   };
   await Promise.all(fades.map((a) => a.finished.catch(() => {})));
   for (const el of items) el.setAttribute("data-gone", "");
-  for (const [el, box] of before)
-    flipFrom(el, box, { duration: MOTION.base, easing: MOTION.easeInOut });
+  moves = before.map(([el, box]) =>
+    flipFrom(el, box, { duration: MOTION.base, easing: MOTION.easeInOut }),
+  );
   try {
     await commit();
   } catch (e) {

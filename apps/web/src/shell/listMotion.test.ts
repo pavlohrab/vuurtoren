@@ -62,6 +62,22 @@ it("a failed change puts the item back", async () => {
   expect(fade.cancel).toHaveBeenCalled();
 });
 
+it("a failed change moves the rest back from where they are, no snap", async () => {
+  const animate = vi.fn(anim);
+  Element.prototype.animate = animate as never;
+  const [, b, c] = list(3);
+  // c sits at 80, and at 40 while b is gone.
+  vi.spyOn(c!, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, b!.hasAttribute("data-gone") ? 40 : 80, 10, 10),
+  );
+  const commit = () => Promise.reject(new Error("x"));
+  await expect(leaveThen([b!], commit)).rejects.toThrow("x");
+  const moves = animate.mock.calls.filter(([k]) =>
+    JSON.stringify(k).includes("translate(0px, -40px)"),
+  );
+  expect(moves).toHaveLength(1);
+});
+
 it("an item the data kept comes back", async () => {
   Element.prototype.animate = vi.fn(anim) as never;
   const [, b] = list(2);
