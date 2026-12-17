@@ -23,7 +23,7 @@ import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
 import { loadStarterWords } from "./starterWords.js";
 import type { AppServices } from "./types.js";
-import { OLD_SERVER_SCAN } from "./errors.js";
+import { OLD_COMPUTER_SCAN, OLD_SERVER_SCAN } from "./errors.js";
 
 /** Common words the learner already knows; the rest of the text is new to them. */
 const KNOWN = ["de", "een", "in", "en", "ik", "zie", "het", "is", "mooi", "huis"];
@@ -2003,7 +2003,24 @@ describe("a phone paired with its computer", () => {
     const { texts } = await phoneTexts(pc.importNlp, () => scanner);
     await expect(
       texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 1 } }),
-    ).rejects.toThrow(OLD_SERVER_SCAN);
+    ).rejects.toThrow(OLD_COMPUTER_SCAN);
+    expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("a scan through a computer that no longer knows this phone says to pair again, the scan stays", async () => {
+    const pc = computer({ answer: [404, { ok: false, error: "Not found." }] });
+    const scanner = {
+      available: vi.fn(async () => ({ ok: true as const })),
+      scan: vi.fn(async () => ({ cancelled: true as const })),
+      list: vi.fn(async () => []),
+      read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
+      photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      discard: vi.fn(async () => {}),
+    };
+    const { texts } = await phoneTexts(pc.importNlp, () => scanner);
+    await expect(
+      texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 1 } }),
+    ).rejects.toThrow(COMPUTER_UNPAIRED);
     expect(scanner.discard).not.toHaveBeenCalled();
   });
 

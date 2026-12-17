@@ -72,6 +72,9 @@ export const ADD_COURSE_ELSEWHERE =
 /** Said when the server has no `/ocr/text` yet (404 or 405): the scan stays on the phone. */
 export const OLD_SERVER_SCAN =
   "Your server is too old to read scanned pages. Update it, then try again.";
+/** The same through the phone's computer, which answered its own `/health`. */
+export const OLD_COMPUTER_SCAN =
+  "Vuurtoren on your computer is too old to read scanned pages. Update it, then try again.";
 /** Said where a language server was expected and does not answer. */
 export const NO_LANGUAGE_SERVER_SAID =
   "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.";

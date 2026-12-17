@@ -1,6 +1,8 @@
 package app.vuurtoren
 
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 
 /**
  * The scan folders under `files/scans/` ([PageScans]), without Android, so they are tested on the
@@ -39,31 +41,75 @@ fun writeAtomically(file: File, text: String) {
   temp.writeText(text)
   if (!temp.renameTo(file)) {
     temp.delete()
-    throw java.io.IOException("${file.name} could not be written")
+    throw IOException("${file.name} could not be written")
   }
 }
 
 /**
- * The scans in `dir`, newest first, each read by `meta` from its `scan.json`. A folder whose
- * `scan.json` can't be read is deleted, and so is one still `pending` that is not `open`, the scan
- * the scanner is open for.
+ * The scans in `dir`, newest first, each read by `parse` from its `scan.json`. A folder whose
+ * `scan.json` is malformed is deleted; one whose `scan.json` can't be read this time (an IO error)
+ * is skipped and kept. A folder still `pending` that is not `open`, the scan the scanner is open
+ * for, is deleted, unless it names the scanner's pages (`sources`, a copy that failed): then
+ * `retry` copies them again, and the folder is kept when that fails too.
  */
-fun listScans(dir: File, open: String?, meta: (File) -> SavedScanMeta): List<SavedScanMeta> {
+fun listScans(
+  dir: File,
+  open: String?,
+  parse: (String) -> SavedScanMeta,
+  retry: (File) -> Unit,
+  read: (File) -> String = { it.readText() },
+): List<SavedScanMeta> {
   val scans = mutableListOf<SavedScanMeta>()
   for (f in dir.listFiles().orEmpty()) {
     if (!f.isDirectory || !scanIdOk(f.name)) continue
     val json = File(f, "scan.json")
-    if (json.isFile) {
-      try {
-        scans += meta(json).copy(id = f.name)
-      } catch (e: Exception) {
+    if (!json.isFile && File(f, "pending").exists() && f.name != open) {
+      if (!sourcesFile(f).isFile) {
         f.deleteRecursively()
+        continue
       }
-    } else if (File(f, "pending").exists() && f.name != open) {
+      try {
+        retry(f)
+      } catch (e: Exception) {
+        continue
+      }
+    }
+    if (!json.isFile) continue
+    val text =
+      try {
+        read(json)
+      } catch (e: IOException) {
+        continue
+      }
+    try {
+      scans += parse(text).copy(id = f.name)
+    } catch (e: Exception) {
       f.deleteRecursively()
     }
   }
   return scans.sortedByDescending { it.created }
+}
+
+private fun sourcesFile(folder: File) = File(folder, "sources")
+
+/** The scanner's pages a failed copy left to copy again, one URI or path a line. */
+fun readSources(folder: File): List<String> =
+  sourcesFile(folder).readText().lines().filter { it.isNotEmpty() }
+
+/**
+ * Copy the scanner's pages (`sources`, opened by `open`) into `folder` as `page-<n>.jpg`, then
+ * write `scan.json` and drop `pending`. `sources` is written first: when a copy fails the folder
+ * stays `pending` with it, and [listScans] tries again. The scanner's own files are not touched.
+ */
+fun keepPages(folder: File, sources: List<String>, created: Long, open: (String) -> InputStream?) {
+  writeAtomically(sourcesFile(folder), sources.joinToString("\n"))
+  sources.forEachIndexed { i, source ->
+    val input = open(source) ?: throw IOException("page ${i + 1} could not be opened")
+    input.use { File(folder, "page-${i + 1}.jpg").outputStream().use { out -> it.copyTo(out) } }
+  }
+  writeAtomically(File(folder, "scan.json"), """{"created":$created,"pages":${sources.size}}""")
+  File(folder, "pending").delete()
+  sourcesFile(folder).delete()
 }
 
 /**

@@ -118,19 +118,24 @@ class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   /**
-   * The scans kept on the phone, newest first. A folder whose scanner answer never came back
-   * (still `pending`, and not the scan the scanner is open for), or whose `scan.json` can't be
-   * read, is deleted.
+   * The scans kept on the phone, newest first ([listScans]). A folder whose scanner answer never
+   * came back, or whose `scan.json` is malformed, is deleted; a scan whose pages could not be
+   * copied is copied again.
    */
   @Command
   fun list(invoke: Invoke) {
     PageScans.io.execute {
       try {
         val scans =
-          listScans(PageScans.dir(ctx), PageScans.pendingId(ctx)) { meta ->
-            val m = JSONObject(meta.readText())
-            SavedScanMeta("", m.getLong("created"), m.getInt("pages"))
-          }
+          listScans(
+            PageScans.dir(ctx),
+            PageScans.pendingId(ctx),
+            { text ->
+              val m = JSONObject(text)
+              SavedScanMeta("", m.getLong("created"), m.getInt("pages"))
+            },
+            { folder -> PageScans.keep(ctx, folder, readSources(folder)) },
+          )
         val out = JSONArray()
         for (s in scans) out.put(JSONObject().put("id", s.id).put("created", s.created).put("pages", s.pages))
         invoke.resolve(JSObject().put("scans", out))

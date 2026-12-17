@@ -1,6 +1,7 @@
 package app.vuurtoren
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -11,7 +12,6 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import org.json.JSONObject
 
 /**
  * The scans of Add text -> Photo -> Scan pages, kept in the app's private files until the text is
@@ -20,7 +20,8 @@ import org.json.JSONObject
  *
  * `files/scans/<id>/` holds `page-<n>.jpg`, `scan.json` (`{"created", "pages"}`) once the scanner
  * answered, `page-<n>.json` (the words read by ML Kit) once a page was read, and `pending` while
- * Google's scanner is open. `files/scans/.pending` names the scan the scanner is open for.
+ * Google's scanner is open. `sources` names the scanner's pages until they are all copied, so a
+ * failed copy is tried again. `files/scans/.pending` names the scan the scanner is open for.
  *
  * The scanner's answer comes through a launcher that `MainActivity` registers in every
  * `onCreate`, not through Tauri's own activity result, which is kept in memory only: when Android
@@ -77,6 +78,20 @@ object PageScans {
     w?.resolve(result)
   }
 
+  /**
+   * Copy the scanner's pages into `folder` ([keepPages]); only when every page is copied are the
+   * JPEGs Google's scanner left in the app's cache deleted.
+   */
+  fun keep(context: Context, folder: File, sources: List<String>) {
+    keepPages(folder, sources, System.currentTimeMillis()) {
+      context.contentResolver.openInputStream(Uri.parse(it))
+    }
+    for (s in sources) {
+      val uri = Uri.parse(s)
+      ownCacheFile(uri.scheme, uri.path, context.cacheDir)?.delete()
+    }
+  }
+
   /** The scanner's answer: keep the pages of a finished scan, or remove a cancelled one. */
   fun done(context: Context, result: ActivityResult) {
     val ctx = context.applicationContext
@@ -100,28 +115,17 @@ object PageScans {
         answer(JSObject().put("cancelled", true))
         return@execute
       }
+      val sources = pages.map { it.imageUri.toString() }
       try {
-        pages.forEachIndexed { i, page ->
-          ctx.contentResolver.openInputStream(page.imageUri).use { input ->
-            requireNotNull(input) { "page ${i + 1} could not be opened" }
-            File(folder, "page-${i + 1}.jpg").outputStream().use { input.copyTo(it) }
-          }
-        }
-        val meta = JSONObject().put("created", System.currentTimeMillis()).put("pages", pages.size)
-        writeAtomically(File(folder, "scan.json"), meta.toString())
-        File(folder, "pending").delete()
+        keep(ctx, folder, sources)
         answer(JSObject().put("id", id).put("pages", pages.size))
       } catch (e: Exception) {
+        // The folder stays pending with the scanner's pages named, and they are not deleted:
+        // the next `list` copies them again.
         Log.w(TAG, "the scanned pages could not be kept", e)
-        folder.deleteRecursively()
         val w = waiting
         waiting = null
         w?.reject("The scanned pages could not be kept: ${e.message ?: e.javaClass.simpleName}")
-      } finally {
-        // Google's scanner leaves its own JPEGs in the app's cache: the copies above are kept.
-        for (page in pages) {
-          ownCacheFile(page.imageUri.scheme, page.imageUri.path, ctx.cacheDir)?.delete()
-        }
       }
     }
   }

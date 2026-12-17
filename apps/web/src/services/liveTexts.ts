@@ -52,7 +52,7 @@ import { fetchTexts } from "./textBatch.js";
 import { asOldest } from "./liveStories.js";
 import { computerFailure, nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError } from "./ocrReview.js";
-import { OLD_SERVER_SCAN, OurError, waitingForAnalysis } from "./errors.js";
+import { OLD_COMPUTER_SCAN, OLD_SERVER_SCAN, OurError, waitingForAnalysis } from "./errors.js";
 import { currentDevice } from "../platform/index.js";
 import { grammarLevel, roughTextLevel, starterRanks } from "./textLevel.js";
 import { pageTitle, pdfTitle } from "./importTitle.js";
@@ -675,8 +675,18 @@ export function createLiveTexts({
       try {
         return await importWith(client, input, onProgress, opts);
       } catch (e) {
-        // An older computer without /ocr/text: say to update it, not that it forgot this phone.
-        if (e instanceof OurError && e.message === OLD_SERVER_SCAN) throw e;
+        // A 404 to /ocr/text: an old build without it, or, from a computer, a phone it no
+        // longer knows. A computer that answers its /health is the old build.
+        if (e instanceof OurError && e.message === OLD_SERVER_SCAN) {
+          if (!computer) throw e;
+          const health = await client.health().then(
+            () => null,
+            (h: unknown) => h,
+          );
+          if (health === null) throw new OurError(OLD_COMPUTER_SCAN, { cause: e.cause });
+          const said = computerFailure(health);
+          throw said ? new OurError(said, { cause: health }) : e;
+        }
         // The paired computer did not answer, or can't add texts now: say what it needs.
         const cause = e instanceof OurError ? e.cause : e;
         const said = computer ? computerFailure(cause) : null;
