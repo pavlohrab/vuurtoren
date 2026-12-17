@@ -6,7 +6,7 @@ Dark-first and focused, like reading under a lamp: warm charcoal, soft off-white
 
 1. **Reading first.** The text gets the space; bars and buttons stay small and muted.
 2. **Quiet by default.** Information appears on demand: hover, click, inspector.
-3. **Quiet rewards.** Progress is shown as plain charts and a few small marks: days in a row, a stamp for each passed level check, a weekly postcard and a ribbon on finished books (see _Rewards and small moments_). We use no XP, gems, leaderboards, mascots or confetti.
+3. **Quiet rewards.** Progress is shown as plain charts and a few small marks: days in a row, a stamp for each passed check, a weekly postcard and a ribbon on finished books (see _Rewards and small moments_). We use no XP, gems, leaderboards, mascots or confetti.
 4. **Keyboard-first and accessible.** WCAG AA contrast, visible focus, `prefers-reduced-motion` respected.
 5. **One system everywhere.** Web, desktop and Android share the same tokens and components.
 
@@ -47,7 +47,7 @@ CSS custom properties in `packages/ui/src/styles.css`, exposed to Tailwind v4 vi
 | `--learn`       | `#b5643f`              | `#d4906f`          | to-learn underline                        |
 | `--learn-ink`   | `#97492a`              | `#d99a7b`          | "To learn" text and chips                 |
 | `--learn-soft`  | `#f1dccd`              | `#33231c`          | to-learn tint in the reader, chip fill    |
-| `--success`     | `#3d6a45`              | `#8fb18c`          | correct answers                           |
+| `--success`     | `#3d6a45`              | `#8fb18c`          | right answers, next to amber              |
 | `--danger`      | `#a83a31`              | `#e0877a`          | wrong, destructive                        |
 | `--scrim`       | `rgb(35 29 23 / 0.36)` | `rgb(8 6 4 / 0.6)` | dialog and sheet backdrops                |
 
@@ -110,11 +110,13 @@ The reader stays calm: no decorative motion while reading, only the one-time to-
 
 Decided for the Today and route redesign and not built yet.
 
-- **Days in a row.** A day counts with one finished lesson of the chosen size or one text read to the end; starting a lesson does not count. One free day a week keeps the run. Today shows the last seven days as seven week marks, today last.
-- **Stamps.** A passed level check gets a stamp on Progress.
+- **Days in a row.** A day counts with one finished lesson of the chosen size or one text read to the end; starting a lesson does not count. One free day a week keeps the run. Today shows the last seven days as seven week marks, today last. Their look is still open.
+- **Stamps.** A passed check (the optional test at a stop on the route) gets a stamp on Progress.
 - **A weekly postcard.**
 - **A ribbon on finished books**: amber, in place of the green line on the shelf.
-- **Small moments.** The beam lights one segment when you come back from a lesson, the number at the end of a lesson counts up, a right answer gets a light tick that replaces the current sparks, and a saved word pulses.
+- **Small moments.** The beam lights one segment when you come back from a lesson, the number at the end of a lesson counts up, and a saved word pulses.
+- **Answers in a lesson.** A right answer gets the tick with a small burst of sparks, in green next to amber. A miss gets a short shake of the chosen answer and a kind highlight of the right one.
+- **Where Progress opens.** The week marks and the route row on Today open Progress, and a computer also gets a sidebar link after Practice. The tab bar stays as it is.
 - **The Progress calendar** marks done days in amber, not green.
 
 ## Logo
