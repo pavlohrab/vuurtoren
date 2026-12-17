@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { followHistory, routerViewTransition, viewTransitionTypes } from "./viewTransition.js";
+import {
+  backTransition,
+  followHistory,
+  routerViewTransition,
+  viewTransitionTypes,
+} from "./viewTransition.js";
 
 const at = (i: number) => ({ state: { __TSR_index: i } });
 
@@ -34,5 +39,11 @@ describe("view transition types", () => {
     tell({ action: { type: "PUSH" } });
     expect(vt.types({ fromLocation: at(3), toLocation: at(4) })).toEqual(["forward"]);
     stop();
+  });
+  it("backTransition is off where the browser has no types", () => {
+    vi.stubGlobal("CSS", { supports: () => false });
+    expect(backTransition()).toBe(false);
+    vi.stubGlobal("CSS", { supports: () => true });
+    expect(backTransition()).toEqual({ types: ["back"] });
   });
 });

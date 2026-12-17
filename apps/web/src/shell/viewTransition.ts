@@ -47,3 +47,11 @@ export function routerViewTransition(): false | { types: Types } {
   if (!typesSupported()) return false;
   return { types: (info) => (lastAction === "REPLACE" ? false : viewTransitionTypes(info)) };
 }
+
+/**
+ * For a Back control: the screen slides back. False where the browser has no types, since an
+ * object there would bring back the old cross-fade.
+ */
+export function backTransition(): false | { types: ["back"] } {
+  return typesSupported() ? { types: ["back"] } : false;
+}

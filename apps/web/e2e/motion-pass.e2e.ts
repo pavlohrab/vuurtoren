@@ -2,30 +2,45 @@
  * The motion pass (.plan/notes/motion-pass/plan.md): what each moment does now, with stills at
  * 412 and 1440 in the report.
  */
-import { expect, type Page, test } from "@playwright/test";
-import { WIDTHS, freezeAt, recordViewTransitions, still } from "./motionStills.js";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { WIDTHS, finishAll, freezeAt, recordViewTransitions, still } from "./motionStills.js";
 
-/** Waits for a view transition to start, then holds it `ms` in. */
-async function holdTransition(page: Page, ms: number) {
-  await page.waitForFunction(
-    () => document.documentElement.matches(":active-view-transition"),
-    null,
-    {
-      polling: "raf",
-    },
+/**
+ * Does `act`, waits for the view transition it starts, then holds every animation `ms` in, in the same
+ * frame (a 200 ms transition can end between two round trips on a busy machine). Returns the
+ * names of the transition's animations.
+ */
+async function holdTransition(page: Page, ms: number, act: () => Promise<void>): Promise<string[]> {
+  // A transition still running from the last step would be the one held.
+  await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));
+  const held = page.evaluate(
+    (t) =>
+      new Promise<string[]>((done) => {
+        const look = () => {
+          const all = document.getAnimations();
+          const vt = all.some((a) =>
+            (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition-new"),
+          );
+          if (!vt) return void requestAnimationFrame(look);
+          for (const a of all) {
+            a.pause();
+            a.currentTime = t;
+          }
+          done(
+            all
+              .filter((a) =>
+                (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition"),
+              )
+              .map((a) => (a as CSSAnimation).animationName),
+          );
+        };
+        look();
+      }),
+    ms,
   );
-  await freezeAt(page, ms);
+  await act();
+  return held;
 }
-/** The names of the view transition's running animations. */
-const vtAnimations = (page: Page) =>
-  page.evaluate(() =>
-    document
-      .getAnimations()
-      .filter((a) =>
-        (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition"),
-      )
-      .map((a) => (a as CSSAnimation).animationName),
-  );
 const types = (page: Page) => page.evaluate(() => window.__vt ?? []);
 
 test("D1: the word sheet rises on the spring; fills use the old curve", async ({ page }, info) => {
@@ -81,8 +96,9 @@ test("D2: a dialog fades without moving under reduced motion", async ({ page }) 
   const rest = await page.locator(".k-dialog").evaluate((el) => getComputedStyle(el).transform);
   expect(rest).toMatch(/^matrix\(1, 0, 0, 1, /);
   expect(transforms).toEqual(transforms.map(() => rest));
-  expect(opacity.at(-1)).toBe(1);
   expect(opacity.some((o) => o < 1)).toBe(true);
+  expect(opacity).toEqual([...opacity].sort((a, b) => a - b));
+  await expect(page.locator(".k-dialog")).toHaveCSS("opacity", "1");
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.locator(".k-dialog")).toHaveCount(0, { timeout: 300 });
 });
@@ -110,12 +126,9 @@ for (const w of WIDTHS) {
     }
     await page.goto("/?demo");
     await expect(story).toBeVisible({ timeout: 20000 });
-    await story.click();
-    await holdTransition(page, 100);
+    const names = await holdTransition(page, 100, () => story.click());
     expect(await types(page)).toEqual([["forward"]]);
-    expect(await vtAnimations(page)).toEqual(
-      expect.arrayContaining(["k-vt-out", "k-vt-in-forward"]),
-    );
+    expect(names).toEqual(expect.arrayContaining(["k-vt-out", "k-vt-in-forward"]));
     await still(page, info, `b1-push-${w}`);
   });
 }
@@ -135,3 +148,34 @@ test("A3: no transition where the browser has no view-transition types", async (
   await expect(page).toHaveURL(/\/read\//);
   expect(await types(page)).toEqual([]);
 });
+
+for (const w of WIDTHS) {
+  test(`B2: Back slides back (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w < 700 ? 915 : 900 });
+    await recordViewTransitions(page);
+    const goBack = async (back: Locator, name?: string) => {
+      await expect(back).toBeVisible({ timeout: 20000 });
+      const names = await holdTransition(page, 100, () => back.click());
+      expect((await types(page)).at(-1)).toEqual(["back"]);
+      expect(names).toEqual(expect.arrayContaining(["k-vt-in-back"]));
+      if (name) await still(page, info, name);
+      await finishAll(page);
+    };
+    if (w === 412) {
+      // All settings: shown on phones, where a section is its own page.
+      await page.goto("/settings?section=words&demo");
+      await goBack(page.locator(".settings-back"), `b2-back-${w}`);
+    }
+    // The reader's Back to library: the margin's ‹ Library on a phone, the toolbar link on a
+    // computer.
+    await page.goto("/?demo");
+    const story = page.locator('a[href^="/read/"]').first();
+    await expect(story).toBeVisible({ timeout: 20000 });
+    await story.click();
+    await finishAll(page);
+    await goBack(
+      page.locator(w === 412 ? ".book-margin-back" : ".rbar-home"),
+      w === 1440 ? `b2-back-${w}` : undefined,
+    );
+  });
+}

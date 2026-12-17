@@ -26,6 +26,7 @@ import { useImportServer } from "../platform/importServer.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { StoryForm, useAIReady, type StoryPreset } from "./StoryForm.js";
+import { UpLink } from "../shell/UpLink.js";
 
 type Kind = "paste" | "url" | "pdf" | "image";
 type Tab = Kind | "story";
@@ -427,9 +428,9 @@ export function ImportScreen() {
     <div className="page page--list import-page">
       <PageHeader
         back={
-          <Link to="/">
+          <UpLink to="/">
             <ArrowLeft size={14} aria-hidden /> Read
-          </Link>
+          </UpLink>
         }
         title="Add text"
       />

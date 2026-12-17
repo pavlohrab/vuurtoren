@@ -31,6 +31,7 @@ import { NoDutchVoice, useExamAttempts } from "./Exam.js";
 import { useDutchVoice } from "../../practice/speech.js";
 import { pct } from "../../format.js";
 import "./exam.css";
+import { UpLink } from "../../shell/UpLink.js";
 
 const MODE_LABEL = { exam: "Mock exam", practice: "Practice" } as const;
 
@@ -74,9 +75,9 @@ export function ExamPartRoute() {
         <EmptyState
           title="No such exam part"
           action={
-            <Link to="/exam" className="k-btn k-btn--secondary">
+            <UpLink to="/exam" className="k-btn k-btn--secondary">
               Back to Exam
-            </Link>
+            </UpLink>
           }
         />
       </div>

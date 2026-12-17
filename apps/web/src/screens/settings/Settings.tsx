@@ -44,6 +44,7 @@ import { SyncSettings } from "./SyncSettings.js";
 import { ServerStatus } from "./ServerStatus.js";
 import { useAutosave } from "./useAutosave.js";
 import "./settings.css";
+import { UpLink } from "../../shell/UpLink.js";
 
 /** Voice speeds, slowest first: 1 is normal, the same pace for the recordings and every voice. */
 const AUDIO_RATES = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] as const;
@@ -136,9 +137,9 @@ export function SettingsScreen() {
           ))}
         </nav>
         <section className="settings-panel" aria-labelledby="settings-section-h">
-          <Link to="/settings" className="settings-back">
+          <UpLink to="/settings" className="settings-back">
             <ArrowLeft size={16} aria-hidden /> All settings
-          </Link>
+          </UpLink>
           <header className="settings-panel-head">
             <h2 id="settings-section-h">{meta.label}</h2>
             <p className="k-hint">{meta.hint}</p>

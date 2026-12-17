@@ -17,6 +17,14 @@ export async function freezeAt(page: Page, ms: number): Promise<void> {
   }, ms);
 }
 
+/** Ends every running animation that has an end (spinners and skeletons loop on). */
+export async function finishAll(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const a of document.getAnimations())
+      if (Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish();
+  });
+}
+
 /** A screenshot attached to the report as `<name>.png`. */
 export async function still(page: Page, info: TestInfo, name: string): Promise<void> {
   const path = info.outputPath(`${name}.png`);

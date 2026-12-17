@@ -5,7 +5,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 import { rememberReader, takeReaderReturn } from "../screens/reader/readerReturn.js";
-import { closeTopmost, levelUp, pushBack, systemBack, tabRoot } from "./backStack.js";
+import {
+  closeTopmost,
+  levelUp,
+  pushBack,
+  routerBackNav,
+  systemBack,
+  tabRoot,
+} from "./backStack.js";
 
 afterEach(() => {
   Reflect.deleteProperty(window, "__VUURTOREN_DESKTOP__");
@@ -179,5 +186,19 @@ describe("Back from a grammar topic the reader opened", () => {
     expect(takeReaderReturn("t2")).toBeNull();
     expect(takeReaderReturn("t1")).toEqual(saved);
     expect(takeReaderReturn("t1")).toBeNull();
+  });
+});
+
+describe("system Back slides back", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("to a level up or to a tab start, as a replace with the back type", () => {
+    vi.stubGlobal("CSS", { supports: () => true });
+    const router = { navigate: vi.fn() };
+    const nav = routerBackNav(router, vi.fn());
+    nav.toTab("/");
+    nav.up!({ to: "/settings" });
+    expect(router.navigate).toHaveBeenCalledTimes(2);
+    for (const [arg] of router.navigate.mock.calls)
+      expect(arg).toMatchObject({ replace: true, viewTransition: { types: ["back"] } });
   });
 });
