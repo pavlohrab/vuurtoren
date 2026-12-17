@@ -5,6 +5,7 @@
  */
 import type { NativeDb } from "@app/db/native";
 import type { EntryResult } from "@app/nlp-client";
+import type { PageScanner } from "../platform/pageScan.js";
 
 /** Who has the database file open (the lock file next to it, `db.rs`). */
 export interface DbLock {
@@ -99,6 +100,11 @@ export interface DesktopBridge {
   scanQr?: () => Promise<string | null>;
   /** Stop a running scan (its promise then gives null). */
   cancelScan?: () => Promise<void>;
+  /** Scan pages (Android): Google's document scanner, pages read on the phone. */
+  pageScan?: PageScanner & {
+    /** Test app only: copy pages read to the app's external files (chrome://inspect). */
+    benchMirror(on: boolean): Promise<void>;
+  };
   /** The dictionary pack on the device (phones): meanings without a server. */
   dictionary?: DeviceDictionary;
   /** The recordings pack on the device (phones): recorded words and sentences without a server. */

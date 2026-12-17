@@ -49,6 +49,18 @@ describe("currentDevice", () => {
     expect(currentDevice().kind).toBe("android");
   });
 
+  it("has the page scanner only on Android", () => {
+    const pageScan = { available: vi.fn() } as unknown as NonNullable<DesktopBridge["pageScan"]>;
+    withBridge({ home: true, os: "android", pageScan }, true);
+    expect(currentDevice().pageScanner).toBe(pageScan);
+    withBridge({ home: true, os: "android" }, true);
+    expect(currentDevice().pageScanner).toBeNull();
+    withBridge({ home: true, os: "linux", pageScan }, true);
+    expect(currentDevice().pageScanner).toBeNull();
+    withBridge(undefined, false);
+    expect(currentDevice().pageScanner).toBeNull();
+  });
+
   it("is the desktop app on a computer, a browser without the bridge", () => {
     withBridge({ home: true, os: "linux" }, true);
     expect(currentDevice().kind).toBe("desktop");
