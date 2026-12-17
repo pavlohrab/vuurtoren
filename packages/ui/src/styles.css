@@ -794,14 +794,15 @@ html:active-view-transition-type(back)::view-transition-new(root) {
 }
 /* Toasts rise from the bottom edge and leave the same way. The rise is a transition from
    @starting-style, so a toast that arrives while another moves never restarts. The exit stays a
-   keyframe: Radix keeps a closing toast in the page while an animation runs (Toast.tsx). */
-.k-toast {
+   keyframe: Radix keeps a closing toast in the page while an animation runs (Toast.tsx). Only
+   Radix toasts (data-state) rise: the update banner borrows the .k-toast look and stays put. */
+.k-toast[data-state] {
   transition:
     opacity var(--dur-slow) var(--ease-out),
     transform var(--dur-slow) var(--ease-out);
 }
 @starting-style {
-  .k-toast {
+  .k-toast[data-state] {
     opacity: 0;
     transform: translateY(100%);
   }

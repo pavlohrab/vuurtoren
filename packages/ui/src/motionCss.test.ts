@@ -98,6 +98,17 @@ describe("toasts (D4, D5)", () => {
       /translateY\(var\(--radix-toast-swipe-move-y\)\)/,
     );
   });
+  it("the rise is only for Radix toasts, not the update banner that borrows .k-toast", () => {
+    const rules = cssRules(css);
+    const rise = rules.filter(
+      (r) =>
+        r.selector.split(",").some((s) => s.trim().startsWith(".k-toast")) &&
+        (r.at.includes("@starting-style") || /(^|;)\s*transition:/.test(r.body)) &&
+        !r.selector.includes("data-swipe"),
+    );
+    expect(rise.length).toBeGreaterThan(0);
+    for (const r of rise) expect(r.selector).toMatch(/^\.k-toast\[data-(state|rm-fade)\]/);
+  });
   it("leave the way they came, and only fade under reduced motion", () => {
     expect(frames("k-toast-out")).toMatch(/opacity:\s*0; transform:\s*translateY\(100%\)/);
     const rmExit = rm().find((r) =>
