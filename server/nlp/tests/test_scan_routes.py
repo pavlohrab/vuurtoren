@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from scan_helpers import line, page
 
-from vuurtoren_nlp import errors, scan_read
+from vuurtoren_nlp import errors, rapid, scan_models, scan_read
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.errors import take_photo
 from vuurtoren_nlp.models import ScanPage, ScanWord
@@ -153,3 +153,15 @@ def test_pages_another_engine_read_are_refused() -> None:
     other = post_page(client, page(line("Het eerste blad.", 100, 400, block=0, line=0)))
     res = client.post("/ocr/pages", json={"pages": [{**other, "engine": "mlkit"}]})
     assert res.status_code == 422
+
+
+def test_health_says_whether_the_scan_engine_is_here(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    monkeypatch.setattr(scan_read, "reader", scan_read.RapidReader)
+    monkeypatch.setattr(rapid, "available", lambda: True)
+    monkeypatch.setenv("VUURTOREN_SCAN_MODELS", str(tmp_path))
+    assert TestClient(app).get("/health").json()["scanEngine"] is False
+    for m in scan_models.MODELS:
+        (tmp_path / m.name).write_bytes(b"\0" * m.size)
+    assert TestClient(app).get("/health").json()["scanEngine"] is True

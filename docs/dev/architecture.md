@@ -269,6 +269,7 @@ them and makes the text, the title and the flags with the rules in `scan_layout.
 words and the Dutch repairs). `/ocr/page` needs the engine and its two model files (12.7 MB,
 `scan_models.py`), which the standard image and the desktop sidecar fetch at build time with
 `scripts/fetch_scan_models.py` and check against pinned SHA-256 sums. On `-slim` it answers 503.
+`GET /health` reports `scanEngine`, true when the engine and both model files are there.
 The server keeps one engine and reads one page at a time, with at most four ONNX Runtime threads
 (`VUURTOREN_OCR_THREADS` sets another number). `/ocr/pages` needs no engine. Its repairs and flags use the engine's thresholds, so it answers 422
 to a page whose `engine` is not the server's (ML Kit's words, for one). `/ocr/text` stays
