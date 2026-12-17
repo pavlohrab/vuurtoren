@@ -2,16 +2,75 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex" />
     <!-- A browser must navigate to a fresh URL. An HTTP redirect can carry the pairing fragment over. -->
-    <meta
-      http-equiv="refresh"
-      content="0;url=https://play.google.com/store/apps/details?id=app.vuurtoren"
-    />
-    <title>Vuurtoren on Google Play</title>
+    <noscript>
+      <meta
+        http-equiv="refresh"
+        content="0;url=https://play.google.com/store/apps/details?id=app.vuurtoren"
+      />
+    </noscript>
+    <title>Vuurtoren</title>
+    <style>
+      body {
+        font:
+          17px/1.5 system-ui,
+          sans-serif;
+        max-width: 32rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        font: inherit;
+        padding: 0.5rem;
+      }
+      button {
+        font: inherit;
+        margin-top: 0.75rem;
+        padding: 0.5rem 1rem;
+      }
+    </style>
   </head>
   <body>
-    <a href="https://play.google.com/store/apps/details?id=app.vuurtoren">Open Google Play</a>
+    <!-- iPhone and iPad: Vuurtoren runs in Safari there, so the link is pasted in the app. -->
+    <main id="ios" hidden>
+      <p>
+        Copy this link and paste it in Vuurtoren: Settings → Your devices → Connect with a pairing
+        code.
+      </p>
+      <input id="link" readonly aria-label="Pairing link" />
+      <button id="copy" type="button">Copy the link</button>
+      <p id="copied" role="status"></p>
+    </main>
+    <p id="play">
+      <a href="https://play.google.com/store/apps/details?id=app.vuurtoren">Open Google Play</a>
+    </p>
+    <script>
+      const play = "https://play.google.com/store/apps/details?id=app.vuurtoren";
+      const ios =
+        /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      if (ios) {
+        document.getElementById("ios").hidden = false;
+        document.getElementById("play").hidden = true;
+        const field = document.getElementById("link");
+        // The app reads only this exact address, whatever the page was served at.
+        field.value = "https://vuurtoren.app/connect" + location.hash;
+        document.getElementById("copy").addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(field.value);
+            document.getElementById("copied").textContent = "Copied.";
+          } catch {
+            field.select();
+          }
+        });
+      } else {
+        location.replace(play);
+      }
+    </script>
   </body>
 </html>
