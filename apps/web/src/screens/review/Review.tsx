@@ -136,8 +136,8 @@ export function Review() {
   const speech = useSay();
   const { play } = speech;
   const audio = speech.settings;
-  // Kept by what is said, not by the card object: a fetched queue brings the card on screen again
-  // as a new object (its intervals or the counter changed), and that must not play it again.
+  // The prompts depend on the text and clip ids. A fetched queue brings the same card back as a
+  // new object, and it should not play again.
   const spoken = card?.spoken;
   const wordAudio = card?.wordAudio;
   const sentence = card?.sentence;
@@ -155,15 +155,23 @@ export function Review() {
   // A vocabulary card shows the word on its front, so the word plays as it shows; a card of an
   // imported deck may ask for the word (English on the front), so its word plays with the answer.
   const wordFirst = card?.layout === "vocab";
-  // A vocabulary card says its word as it shows, then (a short pause) its sentence.
+  // A vocabulary card says its word as it shows, then (a short pause) its sentence. Each plays
+  // once per card: a fetch that changes the card's sentence or clips does not start it again.
+  const wordSaid = useRef("");
+  const sentenceSaid = useRef("");
   useEffect(() => {
     if (!cardKey || !wordFirst) return;
     let stopped = false;
     void (async () => {
-      if (autoWord && wordSaying) await play("word", wordSaying);
-      if (stopped || !autoSentence || !sentenceSaying) return;
+      if (autoWord && wordSaying && wordSaid.current !== cardKey) {
+        wordSaid.current = cardKey;
+        await play("word", wordSaying);
+      }
+      if (stopped || !autoSentence || !sentenceSaying || sentenceSaid.current === cardKey) return;
       await new Promise((r) => setTimeout(r, SENTENCE_PAUSE_MS));
-      if (!stopped) await play("sentence", sentenceSaying);
+      if (stopped || sentenceSaid.current === cardKey) return;
+      sentenceSaid.current = cardKey;
+      await play("sentence", sentenceSaying);
     })();
     return () => {
       stopped = true;
