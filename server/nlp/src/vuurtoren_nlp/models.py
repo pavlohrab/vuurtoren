@@ -174,6 +174,8 @@ class OcrResult(BaseModel):
     pages: int
     review: OcrReview | None = None
     """Only with ``?review=true``."""
+    title: str | None = None
+    """The page's title when the layout found one; only from ``/ocr/pages``."""
 
 
 class ScanWord(BaseModel):
