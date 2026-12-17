@@ -40,6 +40,7 @@ from vuurtoren_nlp.app import app
 from vuurtoren_nlp.course import CourseOcr
 from vuurtoren_nlp.dictionary import build_dictionary
 from vuurtoren_nlp.models import ScanPage, ScanWord
+from vuurtoren_nlp.scan_read import RapidReader
 from vuurtoren_nlp.sentences import build_sentence_db
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -321,7 +322,8 @@ def _ocr_text(body: Any) -> None:
 
 def _ocr_page(body: Any) -> None:
     """The page's words as the engine read them, at the hint's size; no image."""
-    assert set(body) == {"n", "width", "height", "words"}, body
+    assert set(body) == {"n", "width", "height", "words", "engine"}, body
+    assert body["engine"] == "fake"
     assert (body["width"], body["height"]) == (1000, 1400)
     assert body["words"][0]["text"] == "huis"
 
@@ -837,9 +839,18 @@ CASES: list[Case] = [
         "POST",
         "/ocr/pages",
         200,
-        request={"json": {"pages": [_SCAN_PAGE], "review": True}},
+        # Needs no engine: the pages name the server's engine, which is not installed here.
+        request={"json": {"pages": [{**_SCAN_PAGE, "engine": RapidReader.name}], "review": True}},
         uses=("no_rapidocr",),
         check=_ocr_text,
+    ),
+    Case(
+        "ocr-pages-mlkit",
+        "POST",
+        "/ocr/pages",
+        422,
+        request={"json": {"pages": [_SCAN_PAGE]}},
+        uses=("fake_reader",),
     ),
     Case("ocr-pages-no-pages", "POST", "/ocr/pages", 422, request={"json": {"pages": []}}),
     Case(

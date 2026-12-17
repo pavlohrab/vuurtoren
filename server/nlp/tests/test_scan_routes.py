@@ -71,7 +71,7 @@ def post_page(client: TestClient, hint: ScanPage) -> dict:
 
 def test_page_answer_holds_no_image() -> None:
     body = post_page(TestClient(app), page(line("huis", 100, 100, block=0, line=0)))
-    assert set(body) == {"n", "width", "height", "words"}
+    assert set(body) == {"n", "width", "height", "words", "engine"}
     assert len(json.dumps(body)) < 20_000
 
 
@@ -137,3 +137,19 @@ def test_a_photo_with_several_frames_is_refused() -> None:
     )
     assert res.status_code == 422
     assert "one page" in res.json()["detail"]
+
+
+def test_pages_say_which_engine_read_them() -> None:
+    body = post_page(TestClient(app), page(line("huis", 100, 100, block=0, line=0)))
+    assert body["engine"] == Fake.name
+
+
+def test_pages_another_engine_read_are_refused() -> None:
+    """The repair and flag thresholds are the engine's: ML Kit's words would get the wrong ones."""
+    client = TestClient(app)
+    mlkit = page(line("Het eerste blad.", 100, 400, block=0, line=0)).model_dump()
+    res = client.post("/ocr/pages", json={"pages": [mlkit]})
+    assert res.status_code == 422
+    other = post_page(client, page(line("Het eerste blad.", 100, 400, block=0, line=0)))
+    res = client.post("/ocr/pages", json={"pages": [{**other, "engine": "mlkit"}]})
+    assert res.status_code == 422

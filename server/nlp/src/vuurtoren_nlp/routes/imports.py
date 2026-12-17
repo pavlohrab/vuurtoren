@@ -91,7 +91,7 @@ def _read_page(data: bytes, n: int, hint: ScanPage | None) -> ScanPage:
     finally:
         photo.close()
         del photo
-    return ScanPage(n=n, width=width, height=height, words=words)
+    return ScanPage(n=n, width=width, height=height, words=words, engine=reader.name)
 
 
 async def ocr_page_endpoint(
@@ -131,8 +131,14 @@ router.add_api_route(
 async def ocr_pages_endpoint(req: OcrTextRequest) -> OcrResult:
     """The pages of a scan, as ``/ocr/page`` read them -> one text in reading order with title,
     paragraphs and flags (:mod:`vuurtoren_nlp.scan_pages`). Needs no engine.
+
+    The repairs and flags use the engine's thresholds, so a page another engine read (``engine``
+    unset or different, as ML Kit's words on ``/ocr/text``) is refused with 422.
     """
-    th = scan_read.reader().thresholds
+    reader = scan_read.reader()
+    if any(p.engine != reader.name for p in req.pages):
+        raise ServiceError(422, "These pages were not read by /ocr/page on this server.")
+    th = reader.thresholds
     return OcrResult(**await run_in_threadpool(run_scan_pages, req.pages, req.lang, req.review, th))
 
 

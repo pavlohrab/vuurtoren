@@ -198,6 +198,8 @@ class ScanPage(BaseModel):
     width: int = Field(gt=0)
     height: int = Field(gt=0)
     words: list[ScanWord] = Field(max_length=5000)
+    engine: str | None = Field(default=None, max_length=64)
+    """The server engine that read the words (``/ocr/page`` sets it); ``None`` for ML Kit's."""
 
 
 class OcrTextRequest(BaseModel):

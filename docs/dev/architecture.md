@@ -263,14 +263,15 @@ Kit's words to `POST /ocr/page`. The server reads the letters with its own engin
 puts the lines it read into ML Kit's blocks, because ML Kit keeps columns apart and the engine
 does not. The photo is not straightened, so the words stay on ML Kit's boxes. The upload is
 closed before the page is read and nothing of the photo is written to disk, logged or kept; the
-answer is the page's words only. Then `POST /ocr/pages` takes the pages as `/ocr/page` answered
+answer is the page's words and the name of the engine that read them (`engine`). Then `POST /ocr/pages` takes the pages as `/ocr/page` answered
 them and makes the text, the title and the flags with the rules in `scan_layout.py`,
 `scan_dutch.py` and `scan_pages.py` (reading order, page furniture, headings, lists, joined
 words and the Dutch repairs). `/ocr/page` needs the engine and its two model files (12.7 MB,
 `scan_models.py`), which the standard image and the desktop sidecar fetch at build time with
 `scripts/fetch_scan_models.py` and check against pinned SHA-256 sums. On `-slim` it answers 503.
 The server keeps one engine and reads one page at a time, with at most four ONNX Runtime threads
-(`VUURTOREN_OCR_THREADS` sets another number). `/ocr/pages` needs no engine. `/ocr/text` stays
+(`VUURTOREN_OCR_THREADS` sets another number). `/ocr/pages` needs no engine. Its repairs and flags use the engine's thresholds, so it answers 422
+to a page whose `engine` is not the server's (ML Kit's words, for one). `/ocr/text` stays
 for older app builds.
 
 On the phone, `PageScanPlugin.kt` runs Google's document scanner (GmsDocumentScanning, up to 30
