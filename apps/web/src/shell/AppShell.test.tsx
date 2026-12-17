@@ -77,6 +77,8 @@ describe("AppShell: the More sheet", () => {
     expect(sheet).toHaveAttribute("inert");
     expect(sheet).toHaveAttribute("aria-hidden", "true");
     expect(sheet).toHaveAttribute("data-rm-fade");
+    // Closed, it is no menu: the reader keeps its bar while a menu is open (ReaderPage.tsx).
+    expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(document.querySelector(".nav-more-scrim")).toHaveAttribute("data-rm-fade");
     await userEvent.click(more);
     expect(sheet).toHaveAttribute("data-open");

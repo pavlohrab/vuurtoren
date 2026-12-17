@@ -435,7 +435,8 @@ export function AppShell() {
                 <div
                   className="nav-more-sheet"
                   id="nav-more-sheet"
-                  role="menu"
+                  // A menu only while open: code that asks "is a menu open?" must not find it.
+                  role={moreOpen ? "menu" : undefined}
                   aria-label="More"
                   data-open={moreOpen || undefined}
                   data-rm-fade=""
