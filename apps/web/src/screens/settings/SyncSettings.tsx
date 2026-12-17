@@ -114,7 +114,7 @@ function writePending(key: string | null): void {
 // Anyone can compose a pairing URL. Confirm the destination before contacting it.
 // A phone already paired with a computer can rescan that computer's code when its Wi-Fi address
 // changes. Another computer's code waits for Stop syncing, like a server's.
-function usePairingInvitation(status: SyncStatus | undefined) {
+function usePairingInvitation(status: SyncStatus | undefined, onboarding = false) {
   const services = useServices();
   const qc = useQueryClient();
   const { data: raw } = useQuery({
@@ -144,7 +144,10 @@ function usePairingInvitation(status: SyncStatus | undefined) {
         <h3 className="settings-h3">Connect to {new URL(incoming.server).host}?</h3>
         <p className="k-hint">
           {blocked
-            ? `To use this code, choose ${blocked} below first. Your data stays on this device.`
+            ? `To use this code, choose ${blocked} ${
+                // The welcome shows no Stop syncing: it is in Settings.
+                onboarding && blocked === "Stop syncing" ? "in Settings → Your devices" : "below"
+              } first. Your data stays on this device.`
             : `Only connect if you recognize this ${incoming.pinned ? "computer" : "server"}.`}
         </p>
         <div className="row">
@@ -230,7 +233,7 @@ export function ConnectYourServer({
   useEffect(() => {
     if (state) onState?.(state);
   }, [state, onState]);
-  const invitation = usePairingInvitation(status.data);
+  const invitation = usePairingInvitation(status.data, true);
   if (!status.data) return <Skeleton style={{ height: 120 }} />;
   const host = status.data.paired ? new URL(status.data.paired).host : null;
   return (

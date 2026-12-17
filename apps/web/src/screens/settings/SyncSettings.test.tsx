@@ -1,13 +1,16 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
+import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
 import type { SyncStatus } from "../../services/syncTypes.js";
 import type { AppServices } from "../../services/types.js";
 import { closeTopmost } from "../../shell/backStack.js";
 import { LoggedOutError, TokenRefusedError } from "../../sync/errors.js";
+import { ConnectYourServer } from "./SyncSettings.js";
 
 function setup(over: Partial<AppServices> = {}): {
   services: AppServices;
@@ -449,6 +452,32 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     expect(await screen.findByText(/To use this code, choose Stop syncing/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
     expect(connectServer).not.toHaveBeenCalled();
+  });
+
+  it("in onboarding, where no Stop syncing shows, says where it is", async () => {
+    const services: AppServices = {
+      ...createMockServices({ latencyMs: 0 }),
+      syncStatus: async () => ({
+        ...OFF,
+        scan: true,
+        place: { kind: "server", label: "Your server" },
+      }),
+      pendingConnectLink: async () =>
+        "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK",
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ServicesProvider services={services}>
+          <ConnectYourServer />
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByText(
+        "To use this code, choose Stop syncing in Settings → Your devices first. Your data stays on this device.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Stop syncing…" })).toBeNull();
   });
 
   it("accepts a LAN rescan for an existing computer and keeps its certificate pin", async () => {
