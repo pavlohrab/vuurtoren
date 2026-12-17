@@ -115,3 +115,17 @@ describe("cascades once (E9, E10)", () => {
     expect(loose.map((x) => x.selector)).toEqual([]);
   });
 });
+
+describe("bars move by scale (I3, I5)", () => {
+  const onboardingCss = read("src/screens/onboarding/onboarding.css");
+  it("the onboarding bar scales in --dur-slow --ease-out; the setup bar is linear", () => {
+    expect(cssRules(onboardingCss).find((r) => r.selector === ".ob-progress b")!.body).toMatch(
+      /transform:\s*scaleX\(var\(--p\)\);[\s\S]*transform-origin:\s*left;[\s\S]*transition:\s*transform var\(--dur-slow\) var\(--ease-out\)/,
+    );
+    expect(
+      cssRules(indexCss).find((r) => r.selector === ".desktop-setup-bar > span")!.body,
+    ).toMatch(
+      /transform:\s*scaleX\(var\(--p\)\);[\s\S]*transition:\s*transform var\(--dur-slow\) linear/,
+    );
+  });
+});

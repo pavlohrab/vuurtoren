@@ -890,3 +890,23 @@ test("I11: Progress numbers do not roll when the page opens (1440)", async ({ pa
   expect(rolling).toBe(0);
   await still(page, info, "i11-stats-1440");
 });
+
+for (const w of WIDTHS) {
+  test(`I3: the onboarding bar grows by scale (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await page.goto("/welcome");
+    await expect(page.getByText("Step 1 of 2")).toBeVisible({ timeout: 20000 });
+    const bar = page.locator(".ob-progress b");
+    await expect(bar).toHaveCSS("transform", "matrix(0.5, 0, 0, 1, 0, 0)");
+    await finishAll(page);
+    await holdNext(page, ".ob-progress", 150, () =>
+      page.getByRole("button", { name: "No" }).click(),
+    );
+    const mid = await bar.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    expect(mid).toBeGreaterThan(0.5);
+    expect(mid).toBeLessThan(1);
+    await still(page, info, `i3-bar-${w}`);
+    await finishAll(page);
+    await expect(bar).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  });
+}

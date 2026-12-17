@@ -14,7 +14,15 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   type LanguageProfile,
   PROFILE_LANGUAGES,
@@ -497,7 +505,7 @@ export function Welcome() {
               Step {stepNo} of {counted.length}
             </span>
             <i>
-              <b style={{ width: `${(stepNo / counted.length) * 100}%` }} />
+              <b style={{ "--p": stepNo / counted.length } as CSSProperties} />
             </i>
           </div>
         </div>

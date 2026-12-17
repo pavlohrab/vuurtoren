@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Spinner } from "@app/ui";
 import { useServices } from "../services/context.js";
@@ -80,7 +81,7 @@ export function DesktopSetup() {
             aria-valuemax={100}
             aria-valuenow={Math.round(view.progress * 100)}
           >
-            <span style={{ width: `${Math.round(view.progress * 100)}%` }} />
+            <span style={{ "--p": Math.round(view.progress * 100) / 100 } as CSSProperties} />
           </span>
         ) : null}
         {view.action ? (
