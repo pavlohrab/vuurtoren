@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import os
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
 from PIL import Image, ImageOps
@@ -153,6 +153,37 @@ def _overlap(a: ScanWord, b: ScanWord | tuple[float, float, float, float]) -> fl
     return ix * iy if ix > 0 and iy > 0 else 0.0
 
 
+GRID = (20, 100)
+"""Columns and rows of the grid that indexes the hint's words by place on the page."""
+
+
+def _cells(x0: float, y0: float, x1: float, y1: float) -> list[tuple[int, int]]:
+    cols, rows = GRID
+
+    def cell(v: float, n: int) -> int:
+        return min(n - 1, int(_clip(v) * n))
+
+    return [
+        (c, r)
+        for c in range(cell(x0, cols), cell(x1, cols) + 1)
+        for r in range(cell(y0, rows), cell(y1, rows) + 1)
+    ]
+
+
+def _hint_index(hw: Sequence[ScanWord]) -> Callable[[ScanWord], list[ScanWord]]:
+    """The hint words that may overlap a word, in hint order: those in the grid cells it touches."""
+    grid: dict[tuple[int, int], list[int]] = {}
+    for i, h in enumerate(hw):
+        for cell in _cells(h.x, h.y, h.x + h.w, h.y + h.h):
+            grid.setdefault(cell, []).append(i)
+
+    def near(w: ScanWord) -> list[ScanWord]:
+        found = {i for cell in _cells(w.x, w.y, w.x + w.w, w.y + w.h) for i in grid.get(cell, ())}
+        return [hw[i] for i in sorted(found)]
+
+    return near
+
+
 def place_words(words: Sequence[ScanWord], hint: ScanPage | None) -> list[ScanWord]:
     """The engine's words (grouped in lines by their ``block`` and ``line``) in the hint's blocks.
 
@@ -172,6 +203,7 @@ def place_words(words: Sequence[ScanWord], hint: ScanPage | None) -> list[ScanWo
             if b is None
             else (min(b[0], box[0]), min(b[1], box[1]), max(b[2], box[2]), max(b[3], box[3]))
         )
+    near = _hint_index(hw)
     next_block = max(h.block for h in hw)
     next_line = max(h.line for h in hw)
     lines: dict[tuple[int, int], list[ScanWord]] = {}
@@ -183,8 +215,9 @@ def place_words(words: Sequence[ScanWord], hint: ScanPage | None) -> list[ScanWo
         got: list[int | None] = []
         for w in ws:
             area = max(w.w * w.h, 1e-12)
-            best = max(hw, key=lambda h: _overlap(w, h))
-            got.append(best.block if _overlap(w, best) >= MATCH * area else None)
+            cover = [(_overlap(w, h), h) for h in near(w)]
+            ov, best = max(cover, key=lambda c: c[0], default=(0.0, None))
+            got.append(best.block if best is not None and ov >= MATCH * area else None)
         known = [i for i, g in enumerate(got) if g is not None]
         if known:
             blocks = [

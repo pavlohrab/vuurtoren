@@ -187,3 +187,35 @@ def test_pages_share_one_engine_one_page_at_a_time(monkeypatch: pytest.MonkeyPat
     assert len(built) == 1
     assert most == 1
     assert built[0] == scan_read.MAX_THREADS
+
+
+def test_a_word_is_compared_only_with_hint_words_near_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows, cols = 60, 12
+    grid = [
+        ScanWord(
+            text="w",
+            conf=0.9,
+            x=c / cols,
+            y=r / rows,
+            w=0.6 / cols,
+            h=0.6 / rows,
+            block=c // 6,
+            line=r,
+        )
+        for r in range(rows)
+        for c in range(cols)
+    ]
+    hint = page()
+    hint = hint.model_copy(update={"words": grid})
+    calls = 0
+    overlap = scan_read._overlap
+
+    def counted(a: ScanWord, b: object) -> float:
+        nonlocal calls
+        calls += 1
+        return overlap(a, b)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(scan_read, "_overlap", counted)
+    out = place_words(grid, hint)
+    assert [w.block for w in out] == sorted(w.block for w in grid)
+    assert calls < 20 * len(grid)
