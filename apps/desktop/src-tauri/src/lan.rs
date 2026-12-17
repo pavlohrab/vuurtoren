@@ -57,6 +57,32 @@ pub fn nlp_route(method: &str, path: &str) -> Option<&'static str> {
         .map(|(_, p)| *p)
 }
 
+/// The query parameters each of [`NLP_ROUTES`] may take: OCR's language and review. Nothing else
+/// of the phone's query reaches the language server.
+const NLP_PARAMS: &[(&str, &[&str])] = &[("/ocr", &["lang", "review"])];
+
+/// The language server's path and the query it gets for `route` (from [`nlp_route`]): only the
+/// parameters in [`NLP_PARAMS`], as the phone sent them.
+pub fn nlp_target(route: &str, query: Option<&str>) -> String {
+    let allowed = NLP_PARAMS
+        .iter()
+        .find(|(r, _)| *r == route)
+        .map_or(&[][..], |(_, p)| *p);
+    let kept: Vec<&str> = query
+        .unwrap_or("")
+        .split('&')
+        .filter(|pair| {
+            let name = pair.split_once('=').map_or(*pair, |(n, _)| n);
+            allowed.contains(&name)
+        })
+        .collect();
+    if kept.is_empty() {
+        route.to_string()
+    } else {
+        format!("{route}?{}", kept.join("&"))
+    }
+}
+
 /// How long the computer waits for the yes once a phone used the code (the phone waits as long).
 const ASK_SECONDS: u64 = 600;
 /// How long a pairing code works, and how many wrong tries it takes.
@@ -1275,6 +1301,22 @@ mod tests {
         ] {
             assert_eq!(nlp_route(m, p), None, "{m} {p}");
         }
+    }
+
+    #[test]
+    fn only_the_parameters_an_import_uses_go_on() {
+        assert_eq!(nlp_target("/ocr/text", Some("x=1")), "/ocr/text");
+        assert_eq!(nlp_target("/ocr", None), "/ocr");
+        assert_eq!(
+            nlp_target("/ocr", Some("lang=nl&review=true&x=1")),
+            "/ocr?lang=nl&review=true"
+        );
+        assert_eq!(nlp_target("/ocr", Some("x=1")), "/ocr");
+        assert_eq!(
+            nlp_target("/ocr", Some("lang=n%26l&review=1")),
+            "/ocr?lang=n%26l&review=1"
+        );
+        assert_eq!(nlp_target("/health", Some("lang=nl")), "/health");
     }
 
     #[test]

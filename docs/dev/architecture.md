@@ -204,8 +204,9 @@ used last time (47120 the first time). For a paired phone's sync token it also p
 `GET /nlp/health` and `POST` to `/nlp/analyze/text`, `/nlp/extract/url`, `/nlp/extract/pdf`,
 `/nlp/ocr`, `/nlp/ocr/text` and `/nlp/thumbnail`. The list is short so that a phone never reaches
 the language server's admin, pack, course, gloss or translation routes. Any other route, and any
-caller without a paired token, gets a 404 before the body is read, and only the body and its
-content type reach the language server. The phone uses its computer only to add texts
+caller without a paired token, gets a 404 before the body is read. Only the body, its content
+type and, for `/nlp/ocr`, the `lang` and `review` parameters reach the language server
+(`lan::nlp_target`). The phone uses its computer only to add texts
 (`computerLanguageServer` in `liveSync.ts`); everything else comes over with sync.
 `a_paired_phone_reaches_only_the_import_routes` in `lan_server.rs` pins the list.
 

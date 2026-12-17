@@ -54,7 +54,7 @@ impl Default for Limits {
 }
 
 /// This computer's language server, for a paired phone's import routes: (method, upstream path
-/// with query, content type, body) to (status, content type, body). Only the content type crosses
+/// with the query it may take, content type, body) to (status, content type, body). Only the content type crosses
 /// it: the phone's `Authorization` never reaches the language server, and none of the language
 /// server's headers reach the phone.
 pub type Nlp = Arc<
@@ -236,12 +236,8 @@ async fn answer(
         }
     };
     if let (Some(up), Some(nlp)) = (upstream, nlp) {
-        // The path and query from the parsed URL, never the raw request.
-        let query = url.as_ref().and_then(|u| u.query());
-        let target = match query {
-            Some(q) => format!("{up}?{q}"),
-            None => up.to_string(),
-        };
+        // The path from the list, and only the query parameters that route takes.
+        let target = crate::lan::nlp_target(up, url.as_ref().and_then(|u| u.query()));
         let (status, ct, body) = nlp(method, target, content_type, body.to_vec()).await;
         return Ok(respond(status, &ct, body));
     }
@@ -532,7 +528,19 @@ mod tests {
             .unwrap();
         assert_eq!(ok.status(), 200);
         assert_eq!(ok.headers()["cache-control"].to_str().unwrap(), "no-store");
-        assert_eq!(ok.text().await.unwrap(), "POST /ocr/text?x=1 hallo");
+        // Only the parameters the import routes use go on: OCR's language and review.
+        assert_eq!(ok.text().await.unwrap(), "POST /ocr/text hallo");
+        let ocr = phone
+            .post(format!("{base}/nlp/ocr?lang=nl&review=true&x=1&token=t"))
+            .bearer_auth(&token)
+            .body("page")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            ocr.text().await.unwrap(),
+            "POST /ocr?lang=nl&review=true page"
+        );
         for (m, p) in [
             ("GET", "/nlp/health"),
             ("POST", "/nlp/analyze/text"),
