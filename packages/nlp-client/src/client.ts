@@ -108,6 +108,27 @@ export interface OcrResult {
   review?: { pages: OcrReviewPage[]; flags: OcrFlag[] };
 }
 
+/** One word read on the phone (ML Kit): box in fractions of the page, confidence 0..1 or null. */
+export interface OcrTextWord {
+  text: string;
+  conf: number | null;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  block: number;
+  /** Line index within the page. */
+  line: number;
+}
+
+/** One page read on the phone: its size in pixels and its words in reading order. */
+export interface OcrTextPage {
+  n: number;
+  width: number;
+  height: number;
+  words: OcrTextWord[];
+}
+
 /** One OCR'd page of a course job: full text plus layout blocks (box = fractions of the page). */
 export interface CoursePage {
   n: number;
@@ -654,6 +675,19 @@ export class NlpClient {
     form.append("file", file, filename);
     const review = opts.review ? "&review=true" : "";
     return this.postForm(`/ocr?lang=${encodeURIComponent(lang)}${review}`, form);
+  }
+
+  /**
+   * Pages already read on the phone: the server cleans and checks the text from the words alone
+   * and answers like `ocr`, with an empty `image` on each review page (the photos stay on the
+   * phone). Needs no OCR on the server; a server older than this route answers 404 or 405.
+   */
+  ocrText(
+    pages: OcrTextPage[],
+    lang: OcrLang = "nl",
+    opts: { review?: boolean } = {},
+  ): Promise<OcrResult> {
+    return this.post("/ocr/text", { lang, pages, review: Boolean(opts.review) });
   }
 
   /**
