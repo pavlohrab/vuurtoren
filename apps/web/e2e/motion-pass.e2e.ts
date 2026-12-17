@@ -809,3 +809,84 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
     ),
   ).toBe(0);
 });
+
+/**
+ * Does `act`, then holds the roll of the NumberFlow inside `selector` (its animations live in
+ * its shadow root) and every other running animation `ms` in.
+ */
+async function holdRoll(page: Page, selector: string, ms: number, act: () => Promise<void>) {
+  const held = page.evaluate(
+    ([sel, t]) =>
+      new Promise<void>((done) => {
+        const t0 = performance.now();
+        const look = () => {
+          const host = document.querySelector(`${sel} number-flow-react`);
+          const rolls = host?.shadowRoot?.getAnimations() ?? [];
+          if (!rolls.length) {
+            if (performance.now() - t0 > 5000) throw new Error("no roll");
+            return void requestAnimationFrame(look);
+          }
+          for (const a of [...document.getAnimations(), ...rolls]) {
+            if (!Number.isFinite(a.effect?.getComputedTiming().endTime)) continue;
+            a.pause();
+            a.currentTime = t;
+          }
+          done();
+        };
+        look();
+      }),
+    [selector, ms] as const,
+  );
+  await act();
+  await held;
+}
+
+test("G11: the lesson count rolls to the next number (412)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true })),
+  );
+  const choice = await demoLesson(page);
+  await expect(page.getByText(/^1 of \d+$/)).toHaveCount(1);
+  await choice.click();
+  await finishAll(page);
+  await holdRoll(page, ".practice-count", 150, () => page.locator(".ex-continue").click());
+  await still(page, info, "g11-count-412");
+  await finishAll(page);
+  await expect(page.getByText(/^2 of \d+$/)).toHaveCount(1);
+});
+
+test("H12: the words-left count rolls when a word goes (412)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/?demo");
+  await page.goto("/words/all?layout=cards&level=1&demo");
+  const line = page.getByText(/^\d+ words? left in /);
+  await expect(line).toHaveCount(1, { timeout: 20000 });
+  const before = Number((await line.textContent())!.split(" ")[0]!.replace(/,/g, ""));
+  await finishAll(page);
+  await holdRoll(page, ".word-stack-count", 150, () =>
+    page.getByRole("button", { name: "I know it" }).click(),
+  );
+  await still(page, info, "h12-left-412");
+  await finishAll(page);
+  await expect(
+    page.getByText(new RegExp(`^${(before - 1).toLocaleString("en")} words? left in `)),
+  ).toHaveCount(1);
+});
+
+test("I11: Progress numbers do not roll when the page opens (1440)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?demo");
+  await page.goto("/progress?demo");
+  const stat = page.locator(".stat-value .k-count").first();
+  await expect(stat).toBeVisible({ timeout: 20000 });
+  await page.waitForLoadState("networkidle");
+  const rolling = await page.evaluate(
+    () =>
+      [...document.querySelectorAll(".stat-value number-flow-react")].flatMap(
+        (el) => el.shadowRoot?.getAnimations() ?? [],
+      ).length,
+  );
+  expect(rolling).toBe(0);
+  await still(page, info, "i11-stats-1440");
+});

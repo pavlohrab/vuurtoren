@@ -28,3 +28,4 @@ export {
   useNativeMode,
   useNativeModeKnown,
 } from "./mode.js";
+export * from "./Count.js";

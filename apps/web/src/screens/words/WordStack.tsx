@@ -25,7 +25,7 @@ import {
 } from "react";
 import { clipId, wordClipText } from "@app/anki";
 import { isMeaningKey, metMeaningEntry } from "@app/core";
-import { Button, EmptyState, Skeleton, useNativeMode, useToast } from "@app/ui";
+import { Button, Count, EmptyState, Skeleton, useNativeMode, useToast } from "@app/ui";
 import { PlayButton, useSay } from "../../audio/useSay.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
@@ -389,10 +389,14 @@ export function WordStack({
   const leftCount = inLevel
     ? Math.max(0, inLevel.size - inLevel.known - (pending?.answer === "known" ? 1 : 0))
     : null;
+  // The number rolls down as words go, and up again on Undo.
   const left =
-    stackLevel !== null && leftCount !== null
-      ? `${leftCount.toLocaleString("en")} ${leftCount === 1 ? "word" : "words"} left in ${levelLabel(index.data, stackLevel)}`
-      : null;
+    stackLevel !== null && leftCount !== null ? (
+      <Count
+        value={leftCount}
+        suffix={` ${leftCount === 1 ? "word" : "words"} left in ${levelLabel(index.data, stackLevel)}`}
+      />
+    ) : null;
 
   // The chosen chip in view: a level chip sits past the phone's right edge.
   const chipsRef = useRef<HTMLDivElement>(null);
