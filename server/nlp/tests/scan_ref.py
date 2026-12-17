@@ -256,3 +256,50 @@ def table(label: str, t: dict[str, Any]) -> str:
         f"{marked} | {kinds} | {t['furn_left']}/{t['furn_all']} | {t['flags']} | {t['wrong']} | "
         f"{t['wrong_unflagged']} |"
     )
+
+
+# ------------------------------------------------------------------ the combined route (2b)
+
+
+def _reader_ready() -> bool:
+    from vuurtoren_nlp.scan_read import reader
+
+    return reader().available()
+
+
+needs_engine = pytest.mark.skipif(
+    ROOT is None or not _reader_ready(), reason="regression pages or scan engine not here"
+)
+
+_read: dict[int, tuple[list[Any], float]] = {}
+
+
+def engine_words(n: int) -> tuple[list[Any], float]:
+    """The engine's own reading of page ``n`` (no hint) and its seconds, once per session."""
+    import time
+
+    from vuurtoren_nlp.scan_read import reader
+
+    if n not in _read:
+        start = time.perf_counter()
+        words = reader().read_page(photo(n), None)
+        _read[n] = (words, time.perf_counter() - start)
+    return _read[n]
+
+
+def combined_page(n: int, hint: bool = True) -> ScanPage:
+    """Page ``n`` as ``/ocr/page`` answers it: the engine's letters in ML Kit's blocks, at the
+    hint's size. ``hint=False``: the engine's own lines (the engine alone, for comparison)."""
+    from vuurtoren_nlp.scan_read import place_words
+
+    m = mlkit_page(n)
+    words = place_words(engine_words(n)[0], m if hint else None)
+    return ScanPage(n=n, width=m.width, height=m.height, words=words)
+
+
+CUTS = tuple(round(0.30 + 0.05 * i, 2) for i in range(14))
+"""0.30, 0.35, ..., 0.95."""
+
+
+def vocab(n: int) -> set[str]:
+    return set(ref_all(n)) - {WILD}

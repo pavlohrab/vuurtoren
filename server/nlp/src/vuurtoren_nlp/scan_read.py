@@ -36,8 +36,14 @@ MATCH = 0.3
 IN_BLOCK = 0.5
 """A line ML Kit did not read joins a hint block that covers at least this share of its box."""
 
-RAPID = Thresholds(repair=0.70, low=0.70, number=0.70)
-"""Provisional, until the reference pages give the cuts."""
+RAPID = Thresholds(repair=0.60, low=0.55, number=0.75)
+"""The engine's repair and flag thresholds, measured on the derivation pages of the reference set
+(pages 1, 2, 4, 6, 8, 9, read through this engine in ML Kit's blocks), with cuts 0.30 to 0.95 in
+steps of 0.05. ``low``: the highest cut below which at most 1% of the right words lie (0.9% of
+1,263 below 0.55). ``number``: the same over the 80 right words with a digit (none below 0.75,
+1.2% below 0.80). ``repair``: the lowest cut at which at least 95% of the repairs at or above it
+give a word of the reference (11 of 11 from 0.60; 11 of 12 below). A right word is a token in the
+page's reference. ``tests/test_scan_regression.py`` measures them again."""
 
 MODELS_HINT = (
     "The models that read scanned pages are not on the server. Fetch them with "
