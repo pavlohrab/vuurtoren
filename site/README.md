@@ -16,6 +16,8 @@ Then Custom domains → `vuurtoren.app`. Every push to `main` publishes it again
 
 Publish the site before distributing the Android and desktop builds and the new server web image.
 Both QR generators now encode HTTPS. Older scanners only understand the previous format.
+The app still reads the old `vuurtoren://connect?` links, and Android still opens them, so the
+codes on servers and computers that have not updated keep working for now.
 
 - Serve `/.well-known/assetlinks.json` over HTTPS with status 200, JSON content type and no
   redirects. The fingerprint matches the Google Play signing certificate for version 4003 and

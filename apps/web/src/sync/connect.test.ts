@@ -55,6 +55,28 @@ describe("https://vuurtoren.app/connect links", () => {
     }
   });
 
+  it("still reads the old vuurtoren://connect links that older servers and computers show", () => {
+    const cert = "ab".repeat(32);
+    expect(
+      parseConnectLink("vuurtoren://connect?server=https%3A%2F%2Fa.example%2Fvt&code=ABCDE-FGHJK"),
+    ).toEqual({ server: "https://a.example/vt", code: "ABCDE-FGHJK" });
+    expect(
+      parseConnectLink(`vuurtoren:connect?lan=192.168.1.20%3A47120&cert=${cert}&code=ABCDE-FGHJK`),
+    ).toEqual({ server: "https://192.168.1.20:47120", code: "ABCDE-FGHJK", pinned: cert });
+    // The same strict rules: exactly one destination, never an unpinned fallback.
+    for (const bad of [
+      `vuurtoren://connect?server=https://a.example&lan=192.168.1.20:47120&cert=${cert}&code=ABCDE-FGHJK`,
+      `vuurtoren://connect?lan=192.168.1.20:47120&cert=abc&code=ABCDE-FGHJK`,
+      "vuurtoren://connect?server=https://a.example&code=ABCDE-FGHJK&code=ABCDE-FGHJK",
+      "vuurtoren://connect?server=ftp://a.example&code=ABCDE-FGHJK",
+      "vuurtoren://connect/extra?server=https://a.example&code=ABCDE-FGHJK",
+      "vuurtoren://connect#server=https://a.example&code=ABCDE-FGHJK",
+      "vuurtoren://open?server=https://a.example&code=ABCDE-FGHJK",
+    ]) {
+      expect(parseConnectLink(bad)).toBeNull();
+    }
+  });
+
   it("refuses what is not a connect link", () => {
     const fields = "#server=https%3A%2F%2Fhome.example&code=ABCDE-FGHJK";
     for (const prefix of [
@@ -71,9 +93,6 @@ describe("https://vuurtoren.app/connect links", () => {
     expect(parseConnectLink(valid.replace("#", "?"))).toBeNull();
     expect(parseConnectLink(valid + "&code=ABCDE-FGHJK")).toBeNull();
     expect(parseConnectLink(valid + "&lan=192.168.1.1:47120")).toBeNull();
-    expect(
-      parseConnectLink(valid.replace("https://vuurtoren.app/connect#", "vuurtoren://connect?")),
-    ).toBeNull();
     expect(
       parseConnectLink("vuurtoren://open?server=https://a.example&code=ABCDE-FGHJK"),
     ).toBeNull();

@@ -14,7 +14,8 @@
           "host": "vuurtoren.app",
           "path": ["/connect"],
           "appLink": true
-        }
+        },
+        { "scheme": ["vuurtoren"], "appLink": false }
       ]
     }
   }

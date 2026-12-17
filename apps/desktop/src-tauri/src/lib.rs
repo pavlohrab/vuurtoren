@@ -91,7 +91,7 @@ struct State {
     /// The page finished its last sync (or took too long): the window may close.
     #[cfg(desktop)]
     closing: AtomicBool,
-    /// Android App Links that opened the app, until the page takes them (`links_take`).
+    /// Pairing links that opened the app, until the page takes them (`links_take`).
     links: Mutex<Vec<String>>,
     /// The dictionary pack is downloading (phones), and its bytes on disk so far.
     dictionary_busy: AtomicBool,
@@ -150,16 +150,25 @@ fn desktop_info(app: AppHandle) -> DesktopInfo {
     }
 }
 
-/// The Android App Links that opened the app since the page last asked (oldest first).
+/// The pairing links that opened the app since the page last asked (oldest first).
 #[tauri::command]
 fn links_take(state: tauri::State<'_, State>) -> Vec<String> {
     std::mem::take(&mut *state.links.lock().unwrap())
 }
 
-/// Keep a pairing App Link for the page and tell it one arrived.
+/// A pairing link: the HTTPS App Link, or the old `vuurtoren://connect?` one that servers and
+/// computers on 0.4.3 or older still show.
+#[cfg_attr(desktop, allow(dead_code))]
+fn is_pairing_link(url: &str) -> bool {
+    url.starts_with("https://vuurtoren.app/connect#")
+        || url.starts_with("vuurtoren://connect?")
+        || url.starts_with("vuurtoren:connect?")
+}
+
+/// Keep a pairing link for the page and tell it one arrived.
 #[cfg_attr(desktop, allow(dead_code))]
 fn link_arrived(app: &AppHandle, url: String) {
-    if !url.starts_with("https://vuurtoren.app/connect#") {
+    if !is_pairing_link(&url) {
         return;
     }
     app.state::<State>().links.lock().unwrap().push(url);
@@ -1123,4 +1132,18 @@ fn allow_microphone(window: &tauri::WebviewWindow) {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::is_pairing_link;
+
+    #[test]
+    fn pairing_links_new_and_old() {
+        assert!(is_pairing_link("https://vuurtoren.app/connect#server=x&code=y"));
+        assert!(is_pairing_link("vuurtoren://connect?server=x&code=y"));
+        assert!(is_pairing_link("vuurtoren:connect?server=x&code=y"));
+        assert!(!is_pairing_link("https://vuurtoren.app/other"));
+        assert!(!is_pairing_link("vuurtoren://open?x"));
+    }
 }

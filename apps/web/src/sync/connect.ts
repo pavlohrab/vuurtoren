@@ -68,11 +68,26 @@ export function connectLink(server: string, code: string): string {
   return PAIR_PREFIX + q.toString();
 }
 
-/** A `https://vuurtoren.app/connect` link (scanned, pasted or opened), or null when it is not one. */
+// Servers and computers on 0.4.3 or older show `vuurtoren://connect?…` (or `vuurtoren:connect?…`).
+// Read it for a while, with the same rules, until they have updated.
+const OLD_PREFIX = /^vuurtoren:(?:\/\/)?connect\?/i;
+
+/** The fields after the link's prefix, or null when the text is not a connect link. */
+function linkFields(raw: string): URLSearchParams | null {
+  if (raw.startsWith(PAIR_PREFIX)) return new URLSearchParams(raw.slice(PAIR_PREFIX.length));
+  const old = OLD_PREFIX.exec(raw);
+  if (!old || raw.includes("#")) return null;
+  return new URLSearchParams(raw.slice(old[0].length));
+}
+
+/**
+ * A `https://vuurtoren.app/connect` link, or an old `vuurtoren://connect` one (scanned, pasted or
+ * opened), or null when it is not one.
+ */
 export function parseConnectLink(text: string): ConnectLink | null {
   const raw = text.trim();
-  if (!raw.startsWith(PAIR_PREFIX)) return null;
-  const fields = new URLSearchParams(raw.slice(PAIR_PREFIX.length));
+  const fields = linkFields(raw);
+  if (!fields) return null;
   // Not `fields.size`: Safari before 17 and Chromium before 113 do not have it.
   const count = [...fields.keys()].length;
   const code = pairingCode(fields.get("code") ?? "");
