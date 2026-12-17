@@ -245,8 +245,12 @@ export function ImportScreen() {
   const [scanning, setScanning] = useState(false);
   /** The scan the page waits for; a late answer to an earlier one is ignored. */
   const scanToken = useRef(0);
-  /** The last scan sent to the import: Try again reads it again, Cancel deletes it. */
-  const [lastScan, setLastScan] = useState<{ id: string; pages: number } | null>(null);
+  /** The last scan sent to the import, its title too: Try again reads it again, Cancel deletes it. */
+  const [lastScan, setLastScan] = useState<Extract<ImportInput, { kind: "scan" }> | null>(null);
+  /** The scanner itself failed: Try again opens it again. */
+  const [scanFailed, setScanFailed] = useState(false);
+  /** Google's scanner could not be downloaded; often passing, so Scan pages stays. */
+  const [scanModule, setScanModule] = useState(false);
   const photoTab = ocr || pageScan !== null;
   const asked = TAB_OF[search.tab ?? "paste"] ?? "paste";
   const tab: Tab =
@@ -316,7 +320,8 @@ export function ImportScreen() {
   const submit = async (given?: ImportInput) => {
     const payload = given ?? input();
     if (!payload) return;
-    setLastScan(payload.kind === "scan" ? payload.scan : null);
+    setLastScan(payload.kind === "scan" ? payload : null);
+    setScanFailed(false);
     setBusy(true);
     setError(null);
     setProgress([]);
@@ -366,14 +371,23 @@ export function ImportScreen() {
     if (!pageScan || scanning || busy) return;
     const token = ++scanToken.current;
     setScanning(true);
+    setScanModule(false);
+    setScanFailed(false);
+    setError(null);
     try {
       const r = await pageScan.scanner.scan();
       if (token !== scanToken.current) return;
-      if ("unavailable" in r) setScanUnavailable(r.unavailable);
-      else if ("id" in r)
+      if ("unavailable" in r) {
+        if (r.unavailable === "module") setScanModule(true);
+        else setScanUnavailable(r.unavailable);
+      } else if ("id" in r)
         void submit({ kind: "scan", scan: r, ...(title.trim() ? { title: title.trim() } : {}) });
     } catch (e) {
-      if (token === scanToken.current && mounted.current) setError(e);
+      if (token === scanToken.current && mounted.current) {
+        setLastScan(null);
+        setScanFailed(true);
+        setError(e);
+      }
     } finally {
       if (token === scanToken.current && mounted.current) setScanning(false);
     }
@@ -451,8 +465,9 @@ export function ImportScreen() {
                   // Cancel removes the scan from the phone; leaving the page keeps it.
                   if (lastScan && pageScan)
                     void pageScan.scanner
-                      .discard(lastScan.id)
+                      .discard(lastScan.scan.id)
                       .catch((e: unknown) => console.warn("Could not delete the scan:", e));
+                  setLastScan(null);
                   finishReview(null);
                 }}
               >
@@ -508,6 +523,11 @@ export function ImportScreen() {
             <div className="row">
               <ScanPick onScan={() => void startScan()} disabled={!canScan || busy || scanning} />
             </div>
+            {scanModule ? (
+              <p className="k-hint" role="note" style={{ margin: 0 }}>
+                {scanUnavailableLine("module", false)} Try again in a moment.
+              </p>
+            ) : null}
             {ocr ? (
               <FilePick kind="image" file={imageFile} onFile={setImageFile} camera={false} />
             ) : null}
@@ -525,7 +545,13 @@ export function ImportScreen() {
         <SavedScans
           scanner={pageScan.scanner}
           canFinish={canScan && !busy && !scanning}
-          onFinish={(s) => void submit({ kind: "scan", scan: { id: s.id, pages: s.pages } })}
+          onFinish={(s) =>
+            void submit({
+              kind: "scan",
+              scan: { id: s.id, pages: s.pages },
+              ...(title.trim() ? { title: title.trim() } : {}),
+            })
+          }
         />
       </div>
     ),
@@ -607,11 +633,13 @@ export function ImportScreen() {
                   error={error}
                   title="This text could not be added. Try again."
                   onRetry={
-                    lastScan
-                      ? () => void submit({ kind: "scan", scan: lastScan })
-                      : ready
-                        ? () => void submit()
-                        : undefined
+                    scanFailed
+                      ? () => void startScan()
+                      : lastScan
+                        ? () => void submit(lastScan)
+                        : ready
+                          ? () => void submit()
+                          : undefined
                   }
                 />
               ) : null}
