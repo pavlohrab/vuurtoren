@@ -33,6 +33,54 @@ describe("NlpClient import + gloss endpoints", () => {
     });
   });
 
+  it("ocrPage sends the photo and ML Kit's layout as a form", async () => {
+    const read = {
+      n: 2,
+      width: 10,
+      height: 10,
+      words: [{ text: "huis", conf: 0.8, x: 0, y: 0, w: 1, h: 1, block: 0, line: 0 }],
+      engine: "pp-ocrv5-mobile-latin",
+    };
+    const { client, calls } = mockClient(read);
+    const hint = {
+      n: 2,
+      width: 10,
+      height: 10,
+      words: [{ text: "hues", conf: 0.4, x: 0, y: 0, w: 1, h: 1, block: 0, line: 0 }],
+    };
+    const photo = new Blob(["jpg"], { type: "image/jpeg" });
+    expect(await client.ocrPage(2, photo, hint)).toEqual(read);
+    expect(calls[0]?.url).toBe("http://nlp.test/ocr/page");
+    const form = calls[0]?.init.body as FormData;
+    expect(form).toBeInstanceOf(FormData);
+    expect(form.get("n")).toBe("2");
+    expect(form.get("lang")).toBe("nl");
+    expect(JSON.parse(String(form.get("hint")))).toEqual(hint);
+    const sent = form.get("photo") as File;
+    expect(sent).toBeInstanceOf(Blob);
+    expect(sent.name).toBe("page-2.jpg");
+    await client.ocrPage(1, photo, null);
+    expect((calls[1]?.init.body as FormData).has("hint")).toBe(false);
+  });
+
+  it("ocrPages posts the pages as JSON", async () => {
+    const { client, calls } = mockClient({ text: "huis", confidence: 0.9, pages: 1, title: "T" });
+    const page = {
+      n: 1,
+      width: 10,
+      height: 10,
+      words: [{ text: "huis", conf: 0.9, x: 0, y: 0, w: 1, h: 1, block: 0, line: 0 }],
+      engine: "pp-ocrv5-mobile-latin",
+    };
+    expect((await client.ocrPages([page], "nl", { review: true })).title).toBe("T");
+    expect(calls[0]?.url).toBe("http://nlp.test/ocr/pages");
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      lang: "nl",
+      pages: [page],
+      review: true,
+    });
+  });
+
   it("extractUrl posts JSON", async () => {
     const { client, calls } = mockClient({ title: "T", text: "x", url: "https://a.nl/" });
     const res = await client.extractUrl("https://a.nl/");
