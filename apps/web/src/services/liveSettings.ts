@@ -87,6 +87,17 @@ export function computerFailure(e: unknown): string | null {
   return computerTrouble(e.status, detail?.startsWith("{") ? undefined : detail);
 }
 
+/** A loopback address (127.0.0.0/8, ::1, localhost): on a phone, a computer's own, synced here. */
+function isLoopback(url: string): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    return false;
+  }
+  return host === "localhost" || host === "[::1]" || /^127\./.test(host);
+}
+
 /** Map the client's connection state to what the Settings screen shows. */
 function toAnkiStatus(c: AnkiConnectionState): AnkiStatus {
   switch (c.state) {
@@ -317,10 +328,36 @@ export function createLiveSettings({
     );
   };
 
+  /** A phone's own language server in Settings: not loopback, which is its computer's, synced. */
+  const ownFallback = (c: LanguageConnection): boolean => c.where === "own" && !isLoopback(c.url);
+
+  /** Can the phone add texts through its computer now? */
+  const checkComputer = async (pc: ComputerLink): Promise<ComputerState> => {
+    if ("unusable" in pc) return { ready: false, message: pc.unusable };
+    // Asked once, and no longer than 5 s: the app's own request can't be cancelled, and a
+    // computer that doesn't answer at once is away for this check.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), COMPUTER_CHECK_MS);
+    });
+    const asked = withBearer(pc.fetch, pc.url, pc.token)(`${pc.url}/health`).catch(() => null);
+    const res = await Promise.race([asked, late]);
+    clearTimeout(timer);
+    if (!res) return { ready: false, message: COMPUTER_AWAY };
+    if (res.ok) return { ready: true };
+    const said = (await res.json().catch(() => ({}))) as { detail?: unknown };
+    const detail = typeof said.detail === "string" ? said.detail : undefined;
+    return {
+      ready: false,
+      message: computerTrouble(res.status, detail) ?? detail ?? COMPUTER_NO_LANGUAGE_SERVER,
+    };
+  };
+
   /**
    * The language server for adding a text: the paired computer's on a phone without a server
-   * (`computer: true`), even with an address in Settings, else the one the calls use. A computer that is away is not an outage
-   * of the phone, so its client is not watched.
+   * (`computer: true`), even with an address in Settings, else the one the calls use. With the
+   * computer away or unusable, the phone's own address in Settings (not loopback) is used. A
+   * computer that is away is not an outage of the phone, so its client is not watched.
    */
   const importNlp = async (): Promise<{ client: NlpClient; computer: boolean }> => {
     const c = await connection();
@@ -328,6 +365,9 @@ export function createLiveSettings({
     // here (localhost), so a paired computer comes first.
     const pc =
       c.where === "paired" || c.where === "server" ? null : await computerLanguageServer?.();
+    // With the computer away, the phone's own language server adds the text.
+    if (pc && ownFallback(c) && !(await checkComputer(pc)).ready)
+      return { client: await nlp(), computer: false };
     if (pc && "unusable" in pc) throw new OurError(pc.unusable);
     if (pc)
       return {
@@ -470,24 +510,8 @@ export function createLiveSettings({
     async computerState(): Promise<ComputerState | null> {
       const pc = await computerLanguageServer?.();
       if (!pc) return null;
-      if ("unusable" in pc) return { ready: false, message: pc.unusable };
-      // Asked once, and no longer than 5 s: the app's own request can't be cancelled, and a
-      // computer that doesn't answer at once is away for this check.
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), COMPUTER_CHECK_MS);
-      });
-      const asked = withBearer(pc.fetch, pc.url, pc.token)(`${pc.url}/health`).catch(() => null);
-      const res = await Promise.race([asked, late]);
-      clearTimeout(timer);
-      if (!res) return { ready: false, message: COMPUTER_AWAY };
-      if (res.ok) return { ready: true };
-      const said = (await res.json().catch(() => ({}))) as { detail?: unknown };
-      const detail = typeof said.detail === "string" ? said.detail : undefined;
-      return {
-        ready: false,
-        message: computerTrouble(res.status, detail) ?? detail ?? COMPUTER_NO_LANGUAGE_SERVER,
-      };
+      const state = await checkComputer(pc);
+      return !state.ready && ownFallback(await connection()) ? { ready: true } : state;
     },
   };
 

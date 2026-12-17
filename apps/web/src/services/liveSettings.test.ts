@@ -413,6 +413,67 @@ describe("one resolved language connection", () => {
     expect(local).not.toHaveBeenCalled();
   });
 
+  it("a phone with its own language server imports there when its computer is away or unusable", async () => {
+    site.on = false;
+    const own = vi.fn(async () => ok());
+    for (const pc of [
+      {
+        url: "https://pc/nlp",
+        token: "t",
+        fetch: (async () => {
+          throw new TypeError("Failed to fetch");
+        }) as unknown as typeof fetch,
+      },
+      { unusable: COMPUTER_NO_TOKEN },
+    ]) {
+      own.mockClear();
+      const config = make(
+        "https://my.server/nlp",
+        {
+          noOwnLanguageServer: true,
+          languageServer: () => null,
+          computerLanguageServer: async () => pc,
+        },
+        own as unknown as typeof fetch,
+      );
+      expect(await config.services.computerState()).toEqual({ ready: true });
+      const imports = await config.importNlp();
+      expect(imports.computer).toBe(false);
+      await imports.client.health();
+      expect(asked(own).url).toBe("https://my.server/nlp/health");
+    }
+  });
+
+  it("a synced loopback address is never a phone's own fallback", async () => {
+    site.on = false;
+    for (const url of ["http://localhost:8000", "http://127.0.0.2:9000", "http://[::1]:8000"]) {
+      const local = vi.fn(async () => ok());
+      const config = make(
+        url,
+        {
+          noOwnLanguageServer: true,
+          languageServer: () => null,
+          computerLanguageServer: async () => ({
+            url: "https://pc/nlp",
+            token: "t",
+            fetch: (async () => {
+              throw new TypeError("Failed to fetch");
+            }) as unknown as typeof fetch,
+          }),
+        },
+        local as unknown as typeof fetch,
+      );
+      expect(await config.services.computerState()).toEqual({
+        ready: false,
+        message: COMPUTER_AWAY,
+      });
+      const imports = await config.importNlp();
+      expect(imports.computer).toBe(true);
+      await imports.client.health().catch(() => undefined);
+      expect(local).not.toHaveBeenCalled();
+    }
+  });
+
   it("a custom address is the learner's own", async () => {
     site.on = false;
     const config = make("https://my.server/nlp", { noOwnLanguageServer: true });
