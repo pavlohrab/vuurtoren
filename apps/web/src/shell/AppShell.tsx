@@ -423,67 +423,81 @@ export function AppShell() {
                 moreOpen={moreOpen}
                 setMoreOpen={setMoreOpen}
               />
-              {moreOpen ? (
-                <>
-                  <div className="nav-more-scrim" onClick={dismissMore} aria-hidden />
-                  <div className="nav-more-sheet" id="nav-more-sheet" role="menu" aria-label="More">
-                    {(
-                      [
-                        ["/grammar", "Grammar", <BookText key="g" size={18} />],
-                        ["/exam", "Exam", <ClipboardCheck key="e" size={18} />],
-                        ["/courses", "Courses", <GraduationCap key="c" size={18} />],
-                        ...(talk
-                          ? [["/talk", "Talk", <MessagesSquare key="t" size={18} />] as const]
-                          : []),
-                        ["/progress", "Progress", <TrendingUp key="p" size={18} />],
-                        ["/settings", "Settings", <SettingsIcon key="s" size={18} />],
-                      ] as const
-                    ).map(([to, label, icon]) => (
-                      <MoreLink
-                        key={to}
-                        to={to}
-                        label={label}
-                        icon={icon}
-                        onSelect={() => setMoreOpen(false)}
-                      />
-                    ))}
-                    <a
-                      href={SUPPORT_URL}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="nav-more-item"
-                      role="menuitem"
-                      onClick={() => setMoreOpen(false)}
-                    >
-                      <Heart size={18} />
-                      <span>Support</span>
-                    </a>
-                    <FeedbackMoreItem onSelect={() => setMoreOpen(false)} />
-                    <button
-                      type="button"
-                      className="nav-more-item"
-                      role="menuitem"
-                      onClick={() => {
-                        setMoreOpen(false);
-                        startTour();
-                      }}
-                    >
-                      <Compass size={18} />
-                      <span>Show the tour</span>
-                    </button>
-                    {/* On phones the theme lives here: the top bar keeps its room for the page. */}
-                    <button
-                      type="button"
-                      className="nav-more-item"
-                      role="menuitem"
-                      onClick={() => setTheme(THEME_NEXT[theme])}
-                    >
-                      {THEME_ICON[theme]}
-                      <span>{THEME_LABEL[theme]}</span>
-                    </button>
-                  </div>
-                </>
-              ) : null}
+              {/* Always in the page, so a second tap can turn it round mid-way (index.css). */}
+              <>
+                <div
+                  className="nav-more-scrim"
+                  onClick={dismissMore}
+                  aria-hidden
+                  data-open={moreOpen || undefined}
+                  data-rm-fade=""
+                />
+                <div
+                  className="nav-more-sheet"
+                  id="nav-more-sheet"
+                  role="menu"
+                  aria-label="More"
+                  data-open={moreOpen || undefined}
+                  data-rm-fade=""
+                  inert={!moreOpen}
+                  aria-hidden={moreOpen ? undefined : "true"}
+                >
+                  {(
+                    [
+                      ["/grammar", "Grammar", <BookText key="g" size={18} />],
+                      ["/exam", "Exam", <ClipboardCheck key="e" size={18} />],
+                      ["/courses", "Courses", <GraduationCap key="c" size={18} />],
+                      ...(talk
+                        ? [["/talk", "Talk", <MessagesSquare key="t" size={18} />] as const]
+                        : []),
+                      ["/progress", "Progress", <TrendingUp key="p" size={18} />],
+                      ["/settings", "Settings", <SettingsIcon key="s" size={18} />],
+                    ] as const
+                  ).map(([to, label, icon]) => (
+                    <MoreLink
+                      key={to}
+                      to={to}
+                      label={label}
+                      icon={icon}
+                      onSelect={() => setMoreOpen(false)}
+                    />
+                  ))}
+                  <a
+                    href={SUPPORT_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="nav-more-item"
+                    role="menuitem"
+                    onClick={() => setMoreOpen(false)}
+                  >
+                    <Heart size={18} />
+                    <span>Support</span>
+                  </a>
+                  <FeedbackMoreItem onSelect={() => setMoreOpen(false)} />
+                  <button
+                    type="button"
+                    className="nav-more-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      startTour();
+                    }}
+                  >
+                    <Compass size={18} />
+                    <span>Show the tour</span>
+                  </button>
+                  {/* On phones the theme lives here: the top bar keeps its room for the page. */}
+                  <button
+                    type="button"
+                    className="nav-more-item"
+                    role="menuitem"
+                    onClick={() => setTheme(THEME_NEXT[theme])}
+                  >
+                    {THEME_ICON[theme]}
+                    <span>{THEME_LABEL[theme]}</span>
+                  </button>
+                </div>
+              </>
 
               <div className="main">
                 {desktop ? <DesktopSetup /> : null}

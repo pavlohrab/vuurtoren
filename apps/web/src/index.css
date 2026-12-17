@@ -823,12 +823,25 @@
 }
 
 /* Phone "More" sheet (secondary destinations) */
+/* Always in the page; data-open shows it. It grows from the More tab and fades out where it is,
+   by transitions, so a second tap mid-way turns it round from where it is (AppShell.tsx). */
 .nav-more-scrim {
   position: fixed;
   inset: 0;
   z-index: 31;
   background: var(--scrim);
-  animation: k-fade-in var(--dur) var(--ease);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    visibility 0s linear var(--dur-fast);
+}
+.nav-more-scrim[data-open] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .nav-more-sheet {
   position: fixed;
@@ -844,7 +857,30 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-pop);
-  animation: k-fade-in var(--dur) var(--ease);
+  transform-origin: bottom right;
+  opacity: 0;
+  transform: translateY(8px) scale(0.96);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform 0s linear var(--dur-fast),
+    visibility 0s linear var(--dur-fast);
+}
+.nav-more-sheet[data-open] {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+/* Reduced motion: it only fades (data-rm-fade), from where it rests. */
+@media (prefers-reduced-motion: reduce) {
+  .nav-more-sheet {
+    transform: none;
+  }
 }
 .nav-more-item {
   font: inherit;
