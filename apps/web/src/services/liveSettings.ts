@@ -17,6 +17,7 @@ import {
   COMPUTER_MOVED,
   COMPUTER_NO_LANGUAGE_SERVER,
   COMPUTER_UNPAIRED,
+  OurError,
 } from "./errors.js";
 import type { Platform } from "./platform.js";
 import type {
@@ -29,7 +30,7 @@ import type {
   NlpHealth,
   Settings,
 } from "./types.js";
-import { IMPORT_TIMEOUT_SECS } from "./liveSync.js";
+import { IMPORT_TIMEOUT_SECS, type ComputerLink } from "./liveSync.js";
 
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 
@@ -147,13 +148,10 @@ export interface LiveSettingsDeps {
   } | null>;
   /**
    * A phone paired with its computer: the computer's language server, for adding texts only
-   * (glosses, packs and the rest never go there). Null when the phone has no computer.
+   * (glosses, packs and the rest never go there), or why it can't be used. Null when the phone
+   * has no computer.
    */
-  computerLanguageServer?: () => Promise<{
-    url: string;
-    token: string;
-    fetch: typeof globalThis.fetch;
-  } | null>;
+  computerLanguageServer?: () => Promise<ComputerLink | null>;
   /** A recorded clip kept on this device (a phone's recordings pack), else null. */
   localClip?: ((voice: string, id: string) => Promise<Blob | null>) | undefined;
 }
@@ -327,6 +325,7 @@ export function createLiveSettings({
   const importNlp = async (): Promise<{ client: NlpClient; computer: boolean }> => {
     const c = await connection();
     const pc = c.where === "none" ? await computerLanguageServer?.() : null;
+    if (pc && "unusable" in pc) throw new OurError(pc.unusable);
     if (pc)
       return {
         client: new NlpClient({
@@ -468,6 +467,7 @@ export function createLiveSettings({
     async computerState(): Promise<ComputerState | null> {
       const pc = await computerLanguageServer?.();
       if (!pc) return null;
+      if ("unusable" in pc) return { ready: false, message: pc.unusable };
       // Asked once, and no longer than 5 s: the app's own request can't be cancelled, and a
       // computer that doesn't answer at once is away for this check.
       let timer: ReturnType<typeof setTimeout> | undefined;

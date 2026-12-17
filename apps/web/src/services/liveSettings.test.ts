@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { VuurtorenRepository } from "@app/db";
 import { createLiveSettings, DEFAULT_SETTINGS } from "./liveSettings.js";
 import { clearDegraded, degradedEntries, resetDegraded } from "./degraded.js";
-import { COMPUTER_AWAY, COMPUTER_MOVED, COMPUTER_UNPAIRED } from "./errors.js";
+import { COMPUTER_AWAY, COMPUTER_MOVED, COMPUTER_NO_TOKEN, COMPUTER_UNPAIRED } from "./errors.js";
 
 const site = vi.hoisted(() => ({ on: false }));
 vi.mock("../platform/demoSite.js", () => ({
@@ -367,6 +367,26 @@ describe("one resolved language connection", () => {
       ready: false,
       message: COMPUTER_UNPAIRED,
     });
+  });
+
+  it("a phone paired with a computer it can't use says why, and does not import elsewhere", async () => {
+    site.on = false;
+    const local = vi.fn(async () => ok());
+    const config = make(
+      DEFAULT_SETTINGS.nlpUrl,
+      {
+        noOwnLanguageServer: true,
+        languageServer: () => null,
+        computerLanguageServer: async () => ({ unusable: COMPUTER_NO_TOKEN }),
+      },
+      local as unknown as typeof fetch,
+    );
+    expect(await config.services.computerState()).toEqual({
+      ready: false,
+      message: COMPUTER_NO_TOKEN,
+    });
+    await expect(config.importNlp()).rejects.toThrow(COMPUTER_NO_TOKEN);
+    expect(local).not.toHaveBeenCalled();
   });
 
   it("a custom address is the learner's own", async () => {

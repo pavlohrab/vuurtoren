@@ -152,7 +152,6 @@ const syncUnfinished = (kind: PlaceKind): string =>
 const unreachable = (error: unknown): boolean =>
   error instanceof Error && (error as { unreachable?: unknown }).unreachable === true;
 
-
 /** Why a sync stopped, with the next step (`SyncStatus.stopped`). */
 function syncStopped(kind: PlaceKind, stopped: NonNullable<SyncStatus["stopped"]>): string {
   const place = placeName(kind, "The");

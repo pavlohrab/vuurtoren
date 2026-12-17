@@ -7,6 +7,8 @@ import { LIGHT_ARGON2 } from "@app/db/testing";
 import { fakeDav, fakeServer } from "../sync/fake-places.test-util.js";
 import { LoggedOutError, TokenRefusedError } from "../sync/errors.js";
 import { createLiveSync } from "./liveSync.js";
+import { syncFailed } from "./degraded.js";
+import { SCAN_AGAIN } from "./errors.js";
 import type { SyncPlace } from "./syncTypes.js";
 
 function memStorage(): KeyValueStorage & { m: Map<string, string> } {
@@ -1221,7 +1223,7 @@ describe("a phone and its computer at home", () => {
     const computer = await phone.sync.computerLanguageServer();
     expect(computer).toMatchObject({ url: `${OLD}/nlp`, token: "ksync_phone" });
     asked.length = 0;
-    await computer!.fetch(`${OLD}/nlp/health`).catch(() => undefined);
+    await (computer as { fetch: typeof fetch }).fetch(`${OLD}/nlp/health`).catch(() => undefined);
     // OCR, or the computer's language server starting first, can take longer than sync's 2 min.
     expect(asked).toEqual([{ url: `${OLD}/nlp/health`, pinned: FP, timeoutSecs: 900 }]);
 
@@ -1256,6 +1258,64 @@ describe("a phone and its computer at home", () => {
     expect(tokens.token).toBe("ksync_phone");
     expect(await phone.sync.services.syncStatus()).toMatchObject({
       place: { computer: true, pinned: FP },
+    });
+
+    // Paired, but the computer can't be used: the phone says why instead of trying.
+    await tokens.save("ksync_wrong");
+    const refused = phone.reopen();
+    await refused.services.syncNow().catch(() => undefined);
+    expect((await refused.services.syncStatus()).stopped).toBe("refused");
+    expect(await refused.computerLanguageServer()).toEqual({
+      unusable: syncFailed("computer", "refused"),
+    });
+  });
+
+  it("a phone that lost its token for the computer says so", async () => {
+    const clock = { t: Date.UTC(2026, 10, 25, 9) };
+    const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");
+    const HOME = "https://192.168.1.20:47120";
+    const laptop = await device("aaaaaaaaaaaa", server.fetch, clock);
+    await laptop.sync.services.setUpSync(
+      { kind: "server", url: HOME, token: "ksync_phone" },
+      "start",
+      PASS,
+      "Laptop",
+    );
+    const desktop = {
+      fetch: async (req: {
+        url: string;
+        method: string;
+        headers: Record<string, string>;
+        body?: Uint8Array;
+      }) => {
+        const r = await server.fetch(req.url, {
+          method: req.method,
+          headers: req.headers,
+          body: (req.body ?? null) as BodyInit | null,
+        });
+        return {
+          status: r.status,
+          headers: Object.fromEntries(r.headers),
+          body: new Uint8Array(await r.arrayBuffer()),
+        };
+      },
+    } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
+    const tokens = memTokens();
+    await tokens.save("ksync_phone");
+    const phone = await device("bbbbbbbbbbbb", server.fetch, clock, {
+      tokens,
+      phone: true,
+      desktop,
+    });
+    await phone.sync.services.setUpSync(
+      { kind: "server", url: HOME, token: "", kept: true, pinned: "ab".repeat(32) },
+      "join",
+      PASS,
+      "Phone",
+    );
+    await tokens.forget();
+    expect(await phone.reopen().computerLanguageServer()).toEqual({
+      unusable: `This phone no longer has its sync token for your computer. ${SCAN_AGAIN}`,
     });
   });
 

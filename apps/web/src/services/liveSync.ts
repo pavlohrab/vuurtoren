@@ -56,7 +56,8 @@ import { LoggedOutError, SyncPlaceError } from "../sync/errors.js";
 import { serverStore } from "../sync/serverStore.js";
 import { webdavStore } from "../sync/webdavStore.js";
 import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./syncTypes.js";
-import { OurError } from "./errors.js";
+import { COMPUTER_NO_TOKEN, OurError } from "./errors.js";
+import { syncFailed } from "./degraded.js";
 
 const STORAGE_KEY = "vuurtoren.sync";
 /**
@@ -94,6 +95,12 @@ const MIN_GAP_MS = 5_000;
 const QUIET_MS = 5_000;
 /** Problems listed in Settings. */
 const PROBLEMS_KEPT = 20;
+/**
+ * A phone's way to its computer's language server (`computerLanguageServer`), or why it is
+ * paired but can't use it.
+ */
+export type ComputerLink =
+  { url: string; token: string; fetch: typeof globalThis.fetch } | { unusable: string };
 /**
  * How long a phone waits for its computer to add a text, in seconds: OCR of a scanned PDF, or
  * the computer's language server starting first (`proxy.rs` waits 2 min for it, then 10 min).
@@ -1137,23 +1144,23 @@ export function createLiveSync(deps: LiveSyncDeps) {
   /**
    * The language server of the computer this phone is paired with, for adding texts only: the
    * computer's `/nlp`, the phone's sync token, and a fetch that trusts only the computer's pinned
-   * certificate. Null for any other place, and when sync stopped or the token can't be read.
+   * certificate. `unusable` when the phone is paired but can't use it (sync stopped, the token
+   * can't be read): what to do instead. Null for any other place.
    */
-  async function computerLanguageServer(): Promise<{
-    url: string;
-    token: string;
-    fetch: typeof globalThis.fetch;
-  } | null> {
+  async function computerLanguageServer(): Promise<ComputerLink | null> {
     const saved = read();
-    if (saved?.stopped === "loggedOut" || saved?.stopped === "refused") return null;
     const place = saved?.place;
     if (place?.kind !== "server" || !place.pinned || !deps.desktop) return null;
+    // The computer refused this phone's token, so it is not sent there again.
+    if (saved?.stopped === "loggedOut" || saved?.stopped === "refused")
+      return { unusable: syncFailed("computer", saved.stopped) };
     let token: string;
     try {
       token = place.kept ? ((await withToken(place)) as { token: string }).token : place.token;
     } catch {
-      return null;
+      token = "";
     }
+    if (!token) return { unusable: COMPUTER_NO_TOKEN };
     return {
       url: `${place.url.replace(/\/+$/, "")}/nlp`,
       token,
