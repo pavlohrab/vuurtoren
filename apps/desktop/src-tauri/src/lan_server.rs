@@ -30,11 +30,28 @@ const CERT: &str = "lan-cert.der";
 const KEY: &str = "lan-key.der";
 /// Phones served at once (a household's few, with room for their retries).
 const MAX_CONNECTIONS: usize = 16;
-/// Time for the TLS handshake, the request's headers, and a whole connection (a 64 MiB upload
-/// on slow Wi-Fi fits; a phone opens a new connection after).
+/// Time for the TLS handshake and the request's headers.
 const HANDSHAKE: std::time::Duration = std::time::Duration::from_secs(10);
 const HEADERS: std::time::Duration = std::time::Duration::from_secs(10);
-const CONNECTION: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// How long a connection may stay open.
+#[derive(Clone, Copy)]
+pub struct Limits {
+    /// A whole connection: a 64 MiB upload on slow Wi-Fi fits; a phone opens a new one after.
+    pub connection: std::time::Duration,
+    /// From the start of an import request on (the body, then the language server: up to 2 min
+    /// to start and 10 to answer, `proxy.rs`). The phone waits as long (`IMPORT_TIMEOUT_SECS`).
+    pub nlp_request: std::time::Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            connection: std::time::Duration::from_secs(300),
+            nlp_request: std::time::Duration::from_secs(900),
+        }
+    }
+}
 
 /// This computer's language server, for a paired phone's import routes: (method, upstream path
 /// with query, content type, body) to (status, content type, body). Only the content type crosses
@@ -116,10 +133,41 @@ fn respond(status: u16, content_type: &str, body: Vec<u8>) -> Response<Full<Byte
         .expect("response")
 }
 
+/// When a connection closes: its time limit, pushed back by each import request it serves.
+struct Deadline(Mutex<tokio::time::Instant>);
+
+impl Deadline {
+    fn after(d: std::time::Duration) -> Self {
+        Self(Mutex::new(tokio::time::Instant::now() + d))
+    }
+
+    fn at(&self) -> tokio::time::Instant {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// At least `d` from now.
+    fn extend(&self, d: std::time::Duration) {
+        let mut at = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        *at = (*at).max(tokio::time::Instant::now() + d);
+    }
+
+    /// Wait until the deadline passes, however often it moves meanwhile.
+    async fn passed(&self) {
+        loop {
+            let at = self.at();
+            if at <= tokio::time::Instant::now() {
+                return;
+            }
+            tokio::time::sleep_until(at).await;
+        }
+    }
+}
+
 async fn answer(
     lan: Arc<Mutex<Lan>>,
     save_to: Option<Arc<std::path::PathBuf>>,
     nlp: Option<Nlp>,
+    deadline: (Arc<Deadline>, std::time::Duration),
     req: Request<Incoming>,
 ) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
     let method = req.method().as_str().to_string();
@@ -151,7 +199,12 @@ async fn answer(
             Err(_) => return Ok(respond(500, "application/json", b"{\"ok\":false}".to_vec())),
         };
         match (gate, nlp.as_ref()) {
-            (Ok(up), Some(_)) => Some(up),
+            (Ok(up), Some(_)) => {
+                // OCR, or a language server that starts first, takes longer than the
+                // connection's own limit.
+                deadline.0.extend(deadline.1);
+                Some(up)
+            }
             (Ok(_), None) => {
                 return Ok(respond(
                     404,
@@ -229,6 +282,18 @@ pub async fn listen(
     save_to: Option<std::path::PathBuf>,
     nlp: Option<Nlp>,
 ) -> Result<(Listening, impl std::future::Future<Output = ()>), String> {
+    listen_limited(lan, data_dir, port, save_to, nlp, Limits::default()).await
+}
+
+/// [`listen`] with its time limits.
+pub async fn listen_limited(
+    lan: Arc<Mutex<Lan>>,
+    data_dir: &Path,
+    port: u16,
+    save_to: Option<std::path::PathBuf>,
+    nlp: Option<Nlp>,
+    limits: Limits,
+) -> Result<(Listening, impl std::future::Future<Output = ()>), String> {
     let (cert, key) = certificate(data_dir)?;
     let print = fingerprint(&cert);
     if let Ok(mut l) = lan.lock() {
@@ -275,13 +340,25 @@ pub async fn listen(
                 else {
                     return;
                 };
-                let service =
-                    service_fn(move |req| answer(lan.clone(), save_to.clone(), nlp.clone(), req));
+                let deadline = Arc::new(Deadline::after(limits.connection));
+                let watch = deadline.clone();
+                let service = service_fn(move |req| {
+                    answer(
+                        lan.clone(),
+                        save_to.clone(),
+                        nlp.clone(),
+                        (deadline.clone(), limits.nlp_request),
+                        req,
+                    )
+                });
                 let conn = http1::Builder::new()
                     .timer(TokioTimer::new())
                     .header_read_timeout(HEADERS)
                     .serve_connection(TokioIo::new(tls), service);
-                let _ = tokio::time::timeout(CONNECTION, conn).await;
+                tokio::select! {
+                    _ = conn => {}
+                    _ = watch.passed() => {}
+                }
             });
         }
     };
@@ -513,6 +590,43 @@ mod tests {
             before,
             "the language server was asked for a refused request"
         );
+    }
+
+    /// A slow import (OCR, a language server that starts first) is not cut by the connection's
+    /// time limit: an import request gets its own, as long as the language server's.
+    #[tokio::test]
+    async fn a_slow_import_outlives_the_connection_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let place = dir.path().join("place");
+        fs::create_dir_all(&place).unwrap();
+        let lan = Arc::new(Mutex::new(Lan::new(&place)));
+        let code = lan.lock().unwrap().new_code(now());
+        let slow: Nlp = Arc::new(|_, _, _, _| {
+            Box::pin(async {
+                tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                (200, "text/plain".to_string(), b"done".to_vec())
+            })
+        });
+        let limits = Limits {
+            connection: std::time::Duration::from_millis(300),
+            nlp_request: std::time::Duration::from_secs(10),
+        };
+        let (on, run) = listen_limited(lan.clone(), dir.path(), 0, None, Some(slow), limits)
+            .await
+            .unwrap();
+        tokio::spawn(run);
+        let base = format!("https://127.0.0.1:{}", on.port);
+        let phone = crate::pinned::client(&on.fingerprint).unwrap();
+        let token = pair(&phone, &base, &lan, &code).await;
+        let res = phone
+            .post(format!("{base}/nlp/ocr"))
+            .bearer_auth(&token)
+            .body("page")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 200);
+        assert_eq!(res.text().await.unwrap(), "done");
     }
 
     /// Only over the pinned certificate: a client that pins another one never gets through.
