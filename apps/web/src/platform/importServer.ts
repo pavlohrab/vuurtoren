@@ -29,12 +29,14 @@ export function useImportServer(): ImportServer {
     refetchInterval: 15_000,
     retry: false,
   });
-  // Whether Photo is offered depends on the computer's language server: ask again as soon as
-  // the computer comes or goes, not after the 5 minutes that answer is kept.
+  // Whether Photo is offered, and how scans are read, depend on the computer's language server:
+  // ask again as soon as the computer comes or goes, not after the 5 minutes that answer is kept.
   const qc = useQueryClient();
   const ready = reachable.data?.ready;
   useEffect(() => {
-    if (ready !== undefined) void qc.invalidateQueries({ queryKey: ["ocr-available"] });
+    if (ready === undefined) return;
+    void qc.invalidateQueries({ queryKey: ["ocr-available"] });
+    void qc.invalidateQueries({ queryKey: ["scan-note"] });
   }, [ready, qc]);
   if (!phone) return "ready";
   if (!sync.isSuccess) return "checking";

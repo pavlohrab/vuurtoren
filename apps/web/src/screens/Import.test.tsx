@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { currentDevice } from "../platform/index.js";
-import { COMPUTER_AWAY } from "../services/errors.js";
+import { COMPUTER_AWAY, SCAN_WORDS_NO_PHOTOS } from "../services/errors.js";
 import { createMockServices } from "../services/mock.js";
 import { ImportCancelledError } from "../services/ocrReview.js";
 import { textImports } from "../services/textImports.js";
@@ -187,6 +187,20 @@ describe("Scan pages on Android", () => {
     phone({ ocrAvailable: async () => false });
     expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Choose photo/ })).toBeNull();
+  });
+
+  it("a server that reads scans from the phone's words: Scan pages works and the line says so", async () => {
+    phone({ ocrAvailable: async () => false, scanNote: async () => SCAN_WORDS_NO_PHOTOS });
+    expect(await screen.findByText(SCAN_WORDS_NO_PHOTOS)).toBeVisible();
+    expect(screen.getByRole("button", { name: /Scan pages/ })).toBeEnabled();
+  });
+
+  it("a server that reads the photos: no line", async () => {
+    const scanNote = vi.fn(async () => null);
+    phone({ scanNote });
+    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeVisible();
+    await waitFor(() => expect(scanNote).toHaveBeenCalled());
+    expect(screen.queryByText(/words your phone found/)).toBeNull();
   });
 
   it("a server without photo reading and no scanner: the line alone", async () => {

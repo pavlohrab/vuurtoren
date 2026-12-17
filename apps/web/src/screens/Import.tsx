@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Camera, FileText, UploadCloud } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -246,6 +246,15 @@ export function ImportScreen() {
   // A scan is read on the phone and prepared by the language server (the server's, or the
   // paired computer's): only while it answers.
   const canScan = useCanAddTexts() && importServer === "ready";
+  // A server or computer that can't read the photos of scanned pages reads them from the words
+  // found on the phone (`/ocr/text`): a line under Scan pages says so.
+  const scanNote = useQuery({
+    queryKey: ["scan-note"],
+    queryFn: () => services.scanNote(),
+    enabled: pageScan !== null && importServer === "ready",
+    staleTime: 5 * 60_000,
+    retry: false,
+  }).data;
   const [scanning, setScanning] = useState(false);
   /** The scan the page waits for; a late answer to an earlier one is ignored. */
   const scanToken = useRef(0);
@@ -512,6 +521,11 @@ export function ImportScreen() {
             {scanModule ? (
               <p className="k-hint" role="note" style={{ margin: 0 }}>
                 {scanUnavailableLine("module", false)} Try again in a moment.
+              </p>
+            ) : null}
+            {scanNote ? (
+              <p className="k-hint" role="note" style={{ margin: 0 }}>
+                {scanNote}
               </p>
             ) : null}
             {ocr ? (
