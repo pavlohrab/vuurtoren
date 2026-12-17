@@ -126,9 +126,9 @@ def measured_cuts() -> tuple[Thresholds, list[str]]:
         for w in page.words:
             t = toks(w.text)
             if t and t[0] in voc:
-                right.append(w.conf or 1.0)
+                right.append(1.0 if w.conf is None else w.conf)
                 if any(c.isdigit() for c in t[0]):
-                    digits.append(w.conf or 1.0)
+                    digits.append(1.0 if w.conf is None else w.conf)
         r = read_layout(page, Thresholds(repair=0.0, low=0.0, number=0.0))
         for x in r.repairs:
             if x.auto and x.conf is not None:
