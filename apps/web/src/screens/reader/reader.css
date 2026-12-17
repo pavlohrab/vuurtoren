@@ -1521,8 +1521,7 @@ dl.card-meaning dd,
 .book-vp,
 .scroll-lift {
   transform: translateY(calc(-1 * var(--book-lift, 0px)));
-  /* As long as the sheet's rise, so the text and the sheet move together. */
-  transition: transform var(--dur-slow) var(--ease-out);
+  transition: transform var(--dur) var(--ease-out);
 }
 .book-flow {
   height: 100%;

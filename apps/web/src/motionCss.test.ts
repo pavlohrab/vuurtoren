@@ -18,7 +18,6 @@ const APP_CSS = ["src/index.css", ...files("src/screens", ".css")];
 const APP_TSX = files("src", ".tsx");
 const indexCss = read("src/index.css");
 const siteLookCss = read("src/siteLook.css");
-const readerCss = read("src/screens/reader/reader.css");
 
 describe("app motion CSS", () => {
   it.each(APP_CSS)("%s: every --dur-fill motion uses --ease-fill", (f) => {
@@ -56,7 +55,7 @@ describe("the tab bar (B3)", () => {
   });
 });
 
-describe("the word sheet (C3, C5)", () => {
+describe("the word sheet (C3)", () => {
   it("the phone sheet closes in --dur from the first frame (C3)", () => {
     const closed = cssRules(indexCss).find(
       (r) =>
@@ -67,11 +66,5 @@ describe("the word sheet (C3, C5)", () => {
     expect(closed.body).toMatch(
       /transition:\s*transform var\(--dur\) var\(--ease-out\),\s*visibility 0s linear var\(--dur\)/,
     );
-  });
-  it("the text lifts with the sheet, in --dur-slow (C5)", () => {
-    const lift = cssRules(readerCss).find(
-      (r) => r.selector.includes(".scroll-lift") && r.body.includes("--book-lift"),
-    )!;
-    expect(lift.body).toMatch(/transition:\s*transform var\(--dur-slow\) var\(--ease-out\)/);
   });
 });

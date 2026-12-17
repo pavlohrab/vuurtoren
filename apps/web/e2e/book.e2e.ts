@@ -136,10 +136,9 @@ test.describe("phone 412px", () => {
     // The reader measures again for 450 ms after the tap. The word comes later than that.
     await page.waitForTimeout(700);
     await expect(sheet.locator(".k-inspector-peek")).toHaveCount(0);
-    // The card now takes a minute to grow, so a lift that waits for its end never comes. Only
-    // the card: the text's lift has the card's own time (--dur-slow) but must not wait for it.
+    // The card now takes a minute to grow, so a lift that waits for its end never comes.
     await page.evaluate(() => {
-      document.querySelector<HTMLElement>(".inspector-panel")!.style.transitionDuration = "60s";
+      document.documentElement.style.setProperty("--dur-slow", "60s");
       (window as unknown as { __answer: () => void }).__answer();
     });
     await expect(sheet.locator(".k-inspector-peek")).toBeVisible();
