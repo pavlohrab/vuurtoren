@@ -50,13 +50,16 @@ COPY scripts/trim_site_packages.py ./scripts/
 COPY src/vuurtoren_nlp/pack_policy.json ./src/vuurtoren_nlp/
 RUN set -eu; find /opt/venv -name '*.so*' -type f -exec strip --strip-unneeded {} +; \
     /opt/venv/bin/python scripts/trim_site_packages.py /opt/venv/lib/python3.12/site-packages
+# The scan engine's models (PP-OCRv5 mobile detection and Latin recognition, 12.7 MB), size and
+# SHA-256 checked against src/vuurtoren_nlp/scan_models.py. Their own layer before the code, so a
+# code change does not download them again. The -slim image has no OCR.
+COPY src/vuurtoren_nlp/__init__.py src/vuurtoren_nlp/scan_models.py ./src/vuurtoren_nlp/
+COPY scripts/fetch_scan_models.py ./scripts/
+RUN if [ "$OCR" = 1 ]; then /opt/venv/bin/python scripts/fetch_scan_models.py; fi
 COPY src ./src
 COPY scripts ./scripts
 RUN extra=""; [ "$OCR" = 1 ] && extra="--extra ocr --extra speech"; \
     uv sync --locked --no-dev $extra && find /opt/venv /app -depth -name __pycache__ -exec rm -rf {} +
-# The scan engine's models (PP-OCRv5 mobile detection and Latin recognition, 12.7 MB), size and
-# SHA-256 checked against src/vuurtoren_nlp/scan_models.py. The -slim image has no OCR.
-RUN if [ "$OCR" = 1 ]; then /opt/venv/bin/python scripts/fetch_scan_models.py; fi
 
 # ---- Stage 1b: SyntaxDot (the sentence structure's parser; Linux x86_64 only) -----------
 # The binary with its libtorch and the Dutch model, ~850 MB (scripts/get_syntaxdot.py). On ARM
