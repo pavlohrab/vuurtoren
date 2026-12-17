@@ -82,6 +82,10 @@ export function createLiveServices(
       ? { serverLanguageServer: () => sync.languageServer({ evenWithOwn: true }) }
       : {}),
     localClip: localClipOf(currentDevice().bridge?.audio),
+    // A phone paired with its computer adds texts through the computer's language server.
+    ...(currentDevice().kind === "android"
+      ? { computerLanguageServer: () => sync.computerLanguageServer() }
+      : {}),
     noOwnLanguageServer:
       currentDevice().languageServer !== "bundled" && currentDevice().kind === "android",
   });

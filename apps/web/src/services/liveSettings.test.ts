@@ -245,6 +245,59 @@ describe("one resolved language connection", () => {
     expect(fetched).not.toHaveBeenCalled();
   });
 
+  it("a phone paired with its computer imports through the computer", async () => {
+    site.on = false;
+    resetDegraded();
+    const f = vi.fn(async () => ok());
+    const config = make(DEFAULT_SETTINGS.nlpUrl, {
+      noOwnLanguageServer: true,
+      languageServer: () => null,
+      computerLanguageServer: async () => ({
+        url: "https://pc/nlp",
+        token: "t",
+        fetch: f as unknown as typeof fetch,
+      }),
+    });
+    const imports = await config.importNlp();
+    expect(imports.computer).toBe(true);
+    await imports.client.health();
+    expect(asked(f)).toEqual({ url: "https://pc/nlp/health", bearer: "Bearer t" });
+    // Glosses, packs and the rest never go to the computer.
+    await expect((await config.nlp()).health()).rejects.toThrow("no language server on this phone");
+    expect(await config.services.computerReachable()).toBe(true);
+  });
+
+  it("the computer that does not answer is not reachable", async () => {
+    site.on = false;
+    resetDegraded();
+    const f = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    const config = make(DEFAULT_SETTINGS.nlpUrl, {
+      noOwnLanguageServer: true,
+      languageServer: () => null,
+      computerLanguageServer: async () => ({
+        url: "https://pc/nlp",
+        token: "t",
+        fetch: f as unknown as typeof fetch,
+      }),
+    });
+    expect(await config.services.computerReachable()).toBe(false);
+    await (await config.importNlp()).client.health().catch(() => undefined);
+    expect(degradedEntries()).toEqual([]);
+  });
+
+  it("a phone with no computer: not reachable is no answer, and imports use its own", async () => {
+    site.on = false;
+    const config = make(DEFAULT_SETTINGS.nlpUrl, {
+      noOwnLanguageServer: true,
+      languageServer: () => null,
+      computerLanguageServer: async () => null,
+    });
+    expect(await config.services.computerReachable()).toBeNull();
+    expect((await config.importNlp()).computer).toBe(false);
+  });
+
   it("a custom address is the learner's own", async () => {
     site.on = false;
     const config = make("https://my.server/nlp", { noOwnLanguageServer: true });

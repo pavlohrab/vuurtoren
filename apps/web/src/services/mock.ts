@@ -1207,6 +1207,10 @@ export function createMockServices(
       return true;
     },
 
+    async computerReachable() {
+      return null;
+    },
+
     async languageHealth() {
       try {
         const health = await new NlpClient({ url: "/nlp", timeoutMs: 8000 }).health();

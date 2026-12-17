@@ -1171,13 +1171,16 @@ describe("a phone and its computer at home", () => {
     );
     // The phone reaches the computer through the app, at the computer's address of the moment.
     let home = OLD;
+    const asked: { url: string; pinned?: string | undefined }[] = [];
     const desktop = {
       fetch: async (req: {
         url: string;
         method: string;
         headers: Record<string, string>;
         body?: Uint8Array;
+        pinned?: string;
       }) => {
+        asked.push({ url: req.url, pinned: req.pinned });
         if (!req.url.startsWith(home)) throw new Error("No route to host");
         const r = await server.fetch(req.url, {
           method: req.method,
@@ -1207,8 +1210,14 @@ describe("a phone and its computer at home", () => {
       "Phone",
     );
     expect(joined).toMatchObject({ error: null, place: { computer: true, pinned: FP } });
-    // Linked to its computer, the phone adds no texts and asks no language server there.
+    // Linked to its computer, the phone asks no language server there for glosses and packs.
     expect(await phone.sync.languageServer()).toBeNull();
+    // Adding a text goes to the computer's language server, over the pinned certificate.
+    const computer = await phone.sync.computerLanguageServer();
+    expect(computer).toMatchObject({ url: `${OLD}/nlp`, token: "ksync_phone" });
+    asked.length = 0;
+    await computer!.fetch(`${OLD}/nlp/health`).catch(() => undefined);
+    expect(asked).toEqual([{ url: `${OLD}/nlp/health`, pinned: FP }]);
 
     home = NEW;
     await expect(phone.sync.services.syncNow()).rejects.toThrow(/Cannot reach your computer/);

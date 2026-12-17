@@ -290,7 +290,8 @@ export type KnownUndo =
  * The language server the language calls use, resolved at each call. `here`: this computer, or
  * the default address. `server`: the synced server, with this computer behind it. `paired`: the
  * server a phone (or the web app) syncs with, with its token. `own`: an address the learner set.
- * `alone`: the browser app with no server. `none`: a phone without a server.
+ * `alone`: the browser app with no server. `none`: a phone without a server (a phone paired
+ * with its computer adds texts through the computer, apart from these calls).
  */
 export type LanguageConnection = {
   where: "here" | "server" | "paired" | "own" | "alone" | "none";
@@ -506,6 +507,11 @@ export interface AppServices
   };
   /** Can the language server read photos and scanned pages? (its `/health` says; false when unreachable) */
   ocrAvailable(): Promise<boolean>;
+  /**
+   * A phone paired with its computer: does the computer's language server answer (within 5 s)?
+   * Null when the phone is not paired with a computer.
+   */
+  computerReachable(): Promise<boolean | null>;
   /** Where texts are analysed now: the synced server (with this computer behind it) or here. */
   analysisPlace?(): Promise<{ where: "server"; url: string } | { where: "here" }>;
   /** The language server every language call uses now: where it is and its address. */

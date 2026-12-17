@@ -1098,8 +1098,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
   /**
    * The language server of the server this device syncs with, for a device without one of its
    * own: the place's `/nlp` and its sync token. Null for other places and for the user's own
-   * computer (a phone linked to its computer reads what the computer sends; it adds no texts
-   * itself).
+   * computer (a phone linked to its computer asks it only to add texts: `computerLanguageServer`).
    */
   async function languageServer(opts: { evenWithOwn?: boolean } = {}): Promise<{
     url: string;
@@ -1130,5 +1129,38 @@ export function createLiveSync(deps: LiveSyncDeps) {
     };
   }
 
-  return { services, auto, languageServer, configured: () => read() !== null };
+  /**
+   * The language server of the computer this phone is paired with, for adding texts only: the
+   * computer's `/nlp`, the phone's sync token, and a fetch that trusts only the computer's pinned
+   * certificate. Null for any other place, and when sync stopped or the token can't be read.
+   */
+  async function computerLanguageServer(): Promise<{
+    url: string;
+    token: string;
+    fetch: typeof globalThis.fetch;
+  } | null> {
+    const saved = read();
+    if (saved?.stopped === "loggedOut" || saved?.stopped === "refused") return null;
+    const place = saved?.place;
+    if (place?.kind !== "server" || !place.pinned || !deps.desktop) return null;
+    let token: string;
+    try {
+      token = place.kept ? ((await withToken(place)) as { token: string }).token : place.token;
+    } catch {
+      return null;
+    }
+    return {
+      url: `${place.url.replace(/\/+$/, "")}/nlp`,
+      token,
+      fetch: desktopFetch(deps.desktop, place.pinned),
+    };
+  }
+
+  return {
+    services,
+    auto,
+    languageServer,
+    computerLanguageServer,
+    configured: () => read() !== null,
+  };
 }

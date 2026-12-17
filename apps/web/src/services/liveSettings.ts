@@ -110,6 +110,15 @@ export interface LiveSettingsDeps {
     token: string;
     fetch?: typeof globalThis.fetch;
   } | null>;
+  /**
+   * A phone paired with its computer: the computer's language server, for adding texts only
+   * (glosses, packs and the rest never go there). Null when the phone has no computer.
+   */
+  computerLanguageServer?: () => Promise<{
+    url: string;
+    token: string;
+    fetch: typeof globalThis.fetch;
+  } | null>;
   /** A recorded clip kept on this device (a phone's recordings pack), else null. */
   localClip?: ((voice: string, id: string) => Promise<Blob | null>) | undefined;
 }
@@ -167,6 +176,7 @@ export function createLiveSettings({
   changed,
   languageServer,
   serverLanguageServer,
+  computerLanguageServer,
   noOwnLanguageServer = false,
   localClip,
 }: LiveSettingsDeps) {
@@ -274,6 +284,22 @@ export function createLiveSettings({
     );
   };
 
+  /**
+   * The language server for adding a text: the paired computer's on a phone with no other
+   * (`computer: true`), else the one the calls use. A computer that is away is not an outage
+   * of the phone, so its client is not watched.
+   */
+  const importNlp = async (): Promise<{ client: NlpClient; computer: boolean }> => {
+    const c = await connection();
+    const pc = c.where === "none" ? await computerLanguageServer?.() : null;
+    if (pc)
+      return {
+        client: new NlpClient({ url: pc.url, fetch: withBearer(pc.fetch, pc.url, pc.token) }),
+        computer: true,
+      };
+    return { client: await nlp(), computer: false };
+  };
+
   const ankiOptions = async (timeoutMs?: number) => {
     const s = await settings();
     return {
@@ -298,6 +324,7 @@ export function createLiveSettings({
     | "ankiStatus"
     | "connectAnki"
     | "ocrAvailable"
+    | "computerReachable"
     | "analysisPlace"
     | "languageConnection"
     | "languageHealth"
@@ -393,7 +420,19 @@ export function createLiveSettings({
 
     async ocrAvailable(): Promise<boolean> {
       try {
-        return (await (await nlp()).health()).ocr === true;
+        return (await (await importNlp()).client.health()).ocr === true;
+      } catch {
+        return false;
+      }
+    },
+
+    async computerReachable(): Promise<boolean | null> {
+      const pc = await computerLanguageServer?.();
+      if (!pc) return null;
+      try {
+        const fetch = withBearer(pc.fetch, pc.url, pc.token);
+        await new NlpClient({ url: pc.url, fetch, timeoutMs: 5000 }).health();
+        return true;
       } catch {
         return false;
       }
@@ -404,6 +443,7 @@ export function createLiveSettings({
     settings,
     lang,
     nlp,
+    importNlp,
     connection,
     alone,
     anki,
