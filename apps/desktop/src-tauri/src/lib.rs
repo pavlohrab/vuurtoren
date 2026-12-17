@@ -1140,7 +1140,9 @@ mod link_tests {
 
     #[test]
     fn pairing_links_new_and_old() {
-        assert!(is_pairing_link("https://vuurtoren.app/connect#server=x&code=y"));
+        assert!(is_pairing_link(
+            "https://vuurtoren.app/connect#server=x&code=y"
+        ));
         assert!(is_pairing_link("vuurtoren://connect?server=x&code=y"));
         assert!(is_pairing_link("vuurtoren:connect?server=x&code=y"));
         assert!(!is_pairing_link("https://vuurtoren.app/other"));
