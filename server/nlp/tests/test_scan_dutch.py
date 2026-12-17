@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
+
 import pytest
 from scan_helpers import dictionary, line, page
 
@@ -165,3 +168,42 @@ def test_low_numbers_and_known_words_are_flagged_low(monkeypatch: pytest.MonkeyP
         _, _, p = repaired(("Het", 0.9), (text, conf))
         flags = [(f.token.t, f.reason) for f in flags_of(p, TH)]
         assert flags == ([(text, "low")] if flagged else []), (text, conf)
+
+
+@pytest.fixture
+def no_dictionary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
+    """No dictionary pack installed: the gate has only wordfreq and simplemma."""
+    from vuurtoren_nlp.lexicon import get_lexicon
+
+    monkeypatch.setenv("VUURTOREN_DICT_PATH", str(tmp_path / "absent.sqlite"))
+    get_lexicon.cache_clear()
+    yield
+    get_lexicon.cache_clear()
+
+
+MARKED = ["geïnteresseerd", "financiële", "reünie", "België", "café", "ruïne", "één"]
+
+
+@pytest.mark.usefixtures("no_dictionary")
+@pytest.mark.parametrize("word", MARKED)
+def test_marked_words_without_the_dictionary(word: str) -> None:
+    assert listed(word.lower())
+    tokens, log, p = repaired(f"de {word} is", "hier")
+    assert tokens == ["de", word, "is", "hier"]
+    assert log == []
+    assert flags_of(p, TH) == []
+
+
+@pytest.mark.usefixtures("no_dictionary")
+def test_a_wrong_mark_without_the_dictionary() -> None:
+    assert not listed("eén")
+    tokens, log, p = repaired("er was eén keer")
+    assert tokens[2] == "één"
+
+
+@pytest.mark.usefixtures("no_dictionary")
+def test_a_stray_mark_without_the_dictionary_is_a_suggestion() -> None:
+    tokens, log, p = repaired("Het is hiër nu")
+    assert tokens == ["Het", "is", "hiër", "nu"]
+    assert [(f.reason, f.suggestions) for f in flags_of(p, TH)] == [("unknown", ["hier"])]
+    assert all(not r.auto for r in log)

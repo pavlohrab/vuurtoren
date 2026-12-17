@@ -54,3 +54,4 @@ def dictionary(monkeypatch: pytest.MonkeyPatch, words: set[str]) -> None:
     from vuurtoren_nlp import scan_dutch
 
     monkeypatch.setattr(scan_dutch, "_in_dictionary", lambda w: w in words)
+    monkeypatch.setattr(scan_dutch, "_has_dictionary", lambda: True)

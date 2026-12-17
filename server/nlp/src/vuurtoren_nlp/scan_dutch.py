@@ -52,17 +52,36 @@ def _in_dictionary(word: str) -> bool:
     return lex.available and lex.is_word(word)
 
 
+def _has_dictionary() -> bool:
+    return get_lexicon().available
+
+
 def listed(word: str) -> bool:
     """G1: the word is in the dictionary, or common enough in wordfreq to be trusted.
 
-    wordfreq alone is not trusted for short words (it has "hj", "zjn", "ls") or for words with
-    an accent (it has "eén"): there the dictionary decides, or a Zipf of 4 and more.
+    wordfreq alone is not trusted for short words (it has "hj", "zjn", "ls"): a word of four
+    letters or fewer needs a Zipf of 4 and more. A word with a mark needs the dictionary, as
+    wordfreq has "eén". Without the dictionary such a word is listed at a Zipf of 3 and more
+    (4 for four letters or fewer), unless another marking of its letters is more common.
     """
-    return _listed(word, _in_dictionary)
+    return _listed(word, _in_dictionary, _has_dictionary())
+
+
+MARK_FAMILIES = ("aáàäâ", "eéèëê", "iíìïî", "oóòöô", "uúùüû")
+
+
+def _other_markings(low: str) -> list[str]:
+    """The word with one vowel marked differently, the plain spellings left out."""
+    out = []
+    for i, ch in enumerate(low):
+        for family in MARK_FAMILIES:
+            if ch in family:
+                out += [low[:i] + alt + low[i + 1 :] for alt in family if alt != ch]
+    return [w for w in out if not w.isascii()]
 
 
 @lru_cache(maxsize=65536)
-def _listed(word: str, in_dictionary: Callable[[str], bool]) -> bool:
+def _listed(word: str, in_dictionary: Callable[[str], bool], has_dictionary: bool) -> bool:
     low = word.lower()
     if not low:
         return False
@@ -70,7 +89,9 @@ def _listed(word: str, in_dictionary: Callable[[str], bool]) -> bool:
         return True
     z = zipf(low, "nl")
     if any(ord(c) > 127 for c in low):
-        return False
+        if has_dictionary or z < (4.0 if len(low) <= 4 else 3.0):
+            return False
+        return all(zipf(w, "nl") <= z for w in _other_markings(low))
     if len(low) <= 4:
         return z >= 4.0
     if z >= 2.5:
@@ -84,11 +105,11 @@ SUFFIXES = ("heid", "heden", "achtig", "achtige", "loos", "loze", "baar", "bare"
 
 def real(word: str) -> bool:
     """The gate (G1-G3): True means "leave it alone, this can be a Dutch word"."""
-    return _real(word, _in_dictionary)
+    return _real(word, _in_dictionary, _has_dictionary())
 
 
 @lru_cache(maxsize=65536)
-def _real(word: str, in_dictionary: Callable[[str], bool]) -> bool:
+def _real(word: str, in_dictionary: Callable[[str], bool], has_dictionary: bool) -> bool:
     low = word.lower()
     if listed(low):
         return True
@@ -318,9 +339,14 @@ def repair(p: Para, log: list[Repair], right_edge: float | None, th: Thresholds)
             # an umlaut or grave that is not Dutch spelling here: "daärbij"
             plain = _plain(c)
             if plain != c and listed(plain) and not any(ch in "áéíóúÁÉÍÓÚ" for ch in c):
-                note("A5 stray mark", s, s.replace(c, plain), True)
-                s = s.replace(c, plain)
-                c = plain
+                if _has_dictionary():
+                    note("A5 stray mark", s, s.replace(c, plain), True)
+                    s = s.replace(c, plain)
+                    c = plain
+                else:
+                    # without the dictionary a mark can be right where wordfreq does not know it
+                    note("A5 stray mark", s, s.replace(c, plain), False)
+                    t.flag = ("unknown", [plain])
         if c and re.search(r"[a-zà-ÿ][A-Z]", c) and not c.isupper():
             low = c[0] + c[1:].lower()
             if listed(low) and zipf(low.lower(), "nl") >= 3.0:
