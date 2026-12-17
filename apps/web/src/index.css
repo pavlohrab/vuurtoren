@@ -464,6 +464,11 @@
     max-width: 100vw;
     height: var(--sheet-h);
     transform: translateY(100%);
+    /* It closes in --dur from where it is: a drag let go mid-way goes on down, it never comes
+       back first (useBottomSheet.ts). */
+    transition:
+      transform var(--dur) var(--ease-out),
+      visibility 0s linear var(--dur);
     border-left: 0;
     border-top: 1px solid var(--hairline);
     border-radius: var(--radius-card) var(--radius-card) 0 0;

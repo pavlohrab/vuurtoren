@@ -3,10 +3,12 @@
  * 412 and 1440 in the report.
  */
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { flowX, openDemoStory, swipe } from "./reader.js";
 import {
   WIDTHS,
   finishAll,
   freezeAt,
+  holdNext,
   recordViewTransitions,
   sampleTransform,
   still,
@@ -315,4 +317,177 @@ test("B8: the palette opens and closes at once", async ({ page }) => {
   await page.evaluate(() => new Promise(requestAnimationFrame));
   await expect(page.locator(".k-overlay")).toHaveCount(0, { timeout: 100 });
   await expect(palette).toHaveCount(0, { timeout: 100 });
+});
+
+/** translateY of a computed transform ("none" is 0). */
+const ty = (t: string) => {
+  if (t === "none") return 0;
+  const n = t
+    .slice(t.indexOf("(") + 1, -1)
+    .split(",")
+    .map(Number);
+  return t.startsWith("matrix3d") ? n[13]! : n[5]!;
+};
+
+test.describe("C3 C5: the sheet and the text move together, and a second input takes over", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+
+  test("open and close, at their speeds", async ({ page }, info) => {
+    await openDemoStory(page);
+    const shell = page.locator(".shell");
+    const panel = page.locator(".inspector-panel");
+    const words = page.locator(".book > .book-inner .k-tok");
+    await holdNext(page, ".book-vp, .scroll-lift, .inspector-panel", 150, () => words.nth(3).tap());
+    await still(page, info, "c5-open-412");
+    expect(
+      await page.locator(".book-vp").evaluate((el) => getComputedStyle(el).transitionDuration),
+    ).toBe("0.3s");
+    await finishAll(page);
+    await expect(shell).toHaveAttribute("data-inspector", "open");
+    const close = page.getByRole("button", { name: "Close the word panel (Esc)" });
+    await holdNext(page, ".inspector-panel", 150, () => close.tap());
+    await still(page, info, "c3-close-412");
+    expect(await panel.evaluate((el) => getComputedStyle(el).transitionDuration)).toMatch(/^0\.2s/);
+    await finishAll(page);
+    await expect(shell).toHaveAttribute("data-inspector", "closed");
+  });
+
+  test("(a) a word tapped mid-way through the close opens the sheet from where it is", async ({
+    page,
+  }) => {
+    await openDemoStory(page);
+    const shell = page.locator(".shell");
+    const panel = page.locator(".inspector-panel");
+    const words = page.locator(".book > .book-inner .k-tok");
+    await words.nth(3).tap();
+    await expect(panel).toHaveAttribute("data-sheet", "peek");
+    await page.waitForTimeout(500);
+    const height = await panel.evaluate((el) => el.getBoundingClientRect().height);
+    // Every frame's place and time, from before the close to after the reopen.
+    const frames = page.evaluate(
+      () =>
+        new Promise<[number, number][]>((done) => {
+          const sheet = document.querySelector(".inspector-panel")!;
+          const out: [number, number][] = [];
+          const t0 = performance.now();
+          const look = (now: number) => {
+            const t = getComputedStyle(sheet).transform;
+            out.push([now, t === "none" ? 0 : new DOMMatrix(t).m42]);
+            if (now - t0 < 900) requestAnimationFrame(look);
+            else done(out);
+          };
+          requestAnimationFrame(look);
+        }),
+    );
+    // Close, and once the sheet is on its way down (about 80 ms in), another word: clicks from
+    // the page itself, since a tap from the test takes longer than the close.
+    await page.evaluate(() => {
+      const sheet = document.querySelector(".inspector-panel")!;
+      const y = () => new DOMMatrix(getComputedStyle(sheet).transform).m42;
+      const y0 = y();
+      document.querySelector<HTMLElement>('[aria-label="Close the word panel (Esc)"]')!.click();
+      const t0 = performance.now();
+      const wait = () => {
+        if (y() > y0 + 30 || performance.now() - t0 > 1000)
+          document.querySelectorAll<HTMLElement>(".book > .book-inner .k-tok")[6]!.click();
+        else requestAnimationFrame(wait);
+      };
+      requestAnimationFrame(wait);
+    });
+    const f = await frames;
+    // No frame moves faster than the sheet's own curves ever do (under 7 px/ms; a restart from
+    // the peek or from the bottom would be a whole move in one frame).
+    for (let k = 1; k < f.length; k++) {
+      const [t, y] = f[k]!;
+      const [t0, y0] = f[k - 1]!;
+      expect(Math.abs(y - y0), `frame ${k}`).toBeLessThanOrEqual(7 * (t - t0) + 2);
+    }
+    // It turned round on the way down, before the bottom.
+    const ys = f.map(([, y]) => y);
+    const low = Math.max(...ys);
+    expect(low).toBeGreaterThan(ys[0]! + 10);
+    expect(low).toBeLessThan(height - 10);
+    await expect(shell).toHaveAttribute("data-inspector", "open");
+    await expect(panel).toHaveAttribute("data-sheet", "peek");
+  });
+
+  test("(b) a drag down let go past 56 px goes on down and closes", async ({ page }) => {
+    await openDemoStory(page);
+    const panel = page.locator(".inspector-panel");
+    await page.locator(".book > .book-inner .k-tok").nth(3).tap();
+    await expect(panel).toHaveAttribute("data-sheet", "peek");
+    await page.waitForTimeout(500);
+    // A touch drag of 120 px down on the grip, then every frame's place for 350 ms.
+    const ys = await panel.locator(".sheet-grip").evaluate(
+      (el) =>
+        new Promise<number[]>((done) => {
+          const r = el.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const y0 = r.top + r.height / 2;
+          const at = (type: string, y: number) =>
+            new PointerEvent(type, {
+              pointerType: "touch",
+              isPrimary: true,
+              pointerId: 9,
+              button: 0,
+              buttons: type === "pointerup" ? 0 : 1,
+              clientX: x,
+              clientY: y,
+              bubbles: true,
+            } as PointerEventInit);
+          el.dispatchEvent(at("pointerdown", y0));
+          for (let i = 1; i <= 6; i++) el.dispatchEvent(at("pointermove", y0 + i * 20));
+          el.dispatchEvent(at("pointerup", y0 + 120));
+          const sheet = el.closest(".inspector-panel")!;
+          const out: number[] = [];
+          const t0 = performance.now();
+          const look = () => {
+            const t = getComputedStyle(sheet).transform;
+            out.push(t === "none" ? 0 : new DOMMatrix(t).m42);
+            if (performance.now() - t0 < 350) requestAnimationFrame(look);
+            else done(out);
+          };
+          look();
+        }),
+    );
+    for (let i = 1; i < ys.length; i++) expect(ys[i]!).toBeGreaterThanOrEqual(ys[i - 1]! - 0.5);
+    await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
+    await expect(panel).toBeHidden();
+  });
+
+  test("(c) a page turned while the text still lifts turns, and the lift comes to rest", async ({
+    page,
+  }) => {
+    await openDemoStory(page);
+    const before = await flowX(page);
+    await page.locator(".book > .book-inner .k-tok").nth(3).tap();
+    await page.waitForTimeout(60);
+    // A swipe left over the text above the sheet, as a finger turns the page.
+    await swipe(page, [388, 260], [80, 260]);
+    await expect.poll(() => flowX(page)).not.toBe(before);
+    await page.waitForTimeout(600);
+    const lift = await page.evaluate(() => {
+      const vp = document.querySelector(".book-vp")!;
+      return {
+        running: vp.getAnimations().length,
+        transform: getComputedStyle(vp).transform,
+        lift: getComputedStyle(vp).getPropertyValue("--book-lift"),
+      };
+    });
+    expect(lift.running).toBe(0);
+    expect(ty(lift.transform)).toBeCloseTo(-(parseFloat(lift.lift) || 0), 0);
+  });
+});
+
+test("C7: inspector tabs slide in (1440)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?demo");
+  await page.goto("/read/t-utrecht?demo");
+  await page.locator(".k-tok").first().click();
+  await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "open");
+  const tab = page.getByRole("tab", { name: "Sentence" });
+  await expect(tab).toBeVisible();
+  await finishAll(page);
+  await holdNext(page, ".k-inspector", 100, () => tab.click());
+  await still(page, info, "c7-tabs-1440");
 });

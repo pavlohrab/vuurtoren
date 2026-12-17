@@ -2941,15 +2941,15 @@ svg.lucide {
 }
 /* Switching tabs: the content slides in from the side it comes from; the tabs stay. */
 .k-inspector[data-enter] > :not(.k-inspector-tabs) {
-  animation: k-tab-in var(--dur-slow) var(--ease-out) both;
+  animation: k-tab-in var(--dur) var(--ease-out) both;
 }
 .k-inspector[data-enter="left"] > :not(.k-inspector-tabs) {
-  --tab-from: -28px;
+  --tab-from: -16px;
 }
 @keyframes k-tab-in {
   from {
     opacity: 0.4;
-    transform: translateX(var(--tab-from, 28px));
+    transform: translateX(var(--tab-from, 16px));
   }
   to {
     opacity: 1;

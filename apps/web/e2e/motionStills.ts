@@ -78,3 +78,44 @@ export async function sampleTransform(
     [selector, everyMs, forMs] as const,
   );
 }
+
+/**
+ * Does `act`, then holds the first animation it starts on an element inside `selector` (CSS
+ * transitions included) `ms` in, with every other running animation. The watch starts before
+ * `act`, so a short animation is never missed.
+ */
+export async function holdNext(
+  page: Page,
+  selector: string,
+  ms: number,
+  act: () => Promise<void>,
+): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __seen?: WeakSet<Animation> };
+    w.__seen = new WeakSet(document.getAnimations());
+  });
+  const held = page.evaluate(
+    ([sel, t]) =>
+      new Promise<void>((done) => {
+        const seen = (window as unknown as { __seen: WeakSet<Animation> }).__seen;
+        const look = () => {
+          const all = document.getAnimations();
+          const hit = all.find((a) => {
+            const target = (a.effect as KeyframeEffect | null)?.target;
+            return !seen.has(a) && !!target?.closest(sel);
+          });
+          if (!hit) return void requestAnimationFrame(look);
+          for (const a of all) {
+            if (!Number.isFinite(a.effect?.getComputedTiming().endTime)) continue;
+            a.pause();
+            a.currentTime = t;
+          }
+          done();
+        };
+        look();
+      }),
+    [selector, ms] as const,
+  );
+  await act();
+  await held;
+}
