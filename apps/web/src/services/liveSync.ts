@@ -370,7 +370,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
         ? {
             kind: s.place.kind,
             label: placeLabel(s.place),
-            ...(s.place.kind === "server" && s.place.pinned ? { computer: true } : {}),
+            ...(s.place.kind === "server" && s.place.pinned
+              ? { computer: true, pinned: s.place.pinned }
+              : {}),
           }
         : null,
       deviceName: s?.deviceName ?? pairing?.name ?? deps.storage.getItem(NAME_KEY) ?? defaultName(),

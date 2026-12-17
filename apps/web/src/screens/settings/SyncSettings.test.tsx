@@ -434,6 +434,23 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     expect(connectServer).not.toHaveBeenCalled();
   });
 
+  it("refuses a link to another computer while synced with this one", async () => {
+    const link = `https://vuurtoren.app/connect#lan=192.168.1.66%3A47120&cert=${"cd".repeat(32)}&code=ABCDE-FGHJK`;
+    const connectServer = vi.fn(async () => OFF);
+    setup({
+      syncStatus: async () => ({
+        ...OFF,
+        scan: true,
+        place: { kind: "server", label: "Your computer", computer: true, pinned: "ab".repeat(32) },
+      }),
+      pendingConnectLink: async () => link,
+      connectServer,
+    });
+    expect(await screen.findByText(/To use this code, choose Stop syncing/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+    expect(connectServer).not.toHaveBeenCalled();
+  });
+
   it("accepts a LAN rescan for an existing computer and keeps its certificate pin", async () => {
     const fingerprint = "ab".repeat(32);
     const link = `https://vuurtoren.app/connect#lan=192.168.1.31%3A47120&cert=${fingerprint}&code=ABCDE-FGHJK`;
@@ -442,7 +459,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       syncStatus: async () => ({
         ...OFF,
         scan: true,
-        place: { kind: "server", label: "Your computer", computer: true },
+        place: { kind: "server", label: "Your computer", computer: true, pinned: fingerprint },
       }),
       pendingConnectLink: async () => link,
       connectServer,

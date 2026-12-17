@@ -62,6 +62,8 @@ export interface SyncStatus {
     label: string;
     /** The place is this phone's own computer at home (Connect a phone). */
     computer?: boolean;
+    /** That computer's certificate SHA-256 (hex): only its own code moves the phone. */
+    pinned?: string;
   } | null;
   /** This device's name, shown on the others. */
   deviceName: string;

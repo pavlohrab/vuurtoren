@@ -112,7 +112,8 @@ function writePending(key: string | null): void {
 }
 
 // Anyone can compose a pairing URL. Confirm the destination before contacting it.
-// A phone already paired with a computer can rescan when its Wi-Fi address changes.
+// A phone already paired with a computer can rescan that computer's code when its Wi-Fi address
+// changes. Another computer's code waits for Stop syncing, like a server's.
 function usePairingInvitation(status: SyncStatus | undefined) {
   const services = useServices();
   const qc = useQueryClient();
@@ -133,7 +134,7 @@ function usePairingInvitation(status: SyncStatus | undefined) {
   if (!status || !raw || !incoming) return { prompt: null, active: false };
   const blocked = status.paired
     ? "Change server"
-    : status.place && !(status.place.computer && incoming.pinned)
+    : status.place && !(status.place.pinned && incoming.pinned === status.place.pinned)
       ? "Stop syncing"
       : null;
   return {

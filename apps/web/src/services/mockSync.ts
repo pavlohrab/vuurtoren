@@ -38,7 +38,13 @@ export function createMockSync(
       const at = now();
       state = {
         ...state,
-        place: { kind: place.kind, label: placeLabel(place) },
+        place: {
+          kind: place.kind,
+          label: placeLabel(place),
+          ...(place.kind === "server" && place.pinned
+            ? { computer: true, pinned: place.pinned }
+            : {}),
+        },
         paired: null,
         deviceName: deviceName || state.deviceName,
         last: { at, sent: 12, received: how === "join" ? 40 : 0 },

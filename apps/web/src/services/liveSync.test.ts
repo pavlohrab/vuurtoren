@@ -1183,7 +1183,7 @@ describe("a phone and its computer at home", () => {
       PASS,
       "Phone",
     );
-    expect(joined).toMatchObject({ error: null, place: { computer: true } });
+    expect(joined).toMatchObject({ error: null, place: { computer: true, pinned: FP } });
     // Linked to its computer, the phone adds no texts and asks no language server there.
     expect(await phone.sync.languageServer()).toBeNull();
 
