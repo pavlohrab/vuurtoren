@@ -7,7 +7,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query
 
-from vuurtoren_nlp import analyzer, lexicon, packs, translate
+from vuurtoren_nlp import analyzer, lexicon, packs, scan_dutch, translate
 from vuurtoren_nlp.detect import detect
 from vuurtoren_nlp.dictionary import Dictionary, DictionaryMissingError
 from vuurtoren_nlp.dictionary import default_db_path as default_dictionary_path
@@ -183,6 +183,7 @@ def _drop_data_caches() -> None:
     _dictionary.cache_clear()
     _similar_service.cache_clear()
     lexicon.get_lexicon.cache_clear()
+    scan_dutch.clear_caches()
     translate.reset_engine()
     analyzer.reset()
 

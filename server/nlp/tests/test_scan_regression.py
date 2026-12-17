@@ -26,6 +26,7 @@ from scan_ref import (
 )
 
 from vuurtoren_nlp.lexicon import get_lexicon
+from vuurtoren_nlp.scan_dutch import clear_caches
 from vuurtoren_nlp.scan_layout import core
 from vuurtoren_nlp.scan_pages import PageResult, read_layout
 
@@ -39,8 +40,10 @@ FURNITURE = {"running head or page number": "head"}
 def real_dictionary() -> Iterator[None]:
     """Other tests swap the dictionary; these run on the one ``VUURTOREN_DICT_PATH`` names."""
     get_lexicon.cache_clear()
+    clear_caches()
     yield
     get_lexicon.cache_clear()
+    clear_caches()
 
 
 def blocks(r: PageResult) -> list[dict[str, str]]:

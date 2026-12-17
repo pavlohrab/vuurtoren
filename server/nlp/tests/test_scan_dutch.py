@@ -11,6 +11,7 @@ from scan_helpers import dictionary, line, page
 from vuurtoren_nlp.scan_dutch import (
     Repair,
     Thresholds,
+    clear_caches,
     flags_of,
     listed,
     real,
@@ -177,8 +178,10 @@ def no_dictionary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[N
 
     monkeypatch.setenv("VUURTOREN_DICT_PATH", str(tmp_path / "absent.sqlite"))
     get_lexicon.cache_clear()
+    clear_caches()
     yield
     get_lexicon.cache_clear()
+    clear_caches()
 
 
 MARKED = ["geïnteresseerd", "financiële", "reünie", "België", "café", "ruïne", "één"]
@@ -207,3 +210,16 @@ def test_a_stray_mark_without_the_dictionary_is_a_suggestion() -> None:
     assert tokens == ["Het", "is", "hiër", "nu"]
     assert [(f.reason, f.suggestions) for f in flags_of(p, TH)] == [("unknown", ["hier"])]
     assert all(not r.auto for r in log)
+
+
+def test_a_pack_install_drops_the_gate_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    from vuurtoren_nlp import scan_dutch
+    from vuurtoren_nlp.routes import text
+
+    words: set[str] = set()
+    monkeypatch.setattr(scan_dutch, "_in_dictionary", lambda w: w in words)
+    monkeypatch.setattr(scan_dutch, "_has_dictionary", lambda: True)
+    assert not listed("zwqplonk") and not real("zwqplonk")
+    words.add("zwqplonk")  # a newer dictionary pack
+    text._drop_data_caches()
+    assert listed("zwqplonk") and real("zwqplonk")

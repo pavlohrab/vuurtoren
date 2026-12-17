@@ -126,6 +126,12 @@ def _real(word: str, in_dictionary: Callable[[str], bool], has_dictionary: bool)
     return low.isascii() and _is_compound(low)
 
 
+def clear_caches() -> None:
+    """Forget the gate's answers (after a dictionary pack is installed)."""
+    _listed.cache_clear()
+    _real.cache_clear()
+
+
 # what the engine wrote -> what was printed; the server's table plus the pairs seen in compare-2
 EXTRA = (
     ("y", "v"), ("x", "v"), ("w", "v"), ("ii", "ij"), ("i", "ij"), ("j", "ij"), ("n", "ij"),
