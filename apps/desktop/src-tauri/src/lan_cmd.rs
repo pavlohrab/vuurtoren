@@ -116,11 +116,27 @@ pub async fn lan_start(app: AppHandle, folder: Option<String>) -> Result<LanInfo
                 .ok()
                 .and_then(|p| p.trim().parse().ok())
                 .unwrap_or(PHONE_PORT);
+            // A paired phone's import routes go to this computer's language server.
+            let sidecar = app.clone();
+            let nlp: lan_server::Nlp = Arc::new(move |method, path, content_type, body| {
+                let app = sidecar.clone();
+                Box::pin(async move {
+                    let res = crate::proxy::forward(&app, &method, path, content_type, body).await;
+                    let ct = res
+                        .headers()
+                        .get(tauri::http::header::CONTENT_TYPE)
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("application/octet-stream")
+                        .to_string();
+                    (res.status().as_u16(), ct, res.into_body())
+                })
+            });
             let (on, run) = lan_server::listen(
                 hub.lan.clone(),
                 &hub.dir,
                 port,
                 Some(hub.dir.join("lan-phones.json")),
+                Some(nlp),
             )
             .await?;
             tauri::async_runtime::spawn(run);

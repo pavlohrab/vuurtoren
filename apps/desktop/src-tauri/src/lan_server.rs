@@ -1,11 +1,14 @@
 //! The HTTPS listener of "Connect a phone": serves [`crate::lan::Lan`] to the phones on the home
 //! network. The certificate is self-signed, made once and kept in the app's data folder; the
 //! phone pins its SHA-256 from the QR code ([`crate::pinned`]), so no certificate authority is
-//! needed and the computer's address may change. Computers only.
+//! needed and the computer's address may change. It also forwards a paired phone's import routes
+//! ([`crate::lan::nlp_route`]) to this computer's language server. Computers only.
 
 use std::collections::HashMap;
 use std::fs;
+use std::future::Future;
 use std::path::Path;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -32,6 +35,21 @@ const MAX_CONNECTIONS: usize = 16;
 const HANDSHAKE: std::time::Duration = std::time::Duration::from_secs(10);
 const HEADERS: std::time::Duration = std::time::Duration::from_secs(10);
 const CONNECTION: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// This computer's language server, for a paired phone's import routes: (method, upstream path
+/// with query, content type, body) to (status, content type, body). Only the content type crosses
+/// it: the phone's `Authorization` never reaches the language server, and none of the language
+/// server's headers reach the phone.
+pub type Nlp = Arc<
+    dyn Fn(
+            String,
+            String,
+            Option<Vec<u8>>,
+            Vec<u8>,
+        ) -> Pin<Box<dyn Future<Output = (u16, String, Vec<u8>)> + Send>>
+        + Send
+        + Sync,
+>;
 
 /// The certificate and its key: read from `dir`, or made and kept there the first time.
 pub fn certificate(dir: &Path) -> Result<(Vec<u8>, Vec<u8>), String> {
@@ -89,9 +107,19 @@ fn now() -> u64 {
         .unwrap_or(0)
 }
 
+fn respond(status: u16, content_type: &str, body: Vec<u8>) -> Response<Full<Bytes>> {
+    Response::builder()
+        .status(status)
+        .header("content-type", content_type)
+        .header("cache-control", "no-store")
+        .body(Full::new(Bytes::from(body)))
+        .expect("response")
+}
+
 async fn answer(
     lan: Arc<Mutex<Lan>>,
     save_to: Option<Arc<std::path::PathBuf>>,
+    nlp: Option<Nlp>,
     req: Request<Incoming>,
 ) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
     let method = req.method().as_str().to_string();
@@ -115,6 +143,31 @@ async fn answer(
         .get("if-none-match")
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.trim() == "*");
+    // The language server: who asks and what, before the body is read. The lock is let go
+    // before anything is awaited.
+    let upstream = if path.starts_with("/nlp/") || path == "/nlp" {
+        let gate = match lan.lock() {
+            Ok(l) => l.nlp_gate(&method, &path, bearer.as_deref()),
+            Err(_) => return Ok(respond(500, "application/json", b"{\"ok\":false}".to_vec())),
+        };
+        match (gate, nlp.as_ref()) {
+            (Ok(up), Some(_)) => Some(up),
+            (Ok(_), None) => {
+                return Ok(respond(
+                    404,
+                    "application/json",
+                    b"{\"ok\":false,\"error\":\"Not found.\"}".to_vec(),
+                ))
+            }
+            (Err(r), _) => return Ok(respond(r.status, r.content_type, r.body)),
+        }
+    } else {
+        None
+    };
+    let content_type = req
+        .headers()
+        .get("content-type")
+        .map(|v| v.as_bytes().to_vec());
     // Who asks and what, before the body: only a paired phone's upload may be big.
     let limit = match lan.lock() {
         Ok(l) => l.body_limit(&method, &path, bearer.as_deref()),
@@ -129,6 +182,16 @@ async fn answer(
                 .expect("response"))
         }
     };
+    if let (Some(up), Some(nlp)) = (upstream, nlp) {
+        // The path and query from the parsed URL, never the raw request.
+        let query = url.as_ref().and_then(|u| u.query());
+        let target = match query {
+            Some(q) => format!("{up}?{q}"),
+            None => up.to_string(),
+        };
+        let (status, ct, body) = nlp(method, target, content_type, body.to_vec()).await;
+        return Ok(respond(status, &ct, body));
+    }
     let reply = match lan.lock() {
         Ok(mut lan) => {
             let reply = lan.dispatch_request(
@@ -154,21 +217,17 @@ async fn answer(
             body: b"{\"ok\":false}".to_vec(),
         },
     };
-    Ok(Response::builder()
-        .status(reply.status)
-        .header("content-type", reply.content_type)
-        .header("cache-control", "no-store")
-        .body(Full::new(Bytes::from(reply.body)))
-        .expect("response"))
+    Ok(respond(reply.status, reply.content_type, reply.body))
 }
 
-/// Listen on `port` (0: any free one) on every network interface, serving `lan`. The returned
-/// future runs the listener until it is dropped.
+/// Listen on `port` (0: any free one) on every network interface, serving `lan`, and `nlp` for a
+/// paired phone's import routes. The returned future runs the listener until it is dropped.
 pub async fn listen(
     lan: Arc<Mutex<Lan>>,
     data_dir: &Path,
     port: u16,
     save_to: Option<std::path::PathBuf>,
+    nlp: Option<Nlp>,
 ) -> Result<(Listening, impl std::future::Future<Output = ()>), String> {
     let (cert, key) = certificate(data_dir)?;
     let print = fingerprint(&cert);
@@ -208,14 +267,16 @@ pub async fn listen(
                 drop(tcp);
                 continue;
             };
-            let (acceptor, lan, save_to) = (acceptor.clone(), lan.clone(), save_to.clone());
+            let (acceptor, lan, save_to, nlp) =
+                (acceptor.clone(), lan.clone(), save_to.clone(), nlp.clone());
             tokio::spawn(async move {
                 let _slot = slot;
                 let Ok(Ok(tls)) = tokio::time::timeout(HANDSHAKE, acceptor.accept(tcp)).await
                 else {
                     return;
                 };
-                let service = service_fn(move |req| answer(lan.clone(), save_to.clone(), req));
+                let service =
+                    service_fn(move |req| answer(lan.clone(), save_to.clone(), nlp.clone(), req));
                 let conn = http1::Builder::new()
                     .timer(TokioTimer::new())
                     .header_read_timeout(HEADERS)
@@ -236,6 +297,7 @@ pub async fn listen(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 
     /// The listener's private key is for this user only.
     #[cfg(unix)]
@@ -288,7 +350,9 @@ mod tests {
         fs::create_dir_all(&place).unwrap();
         let lan = Arc::new(Mutex::new(Lan::new(&place)));
         let code = lan.lock().unwrap().new_code(now());
-        let (on, run) = listen(lan.clone(), dir.path(), 0, None).await.unwrap();
+        let (on, run) = listen(lan.clone(), dir.path(), 0, None, None)
+            .await
+            .unwrap();
         tokio::spawn(run);
         let base = format!("https://127.0.0.1:{}", on.port);
 
@@ -324,30 +388,212 @@ mod tests {
             .is_err());
 
         // The certificate is kept: the same fingerprint next time.
-        let (again, _) = listen(lan, dir.path(), 0, None).await.unwrap();
+        let (again, _) = listen(lan, dir.path(), 0, None, None).await.unwrap();
         assert_eq!(again.fingerprint, on.fingerprint);
     }
 
-    /// The computer is no language server for its phone; a phone adds no texts.
-    #[tokio::test]
-    async fn the_language_server_is_not_forwarded_even_for_a_paired_phone() {
-        let dir = tempfile::tempdir().unwrap();
-        let place = dir.path().join("place");
+    /// A language server that echoes what it was asked and counts the calls.
+    fn echo() -> (Nlp, Arc<AtomicUsize>) {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = calls.clone();
+        let nlp: Nlp = Arc::new(move |method, path, _ct, body| {
+            counted.fetch_add(1, SeqCst);
+            Box::pin(async move {
+                let text = format!("{method} {path} {}", String::from_utf8_lossy(&body));
+                (200, "text/plain".to_string(), text.into_bytes())
+            })
+        });
+        (nlp, calls)
+    }
+
+    async fn send(phone: &reqwest::Client, method: &str, url: &str, bearer: Option<&str>) -> u16 {
+        let method = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
+        let mut req = phone.request(method, url).body("x");
+        if let Some(t) = bearer {
+            req = req.bearer_auth(t);
+        }
+        req.send().await.unwrap().status().as_u16()
+    }
+
+    /// A listener with the echo language server and a paired phone: (lan, base, phone, token,
+    /// fingerprint, calls).
+    async fn paired_with_echo(
+        dir: &Path,
+    ) -> (
+        Arc<Mutex<Lan>>,
+        String,
+        reqwest::Client,
+        String,
+        String,
+        Arc<AtomicUsize>,
+    ) {
+        let place = dir.join("place");
         fs::create_dir_all(&place).unwrap();
         let lan = Arc::new(Mutex::new(Lan::new(&place)));
         let code = lan.lock().unwrap().new_code(now());
-        let (on, run) = listen(lan.clone(), dir.path(), 0, None).await.unwrap();
+        let (nlp, calls) = echo();
+        let (on, run) = listen(lan.clone(), dir, 0, None, Some(nlp)).await.unwrap();
         tokio::spawn(run);
         let base = format!("https://127.0.0.1:{}", on.port);
         let phone = crate::pinned::client(&on.fingerprint).unwrap();
         let token = pair(&phone, &base, &lan, &code).await;
-        let res = phone
-            .post(format!("{base}/nlp/analyze/text"))
+        (lan, base, phone, token, on.fingerprint, calls)
+    }
+
+    /// A paired phone reaches its computer's language server for the import routes only. Anything
+    /// else, and anyone else, gets 404 and the language server is never asked.
+    #[tokio::test]
+    async fn a_paired_phone_reaches_only_the_import_routes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_lan, base, phone, token, _, calls) = paired_with_echo(dir.path()).await;
+        let ok = phone
+            .post(format!("{base}/nlp/ocr/text?x=1"))
             .bearer_auth(&token)
             .body("hallo")
             .send()
             .await
             .unwrap();
-        assert!(!res.status().is_success());
+        assert_eq!(ok.status(), 200);
+        assert_eq!(ok.headers()["cache-control"].to_str().unwrap(), "no-store");
+        assert_eq!(ok.text().await.unwrap(), "POST /ocr/text?x=1 hallo");
+        for (m, p) in [
+            ("GET", "/nlp/health"),
+            ("POST", "/nlp/analyze/text"),
+            ("POST", "/nlp/extract/url"),
+            ("POST", "/nlp/extract/pdf"),
+            ("POST", "/nlp/ocr"),
+            ("POST", "/nlp/thumbnail"),
+        ] {
+            assert_eq!(
+                send(&phone, m, &format!("{base}{p}"), Some(&token)).await,
+                200,
+                "{m} {p}"
+            );
+        }
+        let before = calls.load(SeqCst);
+        for (m, p) in [
+            ("GET", "/nlp/admin/packs"),
+            ("POST", "/nlp/admin/packs"),
+            ("GET", "/nlp/packs/nl.zip"),
+            ("POST", "/nlp/gloss"),
+            ("POST", "/nlp/course/ocr"),
+            ("GET", "/nlp/ocr/text"),
+            ("POST", "/nlp/ocr/../admin/packs"),
+            ("POST", "/nlp/ocr%2Ftext"),
+            ("POST", "/nlp/api/sync/archive"),
+            ("POST", "/nlp/api/sync/restore"),
+            ("DELETE", "/nlp/ocr/text"),
+        ] {
+            assert_eq!(
+                send(&phone, m, &format!("{base}{p}"), Some(&token)).await,
+                404,
+                "{m} {p}"
+            );
+        }
+        for bearer in [None, Some("nope")] {
+            assert_eq!(
+                send(&phone, "POST", &format!("{base}/nlp/ocr/text"), bearer).await,
+                404
+            );
+            assert_eq!(
+                send(&phone, "GET", &format!("{base}/nlp/health"), bearer).await,
+                404
+            );
+        }
+        // A stranger's big body is not read: still a 404, not a 413.
+        let big = phone
+            .post(format!("{base}/nlp/ocr"))
+            .body(vec![0u8; 1024 * 1024])
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(big.status(), 404);
+        assert_eq!(
+            calls.load(SeqCst),
+            before,
+            "the language server was asked for a refused request"
+        );
+    }
+
+    /// Only over the pinned certificate: a client that pins another one never gets through.
+    #[tokio::test]
+    async fn the_import_routes_need_the_pinned_certificate() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_lan, base, _phone, token, _, calls) = paired_with_echo(dir.path()).await;
+        let wrong = crate::pinned::client(&"0".repeat(64)).unwrap();
+        assert!(wrong
+            .post(format!("{base}/nlp/ocr/text"))
+            .bearer_auth(&token)
+            .body("hallo")
+            .send()
+            .await
+            .is_err());
+        assert_eq!(calls.load(SeqCst), 0);
+    }
+
+    /// A removed phone's token reaches nothing, and the language server is never asked.
+    #[tokio::test]
+    async fn a_removed_phone_reaches_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (lan, base, phone, token, _, calls) = paired_with_echo(dir.path()).await;
+        let hash = lan.lock().unwrap().phones[0].hash.clone();
+        lan.lock().unwrap().remove_phone(&hash);
+        assert_eq!(
+            send(
+                &phone,
+                "POST",
+                &format!("{base}/nlp/ocr/text"),
+                Some(&token)
+            )
+            .await,
+            404
+        );
+        assert_eq!(calls.load(SeqCst), 0);
+    }
+
+    /// The phones of a computer that moved are told so, and the language server is not asked.
+    #[tokio::test]
+    async fn a_moved_computer_forwards_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (lan, base, phone, token, _, calls) = paired_with_echo(dir.path()).await;
+        lan.lock().unwrap().set_moved(true);
+        assert_eq!(
+            send(
+                &phone,
+                "POST",
+                &format!("{base}/nlp/ocr/text"),
+                Some(&token)
+            )
+            .await,
+            410
+        );
+        assert_eq!(calls.load(SeqCst), 0);
+    }
+
+    /// Without a language server (none given to the listener), a paired phone gets 404.
+    #[tokio::test]
+    async fn no_language_server_no_route() {
+        let dir = tempfile::tempdir().unwrap();
+        let place = dir.path().join("place");
+        fs::create_dir_all(&place).unwrap();
+        let lan = Arc::new(Mutex::new(Lan::new(&place)));
+        let code = lan.lock().unwrap().new_code(now());
+        let (on, run) = listen(lan.clone(), dir.path(), 0, None, None)
+            .await
+            .unwrap();
+        tokio::spawn(run);
+        let base = format!("https://127.0.0.1:{}", on.port);
+        let phone = crate::pinned::client(&on.fingerprint).unwrap();
+        let token = pair(&phone, &base, &lan, &code).await;
+        assert_eq!(
+            send(
+                &phone,
+                "POST",
+                &format!("{base}/nlp/analyze/text"),
+                Some(&token)
+            )
+            .await,
+            404
+        );
     }
 }
