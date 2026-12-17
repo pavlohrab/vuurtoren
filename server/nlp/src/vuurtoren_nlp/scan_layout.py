@@ -11,9 +11,15 @@ from __future__ import annotations
 
 import re
 import statistics
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Literal
 
 from vuurtoren_nlp.models import ScanPage
+
+if TYPE_CHECKING:
+    from vuurtoren_nlp.scan_dutch import Token
+
+Kind = Literal["title", "heading", "list", "para"]
 
 
 @dataclass
@@ -385,3 +391,160 @@ def mark_furniture(chains: list[list[Line]], width: int, height: int, body_h: fl
                 and ("#" in ln.text or len(ln.words) == 1)
             ):
                 ln.furniture = "code"
+
+
+# B4-B6 ---------------------------------------------------------------------- paragraphs
+
+MARKER = re.compile(r"^(\d{1,2}|[A-H]|[•\-–*])[.)]?$")
+
+
+@dataclass
+class Para:
+    """A paragraph, heading or list item: lines of one column block."""
+
+    lines: list[Line]
+    kind: Kind = "para"
+    tokens: list[Token] = field(default_factory=list)
+    """Set by the Dutch repairs (``scan_dutch.repair`` or ``tokens_of``)."""
+    gap_above: float = 0.0
+    chain: int = -1
+    """Index of its column block in reading order."""
+
+    @property
+    def cw(self) -> float:
+        ws = [w for ln in self.lines for w in ln.words]
+        return sum(w.x1 - w.x0 for w in ws) / max(1, sum(len(w.text) for w in ws))
+
+    @property
+    def h(self) -> float:
+        return statistics.median(ln.h for ln in self.lines)
+
+    @property
+    def nwords(self) -> int:
+        return sum(len(ln.words) for ln in self.lines)
+
+
+def split_paragraphs(chain: list[Line], body_cw: float = 0.0) -> list[Para]:
+    """B4, B6: paragraphs and list items inside one column block."""
+    lines = [ln for ln in chain if not ln.furniture]
+    if not lines:
+        return []
+    left = (
+        statistics.median(ln.x0 for ln in lines) if len(lines) >= 3 else min(ln.x0 for ln in lines)
+    )
+    pitches = []
+    for a, b in zip(lines, lines[1:], strict=False):
+        xa, xb = max(a.x0, b.x0), min(a.x1, b.x1)
+        pitches.append(b.cy_at(xa, xb) - a.cy_at(xa, xb))
+    # the usual distance between two lines: the low end of what is seen, so that a block of
+    # a heading, a line and another heading does not take the white for the usual distance
+    valid = sorted(
+        d
+        for d, (a, b) in zip(pitches, zip(lines, lines[1:], strict=False), strict=False)
+        if d > 0.8 * min(a.h, b.h)
+    )
+    pitch = valid[int(0.1 * len(valid))] if valid else 0.0
+    # list markers: at least two lines that open with 1/2/3, A/B or a bullet
+    marks = [
+        i for i, ln in enumerate(lines) if len(ln.words) >= 2 and MARKER.match(ln.words[0].text)
+    ]
+    is_list = len(marks) >= 2
+    # a column of short lines (table column, signature, address): every line is an item
+    shorts = sum(1 for ln in lines if len(ln.words) <= 3)
+    display = body_cw and statistics.median(ln.cw for ln in lines) >= 1.3 * body_cw
+    column = len(lines) >= 3 and shorts >= 0.7 * len(lines) and not display
+    paras: list[Para] = [Para([lines[0]])]
+    if (is_list and 0 in marks) or column:
+        paras[-1].kind = "list"
+    for i in range(1, len(lines)):
+        a, b = lines[i - 1], lines[i]
+        h = min(a.h, b.h)
+        d = pitches[i - 1]
+        gap = d > 1.55 * pitch and d > 1.3 * h if len(valid) >= 3 else d > 1.7 * h
+        size = max(a.cw, b.cw) / min(a.cw, b.cw) > 1.3 and max(a.h, b.h) / min(a.h, b.h) > 1.2
+        first = b.words[0].text
+        opens = first[:1].isupper() or first[:1].isdigit() or first[:1] in "'\"‘“(•-–*"
+        near = [ln.x1 for ln in lines[max(0, i - 3) : i + 3] if ln is not a]
+        room = max(near) - a.x1  # what was left of the line above
+        short = opens and room > (b.words[0].x1 - b.words[0].x0) + 0.8 * h
+        nxt_x = lines[i + 1].x0 if i + 1 < len(lines) else left
+        indent = (
+            opens
+            and b.x0 - left > 0.45 * h
+            and b.x0 - left < 4 * h
+            and abs(a.x0 - left) < 0.45 * h
+            and nxt_x - left < 0.45 * h
+        )
+        marker = is_list and i in marks
+        if gap or size or short or indent or marker or column:
+            paras.append(Para([b], gap_above=max(0.0, d - pitch) if gap else 0.0))
+            if marker or (column and not size and not gap):
+                paras[-1].kind = "list"
+        else:
+            paras[-1].lines.append(b)
+    return paras
+
+
+def classify(paras: list[Para], body_cw: float, body_h: float, height: int) -> None:
+    """B5: title and headings from the size of the type and the white around a short line."""
+    for i, p in enumerate(paras):
+        if p.kind == "list":
+            continue
+        first = p.lines[0].words[0].text
+        last = p.lines[-1].words[-1].text
+        if not (first[:1].isalnum() or first[:1] in "'\"‘“") or p.nwords > 16 or len(p.lines) > 4:
+            continue
+        big = p.cw >= 1.3 * body_cw and p.h >= 1.15 * body_h
+        nxt = paras[i + 1] if i + 1 < len(paras) else None
+        if big and (p.nwords >= 2 or len(first) >= 6):
+            p.kind = "heading"
+            continue
+        if nxt is None or len(p.lines) > 2 or p.nwords > 14 or last[-1:] in ".,;":
+            continue
+        if not first[:1].isupper() and not first[:1].isdigit():
+            continue
+        follows = nxt.kind == "list" or len(nxt.lines) >= 2 or nxt.nwords >= 12
+        aligned = abs(p.lines[0].x0 - nxt.lines[0].x0) < 3 * body_h
+        start = i == 0 or paras[i - 1].chain != p.chain
+        white = p.gap_above > 0.5 * body_h or start
+        gap_below = nxt.gap_above if nxt.chain == p.chain else body_h
+        if follows and aligned and white and (start or p.gap_above >= 0.9 * gap_below):
+            p.kind = "heading"
+    heads = [p for p in paras if p.kind == "heading" and p.lines[0].y0 < 0.6 * height]
+    if heads:
+        top = max(heads, key=lambda p: p.cw)
+        if top.cw >= 1.6 * body_cw:
+            top.kind = "title"
+
+
+@dataclass
+class PageLayout:
+    """One page laid out: paragraphs in reading order (furniture left out) and the blocks."""
+
+    n: int
+    width: int
+    height: int
+    paras: list[Para]
+    chains: list[list[Line]]
+
+
+def layout_page(page: ScanPage) -> PageLayout:
+    """B1-B6 on one page: lines, body size, column blocks, furniture, paragraphs, kinds."""
+    lines = build_lines(words_of(page))
+    flat = [ln for ln in lines if not ln.vertical]
+    if not flat:
+        chains = [[ln] for ln in lines]
+        mark_furniture(chains, page.width, page.height, 0.0)
+        return PageLayout(page.n, page.width, page.height, [], chains)
+    weights = [(ln.h, len(ln.words)) for ln in flat]
+    body_h = statistics.median([h for h, k in weights for _ in range(k)])
+    body_cw = statistics.median([ln.cw for ln in flat for _ in range(len(ln.words))])
+    chains = order_chains(chain_lines(lines))
+    mark_furniture(chains, page.width, page.height, body_h)
+    paras: list[Para] = []
+    for ci, chain in enumerate(chains):
+        for p in split_paragraphs(chain, body_cw):
+            p.chain = ci
+            paras.append(p)
+    classify(paras, body_cw, body_h, page.height)
+    return PageLayout(page.n, page.width, page.height, paras, chains)

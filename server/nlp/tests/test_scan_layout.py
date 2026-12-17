@@ -9,8 +9,10 @@ from vuurtoren_nlp.scan_layout import (
     Line,
     build_lines,
     chain_lines,
+    layout_page,
     mark_furniture,
     order_chains,
+    split_paragraphs,
     words_of,
 )
 
@@ -135,3 +137,94 @@ def test_sideways_print_is_furniture() -> None:
     )
     marks = furniture(page(*column(100, 500, 6, block=0), [sideways]))
     assert marks["Achtergrond"] == "sideways"
+
+
+# B4-B6: paragraphs, title, headings, lists
+
+
+def paras_of(*lines: list[ScanWord]) -> list[list[str]]:
+    """The paragraphs of one column block, each as its line texts."""
+    chain = sorted(lines_of(page(*lines)), key=lambda ln: ln.y0)
+    return [[ln.text for ln in p.lines] for p in split_paragraphs(chain, 15.0)]
+
+
+def test_a_wider_gap_starts_a_paragraph() -> None:
+    ys = [500, 545, 590, 702.5, 747.5, 792.5]  # 2.5 line distances between the third and fourth
+    paras = paras_of(*[line(BODY, 100, y, block=0, line=i) for i, y in enumerate(ys)])
+    assert [len(p) for p in paras] == [3, 3]
+
+
+def test_a_short_line_then_a_capital_starts_a_paragraph() -> None:
+    for first, expected in (("Dat", [2, 2]), ("dat", [4])):
+        paras = paras_of(
+            line(BODY, 100, 500, block=0, line=0),
+            line("woord woord.", 100, 545, block=0, line=1),
+            line(f"{first} woord woord woord woord", 100, 590, block=0, line=2),
+            line(BODY, 100, 635, block=0, line=3),
+        )
+        assert [len(p) for p in paras] == expected, first
+
+
+def test_an_indented_line_starts_a_paragraph() -> None:
+    lines = [line(BODY, 100, 500 + i * 45, block=0, line=i) for i in range(3)]
+    lines.append(line("Woord woord woord woord woord", 130, 635, block=0, line=3))
+    lines += [line(BODY, 100, 680 + i * 45, block=0, line=4 + i) for i in range(2)]
+    assert [len(p) for p in paras_of(*lines)] == [3, 3]
+
+
+def body_page(y: float, *, block: int, n: int = 6) -> list[list[ScanWord]]:
+    return [line(BODY, 100, y + i * 45, block=block, line=i) for i in range(n)]
+
+
+def test_the_largest_block_at_the_top_is_the_title() -> None:
+    for y, kind in ((300, "title"), (0.7 * PAGE_H, "heading")):
+        title = line("Grote titel hier", 100, y, block=0, line=0, h=60, cw=30)
+        layout = layout_page(page(title, *body_page(y + 150, block=1)))
+        first = layout.paras[0]
+        assert first.lines[0].text == "Grote titel hier"
+        assert first.kind == kind, y
+
+
+def test_a_short_line_before_a_paragraph_is_a_heading() -> None:
+    for text, kind in (("Eerste meditatie", "heading"), ("Eerste meditatie.", "para")):
+        layout = layout_page(
+            page(
+                *body_page(500, block=0, n=3),
+                line(text, 100, 700, block=1, line=0),
+                line("Het woord woord woord woord", 100, 745, block=1, line=1),
+                line(BODY, 100, 790, block=1, line=2),
+                line(BODY, 100, 835, block=1, line=3),
+            )
+        )
+        found = [p for p in layout.paras if p.lines[0].text == text]
+        assert len(found) == 1
+        assert found[0].kind == kind, text
+
+
+def test_numbered_lines_are_list_items() -> None:
+    numbered = [
+        line(f"{k} woord woord woord woord", 100, 500 + k * 45, block=0, line=k) for k in (1, 2, 3)
+    ]
+    chain = sorted(lines_of(page(*numbered)), key=lambda ln: ln.y0)
+    paras = split_paragraphs(chain, 15.0)
+    assert [p.kind for p in paras] == ["list", "list", "list"]
+    plain = [
+        line("U woord woord woord woord", 100, 500 + k * 45, block=0, line=k) for k in (1, 2, 3)
+    ]
+    chain = sorted(lines_of(page(*plain)), key=lambda ln: ln.y0)
+    assert [p.kind for p in split_paragraphs(chain, 15.0)] == ["para"]
+
+
+def test_short_lines_at_body_size_are_list_items() -> None:
+    names = ("Jan", "Piet de Vries", "Klaas", "Marie Jansen")
+    lines = [line(t, 100, 500 + i * 45, block=0, line=i) for i, t in enumerate(names)]
+    chain = sorted(lines_of(page(*lines)), key=lambda ln: ln.y0)
+    paras = split_paragraphs(chain, 15.0)
+    assert [(p.lines[0].text, p.kind) for p in paras] == [(t, "list") for t in names]
+
+
+def test_furniture_is_not_in_the_paragraphs() -> None:
+    head = line("Filosofie Magazine 2", 100, 60, block=0, line=0)
+    layout = layout_page(page(head, *body_page(150, block=1, n=8)))
+    assert layout.paras
+    assert all(w.text != "Filosofie" for p in layout.paras for ln in p.lines for w in ln.words)
