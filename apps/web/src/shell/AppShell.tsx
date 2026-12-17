@@ -708,6 +708,7 @@ function MoreLink({
       // Progress remembers that it was opened from here, so its back link leads back.
       {...(to === "/progress" ? { search: { from: "more" } } : {})}
       className="nav-more-item"
+      viewTransition={false}
       role="menuitem"
       onClick={onSelect}
     >

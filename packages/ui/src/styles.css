@@ -355,11 +355,35 @@ kbd {
     opacity: 0;
   }
 }
-/* Route cross-fade (View Transitions API, when the browser has it). */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: var(--dur);
-  animation-timing-function: var(--ease-in-out);
+/* Screen changes (View Transitions API with types, apps/web/src/shell/viewTransition.ts): the
+   old screen fades out where it is, the new one comes in from the side it lies on. Tabs, filters
+   and searches start no transition. */
+html:active-view-transition-type(forward)::view-transition-old(root),
+html:active-view-transition-type(back)::view-transition-old(root) {
+  animation: k-vt-out var(--dur-fast) var(--ease-out) both;
+}
+html:active-view-transition-type(forward)::view-transition-new(root) {
+  animation: k-vt-in-forward var(--dur) var(--ease-out) both;
+}
+html:active-view-transition-type(back)::view-transition-new(root) {
+  animation: k-vt-in-back var(--dur) var(--ease-out) both;
+}
+@keyframes k-vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes k-vt-in-forward {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes k-vt-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
 }
 
 /* ---------- Button ---------- */
