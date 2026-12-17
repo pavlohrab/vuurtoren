@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from vuurtoren_nlp import scan_read
 from vuurtoren_nlp.course import COURSE_MAX_UPLOAD_BYTES, CourseOcr
-from vuurtoren_nlp.errors import ServiceError, read_upload, take_photo
+from vuurtoren_nlp.errors import InMemoryForm, ServiceError, read_upload, take_photo
 from vuurtoren_nlp.extract_url import extract_from_url
 from vuurtoren_nlp.models import (
     ExtractUrlRequest,
@@ -92,7 +92,6 @@ def _read_page(data: bytes, n: int, hint: ScanPage | None) -> ScanPage:
     return ScanPage(n=n, width=width, height=height, words=words)
 
 
-@router.post("/ocr/page")
 async def ocr_page_endpoint(
     photo: Annotated[UploadFile, File()],
     n: Annotated[int, Form(ge=1)],
@@ -119,6 +118,11 @@ async def ocr_page_endpoint(
             raise ServiceError(422, "hint is for another page.")
     data = await take_photo(photo)
     return await run_in_threadpool(_read_page, data, n, layout)
+
+
+router.add_api_route(
+    "/ocr/page", ocr_page_endpoint, methods=["POST"], route_class_override=InMemoryForm
+)
 
 
 @router.post("/ocr/pages", response_model_exclude_none=True)

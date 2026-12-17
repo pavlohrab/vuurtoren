@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import os
 import tempfile
 
 import pytest
@@ -13,7 +14,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from scan_helpers import line, page
 
-from vuurtoren_nlp import scan_read
+from vuurtoren_nlp import errors, scan_read
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.errors import take_photo
 from vuurtoren_nlp.models import ScanPage, ScanWord
@@ -82,3 +83,34 @@ def test_a_scan_reads_into_one_text() -> None:
     assert res.status_code == 200, res.text
     text = res.json()["text"]
     assert text.index("eerste") < text.index("tweede")
+
+
+def big_jpeg() -> bytes:
+    """A photo of about 2.5 MB: past Starlette's 1 MB spool, under the upload limit."""
+    side = 1400
+    img = Image.frombytes("RGB", (side, side), os.urandom(side * side * 3))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=100)
+    return buf.getvalue()
+
+
+def test_a_big_photo_is_never_written_to_disk(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_disk(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the photo went to a temporary file")
+
+    monkeypatch.setattr(tempfile, "TemporaryFile", no_disk)
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", no_disk)
+    photo = big_jpeg()
+    assert len(photo) > 2_500_000
+    res = TestClient(app).post(
+        "/ocr/page", files={"photo": ("p.jpg", photo, "image/jpeg")}, data={"n": "1"}
+    )
+    assert res.status_code == 200, res.text
+
+
+def test_a_page_upload_past_the_limit_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(errors, "MAX_UPLOAD_BYTES", 1 << 20)
+    res = TestClient(app).post(
+        "/ocr/page", files={"photo": ("p.jpg", big_jpeg(), "image/jpeg")}, data={"n": "1"}
+    )
+    assert res.status_code == 413
