@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, TrendingUp } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Count, EmptyState, Skeleton } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { groupWeeks, streak, type ActivityWeek, type KnownPoint } from "../services/activity.js";
@@ -35,6 +35,16 @@ export function libraryCoverage(texts: readonly TextListItem[]): number | null {
 export function Progress() {
   const services = useServices();
   const q = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
+  // The counts may be refetched as the page opens (another screen had them). Those show without
+  // a roll, and counts after them (a sync while the page is open) roll: NumberFlow would roll
+  // counts that come in the same render that lets them roll.
+  const [roll, setRoll] = useState(false);
+  const fetched = q.isFetchedAfterMount;
+  useEffect(() => {
+    if (!fetched) return;
+    const frame = requestAnimationFrame(() => setRoll(true));
+    return () => cancelAnimationFrame(frame);
+  }, [fetched]);
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const coverage = texts.data ? libraryCoverage(texts.data) : null;
   const { from }: { from?: string } = useSearch({ from: "/progress" });
@@ -91,36 +101,16 @@ export function Progress() {
       {q.isPending ? (
         <Skeleton style={{ height: 110, borderRadius: 10 }} />
       ) : s ? (
-        // The counts may be refetched as the page opens (another screen had them): they roll only
-        // once that refetch is back, for a sync that brings new ones while the page is open.
+        // A sync that brings new counts while the page is open rolls them.
         <div className="stat-grid">
           {/* The estimate is only meaningful once there is a collection to read, and words in
               it: below 200 it shows its floor (200), which read as 200 words beside 0 known. */}
           {synced && s.known + s.learning >= 200 ? (
-            <Stat
-              value={s.vocabEstimate}
-              label="Estimated vocabulary"
-              animated={q.isFetchedAfterMount}
-            />
+            <Stat value={s.vocabEstimate} label="Estimated vocabulary" animated={roll} />
           ) : null}
-          <Stat
-            value={s.known}
-            label="Known words"
-            animated={q.isFetchedAfterMount}
-            state="known"
-          />
-          <Stat
-            value={s.learning}
-            label="Learning"
-            animated={q.isFetchedAfterMount}
-            state="learning"
-          />
-          <Stat
-            value={s.unknown}
-            label="New words"
-            animated={q.isFetchedAfterMount}
-            state="unknown"
-          />
+          <Stat value={s.known} label="Known words" animated={roll} state="known" />
+          <Stat value={s.learning} label="Learning" animated={roll} state="learning" />
+          <Stat value={s.unknown} label="New words" animated={roll} state="unknown" />
           {coverage !== null ? (
             <Stat value={pct(coverage)} label="Words you know in your texts" />
           ) : null}

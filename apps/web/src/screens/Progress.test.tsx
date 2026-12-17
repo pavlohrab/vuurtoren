@@ -1,9 +1,23 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 import type { AppServices } from "../services/types.js";
+
+/** Every number a Count is asked to show, and whether it may roll to it. */
+const shown = vi.hoisted(() => [] as { value: number; animated: boolean | undefined }[]);
+vi.mock("@app/ui", async (importOriginal) => {
+  const ui = await importOriginal<typeof import("@app/ui")>();
+  return {
+    ...ui,
+    Count: (props: ComponentProps<typeof ui.Count>) => {
+      shown.push({ value: props.value, animated: props.animated });
+      return ui.Count(props);
+    },
+  };
+});
 
 describe("Progress numbers", () => {
   it("do not roll when the page opens and its counts refetch", async () => {
@@ -33,6 +47,39 @@ describe("Progress numbers", () => {
     hold = null;
     release();
     await waitFor(() => expect(count()).toHaveAttribute("data-motion", "on"));
+    vi.restoreAllMocks();
+  });
+
+  it("do not roll to counts the opening refetch brings, and roll to a sync's later", async () => {
+    const base = createMockServices({ latencyMs: 0, native: true });
+    // Counts no other screen shows, so every Count asked for them is Progress's Known words.
+    let known = 4321;
+    let synced = false;
+    const services: AppServices = {
+      ...base,
+      learnerSummary: async () => ({ ...(await base.learnerSummary()), known }),
+      autoSync: async (why) => why === "focus" && synced,
+    };
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    render(<App services={services} history={history} />);
+    await waitFor(() => expect(document.querySelector(".today, .library")).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 120_000);
+    // The refetch on opening brings a different count than the one the cache had.
+    known = 4322;
+    history.push("/progress");
+    await screen.findByRole("link", { name: /Known words/ });
+    await waitFor(() => expect(shown.some((c) => c.value === 4322)).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(shown.find((c) => c.value === 4322)?.animated).not.toBe(true);
+    // A sync while the page is open brings new counts: those roll.
+    known = 4323;
+    synced = true;
+    act(() => {
+      dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(shown.some((c) => c.value === 4323)).toBe(true));
+    expect(shown.find((c) => c.value === 4323)?.animated).toBe(true);
     vi.restoreAllMocks();
   });
 });
