@@ -121,7 +121,13 @@ pub async fn lan_start(app: AppHandle, folder: Option<String>) -> Result<LanInfo
             let nlp: lan_server::Nlp = Arc::new(move |method, path, content_type, body| {
                 let app = sidecar.clone();
                 Box::pin(async move {
-                    let res = crate::proxy::forward(&app, &method, path, content_type, body).await;
+                    // The phone asks for /health every 15 s: answered from what is known, so
+                    // it neither starts the language server nor waits for it.
+                    let res = if method == "GET" && path == "/health" {
+                        crate::proxy::phone_health(&app).await
+                    } else {
+                        crate::proxy::forward(&app, &method, path, content_type, body).await
+                    };
                     let ct = res
                         .headers()
                         .get(tauri::http::header::CONTENT_TYPE)

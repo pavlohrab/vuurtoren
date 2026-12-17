@@ -89,6 +89,52 @@ pub async fn handle(app: AppHandle, req: Request<Vec<u8>>) -> Response<Vec<u8>> 
     forward(&app, &method, path, content_type, req.into_body()).await
 }
 
+/// What a paired phone's `/health` hears from what this computer knows of its language server:
+/// `fresh` (asked just now) or `kept` (the last answer) while it runs, else why not. It neither
+/// starts the language server nor waits for it: the phone asks every 15 s while Add text is open.
+pub fn known_health(
+    state: &NlpState,
+    fresh: Option<serde_json::Value>,
+    kept: Option<serde_json::Value>,
+) -> (StatusCode, serde_json::Value) {
+    let said = |status: StatusCode, message: &str| {
+        (status, serde_json::json!({ "detail": message }))
+    };
+    match state {
+        NlpState::Ready => match fresh.or(kept) {
+            Some(h) => (StatusCode::OK, h),
+            None => said(
+                StatusCode::BAD_GATEWAY,
+                "The language server did not answer.",
+            ),
+        },
+        NlpState::Idle | NlpState::Starting => said(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "The language server is still starting. Try again in a moment.",
+        ),
+        NlpState::Missing => said(
+            StatusCode::BAD_GATEWAY,
+            "This build of Vuurtoren has no language server.",
+        ),
+        NlpState::Failed { error } => said(StatusCode::BAD_GATEWAY, error),
+    }
+}
+
+/// A paired phone's `/health` ([`known_health`]): asks the language server only when it runs,
+/// for at most 5 s.
+pub async fn phone_health(app: &AppHandle) -> Response<Vec<u8>> {
+    let state = app.state::<crate::State>();
+    let now = state.sidecar.state();
+    let fresh = if now == NlpState::Ready {
+        state.sidecar.fetch_health(&state.client).await
+    } else {
+        None
+    };
+    let kept = state.sidecar.health.lock().unwrap().clone();
+    let (status, body) = known_health(&now, fresh, kept);
+    reply(status, "application/json", body.to_string().into_bytes())
+}
+
 /// Forward one request to the language server (the page's `vuurtoren-nlp:` requests, and a
 /// connected phone's `/nlp/…` on the home network). Waits for the server to start.
 pub async fn forward(
@@ -196,6 +242,35 @@ mod tests {
             Some("http://tauri.localhost.evil.com"),
             "http://tauri.localhost"
         ));
+    }
+
+    /// The phone's /health says how the language server is, at once: it neither starts it nor
+    /// waits for it.
+    #[test]
+    fn a_phone_hears_how_the_language_server_is() {
+        let h = serde_json::json!({ "status": "ok", "ocr": true });
+        let (s, b) = known_health(&NlpState::Ready, Some(h.clone()), None);
+        assert_eq!((s, b), (StatusCode::OK, h.clone()));
+        let (s, b) = known_health(&NlpState::Ready, None, Some(h.clone()));
+        assert_eq!((s, b), (StatusCode::OK, h.clone()));
+        let (s, _) = known_health(&NlpState::Ready, None, None);
+        assert_eq!(s, StatusCode::BAD_GATEWAY);
+        for starting in [NlpState::Idle, NlpState::Starting] {
+            let (s, b) = known_health(&starting, None, Some(h.clone()));
+            assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(
+                b["detail"],
+                "The language server is still starting. Try again in a moment."
+            );
+        }
+        let (s, b) = known_health(&NlpState::Missing, None, None);
+        assert_eq!(s, StatusCode::BAD_GATEWAY);
+        assert_eq!(b["detail"], "This build of Vuurtoren has no language server.");
+        let failed = NlpState::Failed {
+            error: "It crashed.".into(),
+        };
+        let (s, b) = known_health(&failed, None, None);
+        assert_eq!((s, b["detail"].as_str()), (StatusCode::BAD_GATEWAY, Some("It crashed.")));
     }
 
     #[test]
