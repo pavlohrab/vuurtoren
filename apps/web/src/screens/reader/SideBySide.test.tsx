@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import { readPrefs } from "./readerPrefs.js";
@@ -22,6 +22,9 @@ const word = (side: "nl" | "en", text: string, row?: HTMLElement) =>
     (el) => el.textContent === text,
   )!;
 
+// The reader is a code-split route: load it before the first test, so a cold import on a busy
+// machine does not count against the first wait.
+beforeAll(() => import("../ReaderPage.js"), 30_000);
 // The scroll reader; the book, tested below, shows the same flow.
 beforeEach(() => {
   localStorage.clear();

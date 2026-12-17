@@ -80,7 +80,11 @@ function fakeLayout() {
   };
 }
 
-const frames = (ms = 60) => act(() => new Promise((r) => setTimeout(r, ms)));
+/**
+ * Lets `ms` pass on the test's clock. Timers, frames and performance.now() all run on it, so a
+ * busy machine cannot stretch a turn past a check made halfway through it.
+ */
+const frames = (ms = 60) => act(() => vi.advanceTimersByTimeAsync(ms).then(() => {}));
 async function finishAll() {
   await act(async () => {
     const list = playing;
@@ -146,11 +150,17 @@ function renderBook(
 const grow = (flow: HTMLElement) => act(() => void flow.appendChild(document.createTextNode("")));
 
 beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date"],
+  });
   playing = [];
   stageW = STAGE;
   fakeLayout();
 });
-afterEach(() => restore());
+afterEach(() => {
+  restore();
+  vi.useRealTimers();
+});
 
 describe("a turn keeps its page", () => {
   // Paper turns with requestAnimationFrame, not a Web Animation; the drag tests cover it.
