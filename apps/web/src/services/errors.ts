@@ -51,6 +51,9 @@ export class OurError extends Error {
 
 /** Where adding texts works, said in the browser app (it has no language server of its own). */
 export const ADD_TEXTS_ELSEWHERE = "To add your own texts, use the desktop app or your own server.";
+/** A phone paired with its computer adds texts through it: said when the computer is away. */
+export const COMPUTER_AWAY =
+  "Adding a text needs your computer on the same Wi-Fi, with Vuurtoren open.";
 /** The same for a course book. */
 export const ADD_COURSE_ELSEWHERE =
   "Adding a course book needs the desktop app or your own server.";

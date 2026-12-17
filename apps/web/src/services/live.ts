@@ -119,6 +119,7 @@ export function createLiveServices(
     repo,
     settings,
     nlp,
+    importNlp: config.importNlp,
     learner,
     dictionary,
     autoCover,

@@ -12,7 +12,12 @@ import { type SqlDriver, type VuurtorenRepository, contentHash, createRepository
 import { createNodeDriver } from "@app/db/node";
 import { failOnce } from "@app/db/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NlpClient } from "@app/nlp-client";
 import { createLiveServices } from "./live.js";
+import { COMPUTER_AWAY } from "./errors.js";
+import { createLearnerCache } from "./liveLearner.js";
+import { DEFAULT_SETTINGS } from "./liveSettings.js";
+import { createLiveTexts } from "./liveTexts.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
 import { loadStarterWords } from "./starterWords.js";
@@ -1764,5 +1769,76 @@ describe("live words to decide", () => {
     const rows = await services.wordsToDecide({ countOnly: true });
     expect(rows.length).toBeGreaterThan(0);
     expect(backend.glossRequests.length).toBe(1);
+  });
+});
+
+describe("a phone paired with its computer", () => {
+  /** The computer's language server: analysis and web pages. */
+  function computer(opts: { away?: boolean } = {}) {
+    const seen: string[] = [];
+    const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (opts.away) throw new TypeError("Failed to fetch");
+      const u = new URL(String(url));
+      seen.push(`${init?.method ?? "GET"} ${u.pathname.replace(/^\/nlp/, "")}`);
+      const body = JSON.parse(String(init?.body ?? "{}")) as { texts?: string[] };
+      if (u.pathname.endsWith("/analyze/text"))
+        return Response.json((body.texts ?? []).map((t) => ({ tokens: tokenize(t) })));
+      if (u.pathname.endsWith("/extract/url"))
+        return Response.json({ title: "Gracht", text: TEXT, url: "https://nos.nl/a" });
+      return Response.json({ status: "ok", version: "test" });
+    });
+    const client = new NlpClient({
+      url: "https://pc/nlp",
+      fetch: fetch as unknown as typeof globalThis.fetch,
+    });
+    return { seen, importNlp: async () => ({ client, computer: true }) };
+  }
+
+  async function phoneTexts(importNlp: () => Promise<{ client: NlpClient; computer: boolean }>) {
+    const repo = await createRepository(await createNodeDriver());
+    repoToClose = repo;
+    const lang = async () => "nl" as const;
+    const texts = createLiveTexts({
+      deviceKind: () => "android",
+      repo,
+      settings: async () => DEFAULT_SETTINGS,
+      // The phone's own language calls: there is none.
+      nlp: async () => {
+        throw new Error("no language server on this phone");
+      },
+      importNlp,
+      learner: createLearnerCache(repo, lang),
+      dictionary: {} as never,
+      autoCover: async () => undefined,
+    });
+    return { repo, texts };
+  }
+
+  it("pastes a text through the computer", async () => {
+    const pc = computer();
+    const { repo, texts } = await phoneTexts(pc.importNlp);
+    const id = await texts.services.importText({ kind: "paste", content: TEXT });
+    expect(pc.seen).toEqual(["POST /analyze/text"]);
+    expect((await repo.getText(id))?.content).toBe(TEXT);
+  });
+
+  it("adds a web link through the computer", async () => {
+    const pc = computer();
+    const { repo, texts } = await phoneTexts(pc.importNlp);
+    const id = await texts.services.importText({ kind: "url", url: "https://nos.nl/a" });
+    expect(pc.seen).toEqual(["POST /extract/url", "POST /analyze/text"]);
+    expect((await repo.getText(id))?.title).toBe("Gracht");
+  });
+
+  it("says what is needed when the computer does not answer", async () => {
+    const pc = computer({ away: true });
+    const { repo, texts } = await phoneTexts(pc.importNlp);
+    await expect(texts.services.importText({ kind: "paste", content: TEXT })).rejects.toThrow(
+      COMPUTER_AWAY,
+    );
+    await expect(
+      texts.services.importText({ kind: "url", url: "https://nos.nl/a" }),
+    ).rejects.toThrow(COMPUTER_AWAY);
+    expect((await repo.listTexts()).length).toBe(0);
   });
 });
