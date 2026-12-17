@@ -685,18 +685,14 @@ async function deleteFirstText(page: Page): Promise<{ gone: Locator; next: Locat
 const moved = (t: string) => t !== "none" && t !== "matrix(1, 0, 0, 1, 0, 0)";
 const confirmDelete = (page: Page) =>
   page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-/** The running animations of `el` on `prop`. */
-const runningOn = (el: Locator, prop: string) =>
+/** Animations on `el` that fade it (held or running). */
+const fadingOn = (el: Locator) =>
   el.evaluate(
-    (node, p) =>
+    (node) =>
       node
         .getAnimations()
-        .filter(
-          (a) =>
-            a.playState === "running" &&
-            (a.effect as KeyframeEffect).getKeyframes().some((k) => p in k),
-        ).length,
-    prop,
+        .filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => "opacity" in k))
+        .length,
   );
 
 for (const w of WIDTHS) {
@@ -708,43 +704,51 @@ for (const w of WIDTHS) {
     await holdNext(page, ".lib-row", 100, () => confirmDelete(page));
     expect(await gone.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0);
     await still(page, info, `e15-leave-${w}`);
-    const watch = next.evaluate(
-      (el) =>
-        new Promise<string[]>((done) => {
-          const out: string[] = [];
+    // One evaluate plays the held animations and watches from that frame on, so a busy machine
+    // cannot start the watch late. The next cover: does it close up (a transform animation, or a
+    // moved transform when a frame lands on it) and come to rest? The deleted one: once faded,
+    // does it ever show again before the list drops it (a flash)?
+    const [n, g] = [(await next.elementHandle())!, (await gone.elementHandle())!];
+    const { closedUp, rest, flash } = await page.evaluate(
+      ([nextEl, goneEl]) =>
+        new Promise<{ closedUp: boolean; rest: string; flash: boolean }>((done) => {
+          let closedUp = false;
+          let faded = false;
+          let flash = false;
+          const still = (t: string) => t === "none" || t === "matrix(1, 0, 0, 1, 0, 0)";
+          for (const a of document.getAnimations()) a.play();
           const t0 = performance.now();
           const read = () => {
-            out.push(getComputedStyle(el).transform);
-            if (performance.now() - t0 > 900) done(out);
+            const t = getComputedStyle(nextEl).transform;
+            if (
+              !still(t) ||
+              nextEl
+                .getAnimations()
+                .some((a) =>
+                  (a.effect as KeyframeEffect).getKeyframes().some((k) => "transform" in k),
+                )
+            )
+              closedUp = true;
+            if (goneEl.isConnected) {
+              const cs = getComputedStyle(goneEl);
+              const shown = cs.display !== "none" && Number(cs.opacity) > 0.5;
+              if (faded && shown) flash = true;
+              if (!shown) faded = true;
+            }
+            if (
+              performance.now() - t0 > 1500 &&
+              !nextEl.getAnimations().some((a) => a.playState === "running")
+            )
+              done({ closedUp, rest: t, flash });
             else requestAnimationFrame(read);
           };
           read();
         }),
+      [n, g] as const,
     );
-    // Once faded, the cover never shows again: no flash before the list drops it.
-    const flash = gone.evaluate(
-      (el) =>
-        new Promise<boolean>((done) => {
-          let faded = false;
-          const t0 = performance.now();
-          const read = () => {
-            if (!el.isConnected || performance.now() - t0 > 1500) return done(false);
-            const cs = getComputedStyle(el);
-            const shown = cs.display !== "none" && Number(cs.opacity) > 0.5;
-            if (faded && shown) return done(true);
-            if (!shown) faded = true;
-            requestAnimationFrame(read);
-          };
-          read();
-        }),
-    );
-    await page.evaluate(() => {
-      for (const a of document.getAnimations()) a.play();
-    });
-    const seen = await watch;
-    expect(await flash).toBe(false);
-    expect(seen.some(moved)).toBe(true);
-    expect(moved(seen.at(-1)!)).toBe(false);
+    expect(flash).toBe(false);
+    expect(closedUp).toBe(true);
+    expect(moved(rest)).toBe(false);
     await expect(page.locator(`[data-leave-key="${id}"]`)).toHaveCount(0);
   });
 }
@@ -785,9 +789,14 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
   const row = rows.first();
   const key = await row.getAttribute("data-leave-key");
   await row.click();
-  await page.getByRole("button", { name: "I know it" }).click();
   const leaving = page.locator(`.words-row[data-leave-key="${key}"]`);
-  await expect.poll(() => runningOn(leaving, "opacity"), { intervals: [10] }).toBeGreaterThan(0);
+  await holdNext(page, ".words-table", 60, () =>
+    page.getByRole("button", { name: "I know it" }).click(),
+  );
+  expect(await fadingOn(leaving)).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) a.play();
+  });
   await expect(leaving).toHaveCount(0);
   // A filter: the list changes, nothing animates.
   await finishAll(page);
