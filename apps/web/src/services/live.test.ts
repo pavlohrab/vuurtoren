@@ -14,6 +14,7 @@ import { failOnce } from "@app/db/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NlpClient } from "@app/nlp-client";
 import { createLiveServices } from "./live.js";
+import type { PageScanner } from "../platform/pageScan.js";
 import { COMPUTER_AWAY, COMPUTER_MOVED, COMPUTER_UNPAIRED } from "./errors.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
@@ -1916,7 +1917,10 @@ describe("a phone paired with its computer", () => {
     return { seen, importNlp: async () => ({ client, computer: true }) };
   }
 
-  async function phoneTexts(importNlp: () => Promise<{ client: NlpClient; computer: boolean }>) {
+  async function phoneTexts(
+    importNlp: () => Promise<{ client: NlpClient; computer: boolean }>,
+    pageScanner?: () => PageScanner | null,
+  ) {
     const repo = await createRepository(await createNodeDriver());
     repoToClose = repo;
     const lang = async () => "nl" as const;
@@ -1932,6 +1936,7 @@ describe("a phone paired with its computer", () => {
       learner: createLearnerCache(repo, lang),
       dictionary: {} as never,
       autoCover: async () => undefined,
+      ...(pageScanner ? { pageScanner } : {}),
     });
     return { repo, texts };
   }
@@ -1961,6 +1966,25 @@ describe("a phone paired with its computer", () => {
     await expect(
       texts.services.importText({ kind: "url", url: "https://nos.nl/a" }),
     ).rejects.toThrow(COMPUTER_AWAY);
+    expect((await repo.listTexts()).length).toBe(0);
+  });
+
+  it("through the computer: a computer that does not answer keeps the scan and says what is needed", async () => {
+    const pc = computer({ away: true });
+    const scanner = {
+      available: vi.fn(async () => ({ ok: true as const })),
+      scan: vi.fn(async () => ({ cancelled: true as const })),
+      list: vi.fn(async () => []),
+      read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
+      photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      discard: vi.fn(async () => {}),
+    };
+    const { repo, texts } = await phoneTexts(pc.importNlp, () => scanner);
+    await expect(
+      texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 2 } }),
+    ).rejects.toThrow(COMPUTER_AWAY);
+    expect(scanner.read).toHaveBeenCalledTimes(2);
+    expect(scanner.discard).not.toHaveBeenCalled();
     expect((await repo.listTexts()).length).toBe(0);
   });
 

@@ -297,6 +297,36 @@ describe("Scan pages on Android", () => {
     expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeDisabled();
     expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
   });
+
+  it("a phone paired with a computer: Scan pages works when the computer answers, and waits and says what is needed when it does not", async () => {
+    fake.list.mockResolvedValue([{ id: "a", created: CREATED, pages: 3 }]);
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const paired = (ready: boolean, importText = vi.fn(async () => "t1")) =>
+      phone({
+        syncStatus: async () =>
+          ({ place: { kind: "server", label: "Your computer", computer: true } }) as never,
+        computerState: async () =>
+          ready ? { ready: true } : { ready: false, message: COMPUTER_AWAY },
+        importText,
+      });
+
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = paired(true, importText);
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await waitFor(() =>
+      expect(importText).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "scan", scan: { id: "s1", pages: 2 } }),
+        expect.anything(),
+        expect.anything(),
+      ),
+    );
+    cleanup();
+
+    paired(false);
+    expect(await screen.findByText(COMPUTER_AWAY)).toBeVisible();
+    expect(screen.getByRole("button", { name: /Scan pages/ })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
+  });
 });
 
 describe("Add text on a phone paired with its computer", () => {

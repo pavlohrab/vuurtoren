@@ -239,8 +239,9 @@ export function ImportScreen() {
   const scanState = scanUnavailable
     ? { ok: false as const, reason: scanUnavailable }
     : (pageScan?.state ?? null);
-  // A scan is read on the phone and prepared by the language server: only while it answers.
-  const canAddTexts = useCanAddTexts();
+  // A scan is read on the phone and prepared by the language server (the server's, or the
+  // paired computer's): only while it answers.
+  const canScan = useCanAddTexts() && importServer === "ready";
   const [scanning, setScanning] = useState(false);
   /** The scan the page waits for; a late answer to an earlier one is ignored. */
   const scanToken = useRef(0);
@@ -505,10 +506,7 @@ export function ImportScreen() {
         {scanState === "checking" ? null : scanState?.ok ? (
           <>
             <div className="row">
-              <ScanPick
-                onScan={() => void startScan()}
-                disabled={!canAddTexts || busy || scanning}
-              />
+              <ScanPick onScan={() => void startScan()} disabled={!canScan || busy || scanning} />
             </div>
             {ocr ? (
               <FilePick kind="image" file={imageFile} onFile={setImageFile} camera={false} />
@@ -526,7 +524,7 @@ export function ImportScreen() {
         )}
         <SavedScans
           scanner={pageScan.scanner}
-          canFinish={canAddTexts && !busy && !scanning}
+          canFinish={canScan && !busy && !scanning}
           onFinish={(s) => void submit({ kind: "scan", scan: { id: s.id, pages: s.pages } })}
         />
       </div>
