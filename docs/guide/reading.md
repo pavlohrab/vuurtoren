@@ -10,9 +10,12 @@ choose a PDF or a photo. From a web page Vuurtoren takes only the article. When 
 check the words the app couldn't read well before the text is added. If you add your own AI key,
 you can also press **Write with AI** to get a new story at your level about a topic you choose.
 
-On Android, **Photo → Scan pages** opens Google's scanner. It finds the page, straightens it and
-reads the text on your phone, and you can scan several pages in a row. The pages stay on your
-phone, and only the text goes to your server. A phone paired with your computer can scan too,
+On Android, **Photo → Scan pages** opens Google's scanner. It finds the page and straightens it
+on your phone, and you can scan several pages in a row. The photo of each page then goes to your
+own server, or to your computer when the phone is paired with it, and to no one else. The server
+reads the text and deletes the photo right away. Your phone keeps the photos until the text is
+added or you delete the scan. A server that can't read photos, such as the `-slim` one, reads
+the scan from the words your phone found instead. A phone paired with your computer can scan too,
 while both are on the same Wi-Fi and Vuurtoren is open on the computer. Scanning needs Google Play
 services. Without them you can use **Take photo** and **Choose photo** if the server that prepares your texts can read photos. A scan that was not added yet is listed
 under **Saved scans** on the same tab. **Finish** adds it, and **Delete** removes its pages from
