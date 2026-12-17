@@ -43,9 +43,9 @@ import {
 import { DEFAULT_STAIRCASE, type LearnerCache } from "./liveLearner.js";
 import { fetchTexts } from "./textBatch.js";
 import { asOldest } from "./liveStories.js";
-import { nlpOutage } from "./liveSettings.js";
+import { computerFailure, nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError } from "./ocrReview.js";
-import { COMPUTER_AWAY, OurError, waitingForAnalysis } from "./errors.js";
+import { OurError, waitingForAnalysis } from "./errors.js";
 import { currentDevice } from "../platform/index.js";
 import { grammarLevel, roughTextLevel, starterRanks } from "./textLevel.js";
 import { pageTitle, pdfTitle } from "./importTitle.js";
@@ -622,9 +622,10 @@ export function createLiveTexts({
       try {
         return await importWith(client, input, onProgress, opts);
       } catch (e) {
-        // The paired computer did not answer: say what it needs.
+        // The paired computer did not answer, or can't add texts now: say what it needs.
         const cause = e instanceof OurError ? e.cause : e;
-        if (computer && nlpOutage(cause)) throw new OurError(COMPUTER_AWAY, { cause });
+        const said = computer ? computerFailure(cause) : null;
+        if (said) throw new OurError(said, { cause });
         throw e;
       }
     },

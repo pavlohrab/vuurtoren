@@ -14,7 +14,7 @@ import { failOnce } from "@app/db/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NlpClient } from "@app/nlp-client";
 import { createLiveServices } from "./live.js";
-import { COMPUTER_AWAY } from "./errors.js";
+import { COMPUTER_AWAY, COMPUTER_MOVED, COMPUTER_UNPAIRED } from "./errors.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import { createLiveTexts } from "./liveTexts.js";
@@ -1774,10 +1774,11 @@ describe("live words to decide", () => {
 
 describe("a phone paired with its computer", () => {
   /** The computer's language server: analysis and web pages. */
-  function computer(opts: { away?: boolean } = {}) {
+  function computer(opts: { away?: boolean; answer?: [number, unknown] } = {}) {
     const seen: string[] = [];
     const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       if (opts.away) throw new TypeError("Failed to fetch");
+      if (opts.answer) return Response.json(opts.answer[1], { status: opts.answer[0] });
       const u = new URL(String(url));
       seen.push(`${init?.method ?? "GET"} ${u.pathname.replace(/^\/nlp/, "")}`);
       const body = JSON.parse(String(init?.body ?? "{}")) as { texts?: string[] };
@@ -1840,5 +1841,33 @@ describe("a phone paired with its computer", () => {
       texts.services.importText({ kind: "url", url: "https://nos.nl/a" }),
     ).rejects.toThrow(COMPUTER_AWAY);
     expect((await repo.listTexts()).length).toBe(0);
+  });
+
+  it("says the computer's own words when its language server is missing or starting", async () => {
+    for (const status of [502, 503, 504]) {
+      const said = "This build of Vuurtoren has no language server.";
+      const pc = computer({ answer: [status, { detail: said }] });
+      const { texts } = await phoneTexts(pc.importNlp);
+      await expect(texts.services.importText({ kind: "paste", content: TEXT })).rejects.toThrow(
+        said,
+      );
+    }
+  });
+
+  it("says what to do when the computer moved or no longer knows this phone", async () => {
+    const moved = computer({ answer: [410, { ok: false, error: COMPUTER_MOVED }] });
+    await expect(
+      (await phoneTexts(moved.importNlp)).texts.services.importText({
+        kind: "paste",
+        content: TEXT,
+      }),
+    ).rejects.toThrow(COMPUTER_MOVED);
+    const unknown = computer({ answer: [404, { ok: false, error: "Not found." }] });
+    await expect(
+      (await phoneTexts(unknown.importNlp)).texts.services.importText({
+        kind: "paste",
+        content: TEXT,
+      }),
+    ).rejects.toThrow(COMPUTER_UNPAIRED);
   });
 });

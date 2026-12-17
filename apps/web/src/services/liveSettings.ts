@@ -76,6 +76,16 @@ export function computerTrouble(status: number | null, detail?: string): string 
   return null;
 }
 
+/**
+ * [`computerTrouble`] for a failed call to the computer's language server: its status and the
+ * detail the computer gave (`NLP /ocr: HTTP 502 <detail>`), else null.
+ */
+export function computerFailure(e: unknown): string | null {
+  if (!(e instanceof NlpError)) return null;
+  const detail = /^NLP \S+: HTTP \d+ ([\s\S]*)$/.exec(e.message)?.[1];
+  return computerTrouble(e.status, detail?.startsWith("{") ? undefined : detail);
+}
+
 /** Map the client's connection state to what the Settings screen shows. */
 function toAnkiStatus(c: AnkiConnectionState): AnkiStatus {
   switch (c.state) {
