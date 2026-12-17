@@ -1227,15 +1227,21 @@ describe("a phone and its computer at home", () => {
     expect(server.paired).toEqual([]);
     expect(tokens.token).toBe("ksync_phone");
 
-    // Another computer's code (another certificate) is not a move: the phone would leave this
-    // link for it, but only once that pairing works. A wrong code keeps the link.
+    // Another computer's code (another certificate) is not a move. Even with a code that works
+    // there (a QR code someone else put on the network), the phone does not pair or leave its
+    // computer: that waits for Stop syncing.
     await expect(
       phone.sync.services.connectServer(
-        { server: NEW, code: "QQQQQ-QQQQQ", pinned: "cd".repeat(32) },
+        { server: NEW, code: "ABCDE-FGHJK", pinned: "cd".repeat(32) },
         "",
       ),
-    ).rejects.toThrow();
-    expect(await phone.sync.services.syncStatus()).toMatchObject({ place: { computer: true } });
+    ).rejects.toThrow("This is a different computer. To connect to it, choose Stop syncing first.");
+    expect(server.paired).toEqual([]);
+    expect(phone.keys.raw?.length).toBe(64);
+    expect(tokens.token).toBe("ksync_phone");
+    expect(await phone.sync.services.syncStatus()).toMatchObject({
+      place: { computer: true, pinned: FP },
+    });
   });
 
   it("paired with a computer that has no sync data yet, the phone is offered Start", async () => {

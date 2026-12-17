@@ -102,6 +102,16 @@ export function createMockSync(
     },
     async connectServer(link, deviceName) {
       await wait();
+      // Like live sync: a phone synced with its computer takes only that computer's code.
+      const pinned = state.place?.pinned;
+      if (pinned) {
+        if ("pinned" in link && link.pinned === pinned) return state;
+        throw new Error(
+          "pinned" in link && link.pinned
+            ? "This is a different computer. To connect to it, choose Stop syncing first."
+            : "Stop syncing first, then connect to another server.",
+        );
+      }
       if ("code" in link && link.code.replace("-", "").length !== 10)
         throw new Error("This pairing code does not work.");
       if ("password" in link && link.password !== "demo")

@@ -871,25 +871,26 @@ export function createLiveSync(deps: LiveSyncDeps) {
           write(null);
           now = null;
         }
-        // One place per device: a phone linked to its computer that connects to a server (or
-        // another computer) leaves that link, once the new pairing worked; its data stays.
-        const leaving = now?.place.kind === "server" && !!now.place.pinned;
-        if (now && !leaving) throw new Error("Stop syncing first, then connect to another server.");
+        // One place per device. A phone linked to its computer takes only that computer's code
+        // (the move above): another computer's code, even one that works there, waits for Stop
+        // syncing, so a QR code someone else made can't move the phone's data.
+        if (now)
+          throw new Error(
+            now.place.kind === "server" && now.place.pinned && "pinned" in link && link.pinned
+              ? "This is a different computer. To connect to it, choose Stop syncing first."
+              : "Stop syncing first, then connect to another server.",
+          );
         // In the app the request goes through it (no CORS setup on the server).
         const pinned = "pinned" in link ? link.pinned : undefined;
         const fetch = deps.desktop ? desktopFetch(deps.desktop, pinned) : deps.fetch;
         // The name the app shows for this device; the server's page lists it under this name.
         // Your computer asks "Is this your phone?" with the phone's model instead.
-        const name = (deviceName.trim() || now?.deviceName || defaultName()).slice(0, 60);
+        const name = (deviceName.trim() || defaultName()).slice(0, 60);
         const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
         const label = pinned ? pairedLabel(name, ua, deps.phone ?? false) : name;
         const paired = await pairWithServer(link, label, fetch, () =>
           onProgress?.("Say yes on your computer: it asks whether this is your phone."),
         );
-        if (leaving) {
-          await keys.forget();
-          write(null);
-        }
         onProgress?.(`Connected to ${there}. Checking the key…`);
         await tokens.save(paired.token);
         keptToken = paired.token;
