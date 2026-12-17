@@ -46,6 +46,7 @@ import { asOldest } from "./liveStories.js";
 import { computerFailure, nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError } from "./ocrReview.js";
 import { OurError, waitingForAnalysis } from "./errors.js";
+import { titleFrom } from "./textTitle.js";
 import { currentDevice } from "../platform/index.js";
 import { grammarLevel, roughTextLevel, starterRanks } from "./textLevel.js";
 import { pageTitle, pdfTitle } from "./importTitle.js";
@@ -105,11 +106,6 @@ function mergeChunkTokens(chunks: { start: number; tokens: AnalyzedToken[] }[]):
     sentBase += maxSent + 1;
   }
   return out;
-}
-
-function titleFrom(content: string): string {
-  const first = content.trim().split(/\n/)[0] ?? "";
-  return first.length > 60 ? `${first.slice(0, 57).trimEnd()}…` : first || "Untitled";
 }
 
 /** Text ids: ULIDs (`crypto.randomUUID` does not exist in insecure http contexts). */

@@ -54,6 +54,7 @@ import { PhoneAsking } from "./PhoneAsking.js";
 import { FeedbackMoreItem, FeedbackProvider } from "../feedback/FeedbackSheet.js";
 import { DictionaryPackKeeper } from "../screens/settings/DictionaryPack.js";
 import { useAutoSync } from "./useAutoSync.js";
+import { useResumeImports } from "./useResumeImports.js";
 import { useBackClose, useSystemBack } from "./backStack.js";
 import { SidebarNav, type FixedRoute } from "./SidebarNav.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
@@ -118,6 +119,7 @@ export function AppShell() {
   const qc = useQueryClient();
   useAutoSync(services, qc);
   useAnkiAutoSync(services, qc, !demo);
+  useResumeImports(services, qc);
 
   const [header, setHeader] = useState<PageHeader | null>(null);
   const [mode, setMode] = useState<ReaderMode>("read");

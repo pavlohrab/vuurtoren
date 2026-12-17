@@ -3073,3 +3073,68 @@
 .shell-notices .link-button {
   color: color-mix(in srgb, var(--accent) 85%, var(--ink));
 }
+
+/* Add text: a text being prepared, its steps so far, the last one running. */
+.import-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+}
+.import-status p {
+  margin: 0;
+}
+.import-status-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 15px;
+}
+.import-status-title {
+  font-family: var(--font-reading);
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.import-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.import-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.import-steps li[data-done] {
+  color: var(--ink-muted);
+}
+.import-steps li[data-done] svg {
+  color: var(--known-ink, var(--known));
+  flex: none;
+}
+/* The step running now: an amber dot in the check's place. */
+.import-step-now {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+}
+.import-step-now::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.import-status-hint {
+  font-size: 13px;
+  color: var(--ink-muted);
+}

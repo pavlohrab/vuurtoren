@@ -30,6 +30,7 @@ import { PageHeader } from "../shell/PageHeader.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { CoverDialog } from "./library/CoverDialog.js";
 import { DRAG_TYPE, FROM_SHELF_TYPE, LibraryItem, STORY_TYPE } from "./library/LibraryItem.js";
+import { AddingShelf } from "./library/AddingShelf.js";
 import { type MenuItem, MenuButton } from "./library/MenuButton.js";
 import { moveTexts } from "./library/moveTexts.js";
 import { MoveToShelfDialog, ShelfNameDialog } from "./library/ShelfDialogs.js";
@@ -541,6 +542,8 @@ export function Read() {
           Your texts
         </h2>
         {alone ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
+        {/* Texts still being prepared, or that failed, until they are ready or removed. */}
+        <AddingShelf />
         {/* Search, sort and Select open from ⌕ at the end of the shelf row. */}
         {texts.data && texts.data.length > 0 && toolsShown ? (
           <div className="lib-tools" id="lib-tools">

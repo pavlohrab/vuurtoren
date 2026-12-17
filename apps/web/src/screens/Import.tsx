@@ -8,6 +8,8 @@ import { useOcrAvailable } from "../desktop/DesktopSetup.js";
 import { sharedFor } from "../platform/share.js";
 import { useServices } from "../services/context.js";
 import type { ImportInput } from "../services/types.js";
+import { type ImportRun, textImports, useTextImports } from "../services/textImports.js";
+import { ImportStatus } from "./ImportStatus.js";
 import {
   ImportCancelledError,
   type OcrReviewDoc,
@@ -19,12 +21,12 @@ import {
   suggestionCount,
 } from "../services/ocrReview.js";
 import { OcrReview } from "./ocr/OcrReview.js";
-import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
+import { ADD_TEXTS_ELSEWHERE } from "../services/errors.js";
 import { DOWNLOAD_URL } from "../platform/demoSite.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { useImportServer } from "../platform/importServer.js";
-import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { PageHeader } from "../shell/PageHeader.js";
+import { refreshTexts } from "../shell/useResumeImports.js";
 import { StoryForm, useAIReady, type StoryPreset } from "./StoryForm.js";
 
 type Kind = "paste" | "url" | "pdf" | "image";
@@ -262,9 +264,9 @@ export function ImportScreen() {
   // One file per tab, so a PDF can never be submitted as a photo (or the other way round).
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [progress, setProgress] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  // The texts being added (also those started before this visit to the page), and their errors.
+  const imports = useTextImports();
   // The OCR review step: the recognised text waits here until the learner imports it.
   const [review, setReview] = useState<{ doc: OcrReviewDoc; state: ReviewState } | null>(null);
   const resolveReview = useRef<((text: string | null) => void) | null>(null);
@@ -288,49 +290,43 @@ export function ImportScreen() {
   };
   const ready = input() !== null;
 
-  const submit = async () => {
-    const payload = input();
-    if (!payload) return;
-    setBusy(true);
-    setError(null);
-    setProgress([]);
+  // The import runs in textImports, so leaving the page does not stop it or hide it.
+  const run: ImportRun = (payload, onProgress) =>
+    services.importText(payload, onProgress, {
+      review: (doc) =>
+        new Promise((resolve) => {
+          if (!mounted.current) return resolve(doc.text);
+          resolveReview.current = resolve;
+          setReview({ doc, state: initReview(doc.text, doc.flags) });
+        }),
+    });
+
+  /** Open the new text once it is ready, if the learner is still here. */
+  const follow = async (done: Promise<string>) => {
     try {
-      const id = await services.importText(
-        payload,
-        (m) => {
-          if (mounted.current) setProgress((p) => [...p, m]);
-        },
-        {
-          review: (doc) =>
-            new Promise((resolve) => {
-              if (!mounted.current) return resolve(doc.text);
-              resolveReview.current = resolve;
-              setReview({ doc, state: initReview(doc.text, doc.flags) });
-            }),
-        },
-      );
-      await qc.invalidateQueries({ queryKey: ["texts"] });
+      const id = await done;
+      await refreshTexts(qc);
       // Still on Add text (a lazily loaded screen keeps this one mounted while it loads).
       if (mounted.current && router.latestLocation.pathname === "/import")
         await navigate({ to: "/read/$textId", params: { textId: id } });
       else toast("Text added", "It is in Your texts on Read.");
     } catch (e) {
-      if (e instanceof ImportCancelledError) {
-        if (mounted.current) {
-          setProgress([]);
-          setBusy(false);
-        }
-        return;
-      }
+      if (e instanceof ImportCancelledError) return;
       // A failed live import may still have changed the library (e.g. saved before analysis).
       void qc.invalidateQueries({ queryKey: ["texts"] });
-      if (mounted.current) {
-        // The progress lines ("Analysing the text…") are stale once the import failed.
-        setProgress([]);
-        setError(e ?? new Error("This text could not be added. Try again."));
-        setBusy(false);
-      } else toast("Could not import the text", errorText(e));
+      // Here the error stands under the form; elsewhere Your texts on Read shows it.
+      if (!mounted.current)
+        toast("This text could not be added.", "Open it in Your texts on Read to see why.");
+    } finally {
+      if (mounted.current) setBusy(false);
     }
+  };
+
+  const submit = async () => {
+    const payload = input();
+    if (!payload) return;
+    setBusy(true);
+    await follow(textImports.start(payload, run).done);
   };
 
   const titleField = (
@@ -487,20 +483,16 @@ export function ImportScreen() {
                 </p>
               ) : null}
 
-              {progress.length > 0 || busy ? (
-                <ul className="progress-log" aria-live="polite">
-                  {progress.map((m, i) => (
-                    <li key={i}>{m}</li>
-                  ))}
-                </ul>
-              ) : null}
-              {error ? (
-                <ErrorNotice
-                  error={error}
-                  title="This text could not be added. Try again."
-                  onRetry={ready ? () => void submit() : undefined}
+              {imports.map((job) => (
+                <ImportStatus
+                  key={job.id}
+                  job={job}
+                  onRetry={() => {
+                    setBusy(true);
+                    void follow(textImports.retry(job.id, run));
+                  }}
                 />
-              ) : null}
+              ))}
 
               <div className="row">
                 <Button type="submit" variant="primary" disabled={!ready || busy}>
