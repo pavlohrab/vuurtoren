@@ -199,8 +199,15 @@ A computer can be its phone's sync folder at home, with no server (Settings → 
 Connect a phone). The computer app runs a small HTTPS server on the home Wi-Fi
 (`apps/desktop/src-tauri/src/lan_server.rs`) that answers the phone's `/api/sync` calls
 like a Vuurtoren server (`lan.rs`). Its header lists what differs. The server listens on the port it
-used last time (47120 the first time). It doesn't pass `/nlp/` on, so a phone linked to its
-computer has no Add text: texts are added on the computer, and their bundles come over with sync.
+used last time (47120 the first time). For a paired phone's sync token it also passes the seven
+`/nlp/` routes that Add text needs on to the computer's language server (`lan::nlp_route`):
+`GET /nlp/health` and `POST` to `/nlp/analyze/text`, `/nlp/extract/url`, `/nlp/extract/pdf`,
+`/nlp/ocr`, `/nlp/ocr/text` and `/nlp/thumbnail`. The list is short so that a phone never reaches
+the language server's admin, pack, course, gloss or translation routes. Any other route, and any
+caller without a paired token, gets a 404 before the body is read, and only the body and its
+content type reach the language server. The phone uses its computer only to add texts
+(`computerLanguageServer` in `liveSync.ts`); everything else comes over with sync.
+`a_paired_phone_reaches_only_the_import_routes` in `lan_server.rs` pins the list.
 
 - **Pairing.** The QR code holds the computer's address, the SHA-256 of its self-signed
   certificate and a ten-minute code (`https://vuurtoren.app/connect#lan=…&cert=…&code=…`). The phone trusts
