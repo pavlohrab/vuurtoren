@@ -12,16 +12,25 @@ import type { VuurtorenRepository } from "@app/db";
 import { NlpClient, NlpError } from "@app/nlp-client";
 import { DEMO_SITE } from "../platform/demoSite.js";
 import { DEGRADED_MESSAGES, clearDegraded, watchClient } from "./degraded.js";
+import {
+  COMPUTER_AWAY,
+  COMPUTER_MOVED,
+  COMPUTER_NO_LANGUAGE_SERVER,
+  COMPUTER_UNPAIRED,
+  OurError,
+} from "./errors.js";
 import type { Platform } from "./platform.js";
 import type {
   AnkiStatus,
   AppServices,
+  ComputerState,
   HealthAnswer,
   LanguageConnection,
   LanguageHealth,
   NlpHealth,
   Settings,
 } from "./types.js";
+import { COMPUTER_CHECK_SECS, IMPORT_TIMEOUT_SECS, type ComputerLink } from "./liveSync.js";
 
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 
@@ -50,6 +59,41 @@ export const DEFAULT_SETTINGS: Settings = {
 /** The language server is down or unreachable (not: it refused one request). */
 export const nlpOutage = (e: unknown): boolean =>
   e instanceof NlpError && (e.status === null || e.status === 502 || e.status === 504);
+
+/**
+ * What stands in the way when a phone's computer answered `status` (null: no answer), with
+ * `detail`, the computer's own words. Null for an answer of the language server itself (a page
+ * it could not read), which is passed on as it is.
+ */
+function computerTrouble(status: number | null, detail?: string): string | null {
+  if (status === null) return COMPUTER_AWAY;
+  if (status === 410) return COMPUTER_MOVED;
+  if (status === 404) return COMPUTER_UNPAIRED;
+  if (status === 502 || status === 503 || status === 504)
+    return detail?.trim() || COMPUTER_NO_LANGUAGE_SERVER;
+  return null;
+}
+
+/**
+ * [`computerTrouble`] for a failed call to the computer's language server: its status and the
+ * detail the computer gave (`NLP /ocr: HTTP 502 <detail>`), else null.
+ */
+export function computerFailure(e: unknown): string | null {
+  if (!(e instanceof NlpError)) return null;
+  const detail = /^NLP \S+: HTTP \d+ ([\s\S]*)$/.exec(e.message)?.[1];
+  return computerTrouble(e.status, detail?.startsWith("{") ? undefined : detail);
+}
+
+/** A loopback address (127.0.0.0/8, ::1, localhost): on a phone, a computer's own, synced here. */
+function isLoopback(url: string): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    return false;
+  }
+  return host === "localhost" || host === "[::1]" || /^127\./.test(host);
+}
 
 /** Map the client's connection state to what the Settings screen shows. */
 function toAnkiStatus(c: AnkiConnectionState): AnkiStatus {
@@ -110,6 +154,12 @@ export interface LiveSettingsDeps {
     token: string;
     fetch?: typeof globalThis.fetch;
   } | null>;
+  /**
+   * A phone paired with its computer: the computer's language server, for adding texts only
+   * (glosses, packs and the rest never go there), or why it can't be used. Null when the phone
+   * has no computer.
+   */
+  computerLanguageServer?: () => Promise<ComputerLink | null>;
   /** A recorded clip kept on this device (a phone's recordings pack), else null. */
   localClip?: ((voice: string, id: string) => Promise<Blob | null>) | undefined;
 }
@@ -167,6 +217,7 @@ export function createLiveSettings({
   changed,
   languageServer,
   serverLanguageServer,
+  computerLanguageServer,
   noOwnLanguageServer = false,
   localClip,
 }: LiveSettingsDeps) {
@@ -274,6 +325,63 @@ export function createLiveSettings({
     );
   };
 
+  /** A phone's own language server in Settings: not loopback, which is its computer's, synced. */
+  const ownFallback = (c: LanguageConnection): boolean => c.where === "own" && !isLoopback(c.url);
+
+  /** Can the phone add texts through its computer now? */
+  const checkComputer = async (pc: ComputerLink): Promise<ComputerState> => {
+    if ("unusable" in pc) return { ready: false, message: pc.unusable };
+    // Asked once, and no longer than 5 s: the app's own request can't be cancelled (it ends
+    // after 5 s too), and a computer that doesn't answer at once is away for this check.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), COMPUTER_CHECK_SECS * 1000);
+    });
+    const asked = withBearer(
+      pc.check ?? pc.fetch,
+      pc.url,
+      pc.token,
+    )(`${pc.url}/health`).catch(() => null);
+    const res = await Promise.race([asked, late]);
+    clearTimeout(timer);
+    if (!res) return { ready: false, message: COMPUTER_AWAY };
+    if (res.ok) return { ready: true };
+    const said = (await res.json().catch(() => ({}))) as { detail?: unknown };
+    const detail = typeof said.detail === "string" ? said.detail : undefined;
+    return {
+      ready: false,
+      message: computerTrouble(res.status, detail) ?? detail ?? COMPUTER_NO_LANGUAGE_SERVER,
+    };
+  };
+
+  /**
+   * The language server for adding a text: the paired computer's on a phone without a server
+   * (`computer: true`), even with an address in Settings, else the one the calls use. With the
+   * computer away or unusable, the phone's own address in Settings (not loopback) is used. A
+   * computer that is away is not an outage of the phone, so its client is not watched.
+   */
+  const importNlp = async (): Promise<{ client: NlpClient; computer: boolean }> => {
+    const c = await connection();
+    // A phone with no server of its own: an address in Settings may be the computer's, synced
+    // here (localhost), so a paired computer comes first.
+    const pc =
+      c.where === "paired" || c.where === "server" ? null : await computerLanguageServer?.();
+    // With the computer away, the phone's own language server adds the text.
+    if (pc && ownFallback(c) && !(await checkComputer(pc)).ready)
+      return { client: await nlp(), computer: false };
+    if (pc && "unusable" in pc) throw new OurError(pc.unusable);
+    if (pc)
+      return {
+        client: new NlpClient({
+          url: pc.url,
+          fetch: withBearer(pc.fetch, pc.url, pc.token),
+          timeoutMs: IMPORT_TIMEOUT_SECS * 1000,
+        }),
+        computer: true,
+      };
+    return { client: await nlp(), computer: false };
+  };
+
   const ankiOptions = async (timeoutMs?: number) => {
     const s = await settings();
     return {
@@ -298,6 +406,7 @@ export function createLiveSettings({
     | "ankiStatus"
     | "connectAnki"
     | "ocrAvailable"
+    | "computerState"
     | "analysisPlace"
     | "languageConnection"
     | "languageHealth"
@@ -393,10 +502,17 @@ export function createLiveSettings({
 
     async ocrAvailable(): Promise<boolean> {
       try {
-        return (await (await nlp()).health()).ocr === true;
+        return (await (await importNlp()).client.health()).ocr === true;
       } catch {
         return false;
       }
+    },
+
+    async computerState(): Promise<ComputerState | null> {
+      const pc = await computerLanguageServer?.();
+      if (!pc) return null;
+      const state = await checkComputer(pc);
+      return !state.ready && ownFallback(await connection()) ? { ready: true } : state;
     },
   };
 
@@ -404,6 +520,7 @@ export function createLiveSettings({
     settings,
     lang,
     nlp,
+    importNlp,
     connection,
     alone,
     anki,

@@ -10,7 +10,9 @@
 //! Routes: `GET /api/health`, `POST /api/sync/pair` (a one-time code for a phone token),
 //! `GET /api/sync/list?dir=`, `GET|PUT|DELETE /api/sync/file?path=`, and `GET /api/sync/archives`,
 //! `POST /api/sync/archive` and `POST /api/sync/restore?name=[&replace=1]`, which only the phone
-//! that made the vault may call (the others get a 403). A phone token writes only
+//! that made the vault may call (the others get a 403), and, for a paired phone, seven
+//! language-server routes it forwards to this computer's language server ([`nlp_route`]). A phone
+//! token writes only
 //! its own device folder (`vuurtoren/devices/<device>/…`, the first one it writes becomes its
 //! own), shared images (`vuurtoren/blobs/<name>`) and `vuurtoren/vault.json` when there is none.
 //! Tokens are kept as SHA-256 hashes.
@@ -30,6 +32,57 @@ pub const MAX_FILE: usize = 64 * 1024 * 1024;
 /// The body of anything but a paired phone's upload: pairing and proof are a few hundred bytes
 /// (the listener read 64 MiB from anyone before it looked who asked).
 pub const SMALL_BODY: usize = 16 * 1024;
+/// The body of a paired phone's import (a PDF or a photo): nginx's `/nlp/` limit
+/// (`deploy/nginx.conf.template`).
+pub const NLP_BODY: usize = 32 * 1024 * 1024;
+/// The language-server routes a paired phone may use on its computer: what Add text needs, and
+/// nothing else (no admin, packs, course, gloss or translation).
+const NLP_ROUTES: &[(&str, &str)] = &[
+    ("GET", "/health"),
+    ("POST", "/analyze/text"),
+    ("POST", "/extract/url"),
+    ("POST", "/extract/pdf"),
+    ("POST", "/ocr"),
+    ("POST", "/ocr/text"),
+    ("POST", "/thumbnail"),
+];
+
+/// The language server's path (without `/nlp`) when `method` and the normalized `path` are
+/// exactly one of [`NLP_ROUTES`], else `None`.
+pub fn nlp_route(method: &str, path: &str) -> Option<&'static str> {
+    let rest = path.strip_prefix("/nlp")?;
+    NLP_ROUTES
+        .iter()
+        .find(|(m, p)| *m == method && *p == rest)
+        .map(|(_, p)| *p)
+}
+
+/// The query parameters each of [`NLP_ROUTES`] may take: OCR's language and review. Nothing else
+/// of the phone's query reaches the language server.
+const NLP_PARAMS: &[(&str, &[&str])] = &[("/ocr", &["lang", "review"])];
+
+/// The language server's path and the query it gets for `route` (from [`nlp_route`]): only the
+/// parameters in [`NLP_PARAMS`], as the phone sent them.
+pub fn nlp_target(route: &str, query: Option<&str>) -> String {
+    let allowed = NLP_PARAMS
+        .iter()
+        .find(|(r, _)| *r == route)
+        .map_or(&[][..], |(_, p)| *p);
+    let kept: Vec<&str> = query
+        .unwrap_or("")
+        .split('&')
+        .filter(|pair| {
+            let name = pair.split_once('=').map_or(*pair, |(n, _)| n);
+            allowed.contains(&name)
+        })
+        .collect();
+    if kept.is_empty() {
+        route.to_string()
+    } else {
+        format!("{route}?{}", kept.join("&"))
+    }
+}
+
 /// How long the computer waits for the yes once a phone used the code (the phone waits as long).
 const ASK_SECONDS: u64 = 600;
 /// How long a pairing code works, and how many wrong tries it takes.
@@ -352,17 +405,43 @@ impl Lan {
             .map_err(|e| Reply::fail(403, &e))
     }
 
-    /// How much body to read before `dispatch`: a file only from a paired phone.
-    pub fn body_limit(&self, method: &str, path: &str, bearer: Option<&str>) -> usize {
-        let known = bearer.is_some_and(|t| {
+    /// The token is a paired phone's.
+    pub fn is_paired(&self, bearer: Option<&str>) -> bool {
+        bearer.is_some_and(|t| {
             let h = hash(t);
             self.phones.iter().any(|p| p.hash == h)
-        });
-        if known && method == "PUT" && path == "/api/sync/file" {
+        })
+    }
+
+    /// How much body to read before `dispatch`: a file or an import only from a paired phone.
+    pub fn body_limit(&self, method: &str, path: &str, bearer: Option<&str>) -> usize {
+        if !self.is_paired(bearer) {
+            SMALL_BODY
+        } else if method == "PUT" && path == "/api/sync/file" {
             MAX_FILE
+        } else if method == "POST" && nlp_route(method, path).is_some() {
+            NLP_BODY
         } else {
             SMALL_BODY
         }
+    }
+
+    /// May this request go to the language server? The upstream path when a paired phone asks
+    /// for one of [`NLP_ROUTES`]. Anyone else learns nothing (404, as `/api/health`), and the
+    /// phones of a computer that moved are told so.
+    pub fn nlp_gate(
+        &self,
+        method: &str,
+        path: &str,
+        bearer: Option<&str>,
+    ) -> Result<&'static str, Reply> {
+        if !self.is_paired(bearer) {
+            return Err(Reply::fail(404, "Not found."));
+        }
+        if self.moved {
+            return Err(Reply::fail(410, MOVED));
+        }
+        nlp_route(method, path).ok_or_else(|| Reply::fail(404, "Not found."))
     }
 
     /// A new pairing code for a phone, `ABCDE-FGHJK`, valid for ten minutes from `now` (s).
@@ -549,11 +628,7 @@ impl Lan {
         // Only a paired phone learns what answers here: on a café's Wi-Fi nobody else should
         // see a Vuurtoren computer.
         if path == "/api/health" && method == "GET" {
-            let known = bearer.is_some_and(|t| {
-                let h = hash(t);
-                self.phones.iter().any(|p| p.hash == h)
-            });
-            return if known {
+            return if self.is_paired(bearer) {
                 Reply::json(200, json!({ "ok": true, "service": "vuurtoren-desktop" }))
             } else {
                 Reply::fail(404, "Not found.")
@@ -1193,6 +1268,100 @@ mod tests {
             SMALL_BODY
         );
         assert_eq!(lan.body_limit("POST", "/api/sync/pair", None), SMALL_BODY);
+        assert_eq!(lan.body_limit("POST", "/nlp/ocr", Some(&t)), NLP_BODY);
+        assert_eq!(lan.body_limit("POST", "/nlp/ocr", None), SMALL_BODY);
+        assert_eq!(
+            lan.body_limit("POST", "/nlp/admin/packs", Some(&t)),
+            SMALL_BODY
+        );
+    }
+
+    #[test]
+    fn nlp_routes_are_an_exact_list() {
+        assert_eq!(nlp_route("POST", "/nlp/ocr/text"), Some("/ocr/text"));
+        assert_eq!(
+            nlp_route("POST", "/nlp/analyze/text"),
+            Some("/analyze/text")
+        );
+        assert_eq!(nlp_route("GET", "/nlp/health"), Some("/health"));
+        for (m, p) in [
+            ("GET", "/nlp/ocr/text"),
+            ("POST", "/nlp/admin/packs"),
+            ("GET", "/nlp/admin/packs"),
+            ("GET", "/nlp/packs/nl.zip"),
+            ("POST", "/nlp/gloss"),
+            ("POST", "/nlp/translate"),
+            ("POST", "/nlp/course/ocr"),
+            ("GET", "/nlp/speech"),
+            ("POST", "/nlp/listen"),
+            ("POST", "/nlp/ocr%2Ftext"),
+            ("POST", "/nlp"),
+            ("POST", "/nlpx/ocr"),
+            ("POST", "/ocr/text"),
+        ] {
+            assert_eq!(nlp_route(m, p), None, "{m} {p}");
+        }
+    }
+
+    #[test]
+    fn only_the_parameters_an_import_uses_go_on() {
+        assert_eq!(nlp_target("/ocr/text", Some("x=1")), "/ocr/text");
+        assert_eq!(nlp_target("/ocr", None), "/ocr");
+        assert_eq!(
+            nlp_target("/ocr", Some("lang=nl&review=true&x=1")),
+            "/ocr?lang=nl&review=true"
+        );
+        assert_eq!(nlp_target("/ocr", Some("x=1")), "/ocr");
+        assert_eq!(
+            nlp_target("/ocr", Some("lang=n%26l&review=1")),
+            "/ocr?lang=n%26l&review=1"
+        );
+        assert_eq!(nlp_target("/health", Some("lang=nl")), "/health");
+    }
+
+    #[test]
+    fn only_a_paired_phone_passes_the_nlp_gate() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lan = Lan::new(dir.path());
+        assert_eq!(
+            lan.nlp_gate("POST", "/nlp/ocr/text", None)
+                .unwrap_err()
+                .status,
+            404
+        );
+        assert_eq!(
+            lan.nlp_gate("POST", "/nlp/ocr/text", Some("nope"))
+                .unwrap_err()
+                .status,
+            404
+        );
+        let t = paired(&mut lan);
+        assert_eq!(
+            lan.nlp_gate("POST", "/nlp/ocr/text", Some(&t)).unwrap(),
+            "/ocr/text"
+        );
+        assert_eq!(
+            lan.nlp_gate("POST", "/nlp/admin/packs", Some(&t))
+                .unwrap_err()
+                .status,
+            404
+        );
+        lan.set_moved(true);
+        assert_eq!(
+            lan.nlp_gate("POST", "/nlp/ocr/text", Some(&t))
+                .unwrap_err()
+                .status,
+            410
+        );
+        lan.set_moved(false);
+        let h = lan.phones_json()[0]["hash"].as_str().unwrap().to_string();
+        lan.remove_phone(&h);
+        assert_eq!(
+            lan.nlp_gate("POST", "/nlp/ocr/text", Some(&t))
+                .unwrap_err()
+                .status,
+            404
+        );
     }
 
     /// Start again on the computer, as on the server. The data moves aside, never deleted, and
