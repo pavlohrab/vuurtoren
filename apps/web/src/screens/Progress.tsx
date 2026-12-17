@@ -12,7 +12,7 @@ import { WordsRoom } from "./words/WordsRoom.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import "./progress.css";
 
-const fmt = (n: number) => n.toLocaleString();
+const fmt = (n: number) => n.toLocaleString("en");
 const WEEKS = 12;
 /** The known-words line is drawn from this many known words (below it is a flat line). */
 const KNOWN_CHART_MIN = 20;
