@@ -915,7 +915,7 @@ describe("connecting to a server with a pairing code", () => {
     await laptop.sync.services.setUpSync(laptopPlace, "start", PASS, "Laptop");
 
     const tokens = memTokens();
-    const link = `vuurtoren://connect?server=${encodeURIComponent(SERVER)}&code=ABCDE-FGHJK`;
+    const link = `https://vuurtoren.app/connect#server=${encodeURIComponent(SERVER)}&code=ABCDE-FGHJK`;
     const links = { take: vi.fn(async () => [link]) };
     const phone = await device("bbbbbbbbbbbb", server.fetch, clock, {
       tokens,
@@ -1170,8 +1170,10 @@ describe("a phone and its computer at home", () => {
     } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
     const tokens = memTokens();
     await tokens.save("ksync_phone");
+    const links = { take: vi.fn(async (): Promise<string[]> => []) };
     const phone = await device("bbbbbbbbbbbb", server.fetch, clock, {
       tokens,
+      links,
       phone: true,
       desktop,
     });
@@ -1189,11 +1191,15 @@ describe("a phone and its computer at home", () => {
     await expect(phone.sync.services.syncNow()).rejects.toThrow(/Cannot reach your computer/);
     // Settings shows the error, and with it Scan the code again.
     expect((await phone.sync.services.syncStatus()).error).toMatch(/Cannot reach your computer/);
+    const invitation = `https://vuurtoren.app/connect#lan=192.168.1.31%3A47120&cert=${FP}&code=QQQQQ-QQQQQ`;
+    links.take.mockResolvedValueOnce([invitation]);
+    expect(await phone.sync.services.pendingConnectLink()).toBe(invitation);
     const moved = await phone.sync.services.connectServer(
       { server: NEW, code: "QQQQQ-QQQQQ", pinned: FP },
       "",
     );
     expect(moved).toMatchObject({ error: null, place: { computer: true } });
+    expect(await phone.sync.services.pendingConnectLink()).toBeNull();
     // No new pairing: the same token, the code not even used.
     expect(server.paired).toEqual([]);
     expect(tokens.token).toBe("ksync_phone");

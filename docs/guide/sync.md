@@ -54,10 +54,17 @@ Start says so, for example "This server already holds Vuurtoren sync data".
 You can connect a device by typing the server's address, your username and your password. The
 device gets its own access, and the password itself isn't saved.
 
-It's easier with a code. Open the server's address in a browser, sign in and press **Show the QR
-code** under **Connect a device**. On Android you scan the QR code, and on a computer or an iPhone
-you paste the link under it into **Connect with a pairing code** in Settings → Your devices. The
-code works once and expires after 10 minutes. It never holds your passphrase.
+Open your server in a browser, sign in and press **Show the QR code** under **Connect a device**.
+
+- On Android, scan with the camera or Google Lens and tap the link. Check that the server name
+  matches yours before choosing **Connect**. If Google Play opens, install or update Vuurtoren
+  and scan again. You can also use **Settings → Your devices → Scan the code** inside Vuurtoren.
+- On a computer or an iPhone, copy the link under the code and paste it into **Connect with a
+  pairing code** in Settings → Your devices.
+
+The code works once and expires after 10 minutes. It never holds your passphrase. Keep the link
+and the QR code private. If you prefer to keep the code inside Vuurtoren, use the app's scanner.
+
 You can remove a device again on the server's page.
 
 A phone that syncs with your server also uses it as the server that prepares texts, so it can

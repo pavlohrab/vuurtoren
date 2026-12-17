@@ -133,7 +133,8 @@ export function ConnectPhone() {
         <div className="stack" style={{ gap: 8 }}>
           <QrCode text={shown.link} label="Code to scan with your phone" />
           <p style={{ margin: 0 }}>
-            Open Vuurtoren on your phone and scan this. Both need to be on the same Wi-Fi.
+            Scan with your Android camera, Google Lens or Vuurtoren. Keep both devices on the same
+            Wi-Fi.
           </p>
           {now < shown.until ? (
             <>

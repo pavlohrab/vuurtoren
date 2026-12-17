@@ -20,7 +20,7 @@ export interface Device {
   scanQr: (() => Promise<string | null>) | null;
   /** Stop a running scan; null where the device has no scanner. */
   cancelScan: (() => Promise<void>) | null;
-  /** `vuurtoren://` links that opened the app; null where links do not reach it. */
+  /** Android App Links that opened the app; null where links do not reach it. */
   links: DesktopBridge["links"] | null;
   /** Daily review reminders can be shown (not yet on any device). */
   notifications: boolean;

@@ -27,9 +27,10 @@ Without them the app can use your phone's Dutch voice, if one is installed.
 
 1. On the computer, open **Settings → Your devices → Connect a phone** and press **Show the QR
    code**.
-2. On the phone, scan the code, in **Settings → Your devices** or when you first open the app. Both
-   need to be on the same Wi-Fi. If the camera doesn't work, type the address and the code the
-   computer shows.
+2. Keep both devices on the same Wi-Fi. On Android, scan with your camera or Google Lens, tap
+   the link and confirm your computer's address. If Google Play opens, install or update Vuurtoren
+   and scan again. You can also scan inside Vuurtoren in **Settings → Your devices** or during
+   setup. If the camera doesn't work, type the address and the code the computer shows.
 3. The computer asks "Is this your phone?". Say yes.
 
 The phone syncs when both devices are on the same Wi-Fi and the computer app is running. Away

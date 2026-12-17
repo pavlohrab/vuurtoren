@@ -9,7 +9,7 @@
 //! What only a computer has lives in `desktop.rs`: the bundled language server (`sidecar.rs`,
 //! reached through the `vuurtoren-nlp:` protocol in `proxy.rs`), AnkiConnect, sync folders,
 //! updates and the window's close request. What only a phone has lives in `mobile.rs`: the QR
-//! scanner, `vuurtoren://` links and the Android Keystore.
+//! scanner, Android App Links and the Android Keystore.
 //!
 //! The page gets `window.__VUURTOREN_DESKTOP__` (see `bridge.js`; the name is kept on phones):
 //! the database, sync and, on a computer, AnkiConnect and the language server.
@@ -91,7 +91,7 @@ struct State {
     /// The page finished its last sync (or took too long): the window may close.
     #[cfg(desktop)]
     closing: AtomicBool,
-    /// `vuurtoren://` links that opened the app, until the page takes them (`links_take`).
+    /// Android App Links that opened the app, until the page takes them (`links_take`).
     links: Mutex<Vec<String>>,
     /// The dictionary pack is downloading (phones), and its bytes on disk so far.
     dictionary_busy: AtomicBool,
@@ -150,16 +150,16 @@ fn desktop_info(app: AppHandle) -> DesktopInfo {
     }
 }
 
-/// The `vuurtoren://` links that opened the app since the page last asked (oldest first).
+/// The Android App Links that opened the app since the page last asked (oldest first).
 #[tauri::command]
 fn links_take(state: tauri::State<'_, State>) -> Vec<String> {
     std::mem::take(&mut *state.links.lock().unwrap())
 }
 
-/// Keep a `vuurtoren://` link for the page and tell it one arrived.
+/// Keep a pairing App Link for the page and tell it one arrived.
 #[cfg_attr(desktop, allow(dead_code))]
 fn link_arrived(app: &AppHandle, url: String) {
-    if !url.starts_with("vuurtoren:") {
+    if !url.starts_with("https://vuurtoren.app/connect#") {
         return;
     }
     app.state::<State>().links.lock().unwrap().push(url);

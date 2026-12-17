@@ -110,6 +110,7 @@ export function createMockSync(
     async pendingConnectLink() {
       return null;
     },
+    dismissConnectLink() {},
     async pickSyncFolder() {
       return null;
     },

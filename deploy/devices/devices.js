@@ -281,7 +281,7 @@ async function makeCode() {
       body: "{}",
     });
     const server = location.origin;
-    const link = `vuurtoren://connect?${new URLSearchParams({ server, code })}`;
+    const link = `https://vuurtoren.app/connect#${new URLSearchParams({ server, code })}`;
     drawQr(link);
     $("code-text").textContent = code;
     $("code-valid").textContent =

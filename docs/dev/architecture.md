@@ -203,7 +203,7 @@ used last time (47120 the first time). It doesn't pass `/nlp/` on, so a phone li
 computer has no Add text: texts are added on the computer, and their bundles come over with sync.
 
 - **Pairing.** The QR code holds the computer's address, the SHA-256 of its self-signed
-  certificate and a ten-minute code (`vuurtoren://connect?lan=…&cert=…&code=…`). The phone trusts
+  certificate and a ten-minute code (`https://vuurtoren.app/connect#lan=…&cert=…&code=…`). The phone trusts
   exactly that certificate (`pinned.rs`), and the code is exchanged for a sync token, as with a server. The
   code works once. The computer asks "Is this your phone?" first, and the phone waits for the
   answer (`/api/sync/pair` answers 202, then `/api/sync/pair/wait`), and the question shows on any
@@ -222,6 +222,11 @@ computer has no Add text: texts are added on the computer, and their bundles com
   address changes, the phone scans the code again. The certificate shows it is the same
   computer, and only the address is updated. A computer whose phones moved to another sync folder answers 410, and the
   phone says where to go. `/api/health` answers only a paired phone.
+
+Android App Links claim only `https://vuurtoren.app/connect`. The fragment carries either
+`server` and `code` or `lan`, `cert` and `code`. An external link opens a confirmation in
+Your devices or Connect your phone before contacting the destination. The built-in scanner and
+manual paste parse the same payload. See [the site release checks](../../site/README.md).
 
 ## Language server OCR
 

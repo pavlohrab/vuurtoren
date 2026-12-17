@@ -1,6 +1,6 @@
 /**
  * Connecting a device to a Vuurtoren server with a pairing code: the server's page shows
- * `vuurtoren://connect?server=<address>&code=<code>` as a QR code and as a link; the device scans
+ * `https://vuurtoren.app/connect#server=<address>&code=<code>` as a QR code and as a link; the device scans
  * or pastes it (or types the address and the code), and trades the code at
  * `<server>/api/sync/pair` for a sync token of its own. The passphrase is never in the link.
  */
@@ -32,7 +32,7 @@ const CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{5}-?[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{5}$
 export function serverAddress(text: string): string | null {
   const t = text.trim();
   if (!t) return null;
-  // Another scheme (ftp://, vuurtoren://) is not a server's address.
+  // Another scheme (ftp://, for example) is not a server's address.
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(t) && !/^https?:\/\//i.test(t)) return null;
   try {
     const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
@@ -50,10 +50,13 @@ export function pairingCode(text: string): string | null {
   return CODE.test(t) ? `${t.slice(0, 5)}-${t.slice(5)}` : null;
 }
 
+// Only this exact HTTPS path is verified by Android. The fragment stays out of HTTP requests.
+const PAIR_PREFIX = "https://vuurtoren.app/connect#";
+
 /** The link a computer shows for its phones: its home-network address, certificate and code. */
 export function lanLink(host: string, port: number, cert: string, code: string): string {
   const q = new URLSearchParams({ lan: `${host}:${port}`, cert, code });
-  return `vuurtoren://connect?${q.toString()}`;
+  return PAIR_PREFIX + q.toString();
 }
 
 /**
@@ -62,29 +65,29 @@ export function lanLink(host: string, port: number, cert: string, code: string):
  */
 export function connectLink(server: string, code: string): string {
   const q = new URLSearchParams({ server, code });
-  return `vuurtoren://connect?${q.toString()}`;
+  return PAIR_PREFIX + q.toString();
 }
 
-/** A `vuurtoren://connect` link (scanned, pasted or opened), or null when it is not one. */
+/** A `https://vuurtoren.app/connect` link (scanned, pasted or opened), or null when it is not one. */
 export function parseConnectLink(text: string): ConnectLink | null {
-  let u: URL;
-  try {
-    u = new URL(text.trim());
-  } catch {
-    return null;
+  const raw = text.trim();
+  if (!raw.startsWith(PAIR_PREFIX)) return null;
+  const fields = new URLSearchParams(raw.slice(PAIR_PREFIX.length));
+  const code = pairingCode(fields.get("code") ?? "");
+  if (!code) return null;
+  // Exactly one destination. Never fall back to an unpinned server for a malformed LAN link.
+  const address = fields.get("server");
+  if (address !== null) {
+    if (fields.size !== 2 || !/^https?:\/\//i.test(address)) return null;
+    const server = serverAddress(address);
+    return server ? { server, code } : null;
   }
-  if (u.protocol !== "vuurtoren:") return null;
-  // `vuurtoren://connect?…` parses with "connect" as the host; `vuurtoren:connect?…` as the path.
-  const what = (u.host || u.pathname).replace(/^\/+|\/+$/g, "");
-  if (what !== "connect") return null;
-  const code = pairingCode(u.searchParams.get("code") ?? "");
-  // A computer on the home network (`lan=192.168.1.20:47120&cert=<sha256>`).
-  const lan = u.searchParams.get("lan") ?? "";
-  const cert = (u.searchParams.get("cert") ?? "").toLowerCase();
-  if (lan && /^[0-9a-f]{64}$/.test(cert) && /^[\w.-]+:\d{1,5}$/.test(lan))
-    return code ? { server: `https://${lan}`, code, pinned: cert } : null;
-  const server = serverAddress(u.searchParams.get("server") ?? "");
-  return server && code ? { server, code } : null;
+  const lan = fields.get("lan") ?? "";
+  const cert = (fields.get("cert") ?? "").toLowerCase();
+  if (fields.size !== 3 || !/^[0-9a-f]{64}$/.test(cert) || !/^[\w.-]+:\d{1,5}$/.test(lan))
+    return null;
+  const server = serverAddress(`https://${lan}`);
+  return server ? { server, code, pinned: cert } : null;
 }
 
 /** The name the server lists the token under: "Phone (Pixel 8)" on a phone, else the name. */

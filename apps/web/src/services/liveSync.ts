@@ -131,7 +131,7 @@ export interface LiveSyncDeps {
   /** The camera's QR scanner (phones). */
   scanQr?: (() => Promise<string | null>) | null | undefined;
   cancelScan?: (() => Promise<void>) | null | undefined;
-  /** `vuurtoren://` links that opened the app (phones). */
+  /** Android App Links that opened the app (phones). */
   links?: { take(): Promise<string[]> } | null | undefined;
   /** Where a paired server's token is kept (default: the key store). */
   tokens?: TokenKeeper;
@@ -779,6 +779,15 @@ export function createLiveSync(deps: LiveSyncDeps) {
 
     async connectServer(typed, deviceName, onProgress) {
       return exclusive(async () => {
+        const invitation = pendingLink && parseConnectLink(pendingLink);
+        const handling =
+          invitation &&
+          "code" in typed &&
+          invitation.code === typed.code &&
+          invitation.server === typed.server &&
+          invitation.pinned === typed.pinned
+            ? pendingLink
+            : null;
         let link = typed;
         // The typed code: the user's computer typed by its home address, no QR code. It proves it
         // knows the code before anything is sent, then is trusted like a scanned one.
@@ -815,7 +824,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
               // Below: pair again with the code just scanned.
             }
           }
-          if (synced) return status(read());
+          if (synced) {
+            if (pendingLink === handling) pendingLink = null;
+            return status(read());
+          }
           // The computer doesn't take this phone any more (it was removed there, or the key is
           // gone): pair again with the new code. The data here and this device stay the same.
           write(null);
@@ -843,7 +855,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         onProgress?.(`Connected to ${there}. Checking the key…`);
         await tokens.save(paired.token);
         keptToken = paired.token;
-        pendingLink = null;
+        if (pendingLink === handling) pendingLink = null;
         if (!pinned || !paired.key) {
           // A server that holds no sync data yet (new, or after Start new sync): this device
           // starts it. Unknown when the check fails: joining stays the first choice.
@@ -909,6 +921,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
       const links = (await deps.links?.take()) ?? [];
       pendingLink = links.filter((l) => parseConnectLink(l)).at(-1) ?? pendingLink;
       return pendingLink;
+    },
+
+    dismissConnectLink(link) {
+      if (pendingLink === link) pendingLink = null;
     },
 
     async pickSyncFolder() {

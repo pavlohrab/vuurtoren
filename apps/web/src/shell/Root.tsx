@@ -9,6 +9,7 @@ import { useEffect } from "react";
 import { useServices } from "../services/context.js";
 import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
 import { AppShell } from "./AppShell.js";
+import { useConnectLinks } from "./useConnectLinks.js";
 import { useAppInfo } from "./AppInfo.js";
 
 export function Root() {
@@ -33,6 +34,7 @@ export function Root() {
     if (needsSetup && path !== "/welcome") void navigate({ to: "/welcome", replace: true });
   }, [needsSetup, path, navigate]);
 
+  useConnectLinks(services, !demo && profile.isPending, needsSetup || path === "/welcome");
   if (welcomeShown) return <Outlet />;
   return <AppShell />;
 }

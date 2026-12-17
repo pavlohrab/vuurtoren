@@ -155,15 +155,16 @@ export interface SyncServices {
     folder: string,
     deviceName: string,
   ): Promise<SyncStatus & { recoveryKey: string | null; folder: string }>;
-  /** Read a `vuurtoren://connect` link with the camera; null when cancelled or not available. */
+  /** Read a pairing link with the camera. Returns null when cancelled or unavailable. */
   scanConnectLink(): Promise<string | null>;
   /** Stop a running scan (Cancel on the scanner's frame); the scan then gives null. */
   cancelScan(): Promise<void>;
   /**
-   * The newest `vuurtoren://connect` link that opened the app, until connecting with it
-   * succeeds; null when there is none.
+   * The newest pairing link that opened the app. Cleared on acceptance or dismissal.
    */
   pendingConnectLink(): Promise<string | null>;
+  /** Ignore this invitation without consuming a newer one. */
+  dismissConnectLink(link: string): void;
   /** Choose a folder (desktop app); null when cancelled or not available. */
   pickSyncFolder(): Promise<string | null>;
   /**
