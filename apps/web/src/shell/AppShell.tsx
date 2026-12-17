@@ -55,7 +55,6 @@ import { FeedbackMoreItem, FeedbackProvider } from "../feedback/FeedbackSheet.js
 import { DictionaryPackKeeper } from "../screens/settings/DictionaryPack.js";
 import { useAutoSync } from "./useAutoSync.js";
 import { useBackClose, useSystemBack } from "./backStack.js";
-import { useConnectLinks } from "./useConnectLinks.js";
 import { SidebarNav, type FixedRoute } from "./SidebarNav.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
@@ -118,7 +117,6 @@ export function AppShell() {
   const { notice, demo, onLeaveDemo, desktop } = useAppInfo();
   const qc = useQueryClient();
   useAutoSync(services, qc);
-  useConnectLinks(services, qc);
   useAnkiAutoSync(services, qc, !demo);
 
   const [header, setHeader] = useState<PageHeader | null>(null);

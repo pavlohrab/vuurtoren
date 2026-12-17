@@ -1,13 +1,16 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
+import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
 import type { SyncStatus } from "../../services/syncTypes.js";
 import type { AppServices } from "../../services/types.js";
 import { closeTopmost } from "../../shell/backStack.js";
 import { LoggedOutError, TokenRefusedError } from "../../sync/errors.js";
+import { ConnectYourServer } from "./SyncSettings.js";
 
 function setup(over: Partial<AppServices> = {}): {
   services: AppServices;
@@ -395,6 +398,113 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     expect(document.documentElement).not.toHaveAttribute("data-scanning");
   });
 
+  it("asks before using an external App Link and can decline it", async () => {
+    const link =
+      "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK";
+    const dismissConnectLink = vi.fn();
+    const connectServer = vi.fn(async () => OFF);
+    const { user } = setup({
+      syncStatus: async () => ({ ...OFF, scan: true }),
+      pendingConnectLink: async () => link,
+      dismissConnectLink,
+      connectServer,
+    });
+    await screen.findByText("Connect to home.example.org?");
+    expect(connectServer).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(dismissConnectLink).toHaveBeenCalledWith(link);
+    expect(await screen.findByRole("button", { name: "Scan the code" })).toBeVisible();
+    expect(connectServer).not.toHaveBeenCalled();
+  });
+
+  it("keeps the active server and explains how to change it", async () => {
+    const connectServer = vi.fn(async () => OFF);
+    const { user } = setup({
+      syncStatus: async () => ({
+        ...OFF,
+        scan: true,
+        place: { kind: "server", label: "Your server" },
+        stopped: "loggedOut",
+      }),
+      pendingConnectLink: async () =>
+        "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK",
+      connectServer,
+    });
+    expect(await screen.findByText(/To use this code, choose Stop syncing/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Stop syncing…" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(connectServer).not.toHaveBeenCalled();
+  });
+
+  it("refuses a link to another computer while synced with this one", async () => {
+    const link = `https://vuurtoren.app/connect#lan=192.168.1.66%3A47120&cert=${"cd".repeat(32)}&code=ABCDE-FGHJK`;
+    const connectServer = vi.fn(async () => OFF);
+    setup({
+      syncStatus: async () => ({
+        ...OFF,
+        scan: true,
+        place: { kind: "server", label: "Your computer", computer: true, pinned: "ab".repeat(32) },
+      }),
+      pendingConnectLink: async () => link,
+      connectServer,
+    });
+    expect(await screen.findByText(/To use this code, choose Stop syncing/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+    expect(connectServer).not.toHaveBeenCalled();
+  });
+
+  it("in onboarding, where no Stop syncing shows, says where it is", async () => {
+    const services: AppServices = {
+      ...createMockServices({ latencyMs: 0 }),
+      syncStatus: async () => ({
+        ...OFF,
+        scan: true,
+        place: { kind: "server", label: "Your server" },
+      }),
+      pendingConnectLink: async () =>
+        "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK",
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ServicesProvider services={services}>
+          <ConnectYourServer />
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByText(
+        "To use this code, choose Stop syncing in Settings → Your devices first. Your data stays on this device.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Stop syncing…" })).toBeNull();
+  });
+
+  it("accepts a LAN rescan for an existing computer and keeps its certificate pin", async () => {
+    const fingerprint = "ab".repeat(32);
+    const link = `https://vuurtoren.app/connect#lan=192.168.1.31%3A47120&cert=${fingerprint}&code=ABCDE-FGHJK`;
+    const connectServer = vi.fn(async () => OFF);
+    const { user } = setup({
+      syncStatus: async () => ({
+        ...OFF,
+        scan: true,
+        place: { kind: "server", label: "Your computer", computer: true, pinned: fingerprint },
+      }),
+      pendingConnectLink: async () => link,
+      connectServer,
+    });
+    await screen.findByText("Connect to 192.168.1.31:47120?");
+    expect(connectServer).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() =>
+      expect(connectServer).toHaveBeenCalledWith(
+        { server: "https://192.168.1.31:47120", code: "ABCDE-FGHJK", pinned: fingerprint },
+        "Laptop",
+        expect.any(Function),
+      ),
+    );
+  });
+
   it("on a phone: one way in, Scan the code first, the rest under Connect manually", async () => {
     const PHONE: SyncStatus = { ...OFF, scan: true, deviceName: "Pixel 8" };
     let status: SyncStatus = PHONE;
@@ -402,7 +512,8 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       status = PHONE;
     });
     const scanConnectLink = vi.fn(
-      async () => "vuurtoren://connect?server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK",
+      async () =>
+        "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK",
     );
     const connectServer = vi.fn(async (link: { server: string }) => {
       status = { ...PHONE, paired: link.server };
@@ -539,7 +650,7 @@ describe("Settings → Your devices → Sync on a phone-sized window", { timeout
 
 describe("a phone that can't reach its computer", { timeout: 20_000 }, () => {
   it("offers to scan the computer's code again, and passes it on as a move", async () => {
-    const link = `vuurtoren://connect?lan=192.168.1.31:47120&cert=${"ab".repeat(32)}&code=ABCDE-FGHJK`;
+    const link = `https://vuurtoren.app/connect#lan=192.168.1.31:47120&cert=${"ab".repeat(32)}&code=ABCDE-FGHJK`;
     const connectServer = vi.fn(async () => ({ ...OFF }) as SyncStatus);
     const status: SyncStatus = {
       ...OFF,

@@ -8,7 +8,15 @@
   },
   "plugins": {
     "deep-link": {
-      "mobile": [{ "scheme": ["vuurtoren"], "appLink": false }]
+      "mobile": [
+        {
+          "scheme": ["https"],
+          "host": "vuurtoren.app",
+          "path": ["/connect"],
+          "appLink": true
+        },
+        { "scheme": ["vuurtoren"], "appLink": false }
+      ]
     }
   }
 }

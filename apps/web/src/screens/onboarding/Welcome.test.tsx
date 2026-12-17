@@ -354,6 +354,38 @@ describe("onboarding", () => {
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
   });
 
+  it("a Lens scan while Connect your phone is open stays in onboarding", async () => {
+    const real = currentDevice();
+    let notify = () => {};
+    const links = {
+      take: async () => [],
+      onArrive: (callback: () => void) => {
+        notify = callback;
+        return () => {
+          notify = () => {};
+        };
+      },
+    };
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android", links });
+    try {
+      let pending: string | null = null;
+      const base = createMockServices({ latencyMs: 0 });
+      const { user, history } = setup({
+        syncStatus: async () => ({ ...(await base.syncStatus()), scan: true }),
+        pendingConnectLink: async () => pending,
+      });
+      await user.click(await screen.findByRole("button", { name: "No" }));
+      await screen.findByRole("button", { name: "Scan the code" });
+      pending =
+        "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK";
+      act(() => notify());
+      expect(await screen.findByText("Connect to home.example.org?")).toBeVisible();
+      expect(history.location.pathname).toBe("/welcome");
+    } finally {
+      vi.mocked(currentDevice).mockImplementation(() => real);
+    }
+  });
+
   it("on a phone: Connect your phone after the Anki question, Not now goes on", async () => {
     const real = currentDevice();
     vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });

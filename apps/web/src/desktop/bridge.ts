@@ -87,9 +87,9 @@ export interface DesktopBridge {
    * places the page cannot reach itself (no CORS for the app).
    */
   sync?: DesktopSync;
-  /** `vuurtoren://` links that opened the app (phones); taken once. */
   /** Computers only: the computer as its phones' sync place on the home network. */
   lan?: LanBridge;
+  /** Android App Links that opened the app (phones); taken once. */
   links?: {
     take(): Promise<string[]>;
     /** Called when a new link arrived; returns its removal. */

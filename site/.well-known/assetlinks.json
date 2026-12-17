@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vuurtoren",
+      "sha256_cert_fingerprints": [
+        "8C:13:79:84:D0:C8:17:9C:E7:E0:A3:34:6F:51:5B:9E:6F:31:E1:D5:32:2E:9F:09:C1:13:B9:5A:96:04:82:3F"
+      ]
+    }
+  }
+]

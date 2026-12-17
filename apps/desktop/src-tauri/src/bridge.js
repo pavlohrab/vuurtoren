@@ -183,7 +183,7 @@
                 return invoke("lan_firewall_allow", { port: port });
               },
             }),
-      // vuurtoren:// links that opened the app (phones): taken once; "vuurtoren-link" says a
+      // Android App Links that opened the app (phones): taken once; "vuurtoren-link" says a
       // new one arrived.
       links: Object.freeze({
         take: function () {

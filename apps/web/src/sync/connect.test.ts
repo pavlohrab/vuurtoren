@@ -10,34 +10,102 @@ import {
   serverAddress,
 } from "./connect.js";
 
-describe("vuurtoren://connect links", () => {
-  it("round-trips the server's link and reads both spellings of the scheme", () => {
+describe("https://vuurtoren.app/connect links", () => {
+  it("keeps the server address and one-time code in the HTTPS fragment", () => {
     const link = connectLink("https://vuurtoren.example.org/vt", "ABCDE-FGHJK");
     expect(link).toBe(
-      "vuurtoren://connect?server=https%3A%2F%2Fvuurtoren.example.org%2Fvt&code=ABCDE-FGHJK",
+      "https://vuurtoren.app/connect#server=https%3A%2F%2Fvuurtoren.example.org%2Fvt&code=ABCDE-FGHJK",
     );
     expect(parseConnectLink(link)).toEqual({
       server: "https://vuurtoren.example.org/vt",
       code: "ABCDE-FGHJK",
     });
     expect(
-      parseConnectLink("  vuurtoren:connect?server=http://192.168.1.4:8080/&code=abcdefghjk "),
+      parseConnectLink(
+        "  https://vuurtoren.app/connect#server=http://192.168.1.4:8080/&code=abcdefghjk ",
+      ),
     ).toEqual({ server: "http://192.168.1.4:8080", code: "ABCDE-FGHJK" });
   });
 
+  it("reads links where URLSearchParams has no size (Safari < 17, Chromium < 113)", () => {
+    const size = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, "size");
+    Object.defineProperty(URLSearchParams.prototype, "size", {
+      configurable: true,
+      get: () => undefined,
+    });
+    try {
+      expect(parseConnectLink(connectLink("https://a.example", "ABCDE-FGHJK"))).toEqual({
+        server: "https://a.example",
+        code: "ABCDE-FGHJK",
+      });
+      expect(
+        parseConnectLink(lanLink("192.168.1.20", 47120, "ab".repeat(32), "ABCDE-FGHJK")),
+      ).toEqual({
+        server: "https://192.168.1.20:47120",
+        code: "ABCDE-FGHJK",
+        pinned: "ab".repeat(32),
+      });
+      expect(
+        parseConnectLink(
+          connectLink("https://a.example", "ABCDE-FGHJK") + "&lan=192.168.1.1:47120",
+        ),
+      ).toBeNull();
+    } finally {
+      if (size) Object.defineProperty(URLSearchParams.prototype, "size", size);
+    }
+  });
+
+  it("still reads the old vuurtoren://connect links that older servers and computers show", () => {
+    const cert = "ab".repeat(32);
+    expect(
+      parseConnectLink("vuurtoren://connect?server=https%3A%2F%2Fa.example%2Fvt&code=ABCDE-FGHJK"),
+    ).toEqual({ server: "https://a.example/vt", code: "ABCDE-FGHJK" });
+    expect(
+      parseConnectLink(`vuurtoren:connect?lan=192.168.1.20%3A47120&cert=${cert}&code=ABCDE-FGHJK`),
+    ).toEqual({ server: "https://192.168.1.20:47120", code: "ABCDE-FGHJK", pinned: cert });
+    // The same strict rules: exactly one destination, never an unpinned fallback.
+    for (const bad of [
+      `vuurtoren://connect?server=https://a.example&lan=192.168.1.20:47120&cert=${cert}&code=ABCDE-FGHJK`,
+      `vuurtoren://connect?lan=192.168.1.20:47120&cert=abc&code=ABCDE-FGHJK`,
+      "vuurtoren://connect?server=https://a.example&code=ABCDE-FGHJK&code=ABCDE-FGHJK",
+      "vuurtoren://connect?server=ftp://a.example&code=ABCDE-FGHJK",
+      "vuurtoren://connect/extra?server=https://a.example&code=ABCDE-FGHJK",
+      "vuurtoren://connect#server=https://a.example&code=ABCDE-FGHJK",
+      "vuurtoren://open?server=https://a.example&code=ABCDE-FGHJK",
+    ]) {
+      expect(parseConnectLink(bad)).toBeNull();
+    }
+  });
+
   it("refuses what is not a connect link", () => {
-    expect(parseConnectLink("https://vuurtoren.example.org")).toBeNull();
+    const fields = "#server=https%3A%2F%2Fhome.example&code=ABCDE-FGHJK";
+    for (const prefix of [
+      "https://vuurtoren.example.org",
+      "https://vuurtoren.app.example.org/connect",
+      "https://vuurtoren.app@other.example/connect",
+      "http://vuurtoren.app/connect",
+      "https://vuurtoren.app/connect/extra",
+      "https://vuurtoren.app/connect?server=https://other.example",
+    ]) {
+      expect(parseConnectLink(prefix + fields)).toBeNull();
+    }
+    const valid = "https://vuurtoren.app/connect" + fields;
+    expect(parseConnectLink(valid.replace("#", "?"))).toBeNull();
+    expect(parseConnectLink(valid + "&code=ABCDE-FGHJK")).toBeNull();
+    expect(parseConnectLink(valid + "&lan=192.168.1.1:47120")).toBeNull();
     expect(
       parseConnectLink("vuurtoren://open?server=https://a.example&code=ABCDE-FGHJK"),
     ).toBeNull();
-    expect(parseConnectLink("vuurtoren://connect?server=https://a.example")).toBeNull();
+    expect(parseConnectLink("https://vuurtoren.app/connect#server=https://a.example")).toBeNull();
     expect(
-      parseConnectLink("vuurtoren://connect?server=ftp://a.example&code=ABCDE-FGHJK"),
+      parseConnectLink("https://vuurtoren.app/connect#server=ftp://a.example&code=ABCDE-FGHJK"),
     ).toBeNull();
-    expect(parseConnectLink("vuurtoren://connect?server=https://a.example&code=ABC")).toBeNull();
+    expect(
+      parseConnectLink("https://vuurtoren.app/connect#server=https://a.example&code=ABC"),
+    ).toBeNull();
     // 0, 1, I, L and O are never in a code.
     expect(
-      parseConnectLink("vuurtoren://connect?server=https://a.example&code=OOOOO-11111"),
+      parseConnectLink("https://vuurtoren.app/connect#server=https://a.example&code=OOOOO-11111"),
     ).toBeNull();
     expect(parseConnectLink("not a link")).toBeNull();
   });
@@ -65,7 +133,6 @@ describe("vuurtoren://connect links", () => {
 
   it("encodes the link as a QR code", () => {
     const { size, d } = qrPath(connectLink("https://vuurtoren.example.org", "ABCDE-FGHJK"));
-    // Version 5 at level M holds 84 bytes: 21 + 4 * (5 - 1) modules a side.
     expect(size).toBeGreaterThanOrEqual(29);
     expect(d.length).toBeGreaterThan(100);
   });
@@ -129,6 +196,9 @@ describe("the link a computer shows for its phone", () => {
   const cert = "ab".repeat(32);
   it("carries the home-network address, the certificate and the code, and reads back", () => {
     const link = lanLink("192.168.1.20", 47120, cert, "ABCDE-FGHJK");
+    expect(link).toBe(
+      `https://vuurtoren.app/connect#lan=192.168.1.20%3A47120&cert=${cert}&code=ABCDE-FGHJK`,
+    );
     expect(parseConnectLink(link)).toEqual({
       server: "https://192.168.1.20:47120",
       code: "ABCDE-FGHJK",
@@ -139,7 +209,9 @@ describe("the link a computer shows for its phone", () => {
   it("refuses a link without a whole certificate or a port", () => {
     expect(parseConnectLink(lanLink("192.168.1.20", 47120, "abc", "ABCDE-FGHJK"))).toBeNull();
     expect(
-      parseConnectLink(`vuurtoren://connect?lan=192.168.1.20&cert=${cert}&code=ABCDE-FGHJK`),
+      parseConnectLink(
+        `https://vuurtoren.app/connect#lan=192.168.1.20&cert=${cert}&code=ABCDE-FGHJK`,
+      ),
     ).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-//! What only a phone has: the QR scanner (to connect to a server), `vuurtoren://connect` links
+//! What only a phone has: the QR scanner (to connect to a server), Android App Links
 //! and, on Android, the sync key in the Android Keystore through the Kotlin plugin
 //! `KeystorePlugin` (gen/android/app/src/main/java/app/vuurtoren/KeystorePlugin.kt).
 

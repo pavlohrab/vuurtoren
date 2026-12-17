@@ -8,6 +8,9 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { type Page, type Route, expect, test } from "@playwright/test";
 
+import { connectLink } from "../src/sync/connect.js";
+import { qrPath } from "../src/screens/settings/QrCode.js";
+
 const ORIGIN = "http://devices.test";
 const ROOT = fileURLToPath(new URL("../../../deploy/devices/", import.meta.url));
 const QR = createRequire(import.meta.url).resolve("qrcode-generator");
@@ -85,6 +88,15 @@ async function devicesPage(page: Page, over: Partial<Api> = {}): Promise<Api> {
 }
 
 test.describe("the server's page", () => {
+  test("the server QR and copied HTTPS link carry the same pairing fragment", async ({ page }) => {
+    await devicesPage(page);
+    await page.goto(ORIGIN);
+    await page.getByRole("button", { name: "Show the QR code" }).click();
+    const expected = connectLink(ORIGIN, "ABCDE-FGHJK");
+    await expect(page.locator("#code-link")).toHaveValue(expected);
+    await expect(page.locator("#qr svg path")).toHaveAttribute("d", qrPath(expected).d);
+  });
+
   test("loaded while the API is down, it says so and works after a reload", async ({ page }) => {
     const api = await devicesPage(page, { state: "down" });
     await page.goto(ORIGIN);
@@ -156,7 +168,7 @@ test.describe("the server's page", () => {
     ).toBeVisible();
     await expect(
       page.getByText(
-        "Press Show the QR code, then open Settings → Your devices in Vuurtoren on the device you want to connect. On an Android phone, press Scan the code and scan the QR code from this page. On a computer or an iPhone, press Copy the link on this page and paste it under Connect with a pairing code.",
+        "On Android, scan the QR code with your camera, Google Lens or Vuurtoren. If you land on Google Play, install or update Vuurtoren, then scan again. In the app, go to Settings → Your devices → Scan the code. On a computer or iPhone, copy the link and paste it under Connect with a pairing code.",
       ),
     ).toBeVisible();
     await page.getByRole("button", { name: "Delete" }).click();
@@ -238,4 +250,25 @@ test.describe("the server's page", () => {
     await expect(page.getByText("Computer A")).toBeHidden();
     await expect(page.getByText("Press Show the QR code above to connect a device.")).toBeHidden();
   });
+});
+
+test("the web fallback goes straight to Google Play without forwarding the pairing details", async ({
+  page,
+}) => {
+  const store = "https://play.google.com/store/apps/details?id=app.vuurtoren";
+  await page.route("https://vuurtoren.app/connect*", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: readFileSync(new URL("../../../site/connect.html", import.meta.url)),
+    }),
+  );
+  await page.route("https://play.google.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "Google Play" }),
+  );
+  await page.goto(
+    "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK",
+  );
+  await expect(page).toHaveURL(store);
+  await expect(page.locator("body")).toHaveText("Google Play");
+  expect(await page.evaluate(() => document.referrer)).toBe("");
 });

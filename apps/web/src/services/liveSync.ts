@@ -66,6 +66,26 @@ const STORAGE_KEY = "vuurtoren.sync";
 const PAIRED_KEY = "vuurtoren.sync.paired";
 /** This device's name after Stop syncing, offered when it connects again. */
 const NAME_KEY = "vuurtoren.sync.name";
+/**
+ * Connect links already used or canceled, as hashes. Android hands the launching link over again
+ * when the app is opened from recent apps; a spent one is not asked about again.
+ */
+const SPENT_KEY = "vuurtoren.sync.spentLinks";
+const SPENT_MAX = 20;
+
+/** A short hash of a link (cyrb53): enough to know it again, without keeping its code. */
+function linkHash(text: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
 /** The timer pulls at most this often; after a failed sync nothing runs sooner. */
 const PULL_EVERY_MS = 15_000;
 /** Coming back into view right after a sync does not sync again. */
@@ -131,7 +151,7 @@ export interface LiveSyncDeps {
   /** The camera's QR scanner (phones). */
   scanQr?: (() => Promise<string | null>) | null | undefined;
   cancelScan?: (() => Promise<void>) | null | undefined;
-  /** `vuurtoren://` links that opened the app (phones). */
+  /** Android App Links that opened the app (phones). */
   links?: { take(): Promise<string[]> } | null | undefined;
   /** Where a paired server's token is kept (default: the key store). */
   tokens?: TokenKeeper;
@@ -254,6 +274,22 @@ export function createLiveSync(deps: LiveSyncDeps) {
       return null;
     }
   };
+  const readSpent = (): string[] => {
+    try {
+      const list: unknown = JSON.parse(deps.storage.getItem(SPENT_KEY) ?? "[]");
+      return Array.isArray(list) ? list.filter((h): h is string => typeof h === "string") : [];
+    } catch {
+      return [];
+    }
+  };
+  /** The link is used or canceled: forget it here, and don't take it again when it comes back. */
+  const spend = (link: string | null) => {
+    if (!link) return;
+    if (pendingLink === link) pendingLink = null;
+    const hash = linkHash(link.trim());
+    const spent = readSpent().filter((h) => h !== hash);
+    deps.storage.setItem(SPENT_KEY, JSON.stringify([...spent, hash].slice(-SPENT_MAX)));
+  };
   const readPaired = (): string | null => readPairing()?.url ?? null;
   const writePaired = (p: Pairing | null) =>
     p ? deps.storage.setItem(PAIRED_KEY, JSON.stringify(p)) : deps.storage.removeItem(PAIRED_KEY);
@@ -370,7 +406,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
         ? {
             kind: s.place.kind,
             label: placeLabel(s.place),
-            ...(s.place.kind === "server" && s.place.pinned ? { computer: true } : {}),
+            ...(s.place.kind === "server" && s.place.pinned
+              ? { computer: true, pinned: s.place.pinned }
+              : {}),
           }
         : null,
       deviceName: s?.deviceName ?? pairing?.name ?? deps.storage.getItem(NAME_KEY) ?? defaultName(),
@@ -779,6 +817,15 @@ export function createLiveSync(deps: LiveSyncDeps) {
 
     async connectServer(typed, deviceName, onProgress) {
       return exclusive(async () => {
+        const invitation = pendingLink && parseConnectLink(pendingLink);
+        const handling =
+          invitation &&
+          "code" in typed &&
+          invitation.code === typed.code &&
+          invitation.server === typed.server &&
+          invitation.pinned === typed.pinned
+            ? pendingLink
+            : null;
         let link = typed;
         // The typed code: the user's computer typed by its home address, no QR code. It proves it
         // knows the code before anything is sent, then is trusted like a scanned one.
@@ -815,35 +862,39 @@ export function createLiveSync(deps: LiveSyncDeps) {
               // Below: pair again with the code just scanned.
             }
           }
-          if (synced) return status(read());
+          if (synced) {
+            if (pendingLink === handling) spend(handling);
+            return status(read());
+          }
           // The computer doesn't take this phone any more (it was removed there, or the key is
           // gone): pair again with the new code. The data here and this device stay the same.
           write(null);
           now = null;
         }
-        // One place per device: a phone linked to its computer that connects to a server (or
-        // another computer) leaves that link, once the new pairing worked; its data stays.
-        const leaving = now?.place.kind === "server" && !!now.place.pinned;
-        if (now && !leaving) throw new Error("Stop syncing first, then connect to another server.");
+        // One place per device. A phone linked to its computer takes only that computer's code
+        // (the move above): another computer's code, even one that works there, waits for Stop
+        // syncing, so a QR code someone else made can't move the phone's data.
+        if (now)
+          throw new Error(
+            now.place.kind === "server" && now.place.pinned && "pinned" in link && link.pinned
+              ? "This is a different computer. To connect to it, choose Stop syncing first."
+              : "Stop syncing first, then connect to another server.",
+          );
         // In the app the request goes through it (no CORS setup on the server).
         const pinned = "pinned" in link ? link.pinned : undefined;
         const fetch = deps.desktop ? desktopFetch(deps.desktop, pinned) : deps.fetch;
         // The name the app shows for this device; the server's page lists it under this name.
         // Your computer asks "Is this your phone?" with the phone's model instead.
-        const name = (deviceName.trim() || now?.deviceName || defaultName()).slice(0, 60);
+        const name = (deviceName.trim() || defaultName()).slice(0, 60);
         const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
         const label = pinned ? pairedLabel(name, ua, deps.phone ?? false) : name;
         const paired = await pairWithServer(link, label, fetch, () =>
           onProgress?.("Say yes on your computer: it asks whether this is your phone."),
         );
-        if (leaving) {
-          await keys.forget();
-          write(null);
-        }
         onProgress?.(`Connected to ${there}. Checking the key…`);
         await tokens.save(paired.token);
         keptToken = paired.token;
-        pendingLink = null;
+        if (pendingLink === handling) spend(handling);
         if (!pinned || !paired.key) {
           // A server that holds no sync data yet (new, or after Start new sync): this device
           // starts it. Unknown when the check fails: joining stays the first choice.
@@ -907,8 +958,14 @@ export function createLiveSync(deps: LiveSyncDeps) {
 
     async pendingConnectLink() {
       const links = (await deps.links?.take()) ?? [];
-      pendingLink = links.filter((l) => parseConnectLink(l)).at(-1) ?? pendingLink;
+      const spent = readSpent();
+      const fresh = links.filter((l) => parseConnectLink(l) && !spent.includes(linkHash(l.trim())));
+      pendingLink = fresh.at(-1) ?? pendingLink;
       return pendingLink;
+    },
+
+    dismissConnectLink(link) {
+      if (pendingLink === link) spend(link);
     },
 
     async pickSyncFolder() {

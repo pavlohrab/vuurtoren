@@ -7,7 +7,7 @@
  * - `browser.ts`: a page in a browser (data in OPFS, the page's or the sync server's `/nlp`);
  * - `desktop.ts`: the app on a computer (keychain, bundled language server, every sync place);
  * - `android.ts`: the app on an Android phone (Android Keystore, the server's language server,
- *   the server as the only sync place, the QR scanner and `vuurtoren://` links).
+ *   the server as the only sync place, the QR scanner and Android App Links).
  */
 import { desktopBridge } from "../desktop/bridge.js";
 import { androidDevice } from "./android.js";

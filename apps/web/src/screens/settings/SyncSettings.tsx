@@ -8,7 +8,7 @@ import { makePassphrase } from "../../sync/passphrase.js";
 import { currentDevice } from "../../platform/index.js";
 import { ScanOverlay } from "./ScanOverlay.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Button, Input, Skeleton, Spinner, useToast } from "@app/ui";
 import { placeName } from "@app/db";
 import {
@@ -111,6 +111,74 @@ function writePending(key: string | null): void {
   }
 }
 
+// Anyone can compose a pairing URL. Confirm the destination before contacting it.
+// A phone already paired with a computer can rescan that computer's code when its Wi-Fi address
+// changes. Another computer's code waits for Stop syncing, like a server's.
+function usePairingInvitation(status: SyncStatus | undefined, onboarding = false) {
+  const services = useServices();
+  const qc = useQueryClient();
+  const { data: raw } = useQuery({
+    queryKey: ["sync", "pending-link"],
+    queryFn: () => services.pendingConnectLink(),
+    enabled: !!status?.scan,
+    gcTime: 0,
+  });
+  const incoming = raw ? parseConnectLink(raw) : null;
+  const [progress, setProgress] = useState<string | null>(null);
+  const connect = useMutation({
+    mutationFn: (link: ServerAccess) =>
+      services.connectServer(link, status?.deviceName ?? "", setProgress),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sync"] }),
+    onSettled: () => setProgress(null),
+  });
+  if (!status || !raw || !incoming) return { prompt: null, active: false };
+  const blocked = status.paired
+    ? "Change server"
+    : status.place && !(status.place.pinned && incoming.pinned === status.place.pinned)
+      ? "Stop syncing"
+      : null;
+  return {
+    active: !blocked,
+    prompt: (
+      <div className="stack">
+        <h3 className="settings-h3">Connect to {new URL(incoming.server).host}?</h3>
+        <p className="k-hint">
+          {blocked
+            ? `To use this code, choose ${blocked} ${
+                // The welcome shows no Stop syncing: it is in Settings.
+                onboarding && blocked === "Stop syncing" ? "in Settings → Your devices" : "below"
+              } first. Your data stays on this device.`
+            : `Only connect if you recognize this ${incoming.pinned ? "computer" : "server"}.`}
+        </p>
+        <div className="row">
+          {blocked ? null : (
+            <Button disabled={connect.isPending} onClick={() => connect.mutate(incoming)}>
+              Connect
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            disabled={connect.isPending}
+            onClick={() => {
+              services.dismissConnectLink(raw);
+              qc.setQueryData(["sync", "pending-link"], null);
+              connect.reset();
+            }}
+          >
+            Cancel
+          </Button>
+        </div>
+        {connect.isPending ? <p role="status">{progress ?? "Connecting…"}</p> : null}
+        {connect.error ? (
+          <p role="alert" className="error-text">
+            {errorText(connect.error)}
+          </p>
+        ) : null}
+      </div>
+    ),
+  };
+}
+
 export function SyncSettings() {
   const services = useServices();
   const status = useQuery({ queryKey: ["sync", "status"], queryFn: () => services.syncStatus() });
@@ -119,11 +187,13 @@ export function SyncSettings() {
     writePending(key);
     setRecoveryState(key);
   };
+  const invitation = usePairingInvitation(status.data);
   if (!status.data) return <Skeleton style={{ height: 120 }} />;
   return (
     <div className="stack settings-stack">
       {recovery ? <RecoveryKey value={recovery} onDone={() => setRecovery(null)} /> : null}
-      {status.data.place ? (
+      {invitation.prompt}
+      {invitation.active ? null : status.data.place ? (
         <>
           <SyncOn status={status.data} />
           {/* Stopped: the passphrase would change data this device no longer syncs. */}
@@ -163,12 +233,14 @@ export function ConnectYourServer({
   useEffect(() => {
     if (state) onState?.(state);
   }, [state, onState]);
+  const invitation = usePairingInvitation(status.data, true);
   if (!status.data) return <Skeleton style={{ height: 120 }} />;
   const host = status.data.paired ? new URL(status.data.paired).host : null;
   return (
     <div className="stack settings-stack">
       {recovery ? <RecoveryKey value={recovery} onDone={() => setRecovery(null)} /> : null}
-      {status.data.place ? (
+      {invitation.prompt}
+      {invitation.active ? null : status.data.place ? (
         <p role="status" style={{ margin: 0 }}>
           Connected{host ? ` to ${host}` : ""}. Sync is on.
         </p>
@@ -1201,7 +1273,6 @@ function ConnectServer({
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const tried = useRef<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [name, setName] = useState(status.deviceName);
   const connect = useMutation({
@@ -1225,23 +1296,6 @@ function ConnectServer({
         );
     },
   });
-  // A vuurtoren://connect link opened the app: connect with it once.
-  useEffect(() => {
-    let live = true;
-    void services.pendingConnectLink().then((pending) => {
-      const link = pending ? parseConnectLink(pending) : null;
-      if (!live || !link || tried.current === pending) return;
-      tried.current = pending;
-      setText(pending!);
-      start(link);
-    });
-    return () => {
-      live = false;
-    };
-    // Asked again whenever the status is fetched again (the shell does so when a link arrives).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
-
   const fromLink = parseConnectLink(text);
   const server = fromLink ? null : serverAddress(text);
   const typedCode = pairingCode(code);
@@ -1258,7 +1312,7 @@ function ConnectServer({
     <>
       <Input
         label="Link or server address"
-        placeholder="vuurtoren://connect?… or https://vuurtoren.example.org"
+        placeholder="https://vuurtoren.app/connect#… or https://vuurtoren.example.org"
         value={text}
         onChange={(e) => setText(e.target.value)}
         autoComplete="off"

@@ -905,6 +905,26 @@ function memTokens() {
 const SERVER = "https://vuurtoren.example";
 
 describe("connecting to a server with a pairing code", () => {
+  it("does not ask again about a link the user canceled, after the app opens again", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    const link = `https://vuurtoren.app/connect#server=${encodeURIComponent(SERVER)}&code=ABCDE-FGHJK`;
+    const other = `https://vuurtoren.app/connect#server=${encodeURIComponent(SERVER)}&code=QQQQQ-QQQQQ`;
+    const links = { take: vi.fn(async () => [link]) };
+    const phone = await device("bbbbbbbbbbbb", fakeServer(new Map(), "t"), clock, {
+      links,
+      phone: true,
+      scanQr: async () => null,
+    });
+    expect(await phone.sync.services.pendingConnectLink()).toBe(link);
+    phone.sync.services.dismissConnectLink(link);
+    expect(await phone.reopen().services.pendingConnectLink()).toBeNull();
+    // A new code still asks.
+    links.take.mockResolvedValue([other]);
+    expect(await phone.reopen().services.pendingConnectLink()).toBe(other);
+    // Only a hash is kept, never the code.
+    expect([...phone.storage.m.values()].join()).not.toContain("ABCDE");
+  });
+
   it("keeps the token in the key store, joins with the passphrase, and uses the server's /nlp", async () => {
     const clock = { t: Date.UTC(2026, 10, 20, 9) };
     const files = new Map<string, Uint8Array>();
@@ -915,7 +935,7 @@ describe("connecting to a server with a pairing code", () => {
     await laptop.sync.services.setUpSync(laptopPlace, "start", PASS, "Laptop");
 
     const tokens = memTokens();
-    const link = `vuurtoren://connect?server=${encodeURIComponent(SERVER)}&code=ABCDE-FGHJK`;
+    const link = `https://vuurtoren.app/connect#server=${encodeURIComponent(SERVER)}&code=ABCDE-FGHJK`;
     const links = { take: vi.fn(async () => [link]) };
     const phone = await device("bbbbbbbbbbbb", server.fetch, clock, {
       tokens,
@@ -943,6 +963,9 @@ describe("connecting to a server with a pairing code", () => {
     // The token is in the key store, never in the device's storage.
     expect([...phone.storage.m.values()].join()).not.toContain("ksync_phone");
     expect(await phone.sync.services.pendingConnectLink()).toBeNull();
+    // Opened again from recent apps, Android hands over the same link: it is spent.
+    links.take.mockResolvedValue([link]);
+    expect(await phone.reopen().services.pendingConnectLink()).toBeNull();
     // The server is the language server already, before sync is set up.
     expect(await phone.sync.languageServer()).toEqual({
       url: `${SERVER}/nlp`,
@@ -1170,8 +1193,10 @@ describe("a phone and its computer at home", () => {
     } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
     const tokens = memTokens();
     await tokens.save("ksync_phone");
+    const links = { take: vi.fn(async (): Promise<string[]> => []) };
     const phone = await device("bbbbbbbbbbbb", server.fetch, clock, {
       tokens,
+      links,
       phone: true,
       desktop,
     });
@@ -1181,7 +1206,7 @@ describe("a phone and its computer at home", () => {
       PASS,
       "Phone",
     );
-    expect(joined).toMatchObject({ error: null, place: { computer: true } });
+    expect(joined).toMatchObject({ error: null, place: { computer: true, pinned: FP } });
     // Linked to its computer, the phone adds no texts and asks no language server there.
     expect(await phone.sync.languageServer()).toBeNull();
 
@@ -1189,24 +1214,34 @@ describe("a phone and its computer at home", () => {
     await expect(phone.sync.services.syncNow()).rejects.toThrow(/Cannot reach your computer/);
     // Settings shows the error, and with it Scan the code again.
     expect((await phone.sync.services.syncStatus()).error).toMatch(/Cannot reach your computer/);
+    const invitation = `https://vuurtoren.app/connect#lan=192.168.1.31%3A47120&cert=${FP}&code=QQQQQ-QQQQQ`;
+    links.take.mockResolvedValueOnce([invitation]);
+    expect(await phone.sync.services.pendingConnectLink()).toBe(invitation);
     const moved = await phone.sync.services.connectServer(
       { server: NEW, code: "QQQQQ-QQQQQ", pinned: FP },
       "",
     );
     expect(moved).toMatchObject({ error: null, place: { computer: true } });
+    expect(await phone.sync.services.pendingConnectLink()).toBeNull();
     // No new pairing: the same token, the code not even used.
     expect(server.paired).toEqual([]);
     expect(tokens.token).toBe("ksync_phone");
 
-    // Another computer's code (another certificate) is not a move: the phone would leave this
-    // link for it, but only once that pairing works. A wrong code keeps the link.
+    // Another computer's code (another certificate) is not a move. Even with a code that works
+    // there (a QR code someone else put on the network), the phone does not pair or leave its
+    // computer: that waits for Stop syncing.
     await expect(
       phone.sync.services.connectServer(
-        { server: NEW, code: "QQQQQ-QQQQQ", pinned: "cd".repeat(32) },
+        { server: NEW, code: "ABCDE-FGHJK", pinned: "cd".repeat(32) },
         "",
       ),
-    ).rejects.toThrow();
-    expect(await phone.sync.services.syncStatus()).toMatchObject({ place: { computer: true } });
+    ).rejects.toThrow("This is a different computer. To connect to it, choose Stop syncing first.");
+    expect(server.paired).toEqual([]);
+    expect(phone.keys.raw?.length).toBe(64);
+    expect(tokens.token).toBe("ksync_phone");
+    expect(await phone.sync.services.syncStatus()).toMatchObject({
+      place: { computer: true, pinned: FP },
+    });
   });
 
   it("paired with a computer that has no sync data yet, the phone is offered Start", async () => {

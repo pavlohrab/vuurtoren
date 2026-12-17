@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
-  "description": "The bundled page on a phone: the local database, the dictionary and recordings packs, sync with a server, its key store, the QR scanner and vuurtoren:// links.",
+  "description": "The bundled page on a phone: the local database, the dictionary and recordings packs, sync with a server, its key store, the QR scanner and Android App Links.",
   "windows": ["main"],
   "platforms": ["android", "iOS"],
   "permissions": [
