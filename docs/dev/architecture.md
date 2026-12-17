@@ -199,10 +199,10 @@ A computer can be its phone's sync folder at home, with no server (Settings → 
 Connect a phone). The computer app runs a small HTTPS server on the home Wi-Fi
 (`apps/desktop/src-tauri/src/lan_server.rs`) that answers the phone's `/api/sync` calls
 like a Vuurtoren server (`lan.rs`). Its header lists what differs. The server listens on the port it
-used last time (47120 the first time). For a paired phone's sync token it also passes the seven
+used last time (47120 the first time). For a paired phone's sync token it also passes the nine
 `/nlp/` routes that Add text needs on to the computer's language server (`lan::nlp_route`):
 `GET /nlp/health` and `POST` to `/nlp/analyze/text`, `/nlp/extract/url`, `/nlp/extract/pdf`,
-`/nlp/ocr`, `/nlp/ocr/text` and `/nlp/thumbnail`. The list is short so that a phone never reaches
+`/nlp/ocr`, `/nlp/ocr/text`, `/nlp/ocr/page`, `/nlp/ocr/pages` and `/nlp/thumbnail`. The list is short so that a phone never reaches
 the language server's admin, pack, course, gloss or translation routes. Any other route, and any
 caller without a paired token, gets a 404 before the body is read. Only the body, its content
 type and, for `/nlp/ocr`, the `lang` and `review` parameters reach the language server
