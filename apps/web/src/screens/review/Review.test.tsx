@@ -33,6 +33,16 @@ function setup(path = "/review", patch: Partial<AppServices> = {}) {
   return { services, history, user: userEvent.setup() };
 }
 
+/** Waits until the count from the queue's last fetch is on screen. */
+async function fetchedShown(reviewQueue: { mock: { results: { value: unknown }[] } }) {
+  const last = reviewQueue.mock.results.at(-1)!.value as Promise<{
+    remaining: number;
+    waiting?: number;
+  }>;
+  const { remaining, waiting = 0 } = await last;
+  await screen.findByText(new RegExp(` ${remaining + waiting} cards to go`));
+}
+
 describe("Review", () => {
   it("keeps the last answer in the review flow while learning retries are loaded", async () => {
     const full = await createMockServices({
@@ -140,6 +150,115 @@ describe("Review", () => {
     setup("/review");
     await screen.findByText("de fiets");
     await waitFor(() => expect(said).toEqual(["word-demo1", "sentence-demo1"]), { timeout: 3000 });
+  });
+
+  it("says a card's word once when the queue comes again with a new count", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    await base.saveSettings({ autoplaySentence: false });
+    const full = await base.reviewQueue();
+    let calls = 0;
+    // Each fetch builds the cards again: the same card, its intervals counted from a later now,
+    // and a new count. Once answered, the first card leaves the queue.
+    let answered = false;
+    const reviewQueue = vi.fn(async () => {
+      calls++;
+      const cards = full.cards
+        .filter((c) => !answered || c.cardId !== full.cards[0]!.cardId)
+        .map((c) => ({ ...c, intervals: { ...c.intervals, 4: `${calls}d` } }));
+      return { ...full, cards, remaining: cards.length + calls };
+    });
+    const answerReview = async (...args: Parameters<AppServices["answerReview"]>) => {
+      answered = true;
+      return base.answerReview(...args);
+    };
+    const { user } = setup("/review", { ...base, reviewQueue, answerReview });
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(said).toEqual(["word-demo1"]));
+    let before = reviewQueue.mock.calls.length;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(reviewQueue.mock.calls.length).toBeGreaterThan(before));
+    await fetchedShown(reviewQueue);
+    expect(said).toEqual(["word-demo1"]);
+    // The learner's own replay still plays it.
+    await user.keyboard("r");
+    await waitFor(() => expect(said).toEqual(["word-demo1", "word-demo1"]));
+    // The next card says its own word, once.
+    said.length = 0;
+    before = reviewQueue.mock.calls.length;
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    expect(await screen.findByText("gezellig")).toBeVisible();
+    await waitFor(() => expect(reviewQueue.mock.calls.length).toBeGreaterThan(before));
+    await fetchedShown(reviewQueue);
+    expect(said.filter((s) => s.startsWith("word-"))).toHaveLength(1);
+  });
+
+  it("says the word, then the sentence, once across a fetch of the queue", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const full = await base.reviewQueue();
+    let calls = 0;
+    const reviewQueue = vi.fn(async () => {
+      calls++;
+      const cards = full.cards.map((c) => ({ ...c }));
+      return { ...full, cards, remaining: cards.length + calls };
+    });
+    setup("/review", { ...base, reviewQueue });
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(said).toEqual(["word-demo1"]));
+    // Fetched again between the word and the sentence, and once more after both.
+    for (const after of [["word-demo1"], ["word-demo1", "sentence-demo1"]]) {
+      await waitFor(() => expect(said).toEqual(after), { timeout: 3000 });
+      const before = reviewQueue.mock.calls.length;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await waitFor(() => expect(reviewQueue.mock.calls.length).toBeGreaterThan(before));
+      await fetchedShown(reviewQueue);
+    }
+    await new Promise((r) => setTimeout(r, 800));
+    expect(said).toEqual(["word-demo1", "sentence-demo1"]);
+  });
+
+  it("says a card's word once when the queue comes again with its sentence changed", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const full = await base.reviewQueue();
+    let calls = 0;
+    const reviewQueue = vi.fn(async () => {
+      calls++;
+      const cards = full.cards.map((c, i) =>
+        i === 0 && calls > 1 ? { ...c, sentence: "Mijn fiets is nieuw." } : { ...c },
+      );
+      return { ...full, cards, remaining: cards.length + calls };
+    });
+    setup("/review", { ...base, reviewQueue });
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(said).toEqual(["word-demo1", "sentence-demo1"]), { timeout: 3000 });
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByText("Mijn fiets is nieuw.")).toBeVisible();
+    await new Promise((r) => setTimeout(r, 800));
+    expect(said).toEqual(["word-demo1", "sentence-demo1"]);
+  });
+
+  it("says a template card's word once with the answer, across a fetch of the queue", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const full = await base.reviewQueue();
+    const template = full.cards.find((c) => c.layout === "template")!;
+    let calls = 0;
+    const reviewQueue = vi.fn(async () => {
+      calls++;
+      const cards = [{ ...template, spoken: "de afspraak", wordAudio: "word-demo4" }];
+      return { ...full, cards, remaining: 10 + calls };
+    });
+    const { user } = setup("/review", { ...base, reviewQueue });
+    await screen.findByText("de afspraak");
+    expect(said).toEqual([]);
+    await user.keyboard(" ");
+    await screen.findByText("the appointment");
+    await waitFor(() => expect(said).toEqual(["word-demo4"]));
+    const before = reviewQueue.mock.calls.length;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(reviewQueue.mock.calls.length).toBeGreaterThan(before));
+    await fetchedShown(reviewQueue);
+    expect(screen.getByText("the appointment")).toBeVisible();
+    expect(said).toEqual(["word-demo4"]);
   });
 
   it("plays nothing by itself with autoplay off", async () => {
