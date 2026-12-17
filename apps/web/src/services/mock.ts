@@ -908,7 +908,7 @@ export function createMockServices(
       await delay(latency * 3);
       let title: string;
       let content: string;
-      let kind: StoredText["sourceKind"] = input.kind;
+      let kind: StoredText["sourceKind"] = input.kind === "scan" ? "image" : input.kind;
       if (input.kind === "paste" || input.kind === "talk") {
         content = input.content.trim();
         title = input.title?.trim() || content.split(/\s+/).slice(0, 5).join(" ");
@@ -929,8 +929,8 @@ export function createMockServices(
           if (checked === null) throw new ImportCancelledError();
           content = checked;
         }
-        title = input.title?.trim() || input.file.name;
-        kind = input.kind;
+        title = input.title?.trim() || (input.kind === "scan" ? "Scanned pages" : input.file.name);
+        kind = input.kind === "scan" ? "image" : input.kind;
       }
       if (!content) throw new Error("There is no text to import.");
       onProgress?.("Analyzing words");

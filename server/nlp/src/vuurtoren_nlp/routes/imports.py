@@ -14,11 +14,13 @@ from vuurtoren_nlp.extract_url import extract_from_url
 from vuurtoren_nlp.models import (
     ExtractUrlRequest,
     OcrResult,
+    OcrTextRequest,
     PdfExtraction,
     UrlExtraction,
 )
 from vuurtoren_nlp.ocr import OCR_LANGS, run_ocr
 from vuurtoren_nlp.pdf import cover_thumbnail, extract_pdf
+from vuurtoren_nlp.scan_text import run_text_ocr
 
 router = APIRouter()
 
@@ -58,6 +60,14 @@ async def ocr_endpoint(
     """
     data = await read_upload(file)
     return OcrResult(**await run_in_threadpool(run_ocr, data, lang, review))
+
+
+@router.post("/ocr/text", response_model_exclude_none=True)
+async def ocr_text_endpoint(req: OcrTextRequest) -> OcrResult:
+    """Pages read on the phone (ML Kit words, boxes and 0-1 confidences) -> the same answer as
+    ``/ocr``. Needs no OCR engine. ``review.pages[].image`` is empty: the photos stay on the phone.
+    """
+    return OcrResult(**await run_in_threadpool(run_text_ocr, req.pages, req.lang, req.review))
 
 
 # --------------------------------------------------------------------------- courses (C1)

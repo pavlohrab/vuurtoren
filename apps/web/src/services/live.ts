@@ -33,6 +33,7 @@ import { loadStarterWords } from "./starterWords.js";
 import { createLiveWords } from "./liveWords.js";
 import { createLiveSync } from "./liveSync.js";
 import { currentDevice } from "../platform/index.js";
+import type { PageScanner } from "../platform/pageScan.js";
 import { deviceDictionary } from "../dictionary/device.js";
 import type { DeviceAudio } from "../desktop/bridge.js";
 import { clearDegraded, reportSyncFailed } from "./degraded.js";
@@ -44,6 +45,8 @@ import { readPrefs } from "../screens/reader/readerPrefs.js";
 export interface LiveServicesOptions {
   /** Network and device storage; the browser's by default. */
   platform?: Platform;
+  /** Scan pages on the phone; the device's by default (Android only). */
+  pageScanner?: PageScanner | null;
 }
 
 /** The phone's recordings as clips: an mp3 Blob, or null when the pack has none. */
@@ -127,6 +130,8 @@ export function createLiveServices(
     extras,
     // Resolved at call time: the stories are created below.
     bundledAnalysis: (t) => stories.bundledAnalysis(t),
+    pageScanner: () =>
+      options.pageScanner !== undefined ? options.pageScanner : currentDevice().pageScanner,
     // The stored profile, read as it is: planning never migrates or saves one.
     assumedFamiliar: () =>
       assumedFamiliarKeys({

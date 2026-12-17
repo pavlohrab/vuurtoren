@@ -13,6 +13,7 @@ export function desktopDevice(bridge: DesktopBridge): Device {
     bridge,
     scanQr: null,
     cancelScan: null,
+    pageScanner: null,
     links: null,
     notifications: false,
   };

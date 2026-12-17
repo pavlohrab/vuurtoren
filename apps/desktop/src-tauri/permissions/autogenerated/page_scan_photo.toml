@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-page-scan-photo"
+description = "Enables the page_scan_photo command without any pre-configured scope."
+commands.allow = ["page_scan_photo"]
+
+[[permission]]
+identifier = "deny-page-scan-photo"
+description = "Denies the page_scan_photo command without any pre-configured scope."
+commands.deny = ["page_scan_photo"]

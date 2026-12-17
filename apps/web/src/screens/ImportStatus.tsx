@@ -41,7 +41,7 @@ export function ImportStatus({ job, onRetry, busy = false }: ImportStatusProps) 
     );
   }
   const last = job.steps.length - 1;
-  const file = job.kind === "pdf" || job.kind === "image";
+  const file = job.kind === "pdf" || job.kind === "image" || job.kind === "scan";
   return (
     <section className="import-status" role="status" aria-label="Preparing your text">
       <p className="import-status-head">

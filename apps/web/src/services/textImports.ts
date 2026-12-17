@@ -78,11 +78,15 @@ const KEY = "vuurtoren-text-imports";
 const inputKey = (id: string) => `${KEY}:${id}`;
 const lockName = (owner: string) => `vuurtoren-text-import:${owner}`;
 
-const KINDS = new Set<string>(["paste", "talk", "url", "pdf", "image"]);
+const KINDS = new Set<string>(["paste", "talk", "url", "pdf", "image", "scan"]);
+
+/** The title of scanned pages without one, as the import gives it. */
+const SCAN_TITLE = "Scanned pages";
 
 /** The title the text will get, for the list. */
 function titleOf(input: ImportInput): string {
   if (input.kind === "url") return input.url;
+  if (input.kind === "scan") return input.title?.trim() || SCAN_TITLE;
   if ("file" in input) return input.title?.trim() || input.file.name;
   return input.title?.trim() || titleFrom(input.content);
 }
@@ -94,6 +98,7 @@ function kept(input: ImportInput): KeptInput | undefined {
 /** The same text, added again. */
 function same(a: ImportInput, b: ImportInput): boolean {
   if (a.kind === "url" && b.kind === "url") return a.url.trim() === b.url.trim();
+  if (a.kind === "scan" && b.kind === "scan") return a.scan.id === b.scan.id;
   if ("content" in a && "content" in b)
     return a.kind === b.kind && a.content.trim() === b.content.trim();
   if ("file" in a && "file" in b)
@@ -479,6 +484,8 @@ export function createTextImports({
 
   return {
     list: (): TextImport[] => view,
+    /** What a text was added from, while this visit lasts (or kept for a pasted text or link). */
+    input: (id: string): ImportInput | undefined => inputs.get(id) ?? readInput(id),
     /** The error a failed import ended with, while this visit lasts. */
     cause: (id: string): unknown => causes.get(id),
     subscribe(l: () => void): () => void {

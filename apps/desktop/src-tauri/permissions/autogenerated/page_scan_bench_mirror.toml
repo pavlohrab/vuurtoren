@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-page-scan-bench-mirror"
+description = "Enables the page_scan_bench_mirror command without any pre-configured scope."
+commands.allow = ["page_scan_bench_mirror"]
+
+[[permission]]
+identifier = "deny-page-scan-bench-mirror"
+description = "Denies the page_scan_bench_mirror command without any pre-configured scope."
+commands.deny = ["page_scan_bench_mirror"]

@@ -10,6 +10,7 @@ import { useServices } from "../services/context.js";
 import type { ImportInput } from "../services/types.js";
 import { type ImportRun, textImports, useTextImports } from "../services/textImports.js";
 import { ImportStatus } from "./ImportStatus.js";
+import { ErrorNotice } from "../shell/ErrorNotice.js";
 import {
   ImportCancelledError,
   type OcrReviewDoc,
@@ -21,6 +22,10 @@ import {
   suggestionCount,
 } from "../services/ocrReview.js";
 import { OcrReview } from "./ocr/OcrReview.js";
+import { ScanPick, usePageScanner } from "./import/ScanPick.js";
+import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
+import { scanUnavailableLine, type ScanUnavailable } from "../platform/pageScan.js";
+import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { ADD_TEXTS_ELSEWHERE } from "../services/errors.js";
 import { DOWNLOAD_URL } from "../platform/demoSite.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
@@ -61,6 +66,8 @@ interface FilePickProps {
   kind: "pdf" | "image";
   file: File | null;
   onFile: (f: File | null) => void;
+  /** Offer Take photo on a touch screen (not where Scan pages takes its place). */
+  camera?: boolean;
 }
 
 /**
@@ -68,7 +75,7 @@ interface FilePickProps {
  * or Choose photo and Take photo (the camera). Once chosen, the file stays in view (a photo as
  * a preview) with Replace and Remove, also when the import fails, until it is removed.
  */
-function FilePick({ kind, file, onFile }: FilePickProps) {
+function FilePick({ kind, file, onFile, camera: withCamera = true }: FilePickProps) {
   const touch = useTouch();
   const pick = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -101,7 +108,7 @@ function FilePick({ kind, file, onFile }: FilePickProps) {
           e.target.value = "";
         }}
       />
-      {kind === "image" ? (
+      {kind === "image" && withCamera ? (
         <input
           ref={camera}
           type="file"
@@ -146,10 +153,13 @@ function FilePick({ kind, file, onFile }: FilePickProps) {
     return (
       <div className="file-picks row">
         {inputs}
-        <Button variant="primary" onClick={() => pick.current?.click()}>
+        <Button
+          variant={withCamera ? "primary" : "secondary"}
+          onClick={() => pick.current?.click()}
+        >
           <UploadCloud size={16} aria-hidden /> Choose {noun}
         </Button>
-        {kind === "image" ? (
+        {kind === "image" && withCamera ? (
           <Button onClick={() => camera.current?.click()}>
             <Camera size={16} aria-hidden /> Take photo
           </Button>
@@ -226,8 +236,26 @@ export function ImportScreen() {
   // Wi-Fi, a new text cannot be prepared here, so say so before anything is typed.
   const importServer = useImportServer();
   const noServer = importServer === "none";
+  // Scan pages (Android): Google's scanner, the pages read on the phone.
+  const pageScan = usePageScanner();
+  const [scanUnavailable, setScanUnavailable] = useState<ScanUnavailable | null>(null);
+  const scanState = scanUnavailable
+    ? { ok: false as const, reason: scanUnavailable }
+    : (pageScan?.state ?? null);
+  // A scan is read on the phone and prepared by the language server (the server's, or the
+  // paired computer's): only while it answers.
+  const canScan = useCanAddTexts() && importServer === "ready";
+  const [scanning, setScanning] = useState(false);
+  /** The scan the page waits for; a late answer to an earlier one is ignored. */
+  const scanToken = useRef(0);
+  /** The scanner itself failed: Try again opens it again. */
+  const [scanError, setScanError] = useState<unknown>(null);
+  /** Google's scanner could not be downloaded; often passing, so Scan pages stays. */
+  const [scanModule, setScanModule] = useState(false);
+  const photoTab = ocr || pageScan !== null;
   const asked = TAB_OF[search.tab ?? "paste"] ?? "paste";
-  const tab: Tab = (asked === "image" && !ocr) || (asked === "story" && !aiReady) ? "paste" : asked;
+  const tab: Tab =
+    (asked === "image" && !photoTab) || (asked === "story" && !aiReady) ? "paste" : asked;
   const kind: Kind = tab === "story" ? "paste" : tab;
   const setTab = (t: Tab) =>
     void navigate({
@@ -301,15 +329,17 @@ export function ImportScreen() {
     services.importText(payload, onProgress, opts);
 
   /** Open the new text once it is ready, if the learner is still here. */
-  const follow = async (done: Promise<string>) => {
+  const follow = async (done: Promise<string>, kind: ImportInput["kind"]) => {
     try {
       const id = await done;
+      if (kind === "scan") void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
       await refreshTexts(qc);
       // Still on Add text (a lazily loaded screen keeps this one mounted while it loads).
       if (mounted.current && router.latestLocation.pathname === "/import")
         await navigate({ to: "/read/$textId", params: { textId: id } });
       else toast("Text added", "It is in Your texts on Read.");
     } catch (e) {
+      if (kind === "scan") void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
       if (e instanceof ImportCancelledError) return;
       // A failed live import may still have changed the library (e.g. saved before analysis).
       void qc.invalidateQueries({ queryKey: ["texts"] });
@@ -319,11 +349,57 @@ export function ImportScreen() {
     }
   };
 
-  const submit = async () => {
-    const payload = input();
+  const submit = async (given?: ImportInput) => {
+    const payload = given ?? input();
     if (!payload) return;
-    await follow(textImports.start(payload, run).done);
+    setScanError(null);
+    await follow(textImports.start(payload, run).done, payload.kind);
   };
+
+  /** Open Google's scanner; after its Done the pages are read and the text prepared at once. */
+  const startScan = async () => {
+    if (!pageScan || scanning || busy) return;
+    const token = ++scanToken.current;
+    setScanning(true);
+    setScanModule(false);
+    setScanError(null);
+    try {
+      const r = await pageScan.scanner.scan();
+      if (token !== scanToken.current) return;
+      if ("unavailable" in r) {
+        if (r.unavailable === "module") setScanModule(true);
+        else setScanUnavailable(r.unavailable);
+      } else if ("id" in r)
+        void submit({ kind: "scan", scan: r, ...(title.trim() ? { title: title.trim() } : {}) });
+    } catch (e) {
+      if (token === scanToken.current && mounted.current) setScanError(e);
+    } finally {
+      if (token === scanToken.current && mounted.current) setScanning(false);
+    }
+  };
+  // Android may close the app while Google's scanner is open; the answer is then lost here (the
+  // scan is kept on the phone and listed under Saved scans). Back on the page with no answer
+  // within 10 s: stop waiting.
+  useEffect(() => {
+    if (!scanning) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      clearTimeout(timer);
+      const token = scanToken.current;
+      timer = setTimeout(() => {
+        if (token !== scanToken.current) return;
+        scanToken.current++;
+        setScanning(false);
+        void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
+      }, 10_000);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      clearTimeout(timer);
+    };
+  }, [scanning, qc]);
 
   const titleField = (
     <Input label="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -367,7 +443,19 @@ export function ImportScreen() {
           ]}
           actions={
             <>
-              <Button size="sm" variant="ghost" onClick={() => finishReview(null)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  // Cancel removes the scan from the phone; leaving the page keeps it.
+                  const scan = waiting ? textImports.input(waiting.id) : undefined;
+                  if (scan?.kind === "scan" && pageScan)
+                    void pageScan.scanner
+                      .discard(scan.scan.id)
+                      .catch((e: unknown) => console.warn("Could not delete the scan:", e));
+                  finishReview(null);
+                }}
+              >
                 Cancel
               </Button>
               <Button size="sm" variant="primary" onClick={() => finishReview(reviewText(state))}>
@@ -407,10 +495,49 @@ export function ImportScreen() {
         <FilePick kind="pdf" file={pdfFile} onFile={setPdfFile} />
       </div>
     ),
-    image: (
+    image: !pageScan ? (
       <div className="stack">
         {titleField}
         <FilePick kind="image" file={imageFile} onFile={setImageFile} />
+      </div>
+    ) : (
+      <div className="stack">
+        {titleField}
+        {scanState === "checking" ? null : scanState?.ok ? (
+          <>
+            <div className="row">
+              <ScanPick onScan={() => void startScan()} disabled={!canScan || busy || scanning} />
+            </div>
+            {scanModule ? (
+              <p className="k-hint" role="note" style={{ margin: 0 }}>
+                {scanUnavailableLine("module", false)} Try again in a moment.
+              </p>
+            ) : null}
+            {ocr ? (
+              <FilePick kind="image" file={imageFile} onFile={setImageFile} camera={false} />
+            ) : null}
+          </>
+        ) : (
+          <>
+            {scanState ? (
+              <p className="k-hint" role="note" style={{ margin: 0 }}>
+                {scanUnavailableLine(scanState.reason, ocr)}
+              </p>
+            ) : null}
+            {ocr ? <FilePick kind="image" file={imageFile} onFile={setImageFile} /> : null}
+          </>
+        )}
+        <SavedScans
+          scanner={pageScan.scanner}
+          canFinish={canScan && !busy && !scanning}
+          onFinish={(s) =>
+            void submit({
+              kind: "scan",
+              scan: { id: s.id, pages: s.pages },
+              ...(title.trim() ? { title: title.trim() } : {}),
+            })
+          }
+        />
       </div>
     ),
   };
@@ -455,7 +582,7 @@ export function ImportScreen() {
               { value: "paste", label: "Paste" },
               { value: "url", label: "Web link" },
               { value: "pdf", label: "PDF" },
-              ...(ocr ? [{ value: "image", label: "Photo" }] : []),
+              ...(photoTab ? [{ value: "image", label: "Photo" }] : []),
               ...(aiReady ? [{ value: "story", label: "Write with AI" }] : []),
             ]}
           />
@@ -479,12 +606,19 @@ export function ImportScreen() {
                 </p>
               ) : null}
 
+              {scanError ? (
+                <ErrorNotice
+                  error={scanError}
+                  title="This text could not be added. Try again."
+                  onRetry={() => void startScan()}
+                />
+              ) : null}
               {imports.map((job) => (
                 <ImportStatus
                   key={job.id}
                   job={job}
                   busy={busy}
-                  onRetry={() => void follow(textImports.retry(job.id, run))}
+                  onRetry={() => void follow(textImports.retry(job.id, run), job.kind)}
                 />
               ))}
 

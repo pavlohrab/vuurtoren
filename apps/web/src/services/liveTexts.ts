@@ -33,7 +33,14 @@ import {
   contentHash,
   createUlidGenerator,
 } from "@app/db";
-import type { NlpClient, TextAnalysis } from "@app/nlp-client";
+import {
+  type NlpClient,
+  NlpError,
+  type OcrResult,
+  type OcrTextPage,
+  type TextAnalysis,
+} from "@app/nlp-client";
+import type { PageScanner } from "../platform/pageScan.js";
 import {
   IN_SENTENCE,
   composeGlosses,
@@ -45,7 +52,7 @@ import { fetchTexts } from "./textBatch.js";
 import { asOldest } from "./liveStories.js";
 import { computerFailure, nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError } from "./ocrReview.js";
-import { OurError, waitingForAnalysis } from "./errors.js";
+import { OLD_COMPUTER_SCAN, OLD_SERVER_SCAN, OurError, waitingForAnalysis } from "./errors.js";
 import { titleFrom } from "./textTitle.js";
 import { currentDevice } from "../platform/index.js";
 import { grammarLevel, roughTextLevel, starterRanks } from "./textLevel.js";
@@ -126,6 +133,8 @@ export interface LiveTextsDeps {
   dictionary: LiveDictionary;
   /** After importing a PDF or a photo: make its cover (best effort; liveLibrary). */
   autoCover: (textId: string, file: Blob, filename: string, nlp: NlpClient) => Promise<void>;
+  /** Scan pages on the phone (Android; default: none). */
+  pageScanner?: () => PageScanner | null;
   /** Native mode: reading and blanks as evidence for the word's card (liveNative). */
   evidence?: () => ReadingEvidence;
   /** Keys that may become clozes without evidence (assumedFamiliar.ts). */
@@ -167,6 +176,7 @@ export function createLiveTexts({
   assumedFamiliar,
   extras,
   bundledAnalysis,
+  pageScanner = () => null,
   deviceKind = () => currentDevice().kind,
 }: LiveTextsDeps) {
   // Text content never changes under an id within this client (imports get new ids); another
@@ -466,6 +476,40 @@ export function createLiveTexts({
       if (checked === null) throw new ImportCancelledError();
       return checked;
     };
+    /**
+     * Pages scanned on the phone: read there, page by page; only the words go to the server,
+     * which cleans and checks the text. The check screen shows the phone's own photos.
+     */
+    const readScan = async (scan: { id: string; pages: number }): Promise<string> => {
+      const scanner = pageScanner();
+      if (!scanner) throw new OurError("Scanning pages needs the Android app.");
+      const pages: OcrTextPage[] = [];
+      for (let n = 1; n <= scan.pages; n++) {
+        onProgress?.(`Reading page ${n} of ${scan.pages}…`);
+        pages.push(await scanner.read(scan.id, n));
+      }
+      onProgress?.("Cleaning up and checking the text…");
+      let r: OcrResult;
+      try {
+        r = await client.ocrText(pages, "nl", { review: Boolean(opts.review) });
+      } catch (e) {
+        if (e instanceof NlpError && (e.status === 404 || e.status === 405))
+          throw new OurError(OLD_SERVER_SCAN, { cause: e });
+        throw e;
+      }
+      if (!opts.review || !r.review || r.review.flags.length === 0) return r.text;
+      const shown = await Promise.all(
+        r.review.pages.map(async (p) => ({ ...p, ...(await scanner.photo(scan.id, p.n)) })),
+      );
+      onProgress?.("Waiting for you to check the text…");
+      const checked = await opts.review({
+        text: r.text,
+        flags: r.review.flags,
+        pages: shown.map(({ src, ...p }) => ({ ...p, image: src })),
+      });
+      if (checked === null) throw new ImportCancelledError();
+      return checked;
+    };
     let title: string;
     let content: string;
     let ref: string | undefined;
@@ -495,6 +539,9 @@ export function createLiveTexts({
       } else content = pdf.text;
       title = input.title?.trim() || pdfTitle(pdf.title, content, input.file.name);
       ref = input.file.name;
+    } else if (input.kind === "scan") {
+      content = await readScan(input.scan);
+      title = input.title?.trim() || titleFrom(content);
     } else {
       onProgress?.("Recognizing text in the photo…");
       content = await recognise(input.file);
@@ -508,14 +555,15 @@ export function createLiveTexts({
     onProgress?.("Analyzing the text…");
     // The text is stored only once its analysis is in, so a failed analysis leaves no text
     // behind for a retry to double.
-    const analysis = await analysisOf({ content, sourceKind: input.kind, tokens: null }, client);
+    const sourceKind = input.kind === "scan" ? "image" : input.kind;
+    const analysis = await analysisOf({ content, sourceKind, tokens: null }, client);
     if (opts.signal?.aborted) throw new ImportCancelledError();
     await repo.append({
       type: "TextImported",
       textId,
       title,
       lang: (await settings()).lang,
-      source: ref === undefined ? { kind: input.kind } : { kind: input.kind, ref },
+      source: ref === undefined ? { kind: sourceKind } : { kind: sourceKind, ref },
       content,
     });
     // Cancel while it was being saved: Cancel still means the text is not added.
@@ -532,6 +580,11 @@ export function createLiveTexts({
       onProgress?.("Making a cover…");
       await autoCover(textId, input.file, input.file.name, client);
     }
+    // The text is in the library: the scan's photos leave the phone.
+    if (input.kind === "scan")
+      await pageScanner()
+        ?.discard(input.scan.id)
+        .catch((e: unknown) => console.warn("Could not delete the scanned pages:", e));
     return textId;
   }
 
@@ -625,6 +678,18 @@ export function createLiveTexts({
       try {
         return await importWith(client, input, onProgress, opts);
       } catch (e) {
+        // A 404 to /ocr/text: an old build without it, or, from a computer, a phone it no
+        // longer knows. A computer that answers its /health is the old build.
+        if (e instanceof OurError && e.message === OLD_SERVER_SCAN) {
+          if (!computer) throw e;
+          const health = await client.health().then(
+            () => null,
+            (h: unknown) => h,
+          );
+          if (health === null) throw new OurError(OLD_COMPUTER_SCAN, { cause: e.cause });
+          const said = computerFailure(health);
+          throw said ? new OurError(said, { cause: health }) : e;
+        }
         // The paired computer did not answer, or can't add texts now: say what it needs.
         const cause = e instanceof OurError ? e.cause : e;
         const said = computer ? computerFailure(cause) : null;

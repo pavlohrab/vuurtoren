@@ -21,7 +21,7 @@ export function AddingShelf() {
               <Link to="/import" className="lib-open" aria-label={job.title}>
                 <TextCover
                   title={job.title}
-                  kind={coverKind(job.kind)}
+                  kind={coverKind(job.kind === "scan" ? "image" : job.kind)}
                   tone="deep"
                   hue={textHue(job.id)}
                 />

@@ -1,11 +1,13 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { currentDevice } from "../platform/index.js";
 import { COMPUTER_AWAY } from "../services/errors.js";
 import { createMockServices } from "../services/mock.js";
+import { ImportCancelledError } from "../services/ocrReview.js";
+import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
 
 /** A touch screen: matchMedia says the pointer is coarse. */
@@ -30,6 +32,8 @@ vi.mock("../platform/index.js", async (load) => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.mocked(currentDevice).mockReset();
+  // The texts being added outlive a page; each test starts with none.
+  for (const j of textImports.list()) textImports.remove(j.id);
 });
 
 describe("Add text from a link", () => {
@@ -74,6 +78,343 @@ describe("Add text on a phone", () => {
     expect(await screen.findByText(/could not read the PDF/)).toBeVisible();
     expect(screen.getByText("les-3.pdf")).toBeVisible();
     expect(screen.getByRole("button", { name: "Replace" })).toBeVisible();
+  });
+});
+
+describe("Scan pages on Android", () => {
+  type Fake = {
+    available: ReturnType<typeof vi.fn>;
+    scan: ReturnType<typeof vi.fn>;
+    list: ReturnType<typeof vi.fn>;
+    read: ReturnType<typeof vi.fn>;
+    photo: ReturnType<typeof vi.fn>;
+    discard: ReturnType<typeof vi.fn>;
+  };
+  let fake: Fake;
+  const CREATED = new Date(2026, 11, 17).getTime();
+
+  beforeEach(() => {
+    fake = {
+      available: vi.fn(async () => ({ ok: true })),
+      scan: vi.fn(async () => ({ cancelled: true })),
+      list: vi.fn(async () => []),
+      read: vi.fn(),
+      photo: vi.fn(),
+      discard: vi.fn(async () => {}),
+    };
+    Object.defineProperty(window, "__VUURTOREN_DESKTOP__", {
+      value: { home: "/data", os: "android", pageScan: fake } as unknown,
+      configurable: true,
+    });
+    touchScreen();
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(window, "__VUURTOREN_DESKTOP__");
+  });
+
+  /** A phone synced with a server; `patch` on top. */
+  function phone(patch: Partial<AppServices> = {}) {
+    const mock = createMockServices({ latencyMs: 0 });
+    return setup("/import?tab=photo", {
+      syncStatus: async () => ({
+        ...(await mock.syncStatus()),
+        place: { kind: "server", label: "vuurtoren.example" },
+      }),
+      ...patch,
+    });
+  }
+
+  it("offers Scan pages and Choose photo, and no Take photo", async () => {
+    let ready: (v: { ok: true }) => void = () => {};
+    fake.available.mockReturnValue(new Promise((r) => (ready = r)));
+    phone();
+    await screen.findByRole("tab", { name: "Photo" });
+    expect(screen.queryByRole("button", { name: /Take photo/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Choose photo/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Scan pages/ })).toBeNull();
+    ready({ ok: true });
+    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Choose photo/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Take photo/ })).toBeNull();
+  });
+
+  it("starts reading as soon as the scanner is done", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = phone({ importText });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await waitFor(() =>
+      expect(importText).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "scan", scan: { id: "s1", pages: 2 } }),
+        expect.anything(),
+        expect.anything(),
+      ),
+    );
+  });
+
+  it("a scan shows Preparing your text with its steps", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const importText = vi.fn(async (_input: unknown, onProgress?: (m: string) => void) => {
+      onProgress?.("Reading the pages…");
+      return new Promise<string>(() => {});
+    });
+    const user = phone({ importText: importText as unknown as AppServices["importText"] });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    const status = await screen.findByRole("status", { name: "Preparing your text" });
+    expect(within(status).getByText("Reading the pages…")).toBeVisible();
+  });
+
+  it("Scan pages cannot start twice", async () => {
+    fake.scan.mockReturnValue(new Promise(() => {}));
+    const user = phone();
+    const button = await screen.findByRole("button", { name: /Scan pages/ });
+    await user.click(button);
+    await user.click(button);
+    expect(fake.scan).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why when the scanner is not there, and keeps Take photo", async () => {
+    fake.available.mockResolvedValue({ ok: false, reason: "no-play-services" });
+    phone();
+    expect(
+      await screen.findByText("Scanning needs Google Play services. You can take a photo instead."),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: /Take photo/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Scan pages/ })).toBeNull();
+  });
+
+  it("a server without photo reading: Scan pages and no photo buttons", async () => {
+    phone({ ocrAvailable: async () => false });
+    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Choose photo/ })).toBeNull();
+  });
+
+  it("a server without photo reading and no scanner: the line alone", async () => {
+    fake.available.mockResolvedValue({ ok: false, reason: "no-play-services" });
+    phone({ ocrAvailable: async () => false });
+    expect(await screen.findByText("Scanning needs Google Play services.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Choose photo|Take photo|Scan pages/ })).toBeNull();
+  });
+
+  it("Try again reads the same scan again", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const importText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("The server did not answer."))
+      .mockReturnValue(new Promise<string>(() => {}));
+    const user = phone({ importText });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await user.click(await screen.findByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
+    expect(importText.mock.calls[1]?.[0]).toMatchObject({ kind: "scan", scan: { id: "s1" } });
+    expect(fake.scan).toHaveBeenCalledTimes(1);
+  });
+
+  const withReview = vi.fn(
+    async (_input: unknown, _p: unknown, opts: { review?: (d: unknown) => Promise<unknown> }) => {
+      const text = "Het huis.";
+      const box = { page: 1, x: 0, y: 0, w: 0.1, h: 0.1 };
+      const flags = [
+        { start: 4, end: 8, word: "huis", reason: "low", conf: 0.3, suggestions: [], box },
+      ];
+      const pages = [{ n: 1, confidence: 0.9, image: "data:,", width: 10, height: 14 }];
+      await opts.review?.({ text, flags, pages });
+      return new Promise<string>(() => {});
+    },
+  );
+
+  it("leaving the check screen keeps the scan; Cancel deletes it", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 1 });
+    let user = phone({ importText: withReview as unknown as AppServices["importText"] });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByText("Check the text");
+    cleanup();
+    expect(fake.discard).not.toHaveBeenCalled();
+    // The scan still waits for its check, so Add text opens on it again.
+    user = phone({ importText: withReview as unknown as AppServices["importText"] });
+    await screen.findByText("Check the text");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(fake.discard).toHaveBeenCalledWith("s1");
+  });
+
+  it("Finish of a saved scan keeps the typed title", async () => {
+    fake.list.mockResolvedValue([{ id: "a", created: CREATED, pages: 3 }]);
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = phone({ importText });
+    await user.type(await screen.findByLabelText("Title (optional)"), "Les 4");
+    await user.click(await screen.findByRole("button", { name: "Finish" }));
+    expect(importText).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "scan", scan: { id: "a", pages: 3 }, title: "Les 4" }),
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it("Try again keeps the typed title", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const importText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("The server did not answer."))
+      .mockReturnValue(new Promise<string>(() => {}));
+    const user = phone({ importText });
+    await user.type(await screen.findByLabelText("Title (optional)"), "Les 4");
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await user.click(await screen.findByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
+    expect(importText.mock.calls[1]?.[0]).toMatchObject({ scan: { id: "s1" }, title: "Les 4" });
+  });
+
+  it("after Cancel deleted a scan and the scanner then fails, Try again opens the scanner", async () => {
+    fake.scan
+      .mockResolvedValueOnce({ id: "s1", pages: 1 })
+      .mockRejectedValueOnce(new Error("The scanner stopped."))
+      .mockReturnValue(new Promise(() => {}));
+    const importText = vi.fn(
+      async (_i: unknown, _p: unknown, opts: { review?: (d: unknown) => Promise<unknown> }) => {
+        const box = { page: 1, x: 0, y: 0, w: 0.1, h: 0.1 };
+        const flags = [
+          { start: 4, end: 8, word: "huis", reason: "low", conf: 0.3, suggestions: [], box },
+        ];
+        const pages = [{ n: 1, confidence: 0.9, image: "data:,", width: 10, height: 14 }];
+        const text = await opts.review?.({ text: "Het huis.", flags, pages });
+        if (text === null) throw new ImportCancelledError();
+        return "t1";
+      },
+    );
+    const user = phone({ importText: importText as unknown as AppServices["importText"] });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByText("Check the text");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(fake.discard).toHaveBeenCalledWith("s1");
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByText(/The scanner stopped/);
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(fake.scan).toHaveBeenCalledTimes(3));
+    expect(importText).toHaveBeenCalledTimes(1);
+  });
+
+  it("a scanner that could not be downloaded can be tried again", async () => {
+    fake.scan.mockResolvedValueOnce({ unavailable: "module" });
+    const user = phone();
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    expect(await screen.findByText(/Google's scanner could not be downloaded/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Scan pages/ }));
+    expect(fake.scan).toHaveBeenCalledTimes(2);
+  });
+
+  it("a phone that can't run the scanner hides Scan pages", async () => {
+    fake.scan.mockResolvedValueOnce({ unavailable: "unsupported" });
+    const user = phone();
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    expect(await screen.findByText(/This phone can't run Google's scanner/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Scan pages/ })).toBeNull();
+  });
+
+  it("lists saved scans with Finish and Delete", async () => {
+    fake.list.mockResolvedValue([
+      { id: "a", created: CREATED, pages: 3 },
+      { id: "b", created: CREATED, pages: 1 },
+    ]);
+    phone();
+    expect(await screen.findByRole("heading", { name: "Saved scans" })).toBeVisible();
+    expect(screen.getByText(/^3 pages, /)).toBeVisible();
+    expect(screen.getByText(/^1 page, /)).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Finish" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(2);
+  });
+
+  it("Finish reads a saved scan", async () => {
+    fake.list.mockResolvedValue([{ id: "a", created: CREATED, pages: 3 }]);
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = phone({ importText });
+    await user.click(await screen.findByRole("button", { name: "Finish" }));
+    expect(importText).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "scan", scan: { id: "a", pages: 3 } }),
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it("Delete asks first, then removes the scan", async () => {
+    fake.list.mockResolvedValue([{ id: "a", created: CREATED, pages: 3 }]);
+    const user = phone();
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(fake.discard).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Its pages are removed from your phone.");
+    fake.list.mockResolvedValue([]);
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(fake.discard).toHaveBeenCalledWith("a");
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Saved scans" })).toBeNull());
+  });
+
+  it("a scan restored after Android closed the app is listed", async () => {
+    fake.list.mockResolvedValue([{ id: "r1", created: CREATED, pages: 3 }]);
+    phone();
+    expect(await screen.findByText(/^3 pages, /)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Finish" })).toBeEnabled();
+  });
+
+  it("a scan whose answer never comes back does not lock Scan pages", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fake.scan.mockReturnValue(new Promise(() => {}));
+      const user = phone();
+      const button = await screen.findByRole("button", { name: /Scan pages/ });
+      await user.click(button);
+      expect(button).toBeDisabled();
+      const lists = fake.list.mock.calls.length;
+      Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      await waitFor(() => expect(button).toBeEnabled());
+      expect(fake.list.mock.calls.length).toBeGreaterThan(lists);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("without a server Scan pages and Finish wait", async () => {
+    fake.list.mockResolvedValue([{ id: "a", created: CREATED, pages: 3 }]);
+    phone({
+      syncStatus: async () => ({ ...(await createMockServices().syncStatus()), place: null }),
+    });
+    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
+  });
+
+  it("a phone paired with a computer: Scan pages works when the computer answers, and waits and says what is needed when it does not", async () => {
+    fake.list.mockResolvedValue([{ id: "a", created: CREATED, pages: 3 }]);
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const paired = (ready: boolean, importText = vi.fn(async () => "t1")) =>
+      phone({
+        syncStatus: async () =>
+          ({ place: { kind: "server", label: "Your computer", computer: true } }) as never,
+        computerState: async () =>
+          ready ? { ready: true } : { ready: false, message: COMPUTER_AWAY },
+        importText,
+      });
+
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = paired(true, importText);
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await waitFor(() =>
+      expect(importText).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "scan", scan: { id: "s1", pages: 2 } }),
+        expect.anything(),
+        expect.anything(),
+      ),
+    );
+    cleanup();
+
+    paired(false);
+    expect(await screen.findByText(COMPUTER_AWAY)).toBeVisible();
+    expect(screen.getByRole("button", { name: /Scan pages/ })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
   });
 });
 

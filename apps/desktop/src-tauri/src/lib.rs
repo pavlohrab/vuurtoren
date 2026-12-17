@@ -1040,7 +1040,21 @@ pub fn run() {
             #[cfg(desktop)]
             lan_cmd::lan_firewall_allow,
             #[cfg(mobile)]
-            mobile::app_exit
+            mobile::app_exit,
+            #[cfg(mobile)]
+            mobile::page_scan_available,
+            #[cfg(mobile)]
+            mobile::page_scan,
+            #[cfg(mobile)]
+            mobile::page_scan_list,
+            #[cfg(mobile)]
+            mobile::page_scan_read,
+            #[cfg(mobile)]
+            mobile::page_scan_photo,
+            #[cfg(mobile)]
+            mobile::page_scan_discard,
+            #[cfg(mobile)]
+            mobile::page_scan_bench_mirror
         ])
         .setup(|app| {
             let handle = app.handle().clone();

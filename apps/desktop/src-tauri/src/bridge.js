@@ -254,6 +254,37 @@
                 });
             }
           : undefined,
+      // Scan pages (Android): Google's document scanner, pages read with ML Kit on the phone
+      // (mobile.rs, PageScanPlugin.kt). The photos stay on the phone until `discard`.
+      pageScan:
+        OS === "android"
+          ? Object.freeze({
+              available: function () {
+                return invoke("page_scan_available");
+              },
+              scan: function () {
+                return invoke("page_scan");
+              },
+              list: function () {
+                return invoke("page_scan_list").then(function (r) {
+                  return (r && r.scans) || [];
+                });
+              },
+              read: function (id, n) {
+                return invoke("page_scan_read", { id: id, n: n });
+              },
+              photo: function (id, n) {
+                return invoke("page_scan_photo", { id: id, n: n });
+              },
+              discard: function (id) {
+                return invoke("page_scan_discard", { id: id });
+              },
+              // Test app only: copy pages read to external files for the ML Kit bench.
+              benchMirror: function (on) {
+                return invoke("page_scan_bench_mirror", { on: !!on });
+              },
+            })
+          : undefined,
       // Stop a running scan (the overlay's Cancel); the scan then gives null.
       cancelScan:
         OS === "android" || OS === "ios"

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-page-scan-discard"
+description = "Enables the page_scan_discard command without any pre-configured scope."
+commands.allow = ["page_scan_discard"]
+
+[[permission]]
+identifier = "deny-page-scan-discard"
+description = "Denies the page_scan_discard command without any pre-configured scope."
+commands.deny = ["page_scan_discard"]
