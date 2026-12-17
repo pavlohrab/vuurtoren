@@ -3,7 +3,8 @@
  * A phone uses its server, or the computer it is paired with while that computer is on the same
  * Wi-Fi with Vuurtoren open (checked every 15 s while Add text is open).
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { useServices } from "../services/context.js";
 import { currentDevice } from "./index.js";
 
@@ -28,6 +29,13 @@ export function useImportServer(): ImportServer {
     refetchInterval: 15_000,
     retry: false,
   });
+  // Whether Photo is offered depends on the computer's language server: ask again as soon as
+  // the computer comes or goes, not after the 5 minutes that answer is kept.
+  const qc = useQueryClient();
+  const ready = reachable.data?.ready;
+  useEffect(() => {
+    if (ready !== undefined) void qc.invalidateQueries({ queryKey: ["ocr-available"] });
+  }, [ready, qc]);
   if (!phone) return "ready";
   if (!sync.isSuccess) return "checking";
   if (place === null) return "none";
