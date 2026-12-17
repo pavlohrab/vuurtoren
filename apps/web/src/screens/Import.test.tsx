@@ -3,6 +3,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
+import { currentDevice } from "../platform/index.js";
+import { COMPUTER_AWAY } from "../services/errors.js";
 import { createMockServices } from "../services/mock.js";
 import type { AppServices } from "../services/types.js";
 
@@ -20,7 +22,15 @@ function setup(path: string, patch: Partial<AppServices> = {}) {
   return userEvent.setup();
 }
 
-afterEach(() => vi.restoreAllMocks());
+vi.mock("../platform/index.js", async (load) => {
+  const real = await load<typeof import("../platform/index.js")>();
+  return { ...real, currentDevice: vi.fn(real.currentDevice) };
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.mocked(currentDevice).mockReset();
+});
 
 describe("Add text from a link", () => {
   it("fills the web address from ?url", async () => {
@@ -64,5 +74,30 @@ describe("Add text on a phone", () => {
     expect(await screen.findByText(/could not read the PDF/)).toBeVisible();
     expect(screen.getByText("les-3.pdf")).toBeVisible();
     expect(screen.getByRole("button", { name: "Replace" })).toBeVisible();
+  });
+});
+
+describe("Add text on a phone paired with its computer", () => {
+  function pairedPhone(reachable: boolean) {
+    const real = currentDevice();
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+    setup("/import", {
+      syncStatus: async () =>
+        ({ place: { kind: "server", label: "Your computer", computer: true } }) as never,
+      computerReachable: async () => reachable,
+    });
+  }
+
+  it("a phone paired with its computer: the line says what is needed when the computer does not answer", async () => {
+    pairedPhone(false);
+    expect(await screen.findByText(COMPUTER_AWAY)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add text" })).toBeVisible();
+  });
+
+  it("a phone paired with its computer: no line when the computer answers", async () => {
+    pairedPhone(true);
+    expect(await screen.findByRole("button", { name: "Add text" })).toBeVisible();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByText(COMPUTER_AWAY)).toBeNull();
   });
 });

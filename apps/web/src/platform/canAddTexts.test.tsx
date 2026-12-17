@@ -38,8 +38,12 @@ describe("Add text on a phone", () => {
     show({ kind: "server", label: "vuurtoren.example" });
     expect(await screen.findByText("can add")).toBeInTheDocument();
   });
-  it("is not there when the phone is linked to its computer", async () => {
+  it("is there when the phone is paired with its computer", async () => {
     show({ kind: "server", label: "Your computer", computer: true });
+    expect(await screen.findByText("can add")).toBeInTheDocument();
+  });
+  it("is not there without a server or a computer", async () => {
+    show(null);
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.getByText("can't add")).toBeInTheDocument();
   });

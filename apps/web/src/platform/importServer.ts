@@ -1,0 +1,36 @@
+/**
+ * Where a new text is prepared, as Add text needs to know it. A computer prepares texts itself.
+ * A phone uses its server, or the computer it is paired with while that computer is on the same
+ * Wi-Fi with Vuurtoren open (checked every 15 s while Add text is open).
+ */
+import { useQuery } from "@tanstack/react-query";
+import { useServices } from "../services/context.js";
+import { currentDevice } from "./index.js";
+
+export type ImportServer = "ready" | "computer-away" | "none" | "checking";
+
+export function useImportServer(): ImportServer {
+  const services = useServices();
+  const phone = currentDevice().kind === "android";
+  const sync = useQuery({
+    queryKey: ["sync", "status"],
+    queryFn: () => services.syncStatus(),
+    enabled: phone,
+  });
+  const place = sync.isSuccess ? sync.data.place : undefined;
+  const computer = place?.kind === "server" && place.computer === true;
+  const reachable = useQuery({
+    queryKey: ["import", "computer"],
+    queryFn: () => services.computerReachable(),
+    enabled: phone && computer,
+    staleTime: 0,
+    refetchInterval: 15_000,
+    retry: false,
+  });
+  if (!phone) return "ready";
+  if (!sync.isSuccess) return "checking";
+  if (place === null) return "none";
+  if (!computer) return "ready";
+  if (reachable.isPending) return "checking";
+  return reachable.data === false ? "computer-away" : "ready";
+}
