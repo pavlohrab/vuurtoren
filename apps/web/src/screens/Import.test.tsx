@@ -7,6 +7,7 @@ import { currentDevice } from "../platform/index.js";
 import { COMPUTER_AWAY } from "../services/errors.js";
 import { createMockServices } from "../services/mock.js";
 import { ImportCancelledError } from "../services/ocrReview.js";
+import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
 
 /** A touch screen: matchMedia says the pointer is coarse. */
@@ -31,6 +32,8 @@ vi.mock("../platform/index.js", async (load) => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.mocked(currentDevice).mockReset();
+  // The texts being added outlive a page; each test starts with none.
+  for (const j of textImports.list()) textImports.remove(j.id);
 });
 
 describe("Add text from a link", () => {
@@ -149,6 +152,18 @@ describe("Scan pages on Android", () => {
     );
   });
 
+  it("a scan shows Preparing your text with its steps", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const importText = vi.fn(async (_input: unknown, onProgress?: (m: string) => void) => {
+      onProgress?.("Reading the pages…");
+      return new Promise<string>(() => {});
+    });
+    const user = phone({ importText: importText as unknown as AppServices["importText"] });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    const status = await screen.findByRole("status", { name: "Preparing your text" });
+    expect(within(status).getByText("Reading the pages…")).toBeVisible();
+  });
+
   it("Scan pages cannot start twice", async () => {
     fake.scan.mockReturnValue(new Promise(() => {}));
     const user = phone();
@@ -215,8 +230,8 @@ describe("Scan pages on Android", () => {
     await screen.findByText("Check the text");
     cleanup();
     expect(fake.discard).not.toHaveBeenCalled();
+    // The scan still waits for its check, so Add text opens on it again.
     user = phone({ importText: withReview as unknown as AppServices["importText"] });
-    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     await screen.findByText("Check the text");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(fake.discard).toHaveBeenCalledWith("s1");

@@ -62,8 +62,11 @@
 }
 
 /* ---------- Shelf rows ---------- */
-.lib-shelf {
+.lib-shelf,
+.lib-adding {
   --lib-cover-w: 148px;
+}
+.lib-shelf {
   position: relative;
   border-radius: 14px;
   transition: background var(--dur-fast) var(--ease);
@@ -397,7 +400,8 @@
   .lib-wide {
     display: none;
   }
-  .lib-shelf {
+  .lib-shelf,
+  .lib-adding {
     --lib-cover-w: 128px;
   }
   .lib-row {
@@ -660,4 +664,27 @@
 /* Your texts gets a visible heading, like Stories for you above it. */
 .lib-own-title {
   margin: var(--s-6) 0 var(--s-3);
+}
+
+/* ---------- Texts being added (textImports): first in Your texts ---------- */
+.lib-adding {
+  margin-bottom: var(--s-4);
+}
+.lib-item[data-adding] .k-cover {
+  opacity: 0.6;
+}
+.lib-adding-mark {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--danger);
+}
+.lib-adding-failed {
+  color: var(--danger);
 }

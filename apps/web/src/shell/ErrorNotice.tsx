@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { Button } from "@app/ui";
 import { describeError } from "../services/errors.js";
 import { recordError } from "../feedback/feedback.js";
@@ -12,8 +13,13 @@ interface ErrorNoticeProps {
   title?: string;
   onRetry?: (() => void) | undefined;
   retryLabel?: string;
+  /** More buttons after Retry (e.g. Remove). */
+  actions?: ReactNode;
   /** Offer "Open Settings" for Anki and language-server errors (off on the Settings page). */
   settingsLink?: boolean;
+  retryDisabled?: boolean;
+  /** "status" for an error that is not new (it is shown, not announced). */
+  role?: "alert" | "status";
 }
 
 /** A plain error: cause, next step, Retry, a Settings link when it helps, details on demand. */
@@ -23,13 +29,16 @@ export function ErrorNotice({
   title,
   onRetry,
   retryLabel = "Retry",
+  actions,
   settingsLink = true,
+  retryDisabled = false,
+  role = "alert",
 }: ErrorNoticeProps) {
   const f = describeError(error, fallback);
   const settings = settingsLink && (f.go || f.source === "nlp" || f.source === "anki");
   recordError(f.message);
   return (
-    <div className="error-notice" role="alert">
+    <div className="error-notice" role={role}>
       <p className="error-notice-message">
         {title ? <strong>{title} </strong> : null}
         {f.message}
@@ -38,10 +47,11 @@ export function ErrorNotice({
       {
         <div className="row">
           {onRetry ? (
-            <Button size="sm" onClick={onRetry}>
+            <Button size="sm" onClick={onRetry} disabled={retryDisabled}>
               {retryLabel}
             </Button>
           ) : null}
+          {actions}
           {settings ? (
             <Link
               to="/settings"

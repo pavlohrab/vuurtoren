@@ -8,6 +8,9 @@ import { useOcrAvailable } from "../desktop/DesktopSetup.js";
 import { sharedFor } from "../platform/share.js";
 import { useServices } from "../services/context.js";
 import type { ImportInput } from "../services/types.js";
+import { type ImportRun, textImports, useTextImports } from "../services/textImports.js";
+import { ImportStatus } from "./ImportStatus.js";
+import { ErrorNotice } from "../shell/ErrorNotice.js";
 import {
   ImportCancelledError,
   type OcrReviewDoc,
@@ -23,12 +26,12 @@ import { ScanPick, usePageScanner } from "./import/ScanPick.js";
 import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
 import { scanUnavailableLine, type ScanUnavailable } from "../platform/pageScan.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
-import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
+import { ADD_TEXTS_ELSEWHERE } from "../services/errors.js";
 import { DOWNLOAD_URL } from "../platform/demoSite.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { useImportServer } from "../platform/importServer.js";
-import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { PageHeader } from "../shell/PageHeader.js";
+import { refreshTexts } from "../shell/useResumeImports.js";
 import { StoryForm, useAIReady, type StoryPreset } from "./StoryForm.js";
 
 type Kind = "paste" | "url" | "pdf" | "image";
@@ -245,10 +248,8 @@ export function ImportScreen() {
   const [scanning, setScanning] = useState(false);
   /** The scan the page waits for; a late answer to an earlier one is ignored. */
   const scanToken = useRef(0);
-  /** The last scan sent to the import, its title too: Try again reads it again, Cancel deletes it. */
-  const [lastScan, setLastScan] = useState<Extract<ImportInput, { kind: "scan" }> | null>(null);
   /** The scanner itself failed: Try again opens it again. */
-  const [scanFailed, setScanFailed] = useState(false);
+  const [scanError, setScanError] = useState<unknown>(null);
   /** Google's scanner could not be downloaded; often passing, so Scan pages stays. */
   const [scanModule, setScanModule] = useState(false);
   const photoTab = ocr || pageScan !== null;
@@ -291,18 +292,24 @@ export function ImportScreen() {
   // One file per tab, so a PDF can never be submitted as a photo (or the other way round).
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [progress, setProgress] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  // The OCR review step: the recognised text waits here until the learner imports it.
-  const [review, setReview] = useState<{ doc: OcrReviewDoc; state: ReviewState } | null>(null);
-  const resolveReview = useRef<((text: string | null) => void) | null>(null);
-  // Leaving the page during the review cancels the import.
-  useEffect(() => () => resolveReview.current?.(null), []);
+  // The texts being added (also those started before this visit to the page), and their errors.
+  const imports = useTextImports();
+  const busy = imports.some((j) => j.state === "preparing");
+  // The OCR review step: the recognized text waits on its import (textImports) until the
+  // learner checks it, also when they leave this page and come back.
+  const waiting = imports.find((j) => j.review);
+  const [checking, setChecking] = useState<{ id: string; state: ReviewState } | null>(null);
+  if (waiting?.review && checking?.id !== waiting.id)
+    setChecking({ id: waiting.id, state: initReview(waiting.review.text, waiting.review.flags) });
+  const review: { doc: OcrReviewDoc; state: ReviewState } | null =
+    waiting?.review && checking?.id === waiting.id
+      ? { doc: waiting.review, state: checking.state }
+      : null;
+  const setReview = (next: { state: ReviewState }) =>
+    waiting && setChecking({ id: waiting.id, state: next.state });
   const finishReview = (text: string | null) => {
-    resolveReview.current?.(text);
-    resolveReview.current = null;
-    setReview(null);
+    if (waiting) textImports.answer(waiting.id, text);
+    setChecking(null);
   };
 
   const input = (): ImportInput | null => {
@@ -317,53 +324,36 @@ export function ImportScreen() {
   };
   const ready = input() !== null;
 
-  const submit = async (given?: ImportInput) => {
-    const payload = given ?? input();
-    if (!payload) return;
-    setLastScan(payload.kind === "scan" ? payload : null);
-    setScanFailed(false);
-    setBusy(true);
-    setError(null);
-    setProgress([]);
+  // The import runs in textImports, so leaving the page does not stop it or hide it.
+  const run: ImportRun = (payload, { onProgress, ...opts }) =>
+    services.importText(payload, onProgress, opts);
+
+  /** Open the new text once it is ready, if the learner is still here. */
+  const follow = async (done: Promise<string>, kind: ImportInput["kind"]) => {
     try {
-      const id = await services.importText(
-        payload,
-        (m) => {
-          if (mounted.current) setProgress((p) => [...p, m]);
-        },
-        {
-          review: (doc) =>
-            new Promise((resolve) => {
-              if (!mounted.current) return resolve(doc.text);
-              resolveReview.current = resolve;
-              setReview({ doc, state: initReview(doc.text, doc.flags) });
-            }),
-        },
-      );
-      if (payload.kind === "scan") void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
-      await qc.invalidateQueries({ queryKey: ["texts"] });
+      const id = await done;
+      if (kind === "scan") void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
+      await refreshTexts(qc);
       // Still on Add text (a lazily loaded screen keeps this one mounted while it loads).
       if (mounted.current && router.latestLocation.pathname === "/import")
         await navigate({ to: "/read/$textId", params: { textId: id } });
       else toast("Text added", "It is in Your texts on Read.");
     } catch (e) {
-      if (payload.kind === "scan") void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
-      if (e instanceof ImportCancelledError) {
-        if (mounted.current) {
-          setProgress([]);
-          setBusy(false);
-        }
-        return;
-      }
+      if (kind === "scan") void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
+      if (e instanceof ImportCancelledError) return;
       // A failed live import may still have changed the library (e.g. saved before analysis).
       void qc.invalidateQueries({ queryKey: ["texts"] });
-      if (mounted.current) {
-        // The progress lines ("Analysing the text…") are stale once the import failed.
-        setProgress([]);
-        setError(e ?? new Error("This text could not be added. Try again."));
-        setBusy(false);
-      } else toast("Could not import the text", errorText(e));
+      // Here the error stands under the form; elsewhere Your texts on Read shows it.
+      if (!mounted.current)
+        toast("This text could not be added.", "Open it in Your texts on Read to see why.");
     }
+  };
+
+  const submit = async (given?: ImportInput) => {
+    const payload = given ?? input();
+    if (!payload) return;
+    setScanError(null);
+    await follow(textImports.start(payload, run).done, payload.kind);
   };
 
   /** Open Google's scanner; after its Done the pages are read and the text prepared at once. */
@@ -372,8 +362,7 @@ export function ImportScreen() {
     const token = ++scanToken.current;
     setScanning(true);
     setScanModule(false);
-    setScanFailed(false);
-    setError(null);
+    setScanError(null);
     try {
       const r = await pageScan.scanner.scan();
       if (token !== scanToken.current) return;
@@ -383,11 +372,7 @@ export function ImportScreen() {
       } else if ("id" in r)
         void submit({ kind: "scan", scan: r, ...(title.trim() ? { title: title.trim() } : {}) });
     } catch (e) {
-      if (token === scanToken.current && mounted.current) {
-        setLastScan(null);
-        setScanFailed(true);
-        setError(e);
-      }
+      if (token === scanToken.current && mounted.current) setScanError(e);
     } finally {
       if (token === scanToken.current && mounted.current) setScanning(false);
     }
@@ -463,11 +448,11 @@ export function ImportScreen() {
                 variant="ghost"
                 onClick={() => {
                   // Cancel removes the scan from the phone; leaving the page keeps it.
-                  if (lastScan && pageScan)
+                  const scan = waiting ? textImports.input(waiting.id) : undefined;
+                  if (scan?.kind === "scan" && pageScan)
                     void pageScan.scanner
-                      .discard(lastScan.scan.id)
+                      .discard(scan.scan.id)
                       .catch((e: unknown) => console.warn("Could not delete the scan:", e));
-                  setLastScan(null);
                   finishReview(null);
                 }}
               >
@@ -621,28 +606,21 @@ export function ImportScreen() {
                 </p>
               ) : null}
 
-              {progress.length > 0 || busy ? (
-                <ul className="progress-log" aria-live="polite">
-                  {progress.map((m, i) => (
-                    <li key={i}>{m}</li>
-                  ))}
-                </ul>
-              ) : null}
-              {error ? (
+              {scanError ? (
                 <ErrorNotice
-                  error={error}
+                  error={scanError}
                   title="This text could not be added. Try again."
-                  onRetry={
-                    scanFailed
-                      ? () => void startScan()
-                      : lastScan
-                        ? () => void submit(lastScan)
-                        : ready
-                          ? () => void submit()
-                          : undefined
-                  }
+                  onRetry={() => void startScan()}
                 />
               ) : null}
+              {imports.map((job) => (
+                <ImportStatus
+                  key={job.id}
+                  job={job}
+                  busy={busy}
+                  onRetry={() => void follow(textImports.retry(job.id, run), job.kind)}
+                />
+              ))}
 
               <div className="row">
                 <Button type="submit" variant="primary" disabled={!ready || busy}>

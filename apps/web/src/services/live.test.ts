@@ -19,6 +19,7 @@ import { COMPUTER_AWAY, COMPUTER_MOVED, COMPUTER_UNPAIRED } from "./errors.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import { createLiveTexts } from "./liveTexts.js";
+import { ImportCancelledError } from "./ocrReview.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
 import { loadStarterWords } from "./starterWords.js";
@@ -1949,6 +1950,47 @@ describe("a phone paired with its computer", () => {
     const id = await texts.services.importText({ kind: "paste", content: TEXT });
     expect(pc.seen).toEqual(["POST /analyze/text"]);
     expect((await repo.getText(id))?.content).toBe(TEXT);
+  });
+
+  it("says when the text is saved", async () => {
+    const { texts } = await phoneTexts(computer().importNlp);
+    const saved: string[] = [];
+    const id = await texts.services.importText({ kind: "paste", content: TEXT }, undefined, {
+      onSaved: (textId) => saved.push(textId),
+    });
+    expect(saved).toEqual([id]);
+  });
+
+  it("saves nothing once the import is cancelled", async () => {
+    const { repo, texts } = await phoneTexts(computer().importNlp);
+    const ctl = new AbortController();
+    ctl.abort();
+    await expect(
+      texts.services.importText({ kind: "paste", content: TEXT }, undefined, {
+        signal: ctl.signal,
+      }),
+    ).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(await repo.listTexts()).toEqual([]);
+  });
+
+  it("removes the text again when the import is cancelled while it is saved", async () => {
+    const { repo, texts } = await phoneTexts(computer().importNlp);
+    const ctl = new AbortController();
+    const append = repo.append.bind(repo);
+    vi.spyOn(repo, "append").mockImplementation(async (e) => {
+      const r = await append(e);
+      if (e.type === "TextImported") ctl.abort();
+      return r;
+    });
+    const saved = vi.fn();
+    await expect(
+      texts.services.importText({ kind: "paste", content: TEXT }, undefined, {
+        signal: ctl.signal,
+        onSaved: saved,
+      }),
+    ).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(saved).not.toHaveBeenCalled();
+    expect(await repo.listTexts()).toEqual([]);
   });
 
   it("adds a web link through the computer", async () => {

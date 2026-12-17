@@ -53,6 +53,7 @@ import { asOldest } from "./liveStories.js";
 import { computerFailure, nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError } from "./ocrReview.js";
 import { OLD_COMPUTER_SCAN, OLD_SERVER_SCAN, OurError, waitingForAnalysis } from "./errors.js";
+import { titleFrom } from "./textTitle.js";
 import { currentDevice } from "../platform/index.js";
 import { grammarLevel, roughTextLevel, starterRanks } from "./textLevel.js";
 import { pageTitle, pdfTitle } from "./importTitle.js";
@@ -112,11 +113,6 @@ function mergeChunkTokens(chunks: { start: number; tokens: AnalyzedToken[] }[]):
     sentBase += maxSent + 1;
   }
   return out;
-}
-
-function titleFrom(content: string): string {
-  const first = content.trim().split(/\n/)[0] ?? "";
-  return first.length > 60 ? `${first.slice(0, 57).trimEnd()}…` : first || "Untitled";
 }
 
 /** Text ids: ULIDs (`crypto.randomUUID` does not exist in insecure http contexts). */
@@ -561,6 +557,7 @@ export function createLiveTexts({
     // behind for a retry to double.
     const sourceKind = input.kind === "scan" ? "image" : input.kind;
     const analysis = await analysisOf({ content, sourceKind, tokens: null }, client);
+    if (opts.signal?.aborted) throw new ImportCancelledError();
     await repo.append({
       type: "TextImported",
       textId,
@@ -569,6 +566,12 @@ export function createLiveTexts({
       source: ref === undefined ? { kind: sourceKind } : { kind: sourceKind, ref },
       content,
     });
+    // Cancel while it was being saved: Cancel still means the text is not added.
+    if (opts.signal?.aborted) {
+      await repo.append({ type: "TextDeleted", textId });
+      throw new ImportCancelledError();
+    }
+    opts.onSaved?.(textId);
     // The text is in, so the import does not fail here: the reader analyses it when it opens.
     await storeAnalysis({ id: textId, content }, analysis).catch((error: unknown) =>
       console.warn("Could not save the text's analysis:", error),
