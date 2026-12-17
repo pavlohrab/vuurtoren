@@ -119,26 +119,21 @@ class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
 
   /**
    * The scans kept on the phone, newest first. A folder whose scanner answer never came back
-   * (still `pending`, and not the scan the scanner is open for) is deleted.
+   * (still `pending`, and not the scan the scanner is open for), or whose `scan.json` can't be
+   * read, is deleted.
    */
   @Command
   fun list(invoke: Invoke) {
     PageScans.io.execute {
       try {
-        val open = PageScans.pendingId(ctx)
-        val scans = mutableListOf<JSONObject>()
-        for (f in PageScans.dir(ctx).listFiles().orEmpty()) {
-          if (!f.isDirectory || !scanIdOk(f.name)) continue
-          val meta = File(f, "scan.json")
-          if (meta.isFile) {
+        val scans =
+          listScans(PageScans.dir(ctx), PageScans.pendingId(ctx)) { meta ->
             val m = JSONObject(meta.readText())
-            scans += JSONObject().put("id", f.name).put("created", m.getLong("created")).put("pages", m.getInt("pages"))
-          } else if (File(f, "pending").exists() && f.name != open) {
-            f.deleteRecursively()
+            SavedScanMeta("", m.getLong("created"), m.getInt("pages"))
           }
-        }
-        scans.sortByDescending { it.getLong("created") }
-        invoke.resolve(JSObject().put("scans", JSONArray(scans)))
+        val out = JSONArray()
+        for (s in scans) out.put(JSONObject().put("id", s.id).put("created", s.created).put("pages", s.pages))
+        invoke.resolve(JSObject().put("scans", out))
       } catch (e: Exception) {
         fail(invoke, e)
       }
@@ -154,7 +149,7 @@ class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
       try {
         val cached = File(dir, "page-${args.n}.json")
         if (!cached.isFile) {
-          cached.writeText(readPage(File(dir, "page-${args.n}.jpg"), args.n).toString())
+          writeAtomically(cached, readPage(File(dir, "page-${args.n}.jpg"), args.n).toString())
           mirror(args.id, args.n, dir)
         }
         invoke.resolve(JSObject(cached.readText()))

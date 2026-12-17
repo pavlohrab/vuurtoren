@@ -40,24 +40,35 @@ object PageScans {
 
   fun scanDir(context: Context, id: String): File = File(dir(context), id)
 
-  private fun pendingFile(context: Context) = File(dir(context), ".pending")
-
   /** The id of the scan Google's scanner is open for, if any. */
-  fun pendingId(context: Context): String? =
-    pendingFile(context).takeIf { it.isFile }?.readText()?.trim()?.takeIf { scanIdOk(it) }
+  fun pendingId(context: Context): String? = readPendingId(dir(context))
 
-  /** Open Google's scanner for a new scan; `invoke` gets the answer from [done]. */
+  /**
+   * Open Google's scanner for a new scan; `invoke` gets the answer from [done]. The folder is
+   * made on [io], where `list` runs, so a listing can't delete it before `.pending` names it.
+   */
   fun start(activity: MainActivity, invoke: Invoke, request: IntentSenderRequest) {
     val ctx = activity.applicationContext
     val id = UUID.randomUUID().toString()
-    val folder = scanDir(ctx, id)
-    folder.mkdirs()
-    File(folder, "pending").writeText("")
-    pendingFile(ctx).writeText(id)
-    // A call still waiting has lost its answer (the page gave up on it): end it.
-    waiting?.resolve(JSObject().put("cancelled", true))
-    waiting = invoke
-    activity.scanLauncher.launch(request)
+    io.execute {
+      try {
+        prepareScan(dir(ctx), id)
+      } catch (e: Exception) {
+        invoke.reject("The scan could not be started: ${e.message ?: e.javaClass.simpleName}")
+        return@execute
+      }
+      activity.runOnUiThread {
+        try {
+          // A call still waiting has lost its answer (the page gave up on it): end it.
+          waiting?.resolve(JSObject().put("cancelled", true))
+          waiting = invoke
+          activity.scanLauncher.launch(request)
+        } catch (e: Exception) {
+          if (waiting === invoke) waiting = null
+          invoke.reject(e.message ?: e.javaClass.simpleName)
+        }
+      }
+    }
   }
 
   private fun answer(result: JSObject) {
@@ -71,7 +82,7 @@ object PageScans {
     val ctx = context.applicationContext
     io.execute {
       val id = pendingId(ctx)
-      pendingFile(ctx).delete()
+      clearPending(dir(ctx))
       if (id == null) {
         answer(JSObject().put("cancelled", true))
         return@execute
@@ -97,7 +108,7 @@ object PageScans {
           }
         }
         val meta = JSONObject().put("created", System.currentTimeMillis()).put("pages", pages.size)
-        File(folder, "scan.json").writeText(meta.toString())
+        writeAtomically(File(folder, "scan.json"), meta.toString())
         File(folder, "pending").delete()
         answer(JSObject().put("id", id).put("pages", pages.size))
       } catch (e: Exception) {
@@ -106,6 +117,11 @@ object PageScans {
         val w = waiting
         waiting = null
         w?.reject("The scanned pages could not be kept: ${e.message ?: e.javaClass.simpleName}")
+      } finally {
+        // Google's scanner leaves its own JPEGs in the app's cache: the copies above are kept.
+        for (page in pages) {
+          ownCacheFile(page.imageUri.scheme, page.imageUri.path, ctx.cacheDir)?.delete()
+        }
       }
     }
   }
