@@ -447,12 +447,13 @@ function WordsList() {
     // Only the debounced value drives the URL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
-  // Rows fade in on the first load only; a filter or a keystroke shows the new rows at once.
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  // Rows fade in on the first load only; a filter, a keystroke or Show more shows the new rows
+  // at once.
   const first = useFirstVisit(
     "words",
-    [view, params.source, params.level, params.group, draft].join("\n"),
+    [view, params.source, params.level, params.group, draft, limit].join("\n"),
   );
-  const [limit, setLimit] = useState(PAGE_SIZE);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [columns, setColumns] = useState<WordColumns>(readColumns);

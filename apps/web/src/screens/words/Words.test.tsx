@@ -140,6 +140,15 @@ describe("Words", () => {
     expect(body).not.toHaveAttribute("data-first");
   });
 
+  it("rows from Show more do not cascade on the first visit", async () => {
+    forgetVisits();
+    const { user } = setup("/words/all?state=all");
+    const body = await screen.findByRole("rowgroup", { name: /words/i });
+    expect(body).toHaveAttribute("data-first");
+    await user.click(await screen.findByRole("button", { name: "Show more" }));
+    expect(body).not.toHaveAttribute("data-first");
+  });
+
   it("rows do not cascade when the list is opened again", async () => {
     forgetVisits();
     const first = setup("/words/all?state=all");
