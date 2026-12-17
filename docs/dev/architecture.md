@@ -243,6 +243,12 @@ the desktop sidecar have it (about 280 MB installed, 120 MB compressed: OpenCV 1
 Runtime 73 MB, models 32 MB), and the `-slim` image has no OCR. `GET /health` reports `ocr` and
 `ocrEngine`; the web app offers photos and scanned PDFs only when `ocr` is true.
 
+The Android app reads scanned pages on the phone with ML Kit and sends only the words, their
+boxes and confidences to `POST /ocr/text` (`scan_text.py`). The server rebuilds each page's text
+from the lines and runs the same cleanup and review as `/ocr`, with ML Kit's 0-1 confidences
+mapped onto the review's 0-100 scale. This route needs no RapidOCR, so the `-slim` image has it
+too. Its review pages have no image, because the photos stay on the phone.
+
 ## Language server data packs
 
 The NLP image holds code and libraries only. Its data come as versioned **data packs** on the

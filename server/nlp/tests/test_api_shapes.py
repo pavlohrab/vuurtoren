@@ -1,4 +1,4 @@
-"""Every route's shape: one table of the 32 routes, the token cases, an OpenAPI snapshot.
+"""Every route's shape: one table of the 33 routes, the token cases, an OpenAPI snapshot.
 
 The tests reach the app only through ``app`` and through modules the handlers call into
 (``packs``, ``translate``, ``extract_url``, ``CourseOcr`` ...), never through names inside
@@ -294,6 +294,32 @@ def _analysis(body: Any) -> None:
 
 def _terms(body: Any) -> None:
     assert body[0]["key"] == "fiets"
+
+
+_SCAN_PAGE = {
+    "n": 1,
+    "width": 1000,
+    "height": 1400,
+    "words": [
+        {
+            "text": "huis",
+            "conf": 0.9,
+            **{"x": 0.1, "y": 0.1, "w": 0.1, "h": 0.02},
+            **{"block": 0, "line": 0},
+        }
+    ],
+}
+_BLANK_PAGE = {"n": 1, "width": 10, "height": 10, "words": []}
+
+
+def _ocr_text(body: Any) -> None:
+    """Words read on the phone come back as today's OcrResult, with no page image."""
+    assert body["text"] == "huis", body
+    assert body["review"]["pages"][0]["image"] == "", body
+
+
+def _no_review(body: Any) -> None:
+    assert "review" not in body, body
 
 
 def _gloss(body: Any) -> None:
@@ -727,6 +753,38 @@ CASES: list[Case] = [
     ),
     Case("ocr-lang", "POST", "/ocr?lang=xx", 422, request=upload("a.png", png(), "image/png")),
     Case(
+        "ocr-text",
+        "POST",
+        "/ocr/text",
+        200,
+        request={"json": {"pages": [_SCAN_PAGE], "review": True}},
+        uses=("no_rapidocr",),
+        check=_ocr_text,
+    ),
+    Case(
+        "ocr-text-no-review",
+        "POST",
+        "/ocr/text",
+        200,
+        request={"json": {"pages": [_BLANK_PAGE]}},
+        check=_no_review,
+    ),
+    Case(
+        "ocr-text-lang",
+        "POST",
+        "/ocr/text",
+        422,
+        request={"json": {"lang": "xx", "pages": [_BLANK_PAGE]}},
+    ),
+    Case("ocr-text-no-pages", "POST", "/ocr/text", 422, request={"json": {"pages": []}}),
+    Case(
+        "ocr-text-same-page",
+        "POST",
+        "/ocr/text",
+        422,
+        request={"json": {"pages": [_BLANK_PAGE, _BLANK_PAGE]}},
+    ),
+    Case(
         "ocr-not-an-image",
         "POST",
         "/ocr",
@@ -845,7 +903,7 @@ def no_rapidocr(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_the_table_covers_every_route() -> None:
     in_app = {(m, r.path) for r in api_routes() for m in sorted(r.methods or ())}
-    assert len(in_app) == 32
+    assert len(in_app) == 33
 
     from starlette.routing import compile_path
 
@@ -992,7 +1050,7 @@ def test_openapi_snapshot() -> None:
     now = _snapshot()
     if os.environ.get("UPDATE_API_SNAPSHOT") == "1":
         SNAPSHOT.write_text(json.dumps(now, indent=2, sort_keys=True) + "\n")
-    assert len(now) == 32
+    assert len(now) == 33
     assert now == json.loads(SNAPSHOT.read_text())
 
 
@@ -1000,12 +1058,13 @@ def test_the_options_that_do_not_show_in_openapi_are_pinned() -> None:
     """exclude_none / exclude_unset change the answer, not the schema: pin them on the routes."""
     by_path = {r.path: r for r in api_routes()}
     assert by_path["/ocr"].response_model_exclude_none is True
+    assert by_path["/ocr/text"].response_model_exclude_none is True
     assert by_path["/forms"].response_model_exclude_none is True
     assert by_path["/gloss"].response_model_exclude_unset is True
     others = [
         p
         for p, r in by_path.items()
-        if p not in {"/ocr", "/forms", "/gloss"}
+        if p not in {"/ocr", "/ocr/text", "/forms", "/gloss"}
         and (r.response_model_exclude_none or r.response_model_exclude_unset)
     ]
     assert others == []
