@@ -558,12 +558,20 @@ function WordsList() {
   const dictionary = useWordEntry(entry?.lemma, entry?.pos ?? "");
   const audio = useReaderAudio();
   // A word the learner's own action takes out of this view leaves its row, and the rows below
-  // close up; the list refetches after that. The reader's pages refresh as they did.
+  // close up; the list refetches after that. Reset, Learn next and the Undos do not say the
+  // word's new state: it is read from the store first. The reader's pages refresh as they did.
   const tableRef = useRef<HTMLTableElement>(null);
-  const actions = useWordActions("reading", (key, change) =>
-    Promise.all([
+  const stateNow = async (key: string) =>
+    (await services.words({ keys: [key.split("~")[0]!], withMeanings: true })).find(
+      (w) => w.key === key,
+    )?.state;
+  const actions = useWordActions("reading", async (key, change) => {
+    const state =
+      change ??
+      (view === "all" || view === "due" ? undefined : await stateNow(key).catch(() => {}));
+    return Promise.all([
       qc.invalidateQueries({ queryKey: ["reading"] }),
-      change && leavesView(view, change)
+      state && leavesView(view, state)
         ? leaveThen(
             [
               ...(tableRef.current?.querySelectorAll(`[data-leave-key="${CSS.escape(key)}"]`) ??
@@ -572,8 +580,8 @@ function WordsList() {
             () => qc.invalidateQueries({ queryKey: ["words"] }),
           )
         : undefined,
-    ]),
-  );
+    ]);
+  });
 
   useEffect(() => {
     setInspectorAvailable(Boolean(word));

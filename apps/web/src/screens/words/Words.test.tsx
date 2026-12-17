@@ -386,3 +386,30 @@ describe("the sentence of a met meaning", () => {
     expect(all[0]!.sentence).toBeUndefined();
   });
 });
+
+describe("rows leave after an action without a known new state (E15)", () => {
+  it("Stop ignoring fades the row out of Ignored", async () => {
+    const faded: Element[] = [];
+    Element.prototype.animate = vi.fn(function (this: Element, frames: unknown) {
+      if (JSON.stringify(frames).includes('"opacity":0')) faded.push(this);
+      return { finished: Promise.resolve(), cancel: () => {} };
+    }) as never;
+    try {
+      // Anki has utrecht as a word to learn: Stop ignoring takes it out of Ignored.
+      const base = createMockServices({ latencyMs: 0 });
+      const { user } = setup("/words/all?layout=list&state=ignored&word=utrecht", {
+        ...base,
+        resetWordState: async (key) => void (await base.learnNext(await base.inspectWord(key))),
+      });
+      await screen.findByRole("button", { name: "Open utrecht" });
+      const panel = await screen.findByRole("complementary", { name: "Inspector" });
+      await user.click(await within(panel).findByRole("button", { name: "Stop ignoring" }));
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Open utrecht" })).toBeNull(),
+      );
+      expect(faded.map((el) => el.getAttribute("data-leave-key"))).toContain("utrecht");
+    } finally {
+      delete (Element.prototype as Partial<Element>).animate;
+    }
+  });
+});
