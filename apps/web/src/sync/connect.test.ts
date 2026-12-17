@@ -27,6 +27,34 @@ describe("https://vuurtoren.app/connect links", () => {
     ).toEqual({ server: "http://192.168.1.4:8080", code: "ABCDE-FGHJK" });
   });
 
+  it("reads links where URLSearchParams has no size (Safari < 17, Chromium < 113)", () => {
+    const size = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, "size");
+    Object.defineProperty(URLSearchParams.prototype, "size", {
+      configurable: true,
+      get: () => undefined,
+    });
+    try {
+      expect(parseConnectLink(connectLink("https://a.example", "ABCDE-FGHJK"))).toEqual({
+        server: "https://a.example",
+        code: "ABCDE-FGHJK",
+      });
+      expect(
+        parseConnectLink(lanLink("192.168.1.20", 47120, "ab".repeat(32), "ABCDE-FGHJK")),
+      ).toEqual({
+        server: "https://192.168.1.20:47120",
+        code: "ABCDE-FGHJK",
+        pinned: "ab".repeat(32),
+      });
+      expect(
+        parseConnectLink(
+          connectLink("https://a.example", "ABCDE-FGHJK") + "&lan=192.168.1.1:47120",
+        ),
+      ).toBeNull();
+    } finally {
+      if (size) Object.defineProperty(URLSearchParams.prototype, "size", size);
+    }
+  });
+
   it("refuses what is not a connect link", () => {
     const fields = "#server=https%3A%2F%2Fhome.example&code=ABCDE-FGHJK";
     for (const prefix of [

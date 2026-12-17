@@ -73,19 +73,20 @@ export function parseConnectLink(text: string): ConnectLink | null {
   const raw = text.trim();
   if (!raw.startsWith(PAIR_PREFIX)) return null;
   const fields = new URLSearchParams(raw.slice(PAIR_PREFIX.length));
+  // Not `fields.size`: Safari before 17 and Chromium before 113 do not have it.
+  const count = [...fields.keys()].length;
   const code = pairingCode(fields.get("code") ?? "");
   if (!code) return null;
   // Exactly one destination. Never fall back to an unpinned server for a malformed LAN link.
   const address = fields.get("server");
   if (address !== null) {
-    if (fields.size !== 2 || !/^https?:\/\//i.test(address)) return null;
+    if (count !== 2 || !/^https?:\/\//i.test(address)) return null;
     const server = serverAddress(address);
     return server ? { server, code } : null;
   }
   const lan = fields.get("lan") ?? "";
   const cert = (fields.get("cert") ?? "").toLowerCase();
-  if (fields.size !== 3 || !/^[0-9a-f]{64}$/.test(cert) || !/^[\w.-]+:\d{1,5}$/.test(lan))
-    return null;
+  if (count !== 3 || !/^[0-9a-f]{64}$/.test(cert) || !/^[\w.-]+:\d{1,5}$/.test(lan)) return null;
   const server = serverAddress(`https://${lan}`);
   return server ? { server, code, pinned: cert } : null;
 }
