@@ -38,6 +38,14 @@ export function useToast(): PushToast {
 
 let nextId = 1;
 
+/** How far a running FLIP move has the element shifted now (its computed `translate`), in px. */
+function movedBy(el: Element): [number, number] {
+  const t = getComputedStyle(el).translate;
+  if (!t || t === "none") return [0, 0];
+  const [x = "0", y = "0"] = t.split(/\s+/);
+  return [parseFloat(x) || 0, parseFloat(y) || 0];
+}
+
 /** Provides toasts to the tree and renders the viewport. */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -53,7 +61,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   // The stack moves by FLIP: a toast that arrives or leaves moves the others, from where they
   // are drawn now (an earlier move included). It animates `translate`, so a swipe's `transform`
-  // is never overwritten.
+  // is never overwritten. It runs only when the toasts change, and a toast whose place did not
+  // change keeps the move it has.
   const viewport = useRef<HTMLOListElement>(null);
   const boxes = useRef(new Map<string, DOMRect>());
   const moves = useRef(new WeakMap<Element, Animation>());
@@ -63,22 +72,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       []) {
       const id = el.dataset["toastId"]!;
       const drawn = el.getBoundingClientRect();
-      moves.current.get(el)?.cancel();
-      const box = el.getBoundingClientRect();
+      // Its place without the move running on it.
+      const [tx, ty] = movedBy(el);
+      const box = new DOMRect(drawn.x - tx, drawn.y - ty, drawn.width, drawn.height);
       next.set(id, box);
       const was = boxes.current.get(id);
-      if (!was) continue;
-      const from = new DOMRect(
-        was.x + drawn.x - box.x,
-        was.y + drawn.y - box.y,
-        was.width,
-        was.height,
-      );
+      if (!was || (Math.abs(was.x - box.x) < 0.5 && Math.abs(was.y - box.y) < 0.5)) continue;
+      moves.current.get(el)?.cancel();
+      const from = new DOMRect(was.x + tx, was.y + ty, was.width, was.height);
       const move = flipFrom(el, from, { property: "translate" });
       if (move) moves.current.set(el, move);
     }
     boxes.current = next;
-  });
+  }, [items]);
 
   return (
     <ToastContext.Provider value={push}>
