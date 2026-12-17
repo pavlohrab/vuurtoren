@@ -1171,7 +1171,7 @@ describe("a phone and its computer at home", () => {
     );
     // The phone reaches the computer through the app, at the computer's address of the moment.
     let home = OLD;
-    const asked: { url: string; pinned?: string | undefined }[] = [];
+    const asked: { url: string; pinned?: string | undefined; timeoutSecs?: number }[] = [];
     const desktop = {
       fetch: async (req: {
         url: string;
@@ -1179,8 +1179,13 @@ describe("a phone and its computer at home", () => {
         headers: Record<string, string>;
         body?: Uint8Array;
         pinned?: string;
+        timeoutSecs?: number;
       }) => {
-        asked.push({ url: req.url, pinned: req.pinned });
+        asked.push({
+          url: req.url,
+          pinned: req.pinned,
+          ...(req.timeoutSecs ? { timeoutSecs: req.timeoutSecs } : {}),
+        });
         if (!req.url.startsWith(home)) throw new Error("No route to host");
         const r = await server.fetch(req.url, {
           method: req.method,
@@ -1217,7 +1222,8 @@ describe("a phone and its computer at home", () => {
     expect(computer).toMatchObject({ url: `${OLD}/nlp`, token: "ksync_phone" });
     asked.length = 0;
     await computer!.fetch(`${OLD}/nlp/health`).catch(() => undefined);
-    expect(asked).toEqual([{ url: `${OLD}/nlp/health`, pinned: FP }]);
+    // OCR, or the computer's language server starting first, can take longer than sync's 2 min.
+    expect(asked).toEqual([{ url: `${OLD}/nlp/health`, pinned: FP, timeoutSecs: 900 }]);
 
     home = NEW;
     await expect(phone.sync.services.syncNow()).rejects.toThrow(/Cannot reach your computer/);

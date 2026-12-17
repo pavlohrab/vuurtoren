@@ -94,6 +94,11 @@ const MIN_GAP_MS = 5_000;
 const QUIET_MS = 5_000;
 /** Problems listed in Settings. */
 const PROBLEMS_KEPT = 20;
+/**
+ * How long a phone waits for its computer to add a text, in seconds: OCR of a scanned PDF, or
+ * the computer's language server starting first (`proxy.rs` waits 2 min for it, then 10 min).
+ */
+export const IMPORT_TIMEOUT_SECS = 900;
 
 interface Saved {
   place: SyncPlace;
@@ -1152,7 +1157,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     return {
       url: `${place.url.replace(/\/+$/, "")}/nlp`,
       token,
-      fetch: desktopFetch(deps.desktop, place.pinned),
+      fetch: desktopFetch(deps.desktop, place.pinned, IMPORT_TIMEOUT_SECS),
     };
   }
 

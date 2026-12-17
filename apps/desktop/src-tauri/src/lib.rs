@@ -633,6 +633,10 @@ struct SyncRequest {
     /// request then trusts exactly that certificate (`pinned.rs`) instead of the usual roots.
     #[serde(default)]
     pinned: Option<String>,
+    /// How long to wait for the answer, in seconds (`sync::request_timeout`): adding a text
+    /// through the computer waits longer than sync.
+    #[serde(default)]
+    timeout_secs: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -725,7 +729,7 @@ async fn sync_fetch(
     let host = url.host_str().unwrap_or_default().to_string();
     let mut builder = client
         .request(method, url)
-        .timeout(Duration::from_secs(120));
+        .timeout(sync::request_timeout(req.timeout_secs));
     for (name, value) in sync::request_headers(&req.headers) {
         builder = builder.header(name, value);
     }

@@ -139,6 +139,8 @@
               bodyBase64: req.body ? toBase64(req.body) : null,
               // "Connect a phone": trust only the computer's certificate from the QR code.
               pinned: req.pinned || null,
+              // Adding a text through the computer waits longer than sync (sync.rs).
+              timeoutSecs: req.timeoutSecs || null,
             },
           }).then(function (res) {
             return { status: res.status, headers: res.headers, body: fromBase64(res.bodyBase64) };

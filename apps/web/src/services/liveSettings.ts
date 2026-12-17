@@ -22,6 +22,7 @@ import type {
   NlpHealth,
   Settings,
 } from "./types.js";
+import { IMPORT_TIMEOUT_SECS } from "./liveSync.js";
 
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 
@@ -294,7 +295,11 @@ export function createLiveSettings({
     const pc = c.where === "none" ? await computerLanguageServer?.() : null;
     if (pc)
       return {
-        client: new NlpClient({ url: pc.url, fetch: withBearer(pc.fetch, pc.url, pc.token) }),
+        client: new NlpClient({
+          url: pc.url,
+          fetch: withBearer(pc.fetch, pc.url, pc.token),
+          timeoutMs: IMPORT_TIMEOUT_SECS * 1000,
+        }),
         computer: true,
       };
     return { client: await nlp(), computer: false };
