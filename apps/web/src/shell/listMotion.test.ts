@@ -2,7 +2,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { mockMatchMedia } from "../../../../packages/ui/src/test-fixtures.js";
 import { leaveThen } from "./listMotion.js";
 
-const anim = (..._args: unknown[]) => ({ finished: Promise.resolve(), cancel: vi.fn() });
+/** A stand-in for `Element.animate`: its arguments are read from the mock's calls. */
+const anim = (...args: unknown[]) => {
+  void args;
+  return { finished: Promise.resolve(), cancel: vi.fn() };
+};
 function list(n: number) {
   const ul = document.createElement("ul");
   for (let i = 0; i < n; i++) ul.append(document.createElement("li"));
@@ -33,9 +37,9 @@ it("the item fades, the rest close up, then the change is saved", async () => {
     { opacity: 1, scale: 1 },
     { opacity: 0, scale: 0.98 },
   ]);
-  expect(animate.mock.calls.some(([, o]) => (o as unknown as KeyframeAnimationOptions).duration === 200)).toBe(
-    true,
-  );
+  expect(
+    animate.mock.calls.some(([, o]) => (o as unknown as KeyframeAnimationOptions).duration === 200),
+  ).toBe(true);
   expect(commit).toHaveBeenCalledOnce();
 });
 
