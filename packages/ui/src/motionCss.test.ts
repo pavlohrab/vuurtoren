@@ -1,0 +1,119 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { cssRules } from "./test-fixtures.js";
+
+const read = (f: string) => readFileSync(f, "utf8");
+const css = read("src/styles.css");
+const commandPalette = read("src/CommandPalette.tsx");
+const RM = "@media (prefers-reduced-motion: reduce)";
+const rm = () => cssRules(css).filter((r) => r.at.includes(RM));
+const frames = (n: string) =>
+  cssRules(css)
+    .filter((r) => r.at.includes(`@keyframes ${n}`))
+    .map((r) => r.body)
+    .join();
+/** Where @app/ui renders a dialog, popover, tooltip or menu. */
+const UI_TSX = ["Overlay.tsx", "Select.tsx", "AddToAnki.tsx", "CommandPalette.tsx"].map((f) =>
+  read(`src/${f}`),
+);
+
+describe("motion tokens", () => {
+  it("--ease-out is the stronger curve; --ease-fill keeps the old one (D1)", () => {
+    expect(css).toMatch(/--ease-out:\s*cubic-bezier\(0\.23, 1, 0\.32, 1\);/);
+    expect(css).toMatch(/--ease-fill:\s*cubic-bezier\(0\.2, 0\.7, 0\.2, 1\);/);
+  });
+  it("every --dur-fill motion uses --ease-fill", () => {
+    expect(css).not.toMatch(/var\(--dur-fill\)\s+var\(--ease-(?!fill)/);
+  });
+  it("cssRules sees the token block", () => {
+    expect(cssRules(css).some((r) => r.body.includes("--dur-fast: 150ms"))).toBe(true);
+  });
+});
+
+describe("reduced motion (D2)", () => {
+  it("the global rule spares data-rm-fade, which may only fade", () => {
+    const global = rm().find((r) => r.body.includes("animation-duration: 0.001ms"))!;
+    expect(global.selector).toBe(
+      "*:not([data-rm-fade]), *:not([data-rm-fade])::before, *:not([data-rm-fade])::after",
+    );
+    expect(rm().find((r) => r.selector === "[data-rm-fade]")?.body).toMatch(
+      /transition-property:\s*opacity, visibility !important/,
+    );
+  });
+  it("dialogs, popovers, tooltips and menus fade in and out without moving", () => {
+    const swap = rm().find((r) => r.selector.includes(".k-dialog[data-rm-fade]"))!;
+    for (const c of [".k-overlay", ".k-dialog", ".k-popover", ".k-tooltip", ".k-select-content"])
+      expect(swap.selector).toContain(`${c}[data-rm-fade]`);
+    expect(swap.body).toMatch(/animation-name:\s*k-appear/);
+    expect(frames("k-appear")).not.toMatch(/transform/);
+    expect(frames("k-fade-out-plain")).not.toMatch(/transform/);
+  });
+  it("every dialog and popover in @app/ui is marked", () => {
+    const tag =
+      /<[A-Z][\w.]*\s[^>]*className=\{?[^>]*?"k-(overlay|dialog|popover|tooltip|select-content)(?![\w-])[^"]*"[^>]*>/g;
+    const found = UI_TSX.flatMap((f) => [...f.matchAll(tag)].map((m) => m[0]));
+    expect(found.length).toBeGreaterThanOrEqual(7);
+    for (const m of found) expect(m).toContain("data-rm-fade");
+  });
+});
+
+describe("the command palette and the field shake (B8, D6)", () => {
+  it("the command palette opens and closes at once", () => {
+    const rules = cssRules(css);
+    expect(
+      rules.some((r) => r.selector.includes(".k-command") && /animation:\s*k-/.test(r.body)),
+    ).toBe(false);
+    const still = rules.find((r) => r.selector.includes('.k-overlay--still[data-state="closed"]'))!;
+    expect(still.selector).toContain(".k-overlay--still,");
+    expect(still.body).toMatch(/animation:\s*none/);
+    // Later than the shared closed rule, so it wins at equal specificity.
+    expect(rules.indexOf(still)).toBeGreaterThan(
+      rules.findIndex((r) => r.selector.startsWith('.k-overlay[data-state="closed"]')),
+    );
+  });
+  it("the palette's overlay is the still one", () => {
+    expect(commandPalette).toMatch(/className="k-overlay k-overlay--still"/);
+  });
+  it("the field shake uses the tokens", () => {
+    expect(css).toMatch(/animation:\s*k-shake var\(--dur-slow\) var\(--ease-in-out\) 1;/);
+  });
+});
+
+describe("inspector tabs (C7)", () => {
+  it("slide 16px in --dur", () => {
+    expect(css).toMatch(/animation:\s*k-tab-in var\(--dur\) var\(--ease-out\) both/);
+    expect(css).toMatch(/transform:\s*translateX\(var\(--tab-from, 16px\)\)/);
+    expect(css).toMatch(/--tab-from:\s*-16px/);
+  });
+});
+
+describe("toasts (D4, D5)", () => {
+  it("enter by transition from below and swipe down", () => {
+    const rules = cssRules(css);
+    expect(
+      rules.find((r) => r.at.includes("@starting-style") && r.selector.includes(".k-toast"))?.body,
+    ).toMatch(/transform:\s*translateY\(100%\)/);
+    expect(rules.find((r) => r.selector === '.k-toast[data-swipe="move"]')?.body).toMatch(
+      /translateY\(var\(--radix-toast-swipe-move-y\)\)/,
+    );
+  });
+  it("the rise is only for Radix toasts, not the update banner that borrows .k-toast", () => {
+    const rules = cssRules(css);
+    const rise = rules.filter(
+      (r) =>
+        r.selector.split(",").some((s) => s.trim().startsWith(".k-toast")) &&
+        (r.at.includes("@starting-style") || /(^|;)\s*transition:/.test(r.body)) &&
+        !r.selector.includes("data-swipe"),
+    );
+    expect(rise.length).toBeGreaterThan(0);
+    for (const r of rise) expect(r.selector).toMatch(/^\.k-toast\[data-(state|rm-fade)\]/);
+  });
+  it("leave the way they came, and only fade under reduced motion", () => {
+    expect(frames("k-toast-out")).toMatch(/opacity:\s*0; transform:\s*translateY\(100%\)/);
+    const rmExit = rm().find((r) =>
+      r.selector.includes('.k-toast[data-rm-fade][data-state="closed"]'),
+    );
+    expect(rmExit?.body).toMatch(/animation-name:\s*k-fade-out-plain/);
+  });
+});

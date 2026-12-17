@@ -10,6 +10,7 @@ import type { RouterHistory } from "@tanstack/react-router";
 import { UpdateBanner } from "./pwa/PwaControls.js";
 import { installOwnVoice } from "./platform/ownVoice.js";
 import { installShare } from "./platform/share.js";
+import { useFollowHistory } from "./shell/viewTransition.js";
 
 export interface AppProps extends AppInfo {
   services: AppServices;
@@ -41,6 +42,8 @@ export function App({ services, history, notice, demo, onLeaveDemo, data, deskto
       }),
   );
   const [router] = useState(() => createAppRouter(history));
+  // A replace's screen change knows it is a replace (shell/viewTransition.ts).
+  useFollowHistory(router.history);
   // Android: a text or link shared to Vuurtoren opens Add text with it (platform/share.ts).
   useEffect(
     () =>

@@ -58,6 +58,7 @@ import { type WordInspectorHandle, useWordInspector } from "./useWordInspector.j
 import { pickContinue } from "../textPages.js";
 import { useToday } from "../today.js";
 import { useWideDesk } from "./words/WordsHome.js";
+import { UpLink } from "../shell/UpLink.js";
 
 export { countLessonToday };
 
@@ -1262,22 +1263,22 @@ function backFor(origin: string | undefined): BackTo | null {
 
 function BackLink({ back }: { back: BackTo }) {
   return back.to === "/" ? (
-    <Link to="/" className="k-btn k-btn--primary done-back">
+    <UpLink to="/" className="k-btn k-btn--primary done-back">
       {back.label}
-    </Link>
+    </UpLink>
   ) : back.to === "/read/$textId" ? (
-    <Link
+    <UpLink
       to={back.to}
       params={back.params}
       {...(back.search ? { search: back.search } : {})}
       className="k-btn k-btn--primary done-back"
     >
       {back.label}
-    </Link>
+    </UpLink>
   ) : (
-    <Link to={back.to} params={back.params} className="k-btn k-btn--primary done-back">
+    <UpLink to={back.to} params={back.params} className="k-btn k-btn--primary done-back">
       {back.label}
-    </Link>
+    </UpLink>
   );
 }
 
@@ -1645,9 +1646,9 @@ export function TopicPractice({ topicId }: { topicId: string }) {
       <Button variant="primary" onClick={again}>
         Practice again
       </Button>
-      <Link to="/grammar/$topic" params={{ topic: topic.id }} className="k-btn k-btn--secondary">
+      <UpLink to="/grammar/$topic" params={{ topic: topic.id }} className="k-btn k-btn--secondary">
         Back to {topic.title}
-      </Link>
+      </UpLink>
     </div>
   );
   return (

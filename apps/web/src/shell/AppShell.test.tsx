@@ -67,3 +67,25 @@ describe("AppShell: the More sheet theme item", () => {
     localStorage.removeItem("vuurtoren-theme");
   });
 });
+
+describe("AppShell: the More sheet", () => {
+  it("stays in the page while closed, inert and hidden from screen readers", async () => {
+    const history = createMemoryHistory({ initialEntries: ["/settings"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    const more = await screen.findByRole("button", { name: /More/ });
+    const sheet = document.getElementById("nav-more-sheet")!;
+    expect(sheet).toHaveAttribute("inert");
+    expect(sheet).toHaveAttribute("aria-hidden", "true");
+    expect(sheet).toHaveAttribute("data-rm-fade");
+    // Closed, it is no menu: the reader keeps its bar while a menu is open (ReaderPage.tsx).
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.querySelector(".nav-more-scrim")).toHaveAttribute("data-rm-fade");
+    await userEvent.click(more);
+    expect(sheet).toHaveAttribute("data-open");
+    expect(sheet).not.toHaveAttribute("inert");
+    expect(screen.getByRole("menu", { name: "More" })).toBeInTheDocument();
+    await userEvent.click(more);
+    expect(sheet).not.toHaveAttribute("data-open");
+    expect(sheet).toHaveAttribute("inert");
+  });
+});

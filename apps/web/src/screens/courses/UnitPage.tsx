@@ -26,6 +26,7 @@ import type { UnitGrammarTopic, UnitView, UnitWordView } from "../../services/co
 import { AddWordsDialog } from "./AddWordsDialog.js";
 import { BookExercise } from "./BookExercise.js";
 import "./courses.css";
+import { UpLink } from "../../shell/UpLink.js";
 
 /** Word state, or the card status for unit words that have no card at all. */
 function UnitWordState({ state }: { state: UnitWordView["state"] }) {
@@ -302,9 +303,9 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
         <PageHeader
           title="Unit not found"
           lede={
-            <Link to="/courses/$courseId" params={{ courseId }}>
+            <UpLink to="/courses/$courseId" params={{ courseId }}>
               Back to the course
-            </Link>
+            </UpLink>
           }
         />
       </div>
@@ -373,9 +374,9 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
     <div className="page">
       <PageHeader
         back={
-          <Link to="/courses/$courseId" params={{ courseId }}>
+          <UpLink to="/courses/$courseId" params={{ courseId }}>
             <ArrowLeft size={14} aria-hidden /> {u.course.title}
-          </Link>
+          </UpLink>
         }
         title={u.unit.title}
         lede={

@@ -38,6 +38,7 @@ import {
   EmptyState,
   Reader,
   type ReaderMode,
+  scrollBehavior,
   SideBySide,
   Skeleton,
   type StructureNote,
@@ -94,6 +95,7 @@ import { pageNeedsHelp } from "./reader/pageNeedsHelp.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
 import { isTourTap } from "../shell/tourTap.js";
+import { UpLink } from "../shell/UpLink.js";
 
 /** From this many tapped words, the end of the text offers to practice them. */
 const PRACTICE_FROM = 2;
@@ -1044,7 +1046,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setHitIndex(next);
     const first = focusHits[next]?.tokens[0];
     const el = document.querySelector<HTMLElement>(`.k-reader [data-i="${first}"]`);
-    el?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    el?.scrollIntoView?.({ block: "center", behavior: scrollBehavior() });
     el?.focus({ preventScroll: true });
   };
 
@@ -1172,9 +1174,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           title="Waiting for your computer to prepare this text"
           description="It opens here when it's ready."
           action={
-            <Link to="/" className="k-btn k-btn--secondary">
+            <UpLink to="/" className="k-btn k-btn--secondary">
               Back to library
-            </Link>
+            </UpLink>
           }
         />
       </div>
@@ -1199,9 +1201,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               <Button variant="primary" onClick={() => void reading.refetch()}>
                 Retry
               </Button>
-              <Link to="/" className="k-btn">
+              <UpLink to="/" className="k-btn">
                 Back to Read
-              </Link>
+              </UpLink>
             </div>
           }
         />
@@ -1223,7 +1225,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     return (
       <div className="reader-page">
         <article className="reader-plain">
-          <Link to="/">Back to library</Link>
+          <UpLink to="/">Back to library</UpLink>
           <h1>{data.text.title}</h1>
           <p className="k-hint" role="status">
             {reading.isFetching ? "Preparing word help…" : "Word help is unavailable for now."}
@@ -1250,9 +1252,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           title={data ? "There is nothing to read here yet" : "This text was not found"}
           description={data ? "The text has no readable words." : "It may have been deleted."}
           action={
-            <Link to="/" className="k-btn k-btn--primary">
+            <UpLink to="/" className="k-btn k-btn--primary">
               Back to Read
-            </Link>
+            </UpLink>
           }
         />
       </div>
@@ -1455,7 +1457,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               <>
                 {/* The reader on a phone has no tab bar: the way back to Read. */}
                 {flow ? (
-                  <Link
+                  <UpLink
                     to="/"
                     className="rbar-back"
                     aria-label="Back to library"
@@ -1463,7 +1465,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                   >
                     <ChevronLeft size={20} aria-hidden />
                     <span className="rbar-back-label">Library</span>
-                  </Link>
+                  </UpLink>
                 ) : null}
                 {flow ? <span className="rbar-title">{data.text.title}</span> : null}
                 <span className="rbar-known" title={knownTitle}>
@@ -1587,9 +1589,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                   />
                 </span>
                 {/* On a computer the way back is always in the bar; the phone has ‹ or tabs. */}
-                <Link to="/" className="rbar-home">
+                <UpLink to="/" className="rbar-home">
                   Back to library
-                </Link>
+                </UpLink>
               </>,
               toolbarEl,
             )
@@ -1601,9 +1603,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         />
         {readingFocus ? (
           <div className="reader-focus-exits">
-            <Link to="/" className="reader-focus-exit">
+            <UpLink to="/" className="reader-focus-exit">
               Back to library
-            </Link>
+            </UpLink>
             <button
               type="button"
               className="reader-focus-exit"
@@ -1694,9 +1696,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {flow ? (
           <div className="book-margin" aria-hidden={!bare}>
             {/* The phone's way back while the controls are hidden. */}
-            <Link to="/" className="book-margin-back" tabIndex={bare ? 0 : -1}>
+            <UpLink to="/" className="book-margin-back" tabIndex={bare ? 0 : -1}>
               <span aria-hidden>‹</span> Library
-            </Link>
+            </UpLink>
             <span className="book-margin-title">{data.text.title}</span>
             <button
               type="button"

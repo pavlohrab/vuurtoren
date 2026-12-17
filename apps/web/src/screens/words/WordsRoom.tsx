@@ -19,6 +19,7 @@ import {
   starterIndex,
 } from "./levels.js";
 import "./wordsRoom.css";
+import { UpLink } from "../../shell/UpLink.js";
 
 /** With a level filter or grouping, every word is read and then narrowed. */
 export const ALL_WORDS = 100_000;
@@ -94,13 +95,13 @@ export function WordsRoom({ origin }: { origin?: "practice" | "more" | undefined
           <ChevronLeft size={16} aria-hidden /> Back
         </button>
       ) : origin ? (
-        <Link to="/practice" className="words-room-back">
+        <UpLink to="/practice" className="words-room-back">
           <ChevronLeft size={16} aria-hidden /> Practice
-        </Link>
+        </UpLink>
       ) : (
-        <Link to="/words" className="words-room-back">
+        <UpLink to="/words" className="words-room-back">
           <ChevronLeft size={16} aria-hidden /> Words
-        </Link>
+        </UpLink>
       )}
       <p className="words-room-summary" aria-label="Where you are">
         {level ? (

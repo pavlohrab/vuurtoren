@@ -59,8 +59,8 @@
   }
 }
 @media (max-width: 699px) {
-  :root .nav-link svg,
-  :root .nav-more svg,
+  :root .nav-link .nav-icon::before,
+  :root .nav-more .nav-icon::before,
   :root .nav-link .nav-badge {
     border-radius: 999px;
   }

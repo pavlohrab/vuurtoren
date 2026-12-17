@@ -16,9 +16,10 @@ export function Dialog({ open, onOpenChange, title, description, children }: Dia
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
-        <RDialog.Overlay className="k-overlay" />
+        <RDialog.Overlay className="k-overlay" data-rm-fade="" />
         <RDialog.Content
           className="k-dialog"
+          data-rm-fade=""
           {...(description ? {} : { "aria-describedby": undefined })}
         >
           <RDialog.Title className="k-dialog-title">{title}</RDialog.Title>
@@ -63,6 +64,7 @@ export function Popover({
       <RPopover.Portal>
         <RPopover.Content
           className={className ? `k-popover ${className}` : "k-popover"}
+          data-rm-fade=""
           align={align}
           sideOffset={6}
           collisionPadding={12}
@@ -121,6 +123,7 @@ export function AnchoredPopover({
       <RPopover.Portal>
         <RPopover.Content
           className={className ? `k-popover ${className}` : "k-popover"}
+          data-rm-fade=""
           side={side}
           align={align}
           sideOffset={8}
@@ -160,7 +163,7 @@ export function Tooltip({ content, children, side = "top" }: TooltipProps) {
     <RTooltip.Root>
       <RTooltip.Trigger asChild>{children}</RTooltip.Trigger>
       <RTooltip.Portal>
-        <RTooltip.Content className="k-tooltip" side={side} sideOffset={6}>
+        <RTooltip.Content className="k-tooltip" data-rm-fade="" side={side} sideOffset={6}>
           {content}
         </RTooltip.Content>
       </RTooltip.Portal>

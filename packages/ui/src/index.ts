@@ -21,6 +21,7 @@ export * from "./AddToAnki.js";
 export * from "./Logo.js";
 export * from "./TextCover.js";
 export * from "./readingThemes.js";
+export * from "./motion.js";
 export {
   NativeModeContext,
   NativeModeKnownContext,

@@ -3,6 +3,7 @@
  * opens, a buzz on a miss. Remembered per device (localStorage),
  * all on except the buzz. Movement also stops when the system asks for less motion.
  */
+import { prefersLessMotion } from "@app/ui";
 import { useEffect, useState } from "react";
 
 export interface PracticeFeel {
@@ -63,10 +64,7 @@ export function useFeel(): PracticeFeel {
 
 /** Movement is on, and the system doesn't ask for less motion. */
 export function moving(feel: PracticeFeel): boolean {
-  return (
-    feel.movement &&
-    !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)
-  );
+  return feel.movement && !prefersLessMotion();
 }
 
 // --- the sounds: made with Web Audio, no files; quiet, under the Dutch voice ---

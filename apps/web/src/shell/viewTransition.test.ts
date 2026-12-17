@@ -1,0 +1,70 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { renderHook } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createAppRouter } from "../router.js";
+import {
+  backTransition,
+  followHistory,
+  routerViewTransition,
+  useFollowHistory,
+  viewTransitionTypes,
+} from "./viewTransition.js";
+
+const at = (i: number) => ({ state: { __TSR_index: i } });
+
+describe("view transition types", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("a push is forward, a history back is back", () => {
+    expect(viewTransitionTypes({ fromLocation: at(3), toLocation: at(4) })).toEqual(["forward"]);
+    expect(viewTransitionTypes({ fromLocation: at(4), toLocation: at(3) })).toEqual(["back"]);
+  });
+  it("a replace (a filter, a search keystroke) has no transition", () => {
+    expect(viewTransitionTypes({ fromLocation: at(4), toLocation: at(4) })).toBe(false);
+  });
+  it("the first screen has no transition", () => {
+    expect(viewTransitionTypes({ toLocation: at(0) })).toBe(false);
+  });
+  it("no transition at all where the browser has no transition types", () => {
+    vi.stubGlobal("CSS", { supports: () => false });
+    expect(routerViewTransition()).toBe(false);
+    vi.stubGlobal("CSS", { supports: () => true });
+    expect(routerViewTransition()).toMatchObject({ types: expect.any(Function) });
+  });
+  it("a replace has no transition even when the router still holds an older screen", () => {
+    // A <Navigate replace> while the tab's own screen loads: the router's last resolved screen
+    // is the one before the tab, one index lower.
+    vi.stubGlobal("CSS", { supports: () => true });
+    let tell: (e: { action: { type: string } }) => void = () => {};
+    const stop = followHistory({ subscribe: (cb) => ((tell = cb), () => {}) });
+    const vt = routerViewTransition();
+    if (!vt) throw new Error("no transition");
+    tell({ action: { type: "REPLACE" } });
+    expect(vt.types({ fromLocation: at(3), toLocation: at(4) })).toBe(false);
+    tell({ action: { type: "PUSH" } });
+    expect(vt.types({ fromLocation: at(3), toLocation: at(4) })).toEqual(["forward"]);
+    stop();
+  });
+  it("backTransition is off where the browser has no types", () => {
+    vi.stubGlobal("CSS", { supports: () => false });
+    expect(backTransition()).toBe(false);
+    vi.stubGlobal("CSS", { supports: () => true });
+    expect(backTransition()).toEqual({ types: ["back"] });
+  });
+});
+
+describe("following history", () => {
+  it("a router not yet drawn still loads on navigate (no subscriber of ours)", async () => {
+    const router = createAppRouter(createMemoryHistory({ initialEntries: ["/library"] }));
+    expect(router.history.subscribers.size).toBe(0);
+    await router.navigate({ to: "/settings" });
+    expect(router.state.location.pathname).toBe("/settings");
+  });
+  it("follows from inside the tree: one subscriber under StrictMode, none after unmount", () => {
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    const { unmount } = renderHook(() => useFollowHistory(history), { wrapper: StrictMode });
+    expect(history.subscribers.size).toBe(1);
+    unmount();
+    expect(history.subscribers.size).toBe(0);
+  });
+});

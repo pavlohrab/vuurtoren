@@ -31,6 +31,7 @@ import {
 } from "./textWordsActions.js";
 
 import "./textWords.css";
+import { UpLink } from "../../shell/UpLink.js";
 
 const SOURCE_LABEL: Record<TextWordItem["source"], string | null> = {
   introduce: null,
@@ -218,9 +219,9 @@ export function TextWords({ textId }: { textId: string }) {
     <div className="page page--list tw-page">
       <PageHeader
         back={
-          <Link to="/read/$textId" params={{ textId }}>
+          <UpLink to="/read/$textId" params={{ textId }}>
             <ArrowLeft size={14} aria-hidden /> {title ?? "Back to the text"}
-          </Link>
+          </UpLink>
         }
         title="Words from this text"
         lede={
@@ -288,9 +289,9 @@ export function TextWords({ textId }: { textId: string }) {
           description="You knew every word here, so there is nothing to add."
           action={
             <>
-              <Link to="/read/$textId" params={{ textId }} className="k-btn k-btn--primary">
+              <UpLink to="/read/$textId" params={{ textId }} className="k-btn k-btn--primary">
                 <ArrowLeft size={16} aria-hidden /> Back to the text
-              </Link>
+              </UpLink>
               <Link to="/" className="k-btn k-btn--ghost">
                 Read
               </Link>

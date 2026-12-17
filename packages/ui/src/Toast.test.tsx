@@ -1,0 +1,108 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ToastProvider, useToast } from "./Toast.js";
+
+function Push({ title }: { title: string }) {
+  const toast = useToast();
+  return <button onClick={() => toast(title)}>push</button>;
+}
+
+describe("toasts", () => {
+  it("a closed toast stays until its exit animation ends, then leaves", async () => {
+    render(
+      <ToastProvider>
+        <Push title="Saved" />
+      </ToastProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "push" }));
+    const toast = screen.getByText("Saved").closest(".k-toast")!;
+    act(() => {
+      toast.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(toast).toHaveAttribute("data-state", "closed");
+    expect(toast).toBeInTheDocument();
+    fireEvent.animationEnd(toast);
+    await waitFor(() => expect(screen.queryByText("Saved")).toBeNull());
+  });
+  it("toasts are marked to keep their fade under reduced motion, and carry their id", async () => {
+    render(
+      <ToastProvider>
+        <Push title="Saved" />
+      </ToastProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "push" }));
+    const toast = screen.getByText("Saved").closest(".k-toast");
+    expect(toast).toHaveAttribute("data-rm-fade");
+    expect(toast).toHaveAttribute("data-toast-id");
+  });
+});
+
+describe("toast stack moves (FLIP)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+  });
+  /**
+   * The stack as a bottom-anchored list: each toast is 40px high with 10px between, so a new
+   * one lifts the others by 50px. Every WAAPI move is recorded.
+   */
+  function stage() {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const all = [...document.querySelectorAll(".k-toast[data-toast-id]")];
+      const i = all.indexOf(this);
+      return new DOMRect(0, i < 0 ? 0 : 400 - (all.length - i) * 50, 300, 40);
+    });
+    const moves: { el: Element; cancel: ReturnType<typeof vi.fn> }[] = [];
+    Object.assign(HTMLElement.prototype, {
+      animate(this: Element) {
+        const move = { el: this, cancel: vi.fn() };
+        moves.push(move);
+        return move;
+      },
+    });
+    return moves;
+  }
+  function Page() {
+    const toast = useToast();
+    return <button onClick={() => toast("Saved")}>push</button>;
+  }
+  async function twoToasts() {
+    const moves = stage();
+    const view = render(
+      <ToastProvider>
+        <Page />
+      </ToastProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "push" }));
+    expect(moves).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: "push" }));
+    // The second toast lifts the first.
+    expect(moves).toHaveLength(1);
+    return { moves, view };
+  }
+  it("a render that changes no toast leaves a running move alone", async () => {
+    const { moves, view } = await twoToasts();
+    view.rerender(
+      <ToastProvider>
+        <Page />
+        <p>more</p>
+      </ToastProvider>,
+    );
+    expect(moves[0]!.cancel).not.toHaveBeenCalled();
+    expect(moves).toHaveLength(1);
+  });
+  it("a toast whose box stays put keeps its move when another changes", async () => {
+    const { moves } = await twoToasts();
+    const second = screen.getAllByText("Saved")[1]!.closest(".k-toast")!;
+    act(() => {
+      second.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    // Closing, the second toast is still in the page: the first has not moved.
+    expect(second).toHaveAttribute("data-state", "closed");
+    expect(moves[0]!.cancel).not.toHaveBeenCalled();
+    expect(moves).toHaveLength(1);
+  });
+});

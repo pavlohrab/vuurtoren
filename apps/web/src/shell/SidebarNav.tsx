@@ -112,7 +112,9 @@ export const SidebarNav = memo(function SidebarNav({
         aria-controls="nav-more-sheet"
         onClick={() => setMoreOpen(!moreOpen)}
       >
-        <Ellipsis size={18} />
+        <span className="nav-icon">
+          <Ellipsis size={18} />
+        </span>
         <span className="nav-label">More</span>
         <FeedbackDot />
       </button>
@@ -164,10 +166,12 @@ function NavLink({
       className={className}
       title={label}
       activeOptions={{ exact: active !== undefined, includeSearch: false }}
+      // A tab changes the content at once; only its pill moves.
+      viewTransition={false}
       data-active={active || undefined}
       aria-current={active ? "page" : undefined}
     >
-      {icon}
+      <span className="nav-icon">{icon}</span>
       <span className="nav-label">{label}</span>
       {beta ? (
         <span className="beta-tag" aria-hidden>

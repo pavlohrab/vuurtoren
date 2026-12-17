@@ -1,0 +1,584 @@
+/**
+ * The motion pass (.plan/notes/motion-pass/plan.md): what each moment does now, with stills at
+ * 412 and 1440 in the report.
+ */
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { flowX, openDemoStory, swipe } from "./reader.js";
+import {
+  WIDTHS,
+  finishAll,
+  freezeAt,
+  holdNext,
+  recordViewTransitions,
+  sampleTransform,
+  still,
+} from "./motionStills.js";
+
+/**
+ * Does `act`, waits for the view transition it starts, then holds every animation `ms` in, in the same
+ * frame (a 200 ms transition can end between two round trips on a busy machine). Returns the
+ * names of the transition's animations.
+ */
+async function holdTransition(page: Page, ms: number, act: () => Promise<void>): Promise<string[]> {
+  // A transition still running from the last step would be the one held.
+  await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));
+  const held = page.evaluate(
+    (t) =>
+      new Promise<string[]>((done) => {
+        const look = () => {
+          const all = document.getAnimations();
+          const vt = all.some((a) =>
+            (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition-new"),
+          );
+          if (!vt) return void requestAnimationFrame(look);
+          for (const a of all) {
+            a.pause();
+            a.currentTime = t;
+          }
+          done(
+            all
+              .filter((a) =>
+                (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition"),
+              )
+              .map((a) => (a as CSSAnimation).animationName),
+          );
+        };
+        look();
+      }),
+    ms,
+  );
+  await act();
+  return held;
+}
+const types = (page: Page) => page.evaluate(() => window.__vt ?? []);
+
+test("D1: the word sheet rises on the spring; fills use the old curve", async ({ page }, info) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/?demo");
+  const fill = page.locator(".k-cover-meter > span, .k-meter-fill").first();
+  await expect(fill).toBeAttached({ timeout: 20000 });
+  expect(await fill.evaluate((el) => getComputedStyle(el).animationTimingFunction)).toBe(
+    "cubic-bezier(0.2, 0.7, 0.2, 1)",
+  );
+  await page.goto("/read/t-utrecht?demo");
+  await page.locator(".k-tok").first().click();
+  await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "open");
+  const panel = page.locator(".inspector-panel");
+  expect(await panel.evaluate((el) => getComputedStyle(el).transitionTimingFunction)).toContain(
+    "cubic-bezier(0.25, 1.12, 0.4, 1)",
+  );
+  await freezeAt(page, 100);
+  await still(page, info, "d1-sheet-412");
+});
+
+test("D2: a dialog fades without moving under reduced motion", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?demo");
+  await page
+    .getByRole("button", { name: /^More for / })
+    .first()
+    .click();
+  // Sample from the first frame the dialog is in the page.
+  const sampled = page.evaluate(
+    () =>
+      new Promise<{ t: string[]; o: number[] }>((done) => {
+        const t: string[] = [];
+        const o: number[] = [];
+        const wait = () => {
+          const el = document.querySelector(".k-dialog");
+          if (!el) return requestAnimationFrame(wait);
+          const read = () => {
+            const cs = getComputedStyle(el);
+            t.push(cs.transform);
+            o.push(Number(cs.opacity));
+            if (t.length < 5) setTimeout(read, 50);
+            else done({ t, o });
+          };
+          read();
+        };
+        wait();
+      }),
+  );
+  await page.getByRole("menuitem", { name: /^Delete/ }).click();
+  const { t: transforms, o: opacity } = await sampled;
+  const rest = await page.locator(".k-dialog").evaluate((el) => getComputedStyle(el).transform);
+  expect(rest).toMatch(/^matrix\(1, 0, 0, 1, /);
+  expect(transforms).toEqual(transforms.map(() => rest));
+  expect(opacity.some((o) => o < 1)).toBe(true);
+  expect(opacity).toEqual([...opacity].sort((a, b) => a - b));
+  await expect(page.locator(".k-dialog")).toHaveCSS("opacity", "1");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator(".k-dialog")).toHaveCount(0, { timeout: 300 });
+});
+
+for (const w of WIDTHS) {
+  test(`A3 B1: a push slides forward; tabs and search do not (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w < 700 ? 915 : 900 });
+    await recordViewTransitions(page);
+    await page.goto("/?demo");
+    const story = page.locator('a[href^="/read/"]').first();
+    await expect(story).toBeVisible({ timeout: 20000 });
+    // A tab (phone) or a sidebar link (computer) changes the content at once.
+    await page.locator(".nav-link", { hasText: "Words" }).first().click();
+    await expect(page).toHaveURL(/\/words/);
+    await expect(page.locator("#content h1").first()).toBeVisible();
+    expect(await types(page)).toEqual([]);
+    if (w === 1440) {
+      // The list is computers only; a search keystroke replaces the URL.
+      await page.goto("/words/all?layout=list&demo");
+      const search = page.getByRole("searchbox", { name: "Search" });
+      await expect(search).toBeVisible({ timeout: 20000 });
+      await search.fill("huis");
+      await expect(page).toHaveURL(/q=huis/);
+      expect(await types(page)).toEqual([]);
+    }
+    await page.goto("/?demo");
+    await expect(story).toBeVisible({ timeout: 20000 });
+    const names = await holdTransition(page, 100, () => story.click());
+    expect(await types(page)).toEqual([["forward"]]);
+    expect(names).toEqual(expect.arrayContaining(["k-vt-out", "k-vt-in-forward"]));
+    await still(page, info, `b1-push-${w}`);
+  });
+}
+
+test("A3: no transition where the browser has no view-transition types", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() => {
+    const supports = CSS.supports.bind(CSS);
+    CSS.supports = ((...a: [string]) =>
+      String(a[0]).includes("active-view-transition-type") ? false : supports(...a)) as never;
+  });
+  await recordViewTransitions(page);
+  await page.goto("/?demo");
+  const story = page.locator('a[href^="/read/"]').first();
+  await expect(story).toBeVisible({ timeout: 20000 });
+  await story.click();
+  await expect(page).toHaveURL(/\/read\//);
+  expect(await types(page)).toEqual([]);
+});
+
+for (const w of WIDTHS) {
+  test(`B2: Back slides back (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w < 700 ? 915 : 900 });
+    await recordViewTransitions(page);
+    const goBack = async (back: Locator, name?: string) => {
+      await expect(back).toBeVisible({ timeout: 20000 });
+      const names = await holdTransition(page, 100, () => back.click());
+      expect((await types(page)).at(-1)).toEqual(["back"]);
+      expect(names).toEqual(expect.arrayContaining(["k-vt-in-back"]));
+      if (name) await still(page, info, name);
+      await finishAll(page);
+    };
+    if (w === 412) {
+      // All settings: shown on phones, where a section is its own page.
+      await page.goto("/settings?section=words&demo");
+      await goBack(page.locator(".settings-back"), `b2-back-${w}`);
+    }
+    // The reader's Back to library: the margin's ‹ Library on a phone, the toolbar link on a
+    // computer.
+    await page.goto("/?demo");
+    const story = page.locator('a[href^="/read/"]').first();
+    await expect(story).toBeVisible({ timeout: 20000 });
+    await story.click();
+    await finishAll(page);
+    await goBack(
+      page.locator(w === 412 ? ".book-margin-back" : ".rbar-home"),
+      w === 1440 ? `b2-back-${w}` : undefined,
+    );
+  });
+}
+
+test("B3: the tapped tab's pill grows (412); the sidebar stays as it was (1440)", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/?demo");
+  await expect(page.locator('a[href^="/read/"]').first()).toBeVisible({ timeout: 20000 });
+  const words = page.locator(".nav-link", { hasText: "Words" }).first();
+  // Watch every frame for a second from before the tap: the pill's transition is 150 ms.
+  const watching = page.evaluate(
+    () =>
+      new Promise<{ tab: string; kind: string; duration: unknown }[]>((done) => {
+        const seen = new Map<Animation, { tab: string; kind: string; duration: unknown }>();
+        const t0 = performance.now();
+        const look = () => {
+          for (const a of document.getAnimations()) {
+            const effect = a.effect as KeyframeEffect | null;
+            const tab = effect?.target?.closest(".nav-link");
+            if (effect?.pseudoElement !== "::before" || !tab || seen.has(a)) continue;
+            seen.set(a, {
+              tab: tab.textContent ?? "",
+              kind: a.constructor.name,
+              duration: effect.getTiming().duration,
+            });
+          }
+          if (performance.now() - t0 < 1000) requestAnimationFrame(look);
+          else done([...seen.values()]);
+        };
+        look();
+      }),
+  );
+  await words.click();
+  const seen = await watching;
+  expect(seen.filter((s) => s.kind === "CSSTransition").map((s) => s.tab)).toEqual(
+    expect.arrayContaining([expect.stringContaining("Words")]),
+  );
+  expect(seen.some((s) => s.tab?.includes("Read"))).toBe(false);
+  expect(seen.every((s) => s.duration === 150)).toBe(true);
+  expect(
+    await words.evaluate(
+      (el) => getComputedStyle(el.querySelector(".nav-icon")!, "::before").borderRadius,
+    ),
+  ).toBe("999px");
+  // The still: tap Practice and hold its pill 75 ms in.
+  const held = page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const look = () => {
+          const pill = document
+            .getAnimations()
+            .find(
+              (a) =>
+                (a.effect as KeyframeEffect | null)?.pseudoElement === "::before" &&
+                (a.effect as KeyframeEffect).target?.closest(".nav-link"),
+            );
+          if (!pill) return void requestAnimationFrame(look);
+          pill.pause();
+          pill.currentTime = 75;
+          done();
+        };
+        look();
+      }),
+  );
+  await page.locator(".nav-link", { hasText: "Practice" }).first().click();
+  await held;
+  await still(page, info, "b3-tab-412");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await finishAll(page);
+  await still(page, info, "b3-sidebar-1440");
+});
+
+test("B7: More grows from its tab, leaves by fading, and a quick second tap reverses it", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/?demo");
+  await expect(page.locator('a[href^="/read/"]').first()).toBeVisible({ timeout: 20000 });
+  const more = page.locator(".nav-more");
+  const sheet = page.locator(".nav-more-sheet");
+  // Taps at the More tab's place, as a finger does: while the sheet is open, the tap lands on
+  // its scrim, which closes it.
+  const box = (await more.boundingBox())!;
+  const tap = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await tap();
+  await freezeAt(page, 75);
+  await still(page, info, "b7-open-412");
+  await finishAll(page);
+  await expect(sheet).toHaveCSS("opacity", "1");
+  await tap(); // closes
+  await expect(sheet).toBeHidden();
+  // Two taps 60 ms apart: it opens, turns round and ends closed.
+  await tap();
+  await page.waitForTimeout(60);
+  await tap();
+  await page.waitForTimeout(400);
+  await expect(sheet).toBeHidden();
+  await expect(sheet).toHaveCSS("opacity", "0");
+  // Reduced motion: it fades in and never moves.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const moved = sampleTransform(page, ".nav-more-sheet", 75, 150);
+  await tap();
+  expect(new Set(await moved)).toEqual(new Set(["none"]));
+  expect(await sheet.evaluate((el) => getComputedStyle(el).transitionDuration)).toMatch(/0\.2s/);
+  await expect(sheet).toHaveCSS("opacity", "1");
+  await tap();
+  await expect(sheet).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(sheet).toHaveCSS("display", "none");
+});
+
+test("B8: the palette opens and closes at once", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?demo");
+  await expect(page.locator('a[href^="/read/"]').first()).toBeVisible({ timeout: 20000 });
+  await page.keyboard.press("Control+k");
+  const palette = page.locator(".k-command");
+  await expect(palette).toBeVisible();
+  const moving = await page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .map((a) => (a.effect as KeyframeEffect | null)?.target)
+        .filter((t) => t?.closest(".k-command, .k-overlay")).length,
+  );
+  expect(moving).toBe(0);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(page.locator(".k-overlay")).toHaveCount(0, { timeout: 100 });
+  await expect(palette).toHaveCount(0, { timeout: 100 });
+});
+
+/** translateY of a computed transform ("none" is 0). */
+const ty = (t: string) => {
+  if (t === "none") return 0;
+  const n = t
+    .slice(t.indexOf("(") + 1, -1)
+    .split(",")
+    .map(Number);
+  return t.startsWith("matrix3d") ? n[13]! : n[5]!;
+};
+
+test.describe("C3: the sheet closes from where it is, and a second input takes over", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+
+  test("open and close, at their speeds", async ({ page }, info) => {
+    await openDemoStory(page);
+    const shell = page.locator(".shell");
+    const panel = page.locator(".inspector-panel");
+    const words = page.locator(".book > .book-inner .k-tok");
+    await holdNext(page, ".book-vp, .scroll-lift, .inspector-panel", 150, () => words.nth(3).tap());
+    await still(page, info, "sheet-open-412");
+    // The text's lift keeps --dur: at --dur-slow (C5) scroll-flow's phone tests time out.
+    expect(
+      await page.locator(".book-vp").evaluate((el) => getComputedStyle(el).transitionDuration),
+    ).toBe("0.2s");
+    await finishAll(page);
+    await expect(shell).toHaveAttribute("data-inspector", "open");
+    const close = page.getByRole("button", { name: "Close the word panel (Esc)" });
+    await holdNext(page, ".inspector-panel", 150, () => close.tap());
+    await still(page, info, "c3-close-412");
+    expect(await panel.evaluate((el) => getComputedStyle(el).transitionDuration)).toMatch(/^0\.2s/);
+    await finishAll(page);
+    await expect(shell).toHaveAttribute("data-inspector", "closed");
+  });
+
+  test("(a) a word tapped mid-way through the close opens the sheet from where it is", async ({
+    page,
+  }) => {
+    await openDemoStory(page);
+    const shell = page.locator(".shell");
+    const panel = page.locator(".inspector-panel");
+    const words = page.locator(".book > .book-inner .k-tok");
+    await words.nth(3).tap();
+    await expect(panel).toHaveAttribute("data-sheet", "peek");
+    await page.waitForTimeout(500);
+    const height = await panel.evaluate((el) => el.getBoundingClientRect().height);
+    // Every frame's place and time, from before the close to after the reopen.
+    const frames = page.evaluate(
+      () =>
+        new Promise<[number, number][]>((done) => {
+          const sheet = document.querySelector(".inspector-panel")!;
+          const out: [number, number][] = [];
+          const t0 = performance.now();
+          const look = (now: number) => {
+            const t = getComputedStyle(sheet).transform;
+            out.push([now, t === "none" ? 0 : new DOMMatrix(t).m42]);
+            if (now - t0 < 900) requestAnimationFrame(look);
+            else done(out);
+          };
+          requestAnimationFrame(look);
+        }),
+    );
+    // Close, and once the sheet is on its way down (about 80 ms in), another word: clicks from
+    // the page itself, since a tap from the test takes longer than the close.
+    await page.evaluate(() => {
+      const sheet = document.querySelector(".inspector-panel")!;
+      const y = () => new DOMMatrix(getComputedStyle(sheet).transform).m42;
+      const y0 = y();
+      document.querySelector<HTMLElement>('[aria-label="Close the word panel (Esc)"]')!.click();
+      const t0 = performance.now();
+      const wait = () => {
+        if (y() > y0 + 30 || performance.now() - t0 > 1000)
+          document.querySelectorAll<HTMLElement>(".book > .book-inner .k-tok")[6]!.click();
+        else requestAnimationFrame(wait);
+      };
+      requestAnimationFrame(wait);
+    });
+    const f = await frames;
+    // No frame moves faster than the sheet's own curves ever do (under 7 px/ms; a restart from
+    // the peek or from the bottom would be a whole move in one frame).
+    for (let k = 1; k < f.length; k++) {
+      const [t, y] = f[k]!;
+      const [t0, y0] = f[k - 1]!;
+      expect(Math.abs(y - y0), `frame ${k}`).toBeLessThanOrEqual(7 * (t - t0) + 2);
+    }
+    // It turned round on the way down, before the bottom.
+    const ys = f.map(([, y]) => y);
+    const low = Math.max(...ys);
+    expect(low).toBeGreaterThan(ys[0]! + 10);
+    expect(low).toBeLessThan(height - 10);
+    await expect(shell).toHaveAttribute("data-inspector", "open");
+    await expect(panel).toHaveAttribute("data-sheet", "peek");
+  });
+
+  test("(b) a drag down let go past 56 px goes on down and closes", async ({ page }) => {
+    await openDemoStory(page);
+    const panel = page.locator(".inspector-panel");
+    await page.locator(".book > .book-inner .k-tok").nth(3).tap();
+    await expect(panel).toHaveAttribute("data-sheet", "peek");
+    await page.waitForTimeout(500);
+    // A touch drag of 120 px down on the grip, then every frame's place for 350 ms.
+    const ys = await panel.locator(".sheet-grip").evaluate(
+      (el) =>
+        new Promise<number[]>((done) => {
+          const r = el.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const y0 = r.top + r.height / 2;
+          const at = (type: string, y: number) =>
+            new PointerEvent(type, {
+              pointerType: "touch",
+              isPrimary: true,
+              pointerId: 9,
+              button: 0,
+              buttons: type === "pointerup" ? 0 : 1,
+              clientX: x,
+              clientY: y,
+              bubbles: true,
+            } as PointerEventInit);
+          el.dispatchEvent(at("pointerdown", y0));
+          for (let i = 1; i <= 6; i++) el.dispatchEvent(at("pointermove", y0 + i * 20));
+          el.dispatchEvent(at("pointerup", y0 + 120));
+          const sheet = el.closest(".inspector-panel")!;
+          const out: number[] = [];
+          const t0 = performance.now();
+          const look = () => {
+            const t = getComputedStyle(sheet).transform;
+            out.push(t === "none" ? 0 : new DOMMatrix(t).m42);
+            if (performance.now() - t0 < 350) requestAnimationFrame(look);
+            else done(out);
+          };
+          look();
+        }),
+    );
+    for (let i = 1; i < ys.length; i++) expect(ys[i]!).toBeGreaterThanOrEqual(ys[i - 1]! - 0.5);
+    await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
+    await expect(panel).toBeHidden();
+  });
+
+  test("(c) a page turned while the text still lifts turns, and the lift comes to rest", async ({
+    page,
+  }) => {
+    await openDemoStory(page);
+    const before = await flowX(page);
+    await page.locator(".book > .book-inner .k-tok").nth(3).tap();
+    await page.waitForTimeout(60);
+    // A swipe left over the text above the sheet, as a finger turns the page.
+    await swipe(page, [388, 260], [80, 260]);
+    await expect.poll(() => flowX(page)).not.toBe(before);
+    await page.waitForTimeout(600);
+    const lift = await page.evaluate(() => {
+      const vp = document.querySelector(".book-vp")!;
+      return {
+        running: vp.getAnimations().length,
+        transform: getComputedStyle(vp).transform,
+        lift: getComputedStyle(vp).getPropertyValue("--book-lift"),
+      };
+    });
+    expect(lift.running).toBe(0);
+    expect(ty(lift.transform)).toBeCloseTo(-(parseFloat(lift.lift) || 0), 0);
+  });
+});
+
+test("C7: inspector tabs slide in (1440)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?demo");
+  await page.goto("/read/t-utrecht?demo");
+  await page.locator(".k-tok").first().click();
+  await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "open");
+  const tab = page.getByRole("tab", { name: "Sentence" });
+  await expect(tab).toBeVisible();
+  await finishAll(page);
+  await holdNext(page, ".k-inspector", 100, () => tab.click());
+  await still(page, info, "c7-tabs-1440");
+});
+
+/** Deletes the first text whose menu is on the page, and confirms. */
+async function deleteAText(page: Page) {
+  await page
+    .getByRole("button", { name: /^More for / })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: /^Delete/ }).click();
+  await page.locator(".k-dialog").getByRole("button", { name: "Delete" }).click();
+}
+
+for (const w of WIDTHS) {
+  test(`D4 D5: toasts come from the bottom edge and leave the same way (${w})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: w, height: w < 700 ? 915 : 900 });
+    await page.goto("/?demo");
+    await expect(page.getByRole("button", { name: /^More for / }).first()).toBeVisible({
+      timeout: 20000,
+    });
+    await deleteAText(page);
+    const toasts = page.locator(".k-toast");
+    await expect(toasts.first()).toContainText("Text deleted");
+    await expect(toasts.first()).toHaveCSS("transform", "none");
+    // While the second arrives, every animation on the first: it moves up by `translate`, and
+    // its own entry never plays again.
+    const watched = page.evaluate(
+      () =>
+        new Promise<string[]>((done) => {
+          const first = document.querySelector(".k-toast")!;
+          const seen = new Map<Animation, string>();
+          const t0 = performance.now();
+          const look = () => {
+            for (const a of first.getAnimations()) {
+              if (seen.has(a)) continue;
+              const frames = (a.effect as KeyframeEffect).getKeyframes();
+              seen.set(
+                a,
+                `${a.constructor.name}:${frames.some((f) => "translate" in f) ? "translate" : "other"}`,
+              );
+            }
+            if (performance.now() - t0 < 2500 && document.querySelectorAll(".k-toast").length < 2)
+              requestAnimationFrame(look);
+            else setTimeout(() => done([...seen.values()]), 50);
+          };
+          look();
+        }),
+    );
+    await deleteAText(page);
+    const seen = await watched;
+    await freezeAt(page, 150);
+    expect(seen).toContain("Animation:translate");
+    expect(seen.filter((x) => x.startsWith("CSSAnimation"))).toEqual([]);
+    await still(page, info, `d4-stack-${w}`);
+  });
+}
+
+test("D4: under reduced motion a toast fades in where it rests", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?demo");
+  await expect(page.getByRole("button", { name: /^More for / }).first()).toBeVisible({
+    timeout: 20000,
+  });
+  const sampled = page.evaluate(
+    () =>
+      new Promise<{ t: string[]; o: number[] }>((done) => {
+        const t: string[] = [];
+        const o: number[] = [];
+        const wait = () => {
+          const el = document.querySelector(".k-toast");
+          if (!el) return void requestAnimationFrame(wait);
+          const read = () => {
+            const cs = getComputedStyle(el);
+            t.push(cs.transform);
+            o.push(Number(cs.opacity));
+            if (t.length < 3) setTimeout(read, 100);
+            else done({ t, o });
+          };
+          read();
+        };
+        wait();
+      }),
+  );
+  await deleteAText(page);
+  const { t, o } = await sampled;
+  expect(new Set(t)).toEqual(new Set(["none"]));
+  expect(o).toEqual([...o].sort((a, b) => a - b));
+  await expect(page.locator(".k-toast")).toHaveCSS("opacity", "1");
+});

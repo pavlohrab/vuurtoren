@@ -4,6 +4,7 @@
  * A book page can't scroll: `liftAboveSheet` says how far to lift the text instead, and the
  * page stays on its screen.
  */
+import { scrollBehavior } from "@app/ui";
 import { useSyncExternalStore } from "react";
 
 /** The phone check: below this the layout is the phone's (the CSS breakpoint). */
@@ -58,7 +59,7 @@ export function revealAboveSheet(target: Element | null): void {
     if (top === null || !content) return;
     const r = target.getBoundingClientRect();
     if (r.bottom > top - MARGIN) {
-      content.scrollBy({ top: r.bottom - top + MARGIN * 2, behavior: "smooth" });
+      content.scrollBy({ top: r.bottom - top + MARGIN * 2, behavior: scrollBehavior() });
     } else if (r.top < content.getBoundingClientRect().top + MARGIN) {
       content.scrollBy({ top: r.top - content.getBoundingClientRect().top - MARGIN * 2 });
     }

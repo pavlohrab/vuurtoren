@@ -22,6 +22,7 @@ import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { readerReturnFor } from "../reader/readerReturn.js";
 import { practiceReturnFor } from "../practiceReturn.js";
 import "./grammar.css";
+import { UpLink } from "../../shell/UpLink.js";
 
 /** The Explanation without its `### Pattern` subsection (shown as a box instead). */
 function withoutPattern(md: string): string {
@@ -136,17 +137,17 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
       <PageHeader
         back={
           fromReader ? (
-            <Link to="/read/$textId" params={{ textId: fromReader.textId }}>
+            <UpLink to="/read/$textId" params={{ textId: fromReader.textId }}>
               <ArrowLeft size={14} aria-hidden /> Back to the text
-            </Link>
+            </UpLink>
           ) : fromPractice ? (
-            <Link to="/practice" search={fromPractice.search as never}>
+            <UpLink to="/practice" search={fromPractice.search as never}>
               <ArrowLeft size={14} aria-hidden /> Back to practice
-            </Link>
+            </UpLink>
           ) : (
-            <Link to="/grammar">
+            <UpLink to="/grammar">
               <ArrowLeft size={14} aria-hidden /> Grammar
-            </Link>
+            </UpLink>
           )
         }
         title={topic.title}

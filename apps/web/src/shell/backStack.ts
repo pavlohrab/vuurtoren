@@ -10,11 +10,12 @@
  * top. Dialogs, popovers and menus of `@app/ui` (Radix) are found in the page and closed with
  * Escape, as they would be from a keyboard: they always sit above the rest.
  */
-import { useRouter } from "@tanstack/react-router";
+import { type AnyRouter, useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { readerReturnFor } from "../screens/reader/readerReturn.js";
 import { practiceReturnFor } from "../screens/practiceReturn.js";
 import { desktopBridge } from "../desktop/bridge.js";
+import { backTransition } from "./viewTransition.js";
 
 type Close = () => void;
 
@@ -146,6 +147,23 @@ export function systemBack(
   return "exit";
 }
 
+/**
+ * System Back through the router: a level up or a tab's start replaces the page (the app keeps
+ * no history of its own) and slides back.
+ */
+export function routerBackNav(
+  router: Pick<AnyRouter, "navigate">,
+  exit: () => void,
+): Parameters<typeof systemBack>[1] {
+  const viewTransition = backTransition();
+  return {
+    toTab: (to) => void router.navigate({ to, replace: true, viewTransition }),
+    up: ({ to, search }) =>
+      void router.navigate({ to, ...(search ? { search } : {}), replace: true, viewTransition }),
+    exit,
+  };
+}
+
 /** Take the Android Back for the app while the shell is mounted (no-op elsewhere). */
 export function useSystemBack(): void {
   const router = useRouter();
@@ -156,12 +174,7 @@ export function useSystemBack(): void {
       const loc = router.state.location;
       systemBack(
         { pathname: loc.pathname, search: loc.search as Record<string, unknown> },
-        {
-          toTab: (to) => void router.navigate({ to, replace: true }),
-          up: ({ to, search }) =>
-            void router.navigate({ to, ...(search ? { search } : {}), replace: true }),
-          exit: () => void back.exit(),
-        },
+        routerBackNav(router, () => void back.exit()),
       );
     });
   }, [router]);

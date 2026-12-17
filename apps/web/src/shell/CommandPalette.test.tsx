@@ -41,4 +41,26 @@ describe("command palette", () => {
     await waitFor(() => expect(history.location.pathname).toBe("/words/all"));
     expect(history.location.search).toContain(`word=${word!.key}`);
   });
+  it("focus goes to the search on open and back to the trigger on close", async () => {
+    const { user } = setup();
+    const trigger = await screen.findByRole("button", { name: "Open command palette" });
+    await openPalette(user);
+    expect(screen.getByRole("combobox")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+  it("a chosen entry that opens a screen leaves focus there, not on the trigger", async () => {
+    const { user, history } = setup();
+    const trigger = await screen.findByRole("button", { name: "Open command palette" });
+    await openPalette(user);
+    await user.type(screen.getByRole("combobox"), "Start practice");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(history.location.pathname).toBe("/practice"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(trigger).not.toHaveFocus();
+    // Closed without a choice, it still goes back to the trigger.
+    await openPalette(user);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
 });

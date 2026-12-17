@@ -140,8 +140,12 @@
   margin: 10px 10px;
   background: var(--hairline);
 }
-.nav-link svg {
+.nav-link svg,
+.nav-icon {
   flex: none;
+}
+.nav-icon {
+  display: inline-flex;
 }
 .shell[data-sidebar="collapsed"] .nav-label,
 .shell[data-sidebar="collapsed"] .nav-link .beta-tag,
@@ -460,6 +464,11 @@
     max-width: 100vw;
     height: var(--sheet-h);
     transform: translateY(100%);
+    /* It closes in --dur from where it is: a drag let go mid-way goes on down, it never comes
+       back first (useBottomSheet.ts). */
+    transition:
+      transform var(--dur) var(--ease-out),
+      visibility 0s linear var(--dur);
     border-left: 0;
     border-top: 1px solid var(--hairline);
     border-radius: var(--radius-card) var(--radius-card) 0 0;
@@ -723,12 +732,14 @@
   }
   .nav-link svg,
   .nav-more svg {
-    box-sizing: content-box;
     width: 24px;
     height: 24px;
+  }
+  /* The icon's box: the pill sits behind it. */
+  .nav-icon {
+    position: relative;
+    isolation: isolate;
     padding: 2px 14px;
-    border-radius: var(--radius-chip);
-    transition: background-color var(--dur-fast) var(--ease);
   }
   .nav-link:hover {
     background: none;
@@ -738,11 +749,27 @@
     background: none;
     color: var(--accent);
   }
-  /* The current tab: amber icon and label, a small pill behind the icon. */
-  .nav-link[data-status="active"] svg,
-  .nav-link[data-active] svg,
-  .nav-more[aria-expanded="true"] svg {
+  /* The current tab: amber icon and label, a small pill behind the icon. The tapped tab's pill
+     grows from the middle; the one it leaves goes at once, so only one thing moves. */
+  .nav-link .nav-icon::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: var(--radius-chip);
     background: var(--accent-soft);
+    opacity: 0;
+    transform: scaleX(0.6);
+  }
+  .nav-link[data-status="active"] .nav-icon::before,
+  .nav-link[data-active] .nav-icon::before,
+  .nav-more[aria-expanded="true"] .nav-icon::before {
+    opacity: 1;
+    transform: none;
+    transform-origin: center;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
   }
   /* The open More sheet: its tab shows it, like a page's tab. */
   .nav-more[aria-expanded="true"] {
@@ -801,12 +828,25 @@
 }
 
 /* Phone "More" sheet (secondary destinations) */
+/* Always in the page; data-open shows it. It grows from the More tab and fades out where it is,
+   by transitions, so a second tap mid-way turns it round from where it is (AppShell.tsx). */
 .nav-more-scrim {
   position: fixed;
   inset: 0;
   z-index: 31;
   background: var(--scrim);
-  animation: k-fade-in var(--dur) var(--ease);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    visibility 0s linear var(--dur-fast);
+}
+.nav-more-scrim[data-open] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .nav-more-sheet {
   position: fixed;
@@ -822,7 +862,30 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-pop);
-  animation: k-fade-in var(--dur) var(--ease);
+  transform-origin: bottom right;
+  opacity: 0;
+  transform: translateY(8px) scale(0.96);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform 0s linear var(--dur-fast),
+    visibility 0s linear var(--dur-fast);
+}
+.nav-more-sheet[data-open] {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+/* Reduced motion: it only fades (data-rm-fade), from where it rests. */
+@media (prefers-reduced-motion: reduce) {
+  .nav-more-sheet {
+    transform: none;
+  }
 }
 .nav-more-item {
   font: inherit;

@@ -19,6 +19,7 @@ import { nextStory, readStartLevel } from "../services/stories.js";
 import { storyCoverUrl } from "../services/storyCovers.js";
 import { coverLine } from "./library/coverLine.js";
 import { plural } from "../format.js";
+import { UpLink } from "../shell/UpLink.js";
 
 const fmt = (n: number) => n.toLocaleString("en");
 
@@ -116,16 +117,16 @@ export function TextComplete({
                   Read next
                 </Link>
               )}
-              <Link to="/" className="k-btn k-btn--ghost">
+              <UpLink to="/" className="k-btn k-btn--ghost">
                 Back to library
-              </Link>
+              </UpLink>
             </div>
           </div>
         </div>
       ) : (
-        <Link to="/" className="k-btn k-btn--primary text-done-home">
+        <UpLink to="/" className="k-btn k-btn--primary text-done-home">
           Back to library
-        </Link>
+        </UpLink>
       )}
       {words.isPending ? (
         <Skeleton style={{ height: 72, width: "100%" }} />

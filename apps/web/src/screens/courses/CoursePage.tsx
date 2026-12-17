@@ -11,6 +11,7 @@ import type { UnitRow } from "../../services/courseTypes.js";
 import { AddWordsDialog } from "./AddWordsDialog.js";
 import { ExportPackDialog } from "./CoursePacks.js";
 import "./courses.css";
+import { UpLink } from "../../shell/UpLink.js";
 
 function UnitLine({ courseId, row }: { courseId: string; row: UnitRow }) {
   const { unit, status } = row;
@@ -78,7 +79,7 @@ export function CourseRoute({ courseId }: { courseId: string }) {
       <div className="page">
         <PageHeader
           title="Course not found"
-          lede={<Link to="/courses">Back to your courses</Link>}
+          lede={<UpLink to="/courses">Back to your courses</UpLink>}
         />
       </div>
     );

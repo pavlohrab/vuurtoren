@@ -11,6 +11,7 @@ import { EmptyState } from "@app/ui";
 import type { RouterHistory } from "@tanstack/react-router";
 import { Root } from "./shell/Root.js";
 import { RouteError } from "./shell/CrashScreens.js";
+import { routerViewTransition } from "./shell/viewTransition.js";
 
 /** An unknown URL: a short message and the way back, inside the shell. */
 function NotFound() {
@@ -235,16 +236,18 @@ const routeTree = rootRoute.addChildren([
 
 /** Build the app router; pass a memory history in tests. */
 export function createAppRouter(history?: RouterHistory) {
-  // Route cross-fade through the View Transitions API; the router feature-detects it and
-  // styles.css turns it off under reduced motion.
-  return createRouter({
+  // Screen changes through typed view transitions (shell/viewTransition.ts): a push slides
+  // forward, history back slides back, a replace changes at once. styles.css draws them and
+  // turns them off under reduced motion.
+  const router = createRouter({
     routeTree,
-    defaultViewTransition: true,
+    defaultViewTransition: routerViewTransition(),
     // A screen that fails to draw says so, with Try again and Back to library (not a black app).
     defaultErrorComponent: RouteError,
     defaultNotFoundComponent: NotFound,
     ...(history ? { history } : {}),
   });
+  return router;
 }
 
 declare module "@tanstack/react-router" {

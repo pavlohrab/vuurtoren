@@ -41,7 +41,12 @@ export function Select({
           </RSelect.Icon>
         </RSelect.Trigger>
         <RSelect.Portal>
-          <RSelect.Content className="k-select-content" position="popper" sideOffset={4}>
+          <RSelect.Content
+            className="k-select-content"
+            data-rm-fade=""
+            position="popper"
+            sideOffset={4}
+          >
             <RSelect.Viewport>
               {options.map((o) => (
                 <RSelect.Item key={o.value} value={o.value} className="k-select-item">

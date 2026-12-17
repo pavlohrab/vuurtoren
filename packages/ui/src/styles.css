@@ -62,7 +62,8 @@
   --dur-slow: 300ms;
   --dur-fill: 700ms; /* progress rings and bars, once on mount */
   --dur-pair: 180ms; /* side by side: a pair lighting up */
-  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-fill: cubic-bezier(0.2, 0.7, 0.2, 1); /* every --dur-fill animation */
   --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
   --ease-pop: cubic-bezier(0.3, 1.4, 0.5, 1);
   /* Sheets: a soft spring, a few pixels past the rest and back. */
@@ -276,13 +277,19 @@ kbd {
 * {
   scrollbar-width: thin;
 }
+/* Reduced motion: nothing moves. Elements marked data-rm-fade (dialogs, popovers, tooltips,
+   menus, the More sheet, toasts) appear from nothing, so they keep a short fade and only that. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *:not([data-rm-fade]),
+  *:not([data-rm-fade])::before,
+  *:not([data-rm-fade])::after {
     animation-duration: 0.001ms !important;
     animation-delay: 0ms !important;
     transition-duration: 0.001ms !important;
+  }
+  [data-rm-fade] {
+    transition-property: opacity, visibility !important;
+    transition-duration: var(--dur) !important;
   }
   ::view-transition-group(*),
   ::view-transition-old(*),
@@ -348,11 +355,35 @@ kbd {
     opacity: 0;
   }
 }
-/* Route cross-fade (View Transitions API, when the browser has it). */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: var(--dur);
-  animation-timing-function: var(--ease-in-out);
+/* Screen changes (View Transitions API with types, apps/web/src/shell/viewTransition.ts): the
+   old screen fades out where it is, the new one comes in from the side it lies on. Tabs, filters
+   and searches start no transition. */
+html:active-view-transition-type(forward)::view-transition-old(root),
+html:active-view-transition-type(back)::view-transition-old(root) {
+  animation: k-vt-out var(--dur-fast) var(--ease-out) both;
+}
+html:active-view-transition-type(forward)::view-transition-new(root) {
+  animation: k-vt-in-forward var(--dur) var(--ease-out) both;
+}
+html:active-view-transition-type(back)::view-transition-new(root) {
+  animation: k-vt-in-back var(--dur) var(--ease-out) both;
+}
+@keyframes k-vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes k-vt-in-forward {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes k-vt-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
 }
 
 /* ---------- Button ---------- */
@@ -435,7 +466,7 @@ kbd {
 .k-field[data-error] .k-textarea {
   border-color: var(--danger);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 14%, transparent);
-  animation: k-shake 0.3s ease-in-out 1;
+  animation: k-shake var(--dur-slow) var(--ease-in-out) 1;
 }
 .k-field-error {
   font-size: 13px;
@@ -649,9 +680,13 @@ kbd {
   }
 }
 .k-overlay[data-state="closed"],
-.k-dialog[data-state="closed"],
-.k-command[data-state="closed"] {
+.k-dialog[data-state="closed"] {
   animation: k-fade-out-plain var(--dur-fast) var(--ease-in-out) forwards;
+}
+/* The command palette opens and closes at once: it is opened many times a day, often by key. */
+.k-overlay--still,
+.k-overlay--still[data-state="closed"] {
+  animation: none;
 }
 .k-dialog-title {
   font-size: 20px;
@@ -686,6 +721,27 @@ kbd {
 .k-popover[data-state="closed"],
 .k-tooltip[data-state="closed"] {
   animation: k-fade-out-plain var(--dur-fast) var(--ease-in-out) forwards;
+}
+/* Reduced motion: they fade in, never rise or grow, and fade out as before. */
+@media (prefers-reduced-motion: reduce) {
+  .k-overlay[data-rm-fade],
+  .k-dialog[data-rm-fade],
+  .k-popover[data-rm-fade],
+  .k-tooltip[data-rm-fade],
+  .k-select-content[data-rm-fade] {
+    animation-name: k-appear;
+  }
+  .k-overlay[data-rm-fade][data-state="closed"],
+  .k-dialog[data-rm-fade][data-state="closed"],
+  .k-popover[data-rm-fade][data-state="closed"],
+  .k-tooltip[data-rm-fade][data-state="closed"],
+  .k-select-content[data-rm-fade][data-state="closed"] {
+    animation-name: k-fade-out-plain;
+  }
+  .k-overlay--still[data-rm-fade],
+  .k-overlay--still[data-rm-fade][data-state="closed"] {
+    animation: none;
+  }
 }
 
 /* ---------- Toast ---------- */
@@ -736,16 +792,35 @@ kbd {
 .k-toast-action:hover {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
-.k-toast[data-state="open"] {
-  animation: k-fade-in var(--dur) var(--ease);
+/* Toasts rise from the bottom edge and leave the same way. The rise is a transition from
+   @starting-style, so a toast that arrives while another moves never restarts. The exit stays a
+   keyframe: Radix keeps a closing toast in the page while an animation runs (Toast.tsx). Only
+   Radix toasts (data-state) rise: the update banner borrows the .k-toast look and stays put. */
+.k-toast[data-state] {
+  transition:
+    opacity var(--dur-slow) var(--ease-out),
+    transform var(--dur-slow) var(--ease-out);
+}
+@starting-style {
+  .k-toast[data-state] {
+    opacity: 0;
+    transform: translateY(100%);
+  }
 }
 .k-toast[data-state="closed"] {
-  animation: k-fade-out var(--dur) var(--ease);
+  animation: k-toast-out var(--dur) var(--ease-out) forwards;
 }
-/* A swipe follows the finger, comes back if let go early, and leaves if it was far enough.
+@keyframes k-toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+/* A swipe down follows the finger, comes back if let go early, and leaves if it was far enough.
    Radix sets the data-swipe state and the two variables. */
 .k-toast[data-swipe="move"] {
-  transform: translateX(var(--radix-toast-swipe-move-x));
+  transform: translateY(var(--radix-toast-swipe-move-y));
+  transition: none;
 }
 .k-toast[data-swipe="cancel"] {
   transform: none;
@@ -756,11 +831,26 @@ kbd {
 }
 @keyframes k-toast-swipe-out {
   from {
-    transform: translateX(var(--radix-toast-swipe-end-x));
+    transform: translateY(var(--radix-toast-swipe-end-y));
   }
   to {
-    transform: translateX(-100%);
+    transform: translateY(100%);
     opacity: 0;
+  }
+}
+/* Reduced motion: a toast fades in and out where it rests (data-rm-fade). */
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .k-toast[data-rm-fade] {
+      transform: none;
+    }
+  }
+  .k-toast[data-rm-fade][data-state="closed"] {
+    animation-name: k-fade-out-plain;
+  }
+  .k-toast[data-rm-fade][data-swipe="end"] {
+    transform: translateY(var(--radix-toast-swipe-end-y));
+    animation-name: k-fade-out-plain;
   }
 }
 .k-toast-title {
@@ -774,11 +864,6 @@ kbd {
   from {
     opacity: 0;
     transform: translateY(4px);
-  }
-}
-@keyframes k-fade-out {
-  to {
-    opacity: 0;
   }
 }
 
@@ -1137,7 +1222,7 @@ button.k-word-chip {
   background: var(--known);
   border-radius: 2px;
   transform-origin: left;
-  animation: k-fill-x var(--dur-fill) var(--ease-out) both;
+  animation: k-fill-x var(--dur-fill) var(--ease-fill) both;
 }
 .k-meter-label {
   color: var(--ink-muted);
@@ -1223,13 +1308,6 @@ button.k-word-chip {
   width: min(560px, calc(100vw - 32px));
   z-index: 51;
   overflow: hidden;
-  animation: k-command-in var(--dur) var(--ease-out);
-}
-@keyframes k-command-in {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(-4px) scale(0.98);
-  }
 }
 .k-command-input {
   width: 100%;
@@ -2286,7 +2364,7 @@ svg.lucide {
 }
 .k-ring-value {
   stroke-dasharray: 1 2;
-  animation: k-ring-draw var(--dur-fill) var(--ease-out) both;
+  animation: k-ring-draw var(--dur-fill) var(--ease-fill) both;
 }
 @keyframes k-ring-draw {
   from {
@@ -2439,7 +2517,7 @@ svg.lucide {
   height: 100%;
   background: var(--known);
   transform-origin: left;
-  animation: k-fill-x var(--dur-fill) var(--ease-out) both;
+  animation: k-fill-x var(--dur-fill) var(--ease-fill) both;
 }
 
 /* Image cover (PDF page, photo, the learner's own): the image fills the 4:5 frame, the kind
@@ -2892,15 +2970,15 @@ svg.lucide {
 }
 /* Switching tabs: the content slides in from the side it comes from; the tabs stay. */
 .k-inspector[data-enter] > :not(.k-inspector-tabs) {
-  animation: k-tab-in var(--dur-slow) var(--ease-out) both;
+  animation: k-tab-in var(--dur) var(--ease-out) both;
 }
 .k-inspector[data-enter="left"] > :not(.k-inspector-tabs) {
-  --tab-from: -28px;
+  --tab-from: -16px;
 }
 @keyframes k-tab-in {
   from {
     opacity: 0.4;
-    transform: translateX(var(--tab-from, 28px));
+    transform: translateX(var(--tab-from, 16px));
   }
   to {
     opacity: 1;
