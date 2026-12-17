@@ -254,8 +254,9 @@
                 });
             }
           : undefined,
-      // Scan pages (Android): Google's document scanner, pages read with ML Kit on the phone
-      // (mobile.rs, PageScanPlugin.kt). The photos stay on the phone until `discard`.
+      // Scan pages (Android): Google's document scanner, ML Kit's layout read on the phone
+      // (mobile.rs, PageScanPlugin.kt). The photos stay on the phone until `discard`, and go only
+      // to the learner's own server or computer to be read.
       pageScan:
         OS === "android"
           ? Object.freeze({
@@ -273,8 +274,8 @@
               read: function (id, n) {
                 return invoke("page_scan_read", { id: id, n: n });
               },
-              photo: function (id, n) {
-                return invoke("page_scan_photo", { id: id, n: n });
+              photo: function (id, n, longSide) {
+                return invoke("page_scan_photo", { id: id, n: n, longSide: longSide });
               },
               discard: function (id) {
                 return invoke("page_scan_discard", { id: id });

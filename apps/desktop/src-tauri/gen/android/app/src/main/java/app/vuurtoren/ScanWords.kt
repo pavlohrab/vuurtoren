@@ -76,3 +76,15 @@ private val SCAN_ID = Regex("^[A-Za-z0-9-]{1,64}$")
 
 /** A scan id names a folder under `files/scans/`: letters, digits and dashes only. */
 fun scanIdOk(id: String): Boolean = SCAN_ID.matches(id)
+
+/** The long side of a page photo on the check screen (the server's `PREVIEW_LONG_SIDE`). */
+const val SHOW_SIDE = 1400
+
+/** The long side of a page photo the server reads (its `rapid.MAX_SIDE`: more pixels are not read). */
+const val READ_SIDE = 2000
+
+/** The long side of a page photo: [SHOW_SIDE] unless asked, never below 200 or above [READ_SIDE]. */
+fun photoSide(asked: Int?): Int = (asked ?: SHOW_SIDE).coerceIn(200, READ_SIDE)
+
+/** JPEG quality of a page photo: a photo for reading keeps more detail than one for showing. */
+fun photoQuality(side: Int): Int = if (side > SHOW_SIDE) 90 else 80

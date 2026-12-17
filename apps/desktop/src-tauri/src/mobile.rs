@@ -82,14 +82,21 @@ pub async fn page_scan_read(
     page_scan_call(&app, "read", serde_json::json!({ "id": id, "n": n })).await
 }
 
-/// Page `n` of scan `id` as a small JPEG data URL: `{src, width, height}`.
+/// Page `n` of scan `id` as a JPEG data URL: `{src, width, height}`, long side 1400 for the
+/// check screen, or `long_side` (200 to 2000) for the server to read.
 #[tauri::command]
 pub async fn page_scan_photo(
     app: AppHandle,
     id: String,
     n: u32,
+    long_side: Option<u32>,
 ) -> Result<serde_json::Value, String> {
-    page_scan_call(&app, "photo", serde_json::json!({ "id": id, "n": n })).await
+    page_scan_call(
+        &app,
+        "photo",
+        serde_json::json!({ "id": id, "n": n, "longSide": long_side }),
+    )
+    .await
 }
 
 /// Delete scan `id` from the phone.

@@ -40,6 +40,8 @@ class ScanIdArgs {
 class ScanPageArgs {
   lateinit var id: String
   var n: Int = 0
+  /** `photo` only: the photo's long side ([photoSide]); the check screen's size when absent. */
+  var longSide: Int? = null
 }
 
 @InvokeArg
@@ -194,7 +196,10 @@ class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
     return JSONObject().put("n", n).put("width", width).put("height", height).put("words", words)
   }
 
-  /** Page `n` as a small JPEG for the check screen: `{src, width, height}`, long side 1400. */
+  /**
+   * Page `n` as a JPEG: `{src, width, height}`. Long side 1400 for the check screen, or
+   * `longSide` ([photoSide]) for the server to read. Always the scanner's own cleaned page.
+   */
   @Command
   fun photo(invoke: Invoke) {
     val args = invoke.parseArgs(ScanPageArgs::class.java)
@@ -205,19 +210,20 @@ class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
         require(jpg.isFile) { "Page ${args.n} of this scan is not on the phone." }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(jpg.path, bounds)
+        val side = photoSide(args.longSide)
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PHOTO_LONG_SIDE) sample *= 2
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= side) sample *= 2
         val decoded =
           BitmapFactory.decodeFile(jpg.path, BitmapFactory.Options().apply { inSampleSize = sample })
             ?: throw IllegalStateException("Page ${args.n} could not be opened.")
-        val scale = minOf(1f, PHOTO_LONG_SIDE.toFloat() / maxOf(decoded.width, decoded.height))
+        val scale = minOf(1f, side.toFloat() / maxOf(decoded.width, decoded.height))
         val m = Matrix().apply {
           postScale(scale, scale)
           postRotate(rotation(jpg).toFloat())
         }
         val shown = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
         val out = ByteArrayOutputStream()
-        shown.compress(Bitmap.CompressFormat.JPEG, 80, out)
+        shown.compress(Bitmap.CompressFormat.JPEG, photoQuality(side), out)
         val src = "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
         invoke.resolve(JSObject().put("src", src).put("width", shown.width).put("height", shown.height))
       } catch (e: Exception) {
@@ -283,7 +289,5 @@ class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
 
   private companion object {
     const val PREFS = "vuurtoren-pagescan"
-    /** The server's `PREVIEW_LONG_SIDE`, so the check screen looks the same. */
-    const val PHOTO_LONG_SIDE = 1400
   }
 }

@@ -64,4 +64,18 @@ class ScanWordsTest {
     assertFalse(scanIdOk(""))
     assertFalse(scanIdOk("a/b"))
   }
+
+  @Test
+  fun photoSideIsClamped() {
+    assertEquals(1400, photoSide(null))
+    assertEquals(2000, photoSide(2000))
+    assertEquals(2000, photoSide(5000))
+    assertEquals(200, photoSide(10))
+  }
+
+  @Test
+  fun readingPhotosKeepMoreDetail() {
+    assertEquals(90, photoQuality(2000))
+    assertEquals(80, photoQuality(1400))
+  }
 }
