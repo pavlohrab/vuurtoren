@@ -269,7 +269,9 @@ them and makes the text, the title and the flags with the rules in `scan_layout.
 words and the Dutch repairs). `/ocr/page` needs the engine and its two model files (12.7 MB,
 `scan_models.py`), which the standard image and the desktop sidecar fetch at build time with
 `scripts/fetch_scan_models.py` and check against pinned SHA-256 sums. On `-slim` it answers 503.
-`/ocr/pages` needs no engine. `/ocr/text` stays for older app builds.
+The server keeps one engine and reads one page at a time, with at most four ONNX Runtime threads
+(`VUURTOREN_OCR_THREADS` sets another number). `/ocr/pages` needs no engine. `/ocr/text` stays
+for older app builds.
 
 On the phone, `PageScanPlugin.kt` runs Google's document scanner (GmsDocumentScanning, up to 30
 pages, no gallery import) and reads each page with ML Kit Text Recognition (the bundled Latin

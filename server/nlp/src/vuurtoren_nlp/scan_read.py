@@ -21,6 +21,7 @@ block of its own. Lines ML Kit read and the engine did not are left out.
 
 from __future__ import annotations
 
+import os
 import threading
 from collections.abc import Sequence
 from typing import Any, Protocol
@@ -51,7 +52,14 @@ MODELS_HINT = (
     "Docker image."
 )
 
-_local = threading.local()
+MAX_THREADS = 4
+"""ONNX Runtime threads of the scan engine unless ``$VUURTOREN_OCR_THREADS`` sets them: a page
+leaves the other CPUs to the rest of the server."""
+
+_shared: Any = None
+_build_lock = threading.Lock()
+_run_lock = threading.Lock()
+"""One engine for the server, reading one page at a time: pages that come in together wait."""
 
 
 class PageReader(Protocol):
@@ -67,42 +75,56 @@ class PageReader(Protocol):
     def read_page(self, photo: Image.Image, layout_hint: ScanPage | None) -> list[ScanWord]: ...
 
 
-def _engine() -> Any:
-    """One RapidOCR instance per thread, with the scan models."""
-    eng = getattr(_local, "engine", None)
-    if eng is None:
-        from rapidocr import LangDet, LangRec, ModelType, OCRVersion, RapidOCR
+def _threads() -> int:
+    env = os.environ.get("VUURTOREN_OCR_THREADS")
+    if env and env.isdigit() and int(env) > 0:
+        return int(env)
+    return min(MAX_THREADS, os.cpu_count() or 2)
 
-        d = scan_models.model_dir()
-        n = rapid.threads()
-        eng = RapidOCR(
-            params={
-                "Global.log_level": "warning",
-                "Global.return_word_box": True,
-                "Global.max_side_len": rapid.MAX_SIDE,
-                "Det.ocr_version": OCRVersion.PPOCRV5,
-                "Det.model_type": ModelType.MOBILE,
-                "Det.lang_type": LangDet.CH,
-                "Det.model_path": str(d / scan_models.DET),
-                "Rec.ocr_version": OCRVersion.PPOCRV5,
-                "Rec.model_type": ModelType.MOBILE,
-                "Rec.lang_type": LangRec.LATIN,
-                "Rec.model_path": str(d / scan_models.REC),
-                "EngineConfig.onnxruntime.intra_op_num_threads": n,
-                "EngineConfig.onnxruntime.inter_op_num_threads": 1,
-            }
-        )
-        _local.engine = eng
-    return eng
+
+def _build_engine(n_threads: int) -> Any:
+    """A RapidOCR instance with the scan models and ``n_threads`` ONNX Runtime threads."""
+    from rapidocr import LangDet, LangRec, ModelType, OCRVersion, RapidOCR
+
+    d = scan_models.model_dir()
+    return RapidOCR(
+        params={
+            "Global.log_level": "warning",
+            "Global.return_word_box": True,
+            "Global.max_side_len": rapid.MAX_SIDE,
+            "Det.ocr_version": OCRVersion.PPOCRV5,
+            "Det.model_type": ModelType.MOBILE,
+            "Det.lang_type": LangDet.CH,
+            "Det.model_path": str(d / scan_models.DET),
+            "Rec.ocr_version": OCRVersion.PPOCRV5,
+            "Rec.model_type": ModelType.MOBILE,
+            "Rec.lang_type": LangRec.LATIN,
+            "Rec.model_path": str(d / scan_models.REC),
+            "EngineConfig.onnxruntime.intra_op_num_threads": n_threads,
+            "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+        }
+    )
+
+
+def _engine() -> Any:
+    """The server's one scan engine, built on first use."""
+    global _shared
+    if _shared is None:
+        with _build_lock:
+            if _shared is None:
+                _shared = _build_engine(_threads())
+    return _shared
 
 
 def _engine_lines(img: Image.Image) -> list[rapid.Line]:
     """The engine's text lines on the page, in photo pixels."""
     import numpy as np
 
-    arr = np.asarray(img)
     # RapidOCR expects OpenCV's BGR channel order for arrays.
-    return rapid.lines_of(_engine()(arr[:, :, ::-1].copy()), "nl")
+    arr = np.asarray(img)[:, :, ::-1].copy()
+    with _run_lock:
+        result = _engine()(arr)
+    return rapid.lines_of(result, "nl")
 
 
 def _clip(v: float) -> float:

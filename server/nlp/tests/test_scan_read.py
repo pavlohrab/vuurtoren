@@ -149,3 +149,41 @@ def test_place_words_is_order_stable() -> None:
     ]
     out = place_words(words, hint)
     assert [w.text for w in out] == ["a", "b"]
+
+
+def test_pages_share_one_engine_one_page_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+    import time
+
+    built: list[int] = []
+    running, most = 0, 0
+    guard = threading.Lock()
+
+    def fake_engine(arr: object) -> object:
+        nonlocal running, most
+        with guard:
+            running += 1
+            most = max(most, running)
+        time.sleep(0.02)
+        with guard:
+            running -= 1
+        return None
+
+    def build(n_threads: int) -> object:
+        built.append(n_threads)
+        return fake_engine
+
+    monkeypatch.setattr(scan_read, "_build_engine", build)
+    monkeypatch.setattr(scan_read, "_shared", None)
+    monkeypatch.setattr(rapid, "lines_of", lambda result, lang: [])
+    monkeypatch.delenv("VUURTOREN_OCR_THREADS", raising=False)
+    monkeypatch.setattr("os.cpu_count", lambda: 64)
+    img = Image.new("RGB", (40, 40), "white")
+    workers = [threading.Thread(target=scan_read._engine_lines, args=(img,)) for _ in range(6)]
+    for t in workers:
+        t.start()
+    for t in workers:
+        t.join()
+    assert len(built) == 1
+    assert most == 1
+    assert built[0] == scan_read.MAX_THREADS
