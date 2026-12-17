@@ -14,6 +14,7 @@ import { failOnce } from "@app/db/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NlpClient } from "@app/nlp-client";
 import { createLiveServices } from "./live.js";
+import type { PageScanner } from "../platform/pageScan.js";
 import { COMPUTER_AWAY, COMPUTER_MOVED, COMPUTER_UNPAIRED } from "./errors.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
@@ -22,6 +23,7 @@ import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
 import { loadStarterWords } from "./starterWords.js";
 import type { AppServices } from "./types.js";
+import { OLD_COMPUTER_SCAN, OLD_SERVER_SCAN } from "./errors.js";
 
 /** Common words the learner already knows; the rest of the text is new to them. */
 const KNOWN = ["de", "een", "in", "en", "ik", "zie", "het", "is", "mooi", "huis"];
@@ -75,10 +77,16 @@ function fakeBackend(opts: {
   ocr?: boolean;
   /** The language server's analyzer version, as `/health` gives it. */
   analyzer?: string;
+  /** `/analyze/text` answers (no tokens) instead of failing. */
+  analyze?: boolean;
+  /** `/ocr/text`: its status (default 200) and the review flags it gives. */
+  ocrText?: { status?: number; flags?: unknown[] };
 }) {
   const calls: string[] = [];
   const glossRequests: string[][] = [];
   const nlpCalls: string[] = [];
+  /** The bodies sent to `/ocr/text`. */
+  const ocrTextBodies: { pages: unknown[]; review: boolean }[] = [];
   const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     const body = (typeof init?.body === "string" ? JSON.parse(init.body) : {}) as Record<
@@ -96,6 +104,27 @@ function fakeBackend(opts: {
     if (u.includes("/nlp/extract/pdf"))
       return Response.json({ text: "", title: "", pages: 1, needs_ocr: true });
     if (u.includes("/nlp/")) nlpCalls.push(u.slice(u.indexOf("/nlp/") + 4));
+    if (u.includes("/nlp/ocr/text")) {
+      ocrTextBodies.push(body as { pages: unknown[]; review: boolean });
+      const status = opts.ocrText?.status ?? 200;
+      if (status !== 200) return Response.json({ detail: "Not Found" }, { status });
+      const pages = body["pages"] as { n: number; width: number; height: number }[];
+      return Response.json({
+        text: "Het huis is groot.",
+        confidence: 0.9,
+        pages: pages.length,
+        ...(body["review"]
+          ? {
+              review: {
+                pages: pages.map((p) => ({ ...p, confidence: 0.9, image: "" })),
+                flags: opts.ocrText?.flags ?? [],
+              },
+            }
+          : {}),
+      });
+    }
+    if (opts.analyze && u.includes("/nlp/analyze/text"))
+      return Response.json((body["texts"] as string[]).map(() => ({ tokens: [] })));
     if (u.includes("/nlp/translate/align")) {
       const items = body["items"] as { text: string; spans: [number, number][] }[];
       return Response.json(
@@ -161,7 +190,7 @@ function fakeBackend(opts: {
     };
     return Response.json({ result: answer(action, params), error: null });
   });
-  return { fetchFn, calls, glossRequests, nlpCalls };
+  return { fetchFn, calls, glossRequests, nlpCalls, ocrTextBodies };
 }
 
 async function setup(
@@ -583,6 +612,99 @@ describe("live text import", () => {
       /needs text recognition/,
     );
     expect(await services.ocrAvailable()).toBe(false);
+  });
+});
+
+describe("live scan import", () => {
+  const pageWith = (n: number, words: string[]) => ({
+    n,
+    width: 1000,
+    height: 1400,
+    words: words.map((text, i) => ({
+      text,
+      conf: 0.9,
+      x: 0.1 * i,
+      y: 0.1,
+      w: 0.1,
+      h: 0.02,
+      block: 0,
+      line: 0,
+    })),
+  });
+  function fakeScanner() {
+    return {
+      available: vi.fn(async () => ({ ok: true as const })),
+      scan: vi.fn(async () => ({ cancelled: true as const })),
+      list: vi.fn(async () => []),
+      read: vi.fn(async (_id: string, n: number) => pageWith(n, ["Het", "huis"])),
+      photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      discard: vi.fn(async () => {}),
+    };
+  }
+  const FLAG = {
+    start: 4,
+    end: 8,
+    word: "huis",
+    reason: "low",
+    conf: 0.3,
+    suggestions: [],
+    box: { page: 1, x: 0.1, y: 0.1, w: 0.1, h: 0.02 },
+  };
+  const SCAN = { kind: "scan" as const, scan: { id: "s1", pages: 2 } };
+
+  async function scanSetup(backendOpts: Parameters<typeof fakeBackend>[0] = {}) {
+    const backend = fakeBackend({ analyze: true, ...backendOpts });
+    const { repo } = await setup(backend);
+    repoToClose = repo;
+    const scanner = fakeScanner();
+    const services = createLiveServices(repo, { pageScanner: scanner });
+    return { backend, repo, scanner, services };
+  }
+
+  it("reads every page on the phone, sends only words, and adds the text", async () => {
+    const { backend, repo, scanner, services } = await scanSetup();
+    const progress: string[] = [];
+    const id = await services.importText(SCAN, (m) => progress.push(m));
+    expect(progress).toEqual(
+      expect.arrayContaining([
+        "Reading page 1 of 2…",
+        "Reading page 2 of 2…",
+        "Cleaning up and checking the text…",
+      ]),
+    );
+    expect(backend.ocrTextBodies).toHaveLength(1);
+    expect(backend.ocrTextBodies[0]?.pages).toHaveLength(2);
+    expect(backend.nlpCalls.filter((c) => c === "/ocr" || c.startsWith("/ocr?"))).toEqual([]);
+    expect(backend.nlpCalls.filter((c) => c.startsWith("/thumbnail"))).toEqual([]);
+    const text = await repo.getText(id);
+    expect(text?.content).toBe("Het huis is groot.");
+    expect(text?.sourceKind).toBe("image");
+    expect(scanner.discard).toHaveBeenCalledTimes(1);
+    expect(scanner.discard).toHaveBeenCalledWith("s1");
+  });
+
+  it("shows the check screen with the phone's own photos", async () => {
+    const { scanner, services } = await scanSetup({ ocrText: { flags: [FLAG] } });
+    const review = vi.fn(async ({ text }: { text: string }) => text);
+    await services.importText(SCAN, undefined, { review });
+    const shown = review.mock.calls[0]?.[0] as unknown as {
+      pages: { image: string; width: number; height: number }[];
+    };
+    expect(shown.pages[0]?.image).toBe("data:image/jpeg;base64,AA");
+    expect(shown.pages[0]?.width).toBe(10);
+    expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
+  });
+
+  it("an old server gets a clear message and the scan stays", async () => {
+    const { scanner, services } = await scanSetup({ ocrText: { status: 404 } });
+    await expect(services.importText(SCAN)).rejects.toThrow(OLD_SERVER_SCAN);
+    expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("a failed analysis keeps the scan", async () => {
+    const { scanner, services } = await scanSetup({ analyze: false });
+    await expect(services.importText(SCAN)).rejects.toThrow();
+    expect(scanner.discard).not.toHaveBeenCalled();
   });
 });
 
@@ -1774,12 +1896,14 @@ describe("live words to decide", () => {
 
 describe("a phone paired with its computer", () => {
   /** The computer's language server: analysis and web pages. */
-  function computer(opts: { away?: boolean; answer?: [number, unknown] } = {}) {
+  function computer(opts: { away?: boolean; answer?: [number, unknown]; without?: string } = {}) {
     const seen: string[] = [];
     const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       if (opts.away) throw new TypeError("Failed to fetch");
       if (opts.answer) return Response.json(opts.answer[1], { status: opts.answer[0] });
       const u = new URL(String(url));
+      if (opts.without && u.pathname.endsWith(opts.without))
+        return Response.json({ detail: "Not Found" }, { status: 404 });
       seen.push(`${init?.method ?? "GET"} ${u.pathname.replace(/^\/nlp/, "")}`);
       const body = JSON.parse(String(init?.body ?? "{}")) as { texts?: string[] };
       if (u.pathname.endsWith("/analyze/text"))
@@ -1795,7 +1919,10 @@ describe("a phone paired with its computer", () => {
     return { seen, importNlp: async () => ({ client, computer: true }) };
   }
 
-  async function phoneTexts(importNlp: () => Promise<{ client: NlpClient; computer: boolean }>) {
+  async function phoneTexts(
+    importNlp: () => Promise<{ client: NlpClient; computer: boolean }>,
+    pageScanner?: () => PageScanner | null,
+  ) {
     const repo = await createRepository(await createNodeDriver());
     repoToClose = repo;
     const lang = async () => "nl" as const;
@@ -1811,6 +1938,7 @@ describe("a phone paired with its computer", () => {
       learner: createLearnerCache(repo, lang),
       dictionary: {} as never,
       autoCover: async () => undefined,
+      ...(pageScanner ? { pageScanner } : {}),
     });
     return { repo, texts };
   }
@@ -1841,6 +1969,59 @@ describe("a phone paired with its computer", () => {
       texts.services.importText({ kind: "url", url: "https://nos.nl/a" }),
     ).rejects.toThrow(COMPUTER_AWAY);
     expect((await repo.listTexts()).length).toBe(0);
+  });
+
+  it("through the computer: a computer that does not answer keeps the scan and says what is needed", async () => {
+    const pc = computer({ away: true });
+    const scanner = {
+      available: vi.fn(async () => ({ ok: true as const })),
+      scan: vi.fn(async () => ({ cancelled: true as const })),
+      list: vi.fn(async () => []),
+      read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
+      photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      discard: vi.fn(async () => {}),
+    };
+    const { repo, texts } = await phoneTexts(pc.importNlp, () => scanner);
+    await expect(
+      texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 2 } }),
+    ).rejects.toThrow(COMPUTER_AWAY);
+    expect(scanner.read).toHaveBeenCalledTimes(2);
+    expect(scanner.discard).not.toHaveBeenCalled();
+    expect((await repo.listTexts()).length).toBe(0);
+  });
+
+  it("through an older computer without scanned-page reading: says to update it, the scan stays", async () => {
+    const pc = computer({ without: "/ocr/text" });
+    const scanner = {
+      available: vi.fn(async () => ({ ok: true as const })),
+      scan: vi.fn(async () => ({ cancelled: true as const })),
+      list: vi.fn(async () => []),
+      read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
+      photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      discard: vi.fn(async () => {}),
+    };
+    const { texts } = await phoneTexts(pc.importNlp, () => scanner);
+    await expect(
+      texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 1 } }),
+    ).rejects.toThrow(OLD_COMPUTER_SCAN);
+    expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("a scan through a computer that no longer knows this phone says to pair again, the scan stays", async () => {
+    const pc = computer({ answer: [404, { ok: false, error: "Not found." }] });
+    const scanner = {
+      available: vi.fn(async () => ({ ok: true as const })),
+      scan: vi.fn(async () => ({ cancelled: true as const })),
+      list: vi.fn(async () => []),
+      read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
+      photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      discard: vi.fn(async () => {}),
+    };
+    const { texts } = await phoneTexts(pc.importNlp, () => scanner);
+    await expect(
+      texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 1 } }),
+    ).rejects.toThrow(COMPUTER_UNPAIRED);
+    expect(scanner.discard).not.toHaveBeenCalled();
   });
 
   it("says the computer's own words when its language server is missing or starting", async () => {

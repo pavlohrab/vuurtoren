@@ -16,6 +16,23 @@ function mockClient(response: unknown, status = 200): { client: NlpClient; calls
 }
 
 describe("NlpClient import + gloss endpoints", () => {
+  it("ocrText posts the words as JSON", async () => {
+    const { client, calls } = mockClient({ text: "huis", confidence: 0.9, pages: 1 });
+    const page = {
+      n: 1,
+      width: 10,
+      height: 10,
+      words: [{ text: "huis", conf: 0.9, x: 0, y: 0, w: 1, h: 1, block: 0, line: 0 }],
+    };
+    expect((await client.ocrText([page], "nl", { review: true })).text).toBe("huis");
+    expect(calls[0]?.url).toBe("http://nlp.test/ocr/text");
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      lang: "nl",
+      pages: [page],
+      review: true,
+    });
+  });
+
   it("extractUrl posts JSON", async () => {
     const { client, calls } = mockClient({ title: "T", text: "x", url: "https://a.nl/" });
     const res = await client.extractUrl("https://a.nl/");

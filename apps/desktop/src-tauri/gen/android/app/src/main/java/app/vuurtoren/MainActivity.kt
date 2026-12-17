@@ -14,6 +14,9 @@ import android.view.KeyEvent
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -27,10 +30,21 @@ class MainActivity : TauriActivity() {
   @Volatile private var shared: String? = null
   private var webView: WebView? = null
 
+  /**
+   * Google's document scanner answers here (PageScanPlugin, PageScans). Registered in every
+   * onCreate, so Android delivers the answer even after it closed Vuurtoren while the scanner was
+   * open; Tauri keeps its own pending activity results in memory only.
+   */
+  lateinit var scanLauncher: ActivityResultLauncher<IntentSenderRequest>
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     if (BuildConfig.TEST_APP) WebView.setWebContentsDebuggingEnabled(true)
     super.onCreate(savedInstanceState)
+    scanLauncher =
+      registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        PageScans.done(applicationContext, it)
+      }
     readShare(intent)
   }
 

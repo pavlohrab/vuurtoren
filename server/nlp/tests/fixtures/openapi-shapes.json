@@ -723,6 +723,28 @@
       }
     }
   },
+  "POST /ocr/text": {
+    "name": "ocr_text_endpoint",
+    "operationId": "ocr_text_endpoint_ocr_text_post",
+    "options": {
+      "response_model_exclude_defaults": false,
+      "response_model_exclude_none": true,
+      "response_model_exclude_unset": false,
+      "status_code": null
+    },
+    "parameters": [],
+    "requestBody": {
+      "application/json": "OcrTextRequest"
+    },
+    "responses": {
+      "200": {
+        "application/json": "OcrResult"
+      },
+      "422": {
+        "application/json": "HTTPValidationError"
+      }
+    }
+  },
   "POST /sentences": {
     "name": "sentences_endpoint",
     "operationId": "sentences_endpoint_sentences_post",

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
-  "description": "The bundled page on a phone: the local database, the dictionary and recordings packs, sync with a server, its key store, the QR scanner and Android App Links.",
+  "description": "The bundled page on a phone: the local database, the dictionary and recordings packs, sync with a server, its key store, the QR scanner, the page scanner and vuurtoren:// links.",
   "windows": ["main"],
   "platforms": ["android", "iOS"],
   "permissions": [
@@ -28,6 +28,13 @@
     "allow-audio-install",
     "allow-audio-remove",
     "allow-app-exit",
+    "allow-page-scan-available",
+    "allow-page-scan",
+    "allow-page-scan-list",
+    "allow-page-scan-read",
+    "allow-page-scan-photo",
+    "allow-page-scan-discard",
+    "allow-page-scan-bench-mirror",
     "barcode-scanner:allow-scan",
     "barcode-scanner:allow-cancel",
     "barcode-scanner:allow-check-permissions",

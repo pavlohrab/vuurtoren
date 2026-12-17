@@ -9,6 +9,7 @@ export function browserDevice(): Device {
     bridge: null,
     scanQr: null,
     cancelScan: null,
+    pageScanner: null,
     links: null,
     notifications: false,
   };
