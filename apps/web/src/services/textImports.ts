@@ -7,13 +7,18 @@
  *
  * Each text belongs to the tab that runs it. A tab holds a Web Lock for as long as it is open,
  * and another tab takes a text over only once that lock is free (the tab was closed or
- * reloaded). Every write reads the list again first, so tabs keep each other's texts.
+ * reloaded). Without Web Locks, a tab marks its texts as seen every few seconds, and another tab
+ * takes a text over only once it has not been seen for three times that long.
+ *
+ * The list in this tab is what it shows; localStorage is a copy of it that other tabs read and
+ * that outlives a reload. Every write merges in what other tabs stored, so tabs keep each other's
+ * texts, and a write that fails (storage full or blocked) loses nothing in this tab.
  */
 import { useSyncExternalStore } from "react";
 import { errorText } from "./errors.js";
 import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
 import type { ImportInput } from "./types.js";
-import { readLocal, writeLocal } from "../storage/local.js";
+import { readLocal } from "../storage/local.js";
 import { titleFrom } from "./textTitle.js";
 
 /** What an import is given by the list it runs in. */
@@ -54,6 +59,8 @@ interface Stored extends Omit<TextImport, "canRetry" | "review"> {
   owner: string;
   /** Set once the text is saved. */
   textId?: string;
+  /** When its tab last said it is still open (without Web Locks). */
+  seenAt?: number;
 }
 
 /** Said on a PDF or a photo that was being prepared when Vuurtoren closed. */
@@ -64,6 +71,7 @@ export const IMPORT_TOO_LONG =
   "Preparing this text took more than an hour, so Vuurtoren stopped it.";
 
 const LIMIT_MS = 60 * 60 * 1000;
+const HEARTBEAT_MS = 5000;
 
 const KEY = "vuurtoren-text-imports";
 /** A pasted text or a web link, kept once per text (the list is rewritten on every step). */
@@ -116,6 +124,7 @@ function valid(v: unknown): Stored | null {
     startedAt: typeof o["startedAt"] === "number" ? o["startedAt"] : Date.now(),
     owner: typeof o["owner"] === "string" ? o["owner"] : "",
     ...(typeof o["textId"] === "string" ? { textId: o["textId"] } : {}),
+    ...(typeof o["seenAt"] === "number" ? { seenAt: o["seenAt"] } : {}),
   };
 }
 
@@ -135,7 +144,10 @@ function validInput(v: unknown): KeptInput | undefined {
 
 interface Storage {
   read: (key: string) => string | null;
+  /** Throws when the value could not be stored. */
   write: (key: string, value: string | null) => void;
+  /** Every stored key. */
+  keys?: () => string[];
   /** Call `f` when another tab changed the list. */
   listen?: (f: () => void) => void;
 }
@@ -149,7 +161,18 @@ export interface Owners {
 
 const localStore: Storage = {
   read: readLocal,
-  write: writeLocal,
+  write: (key, value) => {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  },
+  keys: () => {
+    try {
+      return Object.keys(localStorage);
+    } catch {
+      // storage blocked: nothing stored
+      return [];
+    }
+  },
   listen: (f) => {
     if (typeof window === "undefined") return;
     window.addEventListener("storage", (e) => {
@@ -158,10 +181,10 @@ const localStore: Storage = {
   },
 };
 
-/** Web Locks; without them (an old browser) a text is taken over at once, as before. */
-function lockOwners(): Owners {
+/** Web Locks, or null without them (an old browser): then the texts carry a heartbeat. */
+function lockOwners(): Owners | null {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-  if (!locks) return { hold: () => {}, whenGone: (_name, then) => then() };
+  if (!locks) return null;
   return {
     hold: (name) => void locks.request(name, () => new Promise<void>(() => {})),
     whenGone: (name, then) =>
@@ -173,7 +196,9 @@ function lockOwners(): Owners {
 
 interface Options {
   storage?: Storage;
-  owners?: Owners;
+  /** Null: no Web Locks, so each tab marks its texts as seen every `heartbeatMs`. */
+  owners?: Owners | null;
+  heartbeatMs?: number;
   /** How long one run may take, the learner's check of the words not counted. */
   limitMs?: number;
 }
@@ -182,11 +207,18 @@ export function createTextImports({
   storage = localStore,
   owners = lockOwners(),
   limitMs = LIMIT_MS,
+  heartbeatMs = HEARTBEAT_MS,
 }: Options = {}) {
   const me = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  owners.hold(lockName(me));
+  owners?.hold(lockName(me));
   let jobs: Stored[] = load();
   let view: TextImport[] = [];
+  // Whether the last write of the list got through, so the stored list holds this tab's texts.
+  let synced = true;
+  // Texts removed in this tab, kept out even while the stored list still has them.
+  const gone = new Set<string>();
+  let beat: ReturnType<typeof setInterval> | undefined;
+  dropOrphans();
   // The inputs (files too), errors and checks of this visit; only `jobs` is stored.
   const inputs = new Map<string, ImportInput>();
   const causes = new Map<string, unknown>();
@@ -208,6 +240,43 @@ export function createTextImports({
       // a corrupt list: nothing to show
       return [];
     }
+  }
+
+  /** Store a value; false when storage is full or blocked. */
+  function put(key: string, value: string | null): boolean {
+    try {
+      storage.write(key, value);
+      return true;
+    } catch {
+      // storage full or blocked: this tab keeps the value for this visit
+      return false;
+    }
+  }
+
+  /** Remove the stored inputs of texts that are not on the list (an entry that could not be read). */
+  function dropOrphans() {
+    const ids = new Set(jobs.map((j) => j.id));
+    for (const k of storage.keys?.() ?? [])
+      if (k.startsWith(`${KEY}:`) && !ids.has(k.slice(KEY.length + 1))) put(k, null);
+  }
+
+  /**
+   * The stored list with this tab's own texts as this tab has them. One of its texts missing
+   * from a list it last stored was removed in another tab; missing after a failed write, it stays.
+   */
+  function merge(stored: Stored[]): Stored[] {
+    const mine = new Map(jobs.filter((j) => j.owner === me).map((j) => [j.id, j]));
+    const out: Stored[] = [];
+    for (const s of stored) {
+      if (gone.has(s.id)) continue;
+      const m = mine.get(s.id);
+      mine.delete(s.id);
+      // Taken over in another tab (Try again there) once this tab's list was stored.
+      if (m && (s.owner === me || !synced)) out.push(m);
+      else if (s.owner !== me) out.push(s);
+    }
+    if (!synced) out.push(...mine.values());
+    return out;
   }
 
   function readInput(id: string): KeptInput | undefined {
@@ -235,12 +304,36 @@ export function createTextImports({
       };
     });
     for (const l of listeners) l();
+    pace();
   }
 
-  /** Change the list as it is stored now (another tab may have written it). */
+  const preparingHere = () => jobs.some((j) => j.owner === me && j.state === "preparing");
+
+  /** Without Web Locks: beat while any text is being prepared, here or in another tab. */
+  function pace() {
+    if (owners !== null) return;
+    const need = jobs.some((j) => j.state === "preparing");
+    if (need && !beat)
+      beat = setInterval(() => {
+        if (preparingHere()) edit((all) => all);
+        refresh();
+      }, heartbeatMs);
+    else if (!need && beat) {
+      clearInterval(beat);
+      beat = undefined;
+    }
+  }
+
+  /** Change the list, with what other tabs stored merged in, and store it. */
   function edit(f: (all: Stored[]) => Stored[]) {
-    jobs = f(load());
-    storage.write(KEY, jobs.length ? JSON.stringify(jobs) : null);
+    jobs = f(merge(load()));
+    if (owners === null) {
+      const now = Date.now();
+      jobs = jobs.map((j) =>
+        j.owner === me && j.state === "preparing" ? { ...j, seenAt: now } : j,
+      );
+    }
+    synced = put(KEY, jobs.length ? JSON.stringify(jobs) : null);
     publish();
   }
 
@@ -250,7 +343,7 @@ export function createTextImports({
 
   /** Another tab wrote the list: show it, and stop the texts it removed (Cancel there). */
   function refresh() {
-    jobs = load();
+    jobs = merge(load());
     for (const [id, stop] of stops) if (!jobs.some((j) => j.id === id)) stop("cancel");
     publish();
     if (resumer) watch();
@@ -260,8 +353,9 @@ export function createTextImports({
 
   function remove(id: string) {
     stops.get(id)?.("cancel");
+    gone.add(id);
     edit((all) => all.filter((j) => j.id !== id));
-    storage.write(inputKey(id), null);
+    put(inputKey(id), null);
     inputs.delete(id);
     causes.delete(id);
   }
@@ -318,7 +412,10 @@ export function createTextImports({
           }),
         signal: ctl.signal,
       });
+      // Cancelled before it was saved, but the run did not stop: it is not opened.
+      const cancelled = stopped === "cancel";
       remove(id);
+      if (cancelled) throw new ImportCancelledError();
       return textId;
     } catch (e) {
       if (stopped === "time") throw tooLong;
@@ -338,7 +435,8 @@ export function createTextImports({
   function adopt(owner: string) {
     const r = resumer;
     if (!r) return;
-    for (const j of load()) {
+    jobs = merge(load());
+    for (const j of jobs) {
       if (j.owner !== owner || j.state !== "preparing") continue;
       if (j.textId) {
         // Saved before the tab closed: it is in Your texts already.
@@ -357,6 +455,17 @@ export function createTextImports({
 
   /** Wait for each other tab with texts being prepared to close. */
   function watch() {
+    if (owners === null) {
+      // No Web Locks: a tab is gone once its texts have not been seen for three heartbeats.
+      const stale = Date.now() - 3 * heartbeatMs;
+      const others = new Set(
+        jobs
+          .filter((j) => j.state === "preparing" && j.owner !== me && (j.seenAt ?? 0) <= stale)
+          .map((j) => j.owner),
+      );
+      for (const owner of others) adopt(owner);
+      return;
+    }
     for (const j of jobs) {
       if (j.state !== "preparing" || j.owner === me || watched.has(j.owner)) continue;
       const owner = j.owner;
@@ -381,13 +490,11 @@ export function createTextImports({
      * dropped, since this one replaces it.
      */
     start(input: ImportInput, go: ImportRun): { id: string; done: Promise<string> } {
-      for (const j of load()) {
+      for (const j of jobs) {
         const before = j.state === "failed" ? (inputs.get(j.id) ?? readInput(j.id)) : undefined;
         if (before && same(before, input)) remove(j.id);
       }
       const id = `imp-${Date.now().toString(36)}-${(seq++).toString(36)}`;
-      const k = kept(input);
-      if (k) storage.write(inputKey(id), JSON.stringify(k));
       inputs.set(id, input);
       edit((all) => [
         ...all,
@@ -401,6 +508,9 @@ export function createTextImports({
           owner: me,
         },
       ]);
+      // Stored after the list, so a tab that clears inputs not on the list keeps it.
+      const k = kept(input);
+      if (k) put(inputKey(id), JSON.stringify(k));
       return { id, done: run(id, input, go) };
     },
     /** Prepare a failed text again from the start. */

@@ -16,6 +16,32 @@ function memory() {
     m,
     read: (k: string) => m.get(k) ?? null,
     write: (k: string, v: string | null) => void (v === null ? m.delete(k) : m.set(k, v)),
+    keys: () => [...m.keys()],
+  };
+}
+
+/** One localStorage seen by several tabs: a write in one tab is a storage event in the others. */
+function shared() {
+  const m = new Map<string, string>();
+  const tabs: (() => void)[] = [];
+  return {
+    m,
+    tab() {
+      let mine: (() => void) | undefined;
+      return {
+        read: (k: string) => m.get(k) ?? null,
+        write: (k: string, v: string | null) => {
+          if (v === null) m.delete(k);
+          else m.set(k, v);
+          for (const f of tabs) if (f !== mine) f();
+        },
+        keys: () => [...m.keys()],
+        listen: (f: () => void) => {
+          mine = f;
+          tabs.push(f);
+        },
+      };
+    },
   };
 }
 
@@ -300,5 +326,114 @@ describe("text imports", () => {
       manual().run,
     );
     expect(storage.read("vuurtoren-text-imports")).not.toContain("verse kaas");
+  });
+
+  it("without Web Locks, does not take over a text another open tab is preparing", () => {
+    vi.useFakeTimers();
+    const s = shared();
+    const a = createTextImports({ storage: s.tab(), owners: null, heartbeatMs: 1000 });
+    const aRun = manual();
+    a.start(paste, aRun.run);
+    const b = createTextImports({ storage: s.tab(), owners: null, heartbeatMs: 1000 });
+    const bRun = manual();
+    b.resume(bRun.run, () => {});
+    aRun.progress("Analyzing the text…");
+    vi.advanceTimersByTime(10_000);
+    expect(bRun.calls()).toBe(0);
+    expect(b.list()).toMatchObject([{ state: "preparing" }]);
+  });
+
+  it("without Web Locks, takes over a text once its tab has stopped saying it is there", () => {
+    vi.useFakeTimers();
+    const s = shared();
+    s.m.set(
+      "vuurtoren-text-imports",
+      JSON.stringify([
+        {
+          id: "x",
+          title: "Kaas",
+          kind: "paste",
+          state: "preparing",
+          steps: [],
+          startedAt: Date.now(),
+          owner: "closed-tab",
+          seenAt: Date.now(),
+        },
+      ]),
+    );
+    s.m.set("vuurtoren-text-imports:x", JSON.stringify(paste));
+    const b = createTextImports({ storage: s.tab(), owners: null, heartbeatMs: 1000 });
+    const bRun = manual();
+    b.resume(bRun.run, () => {});
+    vi.advanceTimersByTime(2000);
+    expect(bRun.calls()).toBe(0);
+    vi.advanceTimersByTime(2000);
+    expect(bRun.calls()).toBe(1);
+  });
+
+  it("does not hand back a text that was cancelled while it was saved", async () => {
+    const jobs = createTextImports({ storage: memory() });
+    const r = manual();
+    const { id, done } = jobs.start(paste, r.run);
+    jobs.remove(id);
+    r.resolve("t1");
+    await expect(done).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(jobs.list()).toEqual([]);
+  });
+
+  it("keeps a text and its error when storage cannot be written", async () => {
+    const storage = {
+      read: () => null,
+      write: () => {
+        throw new DOMException("full", "QuotaExceededError");
+      },
+    };
+    const jobs = createTextImports({ storage });
+    const r = manual();
+    const { id, done } = jobs.start(paste, r.run);
+    expect(jobs.list()).toMatchObject([{ id, state: "preparing", canRetry: true }]);
+    r.progress("Analyzing the text…");
+    expect(jobs.list()[0]!.steps).toEqual(["Analyzing the text…"]);
+    r.reject(new Error("offline"));
+    await done.catch(() => {});
+    expect(jobs.list()).toMatchObject([{ id, state: "failed" }]);
+    expect(jobs.list()[0]!.error).toBeTruthy();
+  });
+
+  it("keeps its texts when a write fails after an earlier one got through", async () => {
+    const m = memory();
+    let full = false;
+    const storage = {
+      ...m,
+      write: (k: string, v: string | null) => {
+        if (full) throw new DOMException("full", "QuotaExceededError");
+        m.write(k, v);
+      },
+    };
+    const jobs = createTextImports({ storage });
+    const first = manual();
+    jobs.start(paste, first.run);
+    full = true;
+    const second = manual();
+    const { id, done } = jobs.start({ kind: "url", url: "https://nos.nl/a" }, second.run);
+    second.reject(new Error("offline"));
+    await done.catch(() => {});
+    expect(jobs.list()).toMatchObject([{ state: "preparing" }, { id, state: "failed" }]);
+  });
+
+  it("removes the stored text of an entry it cannot read", () => {
+    const storage = memory();
+    storage.write(
+      "vuurtoren-text-imports",
+      JSON.stringify([
+        { id: "a", title: "Kaas", kind: "paste", state: "failed", startedAt: 1 },
+        { id: "b", title: "Brood", kind: "nope", state: "failed", steps: [], startedAt: 1 },
+      ]),
+    );
+    storage.write("vuurtoren-text-imports:a", JSON.stringify(paste));
+    storage.write("vuurtoren-text-imports:b", JSON.stringify(paste));
+    createTextImports({ storage });
+    expect(storage.read("vuurtoren-text-imports:a")).not.toBeNull();
+    expect(storage.read("vuurtoren-text-imports:b")).toBeNull();
   });
 });

@@ -518,6 +518,11 @@ export function createLiveTexts({
       source: ref === undefined ? { kind: input.kind } : { kind: input.kind, ref },
       content,
     });
+    // Cancel while it was being saved: Cancel still means the text is not added.
+    if (opts.signal?.aborted) {
+      await repo.append({ type: "TextDeleted", textId });
+      throw new ImportCancelledError();
+    }
     opts.onSaved?.(textId);
     // The text is in, so the import does not fail here: the reader analyses it when it opens.
     await storeAnalysis({ id: textId, content }, analysis).catch((error: unknown) =>

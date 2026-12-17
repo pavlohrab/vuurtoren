@@ -1845,6 +1845,26 @@ describe("a phone paired with its computer", () => {
     expect(await repo.listTexts()).toEqual([]);
   });
 
+  it("removes the text again when the import is cancelled while it is saved", async () => {
+    const { repo, texts } = await phoneTexts(computer().importNlp);
+    const ctl = new AbortController();
+    const append = repo.append.bind(repo);
+    vi.spyOn(repo, "append").mockImplementation(async (e) => {
+      const r = await append(e);
+      if (e.type === "TextImported") ctl.abort();
+      return r;
+    });
+    const saved = vi.fn();
+    await expect(
+      texts.services.importText({ kind: "paste", content: TEXT }, undefined, {
+        signal: ctl.signal,
+        onSaved: saved,
+      }),
+    ).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(saved).not.toHaveBeenCalled();
+    expect(await repo.listTexts()).toEqual([]);
+  });
+
   it("adds a web link through the computer", async () => {
     const pc = computer();
     const { repo, texts } = await phoneTexts(pc.importNlp);
