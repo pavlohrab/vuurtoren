@@ -41,4 +41,12 @@ describe("command palette", () => {
     await waitFor(() => expect(history.location.pathname).toBe("/words/all"));
     expect(history.location.search).toContain(`word=${word!.key}`);
   });
+  it("focus goes to the search on open and back to the trigger on close", async () => {
+    const { user } = setup();
+    const trigger = await screen.findByRole("button", { name: "Open command palette" });
+    await openPalette(user);
+    expect(screen.getByRole("combobox")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
 });

@@ -55,3 +55,25 @@ describe("reduced motion (D2)", () => {
     for (const m of found) expect(m).toContain("data-rm-fade");
   });
 });
+
+describe("the command palette and the field shake (B8, D6)", () => {
+  it("the command palette opens and closes at once", () => {
+    const rules = cssRules(css);
+    expect(
+      rules.some((r) => r.selector.includes(".k-command") && /animation:\s*k-/.test(r.body)),
+    ).toBe(false);
+    const still = rules.find((r) => r.selector.includes('.k-overlay--still[data-state="closed"]'))!;
+    expect(still.selector).toContain(".k-overlay--still,");
+    expect(still.body).toMatch(/animation:\s*none/);
+    // Later than the shared closed rule, so it wins at equal specificity.
+    expect(rules.indexOf(still)).toBeGreaterThan(
+      rules.findIndex((r) => r.selector.startsWith('.k-overlay[data-state="closed"]')),
+    );
+  });
+  it("the palette's overlay is the still one", () => {
+    expect(read("src/CommandPalette.tsx")).toMatch(/className="k-overlay k-overlay--still"/);
+  });
+  it("the field shake uses the tokens", () => {
+    expect(css).toMatch(/animation:\s*k-shake var\(--dur-slow\) var\(--ease-in-out\) 1;/);
+  });
+});

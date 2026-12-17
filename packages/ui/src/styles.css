@@ -466,7 +466,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
 .k-field[data-error] .k-textarea {
   border-color: var(--danger);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 14%, transparent);
-  animation: k-shake 0.3s ease-in-out 1;
+  animation: k-shake var(--dur-slow) var(--ease-in-out) 1;
 }
 .k-field-error {
   font-size: 13px;
@@ -680,9 +680,13 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   }
 }
 .k-overlay[data-state="closed"],
-.k-dialog[data-state="closed"],
-.k-command[data-state="closed"] {
+.k-dialog[data-state="closed"] {
   animation: k-fade-out-plain var(--dur-fast) var(--ease-in-out) forwards;
+}
+/* The command palette opens and closes at once: it is opened many times a day, often by key. */
+.k-overlay--still,
+.k-overlay--still[data-state="closed"] {
+  animation: none;
 }
 .k-dialog-title {
   font-size: 20px;
@@ -733,6 +737,10 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   .k-tooltip[data-rm-fade][data-state="closed"],
   .k-select-content[data-rm-fade][data-state="closed"] {
     animation-name: k-fade-out-plain;
+  }
+  .k-overlay--still[data-rm-fade],
+  .k-overlay--still[data-rm-fade][data-state="closed"] {
+    animation: none;
   }
 }
 
@@ -1271,13 +1279,6 @@ button.k-word-chip {
   width: min(560px, calc(100vw - 32px));
   z-index: 51;
   overflow: hidden;
-  animation: k-command-in var(--dur) var(--ease-out);
-}
-@keyframes k-command-in {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(-4px) scale(0.98);
-  }
 }
 .k-command-input {
   width: 100%;

@@ -1,6 +1,6 @@
 import { Command } from "cmdk";
 import * as RDialog from "@radix-ui/react-dialog";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 export interface CommandEntry {
   id: string;
@@ -33,11 +33,24 @@ export function CommandPalette({
   placeholder = "Search pages and texts",
   onSearchChange,
 }: CommandPaletteProps) {
+  // The palette has no Radix trigger (a button or Ctrl+K opens it), so Radix has nowhere to put
+  // the focus back on close: we keep what had it when the palette opened.
+  const back = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (open) back.current = document.activeElement as HTMLElement | null;
+  }, [open]);
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
-        <RDialog.Overlay className="k-overlay" data-rm-fade="" />
-        <RDialog.Content className="k-command" aria-describedby={undefined}>
+        <RDialog.Overlay className="k-overlay k-overlay--still" data-rm-fade="" />
+        <RDialog.Content
+          className="k-command"
+          aria-describedby={undefined}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            back.current?.focus();
+          }}
+        >
           <RDialog.Title style={{ position: "absolute", left: -9999 }}>
             Command palette
           </RDialog.Title>

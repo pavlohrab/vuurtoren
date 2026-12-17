@@ -295,3 +295,24 @@ test("B7: More grows from its tab, leaves by fading, and a quick second tap reve
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(sheet).toHaveCSS("display", "none");
 });
+
+test("B8: the palette opens and closes at once", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?demo");
+  await expect(page.locator('a[href^="/read/"]').first()).toBeVisible({ timeout: 20000 });
+  await page.keyboard.press("Control+k");
+  const palette = page.locator(".k-command");
+  await expect(palette).toBeVisible();
+  const moving = await page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .map((a) => (a.effect as KeyframeEffect | null)?.target)
+        .filter((t) => t?.closest(".k-command, .k-overlay")).length,
+  );
+  expect(moving).toBe(0);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(page.locator(".k-overlay")).toHaveCount(0, { timeout: 100 });
+  await expect(palette).toHaveCount(0, { timeout: 100 });
+});
