@@ -9,7 +9,7 @@ import type { OcrTextPage } from "@app/nlp-client";
 export type ScanUnavailable = "no-play-services" | "module" | "unsupported";
 
 /** The scanner's answer: a kept scan, Cancel, or why it cannot run. */
-export type ScanStart =
+type ScanStart =
   { id: string; pages: number } | { cancelled: true } | { unavailable: ScanUnavailable };
 
 /** A scan kept on the phone (`created` in epoch ms). */
@@ -20,7 +20,7 @@ export interface SavedScan {
 }
 
 /** A page photo for the check screen. */
-export interface PagePhoto {
+interface PagePhoto {
   src: string;
   width: number;
   height: number;
