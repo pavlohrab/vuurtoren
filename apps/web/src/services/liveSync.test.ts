@@ -905,6 +905,26 @@ function memTokens() {
 const SERVER = "https://vuurtoren.example";
 
 describe("connecting to a server with a pairing code", () => {
+  it("does not ask again about a link the user canceled, after the app opens again", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    const link = `https://vuurtoren.app/connect#server=${encodeURIComponent(SERVER)}&code=ABCDE-FGHJK`;
+    const other = `https://vuurtoren.app/connect#server=${encodeURIComponent(SERVER)}&code=QQQQQ-QQQQQ`;
+    const links = { take: vi.fn(async () => [link]) };
+    const phone = await device("bbbbbbbbbbbb", fakeServer(new Map(), "t"), clock, {
+      links,
+      phone: true,
+      scanQr: async () => null,
+    });
+    expect(await phone.sync.services.pendingConnectLink()).toBe(link);
+    phone.sync.services.dismissConnectLink(link);
+    expect(await phone.reopen().services.pendingConnectLink()).toBeNull();
+    // A new code still asks.
+    links.take.mockResolvedValue([other]);
+    expect(await phone.reopen().services.pendingConnectLink()).toBe(other);
+    // Only a hash is kept, never the code.
+    expect([...phone.storage.m.values()].join()).not.toContain("ABCDE");
+  });
+
   it("keeps the token in the key store, joins with the passphrase, and uses the server's /nlp", async () => {
     const clock = { t: Date.UTC(2026, 10, 20, 9) };
     const files = new Map<string, Uint8Array>();
@@ -943,6 +963,9 @@ describe("connecting to a server with a pairing code", () => {
     // The token is in the key store, never in the device's storage.
     expect([...phone.storage.m.values()].join()).not.toContain("ksync_phone");
     expect(await phone.sync.services.pendingConnectLink()).toBeNull();
+    // Opened again from recent apps, Android hands over the same link: it is spent.
+    links.take.mockResolvedValue([link]);
+    expect(await phone.reopen().services.pendingConnectLink()).toBeNull();
     // The server is the language server already, before sync is set up.
     expect(await phone.sync.languageServer()).toEqual({
       url: `${SERVER}/nlp`,

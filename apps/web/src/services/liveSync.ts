@@ -66,6 +66,26 @@ const STORAGE_KEY = "vuurtoren.sync";
 const PAIRED_KEY = "vuurtoren.sync.paired";
 /** This device's name after Stop syncing, offered when it connects again. */
 const NAME_KEY = "vuurtoren.sync.name";
+/**
+ * Connect links already used or canceled, as hashes. Android hands the launching link over again
+ * when the app is opened from recent apps; a spent one is not asked about again.
+ */
+const SPENT_KEY = "vuurtoren.sync.spentLinks";
+const SPENT_MAX = 20;
+
+/** A short hash of a link (cyrb53): enough to know it again, without keeping its code. */
+function linkHash(text: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
 /** The timer pulls at most this often; after a failed sync nothing runs sooner. */
 const PULL_EVERY_MS = 15_000;
 /** Coming back into view right after a sync does not sync again. */
@@ -253,6 +273,22 @@ export function createLiveSync(deps: LiveSyncDeps) {
     } catch {
       return null;
     }
+  };
+  const readSpent = (): string[] => {
+    try {
+      const list: unknown = JSON.parse(deps.storage.getItem(SPENT_KEY) ?? "[]");
+      return Array.isArray(list) ? list.filter((h): h is string => typeof h === "string") : [];
+    } catch {
+      return [];
+    }
+  };
+  /** The link is used or canceled: forget it here, and don't take it again when it comes back. */
+  const spend = (link: string | null) => {
+    if (!link) return;
+    if (pendingLink === link) pendingLink = null;
+    const hash = linkHash(link.trim());
+    const spent = readSpent().filter((h) => h !== hash);
+    deps.storage.setItem(SPENT_KEY, JSON.stringify([...spent, hash].slice(-SPENT_MAX)));
   };
   const readPaired = (): string | null => readPairing()?.url ?? null;
   const writePaired = (p: Pairing | null) =>
@@ -827,7 +863,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             }
           }
           if (synced) {
-            if (pendingLink === handling) pendingLink = null;
+            if (pendingLink === handling) spend(handling);
             return status(read());
           }
           // The computer doesn't take this phone any more (it was removed there, or the key is
@@ -857,7 +893,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         onProgress?.(`Connected to ${there}. Checking the key…`);
         await tokens.save(paired.token);
         keptToken = paired.token;
-        if (pendingLink === handling) pendingLink = null;
+        if (pendingLink === handling) spend(handling);
         if (!pinned || !paired.key) {
           // A server that holds no sync data yet (new, or after Start new sync): this device
           // starts it. Unknown when the check fails: joining stays the first choice.
@@ -921,12 +957,14 @@ export function createLiveSync(deps: LiveSyncDeps) {
 
     async pendingConnectLink() {
       const links = (await deps.links?.take()) ?? [];
-      pendingLink = links.filter((l) => parseConnectLink(l)).at(-1) ?? pendingLink;
+      const spent = readSpent();
+      const fresh = links.filter((l) => parseConnectLink(l) && !spent.includes(linkHash(l.trim())));
+      pendingLink = fresh.at(-1) ?? pendingLink;
       return pendingLink;
     },
 
     dismissConnectLink(link) {
-      if (pendingLink === link) pendingLink = null;
+      if (pendingLink === link) spend(link);
     },
 
     async pickSyncFolder() {
