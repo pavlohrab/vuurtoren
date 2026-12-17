@@ -116,3 +116,30 @@ def test_an_empty_page_among_pages(monkeypatch: pytest.MonkeyPatch) -> None:
     assert out["text"] == BODY_TEXT
     assert [p["confidence"] for p in out["review"]["pages"]] == [0.9, 0.0, 0.9]  # type: ignore[index]
     assert out["confidence"] == 0.9
+
+
+def across_pages(end: str, start: str) -> str:
+    """The text of a paragraph that runs on from one page (ending in ``end``) to the next."""
+    one = page(*lines(["Het verhaal van de man die naar", end], 500, block=0), n=1)
+    two = page(*lines([start, "wonen sinds vorig jaar."], 150, block=0), n=2)
+    return str(run(one, two)["text"])
+
+
+JOIN_WORDS = WORDS | {"deur", "huisdeur"}
+
+
+@pytest.mark.parametrize(
+    ("end", "start", "want"),
+    [
+        # punctuation at the break: two words, not one
+        ("het huis,", "deur van de stad waar wij", "het huis, deur van"),
+        ("het huis", "(deur) van de stad waar wij", "het huis (deur) van"),
+        # punctuation around the joined word stays around it
+        ("het (huis", "deur), van de stad waar wij", "het (huisdeur), van"),
+    ],
+)
+def test_the_join_across_pages_keeps_punctuation_outside_the_word(
+    monkeypatch: pytest.MonkeyPatch, end: str, start: str, want: str
+) -> None:
+    dictionary(monkeypatch, JOIN_WORDS)
+    assert want in across_pages(end, start)

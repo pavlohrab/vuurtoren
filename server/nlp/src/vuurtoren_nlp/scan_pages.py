@@ -27,7 +27,7 @@ from vuurtoren_nlp.scan_dutch import (
     repair,
     tokens_of,
 )
-from vuurtoren_nlp.scan_layout import Kind, Para, core, layout_page
+from vuurtoren_nlp.scan_layout import EDGE, Kind, Para, core, layout_page
 from vuurtoren_nlp.scan_text import _mean
 
 
@@ -56,9 +56,12 @@ def _runs_on(prev: Para, p: Para, log: list[Repair], repairs: bool) -> bool:
         and abs(prev.cw / p.cw - 1) < 0.2
     ):
         return False
-    ca, cb = core(a[-1].t), core(b[0].t)
+    ta, tb = a[-1].t, b[0].t
+    ca, cb = core(ta), core(tb)
     if (
         repairs
+        and ta == ta.rstrip(EDGE)
+        and tb == tb.lstrip(EDGE)
         and ca.isalpha()
         and cb.isalpha()
         and listed(ca + cb)
@@ -67,10 +70,12 @@ def _runs_on(prev: Para, p: Para, log: list[Repair], repairs: bool) -> bool:
             real(ca) and real(cb) and (ca.lower() in NEVER_FIRST or cb.lower() in NEVER_SECOND)
         )
     ):
-        log.append(Repair("A1 line-end break", f"{a[-1].t} {b[0].t}", ca + b[0].t, True, None))
+        # the word between the punctuation before a's half and after b's half: "(huis" "deur),"
+        joined = ta[: len(ta) - len(ta.lstrip(EDGE))] + ca + cb + tb[len(tb.rstrip(EDGE)) :]
+        log.append(Repair("A1 line-end break", f"{ta} {tb}", joined, True, None))
         a[-1] = replace(
             a[-1],
-            t=a[-1].t + b[0].t,
+            t=joined,
             conf=min(a[-1].conf, b[0].conf),
             words=a[-1].words + b[0].words,
         )
