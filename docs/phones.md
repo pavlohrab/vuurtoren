@@ -17,6 +17,10 @@ the computer has already prepared.
 | Get a new text from your computer                    | No          | On the same Wi-Fi      | When both can reach the server |
 | Add and prepare a new text on your phone             | No          | No                     | Yes                            |
 
+With a server, **Add text → Photo → Scan pages** scans printed pages with Google's scanner and
+reads them on the phone. Only the text goes to the server. See
+[Add a text](guide/reading.md#add-a-text).
+
 WebDAV can also carry your words and prepared texts between devices. See
 [Sync your devices](guide/sync.md) for the choices.
 

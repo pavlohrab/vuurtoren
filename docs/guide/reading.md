@@ -10,6 +10,13 @@ choose a PDF or a photo. From a web page Vuurtoren takes only the article. When 
 check the words the app couldn't read well before the text is added. If you add your own AI key,
 you can also press **Write with AI** to get a new story at your level about a topic you choose.
 
+On Android, **Photo → Scan pages** opens Google's scanner. It finds the page, straightens it and
+reads the text on your phone, and you can scan several pages in a row. The pages stay on your
+phone, and only the text goes to your server. Scanning needs Google Play services. Without them
+you can still use **Take photo** and **Choose photo**. A scan that was not added yet is listed
+under **Saved scans** on the same tab. **Finish** adds it, and **Delete** removes its pages from
+your phone.
+
 **Read** also has 35 stories that come with the app, from A1 to B2. A course book (your textbook)
 goes in **Courses → Add a course book**, and you read it unit by unit.
 
