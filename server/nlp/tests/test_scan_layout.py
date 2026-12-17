@@ -228,3 +228,14 @@ def test_furniture_is_not_in_the_paragraphs() -> None:
     layout = layout_page(page(head, *body_page(150, block=1, n=8)))
     assert layout.paras
     assert all(w.text != "Filosofie" for p in layout.paras for ln in p.lines for w in ln.words)
+
+
+def test_boxes_with_no_width_or_height_do_not_break_the_paragraphs() -> None:
+    for w, h in ((0.0, 30 / PAGE_H), (15 / PAGE_W, 0.0), (0.0, 0.0)):
+        flat = ScanWord(text="x", conf=0.9, x=100 / PAGE_W, y=545 / PAGE_H, w=w, h=h, block=0,
+                        line=1)  # fmt: skip
+        chain = lines_of(page(line("Het huis is groot.", 100, 500, block=0, line=0), [flat]))
+        paras = split_paragraphs(sorted(chain, key=lambda ln: ln.y0), 15)
+        assert sorted(w.text for p in paras for ln in p.lines for w in ln.words) == [
+            "Het", "groot.", "huis", "is", "x"
+        ]  # fmt: skip

@@ -463,7 +463,12 @@ def split_paragraphs(chain: list[Line], body_cw: float = 0.0) -> list[Para]:
         h = min(a.h, b.h)
         d = pitches[i - 1]
         gap = d > 1.55 * pitch and d > 1.3 * h if len(valid) >= 3 else d > 1.7 * h
-        size = max(a.cw, b.cw) / min(a.cw, b.cw) > 1.3 and max(a.h, b.h) / min(a.h, b.h) > 1.2
+        # a box of no width or height (a speck the engine read) has no size to compare
+        size = (
+            min(a.cw, b.cw, a.h, b.h) > 0
+            and max(a.cw, b.cw) / min(a.cw, b.cw) > 1.3
+            and max(a.h, b.h) / min(a.h, b.h) > 1.2
+        )
         first = b.words[0].text
         opens = first[:1].isupper() or first[:1].isdigit() or first[:1] in "'\"‘“(•-–*"
         near = [ln.x1 for ln in lines[max(0, i - 3) : i + 3] if ln is not a]
