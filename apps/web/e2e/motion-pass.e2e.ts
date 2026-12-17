@@ -826,13 +826,14 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
 async function holdRoll(page: Page, selector: string, ms: number, act: () => Promise<void>) {
   const held = page.evaluate(
     ([sel, t]) =>
-      new Promise<void>((done) => {
+      new Promise<void>((done, fail) => {
         const t0 = performance.now();
         const look = () => {
           const host = document.querySelector(`${sel} number-flow-react`);
           const rolls = host?.shadowRoot?.getAnimations() ?? [];
           if (!rolls.length) {
-            if (performance.now() - t0 > 5000) throw new Error("no roll");
+            // A throw here would land in the frame callback, not the promise: the test hung.
+            if (performance.now() - t0 > 5000) return fail(new Error("no roll"));
             return void requestAnimationFrame(look);
           }
           for (const a of [...document.getAnimations(), ...rolls]) {
