@@ -1896,12 +1896,14 @@ describe("live words to decide", () => {
 
 describe("a phone paired with its computer", () => {
   /** The computer's language server: analysis and web pages. */
-  function computer(opts: { away?: boolean; answer?: [number, unknown] } = {}) {
+  function computer(opts: { away?: boolean; answer?: [number, unknown]; without?: string } = {}) {
     const seen: string[] = [];
     const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       if (opts.away) throw new TypeError("Failed to fetch");
       if (opts.answer) return Response.json(opts.answer[1], { status: opts.answer[0] });
       const u = new URL(String(url));
+      if (opts.without && u.pathname.endsWith(opts.without))
+        return Response.json({ detail: "Not Found" }, { status: 404 });
       seen.push(`${init?.method ?? "GET"} ${u.pathname.replace(/^\/nlp/, "")}`);
       const body = JSON.parse(String(init?.body ?? "{}")) as { texts?: string[] };
       if (u.pathname.endsWith("/analyze/text"))
@@ -1986,6 +1988,23 @@ describe("a phone paired with its computer", () => {
     expect(scanner.read).toHaveBeenCalledTimes(2);
     expect(scanner.discard).not.toHaveBeenCalled();
     expect((await repo.listTexts()).length).toBe(0);
+  });
+
+  it("through an older computer without scanned-page reading: says to update it, the scan stays", async () => {
+    const pc = computer({ without: "/ocr/text" });
+    const scanner = {
+      available: vi.fn(async () => ({ ok: true as const })),
+      scan: vi.fn(async () => ({ cancelled: true as const })),
+      list: vi.fn(async () => []),
+      read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
+      photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      discard: vi.fn(async () => {}),
+    };
+    const { texts } = await phoneTexts(pc.importNlp, () => scanner);
+    await expect(
+      texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 1 } }),
+    ).rejects.toThrow(OLD_SERVER_SCAN);
+    expect(scanner.discard).not.toHaveBeenCalled();
   });
 
   it("says the computer's own words when its language server is missing or starting", async () => {

@@ -675,6 +675,8 @@ export function createLiveTexts({
       try {
         return await importWith(client, input, onProgress, opts);
       } catch (e) {
+        // An older computer without /ocr/text: say to update it, not that it forgot this phone.
+        if (e instanceof OurError && e.message === OLD_SERVER_SCAN) throw e;
         // The paired computer did not answer, or can't add texts now: say what it needs.
         const cause = e instanceof OurError ? e.cause : e;
         const said = computer ? computerFailure(cause) : null;
