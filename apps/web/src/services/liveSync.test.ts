@@ -1226,6 +1226,10 @@ describe("a phone and its computer at home", () => {
     await (computer as { fetch: typeof fetch }).fetch(`${OLD}/nlp/health`).catch(() => undefined);
     // OCR, or the computer's language server starting first, can take longer than sync's 2 min.
     expect(asked).toEqual([{ url: `${OLD}/nlp/health`, pinned: FP, timeoutSecs: 900 }]);
+    // The 15 s check whether the computer is there ends its own request after 5 s.
+    asked.length = 0;
+    await (computer as { check: typeof fetch }).check(`${OLD}/nlp/health`).catch(() => undefined);
+    expect(asked).toEqual([{ url: `${OLD}/nlp/health`, pinned: FP, timeoutSecs: 5 }]);
 
     home = NEW;
     await expect(phone.sync.services.syncNow()).rejects.toThrow(/Cannot reach your computer/);

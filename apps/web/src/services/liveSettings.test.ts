@@ -330,6 +330,25 @@ describe("one resolved language connection", () => {
     }
   });
 
+  it("the computer's check goes through its short-timeout fetch, not the import's", async () => {
+    site.on = false;
+    const imports = vi.fn(async () => ok());
+    const check = vi.fn(async () => ok());
+    const config = make(DEFAULT_SETTINGS.nlpUrl, {
+      noOwnLanguageServer: true,
+      languageServer: () => null,
+      computerLanguageServer: async () => ({
+        url: "https://pc/nlp",
+        token: "t",
+        fetch: imports as unknown as typeof fetch,
+        check: check as unknown as typeof fetch,
+      }),
+    });
+    expect(await config.services.computerState()).toEqual({ ready: true });
+    expect(asked(check)).toEqual({ url: "https://pc/nlp/health", bearer: "Bearer t" });
+    expect(imports).not.toHaveBeenCalled();
+  });
+
   it("a computer that does not answer is asked once", async () => {
     site.on = false;
     const { config, f } = pairedTo(async () => {

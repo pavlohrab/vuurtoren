@@ -100,7 +100,16 @@ const PROBLEMS_KEPT = 20;
  * paired but can't use it.
  */
 export type ComputerLink =
-  { url: string; token: string; fetch: typeof globalThis.fetch } | { unusable: string };
+  | {
+      url: string;
+      token: string;
+      fetch: typeof globalThis.fetch;
+      /** For the check whether the computer is there: its request ends after 5 s. */
+      check?: typeof globalThis.fetch;
+    }
+  | { unusable: string };
+/** How long the check whether a phone's computer is there waits for it, in seconds. */
+export const COMPUTER_CHECK_SECS = 5;
 /**
  * How long a phone waits for its computer to add a text, in seconds: OCR of a scanned PDF, or
  * the computer's language server starting first (`proxy.rs` waits 2 min for it, then 10 min).
@@ -1165,6 +1174,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       url: `${place.url.replace(/\/+$/, "")}/nlp`,
       token,
       fetch: desktopFetch(deps.desktop, place.pinned, IMPORT_TIMEOUT_SECS),
+      check: desktopFetch(deps.desktop, place.pinned, COMPUTER_CHECK_SECS),
     };
   }
 

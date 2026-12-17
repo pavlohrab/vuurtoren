@@ -30,7 +30,7 @@ import type {
   NlpHealth,
   Settings,
 } from "./types.js";
-import { IMPORT_TIMEOUT_SECS, type ComputerLink } from "./liveSync.js";
+import { COMPUTER_CHECK_SECS, IMPORT_TIMEOUT_SECS, type ComputerLink } from "./liveSync.js";
 
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 
@@ -59,9 +59,6 @@ export const DEFAULT_SETTINGS: Settings = {
 /** The language server is down or unreachable (not: it refused one request). */
 export const nlpOutage = (e: unknown): boolean =>
   e instanceof NlpError && (e.status === null || e.status === 502 || e.status === 504);
-
-/** How long a phone waits for its computer's `/health` before it counts as away. */
-const COMPUTER_CHECK_MS = 5000;
 
 /**
  * What stands in the way when a phone's computer answered `status` (null: no answer), with
@@ -334,13 +331,17 @@ export function createLiveSettings({
   /** Can the phone add texts through its computer now? */
   const checkComputer = async (pc: ComputerLink): Promise<ComputerState> => {
     if ("unusable" in pc) return { ready: false, message: pc.unusable };
-    // Asked once, and no longer than 5 s: the app's own request can't be cancelled, and a
-    // computer that doesn't answer at once is away for this check.
+    // Asked once, and no longer than 5 s: the app's own request can't be cancelled (it ends
+    // after 5 s too), and a computer that doesn't answer at once is away for this check.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), COMPUTER_CHECK_MS);
+      timer = setTimeout(() => resolve(null), COMPUTER_CHECK_SECS * 1000);
     });
-    const asked = withBearer(pc.fetch, pc.url, pc.token)(`${pc.url}/health`).catch(() => null);
+    const asked = withBearer(
+      pc.check ?? pc.fetch,
+      pc.url,
+      pc.token,
+    )(`${pc.url}/health`).catch(() => null);
     const res = await Promise.race([asked, late]);
     clearTimeout(timer);
     if (!res) return { ready: false, message: COMPUTER_AWAY };
