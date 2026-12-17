@@ -658,3 +658,154 @@ test("E10: Words rows show at once while searching (1440)", async ({ page }) => 
   await expect(page.locator(".words-row").first()).toBeVisible();
   expect(await animationsOn(page, ".words-row")).toBe(0);
 });
+
+/**
+ * Opens Delete for the first text on the De Opmaat shelf. Returns the cover that leaves and the
+ * one after it, found by their keys (the open dialog hides the shelf's region from roles).
+ */
+async function deleteFirstText(page: Page): Promise<{ gone: Locator; next: Locator }> {
+  const shelf = page.getByRole("region", { name: "De Opmaat" });
+  await expect(shelf).toBeVisible({ timeout: 20000 });
+  await page.waitForLoadState("networkidle");
+  await finishAll(page);
+  const items = shelf.locator(".lib-row > .lib-item");
+  const goneId = await items.nth(0).getAttribute("data-leave-key");
+  const nextId = await items.nth(1).getAttribute("data-leave-key");
+  const row = page
+    .locator(`.lib-shelf[data-shelf-id] .lib-row:has([data-leave-key="${goneId}"])`)
+    .filter({ has: page.locator(`[data-leave-key="${nextId}"]`) });
+  const gone = row.locator(`[data-leave-key="${goneId}"]`);
+  const next = row.locator(`[data-leave-key="${nextId}"]`);
+  await gone.scrollIntoViewIfNeeded();
+  await gone.getByRole("button", { name: /^More for / }).click();
+  await page.getByRole("menuitem", { name: /Delete/ }).click();
+  return { gone, next };
+}
+/** A computed transform that moves the element (the cascade's end, an identity matrix, does not). */
+const moved = (t: string) => t !== "none" && t !== "matrix(1, 0, 0, 1, 0, 0)";
+const confirmDelete = (page: Page) =>
+  page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+/** The running animations of `el` on `prop`. */
+const runningOn = (el: Locator, prop: string) =>
+  el.evaluate(
+    (node, p) =>
+      node
+        .getAnimations()
+        .filter(
+          (a) =>
+            a.playState === "running" &&
+            (a.effect as KeyframeEffect).getKeyframes().some((k) => p in k),
+        ).length,
+    prop,
+  );
+
+for (const w of WIDTHS) {
+  test(`E15: a deleted text fades and the rest close up (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await page.goto("/?demo");
+    const { gone, next } = await deleteFirstText(page);
+    const id = await gone.getAttribute("data-leave-key");
+    await holdNext(page, ".lib-row", 100, () => confirmDelete(page));
+    expect(await gone.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0);
+    await still(page, info, `e15-leave-${w}`);
+    const watch = next.evaluate(
+      (el) =>
+        new Promise<string[]>((done) => {
+          const out: string[] = [];
+          const t0 = performance.now();
+          const read = () => {
+            out.push(getComputedStyle(el).transform);
+            if (performance.now() - t0 > 900) done(out);
+            else requestAnimationFrame(read);
+          };
+          read();
+        }),
+    );
+    // Once faded, the cover never shows again: no flash before the list drops it.
+    const flash = gone.evaluate(
+      (el) =>
+        new Promise<boolean>((done) => {
+          let faded = false;
+          const t0 = performance.now();
+          const read = () => {
+            if (!el.isConnected || performance.now() - t0 > 1500) return done(false);
+            const cs = getComputedStyle(el);
+            const shown = cs.display !== "none" && Number(cs.opacity) > 0.5;
+            if (faded && shown) return done(true);
+            if (!shown) faded = true;
+            requestAnimationFrame(read);
+          };
+          read();
+        }),
+    );
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) a.play();
+    });
+    const seen = await watch;
+    expect(await flash).toBe(false);
+    expect(seen.some(moved)).toBe(true);
+    expect(moved(seen.at(-1)!)).toBe(false);
+    await expect(page.locator(`[data-leave-key="${id}"]`)).toHaveCount(0);
+  });
+}
+
+test("E15: under reduced motion the rest do not move (412)", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/?demo");
+  const { gone, next } = await deleteFirstText(page);
+  const id = await gone.getAttribute("data-leave-key");
+  const transforms = next.evaluate(
+    (el) =>
+      new Promise<string[]>((done) => {
+        const out: string[] = [];
+        const t0 = performance.now();
+        const read = () => {
+          out.push(getComputedStyle(el).transform);
+          if (performance.now() - t0 > 600) done(out);
+          else requestAnimationFrame(read);
+        };
+        read();
+      }),
+  );
+  await confirmDelete(page);
+  expect((await transforms).filter(moved)).toEqual([]);
+  await expect(page.locator(`[data-leave-key="${id}"]`)).toHaveCount(0);
+});
+
+test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?demo");
+  await page.goto("/words/all?group=none&state=learning&demo");
+  const rows = page.locator(".words-row");
+  await expect(rows.nth(1)).toBeVisible({ timeout: 20000 });
+  await finishAll(page);
+  const row = rows.first();
+  const key = await row.getAttribute("data-leave-key");
+  await row.click();
+  await page.getByRole("button", { name: "I know it" }).click();
+  const leaving = page.locator(`.words-row[data-leave-key="${key}"]`);
+  await expect.poll(() => runningOn(leaving, "opacity"), { intervals: [10] }).toBeGreaterThan(0);
+  await expect(leaving).toHaveCount(0);
+  // A filter: the list changes, nothing animates.
+  await finishAll(page);
+  await page.goto("/words/all?group=none&state=learning&demo");
+  await expect(rows.first()).toBeVisible();
+  await page.getByRole("button", { name: /Remove filter Showing: Learning/ }).click();
+  await expect(page).not.toHaveURL(/state=learning/);
+  await expect(rows.first()).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        document
+          .getAnimations()
+          .filter(
+            (a) =>
+              a.playState === "running" &&
+              !!(a.effect as KeyframeEffect).target?.closest(".words-table"),
+          ).length,
+    ),
+  ).toBe(0);
+});

@@ -2236,6 +2236,10 @@
 .shell:not([data-sidebar="collapsed"]) .nav-label {
   animation: k-appear var(--dur) var(--ease-out);
 }
+/* An item that left its list after the learner's action, until the list refetches (listMotion.ts). */
+[data-gone] {
+  display: none !important;
+}
 /* Covers in Your texts cascade in on the first visit of an app run only: 6px up and in, at 0, 40,
    70, 90 and 105 ms, the rest with the fifth (Read.tsx sets data-first). */
 @keyframes k-cascade-in {

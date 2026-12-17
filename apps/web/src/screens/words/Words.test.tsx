@@ -6,7 +6,7 @@ import { App } from "../../App.js";
 import { forgetVisits } from "../../shell/firstVisit.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
-import { groupMeanings, loadRows, nextIn, parseSource, type WordRow } from "./Words.js";
+import { groupMeanings, leavesView, loadRows, nextIn, parseSource, type WordRow } from "./Words.js";
 
 function setup(url: string, patch: Partial<AppServices> = {}) {
   const services: AppServices = { ...createMockServices({ latencyMs: 0 }), ...patch };
@@ -45,6 +45,14 @@ describe("groupMeanings", () => {
   it("keeps meanings together where the first was, without their word", () => {
     const out = groupMeanings([row("bank~bench"), row("fiets"), row("bank~money")]);
     expect(out.map((r) => r.key)).toEqual(["bank~bench", "bank~money", "fiets"]);
+  });
+});
+
+describe("leavesView", () => {
+  it("a word marked known leaves Learning but stays in All", () => {
+    expect(leavesView("learning", "known")).toBe(true);
+    expect(leavesView("all", "known")).toBe(false);
+    expect(leavesView("new", "seen")).toBe(false);
   });
 });
 

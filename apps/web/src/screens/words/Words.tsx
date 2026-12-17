@@ -48,6 +48,7 @@ import { errorText } from "../../services/errors.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import type { WordInfo } from "@app/db";
 import { useFirstVisit } from "../../shell/firstVisit.js";
+import { leaveThen } from "../../shell/listMotion.js";
 import { PageHeader } from "../../shell/PageHeader.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { useShell } from "../../shell/ShellContext.js";
@@ -126,6 +127,11 @@ function inView(view: WordsView, r: { state: WordState; hasCard?: boolean | unde
   if (view === "decide") return fresh && !r.hasCard;
   if (view === "new") return fresh;
   return r.state === view;
+}
+
+/** A word whose state became `state` no longer belongs in `view`: its row leaves (E15). */
+export function leavesView(view: WordsView, state: WordState): boolean {
+  return !inView(view, { state });
 }
 
 /** Optional table columns, off by default; the choice is remembered on this device. */
@@ -551,7 +557,23 @@ function WordsList() {
       : loaded;
   const dictionary = useWordEntry(entry?.lemma, entry?.pos ?? "");
   const audio = useReaderAudio();
-  const actions = useWordActions("reading");
+  // A word the learner's own action takes out of this view leaves its row, and the rows below
+  // close up; the list refetches after that. The reader's pages refresh as they did.
+  const tableRef = useRef<HTMLTableElement>(null);
+  const actions = useWordActions("reading", (key, change) =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ["reading"] }),
+      change && leavesView(view, change)
+        ? leaveThen(
+            [
+              ...(tableRef.current?.querySelectorAll(`[data-leave-key="${CSS.escape(key)}"]`) ??
+                []),
+            ],
+            () => qc.invalidateQueries({ queryKey: ["words"] }),
+          )
+        : undefined,
+    ]),
+  );
 
   useEffect(() => {
     setInspectorAvailable(Boolean(word));
@@ -1030,7 +1052,7 @@ function WordsList() {
         ) : (
           <>
             <div className="words-table-wrap">
-              <table className="data-table words-table">
+              <table className="data-table words-table" ref={tableRef}>
                 <thead>
                   <tr>
                     {selecting ? (
@@ -1067,6 +1089,7 @@ function WordsList() {
                       {g.rows.map((w) => (
                         <tr
                           key={w.key}
+                          data-leave-key={w.key}
                           aria-selected={w.key === word}
                           {...(w.meaning ? { "data-meaning": "" } : {})}
                           className="words-row"

@@ -48,6 +48,7 @@ import {
   sortTexts,
 } from "./library/shelving.js";
 import { useFirstVisit } from "../shell/firstVisit.js";
+import { leaveThen } from "../shell/listMotion.js";
 import { StoriesShelf } from "./library/StoriesShelf.js";
 import { TodaySection } from "./library/TodaySection.js";
 import { TodayStrip } from "./library/TodayStrip.js";
@@ -264,6 +265,11 @@ export function Read() {
 
   const needsAnki = summary.data != null && summary.data.lastSync === null && !summary.data.native;
   const searching = query.trim() !== "";
+  /** The covers of these texts on the page, or only inside `within` (one shelf). */
+  const leaving = (ids: string[], within = ".library") =>
+    ids.flatMap((id) => [
+      ...document.querySelectorAll(`${within} [data-leave-key="${CSS.escape(id)}"]`),
+    ]);
   // Covers cascade in on the first visit only, and never after a filter, a sort or a search.
   const first = useFirstVisit("library", [view, shelfPick, sort, query, source].join("\n"));
 
@@ -329,7 +335,10 @@ export function Read() {
           {
             label: `Remove from "${row.name}"`,
             icon: <MinusCircle size={16} aria-hidden />,
-            onSelect: () => shelve.mutate({ shelf: row, ids: [t.id], add: false }),
+            onSelect: () =>
+              void leaveThen(leaving([t.id], `[data-shelf-id="${CSS.escape(row.id)}"]`), () =>
+                shelve.mutateAsync({ shelf: row, ids: [t.id], add: false }),
+              ).catch(() => {}),
           },
         ]
       : []),
@@ -697,7 +706,11 @@ export function Read() {
           <Button
             variant="danger"
             onClick={() => {
-              if (pendingDelete) remove.mutate(pendingDelete.id);
+              // The cover fades and the rest close up; onError says when the delete fails.
+              if (pendingDelete) {
+                const id = pendingDelete.id;
+                void leaveThen(leaving([id]), () => remove.mutateAsync(id)).catch(() => {});
+              }
               setPendingDelete(null);
             }}
           >
@@ -795,6 +808,7 @@ function ShelfRowView({
       <section
         className="lib-shelf"
         aria-labelledby={headingId}
+        data-shelf-id={row.id}
         data-own={row.own ? "" : undefined}
         data-drop={over ? "" : undefined}
         data-takes-drop={onDropTexts ? "" : undefined}
