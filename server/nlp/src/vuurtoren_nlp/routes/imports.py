@@ -21,7 +21,7 @@ from vuurtoren_nlp.models import (
     ScanPage,
     UrlExtraction,
 )
-from vuurtoren_nlp.ocr import OCR_LANGS, load_images, run_ocr
+from vuurtoren_nlp.ocr import OCR_LANGS, load_photo, run_ocr
 from vuurtoren_nlp.pdf import cover_thumbnail, extract_pdf
 from vuurtoren_nlp.scan_pages import run_scan_pages
 from vuurtoren_nlp.scan_text import run_text_ocr
@@ -80,18 +80,17 @@ async def ocr_text_endpoint(req: OcrTextRequest) -> OcrResult:
 def _read_page(data: bytes, n: int, hint: ScanPage | None) -> ScanPage:
     """Decode the photo, read it, and let go of the bytes and the image before answering."""
     reader = scan_read.reader()
-    frames = load_images(data)
+    photo = load_photo(data)
     del data
     try:
         # Upright first: the engine's boxes are fractions of the upright page, so is its size.
-        img = ImageOps.exif_transpose(frames[0])
+        img = ImageOps.exif_transpose(photo)
         words = reader.read_page(img, hint)
         width, height = (hint.width, hint.height) if hint else img.size
         img.close()
     finally:
-        for f in frames:
-            f.close()
-        del frames
+        photo.close()
+        del photo
     return ScanPage(n=n, width=width, height=height, words=words)
 
 

@@ -126,3 +126,14 @@ def test_the_page_size_is_the_upright_photo() -> None:
     )
     assert res.status_code == 200, res.text
     assert (res.json()["width"], res.json()["height"]) == (280, 200)
+
+
+def test_a_photo_with_several_frames_is_refused() -> None:
+    buf = io.BytesIO()
+    frames = [Image.new("RGB", (200, 280), c) for c in ("white", "gray")]
+    frames[0].save(buf, "TIFF", save_all=True, append_images=frames[1:])
+    res = TestClient(app).post(
+        "/ocr/page", files={"photo": ("p.tif", buf.getvalue(), "image/tiff")}, data={"n": "1"}
+    )
+    assert res.status_code == 422
+    assert "one page" in res.json()["detail"]
