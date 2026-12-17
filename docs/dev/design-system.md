@@ -6,13 +6,13 @@ Dark-first and focused, like reading under a lamp: warm charcoal, soft off-white
 
 1. **Reading first.** The text gets the space; bars and buttons stay small and muted.
 2. **Quiet by default.** Information appears on demand: hover, click, inspector.
-3. **No game elements.** Progress is shown as plain charts, without mascots, streaks, confetti or badges.
+3. **Quiet rewards.** Progress is shown as plain charts and a few small marks: days in a row, a stamp for each passed check, a weekly postcard and a ribbon on finished books (see _Rewards and small moments_). We use no XP, gems, leaderboards, mascots or confetti.
 4. **Keyboard-first and accessible.** WCAG AA contrast, visible focus, `prefers-reduced-motion` respected.
 5. **One system everywhere.** Web, desktop and Android share the same tokens and components.
 
 ## Typography
 
-All faces are self-hosted via Fontsource (no Google CDN, for privacy).
+All faces are self-hosted (no Google CDN, for privacy). Inter, Literata, Instrument Sans, JetBrains Mono and Atkinson Hyperlegible Next come from Fontsource; Bricolage Grotesque is a woff2 file in `apps/web/src/fonts`, loaded by `siteLook.css`.
 
 | Role           | Face                                     | Size / leading            | Scripts                     |
 | -------------- | ---------------------------------------- | ------------------------- | --------------------------- |
@@ -29,27 +29,27 @@ All faces are self-hosted via Fontsource (no Google CDN, for privacy).
 
 CSS custom properties in `packages/ui/src/styles.css`, exposed to Tailwind v4 via `@theme`. `apps/web/src/siteLook.css` loads last and gives the app the look of the site: square corners, `--sheet` (a card's paper) and `--tower` (the brown of its rules). **No literal colors in components**: everything goes through these tokens (the only literals left are the token definitions themselves).
 
-| Token           | Light     | Dark      | Use                                       |
-| --------------- | --------- | --------- | ----------------------------------------- |
-| `--bg`          | `#ece5d9` | `#151210` | page, sidebar                             |
-| `--surface`     | `#f3ede3` | `#1b1714` | cards, panels, dialogs                    |
-| `--surface-2`   | `#e5ddcf` | `#221d19` | hover, wells, tracks                      |
-| `--ink`         | `#2e2721` | `#d6cdbf` | body text                                 |
-| `--ink-muted`   | `#6e6457` | `#958b7e` | secondary text                            |
-| `--line`        | `#ddd3c3` | `#2b2520` | borders, dividers                         |
-| `--line-strong` | `#cbbfac` | `#3a332c` | emphasized borders                        |
-| `--accent`      | `#8f5a1f` | `#c99a5b` | primary actions, links, focus             |
-| `--accent-ink`  | `#f6f0e6` | `#1a140e` | text on an accent fill                    |
-| `--accent-soft` | `#efe2cc` | `#2f2519` | active nav item, icon wells, accent chips |
-| `--known`       | `#4a7a52` | `#8fb18c` | coverage bars and rings, known lines      |
-| `--known-ink`   | `#3d6a45` | `#8fb18c` | "Known" text and chips                    |
-| `--known-soft`  | `#e2e8d9` | `#1f271e` | Known chip fill                           |
-| `--learn`       | `#b5643f` | `#d4906f` | to-learn underline                        |
-| `--learn-ink`   | `#97492a` | `#d99a7b` | "To learn" text and chips                 |
-| `--learn-soft`  | `#f1dccd` | `#33231c` | to-learn tint in the reader, chip fill    |
-| `--success`     | `#3d6a45` | `#8fb18c` | correct answers                           |
-| `--danger`      | `#a83a31` | `#e0877a` | wrong, destructive                        |
-| `--scrim`       | ink 36%   | black 60% | dialog and sheet backdrops                |
+| Token           | Light                  | Dark               | Use                                       |
+| --------------- | ---------------------- | ------------------ | ----------------------------------------- |
+| `--bg`          | `#ece5d9`              | `#151210`          | page, sidebar                             |
+| `--surface`     | `#f3ede3`              | `#1b1714`          | cards, panels, dialogs                    |
+| `--surface-2`   | `#e5ddcf`              | `#221d19`          | hover, wells, tracks                      |
+| `--ink`         | `#2e2721`              | `#d6cdbf`          | body text                                 |
+| `--ink-muted`   | `#6e6457`              | `#958b7e`          | secondary text                            |
+| `--line`        | `#ddd3c3`              | `#2b2520`          | borders, dividers                         |
+| `--line-strong` | `#cbbfac`              | `#3a332c`          | emphasized borders                        |
+| `--accent`      | `#8f5a1f`              | `#c99a5b`          | primary actions, links, focus             |
+| `--accent-ink`  | `#f6f0e6`              | `#1a140e`          | text on an accent fill                    |
+| `--accent-soft` | `#efe2cc`              | `#2f2519`          | active nav item, icon wells, accent chips |
+| `--known`       | `#4a7a52`              | `#8fb18c`          | coverage bars and rings, known lines      |
+| `--known-ink`   | `#3d6a45`              | `#8fb18c`          | "Known" text and chips                    |
+| `--known-soft`  | `#e2e8d9`              | `#1f271e`          | Known chip fill                           |
+| `--learn`       | `#b5643f`              | `#d4906f`          | to-learn underline                        |
+| `--learn-ink`   | `#97492a`              | `#d99a7b`          | "To learn" text and chips                 |
+| `--learn-soft`  | `#f1dccd`              | `#33231c`          | to-learn tint in the reader, chip fill    |
+| `--success`     | `#3d6a45`              | `#8fb18c`          | right answers, next to amber              |
+| `--danger`      | `#a83a31`              | `#e0877a`          | wrong, destructive                        |
+| `--scrim`       | `rgb(35 29 23 / 0.36)` | `rgb(8 6 4 / 0.6)` | dialog and sheet backdrops                |
 
 Contrast: every text pair is at least WCAG AA 4.5:1 (ink ≈ 11.8:1, muted ≈ 4.6–5.6:1, accent links ≈ 4.6–7.3:1). Non-text lines (to-learn underline, known bars) are at least 3:1 against the page. The `-ink` tokens exist because the line colors are too light for 14px text.
 
@@ -71,30 +71,53 @@ Never use bright highlighter blocks. The accent is never a word state: it means 
 ## Shape, depth, motion
 
 - Spacing: the 8px scale in **Layout & composition** below.
-- Corners are square (`--radius-control`, `--radius-card` and `--radius-chip` are 0). The word sheet's top (16px), toggle chips and the tab bar's pill stay round.
+- Corners are square. `styles.css` defines `--radius-control` 8px, `--radius-card` 14px and `--radius-chip` 999px, and `siteLook.css`, which loads last, sets all three to 0. Buttons, inputs, chips, covers, menus, the shell, Read, the shelves and the reader are square. The word sheet's top (16px), toggle chips, the phone tab bar's pill and badges, and dots stay round. Practice and the end of a text still set their own radii in `apps/web/src/index.css` (the lesson card and the practice box 14px, the next-text card 16px), and list rows (`.k-row`) keep a 6px hover.
 - Hairlines (`--hairline`, ink at 9%) do the separation; `--line` is for control borders. Shadows only on popovers, dialogs (`--shadow-pop`) and hovered covers (`--shadow-lift`).
 - Icons: **Lucide**, 1.5px stroke, 16/18/20px.
 
 ### Motion budget
 
-CSS only, `transform` and `opacity` (plus the SVG ring's dash offset), 150–300 ms, nothing loops (the busy spinner, loading skeleton and a play button's pulse while its sound plays are the only exceptions), and everything is off under `prefers-reduced-motion`. Use the tokens, never raw values: `--dur-fast` 150ms, `--dur` 200ms, `--dur-slow` 300ms, `--dur-fill` 700ms (rings and bars filling once), `--ease-out`, `--ease-in-out`, `--ease-pop`.
+CSS by default, `transform` and `opacity` (plus the SVG ring's dash offset and the inspector column's width). The normal range is 150–300 ms, through the tokens, never raw values: `--dur-fast` 150ms, `--dur` 200ms, `--dur-slow` 300ms, `--dur-fill` 700ms (rings and bars filling once), `--dur-pair` 180ms (side by side), `--ease-out`, `--ease-in-out`, `--ease-pop` and `--ease-spring` (sheets). Nothing loops; the busy spinner, the loading skeleton and a play button's pulse while its sound plays are the only exceptions.
 
-| Moment                         | Motion                                                                                                                                    |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Route change                   | cross-fade through the View Transitions API (`defaultViewTransition`; browsers without it just switch)                                    |
-| To-learn word in the reader    | the amber line draws in left to right, once, when the page appears                                                                        |
-| Word state changes (inspector) | the state chip pops (scale .88 → 1), each state its own keyframe so a change restarts it                                                  |
-| Cover hover (Your texts)       | lifts 2px with a soft shadow (pointer devices only)                                                                                       |
-| Progress rings and bars        | fill once on mount (coverage bars and meters)                                                                                             |
-| Inspector tabs                 | the content slides in from the side it comes from (`--dur-slow`); the tabs stay                                                           |
-| Dialogs, toasts, More sheet    | fade + 6px rise in; dialogs and the palette fade out (`--dur-fast`)                                                                       |
-| Popovers, menus, tooltips      | scale-fade (.96 → 1) from the side they open on (`--dur-fast`)                                                                            |
-| Inspector                      | slides in from the right over the content (`--dur-slow`, transform); the reading column moves aside by half its width; bottom sheet rises |
-| Text covers, Words rows        | appear once in a short cascade (30 ms steps, at most 150 ms); rows fade only, so filters never jump                                       |
-| Buttons, toggle chips          | 1px press on `:active`                                                                                                                    |
-| Loading skeleton               | invisible for the first 150 ms (fast loads never flash), then a soft 1.2 s sweep while loading                                            |
+Two planned moments go past the range on purpose: the stamp press (0.6 s) and the weekly postcard (1,050 ms, a rise and a turn). Practice's answer feedback, the end of a lesson, the end of a text and the Words card stack still use raw values (0.22–0.9 s, and Continue breathes twice over 1.6 s). Practice's movement plays only when Settings → Your words → Practice → Movement is on.
+
+Every moment has a reduced-motion version. Under `prefers-reduced-motion` the global rule in `styles.css` cuts every animation and transition to nothing, and each planned moment becomes a fade or an instant change.
+
+Two libraries are allowed. NumberFlow (`@number-flow/react`) animates number changes, such as the count-up at the end of a lesson. Motion (`motion`) may be tried for layout moves (the Today card, a book going to its shelf). Vaul and Sonner are not used: the word sheet and the Radix toast stay our own.
+
+| Moment                         | Motion                                                                                                                                                                     |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Route change                   | cross-fade through the View Transitions API (`defaultViewTransition`; browsers without it just switch)                                                                     |
+| To-learn word in the reader    | the amber line draws in left to right, once, when the page appears                                                                                                         |
+| Word state changes (inspector) | the state chip pops (scale .88 → 1), each state its own keyframe so a change restarts it                                                                                   |
+| Cover hover (Your texts)       | lifts 2px with a soft shadow (pointer devices only)                                                                                                                        |
+| Progress rings and bars        | fill once on mount (coverage bars and meters)                                                                                                                              |
+| Inspector tabs                 | the content slides in from the side it comes from (`--dur-slow`); the tabs stay                                                                                            |
+| Dialogs, toasts, More sheet    | fade + 6px rise in; dialogs and the palette fade out (`--dur-fast`)                                                                                                        |
+| Popovers, menus, tooltips      | scale-fade (.96 → 1) from the side they open on (`--dur-fast`)                                                                                                             |
+| Inspector                      | from 900px its column widens (`--dur-slow`) and the content reflows; in Book pages it opens at once and its contents fade in (`--dur`); below 900px the bottom sheet rises |
+| Text covers, Words rows        | appear once in a short cascade (30 ms steps, at most 150 ms); rows fade only, so filters never jump                                                                        |
+| Buttons, toggle chips          | 1px press on `:active`                                                                                                                                                     |
+| Loading skeleton               | invisible for the first 150 ms (fast loads never flash), then a soft 1.2 s sweep while loading                                                                             |
+| A field with an error          | one 4px shake (0.3 s)                                                                                                                                                      |
+| Practice, right answer         | the tick pops and draws itself, the answer bounces, sparks rise from Continue and Continue breathes twice                                                                  |
+| Practice, miss                 | the right answer rings, a soft × wobbles in, typed answers show their letters, tiles in the wrong place shake and glide into order                                         |
+| End of a lesson, end of a text | the lesson's ring with a few sparks; the text's check draws itself                                                                                                         |
 
 The reader stays calm: no decorative motion while reading, only the one-time to-learn line.
+
+### Rewards and small moments
+
+Decided for the Today and route redesign and not built yet.
+
+- **Days in a row.** A day counts with one finished lesson of the chosen size or one text read to the end; starting a lesson does not count. One free day a week keeps the run. Today shows the last seven days as seven week marks, today last. Their look is still open.
+- **Stamps.** A passed check (the optional test at a stop on the route) gets a stamp on Progress.
+- **A weekly postcard.**
+- **A ribbon on finished books**: amber, in place of the green line on the shelf.
+- **Small moments.** The beam lights one segment when you come back from a lesson, the number at the end of a lesson counts up, and a saved word pulses.
+- **Answers in a lesson.** A right answer gets the tick with a small burst of sparks, in green next to amber. A miss gets a short shake of the chosen answer and a kind highlight of the right one.
+- **Where Progress opens.** The week marks and the route row on Today open Progress, and a computer also gets a sidebar link after Practice. The tab bar stays as it is.
+- **The Progress calendar** marks done days in amber, not green.
 
 ## Logo
 
@@ -178,6 +201,8 @@ One shape: 22px tall, square, Inter 12.5px, a 1.5px edge. Tones: neutral, accent
 | ------------------------- | ----------------------------------------------------------------------------------------------- |
 | Page title                | Bricolage 800, 44 / 34 phone                                                                    |
 | Section title             | Instrument Sans 600, 17                                                                         |
+| Shelf titles on Read      | Bricolage 800, 28 / 24 phone                                                                    |
+| Counts on Today           | Bricolage 800, 26                                                                               |
 | Text title (covers, hero) | Literata 500, 15–32                                                                             |
 | Reading text, excerpts    | Literata 400, 17–20                                                                             |
 | UI, labels, chips, lemmas | Inter 400/500, 13–15                                                                            |

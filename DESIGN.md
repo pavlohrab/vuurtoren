@@ -284,6 +284,12 @@ Everything is complete without motion. Where it plays:
 - **Reading:** on screens 900px and wider the reading plate is sticky and the modes change with the scroll.
 - **Reduced motion, or no scroll timelines:** final states, nothing moves.
 
+## The App
+
+The app takes this look through `apps/web/src/siteLook.css`: square corners, the sheet and tower colors, and Bricolage for page titles. Its own tokens, motion and rewards are in `docs/dev/design-system.md`.
+
+**The App Rule.** In the app green is the success color next to amber, and progress shows as days in a row, week marks, stamps for passed checks, a weekly postcard and a ribbon on finished books. We use no XP, gems, leaderboards, mascots or confetti.
+
 ## Do's and Don'ts
 
 ### Do:
