@@ -66,3 +66,49 @@ export function fixture(
   };
   return { text, tokens, plans: [plan] };
 }
+
+/** One CSS rule: its selector, its body and the at-rule preludes around it, outermost first. */
+export interface CssRule {
+  selector: string;
+  body: string;
+  at: string[];
+}
+
+const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * Every rule of a stylesheet, for tests that read CSS as text. Comments are dropped and
+ * whitespace collapsed; keyframe stops come back as rules inside their `@keyframes`.
+ */
+export function cssRules(css: string): CssRule[] {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules: CssRule[] = [];
+  const at: string[] = [];
+  // What each open brace is: an at-rule (pushed on `at`) or a rule (its selector).
+  const open: ({ kind: "at" } | { kind: "rule"; selector: string; start: number })[] = [];
+  let mark = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") {
+      const prelude = squash(text.slice(mark, i));
+      if (prelude.startsWith("@")) {
+        at.push(prelude);
+        open.push({ kind: "at" });
+      } else {
+        open.push({ kind: "rule", selector: prelude, start: i + 1 });
+      }
+      mark = i + 1;
+    } else if (c === "}") {
+      const top = open.pop();
+      if (top?.kind === "rule") {
+        rules.push({ selector: top.selector, body: squash(text.slice(top.start, i)), at: [...at] });
+      } else if (top?.kind === "at") {
+        at.pop();
+      }
+      mark = i + 1;
+    } else if (c === ";" && open.at(-1)?.kind !== "rule") {
+      mark = i + 1; // a statement such as @import between rules
+    }
+  }
+  return rules;
+}

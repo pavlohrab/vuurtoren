@@ -62,7 +62,8 @@
   --dur-slow: 300ms;
   --dur-fill: 700ms; /* progress rings and bars, once on mount */
   --dur-pair: 180ms; /* side by side: a pair lighting up */
-  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-fill: cubic-bezier(0.2, 0.7, 0.2, 1); /* every --dur-fill animation */
   --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
   --ease-pop: cubic-bezier(0.3, 1.4, 0.5, 1);
   /* Sheets: a soft spring, a few pixels past the rest and back. */
@@ -1137,7 +1138,7 @@ button.k-word-chip {
   background: var(--known);
   border-radius: 2px;
   transform-origin: left;
-  animation: k-fill-x var(--dur-fill) var(--ease-out) both;
+  animation: k-fill-x var(--dur-fill) var(--ease-fill) both;
 }
 .k-meter-label {
   color: var(--ink-muted);
@@ -2286,7 +2287,7 @@ svg.lucide {
 }
 .k-ring-value {
   stroke-dasharray: 1 2;
-  animation: k-ring-draw var(--dur-fill) var(--ease-out) both;
+  animation: k-ring-draw var(--dur-fill) var(--ease-fill) both;
 }
 @keyframes k-ring-draw {
   from {
@@ -2439,7 +2440,7 @@ svg.lucide {
   height: 100%;
   background: var(--known);
   transform-origin: left;
-  animation: k-fill-x var(--dur-fill) var(--ease-out) both;
+  animation: k-fill-x var(--dur-fill) var(--ease-fill) both;
 }
 
 /* Image cover (PDF page, photo, the learner's own): the image fills the 4:5 frame, the kind

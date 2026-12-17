@@ -98,7 +98,7 @@
   border-radius: 4px 4px 0 0;
   background: color-mix(in srgb, var(--known) 45%, transparent);
   transform-origin: bottom;
-  animation: k-fill-y var(--dur-fill) var(--ease-out);
+  animation: k-fill-y var(--dur-fill) var(--ease-fill);
 }
 .pchart-bar[data-now] > span {
   background: var(--known);
