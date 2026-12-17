@@ -832,8 +832,9 @@
     white-space: nowrap;
   }
 }
-/* A tab tints while pressed and does not move (after the phone's rules, which clear its background). */
-.nav-link:active {
+/* A tab tints while pressed and does not move (after the phone's rules, which clear its background).
+   The current tab keeps its own fill. */
+.nav-link:active:not([data-status="active"], [data-active]) {
   background: var(--surface-2);
 }
 

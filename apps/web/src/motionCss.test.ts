@@ -98,6 +98,10 @@ describe("presses (E3)", () => {
     expect(tab.body).toMatch(/background:\s*var\(--surface-2\)/);
     expect(tab.body).not.toMatch(/transform/);
   });
+  it("the current tab keeps its fill on press", () => {
+    const tab = cssRules(indexCss).find((r) => r.selector.startsWith(".nav-link:active"))!;
+    expect(tab.selector).toMatch(/:not\(\[data-status="active"\],\s*\[data-active\]\)/);
+  });
 });
 
 describe("cascades once (E9, E10)", () => {
