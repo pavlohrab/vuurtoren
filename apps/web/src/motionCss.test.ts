@@ -85,6 +85,14 @@ describe("presses (E3)", () => {
       /transform var\(--dur-fast\) var\(--ease-out\)/,
     );
   });
+  it("no hover shade outside a hover-capable pointer (E4)", () => {
+    const loose = cssRules(indexCss).filter(
+      (r) =>
+        r.selector.includes(":hover") &&
+        !r.at.some((a) => a.includes("(hover: hover) and (pointer: fine)")),
+    );
+    expect(loose.map((r) => r.selector)).toEqual([]);
+  });
   it("a tab tints on press and does not move", () => {
     const tab = cssRules(indexCss).find((r) => r.selector.startsWith(".nav-link:active"))!;
     expect(tab.body).toMatch(/background:\s*var\(--surface-2\)/);

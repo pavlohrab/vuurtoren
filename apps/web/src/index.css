@@ -60,10 +60,14 @@
     background: transparent;
     transition: background var(--dur) var(--ease);
   }
-  .panel-resize:hover::after,
   .panel-resize:focus-visible::after,
   .shell[data-resizing] .panel-resize::after {
     background: var(--accent);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .panel-resize:hover::after {
+      background: var(--accent);
+    }
   }
   .panel-resize:focus-visible {
     outline: none;
@@ -116,7 +120,7 @@
     background var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .nav-link:hover {
     background: color-mix(in srgb, var(--ink) 5%, transparent);
     color: var(--ink);
@@ -201,7 +205,7 @@
   max-width: 24ch;
   flex: 0 1 auto;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .topbar-crumb:hover {
     color: var(--accent);
     text-decoration: underline;
@@ -741,8 +745,10 @@
     isolation: isolate;
     padding: 2px 14px;
   }
-  .nav-link:hover {
-    background: none;
+  @media (hover: hover) and (pointer: fine) {
+    .nav-link:hover {
+      background: none;
+    }
   }
   .nav-link[data-status="active"],
   .nav-link[data-active] {
@@ -919,7 +925,7 @@
 .nav-more-item[data-status="active"] {
   background: var(--accent-soft);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .nav-more-item:hover {
     background: var(--accent-soft);
   }
@@ -1024,7 +1030,7 @@
 .dropzone[data-active="true"] {
   border-color: var(--accent);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .dropzone:hover {
     border-color: var(--accent);
   }
@@ -1057,7 +1063,7 @@
   padding: 12px;
   border-bottom: 1px solid var(--hairline);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .data-table tr:hover td {
     background: color-mix(in srgb, var(--ink) 3.5%, transparent);
   }
@@ -1874,7 +1880,7 @@
   font-size: 13.5px;
   text-decoration: none;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .page-back a:hover,
   .page-back button:hover {
     color: var(--accent);
@@ -1954,7 +1960,7 @@
 .practice-next > .practice-next-link:first-child {
   border-top: 1px solid var(--hairline);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .practice-next-link:hover {
     background: color-mix(in srgb, var(--ink) 3.5%, transparent);
   }
@@ -1985,7 +1991,7 @@
   text-decoration: none;
   transition: border-color var(--dur-fast) var(--ease);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .stat--link:hover .stat-value {
     color: var(--accent);
   }
@@ -2001,7 +2007,7 @@
   align-items: center;
   gap: 4px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .stat--link:hover .stat-label {
     color: var(--accent);
   }
@@ -2080,9 +2086,13 @@
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
-.text-done-learn a:hover,
 .text-done-learn a:focus-visible {
   color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .text-done-learn a:hover {
+    color: var(--ink);
+  }
 }
 .text-done-home {
   align-self: stretch;
@@ -2404,7 +2414,7 @@
   font-size: 14px;
   cursor: pointer;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .tour-skip:hover {
     color: var(--ink);
     text-decoration: underline;
@@ -2655,7 +2665,7 @@
   transform: translateY(1px);
   transition-duration: 0s;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .practice-option:hover:not(:disabled) {
     border-color: var(--accent);
   }
@@ -3109,7 +3119,7 @@
 .done-word[aria-pressed="true"] {
   color: var(--accent);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .done-word:hover {
     color: var(--accent);
   }
@@ -3125,7 +3135,7 @@
   font-weight: 500;
   text-decoration: none;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .practice-progress-link:hover {
     color: var(--accent);
   }
