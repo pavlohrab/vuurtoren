@@ -47,6 +47,7 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import type { WordInfo } from "@app/db";
+import { useFirstVisit } from "../../shell/firstVisit.js";
 import { PageHeader } from "../../shell/PageHeader.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { useShell } from "../../shell/ShellContext.js";
@@ -440,6 +441,11 @@ function WordsList() {
     // Only the debounced value drives the URL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
+  // Rows fade in on the first load only; a filter or a keystroke shows the new rows at once.
+  const first = useFirstVisit(
+    "words",
+    [view, params.source, params.level, params.group, draft].join("\n"),
+  );
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -1048,7 +1054,7 @@ function WordsList() {
                     {columns.decks ? <th className="words-col-decks">Decks</th> : null}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody aria-label="Words" data-first={first ? "" : undefined}>
                   {groups.map((g) => (
                     <Fragment key={String(g.level)}>
                       {g.level !== undefined && index.data ? (

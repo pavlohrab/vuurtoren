@@ -616,3 +616,45 @@ test("E4: a choice shades under a mouse (1440)", async ({ page }, info) => {
     .not.toBe(before);
   await still(page, info, "e4-hover-1440");
 });
+
+/** Running animations on elements that match `selector` (not their children: a cover's meter fills on its own). */
+const animationsOn = (page: Page, selector: string) =>
+  page.evaluate(
+    (sel) =>
+      document
+        .getAnimations()
+        .filter((a) => !!(a.effect as KeyframeEffect | null)?.target?.matches(sel)).length,
+    selector,
+  );
+
+for (const w of WIDTHS) {
+  test(`E9: covers cascade on the first visit only (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await page.goto("/?demo");
+    const covers = page.locator(".lib-row[data-first] > .lib-item");
+    await expect(covers.first()).toBeAttached({ timeout: 20000 });
+    expect(await animationsOn(page, ".lib-row > *")).toBeGreaterThan(0);
+    await freezeAt(page, 60);
+    await covers.first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await still(page, info, `e9-first-${w}`);
+    await finishAll(page);
+    await page.locator(".nav-link", { hasText: "Words" }).first().click();
+    await expect(page).toHaveURL(/\/words/);
+    await page.locator(".nav-link", { hasText: "Read" }).first().click();
+    await expect(page.locator(".lib-row > .lib-item").first()).toBeVisible();
+    await expect(page.locator(".lib-row[data-first]")).toHaveCount(0);
+    expect(await animationsOn(page, ".lib-row > *")).toBe(0);
+  });
+}
+
+test("E10: Words rows show at once while searching (1440)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?demo");
+  await page.goto("/words/all?group=none&state=all&demo");
+  await expect(page.locator(".words-row").first()).toBeVisible({ timeout: 20000 });
+  await finishAll(page);
+  await page.getByRole("searchbox").fill("huis");
+  await expect(page.locator(".words-table tbody")).not.toHaveAttribute("data-first");
+  await expect(page.locator(".words-row").first()).toBeVisible();
+  expect(await animationsOn(page, ".words-row")).toBe(0);
+});

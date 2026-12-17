@@ -2236,32 +2236,52 @@
 .shell:not([data-sidebar="collapsed"]) .nav-label {
   animation: k-appear var(--dur) var(--ease-out);
 }
-/* Covers in Your texts and Words rows appear in a short cascade (first items only, opacity only for
-   rows so a filter never makes the table jump). */
-.shelf:not([aria-busy="true"]) > * {
-  animation: k-fade-in var(--dur) var(--ease-out) both;
+/* Covers in Your texts cascade in on the first visit of an app run only: 6px up and in, at 0, 40,
+   70, 90 and 105 ms, the rest with the fifth (Read.tsx sets data-first). */
+@keyframes k-cascade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
-.words-row {
-  animation: k-appear var(--dur-fast) var(--ease-out) both;
+.shelf[data-first]:not([aria-busy="true"]) > *,
+.lib-row[data-first] > * {
+  animation: k-cascade-in var(--dur) var(--ease-out) both;
 }
-.shelf:not([aria-busy="true"]) > :nth-child(2),
-.words-row:nth-child(2) {
-  animation-delay: 30ms;
+.shelf[data-first]:not([aria-busy="true"]) > :nth-child(2),
+.lib-row[data-first] > :nth-child(2) {
+  animation-delay: 40ms;
 }
-.shelf:not([aria-busy="true"]) > :nth-child(3),
-.words-row:nth-child(3) {
-  animation-delay: 60ms;
+.shelf[data-first]:not([aria-busy="true"]) > :nth-child(3),
+.lib-row[data-first] > :nth-child(3) {
+  animation-delay: 70ms;
 }
-.shelf:not([aria-busy="true"]) > :nth-child(4),
-.words-row:nth-child(4) {
+.shelf[data-first]:not([aria-busy="true"]) > :nth-child(4),
+.lib-row[data-first] > :nth-child(4) {
   animation-delay: 90ms;
 }
-.shelf:not([aria-busy="true"]) > :nth-child(5),
-.words-row:nth-child(5) {
+.shelf[data-first]:not([aria-busy="true"]) > :nth-child(n + 5),
+.lib-row[data-first] > :nth-child(n + 5) {
+  animation-delay: 105ms;
+}
+/* Words rows fade in on the first load of the list only (Words.tsx sets data-first until the
+   filter or the search changes), so a keystroke never fades the table. Opacity only. */
+.words-table [data-first] .words-row {
+  animation: k-appear var(--dur-fast) var(--ease-out) both;
+}
+.words-table [data-first] .words-row:nth-child(2) {
+  animation-delay: 30ms;
+}
+.words-table [data-first] .words-row:nth-child(3) {
+  animation-delay: 60ms;
+}
+.words-table [data-first] .words-row:nth-child(4) {
+  animation-delay: 90ms;
+}
+.words-table [data-first] .words-row:nth-child(5) {
   animation-delay: 120ms;
 }
-.shelf:not([aria-busy="true"]) > :nth-child(n + 6),
-.words-row:nth-child(n + 6) {
+.words-table [data-first] .words-row:nth-child(n + 6) {
   animation-delay: 150ms;
 }
 

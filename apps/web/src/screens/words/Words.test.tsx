@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
+import { forgetVisits } from "../../shell/firstVisit.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { groupMeanings, loadRows, nextIn, parseSource, type WordRow } from "./Words.js";
@@ -10,8 +11,8 @@ import { groupMeanings, loadRows, nextIn, parseSource, type WordRow } from "./Wo
 function setup(url: string, patch: Partial<AppServices> = {}) {
   const services: AppServices = { ...createMockServices({ latencyMs: 0 }), ...patch };
   const history = createMemoryHistory({ initialEntries: [url] });
-  render(<App services={services} history={history} />);
-  return { services, history, user: userEvent.setup() };
+  const { unmount } = render(<App services={services} history={history} />);
+  return { services, history, unmount, user: userEvent.setup() };
 }
 
 describe("parseSource", () => {
@@ -120,6 +121,26 @@ describe("Words", () => {
     await waitFor(async () => expect(await services.suggestedWords()).toEqual([]));
     expect((await services.inspectWord("reis")).inAnki).toBe(true);
     await waitFor(() => expect(screen.queryByRole("button", { name: /words? to add/ })).toBeNull());
+  });
+
+  it("rows cascade on the first load only, never after a search", async () => {
+    forgetVisits();
+    const { user } = setup("/words/all?state=all");
+    const body = await screen.findByRole("rowgroup", { name: /words/i });
+    expect(body).toHaveAttribute("data-first");
+    await user.type(screen.getByRole("searchbox"), "h");
+    expect(body).not.toHaveAttribute("data-first");
+  });
+
+  it("rows do not cascade when the list is opened again", async () => {
+    forgetVisits();
+    const first = setup("/words/all?state=all");
+    await screen.findByRole("rowgroup", { name: /words/i });
+    first.unmount();
+    setup("/words/all?state=all");
+    expect(await screen.findByRole("rowgroup", { name: /words/i })).not.toHaveAttribute(
+      "data-first",
+    );
   });
 
   it("filters by state from the URL and shows a removable chip", async () => {

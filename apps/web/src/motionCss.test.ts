@@ -91,3 +91,27 @@ describe("presses (E3)", () => {
     expect(tab.body).not.toMatch(/transform/);
   });
 });
+
+describe("cascades once (E9, E10)", () => {
+  it("covers cascade at 0, 40, 70, 90, 105 ms with a 6px rise, only on the first visit", () => {
+    const r = cssRules(indexCss).filter((x) => x.selector.includes(".shelf[data-first]"));
+    expect(r.map((x) => /animation-delay:\s*(\d+)ms/.exec(x.body)?.[1]).filter(Boolean)).toEqual([
+      "40",
+      "70",
+      "90",
+      "105",
+    ]);
+    expect(indexCss).toMatch(
+      /@keyframes k-cascade-in\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(6px\)/,
+    );
+  });
+  it("no cover or row cascades without the first-visit mark", () => {
+    const loose = cssRules(indexCss).filter(
+      (x) =>
+        /\.shelf|\.lib-row|\.words-row/.test(x.selector) &&
+        /animation(-name)?:\s*k-(appear|fade-in|cascade-in)/.test(x.body) &&
+        !x.selector.includes("[data-first]"),
+    );
+    expect(loose.map((x) => x.selector)).toEqual([]);
+  });
+});

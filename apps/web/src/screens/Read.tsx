@@ -47,6 +47,7 @@ import {
   shelfRows,
   sortTexts,
 } from "./library/shelving.js";
+import { useFirstVisit } from "../shell/firstVisit.js";
 import { StoriesShelf } from "./library/StoriesShelf.js";
 import { TodaySection } from "./library/TodaySection.js";
 import { TodayStrip } from "./library/TodayStrip.js";
@@ -263,6 +264,8 @@ export function Read() {
 
   const needsAnki = summary.data != null && summary.data.lastSync === null && !summary.data.native;
   const searching = query.trim() !== "";
+  // Covers cascade in on the first visit only, and never after a filter, a sort or a search.
+  const first = useFirstVisit("library", [view, shelfPick, sort, query, source].join("\n"));
 
   const toggleSelected = (id: string) =>
     setSelected((s) => {
@@ -362,7 +365,7 @@ export function Read() {
   );
 
   const grid = (list: TextListItem[]) => (
-    <ul className="shelf lib-grid" aria-label="All texts">
+    <ul className="shelf lib-grid" aria-label="All texts" data-first={first ? "" : undefined}>
       {list.map((t) => item(t, "grid"))}
     </ul>
   );
@@ -481,6 +484,7 @@ export function Read() {
         <ShelfRowView
           key={row.id}
           row={row}
+          first={first}
           renderItem={(t, extra) => item(t, "shelf", row, extra)}
           shelfMenu={
             shelf
@@ -746,11 +750,14 @@ interface RovingProps {
  */
 function ShelfRowView({
   row,
+  first,
   renderItem,
   shelfMenu,
   onDropTexts,
 }: {
   row: ShelfRow;
+  /** The first visit of this app run: the covers cascade in. */
+  first: boolean;
   renderItem: (t: TextListItem, extra: RovingProps) => ReactNode;
   shelfMenu: MenuItem[] | null;
   onDropTexts?: ((ids: string[], how: DropHow) => void) | undefined;
@@ -808,7 +815,7 @@ function ShelfRowView({
           ) : null}
         </header>
         {row.texts.length ? (
-          <ul className="lib-row" aria-labelledby={headingId}>
+          <ul className="lib-row" aria-labelledby={headingId} data-first={first ? "" : undefined}>
             {row.texts.map((t, i) =>
               renderItem(t, {
                 tabIndex: i === current ? 0 : -1,
