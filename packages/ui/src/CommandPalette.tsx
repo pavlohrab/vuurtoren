@@ -34,10 +34,14 @@ export function CommandPalette({
   onSearchChange,
 }: CommandPaletteProps) {
   // The palette has no Radix trigger (a button or Ctrl+K opens it), so Radix has nowhere to put
-  // the focus back on close: we keep what had it when the palette opened.
+  // the focus back on close: we keep what had it when the palette opened. A chosen entry may open
+  // a screen, which then keeps the focus; only a close without a choice goes back.
   const back = useRef<HTMLElement | null>(null);
+  const chosen = useRef(false);
   useLayoutEffect(() => {
-    if (open) back.current = document.activeElement as HTMLElement | null;
+    if (!open) return;
+    back.current = document.activeElement as HTMLElement | null;
+    chosen.current = false;
   }, [open]);
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -48,7 +52,7 @@ export function CommandPalette({
           aria-describedby={undefined}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
-            back.current?.focus();
+            if (!chosen.current) back.current?.focus();
           }}
         >
           <RDialog.Title style={{ position: "absolute", left: -9999 }}>
@@ -74,6 +78,7 @@ export function CommandPalette({
                       keywords={[e.label, ...(e.keywords ?? [])]}
                       className="k-command-item"
                       onSelect={() => {
+                        chosen.current = true;
                         onOpenChange(false);
                         e.onSelect();
                       }}
