@@ -11,6 +11,7 @@ import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
 import { AppShell } from "./AppShell.js";
 import { useConnectLinks } from "./useConnectLinks.js";
 import { useAppInfo } from "./AppInfo.js";
+import { useSystemBack } from "./backStack.js";
 
 export function Root() {
   const services = useServices();
@@ -34,6 +35,9 @@ export function Root() {
     if (needsSetup && path !== "/welcome") void navigate({ to: "/welcome", replace: true });
   }, [needsSetup, path, navigate]);
 
+  // Here, not in the shell: the welcome steps have no shell, and with no listener Tauri's
+  // fallback finished the activity on Android 11 and lower, and the process crashed in exit().
+  useSystemBack();
   useConnectLinks(services, !demo && profile.isPending, needsSetup || path === "/welcome");
   if (welcomeShown) return <Outlet />;
   return <AppShell />;

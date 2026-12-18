@@ -164,7 +164,7 @@ export function routerBackNav(
   };
 }
 
-/** Take the Android Back for the app while the shell is mounted (no-op elsewhere). */
+/** Take the Android Back for the app on every screen, with or without the shell (no-op off Android). */
 export function useSystemBack(): void {
   const router = useRouter();
   useEffect(() => {

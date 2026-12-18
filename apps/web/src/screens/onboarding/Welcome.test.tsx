@@ -46,6 +46,43 @@ function setup(patch: Partial<AppServices> = {}, path = "/") {
 
 const cont = () => screen.getByRole("button", { name: "Continue" });
 
+describe("Android Back in the welcome steps", () => {
+  afterEach(() => Reflect.deleteProperty(window, "__VUURTOREN_DESKTOP__"));
+
+  it("goes one step back, and from the first step moves the app to the background", async () => {
+    // Without a listener here, Tauri's fallback finished the activity on Android 11 and lower,
+    // and the process then crashed in exit().
+    let fire: ((e: { canGoBack: boolean }) => void) | null = null;
+    const exit = vi.fn(() => Promise.resolve());
+    Object.defineProperty(window, "__VUURTOREN_DESKTOP__", {
+      configurable: true,
+      value: {
+        back: {
+          listen: (fn: typeof fire) => {
+            fire = fn;
+            return () => {
+              if (fire === fn) fire = null;
+            };
+          },
+          exit,
+        },
+      },
+    });
+    const { user, history } = setup();
+    expect(await screen.findByRole("heading", { name: "Do you use Anki?" })).toBeVisible();
+    // The listener of the shell, mounted before the redirect, is gone: one for these steps.
+    await waitFor(() => expect(fire).not.toBeNull());
+    await user.click(screen.getByRole("button", { name: "Yes" }));
+    expect(await screen.findByRole("heading", { name: "Your Anki cards" })).toBeVisible();
+    act(() => fire!({ canGoBack: false }));
+    expect(await screen.findByRole("heading", { name: "Do you use Anki?" })).toBeVisible();
+    expect(exit).not.toHaveBeenCalled();
+    act(() => fire!({ canGoBack: false }));
+    expect(exit).toHaveBeenCalledOnce();
+    expect(history.location.pathname).toBe("/welcome");
+  });
+});
+
 describe("onboarding", () => {
   it("a new learner confirms suggested decks and chooses where new words go", async () => {
     const { user, history, saveLanguageProfile } = setup();
