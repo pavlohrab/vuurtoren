@@ -1398,6 +1398,21 @@ button.k-word-chip {
   margin: 0 0 1.1em;
   white-space: pre-wrap;
 }
+/* A heading of the text (its outline), in every mode and view: the reader mock's h2
+   (600 24px/1.25 over 20px text, margin 1.6em 0 0.5em). It stays with the paragraph after it. */
+.k-head {
+  font-weight: 600;
+  font-size: 1.2em;
+  line-height: 1.25;
+  text-wrap: balance;
+  break-after: avoid;
+}
+.k-reader p.k-head {
+  margin: 1.6em 0 0.5em;
+}
+.k-reader p.k-head:first-child {
+  margin-top: 0;
+}
 .k-tok {
   border-radius: 3px;
   cursor: pointer;
@@ -2721,6 +2736,9 @@ svg.lucide {
   grid-area: nl;
   margin: 0;
   white-space: pre-wrap;
+}
+.k-sbs-row[data-head] {
+  break-after: avoid;
 }
 .k-sbs-en {
   grid-area: en;

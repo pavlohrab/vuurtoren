@@ -1547,6 +1547,12 @@ dl.card-meaning dd,
   hyphens: auto;
   -webkit-hyphens: auto;
 }
+/* A heading is not stretched or hyphenated. */
+:is(.book-flow, .scroll-flow)[data-justify] .k-reader p.k-head {
+  text-align: start;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+}
 .book-flow .reader-cloze-empty,
 .book-flow .reader-story-credit,
 .book-flow .reader-simplify,

@@ -184,4 +184,45 @@ describe("SideBySide", () => {
     render(<SideBySide {...s} pairs={pairs} visibility="always" />);
     expect(screen.getByText("No translation for this sentence.")).toBeInTheDocument();
   });
+
+  it("renders the Dutch side of a heading paragraph as a heading", () => {
+    const text = "De trein\n\nIk reis morgen naar huis.";
+    const f = fixture(text);
+    const ik = f.tokens.find((t) => t.text === "Ik")!.i;
+    for (const t of f.tokens) if (t.i >= ik) t.sent = 1;
+    const pairs = new Map<number, SentencePairs>([
+      [0, { sent: 0, english: "The train", englishTokens: [], pairs: [], source: "offline" }],
+    ]);
+    render(
+      <SideBySide
+        text={text}
+        tokens={f.tokens}
+        plan={f.plans[0]!}
+        pairs={pairs}
+        visibility="always"
+        headings={new Map([[0, 2 as const]])}
+      />,
+    );
+    const h = screen.getByRole("heading", { name: /De trein/, level: 3 });
+    expect(h).toHaveClass("k-sbs-nl", "k-head");
+    expect(within(h).getByText("trein")).toHaveAttribute("data-i", "1");
+    // Only the Dutch: the English and the next paragraph are not part of it.
+    expect(h).not.toHaveTextContent("The train");
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
+  });
+
+  it("draws no heading when the heading's sentence runs on into the next paragraph", () => {
+    const text = "De trein\n\nIk reis morgen naar huis.";
+    const f = fixture(text);
+    render(
+      <SideBySide
+        text={text}
+        tokens={f.tokens}
+        plan={f.plans[0]!}
+        visibility="always"
+        headings={new Map([[0, 2 as const]])}
+      />,
+    );
+    expect(screen.queryAllByRole("heading")).toHaveLength(0);
+  });
 });

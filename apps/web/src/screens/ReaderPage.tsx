@@ -19,9 +19,11 @@ import type { FlowAnchor } from "./reader/flowAnchor.js";
 import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
+import { useOutline } from "./reader/useOutline.js";
 import {
   formLine,
   glossTargets,
+  headingMap,
   type HelpLevel,
   helpLevel,
   hitsInSentence,
@@ -256,6 +258,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   const data = reading.data;
   const plans = data?.plans;
+  // Headings: the text's outline, or the guess for an old imported text (never written).
+  const outline = useOutline(data?.text);
+  const headings = useMemo(() => (outline.length ? headingMap(outline) : undefined), [outline]);
   // Wait for a settled (not refetching) result before starting, so a stale cached plan or
   // resume point is never used.
   const settled = data != null && !data.analysisPending && !reading.isFetching;
@@ -1381,6 +1386,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               setSentenceFor((cur) => ({ n: (cur?.n ?? 0) + 1, token: i }));
             }}
             sentenceAction={audio.sentenceButton}
+            {...(headings ? { headings } : {})}
           />
         ) : (
           <Reader
@@ -1400,6 +1406,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             openMark={openMark?.sent ?? null}
             onMarkClick={onMarkClick}
             focusParagraphs={!book && prefs.highlightParagraph}
+            {...(headings ? { headings } : {})}
             onTokenClick={onTokenClick}
             onClozeAnswer={session.onClozeAnswer}
           />

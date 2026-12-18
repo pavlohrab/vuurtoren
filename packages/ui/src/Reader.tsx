@@ -55,6 +55,11 @@ export interface ReaderProps {
    * or the selected word, else the one in the middle of the viewport).
    */
   focusParagraphs?: boolean;
+  /**
+   * Heading level by the char where a paragraph starts (its first non-space character, as in
+   * `paragraphStarts`). That paragraph is drawn as a heading; its words stay words.
+   */
+  headings?: ReadonlyMap<number, 1 | 2 | 3>;
 }
 
 /** Letter hint: the first `shown` letters, then one underscore per remaining letter. */
@@ -110,6 +115,7 @@ function ReaderView({
   openMark = null,
   onMarkClick,
   focusParagraphs = false,
+  headings,
 }: ReaderProps) {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [hints, setHints] = useState<Record<number, number>>({});
@@ -440,23 +446,51 @@ function ReaderView({
     />
   );
 
-  // Build paragraphs from the tokens inside the planned region, keeping gaps from `text`.
-  const buildParagraphs = (): ReactNode[][] => {
+  // Build paragraphs from the tokens inside the planned region, keeping gaps from `text`. Each
+  // paragraph keeps the char of its first non-space character (null: none yet), for headings.
+  const buildParagraphs = (): { nodes: ReactNode[]; start: number | null }[] => {
     const inRegion = tokens.filter((t) => planned.has(t.i));
     if (plans.length === 0 || inRegion.length === 0) {
-      return text.split(/\n[ \t]*\n/).map((s) => [s] as ReactNode[]);
+      const plain: { nodes: ReactNode[]; start: number | null }[] = [];
+      const add = (from: number, to: number) => {
+        const s = text.slice(from, to);
+        const lead = s.search(/\S/);
+        plain.push({ nodes: [s], start: lead < 0 ? null : from + lead });
+      };
+      let from = 0;
+      for (const m of text.matchAll(/\n[ \t]*\n/g)) {
+        add(from, m.index);
+        from = m.index + m[0].length;
+      }
+      add(from, text.length);
+      return plain;
     }
     const regionStart = Math.min(...plans.map((p) => p.segment.charStart));
     const regionEnd = Math.max(...plans.map((p) => p.segment.charEnd));
-    const out: ReactNode[][] = [[]];
+    const out: { nodes: ReactNode[]; start: number | null }[] = [{ nodes: [], start: null }];
+    const push = (node: ReactNode, at: number) => {
+      const para = out[out.length - 1]!;
+      para.nodes.push(node);
+      para.start ??= at;
+    };
     let cursor = regionStart;
-    const addGap = (gap: string) => {
+    const addGap = (gap: string, at: number) => {
       if (!gap) return;
-      const parts = gap.split(/\n[ \t]*\n\s*/);
-      parts.forEach((part, idx) => {
-        if (idx > 0) out.push([]);
-        if (part) out[out.length - 1]?.push(part);
-      });
+      const re = /\n[ \t]*\n\s*/g;
+      let from = 0;
+      const part = (to: number) => {
+        const s = gap.slice(from, to);
+        if (!s) return;
+        const lead = s.search(/\S/);
+        if (lead < 0) out[out.length - 1]!.nodes.push(s);
+        else push(s, at + from + lead);
+      };
+      for (const m of gap.matchAll(re)) {
+        part(m.index);
+        out.push({ nodes: [], start: null });
+        from = m.index + m[0].length;
+      }
+      part(gap.length);
     };
     let lastSent: number | null = null;
     for (const t of inRegion) {
@@ -464,11 +498,11 @@ function ReaderView({
       // gap, so a new paragraph starts there instead of an empty line inside one (the book
       // then began a page with that empty line).
       if (!text.slice(t.start, t.end).trim()) {
-        addGap(text.slice(cursor, t.end));
+        addGap(text.slice(cursor, t.end), cursor);
         cursor = t.end;
         continue;
       }
-      addGap(text.slice(cursor, t.start));
+      addGap(text.slice(cursor, t.start), cursor);
       // A dash or a quote before the first word is not it: a line can break after "– ".
       if (t.sent !== lastSent && /[\p{L}\p{N}]/u.test(text.slice(t.start, t.end))) {
         lastSent = t.sent;
@@ -476,17 +510,18 @@ function ReaderView({
         // The mark and the sentence's first word share one span, so the mark goes to the next
         // line with the word. Every sentence has the span, also without a mark. A mark that
         // arrives later then leaves the word and its focus in place.
-        out[out.length - 1]?.push(
+        push(
           <span key={`sent-${t.i}`} className="k-sent">
             {label !== undefined ? renderMark(t.sent, label) : null}
             {renderToken(t)}
           </span>,
+          t.start,
         );
-      } else out[out.length - 1]?.push(renderToken(t));
+      } else push(renderToken(t), t.start);
       cursor = t.end;
     }
-    addGap(text.slice(cursor, regionEnd));
-    return out.filter((nodes) => nodes.some((n) => (typeof n === "string" ? n.trim() : true)));
+    addGap(text.slice(cursor, regionEnd), cursor);
+    return out.filter((p) => p.nodes.some((n) => (typeof n === "string" ? n.trim() : true)));
   };
 
   return (
@@ -496,11 +531,25 @@ function ReaderView({
       data-mode={mode}
       lang="nl"
     >
-      {buildParagraphs().map((nodes, idx) => (
-        <p key={idx} {...(focusParagraphs && idx === currentPara ? { "data-current": "" } : {})}>
-          {nodes}
-        </p>
-      ))}
+      {buildParagraphs().map(({ nodes, start }, idx) => {
+        const level = start === null ? undefined : headings?.get(start);
+        return (
+          <p
+            key={idx}
+            {...(focusParagraphs && idx === currentPara ? { "data-current": "" } : {})}
+            {...(level
+              ? {
+                  role: "heading",
+                  "aria-level": level + 1,
+                  className: "k-head",
+                  "data-level": level,
+                }
+              : {})}
+          >
+            {nodes}
+          </p>
+        );
+      })}
     </div>
   );
 }
