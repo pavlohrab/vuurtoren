@@ -559,16 +559,19 @@ export function createLiveTexts({
         throw e;
       }
       const title = r.title ? { title: r.title } : {};
-      if (!opts.review || !r.review || r.review.flags.length === 0)
-        return { text: r.text, ...title };
-      const shown = await Promise.all(
-        r.review.pages.map(async (p) => ({ ...p, ...(await scanner.photo(scan.id, p.n)) })),
-      );
+      if (!opts.review) return { text: r.text, ...title };
+      // A scan always opens the check screen; each page's photo is loaded once it is shown there.
+      // The pages read for the text: the engine's when it read them, else ML Kit's.
+      const emptyPages = (fromPhotos ? read : layouts)
+        .filter((p) => p.words.length === 0)
+        .map((p) => p.n);
       onProgress?.("Waiting for you to check the text…");
       const checked = await opts.review({
         text: r.text,
-        flags: r.review.flags,
-        pages: shown.map(({ src, ...p }) => ({ ...p, image: src })),
+        flags: r.review?.flags ?? [],
+        pages: Array.from({ length: scan.pages }, (_, i) => ({ n: i + 1 })),
+        photo: (n) => scanner.photo(scan.id, n),
+        emptyPages,
       });
       if (checked === null) throw new ImportCancelledError();
       // The server's title is of the text it read: a changed text gets its title from itself.
