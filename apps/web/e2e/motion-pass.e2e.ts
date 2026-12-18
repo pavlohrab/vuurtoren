@@ -1150,3 +1150,144 @@ for (const w of WIDTHS) {
     await still(page, info, `g17-end-${w}`);
   });
 }
+
+/** Review's first card in the demo, after the page's own transition has ended. */
+async function demoReview(page: Page): Promise<Locator> {
+  await page.goto("/?demo");
+  await expect(page.getByText("Demo data")).toBeVisible();
+  await page.goto("/review");
+  const card = page.locator(".review-card");
+  await expect(card).toBeVisible();
+  await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));
+  await finishAll(page);
+  return card;
+}
+
+const cardTransform = (card: Locator) => card.evaluate((el) => (el as HTMLElement).style.transform);
+
+// The drag is filmed in a context of its own, kept for the check on a phone (the project's own
+// trace is kept only on failure, and a context can hold one trace).
+test("H1 H2 H4: the card follows, flies and the next one rises (412)", async ({
+  browser,
+}, info) => {
+  const context = await browser.newContext({
+    baseURL: info.project.use.baseURL!,
+    viewport: { width: 412, height: 915 },
+    recordVideo: { dir: info.outputPath("video"), size: { width: 412, height: 915 } },
+  });
+  const page = await context.newPage();
+  const card = await demoReview(page);
+  await expect(card).not.toHaveAttribute("data-enter");
+  const box = (await card.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+
+  // H1: the card follows every step of the drag.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  const seen: string[] = [];
+  for (let i = 1; i <= 10; i++) {
+    await page.mouse.move(x + i * 4, y);
+    seen.push(await cardTransform(card));
+  }
+  // Under 10 px a press is still a tap, so the card starts at the third step.
+  expect(seen.slice(2)).toEqual(
+    Array.from({ length: 8 }, (_, i) => {
+      const dx = (i + 3) * 4;
+      return `translate(${dx}px, 0px) rotate(${+(dx / 30).toFixed(2)}deg)`;
+    }),
+  );
+  // H3: a short drag let go springs back from where it is.
+  await page.waitForTimeout(150);
+  // From where it was let go, a transition that ends within 300 ms, then at rest. Read in the
+  // frame it starts: a round trip can take longer than the transition.
+  await card.evaluate((el) => {
+    const w = window as unknown as { __back?: Promise<unknown[]> };
+    w.__back = new Promise((done) =>
+      el.addEventListener(
+        "transitionrun",
+        () => done(el.getAnimations().map((a) => a.effect?.getComputedTiming().endTime)),
+        { once: true },
+      ),
+    );
+  });
+  await page.mouse.up();
+  expect(await cardTransform(card)).toBe("");
+  expect(
+    await page.evaluate(() => (window as unknown as { __back: Promise<unknown> }).__back),
+  ).toEqual([200]);
+  await expect.poll(() => card.evaluate((el) => getComputedStyle(el).transform)).toBe("none");
+
+  // H2: a flick flies at the speed it was thrown, quicker than --dur-slow.
+  const first = await page.locator(".review-word").textContent();
+  // Thrown in one task, as a quick finger lets go: Playwright's mouse steps arrive a round trip
+  // apart, slower than any flick.
+  await card.evaluate(
+    (el, [x0, y0]) => {
+      const at = (type: string, dx: number) =>
+        el.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            pointerId: 1,
+            pointerType: "mouse",
+            isPrimary: true,
+            buttons: type === "pointerup" ? 0 : 1,
+            clientX: x0! + dx,
+            clientY: y0!,
+          }),
+        );
+      at("pointerdown", 0);
+      for (const dx of [20, 60, 120]) at("pointermove", dx);
+      at("pointerup", 120);
+    },
+    [x, y],
+  );
+  const flight = await card.evaluate((el) => getComputedStyle(el).transitionDuration);
+  expect(parseFloat(flight)).toBeLessThan(0.3);
+  await expect(page.locator(".review-word")).not.toHaveText(first!);
+
+  // H4: after an answer the next card rises from 8px and .96.
+  await expect(card).toHaveAttribute("data-enter", "");
+  await finishAll(page);
+  await page.keyboard.press("Space");
+  const ratings = page.getByRole("group", { name: "How well did you know it?" });
+  await expect(ratings).toBeVisible();
+  await holdAnimation(page, "review-card-in", 100, () =>
+    ratings.getByRole("button", { name: /Good/ }).click(),
+  );
+  const rise = await page
+    .locator(".review-card")
+    .evaluate((el) => [getComputedStyle(el).translate, getComputedStyle(el).scale]);
+  expect(parseFloat(rise[0]!.split(" ")[1] ?? "0")).toBeGreaterThan(0);
+  expect(parseFloat(rise[0]!.split(" ")[1] ?? "8")).toBeLessThan(8);
+  expect(parseFloat(rise[1]!)).toBeGreaterThan(0.96);
+  await still(page, info, "h4-next-412");
+  const video = page.video()!;
+  await context.close();
+  await info.attach("h1-drag.webm", { path: await video.path(), contentType: "video/webm" });
+});
+
+test("H2: an answer button throws the card in --dur (1440)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await demoReview(page);
+  await page.keyboard.press("Space");
+  const ratings = page.getByRole("group", { name: "How well did you know it?" });
+  await expect(ratings).toBeVisible();
+  await holdNext(page, ".review-card", 10, () =>
+    ratings.getByRole("button", { name: /Again/ }).click(),
+  );
+  expect(await card.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0.2s");
+  await still(page, info, "h2-button-1440");
+});
+
+test("H2 H4: keys answer at once, under reduced motion nothing rises (412)", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const card = await demoReview(page);
+  const first = await page.locator(".review-word").textContent();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("3");
+  await expect(page.locator(".review-word")).not.toHaveText(first!);
+  await expect(card).toHaveAttribute("data-enter", "");
+  expect(await card.evaluate((el) => el.getAnimations().length)).toBe(0);
+});

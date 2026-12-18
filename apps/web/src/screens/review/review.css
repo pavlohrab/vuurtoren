@@ -265,6 +265,18 @@
   transition: transform var(--dur) var(--ease-out);
   user-select: none;
 }
+/* The card after an answer rises into place, as the word stack's next card does. It moves by
+   `translate` and `scale`, so a finger that takes it while it rises moves it at once (the drag
+   writes `transform`, which an animation of its own would hold). */
+.review-card[data-enter] {
+  animation: review-card-in var(--dur) var(--ease-out);
+}
+@keyframes review-card-in {
+  from {
+    translate: 0 8px;
+    scale: 0.96;
+  }
+}
 .review-card[data-swipe] {
   border-width: 2px;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--swipe) 18%, transparent);
@@ -338,6 +350,7 @@
 @media (prefers-reduced-motion: reduce) {
   .review-card {
     transition: none;
+    animation: none;
   }
 }
 

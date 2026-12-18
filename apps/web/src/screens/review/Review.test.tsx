@@ -290,6 +290,20 @@ describe("Review", () => {
     expect(screen.getByRole("status")).toHaveTextContent("1 answered");
   });
 
+  it("keys answer without a flight; the next card comes in after an answer", async () => {
+    const { user } = setup("/review");
+    expect(await screen.findByText("de fiets")).toBeVisible();
+    // The first card of a visit is just there.
+    expect(document.querySelector(".review-card")).not.toHaveAttribute("data-enter");
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    expect(await screen.findByText("gezellig")).toBeVisible();
+    const card = document.querySelector<HTMLElement>(".review-card")!;
+    expect(card).toHaveAttribute("data-enter");
+    expect(card.style.transform).toBe("");
+    expect(card.style.transition).toBe("");
+  });
+
   it("each answer carries the arrow of its swipe, hidden from screen readers; no help line", async () => {
     const { user } = setup("/review");
     expect(await screen.findByText("de fiets")).toBeVisible();

@@ -4,25 +4,28 @@
  * screen, so a swipe can start anywhere, on a button too: the pointer is captured only once it
  * moves, so a tap stays a tap. The card follows the finger (or mouse) and tilts a little, and
  * `direction` names the answer it would give, so the screen can show it before letting go.
+ * The drag writes the card's transform itself: a render on every move costs most of a frame at
+ * 120 Hz, so the hook renders only when `direction` changes.
  *
- * On letting go the card stays where the finger left it and flies off the way it was thrown;
- * the action runs once it is gone, so even a quick flick shows the card leave.
+ * On letting go the card stays where the finger left it and flies off the way it was thrown, as
+ * fast as it was thrown; the action runs once it is gone, so even a quick flick shows the card
+ * leave.
  */
+import { MOTION } from "@app/ui";
 import {
   type CSSProperties,
   type PointerEvent,
+  type RefObject,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { FLICK_MIN, isFlick, tilt } from "../../shell/flick.js";
 
 /** How far (px) a drag must go to count as a swipe. */
 const THRESHOLD = 90;
-/** A flick: at least this far (px) … */
-const FLICK_MIN = 28;
-/** … and this fast (px per ms) at the end. */
-const FLICK_SPEED = 0.45;
 /** Below this (px) a press is a tap; a finger moves more than a mouse while it taps. */
 const MOVES = 10;
 const MOVES_TOUCH = 16;
@@ -33,13 +36,24 @@ const STILL_A_TAP = 24;
  * left to the system: on Android a swipe down from there opens the notification shade.
  */
 const TOP_EDGE = 24;
-/** How long the card takes to fly off (ms). */
-const LEAVE_MS = 220;
+/** The card tilts one degree for every this many px it is dragged sideways. */
+const TILT_PER = 30;
 
 type Direction = "left" | "right" | "up" | "down";
 
+/**
+ * How long (ms) a thrown card takes to fly the `remaining` px at the `speed` (px per ms) it was
+ * let go, kept between `--dur-fast` and `--dur-slow`. Without a speed it takes the longest.
+ */
+export function flightMs(remaining: number, speed: number): number {
+  if (speed <= 0) return MOTION.slow;
+  return Math.round(Math.min(MOTION.slow, Math.max(MOTION.fast, remaining / speed)));
+}
+
 export function useSwipe(opts: {
   enabled: boolean;
+  /** The card that follows the finger. */
+  card: RefObject<HTMLElement | null>;
   onLeft: () => void;
   onRight: () => void;
   onUp: () => void;
@@ -51,6 +65,8 @@ export function useSwipe(opts: {
    */
   onTap?: (target: EventTarget | null) => void;
 }) {
+  // A ref by name, so the drag may write its element's style.
+  const { enabled, card: cardRef } = opts;
   const start = useRef<{
     x: number;
     y: number;
@@ -61,18 +77,39 @@ export function useSwipe(opts: {
   } | null>(null);
   /** The last two moves, for the speed at letting go. */
   const trail = useRef<{ x: number; y: number; t: number }[]>([]);
-  const [offset, setOffset] = useState<{ x: number; y: number } | null>(null);
-  /** Flying off: where to, and the answer to give once there. */
-  const [leaving, setLeaving] = useState<{ x: number; y: number; dir: Direction } | null>(null);
+  /** The answer the drag would give if let go now, at half the threshold. */
+  const [leaning, setLeaning] = useState<Direction | null>(null);
+  const leaningNow = useRef<Direction | null>(null);
+  /** Flying off: where to, how long it takes, and the answer to give once there. */
+  const [leaving, setLeaving] = useState<{
+    x: number;
+    y: number;
+    ms: number;
+    dir: Direction;
+  } | null>(null);
   const actions = useRef(opts);
   useLayoutEffect(() => {
     actions.current = opts;
   });
 
+  /**
+   * The card goes back to where its CSS puts it: from where it is, with its CSS transition (it
+   * springs back). React never wrote these two, so it would not clear them.
+   */
+  const release = () => {
+    const el = cardRef.current;
+    if (el) {
+      el.style.transform = "";
+      el.style.transition = "";
+    }
+    leaningNow.current = null;
+    setLeaning(null);
+  };
+
   /** The card has gone: clear it and give its answer. */
   const land = (dir: Direction) => {
     setLeaving(null);
-    setOffset(null);
+    release();
     const a = actions.current;
     if (dir === "left") a.onLeft();
     else if (dir === "right") a.onRight();
@@ -80,10 +117,11 @@ export function useSwipe(opts: {
     else a.onUp();
   };
 
+  const landed = useEffectEvent(land);
   useEffect(() => {
     if (!leaving) return;
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const t = window.setTimeout(() => land(leaving.dir), still ? 0 : LEAVE_MS);
+    const t = window.setTimeout(() => landed(leaving.dir), still ? 0 : leaving.ms);
     return () => window.clearTimeout(t);
   }, [leaving]);
 
@@ -95,7 +133,7 @@ export function useSwipe(opts: {
 
   const handlers = {
     onPointerDown(e: PointerEvent<HTMLElement>) {
-      if (!opts.enabled || leaving) return;
+      if (!enabled || leaving) return;
       const top = Math.max(0, e.currentTarget.getBoundingClientRect().top);
       if (e.clientY - top < TOP_EDGE) return;
       start.current = {
@@ -119,7 +157,14 @@ export function useSwipe(opts: {
         e.currentTarget.setPointerCapture?.(e.pointerId);
       }
       trail.current = [...trail.current.slice(-1), { x: e.clientX, y: e.clientY, t: e.timeStamp }];
-      setOffset({ x, y });
+      const el = cardRef.current;
+      if (el) {
+        el.style.transition = "none";
+        el.style.transform = `translate(${x}px, ${y}px) rotate(${tilt(x, TILT_PER)})`;
+      }
+      // A render only when the answer it would give changes.
+      const lean = directionOf(x, y, THRESHOLD / 2);
+      if (lean !== leaningNow.current) setLeaning((leaningNow.current = lean));
     },
     onPointerUp(e: PointerEvent<HTMLElement>) {
       const s = start.current;
@@ -127,31 +172,26 @@ export function useSwipe(opts: {
       if (!s || s.id !== e.pointerId || !s.moved) return;
       const x = e.clientX - s.x;
       const y = e.clientY - s.y;
-      const [a, b] = trail.current;
-      const dt = a && b ? Math.max(1, b.t - a.t) : 0;
       // Fast at the end, and let go while still moving (not after holding still).
-      const fast =
-        !!dt &&
-        e.timeStamp - b!.t < 100 &&
-        Math.hypot(b!.x - a!.x, b!.y - a!.y) / dt >= FLICK_SPEED;
+      const { fast, speed } = isFlick(trail.current, e.timeStamp);
       const dir = directionOf(x, y, THRESHOLD) ?? (fast ? directionOf(x, y, FLICK_MIN) : null);
       if (!dir) {
-        setOffset(null);
+        release();
         if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < STILL_A_TAP) opts.onTap?.(s.target);
         return;
       }
       // Off screen along the throw: far enough that it is gone, from where it was let go.
       const far = Math.max(window.innerWidth, window.innerHeight) * 1.1;
-      setOffset({ x, y });
-      setLeaving(
+      const to =
         dir === "up" || dir === "down"
-          ? { x: x * 0.5, y: Math.sign(y) * far, dir }
-          : { x: Math.sign(x) * far, y: y + (y / Math.max(1, Math.abs(x))) * far * 0.3, dir },
-      );
+          ? { x: x * 0.5, y: Math.sign(y) * far }
+          : { x: Math.sign(x) * far, y: y + (y / Math.max(1, Math.abs(x))) * far * 0.3 };
+      const ms = flightMs(Math.hypot(to.x - x, to.y - y), speed);
+      setLeaving({ ...to, ms, dir });
     },
     onPointerCancel() {
       start.current = null;
-      if (!leaving) setOffset(null);
+      if (!leaving) release();
     },
   };
 
@@ -166,37 +206,32 @@ export function useSwipe(opts: {
       land(leaving.dir);
       return;
     }
-    if (!opts.enabled) return;
+    if (!enabled) return;
     const far = Math.max(window.innerWidth, window.innerHeight) * 1.1;
-    setOffset(null);
+    const ms = MOTION.base;
     setLeaving(
       dir === "up"
-        ? { x: 0, y: -far, dir }
+        ? { x: 0, y: -far, ms, dir }
         : dir === "down"
-          ? { x: 0, y: far, dir }
-          : { x: (dir === "left" ? -1 : 1) * far, y: 0, dir },
+          ? { x: 0, y: far, ms, dir }
+          : { x: (dir === "left" ? -1 : 1) * far, y: 0, ms, dir },
     );
   };
 
+  // The flight: from where the drag left the card (its own transform) to off the screen.
   const style: CSSProperties | undefined = leaving
     ? {
-        transform: `translate(${leaving.x}px, ${leaving.y}px) rotate(${leaving.x / 30}deg)`,
-        transition: `transform ${LEAVE_MS}ms cubic-bezier(0.3, 0.6, 0.4, 1)`,
+        transform: `translate(${leaving.x}px, ${leaving.y}px) rotate(${tilt(leaving.x, TILT_PER)})`,
+        transition: `transform ${leaving.ms}ms ${MOTION.easeOut}`,
         pointerEvents: "none",
       }
-    : opts.enabled && offset
-      ? {
-          transform: `translate(${offset.x}px, ${offset.y}px) rotate(${offset.x / 30}deg)`,
-          transition: "none",
-        }
-      : undefined;
+    : undefined;
 
-  const shown = leaving ?? offset;
   return {
     handlers,
     fling,
     style,
     leaving: !!leaving,
-    direction: leaving ? leaving.dir : shown ? directionOf(shown.x, shown.y, THRESHOLD / 2) : null,
+    direction: leaving ? leaving.dir : enabled ? leaning : null,
   };
 }

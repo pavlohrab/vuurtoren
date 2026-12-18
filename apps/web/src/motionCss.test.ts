@@ -199,3 +199,24 @@ describe("pairs and a miss (G7, G8)", () => {
     expect(move.map((r) => r.body).join("\n")).not.toMatch(/\d(\.\d+)?m?s\b|cubic-bezier\(/);
   });
 });
+
+describe("review cards (H3, H4)", () => {
+  const reviewCss = read("src/screens/review/review.css");
+  it("the card after an answer rises in --dur by translate and scale, which a drag can take over", () => {
+    const rules = cssRules(reviewCss);
+    expect(rules.find((r) => r.selector === ".review-card[data-enter]")!.body).toMatch(
+      /animation:\s*review-card-in var\(--dur\) var\(--ease-out\)/,
+    );
+    // Not `transform`: an animation on it would hold the card still under a finger until it ends.
+    const k = rules.filter((r) => r.at.includes("@keyframes review-card-in"));
+    expect(k.map((r) => [r.selector, r.body])).toEqual([
+      ["from", "translate: 0 8px; scale: 0.96;"],
+    ]);
+  });
+  it("a short drag springs back in --dur --ease-out", () => {
+    const card = cssRules(reviewCss).filter((r) => r.selector === ".review-card" && !r.at.length);
+    expect(card.map((r) => r.body).join("\n")).toMatch(
+      /transition:\s*transform var\(--dur\) var\(--ease-out\)/,
+    );
+  });
+});
