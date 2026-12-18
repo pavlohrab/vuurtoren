@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Camera, FileText, UploadCloud } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import { Button, Input, Spinner, Tabs, Textarea, useToast } from "@app/ui";
 import { useOcrAvailable } from "../desktop/DesktopSetup.js";
@@ -14,6 +14,7 @@ import { ErrorNotice } from "../shell/ErrorNotice.js";
 import {
   ImportCancelledError,
   type OcrReviewDoc,
+  type ReviewImage,
   type ReviewState,
   acceptAllSuggestions,
   changedCount,
@@ -25,6 +26,7 @@ import {
 import { OcrReview } from "./ocr/OcrReview.js";
 import { ScanPick, usePageScanner } from "./import/ScanPick.js";
 import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
+import { NoTextFound, emptyPagesLine } from "./import/NoTextFound.js";
 import { scanUnavailableLine, type ScanUnavailable } from "../platform/pageScan.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { ADD_TEXTS_ELSEWHERE } from "../services/errors.js";
@@ -201,6 +203,46 @@ function FilePick({ kind, file, onFile, camera: withCamera = true }: FilePickPro
   );
 }
 
+/** The page photos of each check screen, loaded so far (null: it could not be loaded). */
+const loadedPhotos = new WeakMap<OcrReviewDoc, Map<number, ReviewImage | null | undefined>>();
+
+/**
+ * The check screen's page pictures: a page's own, or its photo, loaded once the screen first
+ * shows that page (undefined while it loads; null when there is none or it could not be loaded).
+ */
+function usePagePictures(doc: OcrReviewDoc | undefined) {
+  const [, redraw] = useReducer((x: number) => x + 1, 0);
+  return (n: number): ReviewImage | null | undefined => {
+    const page = doc?.pages.find((p) => p.n === n);
+    if (!doc || !page) return null;
+    if (page.image)
+      return {
+        src: page.image,
+        ...(page.width ? { width: page.width } : {}),
+        ...(page.height ? { height: page.height } : {}),
+      };
+    const load = doc.photo;
+    if (!load) return null;
+    let loaded = loadedPhotos.get(doc);
+    if (!loaded) loadedPhotos.set(doc, (loaded = new Map()));
+    if (loaded.has(n)) return loaded.get(n);
+    const got = loaded;
+    got.set(n, undefined);
+    load(n).then(
+      (img) => {
+        got.set(n, img);
+        redraw();
+      },
+      (e: unknown) => {
+        console.warn(`Could not load the photo of page ${n}:`, e);
+        got.set(n, null);
+        redraw();
+      },
+    );
+    return undefined;
+  };
+}
+
 /**
  * Add text: paste, a web page, a PDF, a photo, or a story written by the AI provider. Shows
  * progress, then opens the reader.
@@ -326,6 +368,7 @@ export function ImportScreen() {
     waiting?.review && checking?.id === waiting.id
       ? { doc: waiting.review, state: checking.state }
       : null;
+  const picture = usePagePictures(review?.doc);
   const setReview = (next: { state: ReviewState }) =>
     waiting && setChecking({ id: waiting.id, state: next.state });
   const finishReview = (text: string | null) => {
@@ -383,9 +426,17 @@ export function ImportScreen() {
     await follow(textImports.start(payload, run).done, payload.kind);
   };
 
-  /** Open Google's scanner; after its Done the pages are read and the text prepared at once. */
-  const startScan = async () => {
-    if (!pageScan || scanning || busy) return;
+  /** Whether a text other than `except` (No text found's scan, being canceled) is prepared. */
+  const busyBut = (except?: string) =>
+    imports.some((j) => j.state === "preparing" && j.id !== except);
+
+  /**
+   * Open Google's scanner; after its Done the pages are read and the text prepared at once.
+   * No text found's Try again passes its import (`except`, being canceled but not yet gone) and
+   * its scan (`replaces`), deleted from the phone only once the new scan is there.
+   */
+  const startScan = async ({ except, replaces }: { except?: string; replaces?: string } = {}) => {
+    if (!pageScan || scanning || busyBut(except)) return;
     const token = ++scanToken.current;
     setScanning(true);
     setScanModule(false);
@@ -397,8 +448,10 @@ export function ImportScreen() {
       if ("unavailable" in r) {
         if (r.unavailable === "module") setScanModule(true);
         else setScanUnavailable(r.unavailable);
-      } else if ("id" in r)
+      } else if ("id" in r) {
+        if (replaces) discardScan(replaces);
         void submit({ kind: "scan", scan: r, ...(title.trim() ? { title: title.trim() } : {}) });
+      }
     } catch (e) {
       if (token === scanToken.current && mounted.current) setScanError(e);
     } finally {
@@ -433,10 +486,55 @@ export function ImportScreen() {
     <Input label="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
   );
 
+  /** The scan on the phone that the check screen is for, if it is one. */
+  const waitingScan = () => {
+    const input = waiting ? textImports.input(waiting.id) : undefined;
+    return input?.kind === "scan" ? input.scan.id : undefined;
+  };
+  /** Leaving the check screen for good: the scan is removed from the phone. */
+  function discardScan(id = waitingScan()) {
+    if (id && pageScan)
+      void pageScan.scanner
+        .discard(id)
+        .catch((e: unknown) => console.warn("Could not delete the scan:", e));
+  }
+
+  if (review && review.doc.text.trim() === "") {
+    return (
+      <div className="page import-page">
+        <NoTextFound
+          canTryAgain={!scanning && !busyBut(waiting?.id)}
+          onTryAgain={() => {
+            const replaces = waitingScan();
+            const except = waiting?.id;
+            finishReview(null);
+            void startScan({ ...(except ? { except } : {}), ...(replaces ? { replaces } : {}) });
+          }}
+          onChoosePhoto={
+            ocr
+              ? (f) => {
+                  discardScan();
+                  finishReview(null);
+                  setImageFile(f);
+                  setTab("image");
+                }
+              : null
+          }
+          onBack={() => finishReview(null)}
+          onCancel={() => {
+            // Cancel removes the scan from the phone; leaving the page keeps it.
+            discardScan();
+            finishReview(null);
+          }}
+        />
+      </div>
+    );
+  }
+
   if (review) {
     const { state, doc } = review;
-    const pages = new Map(doc.pages.map((p) => [p.n, p]));
     const canAccept = suggestionCount(state);
+    const blank = emptyPagesLine(doc.emptyPages ?? []);
     return (
       <div className="page import-page">
         <PageHeader
@@ -446,15 +544,18 @@ export function ImportScreen() {
             </button>
           }
           title="Check the text"
-          lede="Underlined words may be misread. Fix them, then import."
+          lede={
+            state.flags.length > 0
+              ? "Underlined words may be misread. Fix them, then import."
+              : "Check the text against the original, then import."
+          }
         />
         <OcrReview
           value={state}
           onChange={(next) => setReview({ ...review, state: next })}
-          image={(n) => {
-            const p = pages.get(n);
-            return p ? { src: p.image, width: p.width, height: p.height } : null;
-          }}
+          image={picture}
+          pages={doc.pages.map((p) => p.n)}
+          label={blank ? <span>{blank} </span> : undefined}
           allowTextEdit
           more={[
             ...(canAccept > 0
@@ -476,11 +577,7 @@ export function ImportScreen() {
                 variant="ghost"
                 onClick={() => {
                   // Cancel removes the scan from the phone; leaving the page keeps it.
-                  const scan = waiting ? textImports.input(waiting.id) : undefined;
-                  if (scan?.kind === "scan" && pageScan)
-                    void pageScan.scanner
-                      .discard(scan.scan.id)
-                      .catch((e: unknown) => console.warn("Could not delete the scan:", e));
+                  discardScan();
                   finishReview(null);
                 }}
               >

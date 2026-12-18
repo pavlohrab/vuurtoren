@@ -34,7 +34,12 @@ export interface ReviewImage {
 export interface OcrReviewDoc {
   text: string;
   flags: OcrFlag[];
-  pages: { n: number; image: string; width: number; height: number }[];
+  /** The pages, in order; one without `image` gets its picture from `photo`. */
+  pages: { n: number; image?: string; width?: number; height?: number }[];
+  /** Loads a page's picture when the check screen first shows it (a scan's photo on the phone). */
+  photo?: (n: number) => Promise<ReviewImage>;
+  /** Scanned pages on which no words were read. */
+  emptyPages?: number[];
 }
 
 /** Shows the review and resolves with the text to import, or null when the learner backs out. */

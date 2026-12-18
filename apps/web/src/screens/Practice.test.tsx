@@ -304,6 +304,7 @@ describe("Practice session", () => {
     expect(startPractice.mock.lastCall).toEqual([expect.objectContaining({ dueOnly: true })]);
   });
   it("goes through every kind of exercise to the summary", async () => {
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true }));
     stubSpeech([{ lang: "nl-NL" }]);
     const { answers, user } = setup();
     await begin(user);
@@ -335,6 +336,9 @@ describe("Practice session", () => {
       await screen.findByText(`${MOCK_EXERCISES.length} of ${MOCK_EXERCISES.length} correct.`),
     ).toBeInTheDocument();
     expect(answers).toHaveLength(MOCK_EXERCISES.length);
+    // The ring fills and counts, with no sparks round it (15.8, G17).
+    expect(document.querySelector(".done-ring")).toBeInTheDocument();
+    expect(document.querySelectorAll(".done-ring i")).toHaveLength(0);
     expect(screen.queryByText(/Practice again/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back to Practice" }));
     // Everything was just practised: nothing is due or new, so there is no Start button.

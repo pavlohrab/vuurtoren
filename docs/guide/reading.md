@@ -13,7 +13,8 @@ you can also press **Write with AI** to get a new story at your level about a to
 On Android, **Photo → Scan pages** opens Google's scanner. It finds the page and straightens it
 on your phone, and you can scan several pages in a row. The photo of each page then goes to your
 own server, or to your computer when the phone is paired with it, and to no one else. The server
-reads the text and deletes the photo right away. Your phone keeps the photos until the text is
+reads the text and deletes the photo right away. **Check the text** then opens with the photo of
+each page beside the text. Your phone keeps the photos until the text is
 added or you delete the scan. A server that can't read photos, such as the `-slim` one, reads
 the scan from the words your phone found instead. A phone paired with your computer can scan too.
 A scan that was not added yet is listed under **Saved scans** on the same tab, with its photos. A

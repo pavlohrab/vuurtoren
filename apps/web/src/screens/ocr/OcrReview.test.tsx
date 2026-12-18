@@ -1,9 +1,196 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it } from "vitest";
+import type { OcrFlag } from "@app/nlp-client";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
+import { initReview } from "../../services/ocrReview.js";
+import { OcrReview } from "./OcrReview.js";
+
+function Pages({ flags = [] }: { flags?: OcrFlag[] }) {
+  const [value, setValue] = useState(() => initReview("Een zin over het huis.", flags));
+  return (
+    <OcrReview
+      value={value}
+      onChange={setValue}
+      pages={[1, 2]}
+      image={(n) => ({ src: "p" + n, width: 10, height: 14 })}
+      actions={null}
+    />
+  );
+}
+
+describe("OcrReview pages", () => {
+  it("shows the original beside the text with no words to check", () => {
+    render(<Pages />);
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p1");
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing to check.");
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+  });
+
+  it("pages through the original", async () => {
+    const user = userEvent.setup();
+    render(<Pages />);
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p2");
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+  });
+
+  it("choosing a flag on page 2 shows page 2", async () => {
+    const user = userEvent.setup();
+    const flag: OcrFlag = {
+      start: 4,
+      end: 7,
+      word: "zin",
+      reason: "unknown",
+      conf: 0.5,
+      suggestions: [],
+      box: { page: 2, x: 0.1, y: 0.1, w: 0.1, h: 0.05 },
+    };
+    render(<Pages flags={[flag]} />);
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p2");
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p1");
+    await user.click(screen.getByRole("button", { name: "zin" }));
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p2");
+  });
+
+  it("keeps the page in view after the learner edits the whole text", async () => {
+    const user = userEvent.setup();
+    function Edit() {
+      const [value, setValue] = useState(() => initReview("Een zin over het huis.", []));
+      return (
+        <OcrReview
+          value={value}
+          onChange={setValue}
+          pages={[1, 2]}
+          image={(n) => ({ src: "p" + n, width: 10, height: 14 })}
+          allowTextEdit
+          actions={null}
+        />
+      );
+    }
+    render(<Edit />);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit the whole text" }));
+    await user.type(screen.getByLabelText("Recognized text"), " Nog een zin.");
+    await user.click(screen.getByRole("button", { name: "Done editing" }));
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p2");
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+  });
+
+  it("names the real page number, also of a page with no picture", async () => {
+    const user = userEvent.setup();
+    const flag: OcrFlag = {
+      start: 4,
+      end: 7,
+      word: "zin",
+      reason: "unknown",
+      conf: 0.5,
+      suggestions: [],
+      box: { page: 3, x: 0.1, y: 0.1, w: 0.1, h: 0.05 },
+    };
+    render(
+      <OcrReview
+        value={initReview("Een zin over het huis.", [flag])}
+        onChange={() => {}}
+        pages={[2, 3, 4]}
+        image={(n) => (n === 3 ? null : { src: "p" + n, width: 10, height: 14 })}
+        actions={null}
+      />,
+    );
+    expect(screen.getByText("Page 3 · 2 of 3")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "The scanned page" })).toBeNull();
+    expect(screen.getByText("The photo of this page could not be loaded.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p2");
+    expect(screen.getByText("Page 2 · 1 of 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  });
+
+  it("counts the pages of this check when they are not 1 to N", () => {
+    render(
+      <OcrReview
+        value={initReview("Tekst.", [])}
+        onChange={() => {}}
+        pages={[12, 13]}
+        image={(n) => ({ src: "p" + n, width: 10, height: 14 })}
+        actions={null}
+      />,
+    );
+    expect(screen.getByText("Page 12 · 1 of 2")).toBeInTheDocument();
+  });
+
+  it("paging chooses the first word on that page, and shows no scan of a word on another page", async () => {
+    const user = userEvent.setup();
+    const at = (start: number, word: string, page: number): OcrFlag => ({
+      start,
+      end: start + word.length,
+      word,
+      reason: "unknown",
+      conf: 0.5,
+      suggestions: [],
+      box: { page, x: 0.1, y: 0.1, w: 0.1, h: 0.05 },
+    });
+    render(
+      <OcrReview
+        value={initReview("Een zin over het huis.", [at(4, "zin", 1), at(17, "huis", 2)])}
+        onChange={() => {}}
+        pages={[1, 2, 3]}
+        image={(n) => ({ src: "p" + n, width: 10, height: 14 })}
+        actions={null}
+      />,
+    );
+    expect(screen.getByRole("img", { name: "The scan of “zin”" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByRole("button", { name: "huis", pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "The scan of “huis”" }).getAttribute("style")).toContain(
+      "p2",
+    );
+    // Page 3 has no words to check: the chosen word stays, without a scan from page 2.
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /The scan of/ })).toBeNull();
+    // Choosing a word turns the pager to its page.
+    await user.click(screen.getByRole("button", { name: "zin" }));
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p1");
+    expect(screen.getByRole("img", { name: "The scan of “zin”" })).toBeInTheDocument();
+  });
+
+  it("keeps the pager while a page's photo loads", () => {
+    render(
+      <OcrReview
+        value={initReview("Tekst.", [])}
+        onChange={() => {}}
+        pages={[1, 2]}
+        image={() => undefined}
+        actions={null}
+      />,
+    );
+    expect(screen.queryByRole("img", { name: "The scanned page" })).toBeNull();
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+  });
+
+  it("a single page has no pager", () => {
+    const [value] = [initReview("Tekst.", [])];
+    render(
+      <OcrReview
+        value={value}
+        onChange={() => {}}
+        image={() => ({ src: "p1", width: 10, height: 14 })}
+        actions={null}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+  });
+});
 
 async function toReview() {
   const services = createMockServices({ latencyMs: 0 });

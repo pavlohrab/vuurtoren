@@ -1217,7 +1217,7 @@
   flex: 1;
   height: 8px;
 }
-/* The end of a lesson: the ring, its count and a few sparks. */
+/* The end of a lesson: the ring and its count. */
 .done-ring {
   position: relative;
   width: 132px;
@@ -1241,34 +1241,6 @@
   place-items: center;
   font: 700 28px var(--font-display);
   font-variant-numeric: tabular-nums;
-}
-.done-ring i {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  border-radius: 2px;
-  background: var(--accent);
-  opacity: 0;
-}
-.done-ring i:nth-child(odd) {
-  background: var(--success);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .done-ring--sparks i {
-    animation: done-spark 0.9s 0.7s ease-out forwards;
-  }
-}
-@keyframes done-spark {
-  0% {
-    opacity: 1;
-    transform: translate(0, 0) rotate(0deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--dx), var(--dy)) rotate(200deg);
-  }
 }
 /* Settings → Your words → Practice: a switch per line. */
 .feel-row {
@@ -1586,35 +1558,34 @@
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
   box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--danger) 12%, var(--surface));
 }
-/* Movement (Settings → Your words → Practice; never with reduced motion): a new exercise slides in, a placed
-   tile flies up, a wrong answer shakes once, the band rises. */
+/* Movement (Settings → Your words → Practice; never with reduced motion): the next exercise slides in
+   after Continue (the first one is just there), a wrong answer shakes once, the band rises. Tiles fly
+   by FLIP in ExerciseCard. */
 @media (prefers-reduced-motion: no-preference) {
-  .practice-move .ex-card {
+  .practice-move:not(.practice-first) .ex-card {
     animation: practice-in var(--dur) var(--ease-out);
-  }
-  .practice-move .ex-piece--fly {
-    animation: practice-fly 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .practice-move .ex-choice--wrong,
   .practice-move .ex-pair--miss {
-    animation: practice-shake 0.35s;
+    animation: practice-shake var(--dur-slow) var(--ease-in-out);
   }
   .practice-move .ex-strip {
-    animation: practice-rise 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-  .practice-move .ex-piece--back {
-    animation: practice-back 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: practice-rise var(--dur) var(--ease-out);
   }
   .practice-move .ex-pair--done {
-    animation: practice-pop 0.3s ease-out;
+    animation: practice-pop var(--dur) var(--ease-pop);
   }
   /* The speaker pulses while the Dutch is said (not the one in the result band). */
   .practice-move .ex-card--saying > :not(.ex-strip) .ex-say {
-    animation: practice-pulse 0.6s ease-in-out 2;
+    animation: practice-pulse var(--dur-slow) var(--ease-in-out) 2;
   }
-  .practice-top .ex-progress-bar {
-    transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* The top bar follows Movement too (data-motion on .practice-top). */
+  .practice-top[data-motion="on"] .ex-progress-bar {
+    transition: transform var(--dur-slow) var(--ease-out);
   }
+}
+.practice-top[data-motion="off"] .ex-progress-bar {
+  transition: none;
 }
 /* The old exercise slides out to the left before the next comes in. */
 .practice-leaving .ex-card {
@@ -1630,30 +1601,25 @@
     transform: translateX(32px);
   }
 }
-@keyframes practice-fly {
-  from {
-    opacity: 0.4;
-    transform: translateY(48px) scale(0.92);
-  }
-}
+/* One shake, from rest. */
 @keyframes practice-shake {
+  0% {
+    transform: none;
+  }
   20% {
-    transform: translateX(-6px);
-  }
-  40% {
-    transform: translateX(6px);
-  }
-  60% {
     transform: translateX(-4px);
   }
-  80% {
-    transform: translateX(3px);
+  40% {
+    transform: translateX(4px);
   }
-}
-@keyframes practice-back {
-  from {
-    opacity: 0.4;
-    transform: translateY(-48px) scale(0.92);
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+  100% {
+    transform: none;
   }
 }
 @keyframes practice-pop {

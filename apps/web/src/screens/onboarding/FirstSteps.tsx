@@ -89,13 +89,16 @@ export function TryPractice({
       </p>
     );
   return (
-    <div className={`ob-practice${moving(feel) ? " practice-move" : ""}`}>
+    <div
+      className={`ob-practice${moving(feel) ? " practice-move" : ""}${at === 0 ? " practice-first" : ""}`}
+    >
       <ExerciseCard
         key={current.id}
         exercise={current}
         feedback={feedback}
         submitted={submitted}
         continueLabel={last ? "Next" : "Continue"}
+        motion={moving(feel)}
         onSubmit={({ answer }) => {
           const correct = answer === current.answer;
           setSubmitted(answer);

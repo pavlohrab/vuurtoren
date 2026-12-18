@@ -52,12 +52,15 @@ function WordCrop({ flag, img }: { flag: ReviewFlag; img: ReviewImage | null | u
   const cw = Math.min(1 - cx, w + 2 * padX);
   const ch = Math.min(1 - cy, h + 2 * padY);
   const ratio = (cw * size.w) / (ch * size.h);
+  // The box keeps the crop's shape: its width is capped by the height limit too (in the CSS), so
+  // the whole crop shows and none of it is cut off.
   return (
     <div
       className="ocr-crop"
       role="img"
       aria-label={`The scan of “${flag.word}”`}
       style={{
+        ["--crop-ratio" as string]: String(ratio),
         aspectRatio: String(ratio),
         backgroundImage: `url("${img.src}")`,
         backgroundSize: `${100 / cw}% auto`,
@@ -114,13 +117,15 @@ export interface OcrReviewProps {
   more?: MenuItem[];
   /** Shown before the count of words to check, e.g. "Page 12 · ". */
   label?: ReactNode;
+  /** The page numbers with a picture, in order. With more than one, a pager under the picture. */
+  pages?: number[];
 }
 
 /**
  * Review of OCR'd text: the page picture beside the text (stacked on phones), words that may be
  * misread underlined; choosing one shows the scan around it and suggestions to take, a box to
- * type the word, or "Keep". Keys: ← → move between the words, 1–3 take a suggestion, E edits,
- * K keeps.
+ * type the word, or "Keep". The picture follows the chosen word's page; a pager turns it. Keys:
+ * ← → move between the words, 1–3 take a suggestion, E edits, K keeps.
  */
 export function OcrReview({
   value,
@@ -130,28 +135,55 @@ export function OcrReview({
   actions,
   more = [],
   label,
+  pages = [1],
 }: OcrReviewProps) {
   const [active, setActive] = useState(() => Math.max(0, nextOpen(value, -1, 1)));
+  const [shown, setShown] = useState(() => value.flags[active]?.box.page ?? pages[0] ?? 1);
   const [draft, setDraft] = useState<string | null>(null);
   const [editingAll, setEditingAll] = useState<string | null>(null);
   const flagEls = useRef(new Map<number, HTMLSpanElement>());
   const input = useRef<HTMLInputElement>(null);
   const flag = value.flags[active];
   const left = openCount(value);
-  const pageImg = image(flag?.box.page ?? 1) ?? null;
+  const pageImg = image(shown);
+  // The pages before and after the one shown (which need not have a picture itself).
+  const prevPage = pages.filter((n) => n < shown).at(-1);
+  const nextPage = pages.find((n) => n > shown);
+  const firstPage = pages[0] ?? 1;
+  // Pages 1..N read "Page 2 of 5"; other pages (a course book's 12 and 13) give the book's page and
+  // the count of pages in this check: "Page 12 · 1 of 2".
+  const oneToN = pages.every((n, k) => n === k + 1);
+  const pagerLabel = oneToN
+    ? `Page ${shown} of ${pages.length}`
+    : `Page ${shown} · ${pages.indexOf(shown) + 1} of ${pages.length}`;
+  const paged = pages.length > 1;
 
-  // A new text (the next course page): start at its first open word.
+  // A new text (the next course page): start at its first open word. The learner's own edit of
+  // the whole text is not a new text: the page in view stays.
   const textRef = useRef(value.text);
   useEffect(() => {
     if (textRef.current === value.text) return;
     textRef.current = value.text;
-    setActive(Math.max(0, nextOpen(value, -1, 1)));
+    const first = Math.max(0, nextOpen(value, -1, 1));
+    setActive(first);
+    setShown(value.flags[first]?.box.page ?? firstPage);
     setDraft(null);
-  }, [value]);
+  }, [value, firstPage]);
 
+  /** Turn to a page; its first open word (else its first word) becomes the chosen one. */
+  const turn = (page: number | undefined) => {
+    if (page === undefined) return;
+    setShown(page);
+    const on = value.flags.findIndex((f) => f.box.page === page && f.status === "open");
+    const i = on >= 0 ? on : value.flags.findIndex((f) => f.box.page === page);
+    if (i >= 0) setActive(i);
+    setDraft(null);
+  };
   const go = (i: number, focus = true) => {
     if (i < 0) return;
     setActive(i);
+    const page = value.flags[i]?.box.page;
+    if (page !== undefined) setShown(page);
     setDraft(null);
     if (focus) {
       const el = flagEls.current.get(i);
@@ -243,10 +275,41 @@ export function OcrReview({
         </div>
       </div>
 
-      <div className="ocr-review__grid" data-picture={pageImg ? true : undefined}>
-        {pageImg ? (
+      <div className="ocr-review__grid" data-picture={pageImg !== null || paged ? true : undefined}>
+        {pageImg !== null || paged ? (
           <div className="ocr-review__page">
-            <PageView flag={flag} img={pageImg} />
+            {pageImg ? (
+              <PageView flag={flag?.box.page === shown ? flag : undefined} img={pageImg} />
+            ) : (
+              <div className="ocr-page ocr-page--empty" aria-busy={pageImg === undefined}>
+                {pageImg === null ? <p>The photo of this page could not be loaded.</p> : null}
+              </div>
+            )}
+            {paged ? (
+              <div className="ocr-pager">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon
+                  aria-label="Previous page"
+                  disabled={prevPage === undefined}
+                  onClick={() => turn(prevPage)}
+                >
+                  <ChevronLeft size={16} aria-hidden />
+                </Button>
+                <span className="ocr-pager__pos">{pagerLabel}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon
+                  aria-label="Next page"
+                  disabled={nextPage === undefined}
+                  onClick={() => turn(nextPage)}
+                >
+                  <ChevronRight size={16} aria-hidden />
+                </Button>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -266,6 +329,7 @@ export function OcrReview({
                   variant="secondary"
                   onClick={() => {
                     const next = rebase(value, editingAll);
+                    textRef.current = next.text;
                     onChange(next);
                     setEditingAll(null);
                     setActive(Math.max(0, nextOpen(next, -1, 1)));
@@ -282,7 +346,9 @@ export function OcrReview({
             <>
               {flag ? (
                 <div className="ocr-word" aria-label="Chosen word">
-                  <WordCrop flag={flag} img={image(flag.box.page)} />
+                  {flag.box.page === shown ? (
+                    <WordCrop flag={flag} img={image(flag.box.page)} />
+                  ) : null}
                   <div className="ocr-word__head">
                     <span>
                       <span className="ocr-word__read">{shownWord(value, flag)}</span>

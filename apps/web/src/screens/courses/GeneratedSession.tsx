@@ -71,6 +71,7 @@ export function GeneratedSession({
         onSubmit={(s) => void submit(s)}
         onContinue={next}
         continueLabel={index + 1 >= exercises.length ? "Finish" : "Continue"}
+        motion={false}
       />
       {error ? (
         <p className="error-text" role="alert">

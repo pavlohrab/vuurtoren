@@ -254,6 +254,187 @@ describe("Scan pages on Android", () => {
     expect(fake.discard).toHaveBeenCalledWith("s1");
   });
 
+  /** A scan read with no words to check; `text` "" when nothing was read at all. */
+  const checkScreen = (text: string, emptyPages: number[] = []) =>
+    vi.fn(async (_i: unknown, _p: unknown, opts: { review?: (d: unknown) => Promise<unknown> }) => {
+      const pages = [1, 2].map((n) => ({ n, image: `data:,p${n}`, width: 10, height: 14 }));
+      const checked = await opts.review?.({ text, flags: [], pages, emptyPages });
+      if (checked === null) throw new ImportCancelledError();
+      return new Promise<string>(() => {});
+    }) as unknown as AppServices["importText"];
+
+  it("no words to check: the original and the plain lede", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const user = phone({ importText: checkScreen("Het huis.", [2]) });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "Check the text" });
+    expect(screen.getByText("Check the text against the original, then import.")).toBeVisible();
+    expect(screen.queryByText(/Underlined words/)).toBeNull();
+    expect(screen.getByText("No text was found on page 2.")).toBeVisible();
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute(
+      "src",
+      "data:,p1",
+    );
+    expect(screen.getByText("Page 1 of 2")).toBeVisible();
+  });
+
+  it("loads each page's photo as the pager reaches it; one that fails shows no picture", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 3 });
+    const photo = vi.fn(async (n: number) => {
+      if (n === 3) throw new Error("gone");
+      return { src: `data:,p${n}`, width: 10, height: 14 };
+    });
+    const importText = vi.fn(
+      async (_i: unknown, _p: unknown, opts: { review?: (d: unknown) => Promise<unknown> }) => {
+        const pages = [1, 2, 3].map((n) => ({ n }));
+        await opts.review?.({ text: "Het huis.", flags: [], pages, photo });
+        return new Promise<string>(() => {});
+      },
+    ) as unknown as AppServices["importText"];
+    const user = phone({ importText });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    expect(await screen.findByRole("img", { name: "The scanned page" })).toHaveAttribute(
+      "src",
+      "data:,p1",
+    );
+    expect(photo).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute(
+        "src",
+        "data:,p2",
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("The photo of this page could not be loaded.")).toBeVisible();
+    expect(screen.queryByRole("img", { name: "The scanned page" })).toBeNull();
+    // Back on page 1: its photo is not loaded again.
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute(
+      "src",
+      "data:,p1",
+    );
+    expect(photo).toHaveBeenCalledTimes(3);
+  });
+
+  it("a scan waiting for its check stands in Your texts as Check this text, which opens it", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const user = phone({ importText: checkScreen("Het huis.") });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "Check the text" });
+    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    const adding = await screen.findByRole("list", { name: "Texts being added" });
+    expect(within(adding).getByText("Check this text")).toBeVisible();
+    expect(within(adding).queryByText(/Waiting for you/)).toBeNull();
+    await user.click(within(adding).getByRole("link", { name: "Check this text: Scanned pages" }));
+    expect(await screen.findByRole("heading", { name: "Check the text" })).toBeVisible();
+    expect(screen.getByText("Het huis.")).toBeVisible();
+  });
+
+  it("the check screen is still open when the learner comes back to Add text", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const user = phone({ importText: checkScreen("Het huis.") });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "Check the text" });
+    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await screen.findByRole("list", { name: "Texts being added" });
+    await user.click(screen.getAllByRole("link", { name: /^Add text/ })[0]!);
+    expect(await screen.findByRole("heading", { name: "Check the text" })).toBeVisible();
+  });
+
+  it("nothing read: No text found, Try again scans again", async () => {
+    let second: (r: unknown) => void = () => {};
+    fake.scan
+      .mockResolvedValueOnce({ id: "s1", pages: 2 })
+      .mockReturnValue(new Promise((r) => (second = r)));
+    const user = phone({ importText: checkScreen("", [1, 2]) });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    expect(await screen.findByRole("heading", { name: "No text found" })).toBeVisible();
+    expect(screen.getByText("No text was found on these pages.")).toBeVisible();
+    expect(screen.queryByText(/No text was found on pages 1 and 2/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(fake.scan).toHaveBeenCalledTimes(2));
+    // The first scan stays until the new one is there.
+    expect(fake.discard).not.toHaveBeenCalled();
+    await act(async () => second({ id: "s2", pages: 1 }));
+    await waitFor(() => expect(fake.discard).toHaveBeenCalledWith("s1"));
+  });
+
+  it("nothing read: Try again keeps the scan when the scanner is closed", async () => {
+    fake.scan.mockResolvedValueOnce({ id: "s1", pages: 2 }).mockResolvedValue({ cancelled: true });
+    const user = phone({ importText: checkScreen("", [1, 2]) });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "No text found" });
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(fake.scan).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeVisible();
+    expect(fake.discard).not.toHaveBeenCalled();
+  });
+
+  it("nothing read: Try again waits while another text is being prepared", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const user = phone({ importText: checkScreen("", [1, 2]) });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "No text found" });
+    act(() => {
+      textImports.start(
+        { kind: "paste", content: "Een andere tekst." },
+        () => new Promise(() => {}),
+      );
+    });
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(fake.scan).toHaveBeenCalledTimes(1);
+  });
+
+  it("nothing read: Add text leaves and keeps the scan; Cancel deletes it", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    let user = phone({ importText: checkScreen("", [1, 2]) });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "No text found" });
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "No text found" })).toBeNull();
+    expect(fake.discard).not.toHaveBeenCalled();
+    cleanup();
+    user = phone({ importText: checkScreen("", [1, 2]) });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "No text found" });
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeVisible();
+    expect(fake.discard).toHaveBeenCalledWith("s1");
+  });
+
+  it("nothing read: Choose photo picks a photo", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const user = phone({ importText: checkScreen("", [1, 2]) });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "No text found" });
+    await user.upload(
+      screen.getByLabelText("Choose photo"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    expect(fake.discard).toHaveBeenCalledWith("s1");
+    expect(await screen.findByRole("img", { name: /page\.jpg/ })).toHaveAttribute(
+      "src",
+      "blob:photo",
+    );
+    expect(screen.queryByRole("heading", { name: "No text found" })).toBeNull();
+  });
+
+  it("nothing read, and the server reads no photos: only Try again", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const user = phone({ ocrAvailable: async () => false, importText: checkScreen("", [1, 2]) });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "No text found" });
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Choose photo" })).toBeNull();
+    expect(screen.queryByLabelText("Choose photo")).toBeNull();
+  });
+
   it("Finish of a saved scan keeps the typed title", async () => {
     fake.list.mockResolvedValue([{ id: "a", created: CREATED, pages: 3 }]);
     const importText = vi.fn(async () => new Promise<string>(() => {}));

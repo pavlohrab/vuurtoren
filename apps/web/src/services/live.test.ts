@@ -25,7 +25,7 @@ import {
 import { createLearnerCache } from "./liveLearner.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import { createLiveTexts } from "./liveTexts.js";
-import { ImportCancelledError, ScanKeptError } from "./ocrReview.js";
+import { ImportCancelledError, type OcrReviewDoc, ScanKeptError } from "./ocrReview.js";
 import { titleFrom } from "./textTitle.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
@@ -115,6 +115,8 @@ function fakeBackend(opts: {
     flags?: unknown[];
     /** The page whose upload fails: the connection is reset, or the server answers this status. */
     failOn?: { n: number; status?: number };
+    /** A page on which the engine reads no words. */
+    blank?: number;
   };
 }) {
   const calls: string[] = [];
@@ -205,7 +207,10 @@ function fakeBackend(opts: {
         n,
         width: 1000,
         height: 1400,
-        words: [{ text: "Het", conf: 0.9, x: 0.1, y: 0.1, w: 0.1, h: 0.02, block: 0, line: 0 }],
+        words:
+          n === opts.ocrPage?.blank
+            ? []
+            : [{ text: "Het", conf: 0.9, x: 0.1, y: 0.1, w: 0.1, h: 0.02, block: 0, line: 0 }],
         engine: "pp-ocrv5-mobile-latin",
       });
     }
@@ -857,13 +862,63 @@ describe("live scan import", () => {
     expect((await repo.getText(changed))?.title).toBe(titleFrom("De zee\n\nHet huis is groot."));
   });
 
-  it("the check screen shows the phone's photos of a scan the server read", async () => {
+  it("the check screen loads the phone's photos of a scan the server read one by one", async () => {
     const { scanner, services } = await scanSetup({ scanEngine: true, ocrPage: { flags: [FLAG] } });
+    let shown: OcrReviewDoc | undefined;
+    const review = vi.fn(async (doc: OcrReviewDoc) => {
+      shown = doc;
+      // No photo is loaded for the check screen before it asks for one.
+      expect(scanner.photo).not.toHaveBeenCalledWith("s1", 1);
+      expect(await doc.photo?.(2)).toEqual({
+        src: "data:image/jpeg;base64,AAAA",
+        width: 10,
+        height: 14,
+      });
+      return doc.text;
+    });
+    await services.importText(SCAN, undefined, { review });
+    expect(shown?.pages).toEqual([{ n: 1 }, { n: 2 }]);
+    expect(scanner.photo).toHaveBeenCalledWith("s1", 2);
+    expect(scanner.photo).not.toHaveBeenCalledWith("s1", 1);
+  });
+
+  it("a page photo that cannot be loaded for the check screen keeps the import", async () => {
+    const { scanner, services } = await scanSetup({ scanEngine: true, ocrPage: { flags: [FLAG] } });
+    scanner.photo.mockImplementation(async (_id: string, _n: number, longSide?: number) => {
+      if (!longSide) throw new Error("gone");
+      return { src: "data:image/jpeg;base64,ABCD", width: 10, height: 14 };
+    });
+    const review = vi.fn(async (doc: OcrReviewDoc) => {
+      await expect(doc.photo?.(1)).rejects.toThrow("gone");
+      return doc.text;
+    });
+    await expect(services.importText(SCAN, undefined, { review })).resolves.toBeTruthy();
+  });
+
+  it("the check screen opens after a scan with no flags, naming blank pages", async () => {
+    const { services } = await scanSetup({ scanEngine: true, ocrPage: { blank: 2 } });
     const review = vi.fn(async ({ text }: { text: string }) => text);
     await services.importText(SCAN, undefined, { review });
-    const shown = review.mock.calls[0]?.[0] as unknown as { pages: { image: string }[] };
-    expect(shown.pages[0]?.image).toBe("data:image/jpeg;base64,AAAA");
-    expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
+    expect(review).toHaveBeenCalledTimes(1);
+    const shown = review.mock.calls[0]?.[0] as unknown as {
+      flags: unknown[];
+      emptyPages: number[];
+      pages: { n: number }[];
+    };
+    expect(shown.flags).toEqual([]);
+    expect(shown.emptyPages).toEqual([2]);
+    expect(shown.pages.map((p) => p.n)).toEqual([1, 2]);
+  });
+
+  it("a scan read from the phone's words names the pages where the phone read none", async () => {
+    const { scanner, services } = await scanSetup({ scanEngine: false });
+    scanner.read.mockImplementation(async (_id: string, n: number) =>
+      pageWith(n, n === 1 ? [] : ["Het", "huis"]),
+    );
+    const review = vi.fn(async ({ text }: { text: string }) => text);
+    await services.importText(SCAN, undefined, { review });
+    const shown = review.mock.calls[0]?.[0] as unknown as { emptyPages: number[] };
+    expect(shown.emptyPages).toEqual([1]);
   });
 
   it("Cancel stops the page uploads", async () => {
@@ -988,13 +1043,11 @@ describe("live scan import", () => {
 
   it("shows the check screen with the phone's own photos", async () => {
     const { scanner, services } = await scanSetup({ ocrText: { flags: [FLAG] } });
-    const review = vi.fn(async ({ text }: { text: string }) => text);
+    const review = vi.fn(async (doc: OcrReviewDoc) => {
+      expect((await doc.photo?.(1))?.src).toBe("data:image/jpeg;base64,AAAA");
+      return doc.text;
+    });
     await services.importText(SCAN, undefined, { review });
-    const shown = review.mock.calls[0]?.[0] as unknown as {
-      pages: { image: string; width: number; height: number }[];
-    };
-    expect(shown.pages[0]?.image).toBe("data:image/jpeg;base64,AAAA");
-    expect(shown.pages[0]?.width).toBe(10);
     expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
   });
 
@@ -1115,10 +1168,23 @@ describe("live scan import", () => {
 
   it("a text the check screen did not show is not kept", async () => {
     const { scanner, services } = await scanSetup({ analyzeDown: true });
-    await expect(
-      services.importText(SCAN, undefined, { review: async ({ text }) => text }),
-    ).rejects.toThrow(SAVED_SERVER);
+    await expect(services.importText(SCAN)).rejects.toThrow(SAVED_SERVER);
     expect(scanner.keepText).not.toHaveBeenCalled();
+  });
+
+  it("Finish of a scan kept before the check screen opens the check screen like a fresh scan", async () => {
+    const { repo, scanner, services } = await scanSetup({ nlpDown: "unreachable" });
+    const review = vi.fn(async (doc: OcrReviewDoc) => doc.text);
+    await expect(services.importText(SCAN, undefined, { review })).rejects.toThrow(SAVED_SERVER);
+    expect(review).not.toHaveBeenCalled();
+    expect(scanner.keepText).not.toHaveBeenCalled();
+    // The server is back: Finish sends the saved scan as it is, with no checked text.
+    vi.stubGlobal("fetch", fakeBackend({ analyze: true, scanEngine: true }).fetchFn);
+    const id = await services.importText(SCAN, undefined, { review });
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(review.mock.calls[0]?.[0].pages.map((p) => p.n)).toEqual([1, 2]);
+    expect((await repo.getText(id))?.content).toBe("De vuurtoren\n\nHet huis is groot.");
+    expect(scanner.discard).toHaveBeenCalledWith("s1");
   });
 
   it.each([
