@@ -210,12 +210,15 @@ def build_lines(words: list[LWord]) -> list[Line]:
                 ):
                     keep = list(left.words)
                     for w in right.words:
-                        # the same print read twice ("eind:" in two pieces): keep one
+                        # the same print read twice ("eind:" in two pieces): keep one. The
+                        # same print overlaps both ways, over half the smaller box across and
+                        # down; words of two printed rows (a chart) overlap across only.
                         dup = [
                             k
                             for k in keep
                             if min(k.x1, w.x1) - max(k.x0, w.x0)
                             > 0.5 * min(k.x1 - k.x0, w.x1 - w.x0)
+                            and min(k.y1, w.y1) - max(k.y0, w.y0) > 0.5 * min(k.h, w.h)
                         ]
                         if dup and gap < 0:
                             k = dup[0]

@@ -91,6 +91,16 @@ def test_a_piece_of_a_word_ending_a_line_does_not_replace_the_word() -> None:
     assert lines[0].text == "Wij gingen sarnen"
 
 
+def test_words_of_two_printed_rows_that_overlap_only_across_both_stay() -> None:
+    # A chart: "1%" sits 18 px lower than "vakantieland" and 14 px into it. The pieces join into
+    # one line, but two words that do not overlap by half in height are not one print.
+    left = line("favoriete vakantieland", 100, 500, block=0, line=0)  # ends at x 430
+    right = line("1%", 416, 518, block=1, line=0, cw=8)
+    lines = lines_of(page(left, right))
+    assert len(lines) == 1
+    assert lines[0].text == "favoriete vakantieland 1%"
+
+
 def test_left_column_before_right_column() -> None:
     right = column(1100, 500, 8, block=0)
     left = column(100, 500, 8, block=1)
