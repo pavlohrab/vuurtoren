@@ -595,6 +595,8 @@ export class NlpClient {
     ocr?: boolean;
     /** True when `ocrPage` can read a scanned page's photo; absent on servers older than it. */
     scanEngine?: boolean;
+    /** True when the page layout detector runs; absent on servers older than it. */
+    layoutDetector?: boolean;
     /** What data is installed; `speech` is the Dutch voice behind `speech()`, `listen` the
      * speech recognition behind `listen()`. */
     data?: Record<string, boolean>;

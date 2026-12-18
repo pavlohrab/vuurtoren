@@ -101,6 +101,8 @@ function fakeBackend(opts: {
   ocrResult?: Record<string, unknown>;
   /** The language server's `/health` scanEngine flag (absent: a server older than `/ocr/page`). */
   scanEngine?: boolean;
+  /** The `/health` layoutDetector flag (absent: a server older than the detector). */
+  layoutDetector?: boolean;
   /** `/health` answers 500, fails to connect, (`"hangs"`) answers only the first time and
    * then not until its request is stopped, (`"silent"`) never answers until it is stopped, or
    * (`"slow"`) answers after 8 s unless it is stopped first. */
@@ -186,6 +188,7 @@ function fakeBackend(opts: {
         version: "test",
         ocr: opts.ocr ?? true,
         ...(opts.scanEngine === undefined ? {} : { scanEngine: opts.scanEngine }),
+        ...(opts.layoutDetector === undefined ? {} : { layoutDetector: opts.layoutDetector }),
         ...(opts.analyzer ? { analyzerVersion: opts.analyzer } : {}),
       });
     if (u.includes("/nlp/extract/pdf"))
@@ -899,7 +902,7 @@ describe("live scan import", () => {
   const OUTLINE = [{ level: 1, text: "De vuurtoren", char: 0 }];
 
   it("a photo chosen on the computer goes through ocrPage with no hint", async () => {
-    const { backend, repo, services } = await scanSetup({ scanEngine: true });
+    const { backend, repo, services } = await scanSetup({ scanEngine: true, layoutDetector: true });
     const id = await services.importText(PHOTO);
     expect(backend.ocrPageForms).toHaveLength(1);
     const form = backend.ocrPageForms[0]!;
@@ -915,9 +918,42 @@ describe("live scan import", () => {
 
   it("an older server without ocrPage falls back to ocr", async () => {
     for (const status of [404, 405, 503]) {
-      const { backend, repo, services } = await scanSetup({ ocrPage: { status } });
+      const { backend, repo, services } = await scanSetup({
+        layoutDetector: true,
+        ocrPage: { status },
+      });
       const id = await services.importText(PHOTO);
       expect(backend.ocrPagesBodies).toEqual([]);
+      expect(backend.nlpCalls.filter((c) => c.startsWith("/ocr?"))).toHaveLength(1);
+      expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
+    }
+  });
+
+  it("a photo with several frames or of an unknown kind falls back to ocr", async () => {
+    for (const status of [415, 422]) {
+      const { backend, repo, services } = await scanSetup({
+        layoutDetector: true,
+        ocrPage: { status },
+      });
+      const id = await services.importText(PHOTO);
+      expect(backend.ocrPageForms).toHaveLength(1);
+      expect(backend.nlpCalls.filter((c) => c.startsWith("/ocr?"))).toHaveLength(1);
+      expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
+    }
+  });
+
+  it("without the layout detector a photo is read by ocr as before", async () => {
+    // The rules setting or a broken model (false), a server older than the detector (absent),
+    // no health answer.
+    const servers: Parameters<typeof fakeBackend>[0][] = [
+      { scanEngine: true, layoutDetector: false },
+      { scanEngine: true },
+      { healthDown: true },
+    ];
+    for (const server of servers) {
+      const { backend, repo, services } = await scanSetup(server);
+      const id = await services.importText(PHOTO);
+      expect(backend.ocrPageForms).toEqual([]);
       expect(backend.nlpCalls.filter((c) => c.startsWith("/ocr?"))).toHaveLength(1);
       expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
     }
@@ -926,7 +962,7 @@ describe("live scan import", () => {
   it("on a server that sends no picture, a photo's check screen shows the photo on the computer", async () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:page");
     const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
-    const { services } = await scanSetup({ ocrPage: { flags: [FLAG] } });
+    const { services } = await scanSetup({ layoutDetector: true, ocrPage: { flags: [FLAG] } });
     const review = vi.fn(async (doc: OcrReviewDoc) => {
       expect(doc.pages).toEqual([{ n: 1 }]);
       expect(await doc.photo?.(1)).toEqual({ src: "blob:page" });
@@ -941,7 +977,10 @@ describe("live scan import", () => {
 
   it("a photo's check screen shows the page the server read, and ocrPages gets no picture", async () => {
     const image = "data:image/webp;base64,UklG";
-    const { backend, services } = await scanSetup({ ocrPage: { flags: [FLAG], image } });
+    const { backend, services } = await scanSetup({
+      layoutDetector: true,
+      ocrPage: { flags: [FLAG], image },
+    });
     const cancel = new AbortController();
     const review = vi.fn(async (doc: OcrReviewDoc) => {
       expect(await doc.photo?.(1)).toEqual({ src: image, width: 1000, height: 1400 });
@@ -960,6 +999,7 @@ describe("live scan import", () => {
     for (const input of [SCAN, PHOTO]) {
       const { repo, services } = await scanSetup({
         scanEngine: true,
+        layoutDetector: true,
         ocrPage: { flags: [FLAG], outline: OUTLINE },
       });
       const id = await services.importText(input, undefined, { review: async (d) => d.text });
@@ -974,6 +1014,7 @@ describe("live scan import", () => {
     for (const input of [SCAN, PHOTO]) {
       const { repo, services } = await scanSetup({
         scanEngine: true,
+        layoutDetector: true,
         ocrPage: { flags: [FLAG], outline: OUTLINE },
       });
       const id = await services.importText(input, undefined, {

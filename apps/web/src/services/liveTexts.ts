@@ -562,11 +562,14 @@ export function createLiveTexts({
     };
     /**
      * A photo chosen on the computer, read like a scan's page: `/ocr/page` with no layout, then
-     * `/ocr/pages`. A server older than `/ocr/page`, or one without its engine, reads it through
-     * `/ocr` as before. The check screen shows the page as the server read it (straightened,
+     * `/ocr/pages`, when the server has the layout detector (health `layoutDetector`). Without
+     * it, or when `/ocr/page` is missing, has no engine or refuses the file, `/ocr` reads the
+     * photo as before. The check screen shows the page as the server read it (straightened,
      * so the boxes fit), or, from a server that sends no picture, the photo on the computer.
      */
     const readPhoto = async (file: File): Promise<Read> => {
+      if ((await client.health().catch(() => null))?.layoutDetector !== true)
+        return recognise(file);
       let page: OcrTextPage;
       try {
         page = await client.ocrPage(
@@ -577,7 +580,7 @@ export function createLiveTexts({
           opts.signal ? { signal: opts.signal } : {},
         );
       } catch (e) {
-        if (e instanceof NlpError && [404, 405, 503].includes(e.status ?? 0))
+        if (e instanceof NlpError && [404, 405, 415, 422, 503].includes(e.status ?? 0))
           return recognise(file);
         throw e;
       }
