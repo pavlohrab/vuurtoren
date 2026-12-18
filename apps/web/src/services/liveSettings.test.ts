@@ -369,6 +369,23 @@ describe("one resolved language connection", () => {
     }
   });
 
+  // The computer answers its own /health from what it knows after 2 s (PHONE_HEALTH_WAIT in
+  // proxy.rs); the phone waits longer, so a busy computer is not taken for one that is away.
+  it("a computer that answers after its own 2 s wait, plus the network, is ready", async () => {
+    site.on = false;
+    vi.useFakeTimers();
+    try {
+      const { config } = pairedTo(
+        () => new Promise<Response>((resolve) => setTimeout(() => resolve(ok()), 3500)),
+      );
+      const state = config.services.computerState();
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(await state).toEqual({ ready: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("the computer's check goes through its short-timeout fetch, not the import's", async () => {
     site.on = false;
     const imports = vi.fn(async () => ok());

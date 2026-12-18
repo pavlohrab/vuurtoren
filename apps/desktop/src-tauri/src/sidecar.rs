@@ -237,11 +237,21 @@ impl Sidecar {
     }
 
     pub async fn fetch_health(&self, client: &reqwest::Client) -> Option<Json> {
+        self.fetch_health_within(client, Duration::from_secs(5))
+            .await
+    }
+
+    /// `/health`, given up after `limit`.
+    pub async fn fetch_health_within(
+        &self,
+        client: &reqwest::Client,
+        limit: Duration,
+    ) -> Option<Json> {
         let base = self.base()?;
         let res = client
             .get(format!("{base}/health"))
             .header(TOKEN_HEADER, &self.token)
-            .timeout(Duration::from_secs(5))
+            .timeout(limit)
             .send()
             .await
             .ok()?;

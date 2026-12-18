@@ -113,7 +113,8 @@ export type ComputerLink =
       syncHealth?: string;
     }
   | { unusable: string };
-/** How long the check whether a phone's computer is there waits for it, in seconds. */
+/** How long the check whether a phone's computer is there waits for it, in seconds. Longer than
+ * the computer's own wait on its language server (`PHONE_HEALTH_WAIT` in proxy.rs, 2 s). */
 export const COMPUTER_CHECK_SECS = 5;
 /**
  * How long a phone waits for its computer to add a text, in seconds: OCR of a scanned PDF, or
