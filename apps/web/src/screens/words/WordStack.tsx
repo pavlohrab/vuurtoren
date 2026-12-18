@@ -238,6 +238,9 @@ export function WordStack({
       });
   }, [next, qc, services]);
 
+  /** The top card came after an answer, so it comes in; the first card of a set is just there. */
+  const [enter, setEnter] = useState(false);
+
   const deck = deckChoice.chosen;
   const commit = useCallback(
     (p: Pending) => {
@@ -254,6 +257,8 @@ export function WordStack({
           void qc.invalidateQueries({ queryKey: ["inspect-word", p.key] });
           await Promise.all(WORD_VIEWS.map((k) => qc.invalidateQueries({ queryKey: [k] })));
         } catch (err) {
+          // Back on the list as it was: just there, as after an undo.
+          setEnter(false);
           setAnswered((a) => a.filter((k) => k !== p.key));
           toast(
             p.answer === "known"
@@ -269,8 +274,6 @@ export function WordStack({
     [services, deck, qc, toast],
   );
 
-  /** The top card came after an answer, so it comes in; the first card of a set is just there. */
-  const [enter, setEnter] = useState(false);
   const answer = useCallback(
     (key: string, a: StackAnswer) => {
       // The answer before this one is saved now.

@@ -151,6 +151,21 @@ describe("the word stack", () => {
     expect(await card()).not.toHaveAttribute("data-enter");
   });
 
+  it("a card whose answer could not be saved is just there again, without coming in", async () => {
+    const { markKnown, user } = setup();
+    markKnown.mockRejectedValue(new Error("offline"));
+    await ready();
+    const first = await wordOf();
+    await user.keyboard("{ArrowRight}");
+    await waitFor(async () => expect(await wordOf()).not.toBe(first));
+    await ready();
+    // The next answer saves the first, which fails: the first word is back on top.
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => expect(markKnown).toHaveBeenCalled());
+    await waitFor(async () => expect(await wordOf()).toBe(first));
+    expect(await card()).not.toHaveAttribute("data-enter");
+  });
+
   it("a button flies the card in --dur from where it is", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
     try {
