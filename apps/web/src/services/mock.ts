@@ -960,7 +960,7 @@ export function createMockServices(
           // The demo has no OCR: show the review with a few typical misreadings.
           const checked = await opts.review(demoOcrReview());
           if (checked === null) throw new ImportCancelledError();
-          content = checked;
+          content = checked.text;
         }
         title = input.title?.trim() || (input.kind === "scan" ? "Scanned pages" : input.file.name);
         kind = input.kind === "scan" ? "image" : input.kind;

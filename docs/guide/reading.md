@@ -27,6 +27,12 @@ computer. **Delete** removes the scan's pages from your phone. Scanning needs Go
 Without them you can use **Take photo** and **Choose photo** if the server that prepares your texts
 can read photos.
 
+**Check the text** also shows the headings Vuurtoren found, above the text. Press **Not a heading**
+to turn one into text, or press **Mark headings** and then **Heading** before a paragraph to make it
+a heading. Lines Vuurtoren left out of the text, such as page numbers and page headers, are listed
+struck out under the text of their page, and **Bring back** puts one back in the text. A caption,
+footnote or box beside the text stays in the text, and **Leave out** takes it out.
+
 **Read** also has 35 stories that come with the app, from A1 to B2. A course book (your textbook)
 goes in **Courses → Add a course book**, and you read it unit by unit.
 
