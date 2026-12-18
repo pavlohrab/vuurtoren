@@ -124,7 +124,8 @@ class UrlExtraction(BaseModel):
     text: str
     url: str
     """Final URL after redirects."""
-    outline: list[OutlineEntry] = []
+    outline: list[OutlineEntry] | None = None
+    """``None`` (not sent) when the headings are unknown, so the app may guess them."""
 
 
 class PdfExtraction(BaseModel):
@@ -133,7 +134,8 @@ class PdfExtraction(BaseModel):
     pages: int
     needs_ocr: bool
     """True when the PDF has (almost) no text layer: send it to /ocr instead."""
-    outline: list[OutlineEntry] = []
+    outline: list[OutlineEntry] | None = None
+    """Not sent until PDFs get headings, so the app may guess them."""
 
 
 class OcrBox(BaseModel):
@@ -185,7 +187,8 @@ class OcrResult(BaseModel):
     """Only with ``?review=true``."""
     title: str | None = None
     """The page's title when the layout found one; only from ``/ocr/pages``."""
-    outline: list[OutlineEntry] = []
+    outline: list[OutlineEntry] | None = None
+    """Not sent until scans get headings, so the app may guess them."""
 
 
 class ScanWord(BaseModel):

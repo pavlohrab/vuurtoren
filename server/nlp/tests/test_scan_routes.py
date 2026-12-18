@@ -85,6 +85,15 @@ def test_a_scan_reads_into_one_text() -> None:
     assert text.index("eerste") < text.index("tweede")
 
 
+def test_ocr_answers_have_no_outline_until_scans_get_headings() -> None:
+    client = TestClient(app)
+    one = post_page(client, page(line("Het eerste blad.", 100, 400, block=0, line=0), n=1))
+    for route in ("/ocr/pages", "/ocr/text"):
+        res = client.post(route, json={"pages": [one]})
+        assert res.status_code == 200, res.text
+        assert "outline" not in res.json(), route
+
+
 def big_jpeg() -> bytes:
     """A photo of about 2.5 MB: past Starlette's 1 MB spool, under the upload limit."""
     side = 1400

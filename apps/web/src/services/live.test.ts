@@ -2567,6 +2567,10 @@ describe("a phone paired with its computer", () => {
       if (opts.without && u.pathname.endsWith(opts.without))
         return Response.json({ detail: "Not Found" }, { status: 404 });
       seen.push(`${init?.method ?? "GET"} ${u.pathname.replace(/^\/nlp/, "")}`);
+      if (u.pathname.endsWith("/extract/pdf"))
+        return Response.json({ title: "", text: TEXT, pages: 1, needs_ocr: false });
+      if (u.pathname.endsWith("/ocr"))
+        return Response.json({ text: TEXT, confidence: 0.9, pages: 1 });
       const body = JSON.parse(String(init?.body ?? "{}")) as { texts?: string[] };
       if (u.pathname.endsWith("/analyze/text"))
         return Response.json((body.texts ?? []).map((t) => ({ tokens: tokenize(t) })));
@@ -2715,6 +2719,29 @@ describe("a phone paired with its computer", () => {
     const { repo, texts } = await phoneTexts(computer().importNlp);
     const id = await texts.services.importText({ kind: "url", url: "https://nos.nl/a" });
     expect((await repo.getText(id))?.outline).toBeUndefined();
+  });
+
+  it("a web page whose headings are unknown (null) stores no field", async () => {
+    const { repo, texts } = await phoneTexts(computer({ page: { outline: null } }).importNlp);
+    const id = await texts.services.importText({ kind: "url", url: "https://nos.nl/a" });
+    expect((await repo.getText(id))?.outline).toBeUndefined();
+  });
+
+  it("a PDF and a photo store no outline, so the reader may guess", async () => {
+    const { repo, texts } = await phoneTexts(computer().importNlp);
+    const pdf = await texts.services.importText({
+      kind: "pdf",
+      file: new File(["%PDF"], "a.pdf", { type: "application/pdf" }),
+    });
+    const photo = await texts.services.importText({
+      kind: "image",
+      file: new File(["x"], "a.png", { type: "image/png" }),
+    });
+    for (const id of [pdf, photo]) {
+      const stored = await repo.getText(id);
+      expect(stored?.content).toBe(TEXT);
+      expect(stored?.outline).toBeUndefined();
+    }
   });
 
   it("an outline entry off a paragraph start is dropped", async () => {
