@@ -39,6 +39,31 @@ describe("readsImages", () => {
   });
 });
 
+describe("readsImages text-only models of a vision family", () => {
+  it("is false for them", () => {
+    expect(readsImages("openai", "o3-mini")).toBe(false);
+    expect(readsImages("openai", "o3-mini-high")).toBe(false);
+    expect(readsImages("anthropic", "claude-2.1")).toBe(false);
+    expect(readsImages("anthropic", "claude-instant-1.2")).toBe(false);
+    expect(readsImages("openrouter", "anthropic/claude-2.1")).toBe(false);
+    expect(readsImages("openrouter", "anthropic/claude-instant-1.2")).toBe(false);
+    expect(readsImages("mistral", "mistral-medium-2312")).toBe(false);
+    expect(readsImages("gemini", "gemini-embedding-001")).toBe(false);
+    expect(readsImages("openrouter", "google/gemini-embedding-001")).toBe(false);
+  });
+  it("stays true for the vision models next to them", () => {
+    expect(readsImages("openai", "o3")).toBe(true);
+    expect(readsImages("openai", "o3-pro")).toBe(true);
+    expect(readsImages("openai", "o4-mini")).toBe(true);
+    expect(readsImages("anthropic", "claude-3-5-sonnet-20241022")).toBe(true);
+    expect(readsImages("anthropic", "claude-opus-4-1")).toBe(true);
+    expect(readsImages("anthropic", "claude-haiku-5-5")).toBe(true);
+    expect(readsImages("openrouter", "anthropic/claude-3.5-sonnet")).toBe(true);
+    expect(readsImages("openrouter", "anthropic/claude-opus-4.5")).toBe(true);
+    expect(readsImages("mistral", "mistral-medium-2505")).toBe(true);
+  });
+});
+
 describe("carefulModel", () => {
   it("anthropic always gets Sonnet", () => {
     expect(carefulModel("anthropic", "claude-haiku-5-5")).toBe("claude-sonnet-5-5");

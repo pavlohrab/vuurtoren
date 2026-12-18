@@ -21,11 +21,12 @@ export function carefulModel(provider: ProviderId, chosen: string): string {
  * model means false. Every caller must check this before sending a page image.
  */
 const VISION: Partial<Record<ProviderId, RegExp>> = {
-  anthropic: /^claude-/,
-  openai: /^(gpt-4o|gpt-4\.1|gpt-5|gpt-6|o3|o4)/,
-  gemini: /^gemini-/,
-  openrouter: /^(anthropic\/claude-|openai\/gpt-(4o|4\.1|5|6)|google\/gemini-)/,
-  mistral: /^(pixtral-|mistral-medium-)/,
+  anthropic: /^claude-([3-9]|opus-|sonnet-|haiku-)/,
+  openai: /^(gpt-4o|gpt-4\.1|gpt-5|gpt-6|o3(?!-mini)(?=$|-)|o4(?=$|-))/,
+  gemini: /^gemini-(?!embedding)/,
+  openrouter:
+    /^(anthropic\/claude-([3-9]|opus-|sonnet-|haiku-)|openai\/gpt-(4o|4\.1|5|6)|google\/gemini-(?!embedding))/,
+  mistral: /^(pixtral-|mistral-medium-(?!2312))/,
   groq: /^meta-llama\/llama-4-/,
 };
 
