@@ -8,12 +8,12 @@ import {
   COMPUTER_NO_TOKEN,
   COMPUTER_UNPAIRED,
   OLD_COMPUTER,
+  OLD_COMPUTER_SCAN,
+  OLD_SERVER_SCAN,
   SCAN_WORDS_NO_PHOTOS,
   SCAN_WORDS_NO_PHOTOS_COMPUTER,
   SCAN_WORDS_NO_SCANS,
   SCAN_WORDS_NO_SCANS_COMPUTER,
-  SCAN_WORDS_OLD_COMPUTER,
-  SCAN_WORDS_OLD_SERVER,
 } from "./errors.js";
 
 const site = vi.hoisted(() => ({ on: false }));
@@ -652,8 +652,9 @@ describe("the note on scanned pages read from the phone's words", () => {
   it("names the server or the computer, and says to update only an older one", () => {
     expect(scanNoteFor({ scanEngine: true }, false)).toBeNull();
     expect(scanNoteFor({ scanEngine: true }, true)).toBeNull();
-    expect(scanNoteFor({}, false)).toBe(SCAN_WORDS_OLD_SERVER);
-    expect(scanNoteFor({}, true)).toBe(SCAN_WORDS_OLD_COMPUTER);
+    // Older than /ocr/text too (0.4.3): it reads no scans at all.
+    expect(scanNoteFor({}, false)).toBe(OLD_SERVER_SCAN);
+    expect(scanNoteFor({}, true)).toBe(OLD_COMPUTER_SCAN);
     expect(scanNoteFor({ scanEngine: false, ocr: false }, false)).toBe(SCAN_WORDS_NO_PHOTOS);
     expect(scanNoteFor({ scanEngine: false, ocr: false }, true)).toBe(
       SCAN_WORDS_NO_PHOTOS_COMPUTER,

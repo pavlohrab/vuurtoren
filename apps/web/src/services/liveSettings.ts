@@ -18,13 +18,13 @@ import {
   COMPUTER_NO_LANGUAGE_SERVER,
   COMPUTER_UNPAIRED,
   OLD_COMPUTER,
+  OLD_COMPUTER_SCAN,
+  OLD_SERVER_SCAN,
   OurError,
   SCAN_WORDS_NO_PHOTOS,
   SCAN_WORDS_NO_PHOTOS_COMPUTER,
   SCAN_WORDS_NO_SCANS,
   SCAN_WORDS_NO_SCANS_COMPUTER,
-  SCAN_WORDS_OLD_COMPUTER,
-  SCAN_WORDS_OLD_SERVER,
 } from "./errors.js";
 import type { Platform } from "./platform.js";
 import type {
@@ -44,8 +44,8 @@ const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 /**
  * The Photo tab's note for a server (or the paired computer, `computer`) whose `/health` says it
  * can't read a scanned page's photo: `scanEngine` false (no engine; `ocr` says whether it reads
- * other photos) or absent (older than `/ocr/page`). Null when it reads them, or gave no answer
- * (`health` null).
+ * other photos) or absent (older than `/ocr/text` too, so it reads no scans: update it). Null
+ * when it reads them, or gave no answer (`health` null).
  */
 export function scanNoteFor(
   health: { scanEngine?: boolean; ocr?: boolean } | null,
@@ -56,7 +56,7 @@ export function scanNoteFor(
     return computer ? SCAN_WORDS_NO_SCANS_COMPUTER : SCAN_WORDS_NO_SCANS;
   if (health.scanEngine === false)
     return computer ? SCAN_WORDS_NO_PHOTOS_COMPUTER : SCAN_WORDS_NO_PHOTOS;
-  return computer ? SCAN_WORDS_OLD_COMPUTER : SCAN_WORDS_OLD_SERVER;
+  return computer ? OLD_COMPUTER_SCAN : OLD_SERVER_SCAN;
 }
 
 export const DEFAULT_NLP_URL = (import.meta.env["VITE_NLP_URL"] as string | undefined) ?? "/nlp";

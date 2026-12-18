@@ -37,7 +37,6 @@ import {
   OLD_SERVER_SCAN,
   SCAN_WORDS_NO_PHOTOS,
   SCAN_WORDS_NO_SCANS,
-  SCAN_WORDS_OLD_SERVER,
   scanFallbackNote,
 } from "./errors.js";
 
@@ -1013,7 +1012,7 @@ describe("live scan import", () => {
       [true, true, null],
       [false, true, SCAN_WORDS_NO_SCANS],
       [false, false, SCAN_WORDS_NO_PHOTOS],
-      [undefined, true, SCAN_WORDS_OLD_SERVER],
+      [undefined, true, OLD_SERVER_SCAN],
     ] as const) {
       const { services } = await scanSetup(scanEngine === undefined ? {} : { scanEngine, ocr });
       expect(await services.scanNote()).toBe(note);
@@ -1021,7 +1020,7 @@ describe("live scan import", () => {
   });
 
   it("reads every page on the phone, sends only words, and adds the text", async () => {
-    const { backend, repo, scanner, services } = await scanSetup();
+    const { backend, repo, scanner, services } = await scanSetup({ scanEngine: false });
     const progress: string[] = [];
     const id = await services.importText(SCAN, (m) => progress.push(m));
     expect(progress).toEqual(
@@ -1043,7 +1042,7 @@ describe("live scan import", () => {
   });
 
   it("a scan's photos leave the phone as soon as its text is saved, before its analysis is stored", async () => {
-    const { repo, scanner, services } = await scanSetup();
+    const { repo, scanner, services } = await scanSetup({ scanEngine: false });
     let seen: { id: string; analyzed: boolean }[] = [];
     scanner.discard.mockImplementation(async () => {
       seen = (await repo.listTexts()).map((t) => ({ id: t.id, analyzed: t.analyzed }));
@@ -1054,13 +1053,24 @@ describe("live scan import", () => {
   });
 
   it("shows the check screen with the phone's own photos", async () => {
-    const { scanner, services } = await scanSetup({ ocrText: { flags: [FLAG] } });
+    const { scanner, services } = await scanSetup({
+      scanEngine: false,
+      ocrText: { flags: [FLAG] },
+    });
     const review = vi.fn(async (doc: OcrReviewDoc) => {
       expect((await doc.photo?.(1))?.src).toBe("data:image/jpeg;base64,AAAA");
       return doc.text;
     });
     await services.importText(SCAN, undefined, { review });
     expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
+  });
+
+  it("a server older than /ocr/text says to update it at once, without sending the scan", async () => {
+    const { backend, scanner, services } = await scanSetup();
+    await expect(services.importText(SCAN)).rejects.toThrow(OLD_SERVER_SCAN);
+    expect(backend.ocrTextBodies).toEqual([]);
+    expect(backend.ocrPageForms).toEqual([]);
+    expect(scanner.discard).not.toHaveBeenCalled();
   });
 
   it("an old server gets a clear message and the scan stays", async () => {
@@ -1191,6 +1201,7 @@ describe("live scan import", () => {
 
   it("a checked text is kept when the server is away for the analysis", async () => {
     const { scanner, services } = await scanSetup({
+      scanEngine: false,
       analyzeDown: true,
       ocrText: { flags: [FLAG] },
     });
@@ -1232,7 +1243,7 @@ describe("live scan import", () => {
   });
 
   it("a text the check screen did not show is not kept", async () => {
-    const { scanner, services } = await scanSetup({ analyzeDown: true });
+    const { scanner, services } = await scanSetup({ scanEngine: false, analyzeDown: true });
     await expect(services.importText(SCAN)).rejects.toThrow(SAVED_SERVER);
     expect(scanner.keepText).not.toHaveBeenCalled();
   });
