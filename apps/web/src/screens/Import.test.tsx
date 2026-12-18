@@ -124,7 +124,13 @@ describe("Add a photo on the computer", () => {
           },
         });
       }
-      return Response.json({ status: "ok", version: "1", ocr: true, scanEngine: true });
+      return Response.json({
+        status: "ok",
+        version: "1",
+        ocr: true,
+        scanEngine: true,
+        layoutDetector: true,
+      });
     }) as typeof globalThis.fetch;
     const repo = await createRepository(await createNodeDriver());
     const client = new NlpClient({ url: "http://nlp.test", fetch });
