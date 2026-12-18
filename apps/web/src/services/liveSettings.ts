@@ -20,6 +20,8 @@ import {
   OurError,
   SCAN_WORDS_NO_PHOTOS,
   SCAN_WORDS_NO_PHOTOS_COMPUTER,
+  SCAN_WORDS_NO_SCANS,
+  SCAN_WORDS_NO_SCANS_COMPUTER,
   SCAN_WORDS_OLD_COMPUTER,
   SCAN_WORDS_OLD_SERVER,
 } from "./errors.js";
@@ -40,14 +42,17 @@ const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 
 /**
  * The Photo tab's note for a server (or the paired computer, `computer`) whose `/health` says it
- * can't read a scanned page's photo: `scanEngine` false (no engine) or absent (older than
- * `/ocr/page`). Null when it reads photos, or gave no answer (`health` null).
+ * can't read a scanned page's photo: `scanEngine` false (no engine; `ocr` says whether it reads
+ * other photos) or absent (older than `/ocr/page`). Null when it reads them, or gave no answer
+ * (`health` null).
  */
 export function scanNoteFor(
-  health: { scanEngine?: boolean } | null,
+  health: { scanEngine?: boolean; ocr?: boolean } | null,
   computer: boolean,
 ): string | null {
   if (!health || health.scanEngine === true) return null;
+  if (health.scanEngine === false && health.ocr === true)
+    return computer ? SCAN_WORDS_NO_SCANS_COMPUTER : SCAN_WORDS_NO_SCANS;
   if (health.scanEngine === false)
     return computer ? SCAN_WORDS_NO_PHOTOS_COMPUTER : SCAN_WORDS_NO_PHOTOS;
   return computer ? SCAN_WORDS_OLD_COMPUTER : SCAN_WORDS_OLD_SERVER;

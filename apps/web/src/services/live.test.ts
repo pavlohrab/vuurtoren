@@ -29,6 +29,7 @@ import {
   OLD_COMPUTER_SCAN,
   OLD_SERVER_SCAN,
   SCAN_WORDS_NO_PHOTOS,
+  SCAN_WORDS_NO_SCANS,
   SCAN_WORDS_OLD_SERVER,
   scanFallbackNote,
 } from "./errors.js";
@@ -877,12 +878,13 @@ describe("live scan import", () => {
   });
 
   it("the Photo tab's note says when scanned pages are read from the phone's words", async () => {
-    for (const [scanEngine, note] of [
-      [true, null],
-      [false, SCAN_WORDS_NO_PHOTOS],
-      [undefined, SCAN_WORDS_OLD_SERVER],
+    for (const [scanEngine, ocr, note] of [
+      [true, true, null],
+      [false, true, SCAN_WORDS_NO_SCANS],
+      [false, false, SCAN_WORDS_NO_PHOTOS],
+      [undefined, true, SCAN_WORDS_OLD_SERVER],
     ] as const) {
-      const { services } = await scanSetup(scanEngine === undefined ? {} : { scanEngine });
+      const { services } = await scanSetup(scanEngine === undefined ? {} : { scanEngine, ocr });
       expect(await services.scanNote()).toBe(note);
     }
   });

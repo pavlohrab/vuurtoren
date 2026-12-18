@@ -88,6 +88,11 @@ export const SCAN_WORDS_NO_PHOTOS =
   "Your server can't read photos, so it reads scanned pages from the words your phone found.";
 export const SCAN_WORDS_NO_PHOTOS_COMPUTER =
   "Vuurtoren on your computer can't read photos, so it reads scanned pages from the words your phone found.";
+/** It reads photos (`ocr`), but has no engine for scanned pages (`scanEngine` false). */
+export const SCAN_WORDS_NO_SCANS =
+  "Your server can read photos but not scanned pages, so it reads them from the words your phone found.";
+export const SCAN_WORDS_NO_SCANS_COMPUTER =
+  "Vuurtoren on your computer can read photos but not scanned pages, so it reads them from the words your phone found.";
 /** Progress note when one page's photo failed to upload or was refused mid-scan. */
 export const scanFallbackNote = (n: number): string =>
   `Page ${n} could not be read from its photo, so Vuurtoren reads the whole scan from the words your phone found.`;
