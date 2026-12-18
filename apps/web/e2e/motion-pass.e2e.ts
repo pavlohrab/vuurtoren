@@ -1000,3 +1000,66 @@ test("G9: with Movement off nothing in the lesson moves on an answer (412)", asy
   await expect(page.locator(".ex-strip--right")).toBeVisible();
   expect(moved).toEqual([]);
 });
+
+/** A demo lesson of one sentence to build: "De fiets is rood." from rood, is, De, fiets. */
+async function demoScramble(page: Page): Promise<{ pool: Locator; built: Locator }> {
+  await page.goto("/?demo");
+  await page.goto("/practice?words=fiets&start=1&demo");
+  const pool = page.getByRole("group", { name: "Words" });
+  await expect(pool).toBeVisible({ timeout: 20000 });
+  await finishAll(page);
+  return { pool, built: page.getByLabel("Your sentence") };
+}
+
+const centre = (l: Locator) =>
+  l.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+
+for (const w of WIDTHS) {
+  test(`G3 G4: tiles fly from their place (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await movement(page, true);
+    const { pool, built } = await demoScramble(page);
+    const home = await centre(pool.getByRole("button", { name: "De" }));
+    await holdNext(page, ".ex-built", 0, () => pool.getByRole("button", { name: "De" }).click());
+    // At its start the placed tile is where it was in the pool.
+    const start = await centre(built.getByRole("button", { name: "De" }));
+    expect(Math.abs(start.x - home.x)).toBeLessThan(2);
+    expect(Math.abs(start.y - home.y)).toBeLessThan(2);
+    // It flies over the pool, not under its empty place.
+    const top = await page.evaluate(
+      ({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".ex-built"),
+      home,
+    );
+    expect(top).toBe(true);
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) a.currentTime = 100;
+    });
+    await still(page, info, `g3-tile-${w}`);
+    // Tapped again mid-flight, it turns round from where it is (no jump).
+    const mid = await centre(built.getByRole("button", { name: "De" }));
+    await holdNext(page, ".ex-pieces", 0, () => built.getByRole("button", { name: "De" }).click());
+    const back = await centre(pool.getByRole("button", { name: "De" }));
+    expect(Math.abs(back.x - mid.x)).toBeLessThan(2);
+    expect(Math.abs(back.y - mid.y)).toBeLessThan(2);
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) a.currentTime = 100;
+    });
+    await still(page, info, `g4-back-${w}`);
+    await finishAll(page);
+    await expect(built.getByRole("button")).toHaveCount(0);
+    await expect(pool.getByRole("button", { name: "De" })).toHaveCSS("transform", "none");
+  });
+}
+
+test("G3: with Movement off a placed tile does not fly (412)", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await movement(page, false);
+  const { pool } = await demoScramble(page);
+  const moved = await animationsDuring(page, ".practice-card", 400, () => page.keyboard.press("3"));
+  await expect(page.getByLabel("Your sentence").getByRole("button", { name: "De" })).toBeVisible();
+  expect(moved).toEqual([]);
+  await expect(pool.getByRole("button", { name: "De" })).toBeDisabled();
+});

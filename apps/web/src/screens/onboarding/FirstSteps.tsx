@@ -96,6 +96,7 @@ export function TryPractice({
         feedback={feedback}
         submitted={submitted}
         continueLabel={last ? "Next" : "Continue"}
+        motion={moving(feel)}
         onSubmit={({ answer }) => {
           const correct = answer === current.answer;
           setSubmitted(answer);

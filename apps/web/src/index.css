@@ -1586,14 +1586,11 @@
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
   box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--danger) 12%, var(--surface));
 }
-/* Movement (Settings → Your words → Practice; never with reduced motion): a new exercise slides in, a placed
-   tile flies up, a wrong answer shakes once, the band rises. */
+/* Movement (Settings → Your words → Practice; never with reduced motion): a new exercise slides in,
+   a wrong answer shakes once, the band rises. Tiles fly by FLIP in ExerciseCard. */
 @media (prefers-reduced-motion: no-preference) {
   .practice-move .ex-card {
     animation: practice-in var(--dur) var(--ease-out);
-  }
-  .practice-move .ex-piece--fly {
-    animation: practice-fly 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .practice-move .ex-choice--wrong,
   .practice-move .ex-pair--miss {
@@ -1601,9 +1598,6 @@
   }
   .practice-move .ex-strip {
     animation: practice-rise var(--dur) var(--ease-out);
-  }
-  .practice-move .ex-piece--back {
-    animation: practice-back 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .practice-move .ex-pair--done {
     animation: practice-pop 0.3s ease-out;
@@ -1634,12 +1628,6 @@
     transform: translateX(32px);
   }
 }
-@keyframes practice-fly {
-  from {
-    opacity: 0.4;
-    transform: translateY(48px) scale(0.92);
-  }
-}
 @keyframes practice-shake {
   20% {
     transform: translateX(-6px);
@@ -1652,12 +1640,6 @@
   }
   80% {
     transform: translateX(3px);
-  }
-}
-@keyframes practice-back {
-  from {
-    opacity: 0.4;
-    transform: translateY(-48px) scale(0.92);
   }
 }
 @keyframes practice-pop {

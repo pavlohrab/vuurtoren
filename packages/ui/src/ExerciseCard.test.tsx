@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
 import { ExerciseCard, ExerciseProgress } from "./ExerciseCard.js";
 
@@ -204,5 +204,75 @@ describe("ExerciseProgress (G9, G10)", () => {
     expect(bar.style.getPropertyValue("--p")).toBe("0.3");
     expect(bar.style.width).toBe("");
     expect(container.querySelector(".ex-progress-shine")).toBeNull();
+  });
+});
+
+describe("ExerciseCard tiles (G3, G4)", () => {
+  const scramble = {
+    id: "s1",
+    kind: "scramble",
+    skill: "form",
+    key: "bellen",
+    instruction: "Put the words in order",
+    prompt: { text: "" },
+    pieces: ["Ik", "bel", "hem", "morgen", "op."],
+    answer: "Ik bel hem morgen op.",
+  } as Exercise;
+  const props = { exercise: scramble, onSubmit: vi.fn(), onContinue: vi.fn(), feedback: null };
+  // The pool sits 100px below the sentence; each tile is 60px wide in its row.
+  const box = (el: Element) => {
+    const row = el.closest(".ex-built") ? 0 : 100;
+    const at = [...(el.parentElement?.children ?? [])].indexOf(el);
+    return new DOMRect(at * 60, row, 50, 30);
+  };
+  let animate: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    animate = vi.fn(() => ({ cancel: vi.fn(), finished: Promise.resolve() }));
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return box(this);
+    });
+    Element.prototype.animate = animate as never;
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (Element.prototype as { animate?: unknown }).animate;
+  });
+  const flight = (dx: number, dy: number) => [
+    [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+    expect.objectContaining({ duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }),
+  ];
+  const words = () => screen.getByRole("group", { name: "Words" });
+  const sentence = () => screen.getByLabelText("Your sentence");
+
+  it("a placed tile flies from its place in the pool", async () => {
+    render(<ExerciseCard {...props} />);
+    await userEvent.click(within(words()).getByRole("button", { name: "bel" }));
+    // "bel" was second in the pool (60, 100) and is first in the sentence (0, 0).
+    expect(animate).toHaveBeenCalledWith(...flight(60, 100));
+    expect(within(sentence()).getByRole("button", { name: "bel" })).not.toHaveClass(
+      "ex-piece--fly",
+    );
+  });
+
+  it("a tile taken back flies to its place, and the rest close the gap", async () => {
+    render(<ExerciseCard {...props} />);
+    await userEvent.click(within(words()).getByRole("button", { name: "Ik" }));
+    await userEvent.click(within(words()).getByRole("button", { name: "bel" }));
+    animate.mockClear();
+    await userEvent.click(within(sentence()).getByRole("button", { name: "Ik" }));
+    // "Ik" leaves the sentence at (0, 0) for its place in the pool (0, 100).
+    expect(animate).toHaveBeenCalledWith(...flight(0, -100));
+    // "bel" moves up from 60 to 0.
+    expect(animate).toHaveBeenCalledWith(...flight(60, 0));
+    expect(within(words()).getByRole("button", { name: "Ik" })).not.toHaveClass("ex-piece--back");
+  });
+
+  it("no flight with motion off", async () => {
+    render(<ExerciseCard {...props} motion={false} />);
+    await userEvent.click(within(words()).getByRole("button", { name: "bel" }));
+    await userEvent.click(within(sentence()).getByRole("button", { name: "bel" }));
+    expect(animate).not.toHaveBeenCalled();
   });
 });

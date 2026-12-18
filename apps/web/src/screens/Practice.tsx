@@ -1047,6 +1047,7 @@ function Session({
           {...(canAnother ? { onAnother: () => void another() } : {})}
           comesBack={comesBack}
           streak={streak}
+          motion={moving(feel)}
           onSpeak={speak}
           continueLabel={last ? "Finish" : "Continue"}
           onWord={(form, sentence, el) => inspector.open(form, sentence, el)}
