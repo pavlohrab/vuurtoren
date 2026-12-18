@@ -70,8 +70,6 @@ interface FilePickProps {
   kind: "pdf" | "image";
   file: File | null;
   onFile: (f: File | null) => void;
-  /** Offer Take photo on a touch screen (not where Scan pages takes its place). */
-  camera?: boolean;
 }
 
 /**
@@ -79,7 +77,7 @@ interface FilePickProps {
  * or Choose photo and Take photo (the camera). Once chosen, the file stays in view (a photo as
  * a preview) with Replace and Remove, also when the import fails, until it is removed.
  */
-function FilePick({ kind, file, onFile, camera: withCamera = true }: FilePickProps) {
+function FilePick({ kind, file, onFile }: FilePickProps) {
   const touch = useTouch();
   const pick = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -112,7 +110,7 @@ function FilePick({ kind, file, onFile, camera: withCamera = true }: FilePickPro
           e.target.value = "";
         }}
       />
-      {kind === "image" && withCamera ? (
+      {kind === "image" ? (
         <input
           ref={camera}
           type="file"
@@ -157,13 +155,10 @@ function FilePick({ kind, file, onFile, camera: withCamera = true }: FilePickPro
     return (
       <div className="file-picks row">
         {inputs}
-        <Button
-          variant={withCamera ? "primary" : "secondary"}
-          onClick={() => pick.current?.click()}
-        >
+        <Button variant="primary" onClick={() => pick.current?.click()}>
           <UploadCloud size={16} aria-hidden /> Choose {noun}
         </Button>
-        {kind === "image" && withCamera ? (
+        {kind === "image" ? (
           <Button onClick={() => camera.current?.click()}>
             <Camera size={16} aria-hidden /> Take photo
           </Button>
@@ -442,7 +437,10 @@ export function ImportScreen() {
    * No text found's Try again passes its import (`except`, being canceled but not yet gone) and
    * its scan (`replaces`), deleted from the phone only once the new scan is there.
    */
-  const startScan = async ({ except, replaces }: { except?: string; replaces?: string } = {}) => {
+  const startScan = async ({
+    except,
+    replaces,
+  }: { except?: string; replaces?: string } = {}): Promise<ScanUnavailable | undefined> => {
     if (!pageScan || scanning || busyBut(except)) return;
     const token = ++scanToken.current;
     setScanning(true);
@@ -455,6 +453,7 @@ export function ImportScreen() {
       if ("unavailable" in r) {
         if (r.unavailable === "module") setScanModule(true);
         else setScanUnavailable(r.unavailable);
+        return r.unavailable;
       } else if ("id" in r) {
         if (replaces) discardScan(replaces);
         void submit({ kind: "scan", scan: r, ...(title.trim() ? { title: title.trim() } : {}) });
@@ -464,6 +463,15 @@ export function ImportScreen() {
     } finally {
       if (token === scanToken.current && mounted.current) setScanning(false);
     }
+  };
+  /** The file picker Choose photo falls back on when the scanner does not open. */
+  const gallery = useRef<HTMLInputElement>(null);
+  /**
+   * Choose photo: Google's scanner (its gallery button). When the scanner does not open, the file
+   * picker in the same tap; once it could not be downloaded, the file picker straight away.
+   */
+  const choosePhoto = async () => {
+    if (scanModule || (await startScan())) gallery.current?.click();
   };
   // Android may close the app while Google's scanner is open; the answer is then lost here (the
   // scan is kept on the phone and listed under Saved scans). Back on the page with no answer
@@ -518,7 +526,8 @@ export function ImportScreen() {
             void startScan({ ...(except ? { except } : {}), ...(replaces ? { replaces } : {}) });
           }}
           onChoosePhoto={
-            ocr
+            // With the scanner, Try again opens it, gallery button and all.
+            ocr && scanState !== "checking" && !scanState?.ok
               ? (f) => {
                   discardScan();
                   finishReview(null);
@@ -638,8 +647,15 @@ export function ImportScreen() {
         {scanState === "checking" ? null : scanState?.ok ? (
           <>
             <div className="row">
-              <ScanPick onScan={() => void startScan()} disabled={busy || scanning} />
+              <ScanPick
+                onScan={() => void startScan()}
+                onChoosePhoto={ocr ? () => void choosePhoto() : null}
+                disabled={busy || scanning}
+              />
             </div>
+            {ocr && imageFile ? (
+              <FilePick kind="image" file={imageFile} onFile={setImageFile} />
+            ) : null}
             {scanKept ? (
               <p className="k-hint" role="status" style={{ margin: 0 }}>
                 {scanKept}
@@ -655,9 +671,6 @@ export function ImportScreen() {
                 {scanNote}
               </p>
             ) : null}
-            {ocr ? (
-              <FilePick kind="image" file={imageFile} onFile={setImageFile} camera={false} />
-            ) : null}
           </>
         ) : (
           <>
@@ -669,6 +682,18 @@ export function ImportScreen() {
             {ocr ? <FilePick kind="image" file={imageFile} onFile={setImageFile} /> : null}
           </>
         )}
+        {ocr ? (
+          <input
+            ref={gallery}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              setImageFile(e.target.files?.[0] ?? null);
+              e.target.value = "";
+            }}
+          />
+        ) : null}
         <SavedScans
           scanner={pageScan.scanner}
           canFinish={canFinish && !busy && !scanning}

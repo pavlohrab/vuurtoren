@@ -186,6 +186,84 @@ describe("Scan pages on Android", () => {
     expect(fake.scan).toHaveBeenCalledTimes(1);
   });
 
+  it("Choose photo opens Google's scanner, and its pages go the way of Scan pages", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 1 });
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = phone({ importText });
+    await user.click(await screen.findByRole("button", { name: /Choose photo/ }));
+    expect(fake.scan).toHaveBeenCalledTimes(1);
+    // No file picker of the WebView: the photo comes through the scanner.
+    expect(screen.queryByLabelText("Choose photo")).toBeNull();
+    await waitFor(() =>
+      expect(importText).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "scan", scan: { id: "s1", pages: 1 } }),
+        expect.anything(),
+        expect.anything(),
+      ),
+    );
+  });
+
+  it("Choose photo cannot open the scanner while Scan pages has it open", async () => {
+    fake.scan.mockReturnValue(new Promise(() => {}));
+    const user = phone();
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    expect(screen.getByRole("button", { name: /Choose photo/ })).toBeDisabled();
+    expect(fake.scan).toHaveBeenCalledTimes(1);
+  });
+
+  it("without Play services, Choose photo picks a file as before", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    fake.available.mockResolvedValue({ ok: false, reason: "no-play-services" });
+    const user = phone();
+    expect(await screen.findByRole("button", { name: /Choose photo/ })).toBeVisible();
+    await user.upload(
+      screen.getByLabelText("Choose photo"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    expect(await screen.findByRole("img", { name: /page\.jpg/ })).toBeVisible();
+    expect(fake.scan).not.toHaveBeenCalled();
+  });
+
+  /** The file inputs opened by a tap (`click()` on them), in order. */
+  function fileInputsOpened() {
+    const click = vi.spyOn(HTMLInputElement.prototype, "click");
+    return () =>
+      click.mock.contexts.filter((el): el is HTMLInputElement => el instanceof HTMLInputElement);
+  }
+
+  it("Choose photo on a phone the scanner does not support opens the file picker in the same tap", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    fake.scan.mockResolvedValue({ unavailable: "unsupported" });
+    const opened = fileInputsOpened();
+    const user = phone();
+    await user.click(await screen.findByRole("button", { name: /Choose photo/ }));
+    await waitFor(() => expect(opened()).toHaveLength(1));
+    const input = opened()[0]!;
+    expect(input).toHaveAttribute("accept", "image/*");
+    expect(input).not.toHaveAttribute("capture");
+    await user.upload(input, new File(["x"], "page.jpg", { type: "image/jpeg" }));
+    expect(await screen.findByRole("img", { name: /page\.jpg/ })).toBeVisible();
+    expect(fake.scan).toHaveBeenCalledTimes(1);
+  });
+
+  it("Choose photo when the scanner could not be downloaded: the file picker, and not the scanner again", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    fake.scan.mockResolvedValue({ unavailable: "module" });
+    const opened = fileInputsOpened();
+    const user = phone();
+    await user.click(await screen.findByRole("button", { name: /Choose photo/ }));
+    await waitFor(() => expect(opened()).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: /Choose photo/ }));
+    expect(opened()).toHaveLength(2);
+    expect(fake.scan).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: /Scan pages/ })).toBeVisible();
+    await user.upload(opened()[1]!, new File(["x"], "page.jpg", { type: "image/jpeg" }));
+    expect(await screen.findByRole("img", { name: /page\.jpg/ })).toBeVisible();
+  });
+
   it("says why when the scanner is not there, and keeps Take photo", async () => {
     fake.available.mockResolvedValue({ ok: false, reason: "no-play-services" });
     phone();
@@ -416,23 +494,34 @@ describe("Scan pages on Android", () => {
     expect(fake.discard).toHaveBeenCalledWith("s1");
   });
 
-  it("nothing read: Choose photo picks a photo", async () => {
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  it("nothing read: Try again opens the scanner, so there is no Choose photo", async () => {
     fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
     const user = phone({ importText: checkScreen("", [1, 2]) });
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     await screen.findByRole("heading", { name: "No text found" });
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Choose photo" })).toBeNull();
+  });
+
+  it("nothing read without Play services: Choose photo picks a photo for the Photo tab", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    fake.available.mockResolvedValue({ ok: false, reason: "no-play-services" });
+    const user = phone({ importText: checkScreen("") });
     await user.upload(
-      screen.getByLabelText("Choose photo"),
+      await screen.findByLabelText("Choose photo"),
       new File(["x"], "page.jpg", { type: "image/jpeg" }),
     );
-    expect(fake.discard).toHaveBeenCalledWith("s1");
-    expect(await screen.findByRole("img", { name: /page\.jpg/ })).toHaveAttribute(
-      "src",
-      "blob:photo",
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await screen.findByRole("heading", { name: "No text found" });
+    expect(screen.getByRole("button", { name: "Choose photo" })).toBeVisible();
+    await user.upload(
+      screen.getByLabelText("Choose photo"),
+      new File(["y"], "other.jpg", { type: "image/jpeg" }),
     );
+    expect(await screen.findByRole("img", { name: /other\.jpg/ })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "No text found" })).toBeNull();
+    expect(fake.scan).not.toHaveBeenCalled();
   });
 
   it("nothing read, and the server reads no photos: only Try again", async () => {

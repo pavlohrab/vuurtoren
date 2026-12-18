@@ -11,19 +11,21 @@ check the words the app couldn't read well before the text is added. If you add 
 you can also press **Write with AI** to get a new story at your level about a topic you choose.
 
 On Android, **Photo → Scan pages** opens Google's scanner. It finds the page and straightens it
-on your phone, and you can scan several pages in a row. The photo of each page then goes to your
-own server, or to your computer when the phone is paired with it, and to no one else. The server
-reads the text and deletes the photo right away. **Check the text** then opens with the photo of
-each page beside the text. Your phone keeps the photos until the text is
-added or you delete the scan. A server that can't read photos, such as the `-slim` one, reads
-the scan from the words your phone found instead. A phone paired with your computer can scan too.
-A scan that was not added yet is listed under **Saved scans** on the same tab, with its photos. A
-scan stays there when your server or computer could not be reached, when adding its text failed,
-or when Android closed Vuurtoren while Google's scanner was open. When your server or computer
-could not be reached, the photos go to it only when you finish the scan. Press **Finish** when your server can be reached, or when the phone and
-the computer are on the same Wi-Fi with Vuurtoren open on the computer. **Delete** removes the
-scan's pages from your phone. Scanning needs Google Play services. Without them you can use
-**Take photo** and **Choose photo** if the server that prepares your texts can read photos.
+on your phone, and you can scan several pages in a row. **Choose photo** opens the same scanner.
+Press its gallery button to pick a photo, and the scanner straightens it like a page. The photo of
+each page then goes to your own server, or to your computer when the phone is paired with it, and to
+no one else. The server reads the text and deletes the photo right away. **Check the text** then
+opens with the photo of each page beside the text. Your phone keeps the photos until the text is
+added or you delete the scan. A server that can't read photos, such as the `-slim` one, reads the
+scan from the words your phone found instead. A phone paired with your computer can scan too. A scan
+that was not added yet is listed under **Saved scans** on the same tab, with its photos. A scan
+stays there when your server or computer could not be reached, when adding its text failed, or when
+Android closed Vuurtoren while Google's scanner was open. When your server or computer could not be
+reached, the photos go to it only when you finish the scan. Press **Finish** when your server can be
+reached, or when the phone and the computer are on the same Wi-Fi with Vuurtoren open on the
+computer. **Delete** removes the scan's pages from your phone. Scanning needs Google Play services.
+Without them you can use **Take photo** and **Choose photo** if the server that prepares your texts
+can read photos.
 
 **Read** also has 35 stories that come with the app, from A1 to B2. A course book (your textbook)
 goes in **Courses → Add a course book**, and you read it unit by unit.

@@ -12,9 +12,9 @@ export function emptyPagesLine(pages: number[]): string | null {
 }
 
 /**
- * In place of the check screen when a scan gave no text at all: scan again, or (when the server
- * reads photos) choose a photo for the Photo tab. Add text and Cancel leave as on the check
- * screen.
+ * In place of the check screen when a scan gave no text at all: scan again (the scanner has its
+ * own gallery button), or, without the scanner and when the server reads photos, choose a photo
+ * for the Photo tab. Add text and Cancel leave as on the check screen.
  */
 export function NoTextFound({
   canTryAgain,
@@ -26,6 +26,7 @@ export function NoTextFound({
   /** False while another text is being prepared. */
   canTryAgain: boolean;
   onTryAgain: () => void;
+  /** Only without the scanner: Try again opens it, gallery button and all. */
   onChoosePhoto: ((f: File) => void) | null;
   /** Back to Add text; the scan is kept. */
   onBack: () => void;

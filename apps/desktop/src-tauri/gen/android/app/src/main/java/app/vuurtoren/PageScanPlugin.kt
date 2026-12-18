@@ -93,7 +93,9 @@ class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   /**
-   * Open Google's scanner. Answers `{id, pages}` after Done, `{cancelled: true}`, or
+   * Open Google's scanner, with its gallery button: Scan pages and Choose photo both open it
+   * (ML Kit has no option to open on the gallery), so a photo from the gallery is cropped,
+   * straightened and read like a scanned page. Answers `{id, pages}` after Done, `{cancelled: true}`, or
    * `{unavailable: "unsupported" | "module"}` when the scanner cannot run on this phone.
    */
   @Command
@@ -107,7 +109,7 @@ class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
       GmsDocumentScannerOptions.Builder()
         .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
         .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-        .setGalleryImportAllowed(false)
+        .setGalleryImportAllowed(true)
         .setPageLimit(30)
         .build()
     GmsDocumentScanning.getClient(options)
