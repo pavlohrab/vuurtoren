@@ -198,6 +198,14 @@ def _title_pattern(title: str) -> re.Pattern[str] | None:
     return re.compile(r"\W*" + body + r"(?![^\W_])[^\w\s]*(?=\s|\Z)", re.IGNORECASE)
 
 
+def _opens(para: str, m: re.Match[str]) -> bool:
+    """True when a new sentence follows the title ``m`` at the start of ``para``: no mark
+    after it but a full stop, then a word in uppercase or a digit."""
+    tail = re.search(r"[^\w\s]*$", m.group()).group()
+    rest = para[m.end() :].lstrip()
+    return set(tail) <= set(".!?") and (rest[:1].isupper() or rest[:1].isdigit())
+
+
 def pdf_outline(
     toc: list[tuple[int, str, int | None]],
     text: str,
@@ -214,16 +222,16 @@ def pdf_outline(
     and digits (case, spaces and punctuation aside), or, with ``line_starts`` (for each
     paragraph the offsets where a line of the page text starts inside it), that has the title
     filling whole lines from one of those line starts; it is split there. The title ends at a
-    space or the end of the paragraph, never inside a word. With ``whole_lines`` (headings
-    read from the type, which are whole lines) a title at the paragraph start must fill whole
-    lines too. The search starts after the previous match, and not before the bookmark's page
-    when ``page_starts`` gives the index of each page's first paragraph, so a printed contents
-    list does not take the match. A paragraph that goes on after the title is split there, so
-    the heading is its own paragraph. A bookmark not found is left out. With ``on_page`` the
-    search also ends with the bookmark's page (headings read from the page itself); it still
-    checks the first paragraph of the next page, which holds the end of the page when a
-    paragraph runs over. Level is depth + 1, at most 3. Returns the new text and the outline
-    (``char`` in UTF-16).
+    space or the end of the paragraph, never inside a word. At the paragraph start the title may
+    also open a longer line when a new sentence follows it (:func:`_opens`); with
+    ``whole_lines`` (headings read from the type, which are whole lines) it may not. The search
+    starts after the previous match, and not before the bookmark's page when ``page_starts``
+    gives the index of each page's first paragraph, so a printed contents list does not take the
+    match. A paragraph that goes on after the title is split there, so the heading is its own
+    paragraph. A bookmark not found is left out. With ``on_page`` the search also ends with the
+    bookmark's page (headings read from the page itself); it still checks the first paragraph of
+    the next page, which holds the end of the page when a paragraph runs over. Level is depth +
+    1, at most 3. Returns the new text and the outline (``char`` in UTF-16).
 
     Raises:
         _OverBudget: when the clock passes ``deadline``.
@@ -249,7 +257,7 @@ def pdf_outline(
             for at in [0, *lines[i]]:
                 m = pattern.match(para, at)
                 after = len(para) - len(para[m.end() :].lstrip()) if m else 0
-                if m and ((at == 0 and not whole_lines) or after in ends):
+                if m and (after in ends or (at == 0 and not whole_lines and _opens(para, m))):
                     break
             else:
                 continue

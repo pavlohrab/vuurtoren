@@ -438,7 +438,7 @@ def test_a_type_outline_failure_keeps_the_text(monkeypatch) -> None:
 def test_type_headings_are_matched_on_their_own_page() -> None:
     from vuurtoren_nlp.pdf import pdf_outline
 
-    text = "Een zin.\n\nDe markt is groot.\n\nDe markt"
+    text = "Een zin.\n\nDe markt Op zaterdag is het druk.\n\nDe markt"
     # page 0 is paragraphs 0-1, page 1 starts at paragraph 2
     assert pdf_outline([(1, "De markt", 0)], text, [0, 2], on_page=True)[1] == [
         {"level": 2, "text": "De markt", "char": len("Een zin.\n\n")}
@@ -594,3 +594,64 @@ def test_an_outline_over_its_time_budget_is_not_sent(monkeypatch) -> None:
         body_ = post_pdf(make_pdf(pages, bookmarks=bookmarks)).json()
         assert body_["text"] == plain["text"], bookmarks
         assert "outline" not in body_, bookmarks
+
+
+ART_5 = [
+    "Artikel 5, eerste lid, is van overeenkomstige toepassing op de melding die",
+    "de aanvrager doet bij het college van burgemeester en wethouders.",
+    "Artikel 5",
+    "1. Het college kan ontheffing verlenen van de plicht in dit hoofdstuk genoemd.",
+]
+
+
+def assert_heading(body_: dict, plain: str, title: str, before: str, after: str) -> None:
+    """``title`` is the one heading after the outline's first ``before`` entries, standing
+    between ``before`` text and ``after`` text as its own paragraph; no word changed."""
+    text = body_["text"]
+    assert text.split() == plain.split()
+    assert f"{before}\n\n{title}\n\n{after}" in text
+    char = utf16_len(text.split(f"{before}\n\n{title}\n\n")[0] + f"{before}\n\n")
+    assert body_["outline"][-1] == {"level": 1, "text": title, "char": char}
+
+
+def utf16_len(s: str) -> int:
+    return len(s.encode("utf-16-le")) // 2
+
+
+def test_a_bookmark_does_not_take_a_cross_reference_at_the_top_of_its_page() -> None:
+    p1 = ["Artikel 4. Melding", "De aanvrager meldt zich bij de gemeente zoals het hoort."]
+    plain = post_pdf(make_pdf([p1, ART_5])).json()["text"]
+    marks = [(0, 0, "Artikel 4. Melding"), (1, 0, "Artikel 5")]
+    body_ = post_pdf(make_pdf([p1, ART_5], bookmarks=marks)).json()
+    assert "Artikel 5, eerste lid, is van" in body_["text"]
+    assert_heading(body_, plain, "Artikel 5", "wethouders.", "1. Het college")
+
+
+def test_a_bookmark_does_not_take_a_cross_reference_opening_a_paragraph() -> None:
+    page = ["Artikel 4. Melding", "De aanvrager meldt zich bij de gemeente.", *ART_5]
+    plain = post_pdf(make_pdf([page])).json()["text"]
+    marks = [(0, 0, "Artikel 4. Melding"), (0, 0, "Artikel 5")]
+    body_ = post_pdf(make_pdf([page], bookmarks=marks)).json()
+    assert "Artikel 5, eerste lid, is van" in body_["text"]
+    assert_heading(body_, plain, "Artikel 5", "wethouders.", "1. Het college")
+
+
+def test_a_bookmark_does_not_take_a_sentence_opening_a_paragraph() -> None:
+    page = [
+        "Wij liepen die ochtend samen door de stad.",
+        "De markt aan de kerk, waar het al heel druk was met mensen uit het hele",
+        "land, lag daar op ons te wachten zoals iedere zaterdag.",
+        "De markt",
+        "Op zaterdag staan er meer dan honderd kramen op het plein bij de oude kerk.",
+    ]
+    plain = post_pdf(make_pdf([page])).json()["text"]
+    body_ = post_pdf(make_pdf([page], bookmarks=[(0, 0, "De markt")])).json()
+    assert "De markt aan de kerk, waar" in body_["text"]
+    assert_heading(body_, plain, "De markt", "zaterdag.", "Op zaterdag")
+
+
+def test_a_title_followed_by_a_comma_is_not_a_heading() -> None:
+    from vuurtoren_nlp.pdf import pdf_outline
+
+    text = "Artikel 5, Het college beslist binnen acht weken."
+    assert pdf_outline([(0, "Artikel 5", None)], text) == (text, [])
