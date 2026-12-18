@@ -1,9 +1,11 @@
 /**
  * OCR review state: the recognised text stays as it came from the server, and each flagged word
- * carries the learner's decision (a fix, or "keep as is"). The text with the fixes applied is
- * derived, so offsets never shift while reviewing.
+ * carries the learner's decision (a fix, or "keep as is"). So do the outline, the left-out blocks
+ * the learner brings back and the marked blocks they strike. The text with every decision applied
+ * is derived, so offsets never shift while reviewing. Offsets are UTF-16 code units.
  */
-import type { OcrFlag } from "@app/nlp-client";
+import { cleanOutline, paragraphStarts, type OutlineEntry } from "@app/core";
+import type { LeftOutBlock, OcrBlock, OcrFlag } from "@app/nlp-client";
 
 export type ReviewFlag = OcrFlag & {
   status: "open" | "fixed" | "kept";
@@ -11,9 +13,30 @@ export type ReviewFlag = OcrFlag & {
   fix?: string;
 };
 
+/** A caption, footnote or side text in the text; `struck` takes it out with its paragraph break. */
+export interface MarkedBlock {
+  page: number;
+  offset: number;
+  mark: "caption" | "footnote" | "aside";
+  length: number;
+  struck: boolean;
+}
+
 export interface ReviewState {
   text: string;
   flags: ReviewFlag[];
+  /** Headings of `text`. */
+  outline: OutlineEntry[];
+  /** Page furniture left out of `text`; `back` puts it in at `at` as its own paragraph. */
+  leftOut: (LeftOutBlock & { back: boolean })[];
+  marked: MarkedBlock[];
+}
+
+/** The scan's layout the review starts from (all optional). */
+export interface ReviewLayout {
+  outline?: readonly OutlineEntry[];
+  blocks?: readonly OcrBlock[];
+  leftOut?: readonly LeftOutBlock[];
 }
 
 /** A replacement of `[start, end)` of the original text. */
@@ -85,32 +108,199 @@ export class ScanKeptError extends Error {
   }
 }
 
-export function initReview(text: string, flags: readonly OcrFlag[]): ReviewState {
-  const sorted = [...flags].sort((a, b) => a.start - b.start);
+/** `out[i]` is the UTF-16 offset of code point `i` of `text`; the last entry is its length. */
+function utf16Offsets(text: string): number[] {
+  const out = [0];
+  let at = 0;
+  for (const ch of text) out.push((at += ch.length));
+  return out;
+}
+
+/**
+ * The review of `text`. `flags` come from the server, their offsets in code points; the state
+ * holds them in UTF-16 code units like everything else.
+ */
+export function initReview(
+  text: string,
+  flags: readonly OcrFlag[],
+  layout: ReviewLayout = {},
+): ReviewState {
+  const units = /[\uD800-\uDFFF]/.test(text) ? utf16Offsets(text) : null;
+  const sorted = flags
+    .map((f) => (units ? { ...f, start: units[f.start] ?? -1, end: units[f.end] ?? -1 } : f))
+    .sort((a, b) => a.start - b.start);
   // Overlapping flags cannot both be applied: keep the first.
   const clean: ReviewFlag[] = [];
   for (const f of sorted) {
     const last = clean[clean.length - 1];
-    if (f.end <= f.start || f.end > text.length) continue;
+    if (f.start < 0 || f.end <= f.start || f.end > text.length) continue;
     if (last && f.start < last.end) continue;
     clean.push({ ...f, status: "open" });
   }
-  return { text, flags: clean };
+  const marked: MarkedBlock[] = [];
+  for (const b of layout.blocks ?? []) {
+    if (b.mark && b.offset >= 0 && b.offset + b.text.length <= text.length)
+      marked.push({
+        page: b.page,
+        offset: b.offset,
+        mark: b.mark,
+        length: b.text.length,
+        struck: false,
+      });
+  }
+  return {
+    text,
+    flags: clean,
+    outline: cleanOutline(text, layout.outline ?? []),
+    leftOut: (layout.leftOut ?? [])
+      .filter((b) => b.at >= 0 && b.at <= text.length)
+      .map((b) => ({ ...b, back: false })),
+    marked,
+  };
 }
 
 /** The flag's word as it now reads (its fix, or the recognised word). */
 export const shownWord = (state: ReviewState, f: ReviewFlag) =>
   f.status === "fixed" && f.fix !== undefined ? f.fix : state.text.slice(f.start, f.end);
 
-/** Text with every fix applied. */
-export function reviewText(state: ReviewState): string {
+/** Where a struck block goes: its text and the paragraph break after it (or before the last one). */
+function struckRange(text: string, m: MarkedBlock): TextEdit {
+  let start = m.offset;
+  let end = m.offset + m.length;
+  const gap = /^\s*/.exec(text.slice(end))?.[0].length ?? 0;
+  end += gap;
+  if (end === text.length) start -= /\s*$/.exec(text.slice(0, start))?.[0].length ?? 0;
+  return { start, end, text: "" };
+}
+
+const BREAK_BEFORE = /\n[ \t]*\n\s*$/;
+const BREAK_AFTER = /^[ \t]*\n[ \t]*\n/;
+
+/** A brought-back block as its own paragraph at `at`. */
+function insertion(text: string, at: number, block: string): TextEdit {
+  const before = text.slice(0, at);
+  const after = text.slice(at);
+  const lead = before.trim() && !BREAK_BEFORE.test(before) ? "\n\n" : "";
+  const tail = after.trim() && !BREAK_AFTER.test(after) ? "\n\n" : "";
+  return { start: at, end: at, text: lead + block + tail };
+}
+
+/**
+ * Every decision as edits of the original text (`start === end` inserts), sorted by offset. A
+ * struck block wins over a fix that overlaps it; an insertion inside an edit moves to its start;
+ * at one offset, insertions come first.
+ */
+function changes(state: ReviewState): TextEdit[] {
+  const ranges: TextEdit[] = [];
+  const overlaps = (c: TextEdit) => ranges.some((r) => c.start < r.end && r.start < c.end);
+  for (const m of state.marked) {
+    const r = m.struck ? struckRange(state.text, m) : null;
+    if (r && !overlaps(r)) ranges.push(r);
+  }
+  for (const f of state.flags) {
+    const c = { start: f.start, end: f.end, text: shownWord(state, f) };
+    if (c.text !== state.text.slice(c.start, c.end) && !overlaps(c)) ranges.push(c);
+  }
+  const inserts = state.leftOut
+    .filter((b) => b.back)
+    .map((b) => {
+      const inside = ranges.find((r) => r.start < b.at && b.at < r.end);
+      return insertion(state.text, inside ? inside.start : b.at, b.text);
+    });
+  return [...inserts, ...ranges].sort((a, b) => a.start - b.start); // stable: inserts first
+}
+
+function apply(text: string, list: readonly TextEdit[]): string {
   let out = "";
   let at = 0;
-  for (const f of state.flags) {
-    out += state.text.slice(at, f.start) + shownWord(state, f);
-    at = f.end;
+  for (const c of list) {
+    out += text.slice(at, c.start) + c.text;
+    at = c.end;
   }
-  return out + state.text.slice(at);
+  return out + text.slice(at);
+}
+
+/**
+ * Where a start offset of the original text lands in the changed text: after an insertion at
+ * it, at the start of a replacement it falls in, null when it falls in a deletion.
+ */
+function mapStart(list: readonly TextEdit[], pos: number): number | null {
+  let delta = 0;
+  for (const c of list) {
+    if (c.start === c.end) {
+      if (c.start > pos) break;
+      delta += c.text.length;
+    } else if (pos >= c.end) delta += c.text.length - (c.end - c.start);
+    else if (pos >= c.start) return c.text ? c.start + delta : null;
+    else break;
+  }
+  return pos + delta;
+}
+
+/** Where an end offset lands: before an insertion at it, at the end of a replacement it ends in. */
+function mapEnd(list: readonly TextEdit[], pos: number): number {
+  let delta = 0;
+  for (const c of list) {
+    if (c.start >= pos) break;
+    if (c.end >= pos) return c.start + delta + c.text.length;
+    delta += c.text.length - (c.end - c.start);
+  }
+  return pos + delta;
+}
+
+/** Text with every decision applied. */
+export function reviewText(state: ReviewState): string {
+  return apply(state.text, changes(state));
+}
+
+/** The outline of `reviewText`: each heading moved through the same changes, with its new text. */
+export function reviewOutline(state: ReviewState): OutlineEntry[] {
+  const list = changes(state);
+  const text = apply(state.text, list);
+  const moved: OutlineEntry[] = [];
+  for (const o of state.outline) {
+    const start = mapStart(list, o.char);
+    if (start === null) continue;
+    const end = mapEnd(list, o.char + o.text.length);
+    moved.push({ level: o.level, text: text.slice(start, end), char: start });
+  }
+  return cleanOutline(text, moved);
+}
+
+/** End of the paragraph that starts at `at` (the next paragraph's start, or the text's end). */
+const nextStart = (text: string, at: number) =>
+  paragraphStarts(text).find((p) => p > at) ?? text.length;
+
+/** A heading at `char` becomes text; a paragraph start of `text` becomes a level 2 heading. */
+export function toggleHeading(state: ReviewState, char: number): ReviewState {
+  if (state.outline.some((o) => o.char === char))
+    return { ...state, outline: state.outline.filter((o) => o.char !== char) };
+  if (!paragraphStarts(state.text).includes(char)) return state;
+  const text = state.text.slice(char, nextStart(state.text, char)).trim();
+  return {
+    ...state,
+    outline: cleanOutline(state.text, [...state.outline, { level: 2, text, char }]),
+  };
+}
+
+const setBack = (state: ReviewState, i: number, back: boolean): ReviewState =>
+  state.leftOut[i]
+    ? { ...state, leftOut: state.leftOut.map((b, k) => (k === i ? { ...b, back } : b)) }
+    : state;
+
+/** Put left-out block `i` back into the text. */
+export const bringBack = (state: ReviewState, i: number) => setBack(state, i, true);
+
+/** Leave left-out block `i` out again. */
+export const leaveOut = (state: ReviewState, i: number) => setBack(state, i, false);
+
+/** Strike marked block `i` out of the text, or put it back. */
+export function strikeMarked(state: ReviewState, i: number): ReviewState {
+  if (!state.marked[i]) return state;
+  return {
+    ...state,
+    marked: state.marked.map((m, k) => (k === i ? { ...m, struck: !m.struck } : m)),
+  };
 }
 
 /** The fixes as edits of the original text. */
@@ -181,29 +371,73 @@ export function nextOpen(state: ReviewState, from: number, dir: 1 | -1): number 
   return -1;
 }
 
+/** First paragraph start of `text` from `from` on that begins with `head`; -1 when none. */
+const findParagraph = (text: string, head: string, from: number) =>
+  paragraphStarts(text).find((p) => p >= from && text.startsWith(head, p)) ?? -1;
+
 /**
- * After the learner edited the whole text by hand: the edited text becomes the new original.
- * Decided flags are part of it now; open ones are looked up again near where they were (by
- * their word) and dropped when the word is gone.
+ * After the learner edited the whole text by hand: the edited text becomes the new original,
+ * with every decision part of it. Open flags are looked up again near where they were (by their
+ * word); headings, marked blocks and the places of the blocks still left out are found again by
+ * their text, in order. What is not found is dropped, and so are brought-back blocks (they are
+ * in the text now) and struck ones (they are gone).
  */
 export function rebase(state: ReviewState, edited: string): ReviewState {
+  const list = changes(state);
+  const was = apply(state.text, list);
+
   const flags: ReviewFlag[] = [];
-  let shift = 0;
   let minStart = 0;
   for (const f of state.flags) {
-    const was = state.text.slice(f.start, f.end);
-    if (f.status !== "open") {
-      shift += shownWord(state, f).length - was.length;
-      continue;
-    }
-    const guess = Math.max(minStart, f.start + shift - 40);
-    const at = edited.indexOf(was, guess);
-    if (at >= 0 && at <= f.start + shift + 400) {
-      flags.push({ ...f, start: at, end: at + was.length });
-      minStart = at + was.length;
+    if (f.status !== "open") continue;
+    const near = mapStart(list, f.start);
+    if (near === null) continue;
+    const word = state.text.slice(f.start, f.end);
+    const at = edited.indexOf(word, Math.max(minStart, near - 40));
+    if (at >= 0 && at <= near + 400) {
+      flags.push({ ...f, start: at, end: at + word.length });
+      minStart = at + word.length;
     }
   }
-  return { text: edited, flags };
+
+  const outline: OutlineEntry[] = [];
+  let from = 0;
+  for (const o of reviewOutline(state)) {
+    const at = findParagraph(edited, o.text, from);
+    if (at < 0) continue;
+    outline.push({ ...o, char: at });
+    from = at + 1;
+  }
+
+  const marked: MarkedBlock[] = [];
+  from = 0;
+  for (const m of state.marked) {
+    const start = m.struck ? null : mapStart(list, m.offset);
+    if (start === null) continue;
+    const part = was.slice(start, mapEnd(list, m.offset + m.length));
+    const at = edited.indexOf(part, from);
+    if (at < 0) continue;
+    marked.push({ ...m, offset: at, length: part.length });
+    from = at + part.length;
+  }
+
+  const leftOut: ReviewState["leftOut"] = [];
+  from = 0;
+  for (const b of state.leftOut) {
+    const start = b.back ? null : mapStart(list, b.at);
+    if (start === null) continue;
+    // The paragraph it goes before, or the end of the text.
+    const next = paragraphStarts(was).find((p) => p >= start);
+    const at =
+      next === undefined
+        ? edited.length
+        : findParagraph(edited, was.slice(next, nextStart(was, next)).trim(), from);
+    if (at < 0) continue;
+    leftOut.push({ ...b, at });
+    from = at;
+  }
+
+  return { text: edited, flags, outline, leftOut, marked };
 }
 
 /**

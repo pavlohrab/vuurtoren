@@ -81,8 +81,9 @@ export interface PdfExtraction {
 }
 
 /**
- * A word OCR may have misread: `text.slice(start, end)` of the text it belongs to. `box` is the
- * word's first line on its page, in fractions of the page.
+ * A word OCR may have misread in the text it belongs to. `start` and `end` count code points (the
+ * server's Python str), not UTF-16 units; `initReview` converts them. `box` is the word's first
+ * line on its page, in fractions of the page.
  */
 export interface OcrFlag {
   start: number;

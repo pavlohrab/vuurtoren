@@ -1,18 +1,24 @@
 import { describe, expect, it } from "vitest";
-import type { OcrFlag } from "@app/nlp-client";
+import { paragraphStarts } from "@app/core";
+import type { LeftOutBlock, OcrBlock, OcrFlag } from "@app/nlp-client";
 import {
   acceptAllSuggestions,
   applyEditsToBlocks,
+  bringBack,
   changedCount,
   fixFlag,
   initReview,
   keepFlag,
+  leaveOut,
   nextOpen,
   openCount,
   rebase,
   reopenFlag,
   reviewEdits,
+  reviewOutline,
   reviewText,
+  strikeMarked,
+  toggleHeading,
 } from "./ocrReview.js";
 
 const flag = (text: string, word: string, suggestions: string[] = [], from = 0): OcrFlag => {
@@ -88,5 +94,176 @@ describe("ocr review state", () => {
     ]);
     expect(out.map((b) => b.text)).toEqual(["Verse groenten en vis", "Opdracht 1"]);
     expect(applyEditsToBlocks(blocks, [])).toEqual(blocks);
+  });
+});
+
+const h2 = (text: string, heading: string) => ({
+  level: 2 as const,
+  text: heading,
+  char: text.indexOf(heading),
+});
+const out = (text: string, at: number, page = 1): LeftOutBlock => ({
+  page,
+  reason: "header",
+  text,
+  at,
+});
+const caption = (text: string, part: string): OcrBlock => ({
+  page: 1,
+  kind: "para",
+  text: part,
+  offset: text.indexOf(part),
+  mark: "caption",
+});
+
+describe("ocr review state with an outline", () => {
+  it("reads the server's flags (code points) as UTF-16 offsets", () => {
+    const text = "\u{1F600} Wij gingen sarnen naar huis.";
+    const cp = [...text.slice(0, text.indexOf("sarnen"))].length;
+    let s = initReview(text, [{ ...flag(text, "sarnen"), start: cp, end: cp + 6 }]);
+    expect(text.slice(s.flags[0]!.start, s.flags[0]!.end)).toBe("sarnen");
+    s = fixFlag(s, 0, "samen");
+    expect(reviewText(s)).toBe("\u{1F600} Wij gingen samen naar huis.");
+  });
+
+  it("a fixed word in a heading keeps the heading with the new text", () => {
+    const text = "De rnarkt\n\nWij gingen naar de markt.\n\nThuis\n\nWe aten vis.";
+    let s = initReview(text, [flag(text, "rnarkt", ["markt"])], {
+      outline: [h2(text, "De rnarkt"), h2(text, "Thuis")],
+    });
+    s = fixFlag(s, 0, "markt");
+    const fixed = reviewText(s);
+    expect(reviewOutline(s)).toEqual([
+      { level: 2, text: "De markt", char: 0 },
+      { level: 2, text: "Thuis", char: fixed.indexOf("Thuis") },
+    ]);
+  });
+
+  it("bringing a block back shifts later headings", () => {
+    const text = "Wij gingen naar de markt.\n\nThuis\n\nWe aten vis.";
+    let s = initReview(text, [], {
+      outline: [h2(text, "Thuis")],
+      leftOut: [out("Hoofdstuk 1", 0), out("12", text.indexOf("\n\nThuis"))],
+    });
+    expect(s.leftOut.map((b) => b.back)).toEqual([false, false]);
+    s = bringBack(bringBack(s, 0), 1);
+    expect(reviewText(s)).toBe(
+      "Hoofdstuk 1\n\nWij gingen naar de markt.\n\n12\n\nThuis\n\nWe aten vis.",
+    );
+    expect(reviewOutline(s)).toEqual([
+      { level: 2, text: "Thuis", char: reviewText(s).indexOf("Thuis") },
+    ]);
+    s = leaveOut(leaveOut(s, 0), 1);
+    expect(reviewText(s)).toBe(text);
+    expect(reviewOutline(s)).toEqual([h2(text, "Thuis")]);
+  });
+
+  it("striking a caption removes it and keeps the outline right", () => {
+    const text = "Thuis\n\nFoto: de markt\n\nWe aten vis.\n\nLater\n\nWe sliepen.\n\nNoot 1";
+    let s = initReview(text, [], {
+      outline: [h2(text, "Thuis"), h2(text, "Later")],
+      blocks: [caption(text, "Foto: de markt"), { ...caption(text, "Noot 1"), mark: "footnote" }],
+    });
+    expect(s.marked).toEqual([
+      { page: 1, offset: 7, mark: "caption", length: 14, struck: false },
+      { page: 1, offset: text.indexOf("Noot 1"), mark: "footnote", length: 6, struck: false },
+    ]);
+    expect(reviewText(s)).toBe(text);
+    s = strikeMarked(strikeMarked(s, 0), 1);
+    expect(reviewText(s)).toBe("Thuis\n\nWe aten vis.\n\nLater\n\nWe sliepen.");
+    expect(reviewOutline(s)).toEqual([
+      { level: 2, text: "Thuis", char: 0 },
+      { level: 2, text: "Later", char: reviewText(s).indexOf("Later") },
+    ]);
+  });
+
+  it("a heading whose paragraph is deleted in the whole-text edit goes", () => {
+    const text = "Op de markt\n\nWij kochten vis.\n\nThuis\n\nWe aten vis.\n\nLater\n\nWe sliepen.";
+    const s = initReview(text, [], {
+      outline: [h2(text, "Op de markt"), h2(text, "Thuis"), h2(text, "Later")],
+    });
+    const edited = "Op de markt\n\nWij kochten vis.\n\nWe aten vis.\n\nLater\n\nWe sliepen.";
+    expect(reviewOutline(rebase(s, edited))).toEqual([
+      { level: 2, text: "Op de markt", char: 0 },
+      { level: 2, text: "Later", char: edited.indexOf("Later") },
+    ]);
+  });
+
+  it("two paragraphs merged keep only the first heading", () => {
+    const text = "Op de markt\n\nThuis\n\nWe aten vis.";
+    const s = initReview(text, [], { outline: [h2(text, "Op de markt"), h2(text, "Thuis")] });
+    const r = rebase(s, "Op de markt Thuis\n\nWe aten vis.");
+    expect(reviewOutline(r)).toEqual([{ level: 2, text: "Op de markt", char: 0 }]);
+  });
+
+  it("toggleHeading turns text into a heading and back", () => {
+    const text = "Thuis\n\nWe aten vis.\n\nDaarna sliepen we.";
+    let s = initReview(text, [], { outline: [h2(text, "Thuis")] });
+    const at = text.indexOf("We aten");
+    s = toggleHeading(s, at);
+    expect(reviewOutline(s)).toEqual([
+      h2(text, "Thuis"),
+      { level: 2, text: "We aten vis.", char: at },
+    ]);
+    expect(toggleHeading(s, at + 3)).toBe(s); // not a paragraph start
+    s = toggleHeading(toggleHeading(s, 0), at);
+    expect(reviewOutline(s)).toEqual([]);
+  });
+
+  it("reviewText and reviewOutline agree", () => {
+    const text =
+      "Hoofdstuk een\n\nDe rnarkt\n\nFoto: de markt\n\nWij kochten vis.\n\nThuis\n\nWe aten vis.";
+    let s = initReview(text, [flag(text, "rnarkt", ["markt"])], {
+      outline: [h2(text, "Hoofdstuk een"), h2(text, "De rnarkt"), h2(text, "Thuis")],
+      blocks: [caption(text, "Foto: de markt")],
+      leftOut: [out("Pagina 3", text.indexOf("Thuis")), out("Kop", text.length)],
+    });
+    s = bringBack(bringBack(strikeMarked(acceptAllSuggestions(s), 0), 0), 1);
+    s = toggleHeading(s, text.indexOf("Wij kochten"));
+    const final = reviewText(s);
+    const starts = new Set(paragraphStarts(final));
+    const outline = reviewOutline(s);
+    expect(outline.map((o) => o.text)).toEqual([
+      "Hoofdstuk een",
+      "De markt",
+      "Wij kochten vis.",
+      "Thuis",
+    ]);
+    for (const o of outline) {
+      expect(starts.has(o.char)).toBe(true);
+      expect(final.startsWith(o.text, o.char)).toBe(true);
+    }
+    expect(final.endsWith("We aten vis.\n\nKop")).toBe(true);
+  });
+
+  it("rebase finds the left-out places and the marked blocks again by their text", () => {
+    const text =
+      "Op de markt\n\nFoto: de markt\n\nWij kochten vis.\n\nNoot 1\n\nThuis\n\nWe aten vis.";
+    let s = initReview(text, [], {
+      outline: [h2(text, "Thuis")],
+      blocks: [caption(text, "Foto: de markt"), caption(text, "Noot 1")],
+      leftOut: [
+        out("Pagina 2", text.indexOf("Thuis")),
+        out("Kop", text.indexOf("Wij kochten")),
+        out("Pagina 1", 0),
+        out("Slot", text.length),
+      ],
+    });
+    s = strikeMarked(bringBack(s, 2), 1);
+    const edited =
+      "Pagina 1\n\nAan het begin.\n\nOp de markt\n\nFoto: de markt\n\nWij kochten veel vis.\n\nThuis\n\nWe aten vis.";
+    const r = rebase(s, edited);
+    expect(r.text).toBe(edited);
+    // Brought back: now part of the text; its anchor paragraph edited: dropped.
+    expect(r.leftOut).toEqual([
+      { ...out("Pagina 2", edited.indexOf("Thuis")), back: false },
+      { ...out("Slot", edited.length), back: false },
+    ]);
+    // Struck: gone with its text.
+    expect(r.marked).toEqual([
+      { page: 1, offset: edited.indexOf("Foto"), mark: "caption", length: 14, struck: false },
+    ]);
+    expect(reviewOutline(r)).toEqual([h2(edited, "Thuis")]);
+    expect(reviewText(bringBack(r, 0))).toContain("Wij kochten veel vis.\n\nPagina 2\n\nThuis");
   });
 });
