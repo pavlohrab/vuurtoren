@@ -38,9 +38,6 @@
     top: var(--s-4);
     align-self: start;
   }
-  .ocr-page {
-    max-height: calc(100vh - 160px);
-  }
 }
 .ocr-page {
   max-height: 42vh;
@@ -48,6 +45,28 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-control);
   background: var(--surface-2);
+}
+/* Wide screens: the whole page beside the text (after the rule above, so it wins); the pager
+   sits under it. */
+@media (min-width: 900px) {
+  .ocr-page {
+    max-height: calc(100vh - 310px);
+  }
+}
+/* Under the picture when a scan has more than one page. */
+.ocr-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.ocr-pager__pos {
+  min-width: 7em;
+  text-align: center;
 }
 .ocr-page__frame {
   position: relative;

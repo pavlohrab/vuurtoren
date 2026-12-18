@@ -114,12 +114,14 @@ export interface OcrReviewProps {
   more?: MenuItem[];
   /** Shown before the count of words to check, e.g. "Page 12 · ". */
   label?: ReactNode;
+  /** The pages with a picture, in order. With more than one, a pager under the picture. */
+  pages?: number[];
 }
 
 /**
  * Review of OCR'd text: the page picture beside the text (stacked on phones), words that may be
  * misread underlined; choosing one shows the scan around it and suggestions to take, a box to
- * type the word, or "Keep". Keys: ← → move between the words, 1–3 take a suggestion, E edits,
+ * type the word, or "Keep". The picture follows the chosen word's page; a pager turns it. Keys: ← → move between the words, 1–3 take a suggestion, E edits,
  * K keeps.
  */
 export function OcrReview({
@@ -130,28 +132,35 @@ export function OcrReview({
   actions,
   more = [],
   label,
+  pages = [1],
 }: OcrReviewProps) {
   const [active, setActive] = useState(() => Math.max(0, nextOpen(value, -1, 1)));
+  const [shown, setShown] = useState(() => value.flags[active]?.box.page ?? pages[0] ?? 1);
   const [draft, setDraft] = useState<string | null>(null);
   const [editingAll, setEditingAll] = useState<string | null>(null);
   const flagEls = useRef(new Map<number, HTMLSpanElement>());
   const input = useRef<HTMLInputElement>(null);
   const flag = value.flags[active];
   const left = openCount(value);
-  const pageImg = image(flag?.box.page ?? 1) ?? null;
+  const pageImg = image(shown) ?? null;
+  const at = pages.indexOf(shown);
 
   // A new text (the next course page): start at its first open word.
   const textRef = useRef(value.text);
   useEffect(() => {
     if (textRef.current === value.text) return;
     textRef.current = value.text;
-    setActive(Math.max(0, nextOpen(value, -1, 1)));
+    const first = Math.max(0, nextOpen(value, -1, 1));
+    setActive(first);
+    setShown(value.flags[first]?.box.page ?? pages[0] ?? 1);
     setDraft(null);
   }, [value]);
 
   const go = (i: number, focus = true) => {
     if (i < 0) return;
     setActive(i);
+    const page = value.flags[i]?.box.page;
+    if (page !== undefined) setShown(page);
     setDraft(null);
     if (focus) {
       const el = flagEls.current.get(i);
@@ -246,7 +255,34 @@ export function OcrReview({
       <div className="ocr-review__grid" data-picture={pageImg ? true : undefined}>
         {pageImg ? (
           <div className="ocr-review__page">
-            <PageView flag={flag} img={pageImg} />
+            <PageView flag={flag?.box.page === shown ? flag : undefined} img={pageImg} />
+            {pages.length > 1 ? (
+              <div className="ocr-pager">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon
+                  aria-label="Previous page"
+                  disabled={at <= 0}
+                  onClick={() => setShown(pages[at - 1] ?? shown)}
+                >
+                  <ChevronLeft size={16} aria-hidden />
+                </Button>
+                <span className="ocr-pager__pos">
+                  Page {Math.max(1, at + 1)} of {pages.length}
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon
+                  aria-label="Next page"
+                  disabled={at >= pages.length - 1}
+                  onClick={() => setShown(pages[at + 1] ?? shown)}
+                >
+                  <ChevronRight size={16} aria-hidden />
+                </Button>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
