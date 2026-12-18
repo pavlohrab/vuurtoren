@@ -529,7 +529,7 @@
     "operationId": "extract_pdf_endpoint_extract_pdf_post",
     "options": {
       "response_model_exclude_defaults": false,
-      "response_model_exclude_none": false,
+      "response_model_exclude_none": true,
       "response_model_exclude_unset": false,
       "status_code": null
     },
@@ -551,7 +551,7 @@
     "operationId": "extract_url_endpoint_extract_url_post",
     "options": {
       "response_model_exclude_defaults": false,
-      "response_model_exclude_none": false,
+      "response_model_exclude_none": true,
       "response_model_exclude_unset": false,
       "status_code": null
     },

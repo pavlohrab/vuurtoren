@@ -1147,6 +1147,8 @@ def test_openapi_snapshot() -> None:
 def test_the_options_that_do_not_show_in_openapi_are_pinned() -> None:
     """exclude_none / exclude_unset change the answer, not the schema: pin them on the routes."""
     by_path = {r.path: r for r in api_routes()}
+    assert by_path["/extract/url"].response_model_exclude_none is True
+    assert by_path["/extract/pdf"].response_model_exclude_none is True
     assert by_path["/ocr"].response_model_exclude_none is True
     assert by_path["/ocr/text"].response_model_exclude_none is True
     assert by_path["/ocr/pages"].response_model_exclude_none is True
@@ -1155,7 +1157,16 @@ def test_the_options_that_do_not_show_in_openapi_are_pinned() -> None:
     others = [
         p
         for p, r in by_path.items()
-        if p not in {"/ocr", "/ocr/text", "/ocr/pages", "/forms", "/gloss"}
+        if p
+        not in {
+            "/extract/url",
+            "/extract/pdf",
+            "/ocr",
+            "/ocr/text",
+            "/ocr/pages",
+            "/forms",
+            "/gloss",
+        }
         and (r.response_model_exclude_none or r.response_model_exclude_unset)
     ]
     assert others == []

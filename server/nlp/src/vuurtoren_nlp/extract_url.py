@@ -11,6 +11,8 @@ deadline stops a server that drips bytes just fast enough to beat the per-read t
 from __future__ import annotations
 
 import ipaddress
+import logging
+import re
 import socket
 import time
 import xml.etree.ElementTree as ET
@@ -30,6 +32,8 @@ MAX_BYTES = 5 * 1024 * 1024
 MIN_TEXT_CHARS = 40
 _REDIRECT_CODES = {301, 302, 303, 307, 308}
 _TEXT_TYPES = ("text/html", "application/xhtml+xml", "text/plain", "application/xml", "text/xml")
+
+log = logging.getLogger(__name__)
 
 IP = ipaddress.IPv4Address | ipaddress.IPv6Address
 
@@ -179,6 +183,7 @@ _INLINE_WHEN_NESTED = {"quote", "code"}
 _QUOTE_CHARS = "\"'\u201c\u201d\u201e\u2018\u2019\u201a\u00ab\u00bb\u2039\u203a"
 _BREAK = "\x00"
 LEAD_INS = ("lees ook", "leestip", "lees meer", "volg ons", "luister ook")
+_LEAD_IN = re.compile(rf"(?:{'|'.join(LEAD_INS)})(?!\w)")
 CLUTTER_MAX_WORDS = 12
 
 
@@ -261,7 +266,7 @@ def _bare(text: str) -> str:
 def _is_clutter(text: str, link_only: bool) -> bool:
     if len(text.split()) > CLUTTER_MAX_WORDS:
         return False
-    return link_only or text.casefold().startswith(LEAD_INS)
+    return link_only or _LEAD_IN.match(text.casefold()) is not None
 
 
 def _has_text_under(blocks: list[tuple[int | None, str, bool]], i: int) -> bool:
@@ -349,10 +354,12 @@ def extract_from_url(url: str) -> dict:
         include_tables=False,
         include_links=True,  # needed to see link-only lines; the links themselves are dropped
     )
+    outline: list[dict] | None
     try:
-        text, outline = parse_article(xml, title) if xml else ("", [])
-    except (ET.ParseError, RecursionError):  # malformed, or nested too deep to walk
-        text, outline = _plain_text(body, final_url), []
+        text, outline = parse_article(xml, title) if xml else ("", None)
+    except Exception:  # malformed, nested too deep to walk, or a bug: never lose the import
+        log.exception("Could not read the page's structure; using its plain text")
+        text, outline = _plain_text(body, final_url), None
     if len(text) < MIN_TEXT_CHARS:
         raise ServiceError(422, "No readable article text found on that page.")
     return {"title": title, "text": text, "url": final_url, "outline": outline}

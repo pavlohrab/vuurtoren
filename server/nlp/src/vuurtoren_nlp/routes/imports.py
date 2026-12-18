@@ -29,13 +29,13 @@ from vuurtoren_nlp.scan_text import run_text_ocr
 router = APIRouter()
 
 
-@router.post("/extract/url")
+@router.post("/extract/url", response_model_exclude_none=True)
 def extract_url_endpoint(req: ExtractUrlRequest) -> UrlExtraction:
     """Fetch a web page (SSRF-protected) and return its main article text."""
     return UrlExtraction(**extract_from_url(req.url))
 
 
-@router.post("/extract/pdf")
+@router.post("/extract/pdf", response_model_exclude_none=True)
 async def extract_pdf_endpoint(file: Annotated[UploadFile, File()]) -> PdfExtraction:
     """Extract text from a text-layer PDF; ``needs_ocr`` flags scans."""
     data = await read_upload(file)

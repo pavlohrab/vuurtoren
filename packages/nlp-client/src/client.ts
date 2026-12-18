@@ -64,7 +64,7 @@ export interface OutlineEntry {
 export interface UrlExtraction {
   title: string;
   text: string;
-  /** The page's headings; absent from an older server. */
+  /** The page's headings; absent when unknown (an older server, or a page it could not parse). */
   outline?: OutlineEntry[];
   /** Final URL after redirects. */
   url: string;

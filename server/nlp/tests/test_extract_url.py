@@ -424,9 +424,7 @@ def test_inline_quote_and_code_stay_in_their_paragraph() -> None:
 
 
 def test_a_quote_with_paragraphs_inside_an_item_is_still_split() -> None:
-    xml = doc(
-        '<list rend="ul"><item>Intro<quote><p>Een</p><p>Twee</p></quote>Slot</item></list>'
-    )
+    xml = doc('<list rend="ul"><item>Intro<quote><p>Een</p><p>Twee</p></quote>Slot</item></list>')
     text, _ = parse_article(xml, "Titel")
     assert text.split("\n\n") == ["Intro", "Een", "Twee", "Slot"]
 
@@ -477,7 +475,7 @@ def test_unparsable_xml_falls_back_to_plain_text(monkeypatch: pytest.MonkeyPatch
     r = post("https://example.nl/artikel")
     assert r.status_code == 200, r.text
     assert "eerste alinea" in r.json()["text"]
-    assert r.json()["outline"] == []
+    assert "outline" not in r.json()  # unknown: the app may guess
 
 
 def test_too_deep_xml_falls_back_to_plain_text(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -494,4 +492,30 @@ def test_too_deep_xml_falls_back_to_plain_text(monkeypatch: pytest.MonkeyPatch) 
     r = post("https://example.nl/artikel")
     assert r.status_code == 200, r.text
     assert "eerste alinea" in r.json()["text"]
-    assert r.json()["outline"] == []
+    assert "outline" not in r.json()  # unknown: the app may guess
+
+
+def test_any_parse_crash_falls_back_to_plain_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    from vuurtoren_nlp import extract_url
+
+    def crash(xml: str, title: str):
+        raise ValueError("a bug in the parse")
+
+    monkeypatch.setattr(extract_url, "parse_article", crash)
+    Net(monkeypatch, {"example.nl": PUBLIC_IP}, html_ok)
+    r = post("https://example.nl/artikel")
+    assert r.status_code == 200, r.text
+    assert "eerste alinea" in r.json()["text"]
+    assert "outline" not in r.json()
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Lees meerdere boeken per jaar, zegt de expert.",
+        "Lees meerjarige plannen goed door, zegt de bank.",
+    ],
+)
+def test_a_lead_in_inside_a_longer_word_stays(line: str) -> None:
+    text, _ = parse_article(doc(p("Begin") + f"<p>{line}</p>"), "Titel")
+    assert line in text
