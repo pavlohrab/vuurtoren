@@ -141,6 +141,16 @@ async function handle(route: Route): Promise<void> {
   switch (path) {
     case "/health":
       return json({ status: "ok", version: "e2e" });
+    case "/extract/url": {
+      // Like the server: the h1 that repeats the title is dropped, so the text starts with a paragraph.
+      const text = "De trein naar Amsterdam was laat.\n\nVertraging\n\nHij kwam een uur later aan.";
+      return json({
+        title: "Het station",
+        text,
+        url: String(body["url"] ?? "https://example.nl/"),
+        outline: [{ level: 2, text: "Vertraging", char: text.indexOf("Vertraging") }],
+      });
+    }
     case "/analyze/text":
       return json(texts.map(analyze));
     case "/gloss":

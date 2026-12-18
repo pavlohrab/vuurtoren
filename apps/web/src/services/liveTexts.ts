@@ -666,7 +666,7 @@ export function createLiveTexts({
     let title: string;
     let content: string;
     let ref: string | undefined;
-    // Pasted text keeps its headings; Talk writes none. The other imports write no outline yet.
+    // Pasted text keeps its headings; Talk writes none. The web link keeps the server's; the other imports write none yet.
     let outline: OutlineEntry[] | undefined;
     if (input.kind === "paste") {
       ({ content, outline } = pasteOutline(input.content));
@@ -680,7 +680,12 @@ export function createLiveTexts({
     } else if (input.kind === "url") {
       onProgress?.("Fetching the page…");
       const page = await client.extractUrl(input.url);
-      content = page.text;
+      // The line endings are normalised below, so the server's offsets move with them.
+      content = page.text.replace(/\r\n?/g, "\n");
+      if (page.outline) {
+        const removed = (char: number) => (page.text.slice(0, char).match(/\r\n/g) ?? []).length;
+        outline = page.outline.map((o) => ({ ...o, char: o.char - removed(o.char) }));
+      }
       title = (page.title && pageTitle(page.title, page.url)) || titleFrom(content);
       ref = page.url;
     } else if (input.kind === "pdf") {

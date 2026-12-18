@@ -11,8 +11,11 @@ deadline stops a server that drips bytes just fast enough to beat the per-read t
 from __future__ import annotations
 
 import ipaddress
+import logging
+import re
 import socket
 import time
+import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from urllib.parse import urljoin, urlsplit
 
@@ -20,6 +23,7 @@ import httpx
 
 from vuurtoren_nlp.cleanup import normalize_text
 from vuurtoren_nlp.errors import ServiceError
+from vuurtoren_nlp.offsets import utf16
 
 MAX_REDIRECTS = 5
 TIMEOUT_SECONDS = 10.0
@@ -28,6 +32,8 @@ MAX_BYTES = 5 * 1024 * 1024
 MIN_TEXT_CHARS = 40
 _REDIRECT_CODES = {301, 302, 303, 307, 308}
 _TEXT_TYPES = ("text/html", "application/xhtml+xml", "text/plain", "application/xml", "text/xml")
+
+log = logging.getLogger(__name__)
 
 IP = ipaddress.IPv4Address | ipaddress.IPv6Address
 
@@ -171,15 +177,152 @@ def fetch_html(url: str) -> tuple[bytes, str]:
         raise ServiceError(422, f"The page could not be fetched ({type(e).__name__}).") from e
 
 
-def extract_from_url(url: str) -> dict[str, str]:
-    """Fetch ``url`` and return ``{"title", "text", "url"}`` (``url`` = final URL after redirects).
+_LEVELS = {"h1": 1, "h2": 2, "h3": 3}
+_BLOCKS = {"p", "head", "list", "item", "quote", "code", "table", "row", "cell", "div"}
+_INLINE_WHEN_NESTED = {"quote", "code"}
+_QUOTE_CHARS = "\"'\u201c\u201d\u201e\u2018\u2019\u201a\u00ab\u00bb\u2039\u203a"
+_BREAK = "\x00"
+LEAD_INS = ("lees ook", "leestip", "lees meer", "volg ons", "luister ook")
+_LEAD_IN = re.compile(rf"(?:{'|'.join(LEAD_INS)})(?!\w)")
+CLUTTER_MAX_WORDS = 12
+
+
+def _inline(el: ET.Element) -> tuple[str, str]:
+    """``(all text, text outside <ref>)`` of an inline run; ``<lb/>`` becomes ``_BREAK``."""
+    text, plain = [el.text or ""], [el.text or ""]
+    for child in el:
+        if child.tag == "lb":
+            text.append(_BREAK)
+            plain.append(_BREAK)
+        else:
+            t, p = _inline(child)
+            text.append(t)
+            plain.append("" if child.tag == "ref" else p)
+        text.append(child.tail or "")
+        plain.append(child.tail or "")
+    return "".join(text), "".join(plain)
+
+
+def _paragraphs(text: str, plain: str, linked: bool) -> list[tuple[int | None, str, bool]]:
+    """Split an inline run at line breaks into ``(None, paragraph, is_link_only)`` blocks."""
+    link_only = linked and not plain.replace(_BREAK, "").strip()
+    out = []
+    for line in text.split(_BREAK):
+        line = normalize_text(" ".join(line.split()))
+        if line:
+            out.append((None, line, link_only))
+    return out
+
+
+def _walk(el: ET.Element, out: list[tuple[int | None, str, bool]]) -> None:
+    """Flatten ``el``'s children into blocks: ``(level, text, is_link_only)``, level None = text."""
+    for child in el:
+        if child.tag == "head" and child.get("rend") in _LEVELS:
+            text = normalize_text(" ".join(_inline(child)[0].replace(_BREAK, " ").split()))
+            if text:
+                out.append((_LEVELS[child.get("rend", "")], text, False))
+        elif any(_is_block(c) for c in child):
+            # mixed: inline text around nested blocks (a list in an item, paragraphs in a quote)
+            run = ET.Element("run")
+            run.text = child.text
+            for c in child:
+                if _is_block(c):
+                    out.extend(_paragraphs(*_inline(run), linked=_has_ref(run)))
+                    _walk(_wrap(c), out)
+                    run = ET.Element("run")
+                    run.text = c.tail
+                else:
+                    run.append(c)
+            out.extend(_paragraphs(*_inline(run), linked=_has_ref(run)))
+        else:
+            out.extend(_paragraphs(*_inline(child), linked=_has_ref(child)))
+
+
+def _is_block(el: ET.Element) -> bool:
+    """A nested block; an inline ``<q>`` or ``<code>`` (no blocks inside) stays in its text."""
+    if el.tag in _INLINE_WHEN_NESTED:
+        return any(c.tag in _BLOCKS for c in el)
+    return el.tag in _BLOCKS
+
+
+def _has_ref(el: ET.Element) -> bool:
+    return el.find(".//ref") is not None
+
+
+def _wrap(el: ET.Element) -> ET.Element:
+    """A parent holding only ``el`` (without its tail), so ``_walk`` handles it as a child."""
+    copy = ET.Element(el.tag, el.attrib)
+    copy.text = el.text
+    copy.extend(list(el))
+    box = ET.Element("box")
+    box.append(copy)
+    return box
+
+
+def _bare(text: str) -> str:
+    return text.strip().strip(_QUOTE_CHARS).strip().casefold()
+
+
+def _is_clutter(text: str, link_only: bool) -> bool:
+    if len(text.split()) > CLUTTER_MAX_WORDS:
+        return False
+    return link_only or _LEAD_IN.match(text.casefold()) is not None
+
+
+def _has_text_under(blocks: list[tuple[int | None, str, bool]], i: int) -> bool:
+    """True when a paragraph follows heading ``i`` before a heading of its level or higher."""
+    level = blocks[i][0]
+    assert level is not None
+    for other, _, _ in blocks[i + 1 :]:
+        if other is None:
+            return True
+        if other <= level:
+            return False
+    return False
+
+
+def parse_article(xml: str, title: str) -> tuple[str, list[dict]]:
+    """Turn trafilatura's XML into ``(text, outline)``.
+
+    Headings h1 to h3 become outline entries (an h1 equal to the title is dropped); list items,
+    quotes and paragraphs become blank-line paragraphs. Short link-only and "Lees ook" style
+    lines are dropped, then every heading with no paragraph before the next heading of its
+    level or higher (a heading with subsections stays). ``char`` is in UTF-16.
 
     Raises:
-        ServiceError: on blocked/unfetchable pages (4xx) or when no article text is found (422).
+        xml.etree.ElementTree.ParseError: when ``xml`` is not well-formed.
     """
+    root = ET.fromstring(xml)
+    main = root.find("main")
+    blocks: list[tuple[int | None, str, bool]] = []
+    _walk(main if main is not None else root, blocks)
+    blocks = [
+        b
+        for b in blocks
+        if not (b[0] is None and _is_clutter(b[1], b[2]))
+        and not (b[0] == 1 and _bare(b[1]) == _bare(title))
+    ]
+    blocks = [b for i, b in enumerate(blocks) if b[0] is None or _has_text_under(blocks, i)]
+    parts: list[str] = []
+    outline: list[dict] = []
+    pos = 0  # code points
+    for level, text, _ in blocks:
+        if parts:
+            pos += 2
+        if level is not None:
+            outline.append({"level": level, "text": text, "char": pos})
+        parts.append(text)
+        pos += len(text)
+    joined = "\n\n".join(parts)
+    for o in outline:
+        o["char"] = utf16(joined, o["char"])
+    return joined, outline
+
+
+def _plain_text(body: bytes, final_url: str) -> str:
+    """The plain-text extraction used before outlines (the fallback for unparsable XML)."""
     import trafilatura
 
-    body, final_url = fetch_html(url)
     text = trafilatura.extract(
         body,
         url=final_url,
@@ -189,9 +332,34 @@ def extract_from_url(url: str) -> dict[str, str]:
     )
     # trafilatura already emits one paragraph per line: keep them as blank-line paragraphs
     paragraphs = [p.strip() for p in normalize_text(text or "").split("\n") if p.strip()]
-    text = "\n\n".join(paragraphs)
+    return "\n\n".join(paragraphs)
+
+
+def extract_from_url(url: str) -> dict:
+    """Fetch ``url`` and return ``{"title", "text", "url", "outline"}`` (``url`` = final URL).
+
+    Raises:
+        ServiceError: on blocked/unfetchable pages (4xx) or when no article text is found (422).
+    """
+    import trafilatura
+
+    body, final_url = fetch_html(url)
+    meta = trafilatura.extract_metadata(body, default_url=final_url)
+    title = ((meta.title if meta and meta.title else "") or "").strip()
+    xml = trafilatura.extract(
+        body,
+        url=final_url,
+        output_format="xml",
+        include_comments=False,
+        include_tables=False,
+        include_links=True,  # needed to see link-only lines; the links themselves are dropped
+    )
+    outline: list[dict] | None
+    try:
+        text, outline = parse_article(xml, title) if xml else ("", None)
+    except Exception:  # malformed, nested too deep to walk, or a bug: never lose the import
+        log.exception("Could not read the page's structure; using its plain text")
+        text, outline = _plain_text(body, final_url), None
     if len(text) < MIN_TEXT_CHARS:
         raise ServiceError(422, "No readable article text found on that page.")
-    meta = trafilatura.extract_metadata(body, default_url=final_url)
-    title = (meta.title if meta and meta.title else "") or ""
-    return {"title": title.strip(), "text": text, "url": final_url}
+    return {"title": title, "text": text, "url": final_url, "outline": outline}
