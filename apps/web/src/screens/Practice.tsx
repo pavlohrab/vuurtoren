@@ -23,6 +23,7 @@ import {
   EmptyState,
   ExerciseCard,
   ExerciseProgress,
+  motionAttr,
   Skeleton,
   shortcutBlocked,
   useNativeMode,
@@ -987,7 +988,7 @@ function Session({
     : undefined;
   return (
     <>
-      <div className="practice-top">
+      <div className="practice-top" {...motionAttr(moving(feel))}>
         <button
           type="button"
           className="practice-close"

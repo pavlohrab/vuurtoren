@@ -920,3 +920,83 @@ for (const w of WIDTHS) {
     await expect(bar).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
   });
 }
+
+/** Practice's Movement setting, before the page loads. */
+const movement = (page: Page, on: boolean) =>
+  page.addInitScript(
+    (m) => localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: m })),
+    on,
+  );
+
+/** Every animation that starts under `selectors` while `act` runs and `ms` after it (colors left out). */
+async function animationsDuring(
+  page: Page,
+  selectors: string,
+  ms: number,
+  act: () => Promise<void>,
+): Promise<string[]> {
+  await page.evaluate(
+    ([sel, total]) => {
+      const w = window as unknown as { __during?: Promise<string[]> };
+      const seen = new WeakSet(document.getAnimations());
+      w.__during = new Promise((done) => {
+        const out = new Set<string>();
+        const t0 = performance.now();
+        const look = () => {
+          for (const a of document.getAnimations()) {
+            const target = (a.effect as KeyframeEffect | null)?.target;
+            if (seen.has(a) || !target?.closest(sel)) continue;
+            // A color that changes is not movement.
+            const prop = (a as CSSTransition).transitionProperty;
+            if (prop && /color$/.test(prop)) continue;
+            out.add(
+              `${target.className}: ${(a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? "waapi"}`,
+            );
+          }
+          if (performance.now() - t0 < total) requestAnimationFrame(look);
+          else done([...out]);
+        };
+        look();
+      });
+    },
+    [selectors, ms] as const,
+  );
+  await act();
+  return page.evaluate(() => (window as unknown as { __during: Promise<string[]> }).__during);
+}
+
+for (const w of WIDTHS) {
+  test(`G5 G9: the band rises and the bar scales (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await movement(page, true);
+    const choice = await demoLesson(page);
+    await finishAll(page);
+    const bar = page.locator(".practice-top .ex-progress-bar");
+    await expect(page.locator(".practice-top")).toHaveAttribute("data-motion", "on");
+    await expect(bar).toHaveCSS("transition-property", "transform");
+    await expect(bar).toHaveCSS("transition-duration", "0.3s");
+    const width = await bar.evaluate((el) => getComputedStyle(el).width);
+    await holdNext(page, ".practice-card .ex-strip", 150, () => choice.click());
+    const mid = await bar.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1);
+    // The bar moves by scale: its box keeps its width.
+    expect(await bar.evaluate((el) => getComputedStyle(el).width)).toBe(width);
+    await still(page, info, `g9-step-${w}`);
+    await finishAll(page);
+  });
+}
+
+test("G9: with Movement off nothing in the lesson moves on an answer (412)", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await movement(page, false);
+  await demoLesson(page);
+  await expect(page.locator(".practice-top")).toHaveAttribute("data-motion", "off");
+  await finishAll(page);
+  // Key 1 answers without a press, so only what the answer starts is counted.
+  const moved = await animationsDuring(page, ".practice-card, .practice-top", 600, () =>
+    page.keyboard.press("1"),
+  );
+  await expect(page.locator(".ex-strip--right")).toBeVisible();
+  expect(moved).toEqual([]);
+});

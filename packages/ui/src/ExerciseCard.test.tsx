@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
-import { ExerciseCard } from "./ExerciseCard.js";
+import { ExerciseCard, ExerciseProgress } from "./ExerciseCard.js";
 
 const cloze: Exercise = {
   id: "e1",
@@ -194,5 +194,15 @@ describe("ExerciseCard Enter after the speaker", () => {
     await user.keyboard("{Enter}");
     expect(onContinue).toHaveBeenCalledTimes(1);
     expect(onSpeak).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ExerciseProgress (G9, G10)", () => {
+  it("the progress bar scales to its share and has no shine", () => {
+    const { container } = render(<ExerciseProgress done={3} total={10} />);
+    const bar = container.querySelector<HTMLElement>(".ex-progress-bar")!;
+    expect(bar.style.getPropertyValue("--p")).toBe("0.3");
+    expect(bar.style.width).toBe("");
+    expect(container.querySelector(".ex-progress-shine")).toBeNull();
   });
 });

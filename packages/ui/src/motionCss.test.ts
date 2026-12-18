@@ -150,3 +150,15 @@ describe("presses and hovers (E3, E4, E5, E7)", () => {
     ).not.toMatch(/translateY|--shadow-lift/);
   });
 });
+
+describe("the lesson's progress bar (G9, G10)", () => {
+  it("draws its share by scale from the left, with no shine", () => {
+    const bar = cssRules(css).filter((r) => r.selector === ".ex-progress-bar" && r.at.length === 0);
+    const body = bar.map((r) => r.body).join("\n");
+    expect(body).toMatch(/transform:\s*scaleX\(var\(--p, 0\)\)/);
+    expect(body).toMatch(/transform-origin:\s*left/);
+    expect(body).toMatch(/transition:\s*transform var\(--dur\) var\(--ease-out\)/);
+    expect(body).not.toMatch(/width var/);
+    expect(css).not.toMatch(/ex-shine|ex-progress-shine/);
+  });
+});

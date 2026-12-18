@@ -2384,7 +2384,9 @@ svg.lucide {
 .ex-progress-bar {
   height: 100%;
   background: var(--accent);
-  transition: width var(--dur) var(--ease);
+  transform: scaleX(var(--p, 0));
+  transform-origin: left;
+  transition: transform var(--dur) var(--ease-out);
 }
 @media (max-width: 480px) {
   .ex-card {
@@ -3233,8 +3235,8 @@ svg.lucide {
 
 /* After a miss: the right answer rings green where it is, the others
    fade, a soft × wobbles in, typed answers show their letters, tiles in the wrong place flash
-   and then glide into the right order. A matched pair is joined by a line. The progress bar
-   shines when it moves. Movement only under .practice-move, never with reduced motion. */
+   and then glide into the right order. A matched pair is joined by a line. Movement only under
+   .practice-move, never with reduced motion. */
 .ex-x {
   width: 28px;
   height: 28px;
@@ -3317,16 +3319,6 @@ svg.lucide {
   border-color: var(--success);
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
 }
-.ex-progress-bar {
-  position: relative;
-  overflow: hidden;
-}
-.ex-progress-shine {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
-}
 @media (prefers-reduced-motion: no-preference) {
   .practice-move .ex-card--missed .ex-choice--right {
     animation: ex-ring 0.9s 0.45s ease-out both;
@@ -3347,9 +3339,6 @@ svg.lucide {
   }
   .practice-move .ex-pair--match {
     animation: ex-bounce 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
-  }
-  .practice-move .ex-progress-shine {
-    animation: ex-shine 0.7s 0.15s ease-out;
   }
 }
 @keyframes ex-ring {
@@ -3380,16 +3369,6 @@ svg.lucide {
   }
   to {
     stroke-dashoffset: 0;
-  }
-}
-@keyframes ex-shine {
-  0% {
-    opacity: 1;
-    transform: translateX(-100%);
-  }
-  100% {
-    opacity: 1;
-    transform: translateX(100%);
   }
 }
 

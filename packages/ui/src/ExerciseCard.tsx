@@ -1386,7 +1386,7 @@ export interface ExerciseProgressProps {
 
 /** Thin session progress bar with an accessible label. */
 export function ExerciseProgress({ done, total }: ExerciseProgressProps) {
-  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+  const share = total > 0 ? Math.min(1, done / total) : 0;
   return (
     <div
       className="ex-progress"
@@ -1396,10 +1396,8 @@ export function ExerciseProgress({ done, total }: ExerciseProgressProps) {
       aria-valuemax={total}
       aria-valuenow={done}
     >
-      <div className="ex-progress-bar" style={{ width: `${pct}%` }}>
-        {/* A short light runs along it each time it moves on. */}
-        <span key={done} className="ex-progress-shine" aria-hidden />
-      </div>
+      {/* The bar is drawn by scale (--p, 0 to 1), so it moves without laying out the page. */}
+      <div className="ex-progress-bar" style={{ "--p": String(share) } as React.CSSProperties} />
     </div>
   );
 }

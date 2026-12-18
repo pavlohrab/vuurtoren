@@ -141,3 +141,25 @@ describe("bars move by scale (I3, I5)", () => {
     );
   });
 });
+
+describe("one lesson step (G5, G6, G9)", () => {
+  it("the lesson's top bar moves only with Movement on", () => {
+    const rules = cssRules(indexCss);
+    expect(
+      rules.find((r) => r.selector === '.practice-top[data-motion="on"] .ex-progress-bar')!.body,
+    ).toMatch(/transition:\s*transform var\(--dur-slow\) var\(--ease-out\)/);
+    expect(
+      rules.find((r) => r.selector === '.practice-top[data-motion="off"] .ex-progress-bar')!.body,
+    ).toMatch(/transition:\s*none/);
+  });
+  it("the band rises in --dur and the speaker pulses twice in --dur-slow", () => {
+    const rules = cssRules(indexCss);
+    expect(rules.find((r) => r.selector === ".practice-move .ex-strip")!.body).toMatch(
+      /animation:\s*practice-rise var\(--dur\) var\(--ease-out\)/,
+    );
+    expect(
+      rules.find((r) => r.selector.endsWith(".ex-say") && r.selector.includes(".practice-move"))!
+        .body,
+    ).toMatch(/animation:\s*practice-pulse var\(--dur-slow\) var\(--ease-in-out\) 2/);
+  });
+});
