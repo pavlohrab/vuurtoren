@@ -80,6 +80,8 @@ struct State {
     sync_client: reqwest::Client,
     /// Sync addresses the user declined since the app started (not asked again until restart).
     sync_declined: Mutex<Vec<String>>,
+    /// Sync requests the page may still stop (`sync_cancel`).
+    sync_cancels: sync::Cancels,
     /// Where the sync key is kept (`keys.rs`).
     keys: Arc<dyn keys::KeyStore>,
     db: Mutex<Option<OpenDb>>,
@@ -636,6 +638,9 @@ struct SyncRequest {
     /// through the computer waits longer than sync.
     #[serde(default)]
     timeout_secs: Option<u64>,
+    /// The page's name for this request, so `sync_cancel` can stop it (Cancel, a time limit).
+    #[serde(default)]
+    cancel: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -741,21 +746,36 @@ async fn sync_fetch(
         }
         builder = builder.body(bytes);
     }
-    let res = builder.send().await.map_err(|e| {
-        if e.is_timeout() {
-            format!("{host} did not answer in time.")
-        } else {
-            format!("Cannot reach {host}: {e}")
-        }
-    })?;
-    let status = res.status().as_u16();
-    let headers = sync::response_headers(res.headers());
-    let bytes = sync::read_capped(res, sync::MAX_BODY).await?;
+    // Cancel drops the request, which closes its connection: an upload stops being sent.
+    let answer = async {
+        let res = builder.send().await.map_err(|e| {
+            if e.is_timeout() {
+                format!("{host} did not answer in time.")
+            } else {
+                format!("Cannot reach {host}: {e}")
+            }
+        })?;
+        let status = res.status().as_u16();
+        let headers = sync::response_headers(res.headers());
+        let bytes = sync::read_capped(res, sync::MAX_BODY).await?;
+        Ok((status, headers, bytes))
+    };
+    let (status, headers, bytes) = state
+        .sync_cancels
+        .watch(req.cancel.as_deref())
+        .run(answer)
+        .await?;
     Ok(SyncResponse {
         status,
         headers,
         body_base64: B64.encode(&bytes),
     })
+}
+
+/// Stop the sync request the page named `id` (Cancel, a time limit): it fails at once.
+#[tauri::command]
+fn sync_cancel(id: String, state: tauri::State<'_, State>) {
+    state.sync_cancels.cancel(&id);
 }
 
 #[derive(Serialize)]
@@ -973,6 +993,7 @@ pub fn run() {
             desktop_info,
             links_take,
             sync_fetch,
+            sync_cancel,
             sync_probe,
             sync_allow_host,
             sync_key_save,
@@ -1077,6 +1098,7 @@ pub fn run() {
                 client: http_builder().user_agent(USER_AGENT).build()?,
                 sync_client,
                 sync_declined: Mutex::new(Vec::new()),
+                sync_cancels: sync::Cancels::default(),
                 keys,
                 db: Mutex::new(None),
                 #[cfg(desktop)]

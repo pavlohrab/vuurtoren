@@ -16,7 +16,10 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+use tokio::sync::oneshot;
 
 use tauri::Url;
 
@@ -240,6 +243,100 @@ pub fn request_timeout(asked: Option<u64>) -> Duration {
     Duration::from_secs(asked.unwrap_or(120).clamp(1, 900))
 }
 
+/// Said when the page stopped a request (Cancel, a time limit); the page no longer waits for it.
+pub const STOPPED: &str = "The request was stopped.";
+/// Cancels kept for requests that never came (the page cancelled one that had already ended).
+const MAX_EARLY: usize = 64;
+
+enum Cancel {
+    /// A request that waits; sending stops it.
+    Waiting(oneshot::Sender<()>),
+    /// Cancelled before the request was registered: it stops as soon as it is.
+    Early,
+}
+
+/// Requests the page may still stop (`sync_cancel`), by the name it gave each one.
+#[derive(Default)]
+pub struct Cancels(Arc<Mutex<HashMap<String, Cancel>>>);
+
+/// One request's way to be stopped; it leaves `Cancels` when dropped.
+pub struct Watch {
+    id: Option<String>,
+    stop: Option<oneshot::Receiver<()>>,
+    cancels: Arc<Mutex<HashMap<String, Cancel>>>,
+}
+
+impl Cancels {
+    /// Watch the request named `id` (none: it can't be stopped).
+    pub fn watch(&self, id: Option<&str>) -> Watch {
+        let Some(id) = id else {
+            return Watch {
+                id: None,
+                stop: None,
+                cancels: self.0.clone(),
+            };
+        };
+        let (tx, rx) = oneshot::channel();
+        let mut map = self.0.lock().unwrap();
+        if let Some(Cancel::Early) = map.remove(id) {
+            let _ = tx.send(());
+        } else {
+            map.insert(id.to_string(), Cancel::Waiting(tx));
+        }
+        Watch {
+            id: Some(id.to_string()),
+            stop: Some(rx),
+            cancels: self.0.clone(),
+        }
+    }
+
+    /// Stop the request named `id`, now or as soon as it is watched.
+    pub fn cancel(&self, id: &str) {
+        let mut map = self.0.lock().unwrap();
+        if let Some(Cancel::Waiting(tx)) = map.remove(id) {
+            let _ = tx.send(());
+            return;
+        }
+        if map.len() >= MAX_EARLY {
+            map.retain(|_, c| matches!(c, Cancel::Waiting(_)));
+        }
+        map.insert(id.to_string(), Cancel::Early);
+    }
+
+    #[cfg(test)]
+    fn is_empty(&self) -> bool {
+        self.0.lock().unwrap().is_empty()
+    }
+}
+
+impl Watch {
+    /// `fut`'s answer, or `STOPPED` as soon as the request is cancelled (`fut` is dropped, which
+    /// ends the connection).
+    pub async fn run<T>(
+        mut self,
+        fut: impl std::future::Future<Output = Result<T, String>>,
+    ) -> Result<T, String> {
+        let Some(stop) = self.stop.take() else {
+            return fut.await;
+        };
+        tokio::select! {
+            answer = fut => answer,
+            Ok(()) = stop => Err(STOPPED.to_string()),
+        }
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        if let Some(id) = &self.id {
+            let mut map = self.cancels.lock().unwrap();
+            if matches!(map.get(id), Some(Cancel::Waiting(_))) {
+                map.remove(id);
+            }
+        }
+    }
+}
+
 /// The address a permission is kept for: scheme, host and port (`https://dav.example.org`).
 pub fn origin(url: &Url) -> String {
     url.origin().ascii_serialization()
@@ -318,6 +415,33 @@ mod tests {
         assert_eq!(request_timeout(Some(900)), Duration::from_secs(900));
         assert_eq!(request_timeout(Some(100_000)), Duration::from_secs(900));
         assert_eq!(request_timeout(Some(0)), Duration::from_secs(1));
+    }
+
+    /// Cancel stops a request that waits, also when the cancel comes before the request is
+    /// registered; a request that was not cancelled runs to its end.
+    #[test]
+    fn a_cancelled_request_stops_waiting() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let cancels = Cancels::default();
+            let forever = std::future::pending::<Result<u8, String>>();
+            let stop = cancels.watch(Some("a"));
+            cancels.cancel("a");
+            assert_eq!(stop.run(forever).await, Err(STOPPED.to_string()));
+            // Cancelled first, registered after: stopped at once.
+            cancels.cancel("b");
+            let stop = cancels.watch(Some("b"));
+            let forever = std::future::pending::<Result<u8, String>>();
+            assert_eq!(stop.run(forever).await, Err(STOPPED.to_string()));
+            // Not cancelled, or without a name: the answer comes through.
+            assert_eq!(cancels.watch(Some("c")).run(async { Ok(7) }).await, Ok(7));
+            assert_eq!(cancels.watch(None).run(async { Ok(8) }).await, Ok(8));
+            // Nothing is kept once requests end.
+            assert!(cancels.is_empty());
+        });
     }
 
     #[test]

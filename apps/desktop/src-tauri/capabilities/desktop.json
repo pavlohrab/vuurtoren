@@ -19,6 +19,7 @@
     "allow-sync-dir-remove",
     "allow-sync-dir-move",
     "allow-sync-fetch",
+    "allow-sync-cancel",
     "allow-sync-probe",
     "allow-sync-allow-host",
     "allow-sync-key-save",

@@ -15,6 +15,7 @@ fn main() {
             "sync_dir_remove",
             "sync_dir_move",
             "sync_fetch",
+            "sync_cancel",
             "sync_probe",
             "sync_allow_host",
             "sync_key_save",

@@ -214,7 +214,14 @@ export interface DesktopSync {
     pinned?: string;
     /** How long the app waits for the answer, in seconds (default 120, at most 900). */
     timeoutSecs?: number;
+    /** A name for this request, so `cancelFetch` can stop it. */
+    cancel?: string;
   }): Promise<{ status: number; headers: Record<string, string>; body: Uint8Array }>;
+  /**
+   * Stop the request sent with this `cancel` name (Cancel, a time limit); it then fails.
+   * Optional: older builds and test fakes can't stop a request.
+   */
+  cancelFetch?(id: string): Promise<void>;
   /**
    * The typed code: ask the computer at `base` (a home-network address) to prove it knows the code,
    * for `nonce`. The certificate it showed and its proof; optional in older builds.
@@ -285,7 +292,7 @@ const urlOf = (input: RequestInfo | URL): string =>
   typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 
 /** Settle with `p`, or reject with the signal's reason as soon as it aborts. */
-function abortable<T>(p: Promise<T>, signal: AbortSignal | null | undefined): Promise<T> {
+export function abortable<T>(p: Promise<T>, signal: AbortSignal | null | undefined): Promise<T> {
   if (!signal) return p;
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason as Error);

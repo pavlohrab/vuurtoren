@@ -188,6 +188,50 @@ describe("desktop sync", () => {
     expect(course.getAll("file").map((f) => (f as File).name)).toEqual(["page.jpg", "page.jpg"]);
   });
 
+  it("Cancel and a time limit stop the app's request and fail as the signal says", async () => {
+    const sync = fakeSync();
+    // The app's request hangs (packets to a home address dropped on mobile data).
+    vi.mocked(sync.fetch).mockImplementation(() => new Promise(() => undefined));
+    const cancel = vi.fn<(id: string) => Promise<void>>(() => Promise.resolve());
+    sync.cancelFetch = cancel;
+    const stop = new AbortController();
+    const asked = desktopFetch(sync)("https://pc.local/nlp/ocr/page", {
+      method: "POST",
+      signal: stop.signal,
+    });
+    await vi.waitFor(() => expect(sync.fetch).toHaveBeenCalled());
+    stop.abort();
+    // Not a TypeError: NlpClient would send the request again.
+    expect(await asked.catch((e: unknown) => e)).toMatchObject({ name: "AbortError" });
+    const id = vi.mocked(sync.fetch).mock.calls[0]![0].cancel;
+    expect(id).toEqual(expect.any(String));
+    expect(cancel).toHaveBeenCalledWith(id);
+    // A time limit ends it the same way, with its own reason.
+    const late = desktopFetch(sync)("https://pc.local/nlp/health", {
+      signal: AbortSignal.timeout(10),
+    });
+    expect(await late.catch((e: unknown) => e)).toMatchObject({ name: "TimeoutError" });
+    expect(cancel).toHaveBeenCalledTimes(2);
+    // Stopped before it was sent: the app is not asked at all.
+    vi.mocked(sync.fetch).mockClear();
+    const gone = desktopFetch(sync)("https://pc.local/nlp/health", {
+      signal: AbortSignal.abort(),
+    });
+    expect(await gone.catch((e: unknown) => e)).toMatchObject({ name: "AbortError" });
+    expect(sync.fetch).not.toHaveBeenCalled();
+  });
+
+  it("a request that ends by itself is not cancelled afterwards", async () => {
+    const sync = fakeSync();
+    const cancel = vi.fn<(id: string) => Promise<void>>(() => Promise.resolve());
+    sync.cancelFetch = cancel;
+    const stop = new AbortController();
+    const res = await desktopFetch(sync)("https://x.org/a", { signal: stop.signal });
+    expect(res.status).toBe(207);
+    stop.abort();
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
   it("forwards a Request's own headers and a JSON body unchanged", async () => {
     const sync = fakeSync();
     await desktopFetch(sync)(
