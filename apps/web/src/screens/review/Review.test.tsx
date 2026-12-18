@@ -535,6 +535,26 @@ describe("Review", () => {
     expect(answerReview).toHaveBeenCalledTimes(2);
   });
 
+  it("leaving during a card's flight saves its answer and fetches nothing more", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const answerReview = vi.fn(base.answerReview);
+    const reviewQueue = vi.fn(base.reviewQueue);
+    const services: AppServices = { ...base, answerReview, reviewQueue };
+    const view = render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/review"] })} />,
+    );
+    const user = userEvent.setup();
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.click(await screen.findByRole("button", { name: /Good/ }));
+    const fetched = reviewQueue.mock.calls.length;
+    view.unmount();
+    await waitFor(() => expect(answerReview).toHaveBeenCalledOnce());
+    expect(answerReview.mock.calls[0]![1]).toBe(3);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(reviewQueue).toHaveBeenCalledTimes(fetched);
+  });
+
   it("undoes an answer from an earlier session, one after another", async () => {
     const services = createMockServices({ latencyMs: 0, synced: true, native: true });
     const first = render(

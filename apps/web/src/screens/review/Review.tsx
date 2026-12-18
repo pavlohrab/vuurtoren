@@ -57,6 +57,8 @@ const MORE = { new: 10, learning: 20 } as const;
 
 /** Where each answer throws the card: Again left, Hard down, Good right, Easy up. */
 const FLING = { 1: "left", 2: "down", 3: "right", 4: "up" } as const;
+/** The answer each way a card flies gives. */
+const RATING_OF = { left: 1, down: 2, right: 3, up: 4 } as const;
 
 /** Each answer's button carries the arrow of its swipe; the right arrow sits after Good. */
 const ARROW = {
@@ -283,6 +285,26 @@ export function Review() {
     [card, busy, services, refresh, more, extraLeft],
   );
 
+  /**
+   * The screen went while the card flew (Back, the ×): its answer is saved and Review's count
+   * comes again. Nothing on this screen changes, since it is gone.
+   */
+  const answerGone = (rating: CardRating) => {
+    if (!card || busy) return;
+    const answered = card.cardId;
+    const day = studyDayStart(Date.now());
+    services
+      .answerReview(answered, rating, Date.now() - shownAt.current)
+      .then(() => {
+        const previous = retries.current?.day === day ? retries.current.ids : [];
+        if (!previous.includes(answered))
+          keepRetries((retries.current = { day, ids: [...previous, answered] }));
+        void qc.invalidateQueries({ queryKey: ["review", "overview"] });
+      })
+      // Not saved: the card is still due, and comes again on the next visit.
+      .catch(() => {});
+  };
+
   // Beyond this session (after a reload, on another day): the latest answer stored.
   const stored = useQuery({
     queryKey: ["review", "last"],
@@ -369,6 +391,7 @@ export function Review() {
     onRight: () => void answer(3),
     onUp: () => void answer(4),
     onDown: () => void answer(2),
+    onGone: (dir) => answerGone(RATING_OF[dir]),
     // A tap that moved a little: show the answer, as a click on the card does.
     onTap: (target) => {
       if (shown || !(target instanceof Element) || target.closest("button")) return;

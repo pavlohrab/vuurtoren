@@ -348,6 +348,18 @@ describe("swiping a card", () => {
     expect(on.onRight).toHaveBeenCalledOnce();
   });
 
+  it("a card in flight when the screen goes gives its answer to onGone alone", () => {
+    const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn(), onDown: vi.fn() };
+    const onGone = vi.fn();
+    const card = newCard();
+    const { result, unmount } = renderHook(() => useSwipe({ enabled: true, card, ...on, onGone }));
+    act(() => result.current.fling("down"));
+    unmount();
+    act(() => vi.advanceTimersByTime(300));
+    expect(onGone).toHaveBeenCalledExactlyOnceWith("down");
+    expect(on.onDown).not.toHaveBeenCalled();
+  });
+
   it("a card that landed is not answered again when the screen goes", () => {
     const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn(), onDown: vi.fn() };
     const card = newCard();
