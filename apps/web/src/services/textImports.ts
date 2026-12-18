@@ -465,6 +465,11 @@ export function createTextImports({
         r.onDone(textId);
         continue;
       }
+      // A scan not added yet waits under Saved scans, where Finish adds it.
+      if (j.kind === "scan") {
+        remove(j.id);
+        continue;
+      }
       const input = readInput(j.id);
       if (input) {
         update(j.id, (x) => ({ ...x, owner: me, steps: [] }));
@@ -557,7 +562,7 @@ export function createTextImports({
     /**
      * Once per visit: the texts that were being prepared when Vuurtoren closed, and later those
      * of other tabs as they close. A pasted text or a web link is prepared again; a file is
-     * gone, so it is marked as stopped; a text already saved is
+     * gone, so it is marked as stopped; a scan waits under Saved scans; a text already saved is
      * only taken off the list (`discardScan`: a saved scan's photos leave the phone).
      */
     resume(

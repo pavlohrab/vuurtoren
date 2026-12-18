@@ -233,6 +233,21 @@ describe("text imports", () => {
     expect(reloaded.list()).toEqual([]);
   });
 
+  it("after a reload, a scan that was not added yet waits under Saved scans, not as a failed text", () => {
+    const storage = memory();
+    const t = tabs();
+    createTextImports({ storage, owners: t.owners }).start(
+      { kind: "scan", scan: { id: "s1", pages: 2 } },
+      manual().run,
+    );
+    t.closeAll();
+    const reloaded = createTextImports({ storage, owners: t.owners });
+    const discard = vi.fn<(scanId: string) => void>();
+    reloaded.resume(manual().run, () => {}, undefined, discard);
+    expect(reloaded.list()).toEqual([]);
+    expect(discard).not.toHaveBeenCalled();
+  });
+
   it("does not run a text that another open tab is preparing, and runs it once that tab is closed", async () => {
     const storage = memory();
     const t = tabs();
