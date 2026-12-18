@@ -49,12 +49,14 @@ export interface TextImport {
   error?: string;
   /** False when the input is gone (a file after a reload): only Remove is left. */
   canRetry: boolean;
+  /** Saved to Your texts already, and being finished (a cover): too late to cancel. */
+  saved: boolean;
   startedAt: number;
   /** The recognized text waiting for the learner to check it (in the tab that runs it). */
   review?: OcrReviewDoc;
 }
 
-interface Stored extends Omit<TextImport, "canRetry" | "review"> {
+interface Stored extends Omit<TextImport, "canRetry" | "review" | "saved"> {
   /** The tab that runs it. */
   owner: string;
   /** Set once the text is saved. */
@@ -305,6 +307,7 @@ export function createTextImports({
         ...(j.error === undefined ? {} : { error: j.error }),
         startedAt: j.startedAt,
         canRetry: inputs.has(j.id) || storage.read(inputKey(j.id)) !== null,
+        saved: j.textId !== undefined,
         ...(r ? { review: r.doc } : {}),
       };
     });
@@ -537,8 +540,15 @@ export function createTextImports({
       causes.delete(id);
       return run(id, input, go);
     },
-    /** Remove a failed text, or cancel one being prepared. */
-    remove,
+    /**
+     * Remove a failed text, or cancel one being prepared. A text saved already is left to finish,
+     * in this tab or another: it is in Your texts, so it is opened or announced as ready.
+     */
+    remove(id: string): void {
+      if (jobs.some((j) => j.id === id && j.state === "preparing" && j.textId !== undefined))
+        return;
+      remove(id);
+    },
     /** The learner's checked text for a photo or scanned PDF (null: Cancel). */
     answer(id: string, text: string | null): void {
       reviews.get(id)?.answer(text);
