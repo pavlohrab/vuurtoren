@@ -338,6 +338,23 @@ describe("Review", () => {
     expect(said).toEqual(["word-demo4"]);
   });
 
+  it("saves the answer of a card still flying off when the review is closed", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const answerReview = vi.fn(base.answerReview);
+    const { user } = setup("/review", { ...base, answerReview });
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    // The button throws the card (200 ms); the review closes before it is gone.
+    const good = screen.getByRole("button", { name: /Good/ });
+    const close = screen.getByRole("link", { name: "Close the review" });
+    fireEvent.click(good);
+    fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByText("de fiets")).toBeNull());
+    await new Promise((r) => setTimeout(r, 400));
+    expect(answerReview).toHaveBeenCalledOnce();
+    expect(answerReview.mock.calls[0]![1]).toBe(3);
+  });
+
   it("plays nothing by itself with autoplay off", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
     await base.saveSettings({ autoplayWord: false });

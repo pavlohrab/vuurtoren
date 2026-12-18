@@ -106,8 +106,15 @@ export function useSwipe(opts: {
     setLeaning(null);
   };
 
+  /** The flight under way, if any, as the last render had it. */
+  const flying = useRef(leaving);
+  useLayoutEffect(() => {
+    flying.current = leaving;
+  }, [leaving]);
+
   /** The card has gone: clear it and give its answer. */
   const land = (dir: Direction) => {
+    flying.current = null;
     setLeaving(null);
     release();
     const a = actions.current;
@@ -124,6 +131,13 @@ export function useSwipe(opts: {
     const t = window.setTimeout(() => landed(leaving.dir), still ? 0 : leaving.ms);
     return () => window.clearTimeout(t);
   }, [leaving]);
+  // Leaving the screen during a flight (Back, the ×) lands the card now: its answer is saved.
+  useEffect(
+    () => () => {
+      if (flying.current) landed(flying.current.dir);
+    },
+    [],
+  );
 
   const directionOf = (x: number, y: number, at: number): Direction | null => {
     if (Math.abs(x) >= at && Math.abs(x) > Math.abs(y)) return x < 0 ? "left" : "right";
