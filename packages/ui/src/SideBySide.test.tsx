@@ -251,6 +251,40 @@ describe("SideBySide", () => {
     expect(onTokenClick).toHaveBeenCalledWith(1);
   });
 
+  it("a heading inside a sentence that started in the paragraph before gets a row of its own", () => {
+    // No full stop before or after the heading: the analysis makes one sentence of all three.
+    const text = "Een lijst zonder punt\n\nKop\n\nEen lange zin over de trein die laat was.";
+    const f = fixture(text);
+    expect(new Set(f.tokens.map((t) => t.sent))).toEqual(new Set([0]));
+    const english = "A list without a stop. Heading. A long sentence about the late train.";
+    const pairs = new Map<number, SentencePairs>([
+      [0, { sent: 0, english, englishTokens: [], pairs: [], source: "offline" }],
+    ]);
+    const { container } = render(
+      <SideBySide
+        text={text}
+        tokens={f.tokens}
+        plan={f.plans[0]!}
+        pairs={pairs}
+        visibility="always"
+        headings={new Map([[text.indexOf("Kop"), 2 as const]])}
+        sentenceAction={(sent) => <button type="button">Play {sent}</button>}
+      />,
+    );
+    const h = screen.getByRole("heading", { level: 3 });
+    expect(h).toHaveTextContent(/^Kop$/);
+    expect(h.closest(".k-sbs-row")!.querySelector(".k-sbs-en")).toBeNull();
+    expect(container.querySelectorAll(".k-sbs-para")).toHaveLength(3);
+    const dutch = [...container.querySelectorAll(".k-sbs-nl")].map((p) => p.textContent);
+    expect(dutch[0]).toMatch(/^Een lijst zonder punt\s*$/);
+    expect(dutch[2]).toMatch(/^Een lange zin/);
+    // One sentence: the English and the play button once, on the last row.
+    expect(screen.getAllByText(english)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Play 0" })).toHaveLength(1);
+    const rows = container.querySelectorAll(".k-sbs-row");
+    expect(rows[2]!.querySelector(".k-sbs-en")).toHaveTextContent(english);
+  });
+
   it("without a heading, a sentence across a blank line stays one row", () => {
     const text = "De trein\n\nIk reis morgen naar huis.";
     const f = fixture(text);

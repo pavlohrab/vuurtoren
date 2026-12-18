@@ -70,6 +70,11 @@ interface Sentence {
    * blank line, is a row of its own, Dutch only. The rest of the sentence has the English.
    */
   heading?: 1 | 2 | 3;
+  /**
+   * The part of a sentence before a heading that starts inside it (the paragraph before the
+   * heading has no sentence end): a row of its own, Dutch only.
+   */
+  lead?: boolean;
 }
 
 /**
@@ -138,9 +143,12 @@ export function SideBySide({
         cur = { sent: t.sent, tokens: [], before: gap, coverage: 1 };
         out[out.length - 1]?.push(cur);
         first = null;
-      } else if (blank && first !== null && !cur.heading && headings?.has(first)) {
-        // The sentence runs on past a blank line from a heading: the heading gets its own row.
-        cur.heading = headings.get(first)!;
+      } else if (blank && first !== null && (headings?.has(first) || headings?.has(t.start))) {
+        // The sentence runs on past a blank line from a heading or into one: the heading gets
+        // its own row, and so does the part before it.
+        const level = headings.get(first);
+        if (level) cur.heading = level;
+        else cur.lead = true;
         out.push([]);
         cur = { sent: t.sent, tokens: [], before: text.slice(cursor, t.start), coverage: 1 };
         out[out.length - 1]?.push(cur);
@@ -393,6 +401,16 @@ export function SideBySide({
     const visible = visibility === "always" || (visibility === "hard" && hard) || shown.has(s.sent);
     const structured = structure.has(s.sent) && visible && !!sp?.english;
     const dutch = renderDutch(s, structured);
+    if (s.lead) {
+      // The part of a sentence before a heading: Dutch only, the English is on the last row.
+      return (
+        <div key={`${s.sent}-lead`} className="k-sbs-row" data-sent={s.sent}>
+          <p className="k-sbs-nl" lang="nl">
+            {dutch}
+          </p>
+        </div>
+      );
+    }
     if (s.heading) {
       // A heading split from its sentence: Dutch only, the English is on the rest's row.
       return (
