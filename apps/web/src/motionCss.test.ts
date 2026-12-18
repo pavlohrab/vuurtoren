@@ -213,6 +213,14 @@ describe("review cards (H3, H4)", () => {
       ["from", "translate: 0 8px; scale: 0.96; opacity: 0.6;"],
     ]);
   });
+  it("with reduced motion the card after an answer does not rise: the override is as specific", () => {
+    const off = cssRules(reviewCss).find(
+      (r) =>
+        r.at.includes("@media (prefers-reduced-motion: reduce)") &&
+        r.selector === ".review-card[data-enter]",
+    );
+    expect(off?.body).toMatch(/animation:\s*none/);
+  });
   it("a short drag springs back in --dur --ease-out", () => {
     const card = cssRules(reviewCss).filter((r) => r.selector === ".review-card" && !r.at.length);
     expect(card.map((r) => r.body).join("\n")).toMatch(

@@ -351,6 +351,8 @@
 @media (prefers-reduced-motion: reduce) {
   .review-card {
     transition: none;
+  }
+  .review-card[data-enter] {
     animation: none;
   }
 }
