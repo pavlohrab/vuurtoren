@@ -93,9 +93,11 @@ function practiceForecast(overview: PracticeOverview, head?: string): string {
 
 /** Before starting: what comes later and the daily limit. The card above says today's count, and
  * the Done card says tomorrow's, so `done` drops it here. */
-function PracticeToday({ overview, done }: { overview: PracticeOverview; done: boolean }) {
+function PracticeToday({ overview, done = false }: { overview: PracticeOverview; done?: boolean }) {
   const today = useToday();
-  const later = practiceForecast(done ? { ...overview, tomorrow: undefined } : overview, "");
+  const shown: PracticeOverview = { ...overview };
+  if (done) delete shown.tomorrow;
+  const later = practiceForecast(shown, "");
   if (!later && !today.limit) return null;
   return (
     <p className="k-hint practice-note">
