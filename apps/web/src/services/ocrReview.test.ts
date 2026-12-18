@@ -17,6 +17,7 @@ import {
   reviewEdits,
   reviewOutline,
   reviewText,
+  stateOffset,
   strikeMarked,
   toggleHeading,
 } from "./ocrReview.js";
@@ -265,5 +266,59 @@ describe("ocr review state with an outline", () => {
     ]);
     expect(reviewOutline(r)).toEqual([h2(edited, "Thuis")]);
     expect(reviewText(bringBack(r, 0))).toContain("Wij kochten veel vis.\n\nPagina 2\n\nThuis");
+  });
+
+  it("striking the last two marked blocks takes both out", () => {
+    const text = "We aten vis.\n\nNoot 1\n\nNoot 2";
+    let s = initReview(text, [], {
+      blocks: [caption(text, "Noot 1"), caption(text, "Noot 2")],
+    });
+    s = strikeMarked(strikeMarked(s, 0), 1);
+    expect(reviewText(s)).toBe("We aten vis.");
+  });
+
+  it("rebase finds a heading only as a whole word at a paragraph start", () => {
+    const text = "Les 1\n\nWe aten vis.\n\nLes 12 begint hier.";
+    const s = initReview(text, [], { outline: [h2(text, "Les 1")] });
+    expect(reviewOutline(rebase(s, "We aten vis.\n\nLes 12 begint hier."))).toEqual([]);
+  });
+
+  it("rebase finds marked blocks at a paragraph start and left-out places by the next words", () => {
+    const text = "Foto 1\n\nWe aten vis en daarna sliepen we lang.\n\nNa Foto 1 kwam niets.";
+    const s = initReview(text, [], {
+      blocks: [caption(text, "Foto 1")],
+      leftOut: [out("Pagina 2", text.indexOf("We aten"))],
+    });
+    const edited = "Na Foto 1 kwam niets.\n\nWe aten vis en daarna sliepen we kort.";
+    const r = rebase(s, edited);
+    expect(r.marked).toEqual([]);
+    expect(r.leftOut.map((b) => b.at)).toEqual([edited.indexOf("We aten")]);
+  });
+
+  it("a fix that joins a heading's paragraph to the one before drops the heading", () => {
+    const text = "Wij kochten groen-\n\nten op de markt\n\nWe aten vis.";
+    let s = initReview(text, [flag(text, "groen-\n\nten", ["groenten"])], {
+      outline: [h2(text, "ten op de markt")],
+    });
+    expect(reviewOutline(s)).toHaveLength(1);
+    s = acceptAllSuggestions(s);
+    expect(reviewText(s)).toBe("Wij kochten groenten op de markt\n\nWe aten vis.");
+    expect(reviewOutline(s)).toEqual([]);
+  });
+
+  it("stateOffset maps a paragraph start of reviewText to the state's text", () => {
+    const text = "De rnarkt\n\nFoto\n\nWe aten vis.";
+    let s = initReview(text, [flag(text, "rnarkt", ["markt"])], {
+      blocks: [caption(text, "Foto")],
+      leftOut: [out("Kop", 0)],
+    });
+    s = bringBack(strikeMarked(acceptAllSuggestions(s), 0), 0);
+    const final = reviewText(s);
+    expect(final).toBe("Kop\n\nDe markt\n\nWe aten vis.");
+    expect(stateOffset(s, final.indexOf("De markt"))).toBe(0);
+    expect(stateOffset(s, final.indexOf("We aten"))).toBe(text.indexOf("We aten"));
+    expect(stateOffset(s, 0)).toBeNull(); // a brought-back block
+    s = toggleHeading(s, stateOffset(s, final.indexOf("We aten"))!);
+    expect(reviewOutline(s)).toEqual([h2(final, "We aten vis.")]);
   });
 });

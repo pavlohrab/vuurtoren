@@ -163,14 +163,29 @@ export function initReview(
 export const shownWord = (state: ReviewState, f: ReviewFlag) =>
   f.status === "fixed" && f.fix !== undefined ? f.fix : state.text.slice(f.start, f.end);
 
-/** Where a struck block goes: its text and the paragraph break after it (or before the last one). */
-function struckRange(text: string, m: MarkedBlock): TextEdit {
-  let start = m.offset;
-  let end = m.offset + m.length;
-  const gap = /^\s*/.exec(text.slice(end))?.[0].length ?? 0;
-  end += gap;
-  if (end === text.length) start -= /\s*$/.exec(text.slice(0, start))?.[0].length ?? 0;
-  return { start, end, text: "" };
+/**
+ * The struck blocks as deletions: each with the whitespace after it, overlapping ones merged; one
+ * that reaches the end of the text also takes the whitespace before it.
+ */
+function struckRanges(state: ReviewState): TextEdit[] {
+  const { text } = state;
+  const raw = state.marked
+    .filter((m) => m.struck)
+    .map((m) => {
+      const end = m.offset + m.length;
+      return { start: m.offset, end: end + (/^\s*/.exec(text.slice(end))?.[0].length ?? 0) };
+    })
+    .sort((a, b) => a.start - b.start);
+  const out: TextEdit[] = [];
+  for (const r of raw) {
+    const last = out.at(-1);
+    if (last && r.start <= last.end) last.end = Math.max(last.end, r.end);
+    else out.push({ ...r, text: "" });
+  }
+  const last = out.at(-1);
+  if (last?.end === text.length)
+    last.start -= /\s*$/.exec(text.slice(0, last.start))?.[0].length ?? 0;
+  return out;
 }
 
 const BREAK_BEFORE = /\n[ \t]*\n\s*$/;
@@ -186,17 +201,13 @@ function insertion(text: string, at: number, block: string): TextEdit {
 }
 
 /**
- * Every decision as edits of the original text (`start === end` inserts), sorted by offset. A
- * struck block wins over a fix that overlaps it; an insertion inside an edit moves to its start;
+ * Every decision as edits of the original text (`start === end` inserts), sorted by offset.
+ * Struck blocks win over a fix that overlaps them; an insertion inside an edit moves to its start;
  * at one offset, insertions come first.
  */
 function changes(state: ReviewState): TextEdit[] {
-  const ranges: TextEdit[] = [];
+  const ranges = struckRanges(state);
   const overlaps = (c: TextEdit) => ranges.some((r) => c.start < r.end && r.start < c.end);
-  for (const m of state.marked) {
-    const r = m.struck ? struckRange(state.text, m) : null;
-    if (r && !overlaps(r)) ranges.push(r);
-  }
   for (const f of state.flags) {
     const c = { start: f.start, end: f.end, text: shownWord(state, f) };
     if (c.text !== state.text.slice(c.start, c.end) && !overlaps(c)) ranges.push(c);
@@ -270,6 +281,21 @@ export function reviewOutline(state: ReviewState): OutlineEntry[] {
 /** End of the paragraph that starts at `at` (the next paragraph's start, or the text's end). */
 const nextStart = (text: string, at: number) =>
   paragraphStarts(text).find((p) => p > at) ?? text.length;
+
+/**
+ * The offset in `state.text` of offset `char` of `reviewText` (for a paragraph start the screen
+ * shows); null inside a brought-back block or inside a fixed word.
+ */
+export function stateOffset(state: ReviewState, char: number): number | null {
+  let delta = 0;
+  for (const c of changes(state)) {
+    const start = c.start + delta;
+    if (char < start) break;
+    if (char < start + c.text.length) return c.start === c.end || char > start ? null : c.start;
+    delta += c.text.length - (c.end - c.start);
+  }
+  return char - delta;
+}
 
 /** A heading at `char` becomes text; a paragraph start of `text` becomes a level 2 heading. */
 export function toggleHeading(state: ReviewState, char: number): ReviewState {
@@ -371,9 +397,20 @@ export function nextOpen(state: ReviewState, from: number, dir: 1 | -1): number 
   return -1;
 }
 
-/** First paragraph start of `text` from `from` on that begins with `head`; -1 when none. */
+/**
+ * First paragraph start of `text` from `from` on that begins with `head` as whole words (no
+ * letter or digit right after it); -1 when none.
+ */
 const findParagraph = (text: string, head: string, from: number) =>
-  paragraphStarts(text).find((p) => p >= from && text.startsWith(head, p)) ?? -1;
+  paragraphStarts(text).find(
+    (p) =>
+      p >= from &&
+      text.startsWith(head, p) &&
+      !/^[\p{L}\p{N}]/u.test(text.slice(p + head.length, p + head.length + 2)),
+  ) ?? -1;
+
+/** The first four words of a paragraph: what a left-out block's place is found by. */
+const firstWords = (paragraph: string) => /^\S+(?:\s+\S+){0,3}/.exec(paragraph)?.[0] ?? "";
 
 /**
  * After the learner edited the whole text by hand: the edited text becomes the new original,
@@ -415,7 +452,7 @@ export function rebase(state: ReviewState, edited: string): ReviewState {
     const start = m.struck ? null : mapStart(list, m.offset);
     if (start === null) continue;
     const part = was.slice(start, mapEnd(list, m.offset + m.length));
-    const at = edited.indexOf(part, from);
+    const at = findParagraph(edited, part, from);
     if (at < 0) continue;
     marked.push({ ...m, offset: at, length: part.length });
     from = at + part.length;
@@ -429,9 +466,7 @@ export function rebase(state: ReviewState, edited: string): ReviewState {
     // The paragraph it goes before, or the end of the text.
     const next = paragraphStarts(was).find((p) => p >= start);
     const at =
-      next === undefined
-        ? edited.length
-        : findParagraph(edited, was.slice(next, nextStart(was, next)).trim(), from);
+      next === undefined ? edited.length : findParagraph(edited, firstWords(was.slice(next)), from);
     if (at < 0) continue;
     leftOut.push({ ...b, at });
     from = at;
