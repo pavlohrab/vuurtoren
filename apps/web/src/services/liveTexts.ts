@@ -52,7 +52,13 @@ import { fetchTexts } from "./textBatch.js";
 import { asOldest } from "./liveStories.js";
 import { computerFailure, nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError } from "./ocrReview.js";
-import { OLD_COMPUTER_SCAN, OLD_SERVER_SCAN, OurError, waitingForAnalysis } from "./errors.js";
+import {
+  OLD_COMPUTER_SCAN,
+  OLD_SERVER_SCAN,
+  OurError,
+  scanFallbackNote,
+  waitingForAnalysis,
+} from "./errors.js";
 import { titleFrom } from "./textTitle.js";
 import { currentDevice } from "../platform/index.js";
 import { grammarLevel, roughTextLevel, starterRanks } from "./textLevel.js";
@@ -527,8 +533,13 @@ export function createLiveTexts({
           );
         } catch (e) {
           cancelled();
+          if (!(e instanceof NlpError)) throw e;
           // A server older than `/ocr/page`, or one without its engine: ML Kit's words, as before.
-          if (!(e instanceof NlpError && [404, 405, 503].includes(e.status ?? 0))) throw e;
+          const old = [404, 405, 503].includes(e.status ?? 0);
+          // A lost connection or a refused photo: ML Kit's words for every page, since
+          // `/ocr/pages` takes only pages its engine read.
+          if (!old && !(e.status === null || (e.status >= 400 && e.status < 500))) throw e;
+          if (!old) onProgress?.(scanFallbackNote(n));
           fromPhotos = false;
         }
       }

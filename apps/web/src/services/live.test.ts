@@ -30,6 +30,7 @@ import {
   OLD_SERVER_SCAN,
   SCAN_WORDS_NO_PHOTOS,
   SCAN_WORDS_OLD_SERVER,
+  scanFallbackNote,
 } from "./errors.js";
 
 /** Common words the learner already knows; the rest of the text is new to them. */
@@ -91,7 +92,14 @@ function fakeBackend(opts: {
   /** The language server's `/health` scanEngine flag (absent: a server older than `/ocr/page`). */
   scanEngine?: boolean;
   /** `/ocr/page` and `/ocr/pages`: their status (default 200), the title and the review flags. */
-  ocrPage?: { status?: number; pagesStatus?: number; title?: string; flags?: unknown[] };
+  ocrPage?: {
+    status?: number;
+    pagesStatus?: number;
+    title?: string;
+    flags?: unknown[];
+    /** The page whose upload fails: the connection is reset, or the server answers this status. */
+    failOn?: { n: number; status?: number };
+  };
 }) {
   const calls: string[] = [];
   const glossRequests: string[][] = [];
@@ -142,6 +150,11 @@ function fakeBackend(opts: {
     if (u.includes("/nlp/ocr/page")) {
       const form = init?.body as FormData;
       ocrPageForms.push(form);
+      const fail = opts.ocrPage?.failOn;
+      if (fail && Number(form.get("n")) === fail.n) {
+        if (fail.status === undefined) throw new TypeError("fetch failed: connection reset");
+        return Response.json({ detail: "Bad photo" }, { status: fail.status });
+      }
       const status = opts.ocrPage?.status ?? 200;
       if (status !== 200) return Response.json({ detail: "Not Found" }, { status });
       const n = Number(form.get("n"));
@@ -817,6 +830,26 @@ describe("live scan import", () => {
     expect(backend.ocrTextBodies[0]?.pages).toHaveLength(2);
     expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
     expect(scanner.discard).toHaveBeenCalledTimes(1);
+  });
+
+  it("a page that fails to upload reads the whole scan from the phone's words", async () => {
+    for (const status of [undefined, 413]) {
+      const { backend, repo, scanner, services } = await scanSetup({
+        scanEngine: true,
+        ocrPage: { failOn: status === undefined ? { n: 7 } : { n: 7, status } },
+      });
+      const progress: string[] = [];
+      const id = await services.importText(
+        { kind: "scan", scan: { id: "s1", pages: 8 } },
+        (m) => progress.push(m),
+      );
+      expect(backend.ocrPageForms.map((f) => f.get("n"))).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+      expect(backend.ocrPagesBodies).toEqual([]);
+      expect(backend.ocrTextBodies[0]?.pages).toHaveLength(8);
+      expect(progress).toContain(scanFallbackNote(7));
+      expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
+      expect(scanner.discard).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("a page photo that is not a JPEG keeps the scan", async () => {

@@ -88,6 +88,9 @@ export const SCAN_WORDS_NO_PHOTOS =
   "Your server can't read photos, so it reads scanned pages from the words your phone found.";
 export const SCAN_WORDS_NO_PHOTOS_COMPUTER =
   "Vuurtoren on your computer can't read photos, so it reads scanned pages from the words your phone found.";
+/** Progress note when one page's photo failed to upload or was refused mid-scan. */
+export const scanFallbackNote = (n: number): string =>
+  `Page ${n} could not be read from its photo, so Vuurtoren reads the whole scan from the words your phone found.`;
 /** Said where a language server was expected and does not answer. */
 export const NO_LANGUAGE_SERVER_SAID =
   "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.";
