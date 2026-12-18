@@ -46,6 +46,7 @@ services:
     environment:
       VUURTOREN_PACKS: download
       VUURTOREN_PACKS_URL: ${VUURTOREN_PACKS_URL:-}
+      VUURTOREN_LAYOUT: ${VUURTOREN_LAYOUT:-detector}
     volumes:
       - nlp-data:/data
 

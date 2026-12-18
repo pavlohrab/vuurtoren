@@ -11,7 +11,8 @@ devices. The server downloads its language data from `data.vuurtoren.app` when i
 ## What you need
 
 Use a NAS, a mini PC or a cloud server that stays on. Install Docker with Compose and allow at
-least 2 GB of memory for the language tools. Phones connect to the server over HTTPS. You can
+least 3 GB of memory for the language tools, or 2 GB with `VUURTOREN_LAYOUT=rules` (see
+[Scans on a small server](#scans-on-a-small-server)). Phones connect to the server over HTTPS. You can
 use a Cloudflare Tunnel or a reverse proxy with a certificate.
 
 The server image is about 1 GB, because it includes a better Dutch parser for the Sentence tab you
@@ -31,6 +32,18 @@ Set `VUURTOREN_NLP_VARIANT` in `.env` to pick one. Leave it empty for the standa
 All three download what they lack on the first start (`-full` only the voices and speech
 recognition, `-slim` not the Dutch voice, which it can't use). Settings → Data → Advanced → Server
 status on a device shows what is still missing.
+
+### Scans on a small server
+
+The standard and `-full` servers read scans and photos of pages with a layout detector. It finds
+the headings and leaves running heads, footers and page numbers out of the text. Its model is
+137 MB and is part of the image. While it reads a page, the language server uses about 500 MB
+more memory. On our test computer a page took 6 to 8 seconds with 2 threads and about 10 seconds
+with 4, against 5 seconds without the detector.
+
+On a server with little memory, set `VUURTOREN_LAYOUT=rules` in `.env` (the default is
+`detector`). The server then reads scans without the detector, as it did before: it finds fewer
+headings and leaves more page numbers and running heads in the text.
 
 ## Start it
 
