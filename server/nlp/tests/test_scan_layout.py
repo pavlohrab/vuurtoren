@@ -325,12 +325,9 @@ def test_without_regions_the_rules_decide_as_before() -> None:
     rules = shape(page(title, head, number, *body))
     assert rules[0][0][:2] == ("title", None)
     assert sorted(f for f in rules[1] if f) == ["head", "head"]
-    # regions of other classes (plain text, images) leave the rules to decide
-    with_text = [
-        [w.model_copy(update={"region": 0}) for w in ln] for ln in (title, head, number, *body)
-    ]
-    other = [region("text", 0, 0, PAGE_W, PAGE_H)]
-    assert shape(page(*with_text, regions=other)) == rules
+    # regions elsewhere on the page leave the lines outside every region to the rules
+    other = [region("paragraph_title", 1500, 1500, 1900, 1550), region("header", 0, 0, 50, 50)]
+    assert shape(page(title, head, number, *body, regions=other)) == rules
 
 
 def _rule_kinds() -> set[str]:
@@ -359,3 +356,14 @@ def layout_page_reason(label: str) -> str:
     lines.append(line("Rand van de pagina", 100, 1200, block=1, line=0, region=0))
     layout = layout_page(page(*lines, regions=[region(label, 90, 1190, 700, 1240)]))
     return next(ln.furniture for ch in layout.chains for ln in ch if ln.text.startswith("Rand"))
+
+
+def test_a_rules_heading_inside_a_text_region_is_a_paragraph() -> None:
+    title = line("Grote titel hier", 100, 300, block=0, line=0, h=60, cw=30)
+    body = body_page(450, block=1)
+    assert layout_page(page(title, *body)).paras[0].kind == "title"
+    for label in ("text", "figure_title"):
+        in_text = [w.model_copy(update={"region": 0}) for w in title]
+        regions = [region(label, 90, 290, 700, 370)]
+        first = layout_page(page(in_text, *body, regions=regions)).paras[0]
+        assert (first.lines[0].text, first.kind) == ("Grote titel hier", "para"), label

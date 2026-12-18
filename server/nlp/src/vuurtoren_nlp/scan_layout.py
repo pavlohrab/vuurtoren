@@ -7,8 +7,8 @@ line heights (``h``) or character widths (``cw``), so the rules do not depend on
 resolution. Boxes are in pixels: the phone's page fractions times the page size.
 
 With the layout detector's regions (``ScanPage.regions``) the detector decides inside its
-title, heading, page-edge and caption classes (:func:`layout_page`); everywhere else the rules
-decide as without it.
+regions which lines are headings, page furniture or captions (:func:`layout_page`); outside
+every region the rules decide as without it.
 """
 
 from __future__ import annotations
@@ -578,9 +578,10 @@ def layout_page(page: ScanPage) -> PageLayout:
     letters. In a page-edge region (``layout_detect.DROP``) it is furniture of that kind
     (:func:`edge_reason`); in a title or heading region (``HEADING``) it is text whatever the
     rules said, and its paragraph is the title or a heading; in a caption, footnote or side
-    text region (``MARK``) its paragraph keeps the kind the rules gave it and gets the mark.
-    Each of these regions is a paragraph of its own. In any other region, or in none, the rules
-    decide as without the detector.
+    text region (``MARK``) it gets the mark. Each of these regions is a paragraph of its own.
+    Inside any region the detector decides heading or paragraph: a paragraph the rules call a
+    title or heading in a region of another class is a paragraph. Outside every region the
+    rules decide as without the detector.
     """
     from vuurtoren_nlp.layout_detect import DROP, HEADING, MARK  # it imports this module, late
 
@@ -628,6 +629,8 @@ def layout_page(page: ScanPage) -> PageLayout:
         name = label(p.lines[0])
         if name in HEADING:
             p.kind = cast(Kind, HEADING[name])
-        elif name in MARK:
+        elif name is not None and p.kind in ("title", "heading"):
+            p.kind = "para"
+        if name in MARK:
             p.mark = cast(Mark, MARK[name])
     return PageLayout(page.n, page.width, page.height, paras, chains)
