@@ -144,6 +144,7 @@ export function OcrReview({
   const left = openCount(value);
   const pageImg = image(shown) ?? null;
   const at = pages.indexOf(shown);
+  const firstPage = pages[0] ?? 1;
 
   // A new text (the next course page): start at its first open word.
   const textRef = useRef(value.text);
@@ -152,9 +153,9 @@ export function OcrReview({
     textRef.current = value.text;
     const first = Math.max(0, nextOpen(value, -1, 1));
     setActive(first);
-    setShown(value.flags[first]?.box.page ?? pages[0] ?? 1);
+    setShown(value.flags[first]?.box.page ?? firstPage);
     setDraft(null);
-  }, [value]);
+  }, [value, firstPage]);
 
   const go = (i: number, focus = true) => {
     if (i < 0) return;
