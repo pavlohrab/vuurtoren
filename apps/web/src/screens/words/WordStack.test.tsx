@@ -203,6 +203,23 @@ describe("the word stack", () => {
     await waitFor(() => expect(addToAnki.mock.calls.length + learnNext.mock.calls.length).toBe(2));
   });
 
+  it("leaving the page while a card flies saves its answer", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { markKnown, view } = setup();
+      const first = await wordOf();
+      await ready();
+      act(() => screen.getByRole("button", { name: /I know it/ }).click());
+      // 50 ms into the 200 ms flight.
+      act(() => vi.advanceTimersByTime(50));
+      view.unmount();
+      await waitFor(() => expect(markKnown).toHaveBeenCalledOnce());
+      expect(markKnown.mock.calls[0]![0].key).toBe(first.replace(/^(de|het) /, ""));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("the search icon opens the list with its search field ready", async () => {
     const { history, user } = setup();
     await user.click(await screen.findByRole("button", { name: "Find a word" }));

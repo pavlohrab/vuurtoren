@@ -20,6 +20,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -143,7 +144,8 @@ const WORD_VIEWS = ["words", "learner", "home", "textWords", "texts", "practice"
 interface Pending {
   key: string;
   answer: StackAnswer;
-  timer: ReturnType<typeof setTimeout>;
+  /** Undefined for an answer saved at once. */
+  timer?: ReturnType<typeof setTimeout> | undefined;
 }
 
 function reducedMotion(): boolean {
@@ -360,7 +362,15 @@ export function WordStack({
     setLeaving(a);
     flight.current = { key: top.key, answer: a, timer: window.setTimeout(land, MOTION.base) };
   };
-  useEffect(() => () => window.clearTimeout(flight.current?.timer), []);
+  // Leaving the page while a card flies saves its answer, as it saves a waiting one.
+  const saveFlight = useEffectEvent(() => {
+    const f = flight.current;
+    if (!f) return;
+    flight.current = null;
+    window.clearTimeout(f.timer);
+    commit({ key: f.key, answer: f.answer });
+  });
+  useEffect(() => () => saveFlight(), []);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || leaving) return;
