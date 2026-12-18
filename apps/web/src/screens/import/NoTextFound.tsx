@@ -17,11 +17,14 @@ export function emptyPagesLine(pages: number[]): string | null {
  * screen.
  */
 export function NoTextFound({
+  canTryAgain,
   onTryAgain,
   onChoosePhoto,
   onBack,
   onCancel,
 }: {
+  /** False while another text is being prepared. */
+  canTryAgain: boolean;
   onTryAgain: () => void;
   onChoosePhoto: ((f: File) => void) | null;
   /** Back to Add text; the scan is kept. */
@@ -42,7 +45,7 @@ export function NoTextFound({
         lede="No text was found on these pages."
       />
       <div className="row">
-        <Button variant="primary" onClick={onTryAgain}>
+        <Button variant="primary" disabled={!canTryAgain} onClick={onTryAgain}>
           Try again
         </Button>
         {onChoosePhoto ? (

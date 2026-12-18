@@ -316,15 +316,48 @@ describe("Scan pages on Android", () => {
   });
 
   it("nothing read: No text found, Try again scans again", async () => {
-    fake.scan.mockResolvedValueOnce({ id: "s1", pages: 2 }).mockReturnValue(new Promise(() => {}));
+    let second: (r: unknown) => void = () => {};
+    fake.scan
+      .mockResolvedValueOnce({ id: "s1", pages: 2 })
+      .mockReturnValue(new Promise((r) => (second = r)));
     const user = phone({ importText: checkScreen("", [1, 2]) });
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     expect(await screen.findByRole("heading", { name: "No text found" })).toBeVisible();
     expect(screen.getByText("No text was found on these pages.")).toBeVisible();
     expect(screen.queryByText(/No text was found on pages 1 and 2/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(fake.discard).toHaveBeenCalledWith("s1");
     await waitFor(() => expect(fake.scan).toHaveBeenCalledTimes(2));
+    // The first scan stays until the new one is there.
+    expect(fake.discard).not.toHaveBeenCalled();
+    await act(async () => second({ id: "s2", pages: 1 }));
+    await waitFor(() => expect(fake.discard).toHaveBeenCalledWith("s1"));
+  });
+
+  it("nothing read: Try again keeps the scan when the scanner is closed", async () => {
+    fake.scan.mockResolvedValueOnce({ id: "s1", pages: 2 }).mockResolvedValue({ cancelled: true });
+    const user = phone({ importText: checkScreen("", [1, 2]) });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "No text found" });
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(fake.scan).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeVisible();
+    expect(fake.discard).not.toHaveBeenCalled();
+  });
+
+  it("nothing read: Try again waits while another text is being prepared", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const user = phone({ importText: checkScreen("", [1, 2]) });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "No text found" });
+    act(() => {
+      textImports.start(
+        { kind: "paste", content: "Een andere tekst." },
+        () => new Promise(() => {}),
+      );
+    });
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(fake.scan).toHaveBeenCalledTimes(1);
   });
 
   it("nothing read: Add text leaves and keeps the scan; Cancel deletes it", async () => {

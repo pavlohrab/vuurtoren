@@ -409,12 +409,17 @@ export function ImportScreen() {
     await follow(textImports.start(payload, run).done, payload.kind);
   };
 
+  /** Whether a text other than `except` (No text found's scan, being canceled) is prepared. */
+  const busyBut = (except?: string) =>
+    imports.some((j) => j.state === "preparing" && j.id !== except);
+
   /**
    * Open Google's scanner; after its Done the pages are read and the text prepared at once.
-   * `again`: No text found's Try again, whose import is being canceled but not yet gone.
+   * No text found's Try again passes its import (`except`, being canceled but not yet gone) and
+   * its scan (`replaces`), deleted from the phone only once the new scan is there.
    */
-  const startScan = async (again = false) => {
-    if (!pageScan || scanning || (busy && !again)) return;
+  const startScan = async ({ except, replaces }: { except?: string; replaces?: string } = {}) => {
+    if (!pageScan || scanning || busyBut(except)) return;
     const token = ++scanToken.current;
     setScanning(true);
     setScanModule(false);
@@ -425,8 +430,10 @@ export function ImportScreen() {
       if ("unavailable" in r) {
         if (r.unavailable === "module") setScanModule(true);
         else setScanUnavailable(r.unavailable);
-      } else if ("id" in r)
+      } else if ("id" in r) {
+        if (replaces) discardScan(replaces);
         void submit({ kind: "scan", scan: r, ...(title.trim() ? { title: title.trim() } : {}) });
+      }
     } catch (e) {
       if (token === scanToken.current && mounted.current) setScanError(e);
     } finally {
@@ -461,23 +468,29 @@ export function ImportScreen() {
     <Input label="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
   );
 
-  /** Leaving the check screen for good: the scan is removed from the phone. */
-  const discardScan = () => {
-    const scan = waiting ? textImports.input(waiting.id) : undefined;
-    if (scan?.kind === "scan" && pageScan)
-      void pageScan.scanner
-        .discard(scan.scan.id)
-        .catch((e: unknown) => console.warn("Could not delete the scan:", e));
+  /** The scan on the phone that the check screen is for, if it is one. */
+  const waitingScan = () => {
+    const input = waiting ? textImports.input(waiting.id) : undefined;
+    return input?.kind === "scan" ? input.scan.id : undefined;
   };
+  /** Leaving the check screen for good: the scan is removed from the phone. */
+  function discardScan(id = waitingScan()) {
+    if (id && pageScan)
+      void pageScan.scanner
+        .discard(id)
+        .catch((e: unknown) => console.warn("Could not delete the scan:", e));
+  }
 
   if (review && review.doc.text.trim() === "") {
     return (
       <div className="page import-page">
         <NoTextFound
+          canTryAgain={!scanning && !busyBut(waiting?.id)}
           onTryAgain={() => {
-            discardScan();
+            const replaces = waitingScan();
+            const except = waiting?.id;
             finishReview(null);
-            void startScan(true);
+            void startScan({ ...(except ? { except } : {}), ...(replaces ? { replaces } : {}) });
           }}
           onChoosePhoto={
             ocr
