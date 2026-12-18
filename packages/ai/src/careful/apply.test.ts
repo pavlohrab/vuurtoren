@@ -446,9 +446,92 @@ describe("applyCorrections, review fixes", () => {
     for (const list of odd) {
       const r = applyCorrections(page, list);
       expect(r.changes.length + r.refused.length).toBeLessThanOrEqual(list.length);
+      expect(r.blocks.filter((b) => !b.text.trim())).toEqual([]);
+      expect(new Set(r.blocks.map((b) => b.id)).size).toBe(r.blocks.length);
     }
     const dollars = applyCorrections(page, odd[5] ?? []);
     expect(dollars.blocks[1]?.text).toContain("naast $& $1 $$ schuurtje");
+  });
+});
+
+describe("applyCorrections, PR 7 review", () => {
+  const unchanged = (list: Correction[]): void => {
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual(list);
+    expect(r.changes).toEqual([]);
+    expect(r.blocks).toEqual(page.blocks);
+    expect(r.leftOut).toEqual(page.leftOut);
+    expect(r.broughtIn).toEqual([]);
+  };
+
+  it("refuses a reply that rewrites every block to a dot", () => {
+    unchanged(page.blocks.map((b): Correction => ({ op: "rewrite", b: b.id, text: "." })));
+  });
+
+  it("refuses two blocks shrunk to one word each, as it refuses dropping them", () => {
+    unchanged([
+      { op: "rewrite", b: "2", text: "Wietske" },
+      { op: "fix", b: "8", from: page.blocks[7]?.text ?? "", to: "Ottelien" },
+    ]);
+  });
+
+  it("keeps the ops that remove no words when the reply loses too many", () => {
+    const list: Correction[] = [
+      { op: "rewrite", b: "2", text: "Wietske" },
+      { op: "kind", b: "1", kind: "title" },
+      { op: "rewrite", b: "8", text: "Ottelien" },
+      { op: "fix", b: "3", from: "Op", to: "Op een" },
+      { op: "merge", b: ["3", "4"] },
+      { op: "insert", after: "9", id: "n1", kind: "para", text: "Atelier" },
+    ];
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual([list[0], list[2]]);
+    expect(r.changes.map((c) => c.i)).toEqual([1, 3, 4, 5]);
+    expect(text("2", r)).toBe(page.blocks[1]?.text);
+    expect(text("8", r)).toBe(page.blocks[7]?.text);
+  });
+
+  it("refuses the whole reply when it swaps most words for words of its own", () => {
+    unchanged(
+      page.blocks.map((b): Correction => ({
+        op: "rewrite",
+        b: b.id,
+        text: b.text
+          .split(" ")
+          .map(() => "zoemer")
+          .join(" "),
+      })),
+    );
+  });
+
+  it("counts restored left-out text in the words we read, so a restore cannot cover a drop", () => {
+    // 84 page words plus 5 restored; dropping 29 keeps 60 of 89, below 70%.
+    const list: Correction[] = [
+      { op: "restore", d: 2, after: "9" },
+      { op: "drop", b: "8" },
+      { op: "drop", b: "6" },
+    ];
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual([list[1], list[2]]);
+    expect(r.changes.map((c) => c.i)).toEqual([0]);
+  });
+
+  it("an insert never takes the id of a block of the page as sent, nor a number", () => {
+    const list: Correction[] = [
+      { op: "merge", b: ["3", "4"] },
+      { op: "insert", after: "3", id: "4", kind: "para", text: "Iets nieuws." },
+      { op: "drop", b: "9" },
+      { op: "insert", after: "8", id: "9", kind: "para", text: "Bezoek onze site." },
+      { op: "insert", after: "8", id: "12", kind: "para", text: "Bezoek onze site." },
+    ];
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual([list[1], list[3], list[4]]);
+    expect(r.blocks.map((b) => b.id)).toEqual(["1", "2", "3", "5", "6", "7", "8"]);
+  });
+
+  it("a fix whose from is twice in the block changes the first", () => {
+    const r = applyCorrections(page, [{ op: "fix", b: "8", from: "over", to: "OVER" }]);
+    expect(text("8", r)).toContain("kletst OVER haar rnoestuin en over de egel");
   });
 });
 

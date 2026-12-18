@@ -32,8 +32,8 @@ export interface CarefulResult {
   reread?: string;
 }
 
-/** The share of a page's words the model may drop; above it every drop of the reply is refused. */
-const MAX_DROP = 0.3;
+/** The share of the words we read that a reply may lose; above it the ops that lose words are refused. */
+const MAX_LOSS = 0.3;
 /** A page with fewer words than this is read again whole. */
 const POOR_WORDS = 20;
 /** A page with at least this many flags per word is read again whole. */
@@ -84,14 +84,38 @@ interface Live extends CarefulBlock {
 /**
  * Applies a reply's corrections to the page, in order. Port of apply_fix.py with its guards: a
  * fix needs its `from` in the block as it stands; an op naming a block or left-out block that is
- * not there is refused; when the drops of a reply add up to more than 30% of the page's words,
- * every drop is refused; an op that empties a block counts as a drop. A `reread` stops and hands
- * back its Markdown.
+ * not there is refused; an insert may not take an id of the page as sent, nor a number. When the
+ * page's words after the ops, less the words brought in, fall below 70% of the words we read (the
+ * blocks plus the left-out text restored), every op that leaves fewer words than it found is
+ * refused: drops, and rewrites and fixes that empty or shrink. If the page is still below 70%
+ * then, the whole reply is refused. A `reread` stops and hands back its Markdown.
  */
 export function applyCorrections(p: CarefulPage, ops: Correction[]): CarefulResult {
-  const pageWords = p.blocks.reduce((n, b) => n + toks(b.text).length, 0);
   const first = run(p, ops, true);
-  return first.dropped > MAX_DROP * pageWords ? run(p, ops, false).result : first.result;
+  if (!short(first)) return first.result;
+  const second = run(p, ops, false);
+  if (!short(second)) return second.result;
+  return {
+    blocks: p.blocks.map((b) => ({ ...b })),
+    leftOut: [...p.leftOut],
+    changes: [],
+    refused: [...ops],
+    broughtIn: [],
+  };
+}
+
+/** True when a run keeps less than 70% of the words we read, not counting words brought in. */
+function short({ result, read }: { result: CarefulResult; read: number }): boolean {
+  const kept = result.blocks.reduce((n, b) => n + toks(b.text).length, 0);
+  return kept - result.broughtIn.length < (1 - MAX_LOSS) * read;
+}
+
+/** The copies of words in `blocks` beyond what the page's blocks and left-out blocks hold. */
+export function broughtInWords(p: CarefulPage, blocks: CarefulBlock[]): string[] {
+  return minus(
+    blocks.flatMap((b) => toks(b.text)),
+    count([...p.blocks, ...p.leftOut].flatMap((b) => toks(b.text))),
+  );
 }
 
 /** True when the page should be read again whole: too few words, or too many flags per word. */
@@ -103,8 +127,8 @@ export function isPoorPage(p: CarefulPage, flags: number): boolean {
 function run(
   p: CarefulPage,
   ops: Correction[],
-  allowDrops: boolean,
-): { result: CarefulResult; dropped: number } {
+  allowLoss: boolean,
+): { result: CarefulResult; read: number } {
   const pos = new Map(p.blocks.map((b, i) => [b.id, i]));
   const inPage = (ids: string[]): string[] =>
     [...new Set(ids)].sort((a, b) => (pos.get(a) ?? 0) - (pos.get(b) ?? 0));
@@ -123,7 +147,6 @@ function run(
   const restoreIds = new Set(p.leftOut.map((_, k) => `d${k + 1}`));
   const changes: CarefulChange[] = [];
   const refused: Correction[] = [];
-  let dropped = 0;
   let reread: string | undefined;
 
   const get = (id: string): Live | undefined => blocks.find((b) => b.id === id);
@@ -172,7 +195,12 @@ function run(
       }
       case "insert": {
         const at = anchor(op.after);
-        const taken = op.id === "0" || !op.id.trim() || restoreIds.has(op.id) || get(op.id);
+        const taken =
+          /^\d+$/.test(op.id) ||
+          !op.id.trim() ||
+          restoreIds.has(op.id) ||
+          pos.has(op.id) ||
+          get(op.id);
         if (!at || taken || !op.text.trim()) return void refused.push(op);
         blocks.splice(at.index, 0, { id: op.id, kind: op.kind, text: op.text, at: at.at });
         return change({
@@ -226,17 +254,20 @@ function run(
     const b = get(op.b);
     if (!b) return void refused.push(op);
     const base = { i, op: op.op, block: b.id, blocks: inPage(b.at) };
-    /** The block leaves the text, as a drop: counted for the 30% guard, kept in leftOut. */
+    /** True when the op may not leave fewer words than it found: the page lost too many. */
+    const guarded = (before: string, after: string): boolean =>
+      !allowLoss && toks(after).length < toks(before).length;
+    /** The block leaves the text, as a drop, and is kept in leftOut. */
     const remove = (): void => {
-      if (!allowDrops) return void refused.push(op);
-      dropped += toks(b.text).length;
+      if (!allowLoss) return void refused.push(op);
       leftOut.push({ reason: "model", text: b.text, by: "model" });
       blocks = blocks.filter((x) => x !== b);
       return change({ ...base, before: b.text, after: "" });
     };
     switch (op.op) {
       case "fix": {
-        if (op.from === "" || !b.text.includes(op.from)) return void refused.push(op);
+        if (op.from === "" || !b.text.includes(op.from) || guarded(op.from, op.to))
+          return void refused.push(op);
         const text = b.text.replace(op.from, () => op.to);
         if (!text.trim()) return remove();
         b.text = text;
@@ -250,6 +281,7 @@ function run(
         return remove();
       case "rewrite": {
         if (!op.text.trim()) return remove();
+        if (guarded(b.text, op.text)) return void refused.push(op);
         const before = b.text;
         b.text = op.text;
         return change({ ...base, before, after: op.text });
@@ -275,11 +307,12 @@ function run(
     leftOut: leftOut.filter((_, k) => !restored.has(k + 1)),
     changes,
     refused,
-    broughtIn: minus(
-      kept.flatMap((b) => toks(b.text)),
-      count([...p.blocks, ...p.leftOut].flatMap((b) => toks(b.text))),
-    ),
+    broughtIn: broughtInWords(p, kept),
   };
   if (reread !== undefined) result.reread = reread;
-  return { result, dropped };
+  const read = [...p.blocks, ...p.leftOut.filter((_, k) => restored.has(k + 1))].reduce(
+    (n, b) => n + toks(b.text).length,
+    0,
+  );
+  return { result, read };
 }
