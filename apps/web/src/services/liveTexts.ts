@@ -557,7 +557,8 @@ export function createLiveTexts({
         pages: shown.map(({ src, ...p }) => ({ ...p, image: src })),
       });
       if (checked === null) throw new ImportCancelledError();
-      return { text: checked, ...title };
+      // The server's title is of the text it read: a changed text gets its title from itself.
+      return checked === r.text ? { text: checked, ...title } : { text: checked };
     };
     let title: string;
     let content: string;

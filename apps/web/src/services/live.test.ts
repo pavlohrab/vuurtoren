@@ -20,6 +20,7 @@ import { createLearnerCache } from "./liveLearner.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import { createLiveTexts } from "./liveTexts.js";
 import { ImportCancelledError } from "./ocrReview.js";
+import { titleFrom } from "./textTitle.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
 import { loadStarterWords } from "./starterWords.js";
@@ -755,6 +756,19 @@ describe("live scan import", () => {
     expect((await repo.getText(await services.importText(SCAN)))?.title).toBe("De vuurtoren");
     const named = await services.importText({ ...SCAN, title: "Mijn boek" });
     expect((await repo.getText(named))?.title).toBe("Mijn boek");
+  });
+
+  it("a scan whose text was changed on the check screen is called by the checked text", async () => {
+    const { repo, services } = await scanSetup({
+      scanEngine: true,
+      ocrPage: { title: "De vuurtoren", flags: [FLAG] },
+    });
+    const kept = await services.importText(SCAN, undefined, { review: async ({ text }) => text });
+    expect((await repo.getText(kept))?.title).toBe("De vuurtoren");
+    const changed = await services.importText(SCAN, undefined, {
+      review: async () => "De zee\n\nHet huis is groot.",
+    });
+    expect((await repo.getText(changed))?.title).toBe(titleFrom("De zee\n\nHet huis is groot."));
   });
 
   it("the check screen shows the phone's photos of a scan the server read", async () => {
