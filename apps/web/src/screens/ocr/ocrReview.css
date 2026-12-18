@@ -85,6 +85,7 @@
 }
 .ocr-pager__pos {
   min-width: 7em;
+  white-space: nowrap;
   text-align: center;
 }
 .ocr-page__frame {
@@ -180,10 +181,10 @@
     box-shadow: var(--shadow-pop);
   }
 }
+/* Width: the card, 360px, or what 120px of height allows at the crop's shape, whichever is least,
+   so the box keeps the crop's shape and shows all of it. */
 .ocr-crop {
-  width: 100%;
-  max-width: 360px;
-  max-height: 120px;
+  width: min(100%, 360px, calc(120px * var(--crop-ratio, 3)));
   background-repeat: no-repeat;
   border-radius: 6px;
   background-color: var(--surface-2);

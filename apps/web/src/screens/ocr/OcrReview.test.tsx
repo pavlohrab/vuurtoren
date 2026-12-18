@@ -105,13 +105,63 @@ describe("OcrReview pages", () => {
         actions={null}
       />,
     );
-    expect(screen.getByText("Page 3 of 4")).toBeInTheDocument();
+    expect(screen.getByText("Page 3 · 2 of 3")).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "The scanned page" })).toBeNull();
     expect(screen.getByText("The photo of this page could not be loaded.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Previous page" }));
     expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p2");
-    expect(screen.getByText("Page 2 of 4")).toBeInTheDocument();
+    expect(screen.getByText("Page 2 · 1 of 3")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  });
+
+  it("counts the pages of this check when they are not 1 to N", () => {
+    render(
+      <OcrReview
+        value={initReview("Tekst.", [])}
+        onChange={() => {}}
+        pages={[12, 13]}
+        image={(n) => ({ src: "p" + n, width: 10, height: 14 })}
+        actions={null}
+      />,
+    );
+    expect(screen.getByText("Page 12 · 1 of 2")).toBeInTheDocument();
+  });
+
+  it("paging chooses the first word on that page, and shows no scan of a word on another page", async () => {
+    const user = userEvent.setup();
+    const at = (start: number, word: string, page: number): OcrFlag => ({
+      start,
+      end: start + word.length,
+      word,
+      reason: "unknown",
+      conf: 0.5,
+      suggestions: [],
+      box: { page, x: 0.1, y: 0.1, w: 0.1, h: 0.05 },
+    });
+    render(
+      <OcrReview
+        value={initReview("Een zin over het huis.", [at(4, "zin", 1), at(17, "huis", 2)])}
+        onChange={() => {}}
+        pages={[1, 2, 3]}
+        image={(n) => ({ src: "p" + n, width: 10, height: 14 })}
+        actions={null}
+      />,
+    );
+    expect(screen.getByRole("img", { name: "The scan of “zin”" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByRole("button", { name: "huis", pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "The scan of “huis”" }).getAttribute("style")).toContain(
+      "p2",
+    );
+    // Page 3 has no words to check: the chosen word stays, without a scan from page 2.
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /The scan of/ })).toBeNull();
+    // Choosing a word turns the pager to its page.
+    await user.click(screen.getByRole("button", { name: "zin" }));
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p1");
+    expect(screen.getByRole("img", { name: "The scan of “zin”" })).toBeInTheDocument();
   });
 
   it("keeps the pager while a page's photo loads", () => {
