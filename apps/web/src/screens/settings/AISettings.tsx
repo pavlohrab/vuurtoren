@@ -98,7 +98,7 @@ export function AISettings() {
           autoComplete="off"
           value={key}
           placeholder={st?.keySaved ? "A key is saved on this device" : ""}
-          hint="Stays on this device."
+          hint="The key stays on this device."
           onChange={(e) => setKey(e.target.value)}
         />
       ) : null}

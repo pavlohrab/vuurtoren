@@ -85,7 +85,10 @@ describe("a text being added", () => {
     expect(within(adding).getByText("Check this text")).toBeVisible();
     await user.click(within(adding).getByRole("link", { name: "Check this text: krant.pdf" }));
     expect(await screen.findByRole("heading", { name: "Check the text" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Import" }));
+    // The back button and the check's own button are both "Add text"; the second adds it.
+    const addButtons = screen.getAllByRole("button", { name: "Add text" });
+    expect(addButtons).toHaveLength(2);
+    await user.click(addButtons[1]!);
     await waitFor(() => expect(textImports.list()).toEqual([]));
   });
 

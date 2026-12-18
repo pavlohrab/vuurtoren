@@ -158,7 +158,7 @@ describe("ReaderPage", () => {
       },
     }));
     expect(
-      await screen.findByText(/The server that prepares texts could not process this\./),
+      await screen.findByText(/The server that prepares texts could not process it\./),
     ).toBeVisible();
     expect(screen.getByText("NLP /analyze/text: HTTP 404 Not Found")).toBeVisible();
     expect(recentErrors()).toContain("NLP /analyze/text: HTTP 404 Not Found");

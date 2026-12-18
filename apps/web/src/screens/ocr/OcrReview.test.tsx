@@ -222,7 +222,10 @@ describe("OCR review in Import", () => {
     await user.click(screen.getByRole("button", { name: "More for this text" }));
     await user.click(await screen.findByRole("menuitem", { name: "Accept all suggestions" }));
     expect(screen.getByRole("status")).toHaveTextContent("All 4 words checked.");
-    await user.click(screen.getByRole("button", { name: "Import" }));
+    // The back button and the check's own button are both "Add text"; the second adds it.
+    const addButtons = screen.getAllByRole("button", { name: "Add text" });
+    expect(addButtons).toHaveLength(2);
+    await user.click(addButtons[1]!);
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
     const id = history.location.pathname.split("/").pop() ?? "";
     const view = await services.getReading(id);

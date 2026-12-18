@@ -186,8 +186,8 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
     }
     return withDetails({
       source: "nlp",
-      message: "The server that prepares texts could not process this.",
-      next: "Try again. If it keeps failing, the details below help when reporting it.",
+      message: "The server that prepares texts could not process it.",
+      next: "Press Retry. If it fails again, the technical details below help when you report it.",
     });
   }
   if (/AnkiConnect|Anki is not reachable|Anki not reachable/.test(raw)) {

@@ -91,18 +91,16 @@ function practiceForecast(overview: PracticeOverview, head?: string): string {
   return only ? `${later}${tomorrow}`.replace(/^ · /, "") : `${today}${later}${tomorrow}`;
 }
 
-/** Before starting: the day's line (as on Read and Words), what comes later, the daily limit. */
+/** Before starting: what comes later and the daily limit. The card above says today's count. */
 function PracticeToday({ overview }: { overview: PracticeOverview }) {
   const today = useToday();
+  const later = practiceForecast(overview, "");
+  if (!later && !today.limit) return null;
   return (
     <p className="k-hint practice-note">
-      {practiceForecast(overview, today.ready ? today.line : undefined)}
-      {today.limit ? (
-        <>
-          <br />
-          {today.limit}
-        </>
-      ) : null}
+      {later}
+      {later && today.limit ? <br /> : null}
+      {today.limit}
     </p>
   );
 }
@@ -659,7 +657,7 @@ function StartView({
                 <span className="lesson-hero-sub">
                   {o.tomorrow
                     ? `${plural(o.tomorrow, "exercise")} tomorrow`
-                    : "Nothing due tomorrow"}
+                    : "Nothing is due tomorrow."}
                 </span>
               </section>
             ) : o && (o.due > 0 || o.newAvailable > 0) ? (
@@ -1472,7 +1470,7 @@ function NextSteps({
   const status = !plan
     ? ""
     : plan.due === 0 && !plan.laterToday
-      ? `Done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "exercise")} tomorrow.`}`
+      ? `You are done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "exercise")} tomorrow.`}`
       : practiceForecast(plan, continueDue ? "" : undefined);
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const next = texts.data ? pickContinue(texts.data, readLastText()) : null;

@@ -226,7 +226,7 @@ export function TextWords({ textId }: { textId: string }) {
         title="Words from this text"
         lede={
           <>
-            {title ? `From “${title}”. ` : ""}
+            {title ? `These words come from “${title}”. ` : ""}
             Choose what to do with each word, then apply.{" "}
             {native
               ? "Nothing changes until you press Apply."
