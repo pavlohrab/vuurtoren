@@ -9,6 +9,8 @@ import type {
   ProviderId,
   StoryLength,
   StoryStyle,
+  CarefulPage,
+  CarefulOutcome,
 } from "@app/ai";
 
 export type { Correction, NewWord, StoryLength, StoryStyle };
@@ -91,6 +93,13 @@ export interface AIServices {
   getAISettings(): Promise<AISettings>;
   saveAISettings(patch: Partial<AISettings>): Promise<void>;
   aiStatus(): Promise<AIStatus>;
+  /** Careful mode needs a usable provider whose careful model reads page images. */
+  carefulStatus(): Promise<{ available: boolean; provider: string }>;
+  /** One page read against its photo by the chosen provider's careful model. */
+  carefulCorrect(
+    page: CarefulPage,
+    opts: { flags: number; signal?: AbortSignal },
+  ): Promise<CarefulOutcome>;
   /** Save the key on this device; with a passphrase it is stored encrypted. */
   saveAIKey(key: string, passphrase?: string): Promise<void>;
   clearAIKey(): Promise<void>;

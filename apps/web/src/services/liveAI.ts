@@ -7,6 +7,7 @@ import { deviceStorage } from "../storage/local.js";
 import {
   AIError,
   type AIProvider,
+  type CarefulPage,
   type ChatMessage,
   type ConversationSetup,
   type KeyValueStorage,
@@ -14,6 +15,9 @@ import {
   PRESETS,
   WrongPassphraseError,
   assistantHistoryMessage,
+  carefulModel,
+  correctPage,
+  readsImages,
   clearKey,
   createProvider,
   examFeedback,
@@ -220,7 +224,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
   /** Model lists per provider and address, for this session (Settings → AI picker). */
   const modelCache = new Map<string, ModelChoices>();
 
-  async function provider(): Promise<AIProvider> {
+  async function provider(useCarefulModel = false): Promise<AIProvider> {
     const s = getSettings();
     const st = status();
     if (st.locked) throw new AILockedError();
@@ -228,7 +232,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     const config: ProviderConfig = {
       provider: s.provider,
       baseUrl: s.baseUrl,
-      model: s.model,
+      model: useCarefulModel ? carefulModel(s.provider, s.model) : s.model,
       ...(apiKey ? { apiKey } : {}),
     };
     const inner = createProvider(config, deps.fetch);
@@ -699,6 +703,17 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     },
     async aiStatus() {
       return status();
+    },
+    async carefulStatus() {
+      const s = getSettings();
+      const st = status();
+      return {
+        available: st.configured && readsImages(s.provider, carefulModel(s.provider, s.model)),
+        provider: st.label.replace(/\s*\(.*\)$/, ""),
+      };
+    },
+    async carefulCorrect(page: CarefulPage, opts) {
+      return correctPage(await provider(true), page, opts);
     },
     async saveAIKey(key, passphrase) {
       const { provider: id } = getSettings();

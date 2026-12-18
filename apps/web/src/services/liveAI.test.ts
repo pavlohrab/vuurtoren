@@ -339,3 +339,62 @@ describe("AI stories and sentences (live)", () => {
     expect(fill.sentences).toEqual([[]]);
   });
 });
+
+describe("careful mode services", () => {
+  const page = {
+    n: 1,
+    blocks: [
+      {
+        id: "b1",
+        kind: "para" as const,
+        text: Array.from({ length: 80 }, () => "koffie").join(" "),
+      },
+    ],
+    leftOut: [],
+    image: { mediaType: "image/jpeg" as const, data: "AAAA" },
+  };
+
+  it("careful mode is available with an Anthropic key", async () => {
+    const { ai } = await setup();
+    await ai.saveAIKey("sk-ant-K");
+    expect(await ai.carefulStatus()).toEqual({ available: true, provider: "Anthropic" });
+  });
+
+  it("not with a locked key", async () => {
+    const { storage, ai } = await setup();
+    await ai.saveAIKey("sk-ant-K", "pass");
+    const ai2 = createLiveAI({
+      repo: await createRepository(await createNodeDriver()),
+      storage,
+      settings: () => Promise.reject(new Error("unused")),
+      nlp: () => Promise.reject(new Error("unused")),
+      analyzeText: () => Promise.reject(new Error("unused")),
+      model: () => Promise.resolve(new Map()),
+      vocabEstimate: () => Promise.resolve(0),
+      anki: () => Promise.reject(new Error("unused")),
+      glossLemmas: () => Promise.resolve({}),
+      changed: () => undefined,
+    });
+    expect(await ai2.carefulStatus()).toEqual({ available: false, provider: "Anthropic" });
+    await ai2.unlockAI("pass");
+    expect((await ai2.carefulStatus()).available).toBe(true);
+  });
+
+  it("not with Groq's default model", async () => {
+    const { ai } = await setup();
+    await ai.saveAISettings({ provider: "groq" });
+    await ai.saveAIKey("gsk-x");
+    expect(await ai.carefulStatus()).toEqual({ available: false, provider: "Groq" });
+  });
+
+  it("the careful call uses claude-sonnet-5-5 and counts in the tally", async () => {
+    const { ai } = await setup();
+    await ai.saveAIKey("sk-ant-K");
+    const bodies = stubNetwork([JSON.stringify({ corrections: [] })]);
+    const out = await ai.carefulCorrect(page, { flags: 0 });
+    expect(out.status).toBe("corrected");
+    expect(bodies).toHaveLength(1);
+    expect(JSON.parse(bodies[0]!).model).toBe("claude-sonnet-5-5");
+    expect((await ai.aiUsage()).calls).toBe(1);
+  });
+});
