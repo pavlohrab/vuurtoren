@@ -461,6 +461,9 @@ export class NlpClient {
         res = await send();
       }
     } catch (e) {
+      // Stopped by the caller (Cancel): the server was not asked to the end, so this says
+      // nothing about whether it can be reached.
+      if (stop?.aborted) throw stop.reason;
       const timedOut = e instanceof DOMException && e.name === "TimeoutError";
       throw new NlpError(
         timedOut

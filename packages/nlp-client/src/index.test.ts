@@ -73,6 +73,18 @@ describe("NlpClient import + gloss endpoints", () => {
     expect(sent?.aborted).toBe(true);
   });
 
+  it("a cancelled upload fails as cancelled, not as a server that can't be reached", async () => {
+    const fetchImpl = ((_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      })) as typeof fetch;
+    const client = new NlpClient({ url: "http://nlp.test", fetch: fetchImpl });
+    const cancel = new AbortController();
+    const upload = client.ocrPage(1, new Blob(["jpg"]), null, "nl", { signal: cancel.signal });
+    cancel.abort();
+    await expect(upload).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("health stops when its signal does", async () => {
     const { client, calls } = mockClient({ status: "ok", version: "1" });
     const stop = new AbortController();

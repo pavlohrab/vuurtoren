@@ -321,13 +321,24 @@ export function createLiveSettings({
    */
   const languageHealth = async (): Promise<LanguageHealth> => {
     const c = await connection();
-    if (c.where !== "server")
-      return { where: c.where, url: c.url, ...(await askHealth(c.url, c.fetch)) };
+    if (c.where !== "server") {
+      const answer = await askHealth(c.url, c.fetch);
+      if ("health" in answer) clearDegraded("nlp");
+      return { where: c.where, url: c.url, ...answer };
+    }
+    // A phone has no language server of its own to ask.
+    if (noOwnLanguageServer) {
+      const answer = await askHealth(c.url, c.direct ?? c.fetch);
+      if ("health" in answer) clearDegraded("nlp");
+      return { where: c.where, url: c.url, ...answer };
+    }
     const ownUrl = (await settings()).nlpUrl;
     const [answer, own] = await Promise.all([
       askHealth(c.url, c.direct ?? c.fetch),
       askHealth(ownUrl, platform.fetch),
     ]);
+    // The server the calls use answered: an outage reported for it is over.
+    if ("health" in answer) clearDegraded("nlp");
     return { where: c.where, url: c.url, ...answer, own: { url: ownUrl, ...own } };
   };
 

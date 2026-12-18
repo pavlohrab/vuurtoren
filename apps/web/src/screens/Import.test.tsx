@@ -7,7 +7,17 @@ import { currentDevice } from "../platform/index.js";
 import { COMPUTER_AWAY, SCAN_WORDS_NO_PHOTOS } from "../services/errors.js";
 import { createMockServices } from "../services/mock.js";
 import { ImportCancelledError, ScanKeptError } from "../services/ocrReview.js";
-import { clearDegraded, reportDegraded } from "../services/degraded.js";
+import { createRepository } from "@app/db";
+import { createNodeDriver } from "@app/db/node";
+import {
+  clearDegraded,
+  degradedEntries,
+  reportDegraded,
+  resetDegraded,
+} from "../services/degraded.js";
+import { createLearnerCache } from "../services/liveLearner.js";
+import { createLiveSettings } from "../services/liveSettings.js";
+import { createLiveTexts } from "../services/liveTexts.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
 
@@ -675,6 +685,163 @@ describe("Scan pages on Android", () => {
     } finally {
       clearDegraded("nlp");
     }
+  });
+
+  it("a server back after a scan made away from it: Finish works again, without a restart", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // The scan made away from the server reported it away.
+    reportDegraded("nlp", "The server that prepares texts is not answering.");
+    try {
+      fake.list.mockResolvedValue([
+        { id: "s1", created: CREATED, pages: 2, text: null, title: null },
+      ]);
+      let back = false;
+      const languageHealth = vi.fn(async () => {
+        // The live service ends the outage when the server answers (liveSettings.test.ts).
+        if (!back) return { where: "server" as const, url: "u", error: "Failed to fetch" };
+        clearDegraded("nlp");
+        return { where: "server" as const, url: "u", health: { status: "ok", version: "1" } };
+      });
+      phone({ languageHealth });
+      const finish = await screen.findByRole("button", { name: "Finish" });
+      expect(finish).toBeDisabled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(finish).toBeDisabled();
+      // The cable is back in.
+      back = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      await waitFor(() => expect(finish).toBeEnabled());
+    } finally {
+      clearDegraded("nlp");
+      vi.useRealTimers();
+    }
+  });
+
+  /**
+   * The phone's own live paths for adding a scan and asking the server's health, against a
+   * fake server: `up` answers `/health` and keeps `/ocr/page` waiting until Cancel stops it,
+   * `down` gets no answer at all (away from home).
+   */
+  async function liveServer(mode: "up" | "down") {
+    const server = { mode };
+    const fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      if (server.mode === "down") return Promise.reject(new TypeError("Failed to fetch"));
+      if (String(input).endsWith("/health"))
+        return Promise.resolve(
+          new Response(JSON.stringify({ status: "ok", version: "1", scanEngine: true }), {
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      });
+    }) as typeof globalThis.fetch;
+    const config = createLiveSettings({
+      repo: { setting: async () => ({ nlpUrl: "http://nlp.test" }) } as never,
+      platform: { fetch, storage: { getItem: () => null, setItem: () => undefined } as never },
+      changed: () => undefined,
+      noOwnLanguageServer: true,
+    });
+    const repo = await createRepository(await createNodeDriver());
+    const texts = createLiveTexts({
+      deviceKind: () => "android",
+      repo,
+      settings: config.settings,
+      nlp: config.nlp,
+      learner: createLearnerCache(repo, async () => "nl" as const),
+      dictionary: {} as never,
+      autoCover: async () => undefined,
+      pageScanner: () => fake as never,
+    });
+    fake.read.mockImplementation(async (_id: string, n: number) => ({
+      n,
+      width: 10,
+      height: 14,
+      words: [],
+    }));
+    fake.photo.mockImplementation(async () => ({
+      src: "data:image/jpeg;base64,AA",
+      width: 10,
+      height: 14,
+    }));
+    return {
+      server,
+      services: {
+        importText: texts.services.importText,
+        languageHealth: config.services.languageHealth,
+      } satisfies Partial<AppServices>,
+    };
+  }
+
+  describe("through the live paths", () => {
+    beforeEach(() => resetDegraded());
+    afterEach(() => resetDegraded());
+
+    it("Cancel while a page is read keeps Add text", async () => {
+      fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+      const live = await liveServer("up");
+      const user = phone(live.services);
+      await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+      expect(await screen.findByText("Reading page 1 of 2…")).toBeVisible();
+      await user.click(screen.getByRole("button", { name: /^Cancel/ }));
+      await waitFor(() => expect(screen.queryByText("Reading page 1 of 2…")).toBeNull());
+      expect(degradedEntries()).toEqual([]);
+      await user.click(screen.getAllByRole("link", { name: "Read" })[0]!);
+      expect(await screen.findByRole("link", { name: "Add text" })).toBeVisible();
+    });
+
+    it("a scan made away from the server is saved, and Add text is back once the server answers", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+        const live = await liveServer("down");
+        const user = phone(live.services);
+        fake.list.mockResolvedValue([
+          { id: "s1", created: CREATED, pages: 2, text: null, title: null },
+        ]);
+        await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+        expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
+        await user.click(screen.getAllByRole("link", { name: "Read" })[0]!);
+        await screen.findByRole("heading", { name: "Read" });
+        expect(screen.queryByRole("link", { name: "Add text" })).toBeNull();
+        // Home again.
+        live.server.mode = "up";
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(30_000);
+        });
+        expect(await screen.findByRole("link", { name: "Add text" })).toBeVisible();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("the saved scan's Finish works once the server answers, on the same page", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+        const live = await liveServer("down");
+        const user = phone(live.services);
+        fake.list.mockResolvedValue([
+          { id: "s1", created: CREATED, pages: 2, text: null, title: null },
+        ]);
+        await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+        expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
+        const finish = await screen.findByRole("button", { name: "Finish" });
+        expect(finish).toBeDisabled();
+        live.server.mode = "up";
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(30_000);
+        });
+        await waitFor(() => expect(finish).toBeEnabled());
+        expect(finish).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it("Finish with checked text skips the check screen", async () => {

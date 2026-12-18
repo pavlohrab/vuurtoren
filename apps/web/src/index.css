@@ -835,6 +835,9 @@
   /* Long tab rows (unit sections) scroll sideways instead of overflowing the page. */
   .content .k-tabs-list {
     display: flex;
+    /* As wide as its tabs, as on a computer: a full-width row left an empty ruled cell after
+       the last tab. */
+    width: fit-content;
     max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none;
