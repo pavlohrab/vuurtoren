@@ -10,6 +10,7 @@ font encodings and the poor OCR layers some scanners add. Pages with fewer than
 
 from __future__ import annotations
 
+import logging
 import re
 import statistics
 import threading
@@ -25,6 +26,8 @@ from vuurtoren_nlp.offsets import utf16
 if TYPE_CHECKING:
     from PIL.Image import Image
     from pypdfium2 import PdfDocument
+
+log = logging.getLogger(__name__)
 
 # PDFium is not thread-safe, and FastAPI runs sync endpoints in a thread pool.
 PDFIUM_LOCK = threading.RLock()
@@ -122,7 +125,11 @@ def extract_pdf(data: bytes) -> dict[str, object]:
             if toc:
                 text, outline = pdf_outline(toc, text, page_starts)
             else:
-                text, outline = type_outline(pdf, text, page_starts)
+                try:
+                    text, outline = type_outline(pdf, text, page_starts)
+                except Exception:  # noqa: BLE001 (a heading guess must not cost the text)
+                    log.exception("pdf type outline failed")
+                    outline = []
         finally:
             pdf.close()
     alnum = sum(c.isalnum() for p in raw_pages for c in p)
@@ -175,8 +182,9 @@ def pdf_outline(
     page's first paragraph, so a printed contents list does not take the match. A paragraph
     that goes on after the title is split there, so the heading is its own paragraph. A
     bookmark not found is left out. With ``on_page`` the search also ends with the bookmark's
-    page (headings read from the page itself). Level is depth + 1, at most 3. Returns the new
-    text and the outline (``char`` in UTF-16).
+    page (headings read from the page itself); it still checks the first paragraph of the
+    next page, which holds the end of the page when a paragraph runs over. Level is depth + 1,
+    at most 3. Returns the new text and the outline (``char`` in UTF-16).
     """
     paragraphs = text.split("\n\n") if text else []
     origin = list(range(len(paragraphs)))  # index of each paragraph before any split

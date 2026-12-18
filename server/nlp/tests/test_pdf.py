@@ -408,3 +408,34 @@ def test_body_text_set_large_is_not_a_heading() -> None:
     ]
     pages = [[*((line, 14, False) for line in intro), *body(STORY * 3)]]
     assert post_pdf(make_pdf(pages)).json()["outline"] == []
+
+
+def test_a_type_outline_failure_keeps_the_text(monkeypatch) -> None:
+    from vuurtoren_nlp import pdf as pdf_mod
+
+    pages = [[("De trein naar Amsterdam", 20, False), *body(STORY)]]
+    plain = post_pdf(make_pdf([[("De trein naar Amsterdam", 11, False), *body(STORY)]])).json()
+
+    def broken(*a, **k):
+        raise ValueError("bad character")
+
+    monkeypatch.setattr(pdf_mod, "_page_lines", broken)
+    body_ = post_pdf(make_pdf(pages)).json()
+    assert body_["text"] == plain["text"]
+    assert body_["outline"] == []
+
+
+def test_type_headings_are_matched_on_their_own_page() -> None:
+    from vuurtoren_nlp.pdf import pdf_outline
+
+    text = "Een zin.\n\nDe markt is groot.\n\nDe markt"
+    # page 0 is paragraphs 0-1, page 1 starts at paragraph 2
+    assert pdf_outline([(1, "De markt", 0)], text, [0, 2], on_page=True)[1] == [
+        {"level": 2, "text": "De markt", "char": len("Een zin.\n\n")}
+    ]
+    text = "Een zin.\n\nNog een zin.\n\nIets anders.\n\nDe markt"
+    assert pdf_outline([(1, "De markt", 0)], text, [0, 2], on_page=True) == (text, [])
+    assert pdf_outline([(1, "De markt", 0)], text, [0, 2])[1] != []
+    # the first paragraph of the next page may end the page's own paragraph, so it counts
+    text = "Een zin.\n\nNog een zin.\n\nDe markt"
+    assert pdf_outline([(1, "De markt", 0)], text, [0, 2], on_page=True)[1] != []
