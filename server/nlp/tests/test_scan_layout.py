@@ -239,3 +239,13 @@ def test_boxes_with_no_width_or_height_do_not_break_the_paragraphs() -> None:
         assert sorted(w.text for p in paras for ln in p.lines for w in ln.words) == [
             "Het", "groot.", "huis", "is", "x"
         ]  # fmt: skip
+
+
+def test_a_word_with_a_zero_height_box_does_not_break_the_reading_order() -> None:
+    # A degenerate box from the engine: the line above has no height.
+    p = page(
+        line("woord woord", 100, 500, block=0, line=0, h=0),
+        line("woord woord", 100, 545, block=0, line=1),
+    )
+    chains = ordered(p)
+    assert sum(len(c) for c in chains) == 2

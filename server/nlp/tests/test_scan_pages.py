@@ -196,3 +196,13 @@ def test_both_halves_keep_their_flags(monkeypatch: pytest.MonkeyPatch) -> None:
     assert [f["word"] for f in flags] == ["sehrijven", "sehrijven"]
     assert [f["box"]["page"] for f in flags] == [1, 2]
     assert "het gemeentebestuur van" in str(out["text"])
+
+
+def test_a_flagged_word_with_a_zero_height_box_gets_a_box(monkeypatch: pytest.MonkeyPatch) -> None:
+    dictionary(monkeypatch, WORDS)
+    out = run(
+        page(line("Ik wil sehrijven.", 100, 500, block=0, line=0, conf=0.45, h=0)), review=True
+    )
+    flags = out["review"]["flags"]  # type: ignore[index]
+    assert [f["word"] for f in flags] == ["sehrijven"]
+    assert flags[0]["box"]["h"] == 0
