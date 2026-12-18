@@ -25,3 +25,5 @@ export {
   type CarefulPage,
   type Correction as CarefulCorrection,
 } from "./careful/page.js";
+export * from "./careful/apply.js";
+export * from "./careful/correct.js";
