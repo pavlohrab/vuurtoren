@@ -191,8 +191,10 @@ export function Review() {
     };
   }, [cardKey, autoWord, autoSentence, wordSaying, sentenceSaying, wordFirst, play]);
   useEffect(() => {
-    if (shown && autoWord && wordSaying && !wordFirst) void play("word", wordSaying);
-  }, [shown, autoWord, wordSaying, wordFirst, play]);
+    if (!shown || !autoWord || !wordSaying || wordFirst || wordSaid.current === cardKey) return;
+    wordSaid.current = cardKey;
+    void play("word", wordSaying);
+  }, [shown, autoWord, wordSaying, wordFirst, play, cardKey]);
 
   const refresh = useCallback(async () => {
     const { data } = await queue.refetch();

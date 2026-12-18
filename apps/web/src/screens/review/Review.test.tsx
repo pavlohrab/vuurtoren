@@ -314,6 +314,30 @@ describe("Review", () => {
     expect(said).toEqual(["word-demo4"]);
   });
 
+  it("says a template card's word once with the answer when a fetch changes its clip", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const full = await base.reviewQueue();
+    const template = full.cards.find((c) => c.layout === "template")!;
+    let calls = 0;
+    const reviewQueue = vi.fn(async () => {
+      calls++;
+      const clip = calls > 1 ? "word-demo5" : "word-demo4";
+      const cards = [{ ...template, spoken: "de afspraak", wordAudio: clip }];
+      return { ...full, cards, remaining: 10 + calls };
+    });
+    const { user } = setup("/review", { ...base, reviewQueue });
+    await screen.findByText("de afspraak");
+    await user.keyboard(" ");
+    await screen.findByText("the appointment");
+    await waitFor(() => expect(said).toEqual(["word-demo4"]));
+    const before = reviewQueue.mock.calls.length;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(reviewQueue.mock.calls.length).toBeGreaterThan(before));
+    await fetchedShown(reviewQueue);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(said).toEqual(["word-demo4"]);
+  });
+
   it("plays nothing by itself with autoplay off", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
     await base.saveSettings({ autoplayWord: false });
