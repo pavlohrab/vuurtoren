@@ -142,6 +142,53 @@ for (const w of WIDTHS) {
   });
 }
 
+for (const w of WIDTHS) {
+  test(`A3: a push slides the page; the top bar and the tabs or sidebar stay put (${w})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: w, height: w < 700 ? 915 : 900 });
+    await page.goto("/settings?demo");
+    const link = page.locator("#content a").first();
+    await expect(link).toBeVisible({ timeout: 20000 });
+    await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));
+    const held = page.evaluate(
+      () =>
+        new Promise<{ moving: string[]; groups: Record<string, string> }>((done) => {
+          const look = () => {
+            const all = document.getAnimations();
+            const vt = all.filter((a) =>
+              (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition"),
+            );
+            if (!vt.length) return void requestAnimationFrame(look);
+            for (const a of all) a.pause();
+            const groups: Record<string, string> = {};
+            for (const n of ["topbar", "nav"]) {
+              const cs = getComputedStyle(
+                document.documentElement,
+                `::view-transition-group(${n})`,
+              );
+              // A group that is not there has no size.
+              groups[n] = cs.width === "auto" ? "missing" : cs.animationName;
+            }
+            done({
+              moving: vt
+                .filter((a) => Number(a.effect?.getComputedTiming().activeDuration) > 0)
+                .map((a) => (a.effect as KeyframeEffect).pseudoElement ?? ""),
+              groups,
+            });
+          };
+          look();
+        }),
+    );
+    await link.click();
+    const { moving, groups } = await held;
+    expect(moving).toEqual(expect.arrayContaining(["::view-transition-new(root)"]));
+    expect(moving.filter((m) => !m.endsWith("(root)"))).toEqual([]);
+    expect(groups["nav"]).toBe("none");
+    if (await page.locator(".topbar").isVisible()) expect(groups["topbar"]).toBe("none");
+  });
+}
+
 test("A3: no transition where the browser has no view-transition types", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.addInitScript(() => {

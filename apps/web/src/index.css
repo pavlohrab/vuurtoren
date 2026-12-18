@@ -179,6 +179,18 @@
   background: var(--bg);
   flex: none;
 }
+/* A screen change slides the page only: the top bar and the sidebar (the tabs on a phone) stay
+   where they are and swap at once. */
+.topbar {
+  view-transition-name: topbar;
+}
+.sidebar {
+  view-transition-name: nav;
+}
+::view-transition-group(topbar),
+::view-transition-group(nav) {
+  animation: none;
+}
 .topbar-heading {
   display: flex;
   align-items: baseline;
