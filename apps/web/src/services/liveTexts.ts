@@ -494,7 +494,8 @@ export function createLiveTexts({
 
   /**
    * Add a text through `client`: read it (a page, a PDF, a photo), analyse it, store it.
-   * `layouts`: every page of a scan as read on the phone (`readLayouts`).
+   * `layouts`: every page of a scan as read on the phone (`readLayouts`). `checked` gets a scan's
+   * text once the learner has checked it on the check screen.
    */
   async function importWith(
     client: NlpClient,
@@ -502,6 +503,7 @@ export function createLiveTexts({
     onProgress: ((msg: string) => void) | undefined,
     opts: ImportOptions,
     layouts: OcrTextPage[] = [],
+    checked: { text?: string } = {},
   ): Promise<string> {
     /** OCR, then (when asked for and something looks misread) the learner's review. */
     const recognise = async (file: File): Promise<string> => {
@@ -527,7 +529,7 @@ export function createLiveTexts({
     const readScan = async (scan: {
       id: string;
       pages: number;
-    }): Promise<{ text: string; title?: string }> => {
+    }): Promise<{ text: string; title?: string; checked?: true }> => {
       const scanner = pageScanner();
       if (!scanner) throw new OurError("Scanning pages needs the Android app.");
       // No health answer: send the photos anyway, and the server's answer to the first decides.
@@ -602,7 +604,9 @@ export function createLiveTexts({
       });
       if (checked === null) throw new ImportCancelledError();
       // The server's title is of the text it read: a changed text gets its title from itself.
-      return checked === r.text ? { text: checked, ...title } : { text: checked };
+      return checked === r.text
+        ? { text: checked, ...title, checked: true }
+        : { text: checked, checked: true };
     };
     let title: string;
     let content: string;
@@ -641,10 +645,7 @@ export function createLiveTexts({
       const scanned = await readScan(input.scan);
       content = scanned.text;
       title = input.title?.trim() || scanned.title || titleFrom(content);
-      // Kept with the scan, so a scan whose analysis can't be made now skips reading next time.
-      await pageScanner()
-        ?.keepText(input.scan.id, content)
-        .catch((e: unknown) => console.warn("Could not keep the scan's text:", e));
+      if (scanned.checked) checked.text = content;
     } else {
       onProgress?.("Recognizing text in the photo…");
       content = await recognise(input.file);
@@ -783,16 +784,23 @@ export function createLiveTexts({
       const { client, computer } = importNlp
         ? await importNlp()
         : { client: await nlp(), computer: false };
+      const checked: { text?: string } = {};
       try {
-        return await importWith(client, input, onProgress, opts, layouts);
+        return await importWith(client, input, onProgress, opts, layouts, checked);
       } catch (e) {
-        // No language server answered: the scan waits on the phone, with its checked text.
+        // No language server answered: the scan waits on the phone, with the text the learner
+        // checked, so Finish skips reading it and the check screen.
         if (
           input.kind === "scan" &&
           !opts.signal?.aborted &&
           nlpOutage(e instanceof OurError ? e.cause : e)
-        )
+        ) {
+          if (checked.text !== undefined)
+            await pageScanner()
+              ?.keepText(input.scan.id, checked.text)
+              .catch((w: unknown) => console.warn("Could not keep the scan's text:", w));
           throw new ScanKeptError(computer);
+        }
         // A 404 to /ocr/text: an old build without it, or, from a computer, a phone it no
         // longer knows. A computer that answers its /health is the old build.
         if (e instanceof OurError && e.message === OLD_SERVER_SCAN) {

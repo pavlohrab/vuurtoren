@@ -98,6 +98,8 @@ function fakeBackend(opts: {
   nlpDown?: "unreachable" | "timeout";
   /** `/analyze/text` fails to connect. */
   analyzeDown?: boolean;
+  /** `/analyze/text` answers this status, or an analysis with no tokens (`"incomplete"`). */
+  analyzeFails?: number | "incomplete";
   /** `/ocr/page` and `/ocr/pages`: their status (default 200), the title and the review flags. */
   ocrPage?: {
     status?: number;
@@ -129,6 +131,10 @@ function fakeBackend(opts: {
       throw new DOMException("The operation timed out.", "TimeoutError");
     if (u.includes("/nlp/analyze/text") && opts.analyzeDown)
       throw new TypeError("fetch failed: connection refused");
+    if (u.includes("/nlp/analyze/text") && opts.analyzeFails === "incomplete")
+      return Response.json([]);
+    if (u.includes("/nlp/analyze/text") && opts.analyzeFails)
+      return Response.json({ detail: "Bad text" }, { status: opts.analyzeFails });
     // The reader asks the server's analyzer version once per session.
     if (u.includes("/nlp/health") && opts.healthDown)
       return Response.json({ detail: "down" }, { status: 500 });
@@ -979,7 +985,7 @@ describe("live scan import", () => {
     expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
   });
 
-  it("a checked text is kept before the analysis", async () => {
+  it("a checked text is kept when the server is away for the analysis", async () => {
     const { scanner, services } = await scanSetup({
       analyzeDown: true,
       ocrText: { flags: [FLAG] },
@@ -987,8 +993,53 @@ describe("live scan import", () => {
     await expect(
       services.importText(SCAN, undefined, { review: async () => "Het huis is klein." }),
     ).rejects.toThrow(SAVED_SERVER);
-    expect(scanner.keepText).toHaveBeenCalledWith("s1", "Het huis is klein.");
+    expect(scanner.keepText).toHaveBeenCalledTimes(1);
+    expect(scanner.keepText.mock.calls[0]?.slice(0, 2)).toEqual(["s1", "Het huis is klein."]);
     expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("a text the check screen did not show is not kept", async () => {
+    const { scanner, services } = await scanSetup({ analyzeDown: true });
+    await expect(
+      services.importText(SCAN, undefined, { review: async ({ text }) => text }),
+    ).rejects.toThrow(SAVED_SERVER);
+    expect(scanner.keepText).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an analysis the server refused", { analyzeFails: 422 }],
+    ["a failed analysis", { analyzeFails: 500 }],
+    ["an incomplete analysis", { analyzeFails: "incomplete" as const }],
+  ])("%s does not keep the checked text", async (_name, fails) => {
+    const { scanner, services } = await scanSetup({ ...fails, ocrText: { flags: [FLAG] } });
+    const failed = services.importText(SCAN, undefined, {
+      review: async () => "Het huis is klein.",
+    });
+    await expect(failed).rejects.toThrow();
+    await expect(failed).rejects.not.toBeInstanceOf(ScanKeptError);
+    expect(scanner.keepText).not.toHaveBeenCalled();
+    expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Cancel", undefined],
+    ["the one-hour stop", "time"],
+  ])("%s after the check screen does not keep the checked text", async (_name, reason) => {
+    const { scanner, services } = await scanSetup({
+      analyzeDown: true,
+      ocrText: { flags: [FLAG] },
+    });
+    const stop = new AbortController();
+    await expect(
+      services.importText(SCAN, undefined, {
+        signal: stop.signal,
+        review: async () => {
+          stop.abort(reason);
+          return "Het huis is klein.";
+        },
+      }),
+    ).rejects.toThrow();
+    expect(scanner.keepText).not.toHaveBeenCalled();
   });
 
   it("a draft with checked text goes straight to the analysis", async () => {
