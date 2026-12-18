@@ -110,6 +110,9 @@
   touch-action: pan-y;
   user-select: none;
   transition: transform var(--dur-slow) var(--ease-spring);
+}
+/* The card after an answer rises into place; the first card of a set is just there. */
+.word-stack-card[data-enter] {
   animation: word-stack-in var(--dur-slow) var(--ease-out);
 }
 .word-stack-card:focus-visible {
@@ -271,6 +274,7 @@
 @media (prefers-reduced-motion: reduce) {
   .word-stack-card,
   .word-stack-card[data-leaving],
+  .word-stack-card[data-enter],
   .word-stack-stamp,
   .word-stack-undo {
     transition: none;

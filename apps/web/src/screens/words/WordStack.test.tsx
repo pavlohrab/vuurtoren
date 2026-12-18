@@ -129,6 +129,28 @@ describe("the word stack", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
   });
 
+  it("the first card is just there; the card after an answer comes in; a new set's first is there", async () => {
+    const { user } = setup();
+    await ready();
+    expect(await card()).not.toHaveAttribute("data-enter");
+    const first = await wordOf();
+    await user.keyboard("{ArrowRight}");
+    await waitFor(async () => expect(await wordOf()).not.toBe(first));
+    expect(await card()).toHaveAttribute("data-enter");
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(async () => expect(await wordOf()).toBe(first));
+    expect(await card()).not.toHaveAttribute("data-enter");
+    (await card()).focus();
+    await user.keyboard("{ArrowRight}");
+    await waitFor(async () => expect(await card()).toHaveAttribute("data-enter"));
+    const other = screen
+      .getAllByRole("radio")
+      .find((r) => r.getAttribute("aria-checked") !== "true")!;
+    await user.click(other);
+    await waitFor(() => expect(other).toHaveAttribute("aria-checked", "true"));
+    expect(await card()).not.toHaveAttribute("data-enter");
+  });
+
   it("a button flies the card in --dur from where it is", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
     try {
