@@ -1279,6 +1279,80 @@ describe("a phone and its computer at home", () => {
     });
   });
 
+  it("the same computer's new code pairs again only when the computer refused this phone", async () => {
+    const clock = { t: Date.UTC(2026, 10, 25, 9) };
+    const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");
+    const [OLD, NEW, FP] = [
+      "https://192.168.1.20:47120",
+      "https://192.168.1.31:47120",
+      "ab".repeat(32),
+    ];
+    const laptop = await device("aaaaaaaaaaaa", server.fetch, clock);
+    await laptop.sync.services.setUpSync(
+      { kind: "server", url: OLD, token: "ksync_phone" },
+      "start",
+      PASS,
+      "Laptop",
+    );
+    let home = OLD;
+    const desktop = {
+      fetch: async (req: {
+        url: string;
+        method: string;
+        headers: Record<string, string>;
+        body?: Uint8Array;
+      }) => {
+        if (!req.url.startsWith(home)) throw new Error("No route to host");
+        const r = await server.fetch(req.url, {
+          method: req.method,
+          headers: req.headers,
+          // The pairing server reads its JSON as text.
+          body: req.body ? new TextDecoder().decode(req.body) : null,
+        });
+        return {
+          status: r.status,
+          headers: Object.fromEntries(r.headers),
+          body: new Uint8Array(await r.arrayBuffer()),
+        };
+      },
+    } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
+    const tokens = memTokens();
+    await tokens.save("ksync_phone");
+    const phone = await device("bbbbbbbbbbbb", server.fetch, clock, {
+      tokens,
+      phone: true,
+      desktop,
+    });
+    await phone.sync.services.setUpSync(
+      { kind: "server", url: OLD, token: "", kept: true, pinned: FP },
+      "join",
+      PASS,
+      "Phone",
+    );
+    // The new code is scanned while the computer's port is still blocked: the new address is
+    // kept and sync tries it again by itself. No new pairing, no second entry on the computer.
+    home = "https://nowhere";
+    await expect(
+      phone.sync.services.connectServer({ server: NEW, code: "ABCDE-FGHJK", pinned: FP }, ""),
+    ).rejects.toThrow(/Cannot reach your computer/);
+    expect(await phone.sync.services.syncStatus()).toMatchObject({
+      place: { computer: true, pinned: FP },
+    });
+    expect(server.paired).toEqual([]);
+    expect(tokens.token).toBe("ksync_phone");
+    home = NEW;
+    expect((await phone.sync.services.syncNow()).error).toBeNull();
+    // The computer removed this phone (its token is refused): the code pairs it again.
+    await tokens.save("ksync_removed");
+    const again = await phone
+      .reopen()
+      .services.connectServer({ server: NEW, code: "ABCDE-FGHJK", pinned: FP }, "");
+    // (This computer hands over no key, so the phone then joins with the passphrase.)
+    expect(again).toMatchObject({ error: null });
+    expect(server.paired).toHaveLength(1);
+    expect(tokens.token).toBe("ksync_phone");
+  });
+
   it("a phone that lost its token for the computer says so", async () => {
     const clock = { t: Date.UTC(2026, 10, 25, 9) };
     const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");

@@ -884,8 +884,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
             try {
               await run(moved, await keyFromRaw(key), onProgress);
               synced = true;
-            } catch {
-              // Below: pair again with the code just scanned.
+            } catch (e) {
+              // Out of reach for now (a firewall, the Wi-Fi): the new address stays saved and
+              // sync tries it again. Only a refused token pairs again, below.
+              if (!isRefused(e)) throw e;
             }
           }
           if (synced) {
