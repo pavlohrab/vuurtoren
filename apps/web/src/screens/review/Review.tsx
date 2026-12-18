@@ -32,7 +32,7 @@ import { sanitizeCardHtml } from "./sanitize.js";
 import { useMediaUrls } from "./useMedia.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { PlayButton, useSay } from "../../audio/useSay.js";
-import type { Saying } from "../../audio/play.js";
+import { type Saying, stopSaying } from "../../audio/play.js";
 import { useSwipe } from "./useSwipe.js";
 import "./review.css";
 
@@ -169,17 +169,23 @@ export function Review() {
   // once per card: a fetch that changes the card's sentence or clips does not start it again.
   const wordSaid = useRef("");
   const sentenceSaid = useRef("");
-  // A fetch during the word runs this again: that run waits for the same word to end too.
-  const wordDone = useRef<Promise<unknown>>(Promise.resolve());
+  // A fetch during the word runs this again: that run waits for the same word to end too. The
+  // next card does not wait for it.
+  const wordDone = useRef<{ key: string; done: Promise<unknown> }>({
+    key: "",
+    done: Promise.resolve(),
+  });
+  // The last card's word or sentence stops as the next card shows.
+  useEffect(() => () => stopSaying(), [cardKey]);
   useEffect(() => {
     if (!cardKey || !wordFirst) return;
     let stopped = false;
     void (async () => {
       if (autoWord && wordSaying && wordSaid.current !== cardKey) {
         wordSaid.current = cardKey;
-        wordDone.current = play("word", wordSaying);
+        wordDone.current = { key: cardKey, done: play("word", wordSaying) };
       }
-      await wordDone.current;
+      if (wordDone.current.key === cardKey) await wordDone.current.done;
       if (stopped || !autoSentence || !sentenceSaying || sentenceSaid.current === cardKey) return;
       await new Promise((r) => setTimeout(r, SENTENCE_PAUSE_MS));
       if (stopped || sentenceSaid.current === cardKey) return;

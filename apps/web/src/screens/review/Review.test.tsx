@@ -13,6 +13,8 @@ import { sanitizeCardHtml } from "./sanitize.js";
 const said = vi.hoisted(() => [] as string[]);
 // A word clip this long (ms), when set: its end is logged too ("end word-demo1").
 const wordMs = vi.hoisted(() => ({ value: 0 }));
+// How often what was playing was stopped.
+const stops = vi.hoisted(() => ({ value: 0 }));
 vi.mock("../../audio/play.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../audio/play.js")>();
   return {
@@ -26,6 +28,10 @@ vi.mock("../../audio/play.js", async (importOriginal) => {
         return "clip" as const;
       }
       return real.say(...args);
+    },
+    stopSaying: () => {
+      stops.value++;
+      real.stopSaying();
     },
   };
 });
@@ -288,6 +294,59 @@ describe("Review", () => {
     expect(await screen.findByText("Mijn fiets is nieuw.")).toBeVisible();
     await waitFor(() => expect(said).toHaveLength(3), { timeout: 4000 });
     expect(said).toEqual(["word-demo1", "end word-demo1", "sentence-demo1"]);
+  });
+
+  it("does not hold the next card's sentence for the last card's word", async () => {
+    wordMs.value = 1500;
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const full = await base.reviewQueue();
+    const [a, b] = full.cards;
+    let answered = false;
+    // The next card has no word to say, only its sentence.
+    const next: ReviewCard = { ...b!, spoken: undefined, wordAudio: undefined };
+    const reviewQueue = vi.fn(async () => {
+      const cards = answered ? [next] : [a!, next];
+      return { ...full, cards, remaining: cards.length };
+    });
+    const answerReview = async (...args: Parameters<AppServices["answerReview"]>) => {
+      answered = true;
+      return base.answerReview(...args);
+    };
+    const { user } = setup("/review", { ...base, reviewQueue, answerReview });
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(said).toEqual(["word-demo1"]));
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    await waitFor(() => expect(said.some((x) => x.startsWith("sentence-"))).toBe(true), {
+      timeout: 4000,
+    });
+    expect(said).not.toContain("end word-demo1");
+  });
+
+  it("stops the last card's word when the next card shows", async () => {
+    wordMs.value = 1500;
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    await base.saveSettings({ autoplaySentence: false });
+    const full = await base.reviewQueue();
+    const [a, b] = full.cards;
+    let answered = false;
+    const next: ReviewCard = { ...b!, spoken: undefined, wordAudio: undefined };
+    const reviewQueue = vi.fn(async () => {
+      const cards = answered ? [next] : [a!, next];
+      return { ...full, cards, remaining: cards.length };
+    });
+    const answerReview = async (...args: Parameters<AppServices["answerReview"]>) => {
+      answered = true;
+      return base.answerReview(...args);
+    };
+    const { user } = setup("/review", { ...base, reviewQueue, answerReview });
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(said).toEqual(["word-demo1"]));
+    stops.value = 0;
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    await waitFor(() => expect(stops.value).toBeGreaterThan(0));
+    expect(said).toEqual(["word-demo1"]);
   });
 
   it("says a template card's word once with the answer, across a fetch of the queue", async () => {
