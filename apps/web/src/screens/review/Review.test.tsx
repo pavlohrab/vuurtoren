@@ -303,7 +303,9 @@ describe("Review", () => {
     const [a, b] = full.cards;
     let answered = false;
     // The next card has no word to say, only its sentence.
-    const next: ReviewCard = { ...b!, spoken: undefined, wordAudio: undefined };
+    const next: ReviewCard = { ...b! };
+    delete next.spoken;
+    delete next.wordAudio;
     const reviewQueue = vi.fn(async () => {
       const cards = answered ? [next] : [a!, next];
       return { ...full, cards, remaining: cards.length };
@@ -330,7 +332,9 @@ describe("Review", () => {
     const full = await base.reviewQueue();
     const [a, b] = full.cards;
     let answered = false;
-    const next: ReviewCard = { ...b!, spoken: undefined, wordAudio: undefined };
+    const next: ReviewCard = { ...b! };
+    delete next.spoken;
+    delete next.wordAudio;
     const reviewQueue = vi.fn(async () => {
       const cards = answered ? [next] : [a!, next];
       return { ...full, cards, remaining: cards.length };

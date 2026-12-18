@@ -154,11 +154,14 @@ for (const w of WIDTHS) {
     const held = page.evaluate(
       () =>
         new Promise<{ moving: string[]; groups: Record<string, string> }>((done) => {
+          // No transition within 5 s: nothing moved, and the checks below say so.
+          const until = performance.now() + 5000;
           const look = () => {
             const all = document.getAnimations();
             const vt = all.filter((a) =>
               (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition"),
             );
+            if (!vt.length && performance.now() > until) return done({ moving: [], groups: {} });
             if (!vt.length) return void requestAnimationFrame(look);
             for (const a of all) a.pause();
             const groups: Record<string, string> = {};
@@ -182,6 +185,7 @@ for (const w of WIDTHS) {
     );
     await link.click();
     const { moving, groups } = await held;
+    expect(moving, "no view transition ran within 5 s of the click").not.toEqual([]);
     expect(moving).toEqual(expect.arrayContaining(["::view-transition-new(root)"]));
     expect(moving.filter((m) => !m.endsWith("(root)"))).toEqual([]);
     expect(groups["nav"]).toBe("none");
