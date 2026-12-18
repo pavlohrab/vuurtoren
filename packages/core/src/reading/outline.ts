@@ -20,18 +20,44 @@ const NO_HEADING_END = ".!?…:\"')]»,;";
 const length = (s: string): number => [...s].length;
 const lastChar = (s: string): string => [...s].at(-1) ?? "";
 
+/** `_QUOTES` in server/nlp cleanup.py: typographic quotes to ASCII. */
+const QUOTES: Record<string, string> = {
+  "\u2018": "'",
+  "\u2019": "'",
+  "\u201a": "'",
+  "\u201b": "'",
+  "\u201c": '"',
+  "\u201d": '"',
+  "\u201e": '"',
+  "\u201f": '"',
+  "\u00ab": '"',
+  "\u00bb": '"',
+};
+
+/** What Python's rule sees after `normalize_text`: NFC, no soft hyphens or invisibles, ASCII quotes. */
+function normalize(s: string): string {
+  return s
+    .normalize("NFC")
+    .replace(/\u00ad|\u200b|\u200c|\u200d|\u2060|\ufeff/g, "")
+    .replace(/[\u2018\u2019\u201a\u201b\u201c\u201d\u201e\u201f\u00ab\u00bb]/g, (q) => QUOTES[q]!)
+    .trim();
+}
+
 /**
  * Port of `_is_heading` (server/nlp cleanup.py): short, no sentence end, at the start or after
  * a sentence. `longest` is the length of the longest line around it. Lengths count code points.
+ * Both lines are normalized first, as Python only sees text after `normalize_text`.
  */
-export function isHeadingLine(line: string, prev: string | null, longest: number): boolean {
+export function isHeadingLine(rawLine: string, rawPrev: string | null, longest: number): boolean {
+  const line = normalize(rawLine);
+  const prev = rawPrev === null ? null : normalize(rawPrev);
   if (!line) return false;
   return (
     (!prev || SENTENCE_END.includes(lastChar(prev))) &&
     longest >= 40 &&
     length(line) <= Math.min(80, 0.6 * longest) &&
     !NO_HEADING_END.includes(lastChar(line)) &&
-    /^\p{Lu}/u.test(line)
+    /^\p{Uppercase}/u.test(line)
   );
 }
 
@@ -64,7 +90,7 @@ export function guessOutline(content: string): OutlineEntry[] {
   for (let k = 0; k + 1 < p.length; k++) {
     const cur = p[k]!;
     const next = p[k + 1]!;
-    if (isHeadingLine(cur.text, p[k - 1]?.text ?? null, length(next.text))) {
+    if (isHeadingLine(cur.text, p[k - 1]?.text ?? null, length(normalize(next.text)))) {
       out.push({ level: 2, text: cur.text, char: cur.start });
     }
   }

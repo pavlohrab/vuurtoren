@@ -27,6 +27,39 @@ describe("isHeadingLine", () => {
   it("treats an empty prev as none", () => {
     expect(isHeadingLine("De trein naar Amsterdam", "", 40)).toBe(true);
   });
+
+  // Python's rule only sees text after normalize_text, which makes typographic quotes ASCII.
+  it("does not take a line ending in a typographic closing quote as a heading", () => {
+    expect(isHeadingLine("Ze zei: „Goed.”", "Hij bleef thuis.", 80)).toBe(false);
+    expect(isHeadingLine("Ze zei: ‘Goed.’", "Hij bleef thuis.", 80)).toBe(false);
+    expect(isHeadingLine("Ze zei: «Goed.»", "Hij bleef thuis.", 80)).toBe(false);
+  });
+
+  it("does not count a typographic closing quote after a sentence end as one", () => {
+    // In Python `.”` becomes `."`, and `"` is not a sentence end.
+    expect(isHeadingLine("De trein naar Amsterdam", "Ze zei: „Goed.”", 80)).toBe(false);
+  });
+
+  it("counts code points of the normalized line", () => {
+    // "é" as e + U+0301 is one code point after NFC: 48 of them fit 0.6 * 80.
+    const line = `De${"e\u0301".repeat(46)}`;
+    expect(isHeadingLine(line, null, 80)).toBe(true);
+  });
+});
+
+describe("guessOutline with typographic quotes", () => {
+  it("does not guess a dialogue line as a heading", () => {
+    const content =
+      "Hij keek naar buiten en zag dat het regende, dus hij bleef thuis.\n\nZe zei: „Goed.”\n\n" +
+      "Daarna liepen ze samen naar het station in de stad, waar de trein al stond te wachten.";
+    expect(guessOutline(content)).toEqual([]);
+  });
+
+  it("measures the next paragraph after normalizing", () => {
+    // 62 code points as typed, 32 after NFC: too short for a heading above it.
+    const content = `De trein naar Amsterdam\n\nE${"e\u0301".repeat(30)}.`;
+    expect(guessOutline(content)).toEqual([]);
+  });
 });
 
 describe("paragraphStarts", () => {

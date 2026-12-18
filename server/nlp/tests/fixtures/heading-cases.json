@@ -166,5 +166,33 @@
     "longest": 200,
     "heading": true,
     "why": "prev ending decides with a long prev"
+  },
+  {
+    "line": "Ⅷ De trein naar Amsterdam",
+    "prev": null,
+    "longest": 80,
+    "heading": true,
+    "why": "starts with an Other_Uppercase numeral"
+  },
+  {
+    "line": "Ⓐ De trein naar Amsterdam",
+    "prev": null,
+    "longest": 80,
+    "heading": true,
+    "why": "starts with an Other_Uppercase letter"
+  },
+  {
+    "line": "De trein 🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆",
+    "prev": null,
+    "longest": 40,
+    "heading": true,
+    "why": "24 code points with emoji, 39 UTF-16 units"
+  },
+  {
+    "line": "De trein 🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆🚆",
+    "prev": null,
+    "longest": 40,
+    "heading": false,
+    "why": "25 code points with emoji"
   }
 ]
