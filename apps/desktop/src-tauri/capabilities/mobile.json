@@ -28,7 +28,6 @@
     "allow-audio-clip",
     "allow-audio-install",
     "allow-audio-remove",
-    "allow-app-exit",
     "allow-page-scan-available",
     "allow-page-scan",
     "allow-page-scan-list",

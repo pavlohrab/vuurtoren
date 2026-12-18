@@ -85,6 +85,7 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(ListenBridge(), "VuurtorenListen")
     webView.addJavascriptInterface(KeysBridge(), "VuurtorenKeys")
     webView.addJavascriptInterface(ScreenBridge(), "VuurtorenScreen")
+    webView.addJavascriptInterface(AppBridge(), "VuurtorenApp")
     this.webView = webView
     startTts()
     ViewCompat.setOnApplyWindowInsetsListener(webView) { view, windowInsets ->
@@ -283,6 +284,19 @@ class MainActivity : TauriActivity() {
       js("window.__vuurtorenVolumeKey && window.__vuurtorenVolumeKey($dir, ${event.repeatCount})")
     }
     return true
+  }
+
+  /**
+   * Back on the start of a tab (apps/web/src/shell/backStack.ts): the app goes to the background
+   * and stays alive, as Android does for a root screen. Finishing the activity made Tauri end
+   * the process with exit(), which crashed the threads still running and closed a launch made
+   * in that second.
+   */
+  private inner class AppBridge {
+    @JavascriptInterface
+    fun leave() {
+      runOnUiThread { moveTaskToBack(true) }
+    }
   }
 
   // Focus mode in the reader: hide the status and navigation bars (a swipe from the edge shows

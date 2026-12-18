@@ -204,7 +204,10 @@
         },
       }),
       // Android Back (button or gesture). While the page listens, Tauri's app plugin hands every
-      // Back to it instead of going back in the WebView or closing the app; `exit` leaves.
+      // Back to it instead of going back in the WebView or closing the app; `exit` leaves by
+      // moving the app to the background (MainActivity), as Android does for a root screen.
+      // Tauri's exit ended the process, which crashed the threads still running and closed a
+      // launch made in that second.
       back:
         OS === "android"
           ? Object.freeze({
@@ -233,7 +236,8 @@
                 };
               },
               exit: function () {
-                return invoke("app_exit");
+                window.VuurtorenApp.leave();
+                return Promise.resolve();
               },
             })
           : undefined,
