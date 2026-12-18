@@ -22,7 +22,7 @@ export const PRESETS: readonly ProviderPreset[] = [
     defaultModel: "claude-sonnet-5-5",
     needsKey: true,
     jsonMode: false,
-    note: "Needs an API key from console.anthropic.com (a claude.ai login does not work here).",
+    note: "Anthropic needs an API key from console.anthropic.com. A claude.ai login does not work here.",
   },
   {
     id: "openai",

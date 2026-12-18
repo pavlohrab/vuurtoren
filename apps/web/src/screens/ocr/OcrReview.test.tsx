@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -222,7 +222,9 @@ describe("OCR review in Import", () => {
     await user.click(screen.getByRole("button", { name: "More for this text" }));
     await user.click(await screen.findByRole("menuitem", { name: "Accept all suggestions" }));
     expect(screen.getByRole("status")).toHaveTextContent("All 4 words checked.");
-    await user.click(screen.getByRole("button", { name: "Import" }));
+    // The back link above the title is also "Add text": press the one beside Cancel.
+    const checkActions = screen.getByRole("button", { name: "Cancel" }).parentElement!;
+    await user.click(within(checkActions).getByRole("button", { name: "Add text" }));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
     const id = history.location.pathname.split("/").pop() ?? "";
     const view = await services.getReading(id);

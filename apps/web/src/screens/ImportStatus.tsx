@@ -24,7 +24,7 @@ export function ImportStatus({ job, onRetry, busy = false }: ImportStatusProps) 
         error={cause ?? new OurError(job.error ?? "")}
         // Failed in an earlier visit: shown, not announced again.
         role={cause === undefined ? "status" : "alert"}
-        title="This text could not be added. Try again."
+        title="This text could not be added."
         onRetry={job.canRetry ? onRetry : undefined}
         retryDisabled={busy}
         actions={
@@ -66,7 +66,7 @@ export function ImportStatus({ job, onRetry, busy = false }: ImportStatusProps) 
       <p className="import-status-hint">
         You can leave this page. The text goes to Your texts on Read when it is ready.
         {file
-          ? " If some words in a photo or a scanned PDF may be misread, Add text asks you to check them."
+          ? " If text recognition may have misread some words in a photo or a scanned PDF, Add text asks you to check them."
           : null}
       </p>
       {/* Saved to Your texts already: too late to cancel, so Remove only takes it off the list. */}

@@ -273,13 +273,13 @@ describe("Scan pages on Android", () => {
       return new Promise<string>(() => {});
     }) as unknown as AppServices["importText"];
 
-  it("no words to check: the original and the plain lede", async () => {
+  it("no words to check: the original and no lede", async () => {
     fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
     const user = phone({ importText: checkScreen("Het huis.", [2]) });
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     await screen.findByRole("heading", { name: "Check the text" });
-    expect(screen.getByText("Check the text against the original, then import.")).toBeVisible();
     expect(screen.queryByText(/Underlined words/)).toBeNull();
+    expect(document.querySelector(".page-lede")).toBeNull();
     expect(screen.getByText("No text was found on page 2.")).toBeVisible();
     expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute(
       "src",
@@ -361,7 +361,7 @@ describe("Scan pages on Android", () => {
     const user = phone({ importText: checkScreen("", [1, 2]) });
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     expect(await screen.findByRole("heading", { name: "No text found" })).toBeVisible();
-    expect(screen.getByText("No text was found on these pages.")).toBeVisible();
+    expect(screen.getByText("Scan the pages again, or choose a photo of them.")).toBeVisible();
     expect(screen.queryByText(/No text was found on pages 1 and 2/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(fake.scan).toHaveBeenCalledTimes(2));
@@ -623,7 +623,7 @@ describe("Scan pages on Android", () => {
     ]);
     await user.click(scan);
     expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
-    expect(screen.queryByText("This text could not be added. Try again.")).toBeNull();
+    expect(screen.queryByText("This text could not be added.")).toBeNull();
     expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
     const saved = screen.getByRole("region", { name: "Saved scans" });
     expect(await within(saved).findByText(FINISH_NO_SERVER)).toBeVisible();

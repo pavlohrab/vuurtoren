@@ -50,7 +50,7 @@ export const A2_EXAM: ExamInfo = {
       en: "Reading",
       minutes: 65,
       format:
-        "On a computer. Short everyday texts (letters, signs, ads, timetables, e-mails) with multiple-choice questions.",
+        "You take this part on a computer. It has short everyday texts (letters, signs, ads, timetables, e-mails) with multiple-choice questions.",
       items: "about 25 questions",
       passEstimate: 0.72,
       passRule: "about 18 of 25 (estimate)",

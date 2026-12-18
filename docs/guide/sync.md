@@ -29,7 +29,7 @@ Everything happens in **Settings → Your devices**.
 
 **Just your computer and an Android phone?** On the computer, choose Connect a phone → Show the QR
 code, and scan the QR code with the phone. There's no passphrase to make up. Keep the recovery key
-the computer shows you once. On the same Wi-Fi, the phone can also add texts through the computer.
+the computer shows you once.
 More on [Vuurtoren on your phone](../phones.md).
 
 For the other options:
