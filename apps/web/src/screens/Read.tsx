@@ -59,7 +59,7 @@ import { readLastText } from "../lastText.js";
 import "./library/library.css";
 import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
 import { plural } from "../format.js";
-import { useBrowserAppAlone, useCanAddTexts } from "../platform/canAddTexts.js";
+import { useBrowserAppAlone, useAddTextOffered } from "../platform/canAddTexts.js";
 
 type View = "shelves" | "all";
 const VIEW_KEY = "vuurtoren.library.view";
@@ -143,7 +143,7 @@ export function shelfDrop(
  */
 export function Read() {
   // A phone without its server cannot prepare a text: its texts come from the computer.
-  const canAdd = useCanAddTexts();
+  const canAdd = useAddTextOffered();
   const alone = useBrowserAppAlone();
   const services = useServices();
   const navigate = useNavigate();

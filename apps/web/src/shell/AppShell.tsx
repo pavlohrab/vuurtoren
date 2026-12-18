@@ -60,7 +60,7 @@ import { useBackClose } from "./backStack.js";
 import { SidebarNav, type FixedRoute } from "./SidebarNav.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
-import { useCanAddTexts } from "../platform/canAddTexts.js";
+import { useAddTextOffered } from "../platform/canAddTexts.js";
 
 /** The demo is slow in Firefox (its book pages and effects), so its bar says so there. */
 
@@ -115,7 +115,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [theme, setTheme] = useTheme();
-  const canAdd = useCanAddTexts();
+  const canAdd = useAddTextOffered();
   const { notice, demo, onLeaveDemo, desktop } = useAppInfo();
   const qc = useQueryClient();
   useAutoSync(services, qc);

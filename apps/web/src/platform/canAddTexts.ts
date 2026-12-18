@@ -4,7 +4,8 @@
  * is not offered on the phone: its texts come from the computer through sync. A phone paired with
  * its computer adds texts through it, and Add text says what is needed while the computer is away.
  * Not while a phone's server can't be reached: a text added then would wait without an analysis.
- * Nor in the browser app without a server.
+ * Nor in the browser app without a server. Add text itself stays offered then
+ * (`useAddTextOffered`): a scan is kept on the phone and finished once the server answers.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
@@ -43,7 +44,8 @@ export function useBrowserAppAlone(): boolean {
   return useBrowserAppState() === "alone";
 }
 
-export function useCanAddTexts(): boolean {
+/** Where a new text can be prepared now, and whether Add text is offered at all. */
+function useAddTexts(): { offered: boolean; now: boolean } {
   const services = useServices();
   const state = useBrowserAppState();
   const phone = currentDevice().kind === "android";
@@ -56,8 +58,21 @@ export function useCanAddTexts(): boolean {
     degradedEntries().some((e) => e.source === "nlp"),
   );
   // The browser app alone has no language server to prepare a text: its stories only.
-  if (state === "alone" || state === "unknown") return false;
-  if (!phone) return true;
+  if (state === "alone" || state === "unknown") return { offered: false, now: false };
+  if (!phone) return { offered: true, now: true };
   const place = sync.isSuccess ? sync.data.place : null;
-  return place?.kind === "server" && (place.computer === true || !away);
+  if (place?.kind !== "server") return { offered: false, now: false };
+  return { offered: true, now: place.computer === true || !away };
+}
+
+export function useCanAddTexts(): boolean {
+  return useAddTexts().now;
+}
+
+/**
+ * Whether Add text is offered. A phone synced with its server keeps it while the server can't be
+ * reached: a scan then waits on the phone as a draft, and the tabs that need the server say so.
+ */
+export function useAddTextOffered(): boolean {
+  return useAddTexts().offered;
 }

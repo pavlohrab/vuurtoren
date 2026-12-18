@@ -4,7 +4,8 @@
  * Wi-Fi with Vuurtoren open (checked every 15 s while Add text is open).
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { degradedEntries, subscribeDegraded } from "../services/degraded.js";
 import { useServices } from "../services/context.js";
 import { currentDevice } from "./index.js";
 
@@ -29,15 +30,23 @@ export function useImportServer(): ImportServer {
     refetchInterval: 15_000,
     retry: false,
   });
-  // Whether Photo is offered, and how scans are read, depend on the computer's language server:
-  // ask again as soon as the computer comes or goes, not after the 5 minutes that answer is kept.
+  // A server reported away (its outage ends when it answers again, `useLanguageRecheck`).
+  const away = useSyncExternalStore(subscribeDegraded, () =>
+    degradedEntries().some((e) => e.source === "nlp"),
+  );
+  // Whether Photo is offered, and how scans are read, depend on the language server (the
+  // server's or the computer's): ask again as soon as it comes or goes, not after the 5 minutes
+  // that answer is kept.
   const qc = useQueryClient();
   const ready = reachable.data?.ready;
+  const seen = useRef<{ ready: boolean | undefined; away: boolean }>({ ready: undefined, away });
   useEffect(() => {
-    if (ready === undefined) return;
+    const before = seen.current;
+    seen.current = { ready, away };
+    if ((ready === undefined || ready === before.ready) && away === before.away) return;
     void qc.invalidateQueries({ queryKey: ["ocr-available"] });
     void qc.invalidateQueries({ queryKey: ["scan-note"] });
-  }, [ready, qc]);
+  }, [ready, away, qc]);
   if (!phone) return "ready";
   if (!sync.isSuccess) return "checking";
   if (place === null) return "none";

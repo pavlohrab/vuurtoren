@@ -75,7 +75,7 @@ import { dictionaryCard, useWordEntry } from "../reader/WordEntry.js";
 import { PracticeStepLine } from "../PracticeLadder.js";
 import { type StackChoice, WordStack } from "./WordStack.js";
 import "./words.css";
-import { useCanAddTexts } from "../../platform/canAddTexts.js";
+import { useAddTextOffered } from "../../platform/canAddTexts.js";
 
 export const PAGE_SIZE = 50;
 
@@ -407,7 +407,7 @@ export function Words() {
 }
 
 function WordsList() {
-  const canAdd = useCanAddTexts();
+  const canAdd = useAddTextOffered();
   const services = useServices();
   const toast = useToast();
   const native = useNativeMode();

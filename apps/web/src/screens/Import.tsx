@@ -29,7 +29,7 @@ import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
 import { NoTextFound, emptyPagesLine } from "./import/NoTextFound.js";
 import { scanUnavailableLine, type ScanUnavailable } from "../platform/pageScan.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
-import { ADD_TEXTS_ELSEWHERE } from "../services/errors.js";
+import { ADD_TEXTS_ELSEWHERE, NO_LANGUAGE_SERVER_SAID } from "../services/errors.js";
 import { DOWNLOAD_URL } from "../platform/demoSite.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { useImportServer } from "../platform/importServer.js";
@@ -286,10 +286,13 @@ export function ImportScreen() {
   const canAddTexts = useCanAddTexts();
   const canFinish = canAddTexts && importServer === "ready";
   // Why Finish waits, under Saved scans. A paired computer's trouble already stands at the top.
+  // A phone synced with its server that can't reach it now: Scan pages keeps the scan on the
+  // phone, and Paste, Web link and PDF say that they need the server.
+  const serverAway = importServer === "ready" && !canAddTexts;
   const finishWaits =
     importServer === "none"
       ? "You can finish a saved scan once your phone is connected to your server or your computer."
-      : importServer === "ready" && !canAddTexts
+      : serverAway
         ? "You can finish a saved scan when your server can be reached."
         : null;
   /** The last scan was saved on the phone because no language server answered: where it waits. */
@@ -388,7 +391,8 @@ export function ImportScreen() {
     const file = kind === "pdf" ? pdfFile : imageFile;
     return file ? { kind, file, ...(title.trim() ? { title: title.trim() } : {}) } : null;
   };
-  const ready = input() !== null;
+  const needsServer = serverAway && kind !== "image" && tab !== "story";
+  const ready = input() !== null && !needsServer;
 
   // The import runs in textImports, so leaving the page does not stop it or hide it.
   const run: ImportRun = (payload, { onProgress, ...opts }) =>
@@ -738,6 +742,10 @@ export function ImportScreen() {
           </Link>
           , or add the text on your computer: it comes here when you sync.
         </div>
+      ) : needsServer ? (
+        <div className="k-hint import-needs-server" role="note">
+          {NO_LANGUAGE_SERVER_SAID}
+        </div>
       ) : typeof importServer === "object" ? (
         <div className="k-hint import-needs-server" role="note">
           {importServer.trouble}
@@ -770,7 +778,7 @@ export function ImportScreen() {
               }}
             >
               {fields[kind]}
-              {!ocr && kind === "pdf" ? (
+              {!ocr && !serverAway && kind === "pdf" ? (
                 <p className="k-hint" role="note" style={{ margin: 0 }}>
                   The server that prepares texts can't read scanned pages. A PDF with text in it
                   works.
