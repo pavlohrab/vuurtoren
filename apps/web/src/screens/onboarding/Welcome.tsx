@@ -61,7 +61,7 @@ import { ONBOARDING_DRAFT } from "./unfinished.js";
 import "./onboarding.css";
 import { readLocalJSON, writeLocal, writeLocalJSON } from "../../storage/local.js";
 import { runAnkiSync } from "../../shell/ankiSync.js";
-import { useCanAddTexts } from "../../platform/canAddTexts.js";
+import { useAddTextOffered } from "../../platform/canAddTexts.js";
 import {
   type LevelEstimate,
   LevelCheck,
@@ -184,7 +184,7 @@ function writeDraft(d: Draft | null): void {
 }
 
 export function Welcome() {
-  const canAdd = useCanAddTexts();
+  const canAdd = useAddTextOffered();
   const services = useServices();
   const qc = useQueryClient();
   const navigate = useNavigate();

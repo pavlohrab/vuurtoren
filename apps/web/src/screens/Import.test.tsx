@@ -1,10 +1,14 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { currentDevice } from "../platform/index.js";
-import { COMPUTER_AWAY, SCAN_WORDS_NO_PHOTOS } from "../services/errors.js";
+import {
+  COMPUTER_AWAY,
+  NO_LANGUAGE_SERVER_SAID,
+  SCAN_WORDS_NO_PHOTOS,
+} from "../services/errors.js";
 import { createMockServices } from "../services/mock.js";
 import { ImportCancelledError, ScanKeptError } from "../services/ocrReview.js";
 import { createRepository } from "@app/db";
@@ -776,6 +780,87 @@ describe("Scan pages on Android", () => {
     }
   });
 
+  it("a server that can't be reached: a submitted form sends nothing", async () => {
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = phone({ importText });
+    await user.click(await screen.findByRole("tab", { name: "Paste" }));
+    await user.type(screen.getByLabelText("Dutch text"), "Het huis is groot.");
+    act(() => reportDegraded("nlp", "The server that prepares texts is not answering."));
+    try {
+      expect(screen.getByRole("button", { name: "Add text" })).toBeDisabled();
+      // Enter in a field, or a submit from code: the form's own submit path.
+      fireEvent.submit(screen.getByRole("button", { name: "Add text" }).closest("form")!);
+      await act(async () => {});
+      expect(importText).not.toHaveBeenCalled();
+    } finally {
+      clearDegraded("nlp");
+    }
+  });
+
+  it("a server that can't be reached: Retry of a failed text waits for it", async () => {
+    const importText = vi.fn(async () => {
+      throw new Error("The server did not answer.");
+    });
+    const user = phone({ importText });
+    await user.click(await screen.findByRole("tab", { name: "Paste" }));
+    await user.type(screen.getByLabelText("Dutch text"), "Het huis is groot.");
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(retry).toBeEnabled();
+    act(() => reportDegraded("nlp", "The server that prepares texts is not answering."));
+    try {
+      expect(retry).toBeDisabled();
+      fireEvent.click(retry);
+      await act(async () => {});
+      expect(importText).toHaveBeenCalledTimes(1);
+    } finally {
+      clearDegraded("nlp");
+    }
+    await waitFor(() => expect(retry).toBeEnabled());
+  });
+
+  it("a server that can't be reached while it still says it reads photos: Scan pages stays, Choose photo waits", async () => {
+    // `/health` answered with ocr before the outage was reported.
+    phone({ ocrAvailable: async () => true });
+    expect(await screen.findByRole("button", { name: /Choose photo/ })).toBeVisible();
+    act(() => reportDegraded("nlp", "The server that prepares texts is not answering."));
+    try {
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: /Choose photo/ })).toBeNull(),
+      );
+      expect(screen.getByRole("button", { name: /Scan pages/ })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Add text" })).toBeDisabled();
+    } finally {
+      clearDegraded("nlp");
+    }
+  });
+
+  it("a server that can't be reached, on a phone without the scanner: a chosen photo waits for it", async () => {
+    fake.available.mockResolvedValue({ ok: false, reason: "no-play-services" });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = phone({ importText, ocrAvailable: async () => true });
+    await user.upload(
+      await screen.findByLabelText("Choose photo"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    const add = screen.getByRole("button", { name: "Add text" });
+    expect(add).toBeEnabled();
+    act(() => reportDegraded("nlp", "The server that prepares texts is not answering."));
+    try {
+      expect(add).toBeDisabled();
+      expect(
+        screen.queryAllByRole("note").some((n) => n.textContent === NO_LANGUAGE_SERVER_SAID),
+      ).toBe(true);
+      fireEvent.submit(add.closest("form")!);
+      await act(async () => {});
+      expect(importText).not.toHaveBeenCalled();
+    } finally {
+      clearDegraded("nlp");
+    }
+  });
+
   it("a server back after a scan made away from it: Finish works again, without a restart", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     // The scan made away from the server reported it away.
@@ -821,9 +906,12 @@ describe("Scan pages on Android", () => {
       if (server.mode === "down") return Promise.reject(new TypeError("Failed to fetch"));
       if (String(input).endsWith("/health"))
         return Promise.resolve(
-          new Response(JSON.stringify({ status: "ok", version: "1", scanEngine: true }), {
-            headers: { "content-type": "application/json" },
-          }),
+          new Response(
+            JSON.stringify({ status: "ok", version: "1", ocr: true, scanEngine: true }),
+            {
+              headers: { "content-type": "application/json" },
+            },
+          ),
         );
       return new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
@@ -862,6 +950,8 @@ describe("Scan pages on Android", () => {
       services: {
         importText: texts.services.importText,
         languageHealth: config.services.languageHealth,
+        ocrAvailable: config.services.ocrAvailable,
+        scanNote: config.services.scanNote,
       } satisfies Partial<AppServices>,
     };
   }
@@ -883,26 +973,84 @@ describe("Scan pages on Android", () => {
       expect(await screen.findByRole("link", { name: "Add text" })).toBeVisible();
     });
 
-    it("a scan made away from the server is saved, and Add text is back once the server answers", async () => {
+    /** The line under Add text that says the tab needs the server, if it stands there. */
+    const needsServer = () =>
+      screen.queryAllByRole("note").find((n) => n.textContent === NO_LANGUAGE_SERVER_SAID) ?? null;
+
+    it("a scan made away from the server is saved, and Add text stays on Read", async () => {
+      fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+      const live = await liveServer("down");
+      const user = phone(live.services);
+      fake.list.mockResolvedValue([
+        { id: "s1", created: CREATED, pages: 2, text: null, title: null },
+      ]);
+      await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+      expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
+      await user.click(screen.getAllByRole("link", { name: "Read" })[0]!);
+      await screen.findByRole("heading", { name: "Read" });
+      await user.click(await screen.findByRole("link", { name: "Add text" }));
+      expect(await screen.findByRole("heading", { name: "Add text" })).toBeVisible();
+    });
+
+    it("away from the server: Scan pages saves a draft, Choose photo waits, the other tabs say they need the server", async () => {
+      fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+      const live = await liveServer("down");
+      const user = phone(live.services);
+      await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+      expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Choose photo/ })).toBeNull();
+      expect(needsServer()).toBeNull();
+      for (const name of ["Paste", "Web link", "PDF"]) {
+        await user.click(screen.getByRole("tab", { name }));
+        await waitFor(() => expect(needsServer()).not.toBeNull());
+        expect(screen.getByRole("button", { name: "Add text" })).toBeDisabled();
+        expect(screen.queryByText(/can't read scanned pages/)).toBeNull();
+      }
+    });
+
+    it("opened away from the server: the other tabs say they need the server before anything is sent", async () => {
+      const live = await liveServer("down");
+      const importText = vi.fn(live.services.importText);
+      const user = phone({ ...live.services, importText });
+      await user.click(await screen.findByRole("tab", { name: "Paste" }));
+      await waitFor(() => expect(needsServer()).not.toBeNull());
+      expect(screen.getByRole("button", { name: "Add text" })).toBeDisabled();
+      expect(importText).not.toHaveBeenCalled();
+    });
+
+    it("opened again after the server went away: the other tabs say so at once", async () => {
+      const live = await liveServer("up");
+      const user = phone(live.services);
+      expect(await screen.findByRole("button", { name: /Choose photo/ })).toBeVisible();
+      live.server.mode = "down";
+      await user.click(screen.getAllByRole("link", { name: "Read" })[0]!);
+      await user.click(await screen.findByRole("link", { name: "Add text" }));
+      await user.click(await screen.findByRole("tab", { name: "Paste" }));
+      await waitFor(() => expect(needsServer()).not.toBeNull());
+    });
+
+    it("the server answers again: Choose photo, Finish and the other tabs are back, without a restart", async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       try {
-        fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
-        const live = await liveServer("down");
-        const user = phone(live.services);
         fake.list.mockResolvedValue([
           { id: "s1", created: CREATED, pages: 2, text: null, title: null },
         ]);
-        await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
-        expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
-        await user.click(screen.getAllByRole("link", { name: "Read" })[0]!);
-        await screen.findByRole("heading", { name: "Read" });
-        expect(screen.queryByRole("link", { name: "Add text" })).toBeNull();
-        // Home again.
+        const live = await liveServer("down");
+        const user = phone(live.services);
+        const finish = await screen.findByRole("button", { name: "Finish" });
+        await waitFor(() => expect(degradedEntries()).not.toEqual([]));
+        expect(finish).toBeDisabled();
+        expect(screen.queryByRole("button", { name: /Choose photo/ })).toBeNull();
         live.server.mode = "up";
         await act(async () => {
           await vi.advanceTimersByTimeAsync(30_000);
         });
-        expect(await screen.findByRole("link", { name: "Add text" })).toBeVisible();
+        await waitFor(() => expect(finish).toBeEnabled());
+        expect(await screen.findByRole("button", { name: /Choose photo/ })).toBeVisible();
+        await user.click(screen.getByRole("tab", { name: "Paste" }));
+        expect(needsServer()).toBeNull();
+        await user.type(screen.getByLabelText("Dutch text"), "Het huis is groot.");
+        expect(screen.getByRole("button", { name: "Add text" })).toBeEnabled();
       } finally {
         vi.useRealTimers();
       }
