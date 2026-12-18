@@ -11,21 +11,34 @@ import java.io.InputStream
 
 /**
  * A scan kept on the phone, as `scan.json` says (`created` in epoch ms), and the text checked on
- * the check screen when the scan could not be added yet (`checked.txt`, [keepCheckedText]).
+ * the check screen when the scan could not be added yet (`checked.txt`, [keepCheckedText]), with
+ * the server's title of that text (`title.txt`).
  */
-data class SavedScanMeta(val id: String, val created: Long, val pages: Int, val text: String? = null)
+data class SavedScanMeta(
+  val id: String,
+  val created: Long,
+  val pages: Int,
+  val text: String? = null,
+  val title: String? = null,
+)
 
 private fun checkedFile(folder: File) = File(folder, "checked.txt")
 
-/** Keep the text checked on the check screen with its scan, so Finish skips the check screen. */
-fun keepCheckedText(folder: File, text: String) {
+private fun titleFile(folder: File) = File(folder, "title.txt")
+
+/**
+ * Keep the text checked on the check screen with its scan, so Finish skips the check screen, and
+ * the server's title of it (none: a title kept before is removed).
+ */
+fun keepCheckedText(folder: File, text: String, title: String? = null) {
+  if (title == null) titleFile(folder).delete() else writeAtomically(titleFile(folder), title)
   writeAtomically(checkedFile(folder), text)
 }
 
-/** The scan's checked text, or null when there is none or it can't be read this time. */
-private fun readCheckedText(folder: File): String? =
+/** The scan's file `file`, or null when there is none or it can't be read this time. */
+private fun readOptional(file: File): String? =
   try {
-    checkedFile(folder).takeIf { it.isFile }?.readText()
+    file.takeIf { it.isFile }?.readText()
   } catch (e: IOException) {
     null
   }
@@ -101,7 +114,10 @@ fun listScans(
         continue
       }
     try {
-      scans += parse(text).copy(id = f.name, text = readCheckedText(f))
+      val checked = readOptional(checkedFile(f))
+      scans +=
+        parse(text)
+          .copy(id = f.name, text = checked, title = checked?.let { readOptional(titleFile(f)) })
     } catch (e: Exception) {
       f.deleteRecursively()
     }

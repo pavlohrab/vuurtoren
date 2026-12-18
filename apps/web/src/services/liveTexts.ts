@@ -495,7 +495,7 @@ export function createLiveTexts({
   /**
    * Add a text through `client`: read it (a page, a PDF, a photo), analyse it, store it.
    * `layouts`: every page of a scan as read on the phone (`readLayouts`). `checked` gets a scan's
-   * text once the learner has checked it on the check screen.
+   * text once the learner has checked it on the check screen, and the server's title of it.
    */
   async function importWith(
     client: NlpClient,
@@ -503,7 +503,7 @@ export function createLiveTexts({
     onProgress: ((msg: string) => void) | undefined,
     opts: ImportOptions,
     layouts: OcrTextPage[] = [],
-    checked: { text?: string } = {},
+    checked: { text?: string; title?: string } = {},
   ): Promise<string> {
     /** OCR, then (when asked for and something looks misread) the learner's review. */
     const recognise = async (file: File): Promise<string> => {
@@ -640,12 +640,15 @@ export function createLiveTexts({
     } else if (input.kind === "scan" && input.text !== undefined) {
       // A saved scan whose text was checked before: it goes straight to the analysis.
       content = input.text;
-      title = input.title?.trim() || titleFrom(content);
+      title = input.title?.trim() || input.textTitle || titleFrom(content);
     } else if (input.kind === "scan") {
       const scanned = await readScan(input.scan);
       content = scanned.text;
       title = input.title?.trim() || scanned.title || titleFrom(content);
-      if (scanned.checked) checked.text = content;
+      if (scanned.checked) {
+        checked.text = content;
+        if (scanned.title) checked.title = scanned.title;
+      }
     } else {
       onProgress?.("Recognizing text in the photo…");
       content = await recognise(input.file);
@@ -784,7 +787,7 @@ export function createLiveTexts({
       const { client, computer } = importNlp
         ? await importNlp()
         : { client: await nlp(), computer: false };
-      const checked: { text?: string } = {};
+      const checked: { text?: string; title?: string } = {};
       try {
         return await importWith(client, input, onProgress, opts, layouts, checked);
       } catch (e) {
@@ -797,7 +800,7 @@ export function createLiveTexts({
         ) {
           if (checked.text !== undefined)
             await pageScanner()
-              ?.keepText(input.scan.id, checked.text)
+              ?.keepText(input.scan.id, checked.text, checked.title)
               .catch((w: unknown) => console.warn("Could not keep the scan's text:", w));
           throw new ScanKeptError(computer);
         }

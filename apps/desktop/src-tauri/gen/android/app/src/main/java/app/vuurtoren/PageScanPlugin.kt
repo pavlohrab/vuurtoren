@@ -48,6 +48,7 @@ class ScanPageArgs {
 class ScanTextArgs {
   lateinit var id: String
   lateinit var text: String
+  var title: String? = null
 }
 
 @InvokeArg
@@ -154,6 +155,7 @@ class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
               .put("created", s.created)
               .put("pages", s.pages)
               .put("text", s.text ?: JSONObject.NULL)
+              .put("title", s.title ?: JSONObject.NULL)
           )
         }
         invoke.resolve(JSObject().put("scans", out))
@@ -259,7 +261,7 @@ class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
     PageScans.io.execute {
       try {
         require(File(dir, "scan.json").isFile) { "This scan is not on the phone." }
-        keepCheckedText(dir, args.text)
+        keepCheckedText(dir, args.text, args.title)
         invoke.resolve()
       } catch (e: Exception) {
         fail(invoke, e)

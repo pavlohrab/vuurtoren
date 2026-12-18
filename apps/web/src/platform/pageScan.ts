@@ -14,12 +14,13 @@ type ScanStart =
   { id: string; pages: number } | { cancelled: true } | { unavailable: ScanUnavailable };
 
 /** A scan kept on the phone (`created` in epoch ms), with the text checked on the check screen
- * when it could not be added yet. */
+ * when it could not be added yet, and the server's title of that text. */
 export interface SavedScan {
   id: string;
   created: number;
   pages: number;
   text: string | null;
+  title: string | null;
 }
 
 /** The long side of a page photo the server reads (its `rapid.MAX_SIDE`). */
@@ -40,8 +41,9 @@ export interface PageScanner {
   /** Page `n` as a JPEG data URL: long side 1400 for the check screen, or `longSide` (200 to
    * `READ_SIDE`) for the server to read. */
   photo(id: string, n: number, longSide?: number): Promise<PagePhoto>;
-  /** Keep the checked text with the scan, when no language server answered to add it. */
-  keepText(id: string, text: string): Promise<void>;
+  /** Keep the checked text and its title with the scan, when no language server answered to
+   * add it. */
+  keepText(id: string, text: string, title?: string): Promise<void>;
   discard(id: string): Promise<void>;
 }
 

@@ -70,6 +70,20 @@ class ScanFilesTest {
   }
 
   @Test
+  fun aCheckedTextIsListedWithItsTitle() {
+    val dir = tmp()
+    saved(dir, a, "100,2")
+    saved(dir, b, "200,1")
+    keepCheckedText(File(dir, a), "De vuurtoren\n\nHet huis.", "De vuurtoren")
+    keepCheckedText(File(dir, b), "Het huis.", "Het huis")
+    keepCheckedText(File(dir, b), "Het huis staat.", null)
+    assertEquals(
+      listOf(null, "De vuurtoren"),
+      listScans(dir, null, ::meta, noRetry).map { it.title },
+    )
+  }
+
+  @Test
   fun aCheckedTextIsListedWithItsScan() {
     val dir = tmp()
     saved(dir, a, "100,2")

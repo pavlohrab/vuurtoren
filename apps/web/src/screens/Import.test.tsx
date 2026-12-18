@@ -409,7 +409,9 @@ describe("Scan pages on Android", () => {
     });
     const scan = await screen.findByRole("button", { name: /Scan pages/ });
     expect(scan).toBeEnabled();
-    fake.list.mockResolvedValue([{ id: "s1", created: CREATED, pages: 2, text: null }]);
+    fake.list.mockResolvedValue([
+      { id: "s1", created: CREATED, pages: 2, text: null, title: null },
+    ]);
     await user.click(scan);
     expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
     expect(screen.queryByText("This text could not be added. Try again.")).toBeNull();
@@ -447,7 +449,9 @@ describe("Scan pages on Android", () => {
     });
     const scan = await screen.findByRole("button", { name: /Scan pages/ });
     await waitFor(() => expect(scan).toBeEnabled());
-    fake.list.mockResolvedValue([{ id: "s1", created: CREATED, pages: 2, text: null }]);
+    fake.list.mockResolvedValue([
+      { id: "s1", created: CREATED, pages: 2, text: null, title: null },
+    ]);
     await user.click(scan);
     expect(await screen.findByText(SAVED_COMPUTER)).toBeVisible();
     expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
@@ -457,7 +461,7 @@ describe("Scan pages on Android", () => {
 
   it("Finish with checked text skips the check screen", async () => {
     fake.list.mockResolvedValue([
-      { id: "a", created: CREATED, pages: 3, text: "Het huis is groot." },
+      { id: "a", created: CREATED, pages: 3, text: "Het huis is groot.", title: "Het huis" },
     ]);
     const importText = vi.fn(async () => new Promise<string>(() => {}));
     const user = phone({ importText });
@@ -467,6 +471,7 @@ describe("Scan pages on Android", () => {
         kind: "scan",
         scan: { id: "a", pages: 3 },
         text: "Het huis is groot.",
+        textTitle: "Het huis",
       }),
       expect.anything(),
       expect.anything(),

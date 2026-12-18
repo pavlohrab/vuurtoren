@@ -998,6 +998,35 @@ describe("live scan import", () => {
     expect(scanner.discard).not.toHaveBeenCalled();
   });
 
+  it("the server's title is kept with the checked text", async () => {
+    const { scanner, services } = await scanSetup({
+      scanEngine: true,
+      analyzeDown: true,
+      ocrPage: { title: "De vuurtoren", flags: [FLAG] },
+    });
+    await expect(
+      services.importText(SCAN, undefined, { review: async ({ text }) => text }),
+    ).rejects.toThrow(SAVED_SERVER);
+    expect(scanner.keepText).toHaveBeenCalledWith(
+      "s1",
+      "De vuurtoren\n\nHet huis is groot.",
+      "De vuurtoren",
+    );
+  });
+
+  it("a saved scan's checked text is called by the server's title it kept", async () => {
+    const { repo, services } = await scanSetup();
+    const draft = {
+      kind: "scan" as const,
+      scan: { id: "s1", pages: 2 },
+      text: "Het huis is klein.",
+      textTitle: "De vuurtoren",
+    };
+    expect((await repo.getText(await services.importText(draft)))?.title).toBe("De vuurtoren");
+    const named = await services.importText({ ...draft, title: "Mijn boek" });
+    expect((await repo.getText(named))?.title).toBe("Mijn boek");
+  });
+
   it("a text the check screen did not show is not kept", async () => {
     const { scanner, services } = await scanSetup({ analyzeDown: true });
     await expect(

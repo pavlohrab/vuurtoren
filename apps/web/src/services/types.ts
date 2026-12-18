@@ -155,9 +155,16 @@ export type ImportInput =
   | { kind: "pdf" | "image"; file: File; title?: string }
   /**
    * Pages scanned on the phone (Android); stored as an "image" text. `text`: the text checked
-   * on the check screen of a saved scan, which then goes straight to the analysis.
+   * on the check screen of a saved scan, which then goes straight to the analysis, and
+   * `textTitle` the server's title of it.
    */
-  | { kind: "scan"; scan: { id: string; pages: number }; title?: string; text?: string };
+  | {
+      kind: "scan";
+      scan: { id: string; pages: number };
+      title?: string;
+      text?: string;
+      textTitle?: string;
+    };
 export interface AnkiStatus {
   connected: boolean;
   /** Detailed state: see AnkiConnectionState in @app/anki. */

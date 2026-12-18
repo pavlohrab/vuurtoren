@@ -66,7 +66,7 @@ pub async fn page_scan(app: AppHandle) -> Result<serde_json::Value, String> {
     page_scan_call(&app, "scan", serde_json::json!({})).await
 }
 
-/// The scans kept on the phone, newest first: `{scans: [{id, created, pages, text}]}`.
+/// The scans kept on the phone, newest first: `{scans: [{id, created, pages, text, title}]}`.
 #[tauri::command]
 pub async fn page_scan_list(app: AppHandle) -> Result<serde_json::Value, String> {
     page_scan_call(&app, "list", serde_json::json!({})).await
@@ -99,14 +99,19 @@ pub async fn page_scan_photo(
     .await
 }
 
-/// Keep `text`, checked on the check screen, with scan `id` (`checked.txt`), when it could not be
-/// added because no language server answered.
+/// Keep `text`, checked on the check screen, with scan `id` (`checked.txt`), and the server's
+/// `title` of it (`title.txt`), when it could not be added because no language server answered.
 #[tauri::command]
-pub async fn page_scan_keep_text(app: AppHandle, id: String, text: String) -> Result<(), String> {
+pub async fn page_scan_keep_text(
+    app: AppHandle,
+    id: String,
+    text: String,
+    title: Option<String>,
+) -> Result<(), String> {
     page_scan_call(
         &app,
         "keepText",
-        serde_json::json!({ "id": id, "text": text }),
+        serde_json::json!({ "id": id, "text": text, "title": title }),
     )
     .await
     .map(|_| ())

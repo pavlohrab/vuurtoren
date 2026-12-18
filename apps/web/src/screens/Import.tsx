@@ -573,6 +573,7 @@ export function ImportScreen() {
               scan: { id: s.id, pages: s.pages },
               ...(title.trim() ? { title: title.trim() } : {}),
               ...(s.text ? { text: s.text } : {}),
+              ...(s.text && s.title ? { textTitle: s.title } : {}),
             })
           }
         />
