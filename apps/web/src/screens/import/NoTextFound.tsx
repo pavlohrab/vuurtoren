@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@app/ui";
 import { PageHeader } from "../../shell/PageHeader.js";
@@ -13,8 +12,8 @@ export function emptyPagesLine(pages: number[]): string | null {
 
 /**
  * In place of the check screen when a scan gave no text at all: scan again, or (when the server
- * reads photos) choose a photo for the Photo tab. Add text and Cancel leave as on the check
- * screen.
+ * reads photos) choose a photo, which opens the scanner too (its gallery button). Add text and
+ * Cancel leave as on the check screen.
  */
 export function NoTextFound({
   canTryAgain,
@@ -26,13 +25,12 @@ export function NoTextFound({
   /** False while another text is being prepared. */
   canTryAgain: boolean;
   onTryAgain: () => void;
-  onChoosePhoto: ((f: File) => void) | null;
+  onChoosePhoto: (() => void) | null;
   /** Back to Add text; the scan is kept. */
   onBack: () => void;
   /** Back to Add text; the scan is deleted. */
   onCancel: () => void;
 }) {
-  const input = useRef<HTMLInputElement>(null);
   return (
     <>
       <PageHeader
@@ -49,22 +47,9 @@ export function NoTextFound({
           Try again
         </Button>
         {onChoosePhoto ? (
-          <>
-            <Button variant="secondary" onClick={() => input.current?.click()}>
-              Choose photo
-            </Button>
-            <input
-              ref={input}
-              type="file"
-              accept="image/*"
-              hidden
-              aria-label="Choose photo"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) onChoosePhoto(f);
-              }}
-            />
-          </>
+          <Button variant="secondary" disabled={!canTryAgain} onClick={onChoosePhoto}>
+            Choose photo
+          </Button>
         ) : null}
         <Button variant="ghost" onClick={onCancel}>
           Cancel

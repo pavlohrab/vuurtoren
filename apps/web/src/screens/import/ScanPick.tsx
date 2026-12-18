@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ScanLine } from "lucide-react";
+import { ScanLine, UploadCloud } from "lucide-react";
 import { Button } from "@app/ui";
 import { currentDevice } from "../../platform/index.js";
 import type { PageScanner, ScanUnavailable } from "../../platform/pageScan.js";
@@ -26,11 +26,30 @@ export function usePageScanner(): { scanner: PageScanner; state: ScannerState } 
   return { scanner, state };
 }
 
-/** Scan pages: opens Google's scanner (the page reads the pages as soon as it is done). */
-export function ScanPick({ onScan, disabled }: { onScan: () => void; disabled: boolean }) {
+/**
+ * Scan pages: opens Google's scanner (the page reads the pages as soon as it is done). Choose
+ * photo, when given, opens the same scanner: ML Kit cannot open it on the gallery, so the photo
+ * is picked with the scanner's own gallery button, and is cropped and read as a scanned page.
+ */
+export function ScanPick({
+  onScan,
+  onChoosePhoto,
+  disabled,
+}: {
+  onScan: () => void;
+  onChoosePhoto?: (() => void) | null;
+  disabled: boolean;
+}) {
   return (
-    <Button variant="primary" onClick={onScan} disabled={disabled}>
-      <ScanLine size={16} aria-hidden /> Scan pages
-    </Button>
+    <>
+      <Button variant="primary" onClick={onScan} disabled={disabled}>
+        <ScanLine size={16} aria-hidden /> Scan pages
+      </Button>
+      {onChoosePhoto ? (
+        <Button variant="secondary" onClick={onChoosePhoto} disabled={disabled}>
+          <UploadCloud size={16} aria-hidden /> Choose photo
+        </Button>
+      ) : null}
+    </>
   );
 }

@@ -70,8 +70,6 @@ interface FilePickProps {
   kind: "pdf" | "image";
   file: File | null;
   onFile: (f: File | null) => void;
-  /** Offer Take photo on a touch screen (not where Scan pages takes its place). */
-  camera?: boolean;
 }
 
 /**
@@ -79,7 +77,7 @@ interface FilePickProps {
  * or Choose photo and Take photo (the camera). Once chosen, the file stays in view (a photo as
  * a preview) with Replace and Remove, also when the import fails, until it is removed.
  */
-function FilePick({ kind, file, onFile, camera: withCamera = true }: FilePickProps) {
+function FilePick({ kind, file, onFile }: FilePickProps) {
   const touch = useTouch();
   const pick = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -112,7 +110,7 @@ function FilePick({ kind, file, onFile, camera: withCamera = true }: FilePickPro
           e.target.value = "";
         }}
       />
-      {kind === "image" && withCamera ? (
+      {kind === "image" ? (
         <input
           ref={camera}
           type="file"
@@ -157,13 +155,10 @@ function FilePick({ kind, file, onFile, camera: withCamera = true }: FilePickPro
     return (
       <div className="file-picks row">
         {inputs}
-        <Button
-          variant={withCamera ? "primary" : "secondary"}
-          onClick={() => pick.current?.click()}
-        >
+        <Button variant="primary" onClick={() => pick.current?.click()}>
           <UploadCloud size={16} aria-hidden /> Choose {noun}
         </Button>
-        {kind === "image" && withCamera ? (
+        {kind === "image" ? (
           <Button onClick={() => camera.current?.click()}>
             <Camera size={16} aria-hidden /> Take photo
           </Button>
@@ -519,11 +514,14 @@ export function ImportScreen() {
           }}
           onChoosePhoto={
             ocr
-              ? (f) => {
-                  discardScan();
+              ? () => {
+                  const replaces = waitingScan();
+                  const except = waiting?.id;
                   finishReview(null);
-                  setImageFile(f);
-                  setTab("image");
+                  void startScan({
+                    ...(except ? { except } : {}),
+                    ...(replaces ? { replaces } : {}),
+                  });
                 }
               : null
           }
@@ -638,7 +636,11 @@ export function ImportScreen() {
         {scanState === "checking" ? null : scanState?.ok ? (
           <>
             <div className="row">
-              <ScanPick onScan={() => void startScan()} disabled={busy || scanning} />
+              <ScanPick
+                onScan={() => void startScan()}
+                onChoosePhoto={ocr ? () => void startScan() : null}
+                disabled={busy || scanning}
+              />
             </div>
             {scanKept ? (
               <p className="k-hint" role="status" style={{ margin: 0 }}>
@@ -654,9 +656,6 @@ export function ImportScreen() {
               <p className="k-hint" role="note" style={{ margin: 0 }}>
                 {scanNote}
               </p>
-            ) : null}
-            {ocr ? (
-              <FilePick kind="image" file={imageFile} onFile={setImageFile} camera={false} />
             ) : null}
           </>
         ) : (

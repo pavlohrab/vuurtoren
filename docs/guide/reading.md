@@ -11,7 +11,8 @@ check the words the app couldn't read well before the text is added. If you add 
 you can also press **Write with AI** to get a new story at your level about a topic you choose.
 
 On Android, **Photo → Scan pages** opens Google's scanner. It finds the page and straightens it
-on your phone, and you can scan several pages in a row. The photo of each page then goes to your
+on your phone, and you can scan several pages in a row. **Choose photo** opens the same scanner.
+Press its gallery button to pick a photo, and the scanner straightens it like a page. The photo of each page then goes to your
 own server, or to your computer when the phone is paired with it, and to no one else. The server
 reads the text and deletes the photo right away. **Check the text** then opens with the photo of
 each page beside the text. Your phone keeps the photos until the text is

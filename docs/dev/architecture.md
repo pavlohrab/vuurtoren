@@ -280,7 +280,8 @@ to a page whose `engine` is not the server's (ML Kit's words, for one). `/ocr/te
 for older app builds.
 
 On the phone, `PageScanPlugin.kt` runs Google's document scanner (GmsDocumentScanning, up to 30
-pages, no gallery import) and reads each page with ML Kit Text Recognition (the bundled Latin
+pages, with its gallery button; Import's Choose photo opens it too, since ML Kit cannot open it
+on the gallery) and reads each page with ML Kit Text Recognition (the bundled Latin
 model). `ScanWords.kt` turns ML Kit's words into page fractions with 0-1 confidences, the shape
 `/ocr/text` takes and `/ocr/page` takes as its hint. `photo` gives a page at long side 1400 for
 the check screen, or at the side asked for (at most 2000) for `/ocr/page`. Each scan lives in the app's private files, in `files/scans/<id>/`: the page
