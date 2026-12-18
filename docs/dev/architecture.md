@@ -285,13 +285,18 @@ model). `ScanWords.kt` turns ML Kit's words into page fractions with 0-1 confide
 `/ocr/text` takes and `/ocr/page` takes as its hint. `photo` gives a page at long side 1400 for
 the check screen, or at the side asked for (at most 2000) for `/ocr/page`. Each scan lives in the app's private files, in `files/scans/<id>/`: the page
 photos (`page-<n>.jpg`), `scan.json` (when it was made and how many pages), the words read from
-each page (`page-<n>.json`) and a `pending` marker while the scanner is open.
+each page (`page-<n>.json`), the text checked on the check screen (`checked.txt`, written by
+`keepText` before the analysis) and a `pending` marker while the scanner is open.
 `files/scans/.pending` names the scan the scanner is open for. The scanner answers through a
 launcher that `MainActivity` registers in every `onCreate`, because Tauri keeps its own activity
 results in memory only. So when Android closes Vuurtoren while the scanner is open, the pages are
 still copied and the scan is listed under Saved scans on the next start (`PageScans.kt`). A scan
 folder is deleted when its text is added to the library, on the check screen's Cancel, on Delete
-under Saved scans, and when its scanner answer never came back.
+under Saved scans, and when its scanner answer never came back. A scan stays when no language
+server answers (no server, a connection that fails or times out, 502 or 504, at any step from
+`/ocr/page` to the analysis): the import ends with `ScanKeptError` and Add text says where the scan
+waits. The layout of every page is read on the phone first, so it is kept too. **Finish** on a
+scan with `checked.txt` sends that text straight to the analysis.
 
 ## Language server data packs
 
