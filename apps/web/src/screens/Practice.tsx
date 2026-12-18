@@ -23,6 +23,7 @@ import {
   EmptyState,
   ExerciseCard,
   ExerciseProgress,
+  motionAttr,
   Skeleton,
   shortcutBlocked,
   useNativeMode,
@@ -925,6 +926,9 @@ function Session({
   // Another device's changes wait until the session ends.
   useHoldFreshness();
   const cardRef = useRef<HTMLDivElement>(null);
+  // The first card is just there; only one that comes after Continue slides in.
+  const [firstCard, setFirstCard] = useState<string | null>(null);
+  if (current && firstCard === null) setFirstCard(current.id);
   useSteadyExercise(cardRef, feedback !== null);
 
   // Android Back in a lesson is the ×: the same check, then the result with its way back. While it
@@ -987,7 +991,7 @@ function Session({
     : undefined;
   return (
     <>
-      <div className="practice-top">
+      <div className="practice-top" {...motionAttr(moving(feel))}>
         <button
           type="button"
           className="practice-close"
@@ -1031,7 +1035,7 @@ function Session({
       ) : null}
       <div
         ref={cardRef}
-        className={`practice-card${moving(feel) ? " practice-move" : ""}${leaving ? " practice-leaving" : ""}`}
+        className={`practice-card${moving(feel) ? " practice-move" : ""}${current.id === firstCard ? " practice-first" : ""}${leaving ? " practice-leaving" : ""}`}
         style={{ "--leave-ms": `${LEAVE_MS}ms` } as React.CSSProperties}
       >
         <ExerciseCard
@@ -1046,6 +1050,7 @@ function Session({
           {...(canAnother ? { onAnother: () => void another() } : {})}
           comesBack={comesBack}
           streak={streak}
+          motion={moving(feel)}
           onSpeak={speak}
           continueLabel={last ? "Finish" : "Continue"}
           onWord={(form, sentence, el) => inspector.open(form, sentence, el)}
@@ -1111,9 +1116,8 @@ function useSteadyExercise(ref: React.RefObject<HTMLElement | null>, answered: b
 }
 
 /**
- * The end of a lesson: a ring fills to the share you got right while the number counts up, a few
- * sparks, and the three-note chime (Settings → Your words → Practice; still and silent when those
- * are off).
+ * The end of a lesson: a ring fills to the share you got right while the number counts up, and
+ * the three-note chime (Settings → Your words → Practice; still and silent when those are off).
  */
 function DoneRing({ correct, total }: { correct: number; total: number }) {
   const feel = useFeel();
@@ -1136,26 +1140,13 @@ function DoneRing({ correct, total }: { correct: number; total: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <div className={`done-ring${move ? " done-ring--sparks" : ""}`} aria-hidden>
+    <div className="done-ring" aria-hidden>
       {/* The counter counts up with the ring: the animation keeps its counter. */}
       <div className="done-ring-fill" style={{ "--share": `${shown}%` } as React.CSSProperties}>
         <b>
           {share ? Math.round((correct * shown) / share) : 0}/{total}
         </b>
       </div>
-      {move
-        ? Array.from({ length: 12 }, (_, i) => (
-            <i
-              key={i}
-              style={
-                {
-                  "--dx": `${Math.cos((i / 12) * Math.PI * 2) * 64}px`,
-                  "--dy": `${Math.sin((i / 12) * Math.PI * 2) * 64}px`,
-                } as React.CSSProperties
-              }
-            />
-          ))
-        : null}
     </div>
   );
 }

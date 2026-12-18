@@ -8,9 +8,17 @@
  * Holding a tile (or right-clicking it) shows what the word means; that counts as help.
  */
 import { Mic, Snail, Square, Volume2 } from "lucide-react";
-import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type SetStateAction,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Exercise } from "@app/core";
 import { Button } from "./Button.js";
+import { flipFrom as flyFrom } from "./motion.js";
 import { WordText } from "./WordText.js";
 import { cn } from "./cn.js";
 
@@ -65,6 +73,8 @@ export interface ExerciseCardProps {
   onMiss?: () => void;
   /** After a miss: the word comes back at the end of the lesson (Practice's comeBack). */
   comesBack?: boolean;
+  /** Tiles fly between the pool and the sentence (Practice's Movement; never with reduced motion). */
+  motion?: boolean;
   /** This is that second go: a word missed earlier in the lesson. */
   again?: boolean;
   /** After answering: one more exercise with this word, in another sentence, next. */
@@ -178,6 +188,7 @@ export function ExerciseCard({
   again = false,
   onAnother,
   streak = 0,
+  motion = true,
 }: ExerciseCardProps) {
   const mode = exerciseMode(e);
   const answered = feedback !== null;
@@ -187,13 +198,37 @@ export function ExerciseCard({
   const [blocksShown, setBlocksShown] = useState(false);
   const [starterUsed, setStarterUsed] = useState(false);
   const [picked, setPicked] = useState<number[]>([]);
-  /** A tile just taken back (and a count, so it flies down again each time). */
-  const [back, setBack] = useState<{ i: number; n: number } | null>(null);
+  const poolRef = useRef<HTMLDivElement | null>(null);
+  /** Where every tile was just before the learner moved one (the sentence's and the pool's). */
+  const tilesFrom = useRef<{
+    built: Map<number, DOMRect>;
+    pool: Map<number, DOMRect>;
+    placed: number[];
+  } | null>(null);
+  /**
+   * Places or takes back tiles. Each tile that moves flies from where it is on screen now, so a
+   * tile tapped again mid-flight turns round from there.
+   */
+  const moveTiles = (next: SetStateAction<number[]>) => {
+    if (motion) {
+      const boxes = (root: HTMLElement | null, attr: string) =>
+        new Map(
+          [...(root?.querySelectorAll<HTMLElement>(`[${attr}]`) ?? [])].map((el) => [
+            Number(el.getAttribute(attr)),
+            el.getBoundingClientRect(),
+          ]),
+        );
+      tilesFrom.current = {
+        built: boxes(builtRef.current, "data-piece"),
+        pool: boxes(poolRef.current, "data-tile"),
+        placed: picked,
+      };
+    }
+    setPicked(next);
+  };
   const takeBack = (at: number | "last") =>
-    setPicked((cur) => {
+    moveTiles((cur) => {
       const n = at === "last" ? cur.length - 1 : at;
-      const i = cur[n];
-      if (i !== undefined) setBack((b) => ({ i, n: (b?.n ?? 0) + 1 }));
       return cur.filter((_, m) => m !== n);
     });
   /** The word for a right answer, a different one now and then. */
@@ -279,6 +314,36 @@ export function ExerciseCard({
     }
     if (sayDutch) sayTimer.current = window.setTimeout(() => say(e.answer), 450);
   }, [picked]);
+  // The learner's own move: a placed tile flies from the pool, a tile taken back flies home, and
+  // the tiles left in the sentence close the gap (G3, G4).
+  useLayoutEffect(() => {
+    const from = tilesFrom.current;
+    if (!from) return;
+    tilesFrom.current = null;
+    const fly = (el: HTMLElement, box: DOMRect | undefined) => {
+      if (!box) return;
+      // Measure the box it ends in, not where a flight still running holds it.
+      for (const a of el.getAnimations?.() ?? []) {
+        a.onfinish = a.oncancel = null;
+        a.cancel();
+      }
+      const flight = flyFrom(el, box);
+      if (!flight) return;
+      // Over the other tiles on the way (the pool comes later in the page).
+      el.style.zIndex = "1";
+      flight.onfinish = flight.oncancel = () => {
+        el.style.zIndex = "";
+      };
+    };
+    for (const el of builtRef.current?.querySelectorAll<HTMLElement>("[data-piece]") ?? []) {
+      const i = Number(el.dataset["piece"]);
+      fly(el, from.built.get(i) ?? from.pool.get(i));
+    }
+    for (const el of poolRef.current?.querySelectorAll<HTMLElement>("[data-tile]") ?? []) {
+      const i = Number(el.dataset["tile"]);
+      if (from.placed.includes(i) && !picked.includes(i)) fly(el, from.built.get(i));
+    }
+  }, [picked]);
 
   const submit = (answer: string) => {
     if (answered) return;
@@ -292,14 +357,14 @@ export function ExerciseCard({
     const placed = picked.map((i) => fold(pieces[i]!));
     // Undo a wrong start first, so the hint always builds on a right one.
     if (placed.some((w, n) => w !== right[n])) {
-      setPicked([]);
+      moveTiles([]);
       setHints((h) => h + 1);
       return;
     }
     const want = right[placed.length];
     const at = pieces.findIndex((p, i) => !picked.includes(i) && fold(p) === want);
     if (at >= 0) {
-      setPicked((cur) => [...cur, at]);
+      moveTiles((cur) => [...cur, at]);
       setHints((h) => h + 1);
     }
   };
@@ -415,7 +480,7 @@ export function ExerciseCard({
           const i = Number(ev.key) - 1;
           if (i < pieces.length && !picked.includes(i)) {
             ev.preventDefault();
-            setPicked((p) => [...p, i]);
+            moveTiles((p) => [...p, i]);
           }
         } else if (ev.key === "?") {
           ev.preventDefault();
@@ -645,7 +710,7 @@ export function ExerciseCard({
                 data-piece={i}
                 type="button"
                 className={cn(
-                  "ex-piece ex-piece--placed ex-piece--fly",
+                  "ex-piece ex-piece--placed",
                   missed &&
                     bare(e.answer.split(/\s+/)[n] ?? "") !== bare(pieces[i] ?? "") &&
                     "ex-piece--wrong-place",
@@ -657,23 +722,26 @@ export function ExerciseCard({
               </button>
             ))}
           </div>
-          <div className="ex-pieces ex-dutch" lang="nl" role="group" aria-label="Words">
+          <div
+            ref={poolRef}
+            className="ex-pieces ex-dutch"
+            lang="nl"
+            role="group"
+            aria-label="Words"
+          >
             {pieces.map((p, i) => (
               <button
-                key={back?.i === i ? `${i}-${back.n}` : i}
+                key={i}
+                data-tile={i}
                 type="button"
-                className={cn(
-                  "ex-piece",
-                  picked.includes(i) && "ex-piece--gone",
-                  back?.i === i && !picked.includes(i) && "ex-piece--back",
-                )}
+                className={cn("ex-piece", picked.includes(i) && "ex-piece--gone")}
                 disabled={answered || picked.includes(i)}
                 onClick={() => {
                   if (holdTimer.current === -1) {
                     holdTimer.current = null;
                     return; // the press was a hold: it showed the meaning
                   }
-                  setPicked((cur) => [...cur, i]);
+                  moveTiles((cur) => [...cur, i]);
                   onTick?.();
                   say(p);
                 }}
@@ -1386,7 +1454,7 @@ export interface ExerciseProgressProps {
 
 /** Thin session progress bar with an accessible label. */
 export function ExerciseProgress({ done, total }: ExerciseProgressProps) {
-  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+  const share = total > 0 ? Math.min(1, done / total) : 0;
   return (
     <div
       className="ex-progress"
@@ -1396,10 +1464,8 @@ export function ExerciseProgress({ done, total }: ExerciseProgressProps) {
       aria-valuemax={total}
       aria-valuenow={done}
     >
-      <div className="ex-progress-bar" style={{ width: `${pct}%` }}>
-        {/* A short light runs along it each time it moves on. */}
-        <span key={done} className="ex-progress-shine" aria-hidden />
-      </div>
+      {/* The bar is drawn by scale (--p, 0 to 1), so it moves without laying out the page. */}
+      <div className="ex-progress-bar" style={{ "--p": String(share) } as React.CSSProperties} />
     </div>
   );
 }

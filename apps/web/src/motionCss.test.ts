@@ -141,3 +141,61 @@ describe("bars move by scale (I3, I5)", () => {
     );
   });
 });
+
+describe("one lesson step (G5, G6, G9)", () => {
+  it("the lesson's top bar moves only with Movement on", () => {
+    const rules = cssRules(indexCss);
+    expect(
+      rules.find((r) => r.selector === '.practice-top[data-motion="on"] .ex-progress-bar')!.body,
+    ).toMatch(/transition:\s*transform var\(--dur-slow\) var\(--ease-out\)/);
+    expect(
+      rules.find((r) => r.selector === '.practice-top[data-motion="off"] .ex-progress-bar')!.body,
+    ).toMatch(/transition:\s*none/);
+  });
+  it("a card slides in only after Continue, never the first one", () => {
+    const rules = cssRules(indexCss);
+    expect(rules.find((r) => r.selector === ".practice-move .ex-card")).toBeUndefined();
+    expect(
+      rules.find((r) => r.selector === ".practice-move:not(.practice-first) .ex-card")!.body,
+    ).toMatch(/animation:\s*practice-in var\(--dur\) var\(--ease-out\)/);
+  });
+  it("the band rises in --dur and the speaker pulses twice in --dur-slow", () => {
+    const rules = cssRules(indexCss);
+    expect(rules.find((r) => r.selector === ".practice-move .ex-strip")!.body).toMatch(
+      /animation:\s*practice-rise var\(--dur\) var\(--ease-out\)/,
+    );
+    expect(
+      rules.find((r) => r.selector.endsWith(".ex-say") && r.selector.includes(".practice-move"))!
+        .body,
+    ).toMatch(/animation:\s*practice-pulse var\(--dur-slow\) var\(--ease-in-out\) 2/);
+  });
+});
+
+describe("pairs and a miss (G7, G8)", () => {
+  it("one shake: from rest, 4, 4, 3, 2 px", () => {
+    const k = cssRules(indexCss).filter((r) => r.at.includes("@keyframes practice-shake"));
+    expect(k.map((r) => [r.selector, r.body])).toEqual([
+      ["0%", "transform: none;"],
+      ["20%", "transform: translateX(-4px);"],
+      ["40%", "transform: translateX(4px);"],
+      ["60%", "transform: translateX(-3px);"],
+      ["80%", "transform: translateX(2px);"],
+      ["100%", "transform: none;"],
+    ]);
+  });
+  it("a miss shakes in --dur-slow and a done pair pops in --dur", () => {
+    const rules = cssRules(indexCss);
+    const miss = rules.find((r) => r.selector.includes(".practice-move .ex-pair--miss"))!;
+    expect(miss.selector).toContain(".practice-move .ex-choice--wrong");
+    expect(miss.body).toMatch(/animation:\s*practice-shake var\(--dur-slow\) var\(--ease-in-out\)/);
+    expect(rules.find((r) => r.selector === ".practice-move .ex-pair--done")!.body).toMatch(
+      /animation:\s*practice-pop var\(--dur\) var\(--ease-pop\)/,
+    );
+  });
+  it("lesson motion uses tokens only", () => {
+    const move = cssRules(indexCss).filter(
+      (r) => r.selector.includes(".practice-move") || r.selector.includes(".practice-top["),
+    );
+    expect(move.map((r) => r.body).join("\n")).not.toMatch(/\d(\.\d+)?m?s\b|cubic-bezier\(/);
+  });
+});
