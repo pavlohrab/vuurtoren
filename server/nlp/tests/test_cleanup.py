@@ -1,6 +1,10 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from vuurtoren_nlp.cleanup import (
+    _is_heading,
     clean_pages,
     clean_text,
     is_page_number,
@@ -9,6 +13,14 @@ from vuurtoren_nlp.cleanup import (
     reflow_paragraph,
     remove_running_lines,
 )
+
+FIXTURES = Path(__file__).parent / "fixtures"
+CASES = json.loads((FIXTURES / "heading-cases.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["why"] for c in CASES])
+def test_heading_rule_matches_the_shared_cases(case: dict) -> None:
+    assert _is_heading(case["line"], case["prev"], case["longest"]) is case["heading"]
 
 
 def test_normalize_ligatures_quotes_whitespace() -> None:

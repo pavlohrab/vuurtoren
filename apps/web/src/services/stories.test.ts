@@ -214,6 +214,7 @@ describe("opening a story", () => {
     const texts = await repo.listTexts();
     expect(texts).toHaveLength(1);
     expect(texts[0]).toMatchObject({ title: "Klaas", sourceRef: "story:klaas", level: "A1" });
+    expect((await repo.getText(a))?.outline).toEqual([]);
     const stored = await repo.getText(a);
     expect(stored?.tokens).toHaveLength(s.tokens.length);
     expect(stored?.analyzerVersion).toBe("a1-test");
@@ -466,6 +467,7 @@ describe("opening the news", () => {
     const texts = await repo.listTexts();
     expect(texts).toHaveLength(1);
     expect(texts[0]).toMatchObject({ sourceRef: `news:${DATE}:${SLUG}`, level: "A2" });
+    expect((await repo.getText(a))?.outline).toEqual([]);
     const stored = await repo.getText(a);
     expect(stored?.tokens).toHaveLength(fixture.items[0]!.tokens.length);
     expect(stored?.analyzerVersion).toBe(fixture.items[0]!.analyzerVersion);

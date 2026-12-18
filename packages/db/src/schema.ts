@@ -320,6 +320,10 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     // Where a text came from (TextMetaUpdated credit): a news text's date and reports.
     `ALTER TABLE text_meta ADD COLUMN credit TEXT`,
   ],
+  [
+    // Headings of an imported text as JSON (TextImported outline); NULL: none recorded.
+    `ALTER TABLE texts ADD COLUMN outline TEXT`,
+  ],
 ];
 
 /** Latest schema version. */

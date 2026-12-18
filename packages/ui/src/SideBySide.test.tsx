@@ -184,4 +184,114 @@ describe("SideBySide", () => {
     render(<SideBySide {...s} pairs={pairs} visibility="always" />);
     expect(screen.getByText("No translation for this sentence.")).toBeInTheDocument();
   });
+
+  it("renders the Dutch side of a heading paragraph as a heading", () => {
+    const text = "De trein\n\nIk reis morgen naar huis.";
+    const f = fixture(text);
+    const ik = f.tokens.find((t) => t.text === "Ik")!.i;
+    for (const t of f.tokens) if (t.i >= ik) t.sent = 1;
+    const pairs = new Map<number, SentencePairs>([
+      [0, { sent: 0, english: "The train", englishTokens: [], pairs: [], source: "offline" }],
+    ]);
+    render(
+      <SideBySide
+        text={text}
+        tokens={f.tokens}
+        plan={f.plans[0]!}
+        pairs={pairs}
+        visibility="always"
+        headings={new Map([[0, 2 as const]])}
+      />,
+    );
+    const h = screen.getByRole("heading", { name: /De trein/, level: 3 });
+    expect(h).toHaveClass("k-sbs-nl", "k-head");
+    expect(within(h).getByText("trein")).toHaveAttribute("data-i", "1");
+    // Only the Dutch: the English and the next paragraph are not part of it.
+    expect(h).not.toHaveTextContent("The train");
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
+  });
+
+  it("a heading the analysis joined to the next sentence gets a row of its own", async () => {
+    // The real analysis: no full stop after the heading, so it is one sentence with the body.
+    const text = "De trein\n\nIk reis morgen naar huis.";
+    const f = fixture(text);
+    expect(new Set(f.tokens.map((t) => t.sent))).toEqual(new Set([0]));
+    const english = "The train. I travel home tomorrow.";
+    const pairs = new Map<number, SentencePairs>([
+      [0, { sent: 0, english, englishTokens: [], pairs: [], source: "offline" }],
+    ]);
+    const onTokenClick = vi.fn();
+    const { container } = render(
+      <SideBySide
+        text={text}
+        tokens={f.tokens}
+        plan={f.plans[0]!}
+        pairs={pairs}
+        visibility="always"
+        headings={new Map([[0, 2 as const]])}
+        onTokenClick={onTokenClick}
+        sentenceAction={(sent) => <button type="button">Play {sent}</button>}
+      />,
+    );
+    const h = screen.getByRole("heading", { name: /^De trein/, level: 3 });
+    expect(h).toHaveClass("k-sbs-nl", "k-head");
+    expect(h).not.toHaveTextContent("Ik");
+    // The heading row is Dutch only; the body row carries the English and the play button.
+    const head = h.closest(".k-sbs-row")!;
+    expect(head.querySelector(".k-sbs-en")).toBeNull();
+    expect(within(head as HTMLElement).queryByRole("button", { name: /Play/ })).toBeNull();
+    expect(screen.getAllByText(english)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Play 0" })).toHaveLength(1);
+    expect(container.querySelectorAll(".k-sbs-para")).toHaveLength(2);
+    expect(container.querySelectorAll(".k-sbs-nl")[1]!.textContent).toMatch(/^Ik reis morgen/);
+    // The heading's words stay words.
+    const trein = within(h).getByText("trein");
+    expect(trein).toHaveAttribute("data-i", "1");
+    await userEvent.click(trein);
+    expect(onTokenClick).toHaveBeenCalledWith(1);
+  });
+
+  it("a heading inside a sentence that started in the paragraph before gets a row of its own", () => {
+    // No full stop before or after the heading: the analysis makes one sentence of all three.
+    const text = "Een lijst zonder punt\n\nKop\n\nEen lange zin over de trein die laat was.";
+    const f = fixture(text);
+    expect(new Set(f.tokens.map((t) => t.sent))).toEqual(new Set([0]));
+    const english = "A list without a stop. Heading. A long sentence about the late train.";
+    const pairs = new Map<number, SentencePairs>([
+      [0, { sent: 0, english, englishTokens: [], pairs: [], source: "offline" }],
+    ]);
+    const { container } = render(
+      <SideBySide
+        text={text}
+        tokens={f.tokens}
+        plan={f.plans[0]!}
+        pairs={pairs}
+        visibility="always"
+        headings={new Map([[text.indexOf("Kop"), 2 as const]])}
+        sentenceAction={(sent) => <button type="button">Play {sent}</button>}
+      />,
+    );
+    const h = screen.getByRole("heading", { level: 3 });
+    expect(h).toHaveTextContent(/^Kop$/);
+    expect(h.closest(".k-sbs-row")!.querySelector(".k-sbs-en")).toBeNull();
+    expect(container.querySelectorAll(".k-sbs-para")).toHaveLength(3);
+    const dutch = [...container.querySelectorAll(".k-sbs-nl")].map((p) => p.textContent);
+    expect(dutch[0]).toMatch(/^Een lijst zonder punt\s*$/);
+    expect(dutch[2]).toMatch(/^Een lange zin/);
+    // One sentence: the English and the play button once, on the last row.
+    expect(screen.getAllByText(english)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Play 0" })).toHaveLength(1);
+    const rows = container.querySelectorAll(".k-sbs-row");
+    expect(rows[2]!.querySelector(".k-sbs-en")).toHaveTextContent(english);
+  });
+
+  it("without a heading, a sentence across a blank line stays one row", () => {
+    const text = "De trein\n\nIk reis morgen naar huis.";
+    const f = fixture(text);
+    const { container } = render(
+      <SideBySide text={text} tokens={f.tokens} plan={f.plans[0]!} visibility="always" />,
+    );
+    expect(container.querySelectorAll(".k-sbs-row")).toHaveLength(1);
+    expect(screen.queryAllByRole("heading")).toHaveLength(0);
+  });
 });

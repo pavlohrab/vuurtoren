@@ -3,6 +3,7 @@ import {
   type AnalyzedToken,
   DEFAULT_DECK_OPTIONS,
   defaultProfile,
+  guessOutline,
   meaningKey,
   metMeaningEntry,
   senseEntry,
@@ -2603,6 +2604,35 @@ describe("a phone paired with its computer", () => {
     const id = await texts.services.importText({ kind: "paste", content: TEXT });
     expect(pc.seen).toEqual(["POST /analyze/text"]);
     expect((await repo.getText(id))?.content).toBe(TEXT);
+  });
+
+  it("a pasted text keeps its Markdown headings", async () => {
+    const { repo, texts } = await phoneTexts(computer().importNlp);
+    const id = await texts.services.importText({
+      kind: "paste",
+      content: "# Titel\r\n\r\nEen lange zin over de trein naar Amsterdam die laat was.",
+    });
+    const text = await repo.getText(id);
+    expect(text?.outline).toEqual([{ level: 1, text: "Titel", char: 0 }]);
+    expect(text?.content).not.toMatch(/#|\r/);
+  });
+
+  it("a pasted text without headings stores the guess", async () => {
+    const { repo, texts } = await phoneTexts(computer().importNlp);
+    const id = await texts.services.importText({ kind: "paste", content: TEXT });
+    const text = await repo.getText(id);
+    expect(text?.outline).toEqual(guessOutline(text!.content));
+  });
+
+  it("a Talk text stores an empty outline", async () => {
+    const { repo, texts } = await phoneTexts(computer().importNlp);
+    const id = await texts.services.importText({
+      kind: "talk",
+      title: "Gesprek",
+      content: "Hallo.\n\nHoe gaat het?",
+      ref: "talk:c1",
+    });
+    expect((await repo.getText(id))?.outline).toEqual([]);
   });
 
   it("says when the text is saved", async () => {

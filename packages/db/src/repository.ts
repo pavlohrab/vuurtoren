@@ -3,6 +3,7 @@
  */
 import {
   type AnalyzedToken,
+  type OutlineEntry,
   type GrammarHit,
   type ItemState,
   type LanguageProfile,
@@ -198,9 +199,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline.
  */
-export const PROJECTION_VERSION = 13;
+export const PROJECTION_VERSION = 14;
 
 /** Wrap every query function in the repository's mutex. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -588,7 +589,7 @@ export async function createRepository(
   async function loadTexts(ids: string[]): Promise<StoredText[]> {
     if (ids.length === 0) return [];
     const rows = await driver.exec(
-      `SELECT ${TEXT_COLS}, t.content, tt.tokens, tt.analyzer_version, tt.analyzed_at ${TEXT_FROM}
+      `SELECT ${TEXT_COLS}, t.content, t.outline, tt.tokens, tt.analyzer_version, tt.analyzed_at ${TEXT_FROM}
         WHERE t.id IN (SELECT value FROM json_each(?))`,
       [JSON.stringify(ids)],
     );
@@ -598,6 +599,7 @@ export async function createRepository(
         {
           ...textSummary(r),
           content: String(r["content"]),
+          ...(r["outline"] == null ? {} : { outline: json<OutlineEntry[]>(r["outline"]) }),
           tokens: r["tokens"] === null ? null : json<AnalyzedToken[]>(r["tokens"]),
           analyzerVersion: r["analyzer_version"] == null ? null : String(r["analyzer_version"]),
           analyzedAt: Number(r["analyzed_at"] ?? 0),

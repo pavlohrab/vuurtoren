@@ -10,6 +10,7 @@ import type {
   CardSchedule,
   DeckOptions,
   NativeCard,
+  OutlineEntry,
   NativeDeck,
   NativeNote,
   NativeNoteRevision,
@@ -136,6 +137,11 @@ export type AppEvent =
       lang: string;
       source: TextSource;
       content: string;
+      /**
+       * Headings of the text. Absent: not recorded (a guess is allowed on open); `[]`: no
+       * headings, never guess.
+       */
+      outline?: OutlineEntry[];
     }
   | {
       /**
@@ -695,6 +701,8 @@ export interface TextSummary {
 
 export interface StoredText extends TextSummary {
   content: string;
+  /** Headings from the import; undefined when none were recorded (TextImported.outline). */
+  outline?: OutlineEntry[];
   tokens: AnalyzedToken[] | null;
   /** Analyzer version of `tokens` (null/absent: unknown, analysed before versions existed). */
   analyzerVersion?: string | null;

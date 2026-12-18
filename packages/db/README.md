@@ -49,7 +49,9 @@ Helpers: `contentHash(text)` (SHA-256 hex of UTF-8, synchronous, pure) is the ha
 ### Semantics
 
 - **TextImported** stores the text, `wordCount` = number of `/\p{L}+/u` matches. Re-importing an
-  id replaces content and drops tokens computed for other content.
+  id replaces content and drops tokens computed for other content. Its optional `outline` (the
+  text's headings) is stored in `texts.outline`: NULL when the event has none, `[]` when the text
+  has no headings.
 - **TextAnalyzed** is applied only if `contentHash` equals the stored content's hash, else ignored.
 - **TextDeleted** removes text, tokens and reading progress. Progress for unknown texts is ignored.
 - **AnkiSnapshotImported** replaces all `anki_words` of that language (latest snapshot wins).

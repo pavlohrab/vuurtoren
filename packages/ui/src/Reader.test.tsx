@@ -278,4 +278,73 @@ describe("Reader", () => {
     expect(matchAnswer("e\u0301e\u0301n", "\u00e9\u00e9n")).toBe("exact");
     expect(matchAnswer("bal", "bel")).toBe("incorrect");
   });
+
+  describe("headings", () => {
+    const HEAD = "De trein\n\nIk reis morgen naar huis.\n\nHet huis is groot.";
+    const level2 = new Map([[0, 2 as const]]);
+
+    it("renders the paragraph at an outline char as a heading in read, cloze and gloss", async () => {
+      // Read: the heading's words stay words (data-i), so they stay tappable.
+      const read = fixture(HEAD);
+      const { unmount } = render(<Reader {...read} mode="read" headings={level2} />);
+      const h = screen.getByRole("heading", { name: /De trein/, level: 3 });
+      expect(h).toHaveClass("k-head");
+      expect(h).toHaveAttribute("data-level", "2");
+      expect(h.tagName).toBe("P");
+      expect(screen.getByText("trein")).toHaveAttribute("data-i", "1");
+      expect(screen.getAllByRole("heading")).toHaveLength(1);
+      unmount();
+
+      // Gloss: the English sits inside the heading, the word keeps data-i.
+      const gloss = fixture(HEAD, { 1: "gloss" });
+      const g = render(
+        <Reader {...gloss} mode="gloss" glosses={{ 1: "train" }} headings={level2} />,
+      );
+      const gh = screen.getByRole("heading", { name: /De trein/, level: 3 });
+      expect(gh.querySelector('[data-i="1"]')).not.toBeNull();
+      g.unmount();
+
+      // Cloze: a blank inside the heading still answers.
+      const cloze = fixture(HEAD, { 1: "cloze" });
+      const onClozeAnswer = vi.fn();
+      const { container } = render(
+        <Reader {...cloze} onClozeAnswer={onClozeAnswer} headings={level2} />,
+      );
+      const ch = container.querySelector<HTMLElement>(".k-head")!;
+      expect(ch).toHaveAttribute("role", "heading");
+      expect(ch).toHaveAttribute("aria-level", "3");
+      const input = ch.querySelector("input")!;
+      await userEvent.type(input, "trein{Enter}");
+      expect(onClozeAnswer).toHaveBeenCalledWith(1, "trein", 0);
+    });
+
+    it("renders headings in the plain text shown before the analysis", () => {
+      // No plans: the second split keeps leading spaces and newlines in its paragraphs.
+      const text = " De trein\n\n\nIk reis.\n\nHet huis is groot.";
+      const headings = new Map<number, 1 | 2 | 3>([
+        [1, 2],
+        [text.indexOf("Ik"), 1],
+      ]);
+      render(<Reader text={text} tokens={[]} plans={[]} headings={headings} />);
+      expect(screen.getByRole("heading", { name: /De trein/, level: 3 })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Ik reis/, level: 2 })).toBeInTheDocument();
+      expect(screen.getAllByRole("heading")).toHaveLength(2);
+    });
+
+    it("ignores a heading key that starts no paragraph", () => {
+      const f = fixture(HEAD);
+      render(
+        <Reader
+          {...f}
+          headings={
+            new Map([
+              [3, 2 as const],
+              [9999, 1 as const],
+            ])
+          }
+        />,
+      );
+      expect(screen.queryAllByRole("heading")).toHaveLength(0);
+    });
+  });
 });

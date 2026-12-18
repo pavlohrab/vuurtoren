@@ -328,6 +328,7 @@ export function createToolHandlers(deps: ToolDeps) {
         title: clip(title, 200),
         lang,
         content,
+        outline: [],
         source: {
           kind: "ai",
           provider: by,

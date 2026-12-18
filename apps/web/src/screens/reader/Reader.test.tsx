@@ -433,3 +433,55 @@ describe("marginMarks", () => {
     expect(levelFromVocabulary(9000)).toBe("C1");
   });
 });
+
+describe("headings", () => {
+  /** The demo library has the two texts with headings. */
+  const open = (path: string, wrap: (s: AppServices) => AppServices = (s) => s) => {
+    const services = wrap(createMockServices({ latencyMs: 0, demoLibrary: true }));
+    render(<App services={services} history={createMemoryHistory({ initialEntries: [path] })} />);
+    return { services };
+  };
+
+  it("a text with an outline shows its headings", async () => {
+    open("/read/t-trein");
+    expect(await screen.findByRole("heading", { name: /^De reis/, level: 3 }, SLOW)).toHaveClass(
+      "k-head",
+    );
+    expect(screen.getByRole("heading", { name: /^Het station$/, level: 3 })).toBeInTheDocument();
+  });
+
+  it("an old pasted text shows the guessed heading, and nothing is written", async () => {
+    const calls: string[] = [];
+    const { services } = open(
+      "/read/t-strand",
+      (s) =>
+        new Proxy(s, {
+          get(target, key, receiver) {
+            const v = Reflect.get(target, key, receiver) as unknown;
+            if (typeof v !== "function") return v;
+            return (...args: unknown[]) => {
+              calls.push(String(key));
+              return (v as (...a: unknown[]) => unknown).apply(target, args);
+            };
+          },
+        }),
+    );
+    const h = await screen.findByRole("heading", { name: /^Op het strand/, level: 3 }, SLOW);
+    expect(h.querySelector("[data-i]")).not.toBeNull();
+    // The guess is shown, never stored: no import, and the text still has no outline.
+    expect(calls).not.toContain("importText");
+    expect((await services.getReading("t-strand"))?.text.outline).toBeUndefined();
+  });
+
+  it("an old story shows no guessed heading", async () => {
+    open("/read/t-strand", (s) => ({
+      ...s,
+      getReading: async (id: string) => {
+        const v = await s.getReading(id);
+        return v && { ...v, text: { ...v.text, sourceKind: "paste", sourceRef: "story:x" } };
+      },
+    }));
+    await screen.findAllByText("Zandvoort", { selector: "[data-tok]" }, SLOW);
+    expect(document.querySelector(".k-head")).toBeNull();
+  });
+});
