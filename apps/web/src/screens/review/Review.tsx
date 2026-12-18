@@ -485,7 +485,11 @@ export function Review() {
               to="/review"
               search={{ more: "new", ...(from ? { from } : {}) }}
               className="k-btn k-btn--secondary"
-              onClick={() => setExtraLeft(MORE.new)}
+              onClick={() => {
+                // The first card of the new session is just there, as the first of a visit.
+                setEnter(false);
+                setExtraLeft(MORE.new);
+              }}
             >
               Continue with new words
             </Link>
@@ -493,7 +497,10 @@ export function Review() {
               to="/review"
               search={{ more: "learning", ...(from ? { from } : {}) }}
               className="k-btn k-btn--secondary"
-              onClick={() => setExtraLeft(MORE.learning)}
+              onClick={() => {
+                setEnter(false);
+                setExtraLeft(MORE.learning);
+              }}
             >
               Continue with learning words
             </Link>

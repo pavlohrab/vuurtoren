@@ -146,6 +146,29 @@ describe("Review", () => {
     );
   });
 
+  it("the first card of Continue with new words is just there, as the first of a visit", async () => {
+    const full = await createMockServices({
+      latencyMs: 0,
+      native: true,
+      synced: true,
+    }).reviewQueue();
+    let calls = 0;
+    const reviewQueue = vi.fn(async (extra?: unknown) => {
+      calls++;
+      if (extra) return full;
+      if (calls === 1) return { ...full, cards: [full.cards[0]!], remaining: 1, waiting: 0 };
+      return { cards: [], due: 0, fresh: 0, nextDue: null };
+    });
+    const { user } = setup("/review", { reviewQueue });
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "Continue with new words" }));
+    await waitFor(() => expect(document.querySelector(".review-card")).not.toBeNull());
+    expect(document.querySelector(".review-card")).not.toHaveAttribute("data-enter");
+  });
+
   it("says the word as a card shows, then its sentence after a short pause", async () => {
     setup("/review");
     await screen.findByText("de fiets");
