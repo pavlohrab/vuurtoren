@@ -173,8 +173,11 @@ export function useSwipe(opts: {
       const x = e.clientX - s.x;
       const y = e.clientY - s.y;
       // Fast at the end, and let go while still moving (not after holding still).
-      const { fast, speed } = isFlick(trail.current, e.timeStamp);
-      const dir = directionOf(x, y, THRESHOLD) ?? (fast ? directionOf(x, y, FLICK_MIN) : null);
+      // A flick goes the way the finger was going: a quick pull back toward the middle, or a
+      // throw across the way the card sits, is no answer.
+      const { fast, speed, vx, vy } = isFlick(trail.current, e.timeStamp);
+      const flick = fast ? directionOf(x, y, FLICK_MIN) : null;
+      const dir = directionOf(x, y, THRESHOLD) ?? (flick === directionOf(vx, vy, 0) ? flick : null);
       if (!dir) {
         release();
         if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < STILL_A_TAP) opts.onTap?.(s.target);

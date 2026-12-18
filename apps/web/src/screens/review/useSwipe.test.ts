@@ -167,6 +167,32 @@ describe("swiping a card", () => {
     expect(on.onRight).toHaveBeenCalledOnce();
   });
 
+  it("a quick pull back toward the middle is no answer the other way", () => {
+    const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn(), onDown: vi.fn() };
+    const card = newCard();
+    const { result } = renderHook(() => useSwipe({ enabled: true, card, ...on }));
+    // Slowly 70 px right, then quickly 20 px back: let go 50 px right, moving left.
+    drag(result.current.handlers, 70, 0, 1000);
+    act(() => result.current.handlers.onPointerMove(ev(250, 300, 1020)));
+    letGo(result, 50, 0, 1025);
+    expect(result.current.leaving).toBe(false);
+    expect(on.onRight).not.toHaveBeenCalled();
+    expect(on.onLeft).not.toHaveBeenCalled();
+    expect(card.current.style.transform).toBe("");
+  });
+
+  it("a flick answers the way the finger was going, not the way the card sits", () => {
+    const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn(), onDown: vi.fn() };
+    const card = newCard();
+    const { result } = renderHook(() => useSwipe({ enabled: true, card, ...on }));
+    // Slowly 50 px right, then quickly 3 px right and 40 px down: let go at (53, 40).
+    drag(result.current.handlers, 50, 0, 1000);
+    act(() => result.current.handlers.onPointerMove(ev(253, 340, 1020)));
+    letGo(result, 53, 40, 1025);
+    expect(on.onRight).not.toHaveBeenCalled();
+    expect(on.onDown).not.toHaveBeenCalled();
+  });
+
   it("a tap is not a swipe, wherever it starts (a button keeps its click)", () => {
     const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn(), onDown: vi.fn() };
     const card = newCard();

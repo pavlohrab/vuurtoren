@@ -18,11 +18,13 @@ describe("flick", () => {
       { x: 0, y: 0, t: 0 },
       { x: 30, y: 40, t: 50 },
     ];
-    expect(isFlick(trail, 60)).toEqual({ fast: true, speed: 1 });
+    expect(isFlick(trail, 60)).toEqual({ fast: true, speed: 1, vx: 0.6, vy: 0.8 });
     // 50 px in 500 ms: moving, but slowly.
     expect(isFlick([trail[0]!, { x: 30, y: 40, t: 500 }], 510)).toEqual({
       fast: false,
       speed: 0.1,
+      vx: 0.06,
+      vy: 0.08,
     });
   });
 
@@ -31,7 +33,17 @@ describe("flick", () => {
       { x: 0, y: 0, t: 0 },
       { x: 30, y: 40, t: 50 },
     ];
-    expect(isFlick(trail, 200)).toEqual({ fast: false, speed: 0 });
-    expect(isFlick([{ x: 0, y: 0, t: 0 }], 10)).toEqual({ fast: false, speed: 0 });
+    expect(isFlick(trail, 200)).toEqual({ fast: false, speed: 0, vx: 0, vy: 0 });
+    expect(isFlick([{ x: 0, y: 0, t: 0 }], 10)).toEqual({ fast: false, speed: 0, vx: 0, vy: 0 });
+  });
+
+  it("gives the velocity with its sign, so a pull back reads as going back", () => {
+    const back = [
+      { x: 70, y: 0, t: 0 },
+      { x: 50, y: -10, t: 20 },
+    ];
+    const { vx, vy } = isFlick(back, 25);
+    expect(vx).toBe(-1);
+    expect(vy).toBe(-0.5);
   });
 });

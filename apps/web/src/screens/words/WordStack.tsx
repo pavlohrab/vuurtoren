@@ -406,11 +406,12 @@ export function WordStack({
       tapped.current = e.type === "pointerup";
       return;
     }
-    // Far enough, or a quick flick a shorter way (Review's numbers).
-    const flick = e.type === "pointerup" && isFlick(d.trail, e.timeStamp).fast;
-    const reach = flick ? FLICK_MIN : DECIDES;
-    if (d.dx >= reach) fling("known");
-    else if (d.dx <= -reach) fling("learn");
+    // Far enough, or a quick flick a shorter way (Review's numbers): a flick sideways, the way
+    // the card leans. A quick pull back toward the middle or a throw mostly down is no answer.
+    const f = e.type === "pointerup" ? isFlick(d.trail, e.timeStamp) : null;
+    const sideways = !!f?.fast && Math.abs(f.vx) > Math.abs(f.vy);
+    if (d.dx >= DECIDES || (sideways && d.dx >= FLICK_MIN && f.vx > 0)) fling("known");
+    else if (d.dx <= -DECIDES || (sideways && d.dx <= -FLICK_MIN && f.vx < 0)) fling("learn");
     else place(0);
   };
 

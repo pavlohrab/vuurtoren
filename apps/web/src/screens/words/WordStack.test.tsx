@@ -43,8 +43,8 @@ async function ready(): Promise<void> {
 }
 
 /** A pointer event with its own time; jsdom's timeStamp is read-only, so it is defined on the event. */
-function pointer(el: Element, type: string, x: number, t: number) {
-  const ev = new MouseEvent(type, { clientX: x, clientY: 100, bubbles: true, button: 0 });
+function pointer(el: Element, type: string, x: number, t: number, y = 100) {
+  const ev = new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0 });
   Object.defineProperty(ev, "pointerId", { value: 1 });
   Object.defineProperty(ev, "timeStamp", { value: t });
   fireEvent(el, ev);
@@ -83,6 +83,32 @@ describe("the word stack", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(/Marked as known/);
     // Saved when the next answer comes, as before.
     expect(markKnown).not.toHaveBeenCalled();
+  });
+
+  it("a quick pull back toward the middle is no answer", async () => {
+    setup();
+    const c = await card();
+    // Slowly 70 px right, then quickly 20 px back, let go at 50 px: past a flick's reach.
+    pointer(c, "pointerdown", 100, 0);
+    pointer(c, "pointermove", 170, 500);
+    pointer(c, "pointermove", 150, 530);
+    pointer(c, "pointerup", 150, 535);
+    expect(c.style.transform).toBe("");
+    expect(c).not.toHaveAttribute("data-leaving");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("a fast throw mostly down is no sideways answer", async () => {
+    setup();
+    const c = await card();
+    // Slowly 40 px right, then quickly 5 px right and 60 px down.
+    pointer(c, "pointerdown", 100, 0);
+    pointer(c, "pointermove", 140, 500);
+    pointer(c, "pointermove", 145, 530, 160);
+    pointer(c, "pointerup", 145, 535, 160);
+    expect(c.style.transform).toBe("");
+    expect(c).not.toHaveAttribute("data-leaving");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("the card moves by its own transform, not by variables", async () => {
