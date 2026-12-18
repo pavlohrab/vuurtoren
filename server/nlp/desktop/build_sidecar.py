@@ -77,6 +77,13 @@ def copy_packs(src: Path, out: Path) -> None:
     print(f"packs: {dir_size(dest) / 1e6:.0f} MB in {dest}")
 
 
+def copy_licenses(target: Path) -> None:
+    """The Apache-2.0 text and DATA_LICENSES.md into the sidecar, as the Docker image has them:
+    the layout detector's ported code and model are Apache-2.0 (section 4(a))."""
+    shutil.copytree(NLP / "LICENSES", target / "LICENSES", dirs_exist_ok=True)
+    shutil.copyfile(NLP / "DATA_LICENSES.md", target / "DATA_LICENSES.md")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
@@ -147,6 +154,7 @@ def main() -> None:
         cwd=HERE,
         env=env,
     )
+    copy_licenses(target)
     print(f"sidecar: {dir_size(target) / 1e6:.0f} MB in {target}")
     if args.packs:
         copy_packs(args.packs, args.out)
