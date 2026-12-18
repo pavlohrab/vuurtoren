@@ -260,8 +260,9 @@ describe("Practice session", () => {
       <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
     );
     expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
-    const done = screen.getByRole("region", { name: "Done for today" });
-    expect(within(done).getByText("21 exercises tomorrow")).toBeVisible();
+    // Said once, on the card: the note above does not repeat it.
+    expect(screen.getAllByText(/21 exercises tomorrow/)).toHaveLength(1);
+    expect(screen.getByText("21 exercises tomorrow.")).toBeVisible();
     expect(screen.getByText(/19 words you haven’t practiced yet · optional/)).toBeVisible();
   });
 

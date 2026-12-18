@@ -91,10 +91,11 @@ function practiceForecast(overview: PracticeOverview, head?: string): string {
   return only ? `${later}${tomorrow}`.replace(/^ · /, "") : `${today}${later}${tomorrow}`;
 }
 
-/** Before starting: what comes later and the daily limit. The card above says today's count. */
-function PracticeToday({ overview }: { overview: PracticeOverview }) {
+/** Before starting: what comes later and the daily limit. The card above says today's count, and
+ * the Done card says tomorrow's, so `done` drops it here. */
+function PracticeToday({ overview, done }: { overview: PracticeOverview; done: boolean }) {
   const today = useToday();
-  const later = practiceForecast(overview, "");
+  const later = practiceForecast(done ? { ...overview, tomorrow: undefined } : overview, "");
   if (!later && !today.limit) return null;
   return (
     <p className="k-hint practice-note">
@@ -616,12 +617,14 @@ function StartView({
       : due === 0 && o && o.newAvailable > 0
         ? `Start · ${o.newAvailable} new`
         : "Start";
+  // The Done card below: a lesson done today, nothing due and no page lesson waiting.
+  const doneToday = !src?.page && !!o && due === 0 && readToday() > 0;
 
   if (!focus)
     return (
       <>
         <PageHeader title="Practice" />
-        {o ? <PracticeToday overview={o} /> : null}
+        {o ? <PracticeToday overview={o} done={doneToday} /> : null}
         <div className="practice-start">
           <div className="practice-form practice-main">
             {o?.degraded && !quiet ? (
@@ -656,7 +659,7 @@ function StartView({
                 </h2>
                 <span className="lesson-hero-sub">
                   {o.tomorrow
-                    ? `${plural(o.tomorrow, "exercise")} tomorrow`
+                    ? `${plural(o.tomorrow, "exercise")} tomorrow.`
                     : "Nothing is due tomorrow."}
                 </span>
               </section>
