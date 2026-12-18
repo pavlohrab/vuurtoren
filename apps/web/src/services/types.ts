@@ -135,6 +135,11 @@ export interface ImportOptions {
   onSaved?: (textId: string) => void;
   /** Stops the import while the text is not saved yet (ImportCancelledError). */
   signal?: AbortSignal;
+  /**
+   * Careful mode (the tick on Add text): each page of a scan or photo goes with its photo to the
+   * AI provider, and its changes go to the check screen. Never sent without it.
+   */
+  careful?: boolean;
 }
 
 export type ImportInput =

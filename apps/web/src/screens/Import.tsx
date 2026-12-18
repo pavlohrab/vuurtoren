@@ -340,6 +340,13 @@ export function ImportScreen() {
       ? { unit: { courseId: search.course, unitN: Number(search.unit) } }
       : {}),
   };
+  // Careful mode: the page photos go to the AI provider only with this tick, off on every visit.
+  const carefulStatus = useQuery({
+    queryKey: ["careful-status"],
+    queryFn: () => services.carefulStatus(),
+    refetchOnMount: "always",
+  }).data;
+  const [careful, setCareful] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [url, setUrl] = useState("");
@@ -411,7 +418,14 @@ export function ImportScreen() {
 
   // The import runs in textImports, so leaving the page does not stop it or hide it.
   const run: ImportRun = (payload, { onProgress, ...opts }) =>
-    services.importText(payload, onProgress, opts);
+    services.importText(payload, onProgress, {
+      ...opts,
+      ...(careful &&
+      carefulStatus?.available &&
+      (payload.kind === "image" || payload.kind === "scan")
+        ? { careful: true }
+        : {}),
+    });
 
   /** Open the new text once it is ready, if the learner is still here. */
   const follow = async (done: Promise<string>, kind: ImportInput["kind"]) => {
@@ -520,6 +534,23 @@ export function ImportScreen() {
   const titleField = (
     <Input label="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
   );
+  // Scan pages and Choose photo only; like Check the Dutch on Write with AI.
+  const carefulTick = carefulStatus?.available ? (
+    <label className="row" style={{ gap: 8, alignItems: "flex-start" }}>
+      <input
+        type="checkbox"
+        checked={careful}
+        disabled={busy}
+        onChange={(e) => setCareful(e.target.checked)}
+      />
+      <span>
+        Make the sentences better with AI (about 50% fewer mistakes).{" "}
+        <span className="k-hint" style={{ display: "block" }}>
+          The page photos go to {carefulStatus.provider}.
+        </span>
+      </span>
+    </label>
+  ) : null;
 
   /** The scan on the phone that the check screen is for, if it is one. */
   const waitingScan = () => {
@@ -660,11 +691,13 @@ export function ImportScreen() {
     image: !pageScan ? (
       <div className="stack">
         {titleField}
+        {readsPhotos ? carefulTick : null}
         {readsPhotos ? <FilePick kind="image" file={imageFile} onFile={setImageFile} /> : null}
       </div>
     ) : (
       <div className="stack">
         {titleField}
+        {scanState === "checking" || (!scanState?.ok && !readsPhotos) ? null : carefulTick}
         {scanState === "checking" ? null : scanState?.ok ? (
           <>
             <div className="row">

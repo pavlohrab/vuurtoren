@@ -134,6 +134,8 @@ function fakeBackend(opts: {
     outline?: unknown[];
     /** The page furniture `/ocr/pages` left out of the text. */
     leftOut?: unknown[];
+    /** The blocks `/ocr/pages` sends. */
+    blocks?: unknown[];
     /** The page whose upload fails: the connection is reset, or the server answers this status. */
     failOn?: { n: number; status?: number };
     /** A page on which the engine reads no words. */
@@ -220,6 +222,7 @@ function fakeBackend(opts: {
         ...(opts.ocrPage?.title ? { title: opts.ocrPage.title } : {}),
         ...(opts.ocrPage?.outline ? { outline: opts.ocrPage.outline } : {}),
         ...(opts.ocrPage?.leftOut ? { left_out: opts.ocrPage.leftOut } : {}),
+        ...(opts.ocrPage?.blocks ? { blocks: opts.ocrPage.blocks } : {}),
         ...(body["review"]
           ? {
               review: {
@@ -1640,6 +1643,185 @@ describe("live scan import", () => {
     const { scanner, services } = await scanSetup({ analyze: false });
     await expect(services.importText(SCAN)).rejects.toThrow();
     expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  describe("careful mode", () => {
+    const corrected = { status: "corrected", result: { blocks: [] }, ms: 1 } as never;
+    // The server's text "De vuurtoren\n\nHet huis is groot." over the pages of the scan.
+    const BLOCKS = [
+      { page: 1, kind: "title", text: "De vuurtoren", offset: 0 },
+      { page: 2, kind: "para", text: "Het huis", offset: 14 },
+      { page: 2, kind: "para", text: "is groot.", offset: 23 },
+      { page: 3, kind: "para", text: "Het einde", offset: 33 },
+    ];
+    const LEFT_OUT = [{ page: 2, reason: "number", text: "12", at: 32 }];
+
+    /** Texts whose careful calls go to `careful`, and whose photos become `image`. */
+    async function carefulSetup(
+      backendOpts: Parameters<typeof fakeBackend>[0],
+      careful: (...a: unknown[]) => Promise<unknown>,
+      image = vi.fn(async () => ({ mediaType: "image/jpeg" as const, data: "JPEG" })),
+    ) {
+      const backend = fakeBackend({ analyze: true, scanEngine: true, ...backendOpts });
+      const repo = await createRepository(await createNodeDriver());
+      repoToClose = repo;
+      const scanner = fakeScanner();
+      const client = new NlpClient({
+        url: "https://pc/nlp",
+        fetch: backend.fetchFn as unknown as typeof globalThis.fetch,
+      });
+      const texts = createLiveTexts({
+        repo,
+        settings: async () => DEFAULT_SETTINGS,
+        nlp: async () => client,
+        learner: createLearnerCache(repo, async () => "nl" as const),
+        dictionary: {} as never,
+        autoCover: async () => undefined,
+        pageScanner: () => scanner as unknown as PageScanner,
+        careful: careful as never,
+        carefulImage: image,
+      });
+      return { backend, repo, scanner, image, services: texts.services };
+    }
+    const keep = async (d: OcrReviewDoc) => ({ text: d.text, outline: d.outline ?? [] });
+
+    it("careful: without the tick no page goes to the provider", async () => {
+      const careful = vi.fn(async () => corrected);
+      const { services } = await carefulSetup({ ocrPage: { blocks: BLOCKS } }, careful);
+      const review = vi.fn(keep);
+      await services.importText(SCAN, undefined, { review });
+      await services.importText(SCAN, undefined, { review, careful: false });
+      expect(careful).not.toHaveBeenCalled();
+      expect(review.mock.calls[0]?.[0].careful).toBeUndefined();
+    });
+
+    it("careful: with the tick each page is sent with its blocks and photo", async () => {
+      const careful = vi.fn(async () => corrected);
+      const { scanner, services } = await carefulSetup(
+        { ocrPage: { blocks: BLOCKS, leftOut: LEFT_OUT, flags: [FLAG, FLAG] } },
+        careful,
+      );
+      const review = vi.fn(keep);
+      const cancel = new AbortController();
+      const progress: string[] = [];
+      await services.importText(SCAN, (m) => progress.push(m), {
+        review,
+        careful: true,
+        signal: cancel.signal,
+      });
+      expect(careful.mock.calls).toEqual([
+        [
+          {
+            n: 1,
+            blocks: [{ id: "1", kind: "title", text: "De vuurtoren" }],
+            leftOut: [],
+            image: { mediaType: "image/jpeg", data: "ABCD" },
+          },
+          { flags: 2, signal: cancel.signal },
+        ],
+        [
+          {
+            n: 2,
+            blocks: [
+              { id: "1", kind: "para", text: "Het huis" },
+              { id: "2", kind: "para", text: "is groot." },
+            ],
+            leftOut: [{ reason: "number", text: "12" }],
+            image: { mediaType: "image/jpeg", data: "ABCD" },
+          },
+          { flags: 0, signal: cancel.signal },
+        ],
+      ]);
+      expect(scanner.photo).toHaveBeenCalledWith("s1", 2, 2000);
+      expect(progress).toEqual(
+        expect.arrayContaining([
+          "Correcting page 1 of 2 with AI…",
+          "Correcting page 2 of 2 with AI…",
+        ]),
+      );
+      expect(review.mock.calls[0]?.[0].careful).toEqual([
+        { n: 1, outcome: corrected },
+        { n: 2, outcome: corrected },
+      ]);
+    });
+
+    it("careful: a provider error on page 2 of 3 leaves pages 1 and 3 corrected and page 2 unchanged", async () => {
+      const careful = vi.fn(async (page: unknown) => {
+        if ((page as { n: number }).n === 2) throw new Error("The provider is busy.");
+        return corrected;
+      });
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { repo, services } = await carefulSetup({ ocrPage: { blocks: BLOCKS } }, careful);
+      const review = vi.fn(keep);
+      const id = await services.importText(
+        { kind: "scan", scan: { id: "s1", pages: 3 } },
+        undefined,
+        {
+          review,
+          careful: true,
+        },
+      );
+      expect(careful).toHaveBeenCalledTimes(3);
+      expect(review.mock.calls[0]?.[0].careful).toEqual([
+        { n: 1, outcome: corrected },
+        { n: 2, outcome: { status: "unchanged", reason: "provider" } },
+        { n: 3, outcome: corrected },
+      ]);
+      expect((await repo.getText(id))?.content).toBe("De vuurtoren\n\nHet huis is groot.");
+    });
+
+    it("careful: Cancel stops the careful calls", async () => {
+      const cancel = new AbortController();
+      const careful = vi.fn(
+        (_page: unknown, opts: unknown) =>
+          new Promise((_, reject) => {
+            const signal = (opts as { signal: AbortSignal }).signal;
+            signal.addEventListener("abort", () => reject(signal.reason));
+          }),
+      );
+      const { services } = await carefulSetup({ ocrPage: { blocks: BLOCKS } }, careful);
+      const review = vi.fn(keep);
+      const done = services.importText(SCAN, undefined, {
+        review,
+        careful: true,
+        signal: cancel.signal,
+      });
+      await vi.waitFor(() => expect(careful).toHaveBeenCalledTimes(1));
+      cancel.abort();
+      await expect(done).rejects.toBeInstanceOf(ImportCancelledError);
+      expect(careful).toHaveBeenCalledTimes(1);
+      expect(review).not.toHaveBeenCalled();
+    });
+
+    it("careful: a computer photo sends the page the server read, and opens the check screen", async () => {
+      const preview = "data:image/webp;base64,UklG";
+      const careful = vi.fn<(page: unknown) => Promise<unknown>>(async () => corrected);
+      const { image, services } = await carefulSetup(
+        { layoutDetector: true, ocrPage: { blocks: BLOCKS.slice(0, 1), image: preview } },
+        careful,
+      );
+      const review = vi.fn(keep);
+      await services.importText(PHOTO, undefined, { review, careful: true });
+      expect(image).toHaveBeenCalledWith(preview);
+      expect(careful.mock.calls[0]?.[0]).toMatchObject({
+        n: 1,
+        image: { mediaType: "image/jpeg", data: "JPEG" },
+      });
+      // No word looks misread: the check screen still opens, for the changes.
+      expect(review).toHaveBeenCalledTimes(1);
+      expect(review.mock.calls[0]?.[0].careful).toEqual([{ n: 1, outcome: corrected }]);
+    });
+
+    it("careful: a computer photo from a server that sends no picture sends the photo itself", async () => {
+      const careful = vi.fn(async () => corrected);
+      const { image, services } = await carefulSetup(
+        { layoutDetector: true, ocrPage: { blocks: BLOCKS.slice(0, 1) } },
+        careful,
+      );
+      await services.importText(PHOTO, undefined, { review: keep, careful: true });
+      expect(image).toHaveBeenCalledWith(PHOTO.file);
+      expect(careful).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

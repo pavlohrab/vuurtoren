@@ -5,6 +5,7 @@
  * is derived, so offsets never shift while reviewing. Offsets are UTF-16 code units.
  */
 import { cleanOutline, paragraphStarts, type OutlineEntry } from "@app/core";
+import type { CarefulOutcome } from "@app/ai";
 import type { LeftOutBlock, OcrBlock, OcrFlag } from "@app/nlp-client";
 
 export type ReviewFlag = OcrFlag & {
@@ -69,6 +70,8 @@ export interface OcrReviewDoc {
   blocks?: OcrBlock[];
   /** The page furniture left out of `text`. */
   leftOut?: LeftOutBlock[];
+  /** Careful mode: what the AI provider made of each page sent, in page order. */
+  careful?: { n: number; outcome: CarefulOutcome }[];
 }
 
 /** The text the learner checked, and its headings. */

@@ -158,6 +158,83 @@ describe("Add a photo on the computer", () => {
   });
 });
 
+describe("Careful mode on Add text", () => {
+  const LABEL = /Make the sentences better with AI/;
+  const available = async () => ({ available: true, provider: "Mistral" });
+
+  it("careful: the tick shows only when careful mode is available", async () => {
+    const user = setup("/import?tab=photo", { carefulStatus: available });
+    const tick = await screen.findByRole("checkbox", { name: LABEL });
+    expect(tick).toHaveAccessibleName(
+      "Make the sentences better with AI (about 50% fewer mistakes). The page photos go to Mistral.",
+    );
+    for (const tab of ["Paste", "Web link", "PDF"]) {
+      await user.click(screen.getByRole("tab", { name: tab }));
+      expect(screen.queryByRole("checkbox", { name: LABEL })).toBeNull();
+    }
+    await user.click(screen.getByRole("tab", { name: "Photo" }));
+    expect(await screen.findByRole("checkbox", { name: LABEL })).toBeVisible();
+    cleanup();
+    setup("/import?tab=photo", {
+      carefulStatus: async () => ({ available: false, provider: "Mistral" }),
+    });
+    await screen.findByLabelText("Choose a photo or drop it here");
+    expect(screen.queryByRole("checkbox", { name: LABEL })).toBeNull();
+  });
+
+  it("careful: the tick starts off on every visit", async () => {
+    const user = setup("/import?tab=photo", { carefulStatus: available });
+    const tick = await screen.findByRole("checkbox", { name: LABEL });
+    expect(tick).not.toBeChecked();
+    await user.click(tick);
+    expect(tick).toBeChecked();
+    cleanup();
+    setup("/import?tab=photo", { carefulStatus: available });
+    expect(await screen.findByRole("checkbox", { name: LABEL })).not.toBeChecked();
+  });
+
+  it("careful: without the tick no page goes to the provider", async () => {
+    const carefulCorrect = vi.fn();
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = setup("/import?tab=photo", {
+      carefulStatus: available,
+      carefulCorrect,
+      importText,
+    });
+    await screen.findByRole("checkbox", { name: LABEL });
+    await user.upload(
+      screen.getByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await waitFor(() => expect(importText).toHaveBeenCalledTimes(1));
+    expect(importText.mock.calls[0]).toEqual([
+      expect.objectContaining({ kind: "image" }),
+      expect.anything(),
+      expect.not.objectContaining({ careful: true }),
+    ]);
+    expect(carefulCorrect).not.toHaveBeenCalled();
+  });
+
+  it("careful: with the tick the import is careful", async () => {
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = setup("/import?tab=photo", { carefulStatus: available, importText });
+    await user.click(await screen.findByRole("checkbox", { name: LABEL }));
+    await user.upload(
+      screen.getByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await waitFor(() =>
+      expect(importText).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "image" }),
+        expect.anything(),
+        expect.objectContaining({ careful: true }),
+      ),
+    );
+  });
+});
+
 describe("Add a photo on the computer, with headings", () => {
   it("a photo whose title was fixed on the check screen keeps it as its heading", async () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
@@ -308,6 +385,26 @@ describe("Scan pages on Android", () => {
         expect.objectContaining({ kind: "scan", scan: { id: "s1", pages: 2 } }),
         expect.anything(),
         expect.anything(),
+      ),
+    );
+  });
+
+  it("careful: a scan made with the tick is careful", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = phone({
+      importText,
+      carefulStatus: async () => ({ available: true, provider: "Anthropic" }),
+    });
+    await user.click(
+      await screen.findByRole("checkbox", { name: /Make the sentences better with AI/ }),
+    );
+    await user.click(screen.getByRole("button", { name: /Scan pages/ }));
+    await waitFor(() =>
+      expect(importText).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "scan" }),
+        expect.anything(),
+        expect.objectContaining({ careful: true }),
       ),
     );
   });

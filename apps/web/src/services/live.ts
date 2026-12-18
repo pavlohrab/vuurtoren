@@ -132,6 +132,8 @@ export function createLiveServices(
     bundledAnalysis: (t) => stories.bundledAnalysis(t),
     pageScanner: () =>
       options.pageScanner !== undefined ? options.pageScanner : currentDevice().pageScanner,
+    // Resolved at call time: the AI services are created below.
+    careful: (page, opts) => ai.carefulCorrect(page, opts),
     // The stored profile, read as it is: planning never migrates or saves one.
     assumedFamiliar: () =>
       assumedFamiliarKeys({
