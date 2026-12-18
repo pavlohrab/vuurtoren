@@ -2551,7 +2551,14 @@ describe("live words to decide", () => {
 
 describe("a phone paired with its computer", () => {
   /** The computer's language server: analysis and web pages. */
-  function computer(opts: { away?: boolean; answer?: [number, unknown]; without?: string } = {}) {
+  function computer(
+    opts: {
+      away?: boolean;
+      answer?: [number, unknown];
+      without?: string;
+      page?: Record<string, unknown>;
+    } = {},
+  ) {
     const seen: string[] = [];
     const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       if (opts.away) throw new TypeError("Failed to fetch");
@@ -2564,7 +2571,12 @@ describe("a phone paired with its computer", () => {
       if (u.pathname.endsWith("/analyze/text"))
         return Response.json((body.texts ?? []).map((t) => ({ tokens: tokenize(t) })));
       if (u.pathname.endsWith("/extract/url"))
-        return Response.json({ title: "Gracht", text: TEXT, url: "https://nos.nl/a" });
+        return Response.json({
+          title: "Gracht",
+          text: TEXT,
+          url: "https://nos.nl/a",
+          ...opts.page,
+        });
       return Response.json({ status: "ok", version: "test" });
     });
     const client = new NlpClient({
@@ -2682,6 +2694,64 @@ describe("a phone paired with its computer", () => {
     const id = await texts.services.importText({ kind: "url", url: "https://nos.nl/a" });
     expect(pc.seen).toEqual(["POST /extract/url", "POST /analyze/text"]);
     expect((await repo.getText(id))?.title).toBe("Gracht");
+  });
+
+  it("a web page's outline is stored", async () => {
+    const text = "Kop\n\nEen lange zin over de trein naar Amsterdam die laat was.";
+    const pc = computer({ page: { text, outline: [{ level: 2, text: "Kop", char: 0 }] } });
+    const { repo, texts } = await phoneTexts(pc.importNlp);
+    const id = await texts.services.importText({ kind: "url", url: "https://nos.nl/a" });
+    expect((await repo.getText(id))?.outline).toEqual([{ level: 2, text: "Kop", char: 0 }]);
+  });
+
+  it("a web page with no headings stores an empty outline", async () => {
+    const pc = computer({ page: { outline: [] } });
+    const { repo, texts } = await phoneTexts(pc.importNlp);
+    const id = await texts.services.importText({ kind: "url", url: "https://nos.nl/a" });
+    expect((await repo.getText(id))?.outline).toEqual([]);
+  });
+
+  it("an older server without outline stores no field", async () => {
+    const { repo, texts } = await phoneTexts(computer().importNlp);
+    const id = await texts.services.importText({ kind: "url", url: "https://nos.nl/a" });
+    expect((await repo.getText(id))?.outline).toBeUndefined();
+  });
+
+  it("an outline entry off a paragraph start is dropped", async () => {
+    const text = "Kop\n\nEen lange zin over de trein naar Amsterdam die laat was.";
+    const pc = computer({
+      page: {
+        text,
+        outline: [
+          { level: 2, text: "Kop", char: 0 },
+          { level: 2, text: "lange", char: 8 },
+        ],
+      },
+    });
+    const { repo, texts } = await phoneTexts(pc.importNlp);
+    const id = await texts.services.importText({ kind: "url", url: "https://nos.nl/a" });
+    expect((await repo.getText(id))?.outline).toEqual([{ level: 2, text: "Kop", char: 0 }]);
+  });
+
+  it("a web page with CRLF line endings keeps its outline offsets", async () => {
+    const text = "Kop\r\n\r\nEen zin over de trein.\r\n\r\nTwee\r\n\r\nNog een zin over de gracht.";
+    const pc = computer({
+      page: {
+        text,
+        outline: [
+          { level: 1, text: "Kop", char: 0 },
+          { level: 2, text: "Twee", char: text.indexOf("Twee") },
+        ],
+      },
+    });
+    const { repo, texts } = await phoneTexts(pc.importNlp);
+    const id = await texts.services.importText({ kind: "url", url: "https://nos.nl/a" });
+    const stored = await repo.getText(id);
+    expect(stored?.content).not.toContain("\r");
+    expect(stored?.outline).toEqual([
+      { level: 1, text: "Kop", char: 0 },
+      { level: 2, text: "Twee", char: stored!.content.indexOf("Twee") },
+    ]);
   });
 
   it("says what is needed when the computer does not answer", async () => {

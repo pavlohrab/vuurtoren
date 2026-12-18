@@ -141,6 +141,15 @@ async function handle(route: Route): Promise<void> {
   switch (path) {
     case "/health":
       return json({ status: "ok", version: "e2e" });
+    case "/extract/url": {
+      const text = "Het station\n\nDe trein naar Amsterdam was laat.";
+      return json({
+        title: "Het station",
+        text,
+        url: String(body["url"] ?? "https://example.nl/"),
+        outline: [{ level: 1, text: "Het station", char: 0 }],
+      });
+    }
     case "/analyze/text":
       return json(texts.map(analyze));
     case "/gloss":

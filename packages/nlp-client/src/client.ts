@@ -54,9 +54,18 @@ export type OcrLang = "nl";
 /** True when `lang` is a code the OCR endpoints accept. */
 export const isOcrLang = (lang: string): lang is OcrLang => lang === "nl";
 
+/** A heading of an extracted page; mirrors `OutlineEntry` in `@app/core`. `char` is a UTF-16 offset. */
+export interface OutlineEntry {
+  level: 1 | 2 | 3;
+  text: string;
+  char: number;
+}
+
 export interface UrlExtraction {
   title: string;
   text: string;
+  /** The page's headings; absent from an older server. */
+  outline?: OutlineEntry[];
   /** Final URL after redirects. */
   url: string;
 }
