@@ -840,8 +840,10 @@ export function createLiveTexts({
       try {
         through = importNlp ? await importNlp() : { client: await nlp(), computer: false };
       } catch (e) {
-        // A computer too old to add texts: updating it is what helps, not waiting for it.
-        if (e instanceof OurError && e.message === OLD_COMPUTER) throw e;
+        // A computer too old to add texts: updating it is what helps, not waiting for it. A scan
+        // still waits under Saved scans, with that reason.
+        if (e instanceof OurError && e.message === OLD_COMPUTER)
+          throw input.kind === "scan" ? new ScanKeptError(true, OLD_COMPUTER, { cause: e }) : e;
         // The paired computer can't be used now (its sync stopped, no token): the scan waits
         // on the phone, as when no language server answers.
         if (input.kind === "scan" && !opts.signal?.aborted)
@@ -867,8 +869,7 @@ export function createLiveTexts({
             computer && failure instanceof NlpError && failure.status !== null
               ? computerFailure(failure)
               : null;
-          if (said) throw new OurError(said, { cause: failure });
-          throw new ScanKeptError(computer);
+          throw new ScanKeptError(computer, said ?? undefined, { cause: failure });
         }
         // A 404 to /ocr/text: an old build without it, or, from a computer, a phone it no
         // longer knows. A computer that answers its /health is the old build.

@@ -2727,7 +2727,8 @@ describe("a phone paired with its computer", () => {
     };
     const { texts } = await phoneTexts(old, () => scanner);
     const failed = texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 1 } });
-    await expect(failed).rejects.not.toBeInstanceOf(ScanKeptError);
+    // Kept under Saved scans only, with the reason, not also as a failed text.
+    await expect(failed).rejects.toBeInstanceOf(ScanKeptError);
     await expect(failed).rejects.toThrow(OLD_COMPUTER);
     expect(scanner.discard).not.toHaveBeenCalled();
   });
@@ -2809,8 +2810,9 @@ describe("a phone paired with its computer", () => {
       };
       const { texts } = await phoneTexts(pc.importNlp, () => scanner);
       const failed = texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 1 } });
-      // It is on the same Wi-Fi with Vuurtoren open: waiting for that does not help.
-      await expect(failed).rejects.not.toBeInstanceOf(ScanKeptError);
+      // It is on the same Wi-Fi with Vuurtoren open: the scan waits under Saved scans only,
+      // with what the computer said.
+      await expect(failed).rejects.toBeInstanceOf(ScanKeptError);
       await expect(failed).rejects.toThrow(said);
       expect(scanner.discard).not.toHaveBeenCalled();
     }

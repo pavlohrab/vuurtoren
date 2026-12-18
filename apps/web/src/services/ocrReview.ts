@@ -69,14 +69,17 @@ export class ImportCancelledError extends Error {
 /**
  * Thrown by a scan's import when no language server answered (none set up, unreachable, timed
  * out, or down). The scan stays on the phone under Saved scans, with its checked text when it
- * has one; `computer`: the phone adds texts through its paired computer.
+ * has one; `computer`: the phone adds texts through its paired computer. `message`: what stands
+ * in the way instead, when the computer said it (its language server is down, it is too old).
  */
 export class ScanKeptError extends Error {
-  constructor(computer: boolean) {
+  constructor(computer: boolean, message?: string, options?: ErrorOptions) {
     super(
-      computer
-        ? "Saved on your phone. Finish it here when your computer is on the same Wi-Fi, with Vuurtoren open."
-        : "Saved on your phone. Finish it here when your server can be reached.",
+      message ??
+        (computer
+          ? "Saved on your phone. Finish it here when your computer is on the same Wi-Fi, with Vuurtoren open."
+          : "Saved on your phone. Finish it here when your server can be reached."),
+      options,
     );
     this.name = "ScanKeptError";
   }
