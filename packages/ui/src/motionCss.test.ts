@@ -162,3 +162,15 @@ describe("the lesson's progress bar (G9, G10)", () => {
     expect(css).not.toMatch(/ex-shine|ex-progress-shine/);
   });
 });
+
+describe("pairs (G8)", () => {
+  it("the line draws in --dur and the matched pair bounces on the app's pop", () => {
+    const rules = cssRules(css);
+    expect(rules.find((r) => r.selector === ".practice-move .ex-pair-link line")!.body).toMatch(
+      /animation:\s*ex-draw-line var\(--dur\) var\(--ease-out\) both/,
+    );
+    expect(rules.find((r) => r.selector === ".practice-move .ex-pair--match")!.body).toMatch(
+      /animation:\s*ex-bounce var\(--dur\) var\(--ease-pop\)/,
+    );
+  });
+});

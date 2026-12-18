@@ -3335,10 +3335,10 @@ svg.lucide {
   }
   .practice-move .ex-pair-link line {
     stroke-dasharray: 400;
-    animation: ex-draw-line 0.3s ease-out both;
+    animation: ex-draw-line var(--dur) var(--ease-out) both;
   }
   .practice-move .ex-pair--match {
-    animation: ex-bounce 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
+    animation: ex-bounce var(--dur) var(--ease-pop);
   }
 }
 @keyframes ex-ring {

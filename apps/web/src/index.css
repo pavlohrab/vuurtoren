@@ -1594,13 +1594,13 @@
   }
   .practice-move .ex-choice--wrong,
   .practice-move .ex-pair--miss {
-    animation: practice-shake 0.35s;
+    animation: practice-shake var(--dur-slow) var(--ease-in-out);
   }
   .practice-move .ex-strip {
     animation: practice-rise var(--dur) var(--ease-out);
   }
   .practice-move .ex-pair--done {
-    animation: practice-pop 0.3s ease-out;
+    animation: practice-pop var(--dur) var(--ease-pop);
   }
   /* The speaker pulses while the Dutch is said (not the one in the result band). */
   .practice-move .ex-card--saying > :not(.ex-strip) .ex-say {
@@ -1628,18 +1628,25 @@
     transform: translateX(32px);
   }
 }
+/* One shake, from the 1px press the tap left it in. */
 @keyframes practice-shake {
+  0% {
+    transform: translateY(1px);
+  }
   20% {
-    transform: translateX(-6px);
-  }
-  40% {
-    transform: translateX(6px);
-  }
-  60% {
     transform: translateX(-4px);
   }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
   80% {
-    transform: translateX(3px);
+    transform: translateX(2px);
+  }
+  100% {
+    transform: none;
   }
 }
 @keyframes practice-pop {

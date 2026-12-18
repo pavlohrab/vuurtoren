@@ -1063,3 +1063,65 @@ test("G3: with Movement off a placed tile does not fly (412)", async ({ page }) 
   expect(moved).toEqual([]);
   await expect(pool.getByRole("button", { name: "De" })).toBeDisabled();
 });
+
+/** Does `act`, then holds every running animation `ms` in once a CSS animation called `name` starts. */
+async function holdAnimation(page: Page, name: string, ms: number, act: () => Promise<void>) {
+  const held = page.evaluate(
+    ([n, t]) =>
+      new Promise<void>((done) => {
+        const look = () => {
+          const all = document.getAnimations();
+          if (!all.some((a) => (a as CSSAnimation).animationName === n))
+            return void requestAnimationFrame(look);
+          for (const a of all) {
+            if (!Number.isFinite(a.effect?.getComputedTiming().endTime)) continue;
+            a.pause();
+            a.currentTime = t;
+          }
+          done();
+        };
+        look();
+      }),
+    [name, ms] as const,
+  );
+  await act();
+  await held;
+}
+
+// The demo has no pairs exercise; a wrong choice plays the same shake (`.ex-choice--wrong` and
+// `.ex-pair--miss` share the rule), and motionCss.test.ts pins the pairs' rule.
+for (const w of WIDTHS) {
+  test(`G8: a miss shakes once (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await movement(page, true);
+    await demoLesson(page);
+    await finishAll(page);
+    const wrong = page.getByRole("button", { name: "2 garden" });
+    await holdAnimation(page, "practice-shake", 60, () => wrong.click());
+    const x = await wrong.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).e);
+    expect(x).toBeLessThan(0);
+    expect(x).toBeGreaterThanOrEqual(-4);
+    await still(page, info, `g8-miss-${w}`);
+    const shake = await wrong.evaluate((el) =>
+      el
+        .getAnimations()
+        .map((a) => [
+          a.effect?.getComputedTiming().duration,
+          a.effect?.getComputedTiming().iterations,
+        ]),
+    );
+    expect(shake).toContainEqual([300, 1]);
+  });
+}
+
+test("G8: under reduced motion a miss does not move (412)", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await movement(page, true);
+  await demoLesson(page);
+  const wrong = page.getByRole("button", { name: "2 garden" });
+  await page.keyboard.press("2");
+  await expect(wrong).toHaveClass(/ex-choice--wrong/);
+  await page.waitForTimeout(60);
+  await expect(wrong).toHaveCSS("transform", "none");
+});
