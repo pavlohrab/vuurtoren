@@ -99,8 +99,9 @@ function fakeBackend(opts: {
   /** The language server's `/health` scanEngine flag (absent: a server older than `/ocr/page`). */
   scanEngine?: boolean;
   /** `/health` answers 500, fails to connect, (`"hangs"`) answers only the first time and
-   * then not until its request is stopped, or (`"silent"`) never answers until it is stopped. */
-  healthDown?: boolean | "unreachable" | "hangs" | "silent";
+   * then not until its request is stopped, (`"silent"`) never answers until it is stopped, or
+   * (`"slow"`) answers after 8 s unless it is stopped first. */
+  healthDown?: boolean | "unreachable" | "hangs" | "silent" | "slow";
   /** No language server answers: every `/nlp/` call fails to connect, or times out. */
   nlpDown?: "unreachable" | "timeout";
   /** `/analyze/text` fails to connect. */
@@ -141,6 +142,15 @@ function fakeBackend(opts: {
         return new Promise<Response>((_, reject) => {
           const signal = init?.signal;
           signal?.addEventListener("abort", () => reject(signal.reason));
+        });
+      if (opts.healthDown === "slow")
+        await new Promise<void>((resolve, reject) => {
+          const signal = init?.signal;
+          const timer = setTimeout(resolve, 8_000);
+          signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(signal.reason);
+          });
         });
     }
     const body = (typeof init?.body === "string" ? JSON.parse(init.body) : {}) as Record<
@@ -1136,19 +1146,45 @@ describe("live scan import", () => {
     await expect(done).rejects.toThrow(SAVED_SERVER);
   });
 
-  it("a scan made away from home is kept after a few seconds, without sending the photos", async () => {
+  it("a scan made away from home is kept, without sending the photos", async () => {
+    const { backend, scanner, services } = await scanSetup({
+      scanEngine: true,
+      healthDown: "unreachable",
+    });
+    await expect(services.importText(SCAN)).rejects.toThrow(SAVED_SERVER);
+    expect(backend.ocrPageForms).toEqual([]);
+    expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("a server slow to answer its first health check still reads the scan from the photos", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      const { backend, scanner, services } = await scanSetup({
+      const { backend, repo, services } = await scanSetup({
         scanEngine: true,
-        healthDown: "silent",
+        healthDown: "slow",
       });
       const done = services.importText(SCAN);
       done.catch(() => {});
-      await vi.advanceTimersByTimeAsync(5_000);
-      await expect(done).rejects.toThrow(SAVED_SERVER);
+      await vi.advanceTimersByTimeAsync(8_000);
+      const id = await done;
+      expect(backend.ocrPageForms).toHaveLength(2);
+      expect((await repo.getText(id))?.content).toBe("De vuurtoren\n\nHet huis is groot.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a first health check that gets no answer in 20 s sends the photos, and the first decides", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { backend, services } = await scanSetup({ scanEngine: true, healthDown: "silent" });
+      const done = services.importText(SCAN);
+      done.catch(() => {});
+      await vi.advanceTimersByTimeAsync(19_000);
       expect(backend.ocrPageForms).toEqual([]);
-      expect(scanner.discard).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await done;
+      expect(backend.ocrPageForms).toHaveLength(2);
     } finally {
       vi.useRealTimers();
     }

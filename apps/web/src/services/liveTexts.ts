@@ -82,6 +82,11 @@ const PLAN_FIRST = 8;
 
 /** How long a scan's import waits for the server's health after a page upload got no answer. */
 const HEALTH_RECHECK_MS = 5_000;
+/** How long a scan's import waits for the server's first health check (one may be starting). */
+const HEALTH_FIRST_MS = 20_000;
+
+/** A health check that got no answer within its own limit (not a failed connection). */
+class HealthLate extends Error {}
 
 /** Split at paragraph (or line) boundaries into chunks of at most `max` chars. */
 export function chunkText(text: string, max = CHUNK_CHARS): { start: number; text: string }[] {
@@ -532,13 +537,19 @@ export function createLiveTexts({
      * fails while the server still answers, gets ML Kit's words for the whole scan instead
      * (`/ocr/text`). The check screen shows the phone's own photos.
      */
-    /** The server's health, asked for no longer than `HEALTH_RECHECK_MS`, and stopped on Cancel. */
-    const quickHealth = async () => {
+    /**
+     * The server's health, asked for no longer than `limitMs`, and stopped on Cancel. With no
+     * answer by then it fails with `HealthLate`.
+     */
+    const quickHealth = async (limitMs = HEALTH_RECHECK_MS) => {
       const late = new AbortController();
-      const timer = setTimeout(() => late.abort(), HEALTH_RECHECK_MS);
+      const timer = setTimeout(() => late.abort(), limitMs);
       const signal = opts.signal ? AbortSignal.any([opts.signal, late.signal]) : late.signal;
       try {
         return await client.health({ signal });
+      } catch (e) {
+        if (late.signal.aborted && !opts.signal?.aborted) throw new HealthLate("", { cause: e });
+        throw e;
       } finally {
         clearTimeout(timer);
       }
@@ -551,7 +562,7 @@ export function createLiveTexts({
       if (failure !== undefined) return nlpOutage(failure);
       return quickHealth().then(
         () => false,
-        (h: unknown) => nlpOutage(h),
+        (h: unknown) => h instanceof HealthLate || nlpOutage(h),
       );
     };
     const readScan = async (scan: {
@@ -561,8 +572,9 @@ export function createLiveTexts({
       const scanner = pageScanner();
       if (!scanner) throw new OurError("Scanning pages needs the Android app.");
       let healthFailure: unknown;
-      const health = await quickHealth().catch((e: unknown) => {
-        healthFailure = e;
+      // A slow or starting server is not away: with no answer by then, the first photo decides.
+      const health = await quickHealth(HEALTH_FIRST_MS).catch((e: unknown) => {
+        if (!(e instanceof HealthLate)) healthFailure = e;
         return null;
       });
       const cancelled = () => {
