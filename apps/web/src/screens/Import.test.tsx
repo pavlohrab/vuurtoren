@@ -275,6 +275,46 @@ describe("Scan pages on Android", () => {
     expect(screen.getByText("Page 1 of 2")).toBeVisible();
   });
 
+  it("loads each page's photo as the pager reaches it; one that fails shows no picture", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 3 });
+    const photo = vi.fn(async (n: number) => {
+      if (n === 3) throw new Error("gone");
+      return { src: `data:,p${n}`, width: 10, height: 14 };
+    });
+    const importText = vi.fn(
+      async (_i: unknown, _p: unknown, opts: { review?: (d: unknown) => Promise<unknown> }) => {
+        const pages = [1, 2, 3].map((n) => ({ n }));
+        await opts.review?.({ text: "Het huis.", flags: [], pages, photo });
+        return new Promise<string>(() => {});
+      },
+    ) as unknown as AppServices["importText"];
+    const user = phone({ importText });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    expect(await screen.findByRole("img", { name: "The scanned page" })).toHaveAttribute(
+      "src",
+      "data:,p1",
+    );
+    expect(photo).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute(
+        "src",
+        "data:,p2",
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("The photo of this page could not be loaded.")).toBeVisible();
+    expect(screen.queryByRole("img", { name: "The scanned page" })).toBeNull();
+    // Back on page 1: its photo is not loaded again.
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute(
+      "src",
+      "data:,p1",
+    );
+    expect(photo).toHaveBeenCalledTimes(3);
+  });
+
   it("nothing read: No text found, Try again scans again", async () => {
     fake.scan.mockResolvedValueOnce({ id: "s1", pages: 2 }).mockReturnValue(new Promise(() => {}));
     const user = phone({ importText: checkScreen("", [1, 2]) });

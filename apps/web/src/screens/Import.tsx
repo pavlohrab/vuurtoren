@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Camera, FileText, UploadCloud } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import { Button, Input, Spinner, Tabs, Textarea, useToast } from "@app/ui";
 import { useOcrAvailable } from "../desktop/DesktopSetup.js";
@@ -14,6 +14,7 @@ import { ErrorNotice } from "../shell/ErrorNotice.js";
 import {
   ImportCancelledError,
   type OcrReviewDoc,
+  type ReviewImage,
   type ReviewState,
   acceptAllSuggestions,
   changedCount,
@@ -201,6 +202,46 @@ function FilePick({ kind, file, onFile, camera: withCamera = true }: FilePickPro
   );
 }
 
+/** The page photos of each check screen, loaded so far (null: it could not be loaded). */
+const loadedPhotos = new WeakMap<OcrReviewDoc, Map<number, ReviewImage | null | undefined>>();
+
+/**
+ * The check screen's page pictures: a page's own, or its photo, loaded once the screen first
+ * shows that page (undefined while it loads; null when there is none or it could not be loaded).
+ */
+function usePagePictures(doc: OcrReviewDoc | undefined) {
+  const [, redraw] = useReducer((x: number) => x + 1, 0);
+  return (n: number): ReviewImage | null | undefined => {
+    const page = doc?.pages.find((p) => p.n === n);
+    if (!doc || !page) return null;
+    if (page.image)
+      return {
+        src: page.image,
+        ...(page.width ? { width: page.width } : {}),
+        ...(page.height ? { height: page.height } : {}),
+      };
+    const load = doc.photo;
+    if (!load) return null;
+    let loaded = loadedPhotos.get(doc);
+    if (!loaded) loadedPhotos.set(doc, (loaded = new Map()));
+    if (loaded.has(n)) return loaded.get(n);
+    const got = loaded;
+    got.set(n, undefined);
+    load(n).then(
+      (img) => {
+        got.set(n, img);
+        redraw();
+      },
+      (e: unknown) => {
+        console.warn(`Could not load the photo of page ${n}:`, e);
+        got.set(n, null);
+        redraw();
+      },
+    );
+    return undefined;
+  };
+}
+
 /**
  * Add text: paste, a web page, a PDF, a photo, or a story written by the AI provider. Shows
  * progress, then opens the reader.
@@ -316,6 +357,7 @@ export function ImportScreen() {
     waiting?.review && checking?.id === waiting.id
       ? { doc: waiting.review, state: checking.state }
       : null;
+  const picture = usePagePictures(review?.doc);
   const setReview = (next: { state: ReviewState }) =>
     waiting && setChecking({ id: waiting.id, state: next.state });
   const finishReview = (text: string | null) => {
@@ -454,7 +496,6 @@ export function ImportScreen() {
 
   if (review) {
     const { state, doc } = review;
-    const pages = new Map(doc.pages.map((p) => [p.n, p]));
     const canAccept = suggestionCount(state);
     const blank = emptyPagesLine(doc.emptyPages ?? []);
     return (
@@ -475,10 +516,7 @@ export function ImportScreen() {
         <OcrReview
           value={state}
           onChange={(next) => setReview({ ...review, state: next })}
-          image={(n) => {
-            const p = pages.get(n);
-            return p ? { src: p.image, width: p.width, height: p.height } : null;
-          }}
+          image={picture}
           pages={doc.pages.map((p) => p.n)}
           label={blank ? <span>{blank} </span> : undefined}
           allowTextEdit

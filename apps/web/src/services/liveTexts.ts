@@ -560,13 +560,7 @@ export function createLiveTexts({
       }
       const title = r.title ? { title: r.title } : {};
       if (!opts.review) return { text: r.text, ...title };
-      // A scan always opens the check screen, with every page's photo beside the text.
-      const shown = await Promise.all(
-        Array.from({ length: scan.pages }, async (_, i) => {
-          const { src, width, height } = await scanner.photo(scan.id, i + 1);
-          return { n: i + 1, image: src, width, height };
-        }),
-      );
+      // A scan always opens the check screen; each page's photo is loaded once it is shown there.
       // The pages read for the text: the engine's when it read them, else ML Kit's.
       const emptyPages = (fromPhotos ? read : layouts)
         .filter((p) => p.words.length === 0)
@@ -575,7 +569,8 @@ export function createLiveTexts({
       const checked = await opts.review({
         text: r.text,
         flags: r.review?.flags ?? [],
-        pages: shown,
+        pages: Array.from({ length: scan.pages }, (_, i) => ({ n: i + 1 })),
+        photo: (n) => scanner.photo(scan.id, n),
         emptyPages,
       });
       if (checked === null) throw new ImportCancelledError();

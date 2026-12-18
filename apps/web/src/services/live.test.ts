@@ -19,7 +19,7 @@ import { COMPUTER_AWAY, COMPUTER_MOVED, COMPUTER_UNPAIRED } from "./errors.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import { createLiveTexts } from "./liveTexts.js";
-import { ImportCancelledError } from "./ocrReview.js";
+import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
 import { titleFrom } from "./textTitle.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
@@ -794,13 +794,37 @@ describe("live scan import", () => {
     expect((await repo.getText(changed))?.title).toBe(titleFrom("De zee\n\nHet huis is groot."));
   });
 
-  it("the check screen shows the phone's photos of a scan the server read", async () => {
+  it("the check screen loads the phone's photos of a scan the server read one by one", async () => {
     const { scanner, services } = await scanSetup({ scanEngine: true, ocrPage: { flags: [FLAG] } });
-    const review = vi.fn(async ({ text }: { text: string }) => text);
+    let shown: OcrReviewDoc | undefined;
+    const review = vi.fn(async (doc: OcrReviewDoc) => {
+      shown = doc;
+      // No photo is loaded for the check screen before it asks for one.
+      expect(scanner.photo).not.toHaveBeenCalledWith("s1", 1);
+      expect(await doc.photo?.(2)).toEqual({
+        src: "data:image/jpeg;base64,AAAA",
+        width: 10,
+        height: 14,
+      });
+      return doc.text;
+    });
     await services.importText(SCAN, undefined, { review });
-    const shown = review.mock.calls[0]?.[0] as unknown as { pages: { image: string }[] };
-    expect(shown.pages[0]?.image).toBe("data:image/jpeg;base64,AAAA");
-    expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
+    expect(shown?.pages).toEqual([{ n: 1 }, { n: 2 }]);
+    expect(scanner.photo).toHaveBeenCalledWith("s1", 2);
+    expect(scanner.photo).not.toHaveBeenCalledWith("s1", 1);
+  });
+
+  it("a page photo that cannot be loaded for the check screen keeps the import", async () => {
+    const { scanner, services } = await scanSetup({ scanEngine: true, ocrPage: { flags: [FLAG] } });
+    scanner.photo.mockImplementation(async (_id: string, _n: number, longSide?: number) => {
+      if (!longSide) throw new Error("gone");
+      return { src: "data:image/jpeg;base64,ABCD", width: 10, height: 14 };
+    });
+    const review = vi.fn(async (doc: OcrReviewDoc) => {
+      await expect(doc.photo?.(1)).rejects.toThrow("gone");
+      return doc.text;
+    });
+    await expect(services.importText(SCAN, undefined, { review })).resolves.toBeTruthy();
   });
 
   it("the check screen opens after a scan with no flags, naming blank pages", async () => {
@@ -811,14 +835,11 @@ describe("live scan import", () => {
     const shown = review.mock.calls[0]?.[0] as unknown as {
       flags: unknown[];
       emptyPages: number[];
-      pages: { n: number; image: string }[];
+      pages: { n: number }[];
     };
     expect(shown.flags).toEqual([]);
     expect(shown.emptyPages).toEqual([2]);
-    expect(shown.pages.map((p) => [p.n, p.image])).toEqual([
-      [1, "data:image/jpeg;base64,AAAA"],
-      [2, "data:image/jpeg;base64,AAAA"],
-    ]);
+    expect(shown.pages.map((p) => p.n)).toEqual([1, 2]);
   });
 
   it("a scan read from the phone's words names the pages where the phone read none", async () => {
@@ -954,13 +975,11 @@ describe("live scan import", () => {
 
   it("shows the check screen with the phone's own photos", async () => {
     const { scanner, services } = await scanSetup({ ocrText: { flags: [FLAG] } });
-    const review = vi.fn(async ({ text }: { text: string }) => text);
+    const review = vi.fn(async (doc: OcrReviewDoc) => {
+      expect((await doc.photo?.(1))?.src).toBe("data:image/jpeg;base64,AAAA");
+      return doc.text;
+    });
     await services.importText(SCAN, undefined, { review });
-    const shown = review.mock.calls[0]?.[0] as unknown as {
-      pages: { image: string; width: number; height: number }[];
-    };
-    expect(shown.pages[0]?.image).toBe("data:image/jpeg;base64,AAAA");
-    expect(shown.pages[0]?.width).toBe(10);
     expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
   });
 
