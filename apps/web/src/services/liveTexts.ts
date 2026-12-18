@@ -532,23 +532,27 @@ export function createLiveTexts({
      * fails while the server still answers, gets ML Kit's words for the whole scan instead
      * (`/ocr/text`). The check screen shows the phone's own photos.
      */
-    /**
-     * Is the server away after an upload got no answer? `failure`: how the first health check
-     * failed, if it did. Otherwise it is asked again, for no longer than `HEALTH_RECHECK_MS`.
-     */
-    const serverAway = async (failure: unknown): Promise<boolean> => {
-      if (failure !== undefined) return nlpOutage(failure);
+    /** The server's health, asked for no longer than `HEALTH_RECHECK_MS`, and stopped on Cancel. */
+    const quickHealth = async () => {
       const late = new AbortController();
       const timer = setTimeout(() => late.abort(), HEALTH_RECHECK_MS);
       const signal = opts.signal ? AbortSignal.any([opts.signal, late.signal]) : late.signal;
       try {
-        return await client.health({ signal }).then(
-          () => false,
-          (h: unknown) => nlpOutage(h),
-        );
+        return await client.health({ signal });
       } finally {
         clearTimeout(timer);
       }
+    };
+    /**
+     * Is the server away after an upload got no answer? `failure`: how the first health check
+     * failed, if it did. Otherwise it is asked again (`quickHealth`).
+     */
+    const serverAway = async (failure: unknown): Promise<boolean> => {
+      if (failure !== undefined) return nlpOutage(failure);
+      return quickHealth().then(
+        () => false,
+        (h: unknown) => nlpOutage(h),
+      );
     };
     const readScan = async (scan: {
       id: string;
@@ -556,18 +560,21 @@ export function createLiveTexts({
     }): Promise<{ text: string; title?: string; checked?: true }> => {
       const scanner = pageScanner();
       if (!scanner) throw new OurError("Scanning pages needs the Android app.");
-      // No health answer: send the photos anyway, and the server's answer to the first decides.
       let healthFailure: unknown;
-      const health = await client.health().catch((e: unknown) => {
+      const health = await quickHealth().catch((e: unknown) => {
         healthFailure = e;
         return null;
       });
-      const photos = health === null || health.scanEngine === true;
-      const read: OcrTextPage[] = [];
-      let fromPhotos = photos;
       const cancelled = () => {
         if (opts.signal?.aborted) throw new ImportCancelledError();
       };
+      cancelled();
+      // No answer at all (the phone is away from home): the scan waits on the phone now. A
+      // health that answered with an error: send the photos anyway, and the first one decides.
+      if (health === null && nlpOutage(healthFailure)) throw healthFailure;
+      const photos = health === null || health.scanEngine === true;
+      const read: OcrTextPage[] = [];
+      let fromPhotos = photos;
       for (let n = 1; n <= scan.pages; n++) {
         cancelled();
         const layout = layouts[n - 1];

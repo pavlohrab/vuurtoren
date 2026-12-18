@@ -99,9 +99,9 @@ function fakeBackend(opts: {
   ocrText?: { status?: number; flags?: unknown[] };
   /** The language server's `/health` scanEngine flag (absent: a server older than `/ocr/page`). */
   scanEngine?: boolean;
-  /** `/health` answers 500, fails to connect, or (`"hangs"`) answers only the first time and
-   * then not until its request is stopped. */
-  healthDown?: boolean | "unreachable" | "hangs";
+  /** `/health` answers 500, fails to connect, (`"hangs"`) answers only the first time and
+   * then not until its request is stopped, or (`"silent"`) never answers until it is stopped. */
+  healthDown?: boolean | "unreachable" | "hangs" | "silent";
   /** No language server answers: every `/nlp/` call fails to connect, or times out. */
   nlpDown?: "unreachable" | "timeout";
   /** `/analyze/text` fails to connect. */
@@ -138,7 +138,7 @@ function fakeBackend(opts: {
       if (ocrPageForms.length > 0) healthAfterUpload++;
       if (opts.healthDown === "unreachable")
         throw new TypeError("fetch failed: connection refused");
-      if (opts.healthDown === "hangs" && healthCalls > 1)
+      if ((opts.healthDown === "hangs" && healthCalls > 1) || opts.healthDown === "silent")
         return new Promise<Response>((_, reject) => {
           const signal = init?.signal;
           signal?.addEventListener("abort", () => reject(signal.reason));
@@ -1113,6 +1113,33 @@ describe("live scan import", () => {
     await vi.waitFor(() => expect(backend.healthAfterUpload()).toBe(1));
     await vi.advanceTimersByTimeAsync(5_000);
     await expect(done).rejects.toThrow(SAVED_SERVER);
+  });
+
+  it("a scan made away from home is kept after a few seconds, without sending the photos", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { backend, scanner, services } = await scanSetup({
+        scanEngine: true,
+        healthDown: "silent",
+      });
+      const done = services.importText(SCAN);
+      done.catch(() => {});
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(done).rejects.toThrow(SAVED_SERVER);
+      expect(backend.ocrPageForms).toEqual([]);
+      expect(scanner.discard).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the first health check stops on Cancel", async () => {
+    const { backend, services } = await scanSetup({ scanEngine: true, healthDown: "silent" });
+    const cancel = new AbortController();
+    const done = services.importText(SCAN, undefined, { signal: cancel.signal });
+    setTimeout(() => cancel.abort(), 20);
+    await expect(done).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(backend.ocrPageForms).toEqual([]);
   });
 
   it("a page upload that is lost while the server answers still reads the scan", async () => {
