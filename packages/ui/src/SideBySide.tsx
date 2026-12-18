@@ -65,6 +65,11 @@ interface Sentence {
   /** Source text before the sentence's first token (inside the page). */
   before: string;
   coverage: number;
+  /**
+   * A heading the analysis joined to the next paragraph's first sentence: this part, up to the
+   * blank line, is a row of its own, Dutch only. The rest of the sentence has the English.
+   */
+  heading?: 1 | 2 | 3;
 }
 
 /**
@@ -122,14 +127,26 @@ export function SideBySide({
     // last token, so it is looked for from there.
     let solid = cursor;
     let cur: Sentence | null = null;
+    // Where each sentence's first token with text starts, and whether it was split already.
+    let first: number | null = null;
     for (const t of tokens) {
       if (!planned.has(t.i)) continue;
+      const blank = cur !== null && /\n[ \t]*\n/.test(text.slice(solid, t.start));
       if (cur === null || t.sent !== cur.sent) {
         const gap = text.slice(cursor, t.start);
-        if (cur !== null && /\n[ \t]*\n/.test(text.slice(solid, t.start))) out.push([]);
+        if (blank) out.push([]);
         cur = { sent: t.sent, tokens: [], before: gap, coverage: 1 };
         out[out.length - 1]?.push(cur);
+        first = null;
+      } else if (blank && first !== null && !cur.heading && headings?.has(first)) {
+        // The sentence runs on past a blank line from a heading: the heading gets its own row.
+        cur.heading = headings.get(first)!;
+        out.push([]);
+        cur = { sent: t.sent, tokens: [], before: text.slice(cursor, t.start), coverage: 1 };
+        out[out.length - 1]?.push(cur);
+        first = null;
       }
+      if (first === null && text.slice(t.start, t.end).trim()) first = t.start;
       cur.tokens.push(t);
       cursor = t.end;
       if (text.slice(t.start, t.end).trim()) solid = t.end;
@@ -148,7 +165,7 @@ export function SideBySide({
       }
     }
     return out.filter((p) => p.length > 0);
-  }, [tokens, planned, plan, text]);
+  }, [tokens, planned, plan, text, headings]);
 
   /** Dutch token -> its pair; English token per sentence -> its pair. */
   const index = useMemo(() => {
@@ -376,6 +393,22 @@ export function SideBySide({
     const visible = visibility === "always" || (visibility === "hard" && hard) || shown.has(s.sent);
     const structured = structure.has(s.sent) && visible && !!sp?.english;
     const dutch = renderDutch(s, structured);
+    if (s.heading) {
+      // A heading split from its sentence: Dutch only, the English is on the rest's row.
+      return (
+        <div key={`${s.sent}-head`} className="k-sbs-row" data-sent={s.sent} data-head="">
+          <p
+            className="k-sbs-nl k-head"
+            lang="nl"
+            role="heading"
+            aria-level={s.heading + 1}
+            data-level={s.heading}
+          >
+            {dutch}
+          </p>
+        </div>
+      );
+    }
     // The tail: the last word with the punctuation after it (strings without spaces).
     let cut = dutch.length;
     while (cut > 0 && typeof dutch[cut - 1] === "string" && !/\s/.test(dutch[cut - 1] as string))

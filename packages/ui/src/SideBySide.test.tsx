@@ -211,18 +211,53 @@ describe("SideBySide", () => {
     expect(screen.getAllByRole("heading")).toHaveLength(1);
   });
 
-  it("draws no heading when the heading's sentence runs on into the next paragraph", () => {
+  it("a heading the analysis joined to the next sentence gets a row of its own", async () => {
+    // The real analysis: no full stop after the heading, so it is one sentence with the body.
     const text = "De trein\n\nIk reis morgen naar huis.";
     const f = fixture(text);
-    render(
+    expect(new Set(f.tokens.map((t) => t.sent))).toEqual(new Set([0]));
+    const english = "The train. I travel home tomorrow.";
+    const pairs = new Map<number, SentencePairs>([
+      [0, { sent: 0, english, englishTokens: [], pairs: [], source: "offline" }],
+    ]);
+    const onTokenClick = vi.fn();
+    const { container } = render(
       <SideBySide
         text={text}
         tokens={f.tokens}
         plan={f.plans[0]!}
+        pairs={pairs}
         visibility="always"
         headings={new Map([[0, 2 as const]])}
+        onTokenClick={onTokenClick}
+        sentenceAction={(sent) => <button type="button">Play {sent}</button>}
       />,
     );
+    const h = screen.getByRole("heading", { name: /^De trein/, level: 3 });
+    expect(h).toHaveClass("k-sbs-nl", "k-head");
+    expect(h).not.toHaveTextContent("Ik");
+    // The heading row is Dutch only; the body row carries the English and the play button.
+    const head = h.closest(".k-sbs-row")!;
+    expect(head.querySelector(".k-sbs-en")).toBeNull();
+    expect(within(head as HTMLElement).queryByRole("button", { name: /Play/ })).toBeNull();
+    expect(screen.getAllByText(english)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Play 0" })).toHaveLength(1);
+    expect(container.querySelectorAll(".k-sbs-para")).toHaveLength(2);
+    expect(container.querySelectorAll(".k-sbs-nl")[1]!.textContent).toMatch(/^Ik reis morgen/);
+    // The heading's words stay words.
+    const trein = within(h).getByText("trein");
+    expect(trein).toHaveAttribute("data-i", "1");
+    await userEvent.click(trein);
+    expect(onTokenClick).toHaveBeenCalledWith(1);
+  });
+
+  it("without a heading, a sentence across a blank line stays one row", () => {
+    const text = "De trein\n\nIk reis morgen naar huis.";
+    const f = fixture(text);
+    const { container } = render(
+      <SideBySide text={text} tokens={f.tokens} plan={f.plans[0]!} visibility="always" />,
+    );
+    expect(container.querySelectorAll(".k-sbs-row")).toHaveLength(1);
     expect(screen.queryAllByRole("heading")).toHaveLength(0);
   });
 });
