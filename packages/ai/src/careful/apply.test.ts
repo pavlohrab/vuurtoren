@@ -1,0 +1,338 @@
+import { describe, expect, it } from "vitest";
+import pageJson from "./fixtures/page.json";
+import replyBadFrom from "./fixtures/reply-bad-from.json";
+import replyBigDrop from "./fixtures/reply-big-drop.json";
+import replyClean from "./fixtures/reply-clean.json";
+import replyFixes from "./fixtures/reply-fixes.json";
+import replyInvented from "./fixtures/reply-invented.json";
+import replyMissingBlock from "./fixtures/reply-missing-block.json";
+import replyOps from "./fixtures/reply-ops.json";
+import replyReread from "./fixtures/reply-reread.json";
+import { applyCorrections, isPoorPage } from "./apply.js";
+import { parseCorrections, type CarefulPage, type Correction } from "./page.js";
+
+const page = pageJson as CarefulPage;
+
+/** The corrections of a saved reply, through the same parser the app uses. */
+function ops(reply: unknown): Correction[] {
+  const list = parseCorrections(JSON.stringify(reply));
+  if (!list) throw new Error("fixture does not parse");
+  return list;
+}
+
+const text = (id: string, r: ReturnType<typeof applyCorrections>): string | undefined =>
+  r.blocks.find((b) => b.id === id)?.text;
+
+describe("applyCorrections", () => {
+  it("applies the fixes and lists each as a change", () => {
+    const r = applyCorrections(page, ops(replyFixes));
+    expect(r.refused).toEqual([]);
+    expect(r.blocks.map((b) => b.id)).toEqual(["1", "2", "3", "5", "6", "7", "8", "9"]);
+    expect(r.blocks[0]).toEqual({ id: "1", kind: "title", text: "Het bijenhuisje" });
+    expect(text("2", r)).toContain("naast een schuurtje");
+    expect(text("3", r)).toBe(
+      "Op donderdagmiddag slingert ze de honing. Daar schept ze potjes, flesjes en glazen bakjes. De imker uit Sloterhoek weet haar voornaam al.",
+    );
+    expect(text("8", r)).toContain("over haar moestuin en");
+    expect(r.changes).toEqual([
+      {
+        i: 0,
+        op: "kind",
+        block: "1",
+        blocks: ["1"],
+        kind: "title",
+        before: "Het bijenhuisje",
+        after: "Het bijenhuisje",
+        broughtIn: [],
+      },
+      { i: 1, op: "fix", block: "2", blocks: ["2"], before: "cen", after: "een", broughtIn: [] },
+      {
+        i: 2,
+        op: "merge",
+        block: "3",
+        blocks: ["3", "4"],
+        before: `${page.blocks[2]?.text}\n${page.blocks[3]?.text}`,
+        after: text("3", applyCorrections(page, ops(replyFixes).slice(0, 3))),
+        broughtIn: [],
+      },
+      {
+        i: 3,
+        op: "fix",
+        block: "3",
+        blocks: ["3", "4"],
+        before: "voornarn",
+        after: "voornaam",
+        broughtIn: ["voornaam"],
+      },
+      {
+        i: 4,
+        op: "fix",
+        block: "8",
+        blocks: ["8"],
+        before: "rnoestuin",
+        after: "moestuin",
+        broughtIn: ["moestuin"],
+      },
+    ]);
+    expect(r.broughtIn).toEqual(["een", "moestuin", "voornaam"]);
+    expect(r.leftOut).toEqual(page.leftOut);
+    expect(r.reread).toBeUndefined();
+  });
+
+  it("a clean reply gives one change", () => {
+    const r = applyCorrections(page, ops(replyClean));
+    expect(r.changes).toHaveLength(1);
+    expect(r.changes[0]).toMatchObject({ i: 0, op: "kind", block: "1", kind: "title" });
+    expect(r.refused).toEqual([]);
+    expect(r.broughtIn).toEqual([]);
+  });
+
+  it("every op of reply-ops gives its block result", () => {
+    const r = applyCorrections(page, ops(replyOps));
+    expect(r.refused).toEqual([]);
+    expect(r.blocks.map((b) => b.id)).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "7",
+      "n1",
+      "6",
+      "8",
+      "8b",
+      "d2",
+    ]);
+    expect(r.blocks.find((b) => b.id === "7")).toEqual({
+      id: "7",
+      kind: "list",
+      text: "dikke handschoenen of een rookpot",
+    });
+    expect(r.blocks.find((b) => b.id === "n1")).toEqual({
+      id: "n1",
+      kind: "list",
+      text: "een spuitje met suikerwater",
+    });
+    expect(text("8", r)).toBe("Na het slingeren drinkt ze thee met haar buurvrouw Ottelien.");
+    expect(r.blocks.find((b) => b.id === "8b")).toEqual({
+      id: "8b",
+      kind: "para",
+      text: "Ze kletst over haar rnoestuin en over de egel die altijd bij de schutting slaapt.",
+    });
+    expect(r.blocks.find((b) => b.id === "d2")).toEqual({
+      id: "d2",
+      kind: "para",
+      text: "Blader om voor de bijenquiz.",
+    });
+    expect(r.leftOut).toEqual([
+      { reason: "header", text: "Buitenleven 5" },
+      { reason: "model", text: "Atelier Kwakkel", by: "model" },
+    ]);
+    expect(r.changes.map((c) => [c.i, c.op, c.block, c.blocks])).toEqual([
+      [0, "order", undefined, ["1", "2", "3", "4", "5", "6", "7", "8", "9"]],
+      [1, "drop", "9", ["9"]],
+      [2, "restore", "d2", ["8"]],
+      [3, "split", "8", ["8"]],
+      [4, "insert", "n1", ["7"]],
+      [5, "rewrite", "7", ["7"]],
+    ]);
+    expect(r.changes[1]).toMatchObject({ before: "Atelier Kwakkel", after: "" });
+    expect(r.changes[3]?.after).toBe(`${text("8", r)}\n${text("8b", r)}`);
+    expect(r.broughtIn).toEqual([
+      "dikke",
+      "een",
+      "een",
+      "handschoenen",
+      "met",
+      "spuitje",
+      "suikerwater",
+    ]);
+  });
+
+  it("refuses a fix whose from is not in the block, and leaves the page as it was", () => {
+    const list = ops(replyBadFrom);
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual(list);
+    expect(r.changes).toEqual([]);
+    expect(r.blocks).toEqual(page.blocks);
+    expect(r.leftOut).toEqual(page.leftOut);
+  });
+
+  it("refuses an op naming a block that is not there, and leaves the page as it was", () => {
+    const list = ops(replyMissingBlock);
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual(list);
+    expect(r.changes).toEqual([]);
+    expect(r.blocks).toEqual(page.blocks);
+  });
+
+  it("refuses missing ids in after, d and order", () => {
+    const list: Correction[] = [
+      { op: "insert", after: "44", id: "n1", kind: "para", text: "x" },
+      { op: "restore", d: 3, after: "1" },
+      { op: "restore", d: 1, after: "44" },
+      { op: "order", ids: ["2", "1", "44"] },
+      { op: "merge", b: ["1", "44"] },
+    ];
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual(list);
+    expect(r.blocks).toEqual(page.blocks);
+    expect(r.leftOut).toEqual(page.leftOut);
+  });
+
+  it("refuses every drop when the drops add up to more than 30% of the words", () => {
+    const list = ops(replyBigDrop);
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual(list);
+    expect(r.changes).toEqual([]);
+    expect(r.blocks).toEqual(page.blocks);
+    expect(r.leftOut).toEqual(page.leftOut);
+  });
+
+  it("keeps the other ops of a reply whose drops are refused", () => {
+    const list: Correction[] = [
+      ...ops(replyBigDrop),
+      { op: "fix", b: "2", from: "cen", to: "een" },
+    ];
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual(list.slice(0, 2));
+    expect(r.changes.map((c) => c.i)).toEqual([2]);
+  });
+
+  it("lists an invented word as brought in", () => {
+    const r = applyCorrections(page, ops(replyInvented));
+    expect(text("2", r)).toContain("naast een blauw schuurtje");
+    expect(r.changes[0]?.broughtIn).toEqual(["blauw"]);
+    expect(r.broughtIn).toEqual(["blauw", "een"]);
+  });
+
+  it("a word restored from a left-out block is not brought in", () => {
+    const r = applyCorrections(page, [{ op: "restore", d: 2, after: "9" }]);
+    expect(r.blocks.at(-1)).toEqual({
+      id: "d2",
+      kind: "para",
+      text: "Blader om voor de bijenquiz.",
+    });
+    expect(r.changes[0]).toMatchObject({ op: "restore", blocks: ["9"], broughtIn: [] });
+    expect(r.broughtIn).toEqual([]);
+    expect(r.leftOut).toEqual([page.leftOut[0]]);
+  });
+
+  it("a restore with its own text brings in what is new, and a left-out block comes back once", () => {
+    const list: Correction[] = [
+      { op: "restore", d: 1, after: "0", text: "Buitenleven 6" },
+      { op: "restore", d: 1, after: "1" },
+    ];
+    const r = applyCorrections(page, list);
+    expect(r.blocks[0]).toEqual({ id: "d1", kind: "para", text: "Buitenleven 6" });
+    expect(r.changes[0]).toMatchObject({ blocks: [], broughtIn: ["6"] });
+    expect(r.refused).toEqual([list[1]]);
+  });
+
+  it("a reread stops and returns its Markdown", () => {
+    const list: Correction[] = [
+      { op: "fix", b: "2", from: "cen", to: "een" },
+      ...ops(replyReread),
+      { op: "drop", b: "9" },
+    ];
+    const r = applyCorrections(page, list);
+    expect(r.reread).toBe((replyReread.corrections[0] as { markdown: string }).markdown);
+    expect(r.changes.map((c) => c.op)).toEqual(["fix"]);
+    expect(r.refused).toEqual([]);
+    expect(r.blocks.map((b) => b.id)).toEqual(page.blocks.map((b) => b.id));
+
+    const only = applyCorrections(page, ops(replyReread));
+    expect(only.reread).toContain("# Het bijenhuisje");
+    expect(only.blocks).toEqual(page.blocks);
+  });
+
+  describe("each change lists the page's own block ids", () => {
+    it("merge, and a later fix in the merged block", () => {
+      const r = applyCorrections(page, [
+        { op: "merge", b: ["4", "3"] },
+        { op: "fix", b: "4", from: "potjes", to: "potten" },
+      ]);
+      expect(r.changes.map((c) => c.blocks)).toEqual([
+        ["3", "4"],
+        ["3", "4"],
+      ]);
+    });
+
+    it("split, and a later fix in the new half", () => {
+      const r = applyCorrections(page, [
+        { op: "split", b: "2", before: "Iedere" },
+        { op: "split", b: "2", before: "naast" },
+        { op: "fix", b: "2b", from: "Iedere", to: "Elke" },
+        { op: "fix", b: "2bb", from: "naast", to: "bij" },
+      ]);
+      expect(r.refused).toEqual([]);
+      expect(r.blocks.slice(1, 4).map((b) => b.id)).toEqual(["2", "2bb", "2b"]);
+      expect(r.changes.map((c) => c.blocks)).toEqual([["2"], ["2"], ["2"], ["2"]]);
+    });
+
+    it("insert after a block, after an inserted block, and at the page start", () => {
+      const r = applyCorrections(page, [
+        { op: "merge", b: ["3", "4"] },
+        { op: "insert", after: "3", id: "n1", kind: "para", text: "Nieuw." },
+        { op: "insert", after: "n1", id: "n2", kind: "para", text: "Nog nieuwer." },
+        { op: "insert", after: "0", id: "n3", kind: "heading", text: "Bovenaan" },
+        { op: "insert", after: "1", id: "n1", kind: "para", text: "Dubbel." },
+      ]);
+      expect(r.changes.map((c) => [c.block, c.blocks])).toEqual([
+        ["3", ["3", "4"]],
+        ["n1", ["4"]],
+        ["n2", ["4"]],
+        ["n3", []],
+      ]);
+      expect(r.changes[3]?.kind).toBe("heading");
+      expect(r.refused).toHaveLength(1);
+    });
+
+    it("order, in page order whatever order the model wrote", () => {
+      const r = applyCorrections(page, [
+        { op: "merge", b: ["5", "6"] },
+        { op: "order", ids: ["7", "5", "2"] },
+      ]);
+      expect(r.changes[1]?.blocks).toEqual(["2", "5", "6", "7"]);
+      expect(r.blocks.slice(0, 3).map((b) => b.id)).toEqual(["7", "5", "2"]);
+    });
+  });
+
+  it("refuses a merge of one block and a split at the block start", () => {
+    const list: Correction[] = [
+      { op: "merge", b: ["3"] },
+      { op: "split", b: "2", before: "Wietske" },
+      { op: "fix", b: "2", from: "", to: "x" },
+    ];
+    expect(applyCorrections(page, list).refused).toEqual(list);
+  });
+
+  it("does not change the page it was given", () => {
+    const copy = structuredClone(page);
+    applyCorrections(page, ops(replyOps));
+    applyCorrections(page, ops(replyFixes));
+    expect(page).toEqual(copy);
+  });
+});
+
+describe("isPoorPage", () => {
+  const withWords = (n: number): CarefulPage => ({
+    ...page,
+    blocks: [{ id: "1", kind: "para", text: Array.from({ length: n }, () => "woord").join(" ") }],
+  });
+
+  it("is poor below 20 words", () => {
+    expect(isPoorPage(withWords(19), 0)).toBe(true);
+    expect(isPoorPage(withWords(20), 0)).toBe(false);
+    expect(isPoorPage(withWords(0), 0)).toBe(true);
+  });
+
+  it("is poor at 0.2 flags per word", () => {
+    expect(isPoorPage(withWords(100), 19)).toBe(false);
+    expect(isPoorPage(withWords(100), 20)).toBe(true);
+  });
+
+  it("the sample page is not poor", () => {
+    expect(isPoorPage(page, 3)).toBe(false);
+  });
+});
