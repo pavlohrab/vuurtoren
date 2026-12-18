@@ -296,8 +296,8 @@ A photo chosen on the computer goes to `/ocr/page` with no hint when `/health` r
 and adds a small WebP of the page as read (`image`) for the check screen, made for the answer
 and never kept. With the detector, `/ocr` reads images and scanned PDF pages the same way
 (`run_scan_ocr`) and sends the outline, blocks and `left_out` too. Without it `/ocr` reads them
-as described at the top of this section, and `/ocr/page` answers 503 to a photo with no hint,
-so the app sends it to `/ocr`. An image with several frames, like a phone JPEG with a second
+as described at the top of this section, and `/ocr/page` answers 503 to a photo with no hint.
+The app sends the photo to `/ocr` when `/ocr/page` answers 404, 405, 415, 422 or 503. An image with several frames, like a phone JPEG with a second
 picture in it or a TIFF with several pages, is read from its first frame on `/ocr/page`.
 
 On the phone, `PageScanPlugin.kt` runs Google's document scanner (GmsDocumentScanning, up to 30

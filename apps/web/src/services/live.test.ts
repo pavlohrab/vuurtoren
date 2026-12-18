@@ -342,6 +342,7 @@ function fakeBackend(opts: {
     ocrPagesBodies,
     ocrPagesSignals,
     healthAfterUpload: () => healthAfterUpload,
+    healthCalls: () => healthCalls,
   };
 }
 
@@ -956,6 +957,19 @@ describe("live scan import", () => {
       expect(backend.ocrPageForms).toEqual([]);
       expect(backend.nlpCalls.filter((c) => c.startsWith("/ocr?"))).toHaveLength(1);
       expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
+    }
+  });
+
+  it("Cancel during a hanging health check ends a photo's or a scanned pdf's import", async () => {
+    const pdf = { kind: "pdf" as const, file: new File(["%PDF"], "scan.pdf") };
+    for (const input of [PHOTO, pdf]) {
+      const { backend, services } = await scanSetup({ healthDown: "silent" });
+      const cancel = new AbortController();
+      const done = services.importText(input, undefined, { signal: cancel.signal });
+      await vi.waitFor(() => expect(backend.healthCalls()).toBe(1));
+      cancel.abort();
+      await expect(done).rejects.toBeInstanceOf(ImportCancelledError);
+      expect(backend.nlpCalls.filter((c) => c.startsWith("/ocr"))).toEqual([]);
     }
   });
 

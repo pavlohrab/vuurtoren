@@ -560,6 +560,12 @@ export function createLiveTexts({
       if (checked === null) throw new ImportCancelledError();
       return { text: checked, ...kept(r, checked) };
     };
+    /** The server's health, or null when it does not answer; Cancel stops the wait. */
+    const healthOrNull = () =>
+      client.health(opts.signal ? { signal: opts.signal } : {}).catch(() => {
+        if (opts.signal?.aborted) throw new ImportCancelledError();
+        return null;
+      });
     /**
      * A photo chosen on the computer, read like a scan's page: `/ocr/page` with no layout, then
      * `/ocr/pages`, when the server has the layout detector (health `layoutDetector`). Without
@@ -568,8 +574,7 @@ export function createLiveTexts({
      * so the boxes fit), or, from a server that sends no picture, the photo on the computer.
      */
     const readPhoto = async (file: File): Promise<Read> => {
-      if ((await client.health().catch(() => null))?.layoutDetector !== true)
-        return recognise(file);
+      if ((await healthOrNull())?.layoutDetector !== true) return recognise(file);
       let page: OcrTextPage;
       try {
         page = await client.ocrPage(
@@ -761,7 +766,7 @@ export function createLiveTexts({
       onProgress?.("Reading the PDF…");
       const pdf = await client.extractPdf(input.file, input.file.name);
       if (pdf.needs_ocr) {
-        if ((await client.health().catch(() => null))?.ocr === false) {
+        if ((await healthOrNull())?.ocr === false) {
           throw new OurError(
             "This PDF is scanned. Reading scanned pages needs text recognition, which the server that prepares texts does not have.",
           );
