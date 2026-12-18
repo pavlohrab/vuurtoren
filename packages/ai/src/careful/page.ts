@@ -132,6 +132,7 @@ export function parseCorrections(text: string): Correction[] | null {
 export function markdownBlocks(md: string): CarefulBlock[] {
   const out: CarefulBlock[] = [];
   const body = md
+    .replace(/\r\n?/g, "\n")
     .trim()
     .replace(/^```[\w-]*\n/, "")
     .replace(/\n```$/, "");

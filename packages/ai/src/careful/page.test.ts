@@ -157,6 +157,10 @@ describe("careful page", () => {
       { id: "x0", kind: "title", text: "Kop" },
       { id: "x1", kind: "para", text: "Tekst hier." },
     ]);
+    expect(markdownBlocks("```markdown\r\n# Kop\r\n\r\nTekst hier.\r\n```\r\n")).toEqual([
+      { id: "x0", kind: "title", text: "Kop" },
+      { id: "x1", kind: "para", text: "Tekst hier." },
+    ]);
     expect(markdownBlocks("```\nTekst hier.\n```\n")).toEqual([
       { id: "x0", kind: "para", text: "Tekst hier." },
     ]);
