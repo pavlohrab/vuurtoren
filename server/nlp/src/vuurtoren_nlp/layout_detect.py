@@ -35,6 +35,9 @@ from PIL import Image
 
 from vuurtoren_nlp import scan_models, scan_read
 
+NAME = "pp-doclayoutv4"
+"""The detector's name in a scanned page's ``layout``."""
+
 DROP = {"header", "footer", "number", "header_image", "footer_image"}
 """Page furniture: running heads, footers and page numbers are left out of the text."""
 HEADING = {"doc_title": "title", "paragraph_title": "heading"}

@@ -109,6 +109,7 @@ def ready(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     monkeypatch.setattr(layout_detect, "_runtime_installed", lambda: True)
     monkeypatch.setattr(scan_models, "layout_present", lambda: True)
     monkeypatch.setattr(layout_detect, "_session", None)
+    monkeypatch.setattr(layout_detect, "_labels", None)
     monkeypatch.setattr(layout_detect, "_build_error", None)
     monkeypatch.delenv("VUURTOREN_LAYOUT", raising=False)
     return monkeypatch

@@ -204,6 +204,20 @@ class ScanWord(BaseModel):
     block: int = Field(ge=0)
     line: int = Field(ge=0)
     """Line index within the page."""
+    region: int | None = Field(default=None, ge=0)
+    """Index in the page's ``regions`` of the region that holds most of the word's box
+    (``/ocr/page`` with the layout detector); ``None`` when none holds it or it did not run."""
+
+
+class ScanRegion(BaseModel):
+    """A region the layout detector found on a scanned page; the box is in fractions of the page."""
+
+    label: str = Field(min_length=1, max_length=32)
+    score: float = Field(ge=0, le=1)
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    w: float = Field(ge=0, le=1)
+    h: float = Field(ge=0, le=1)
 
 
 class ScanPage(BaseModel):
@@ -213,6 +227,10 @@ class ScanPage(BaseModel):
     words: list[ScanWord] = Field(max_length=5000)
     engine: str | None = Field(default=None, max_length=64)
     """The server engine that read the words (``/ocr/page`` sets it); ``None`` for ML Kit's."""
+    regions: list[ScanRegion] = Field(default=[], max_length=200)
+    """The layout detector's regions, in its reading order; empty when it did not run."""
+    layout: str | None = Field(default=None, max_length=64)
+    """The layout detector that found ``regions``; ``None`` when it did not run."""
 
 
 class OcrTextRequest(BaseModel):

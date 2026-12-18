@@ -321,8 +321,10 @@ def _ocr_text(body: Any) -> None:
 
 
 def _ocr_page(body: Any) -> None:
-    """The page's words as the engine read them, at the hint's size; no image."""
-    assert set(body) == {"n", "width", "height", "words", "engine"}, body
+    """The page's words as the engine read them, at the hint's size; no image. No regions: the
+    layout detector is off."""
+    assert set(body) == {"n", "width", "height", "words", "engine", "regions", "layout"}, body
+    assert (body["regions"], body["layout"]) == ([], None)
     assert body["engine"] == "fake"
     assert (body["width"], body["height"]) == (1000, 1400)
     assert body["words"][0]["text"] == "huis"
@@ -980,10 +982,13 @@ def fake_reader(monkeypatch: pytest.MonkeyPatch) -> None:
         def missing(self) -> str:
             return ""
 
-        def read_page(self, photo: Image.Image, hint: ScanPage | None) -> list[ScanWord]:
+        def read_page(
+            self, photo: Image.Image, hint: ScanPage | None, regions: object = ()
+        ) -> list[ScanWord]:
             return list(hint.words) if hint else []
 
     monkeypatch.setattr(scan_read, "reader", Fake)
+    monkeypatch.setenv("VUURTOREN_LAYOUT", "rules")
 
 
 @pytest.fixture

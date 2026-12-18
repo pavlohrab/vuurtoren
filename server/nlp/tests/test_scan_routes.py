@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from scan_helpers import line, page
 
-from vuurtoren_nlp import errors, rapid, scan_models, scan_read
+from vuurtoren_nlp import errors, layout_detect, rapid, scan_models, scan_read
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.errors import take_photo
 from vuurtoren_nlp.models import ScanPage, ScanWord
@@ -32,12 +32,15 @@ class Fake:
     def missing(self) -> str:
         return ""
 
-    def read_page(self, photo: Image.Image, hint: ScanPage | None) -> list[ScanWord]:
+    def read_page(
+        self, photo: Image.Image, hint: ScanPage | None, regions: object = ()
+    ) -> list[ScanWord]:
         return list(hint.words) if hint else []
 
 
 @pytest.fixture(autouse=True)
 def fake_reader(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VUURTOREN_LAYOUT", "rules")
     monkeypatch.setenv("VUURTOREN_NLP_AUTH", "off")
     monkeypatch.delenv("VUURTOREN_NLP_TOKEN", raising=False)
     monkeypatch.setattr(scan_read, "reader", Fake)
@@ -71,7 +74,7 @@ def post_page(client: TestClient, hint: ScanPage) -> dict:
 
 def test_page_answer_holds_no_image() -> None:
     body = post_page(TestClient(app), page(line("huis", 100, 100, block=0, line=0)))
-    assert set(body) == {"n", "width", "height", "words", "engine"}
+    assert set(body) == {"n", "width", "height", "words", "engine", "regions", "layout"}
     assert len(json.dumps(body)) < 20_000
 
 
@@ -174,3 +177,36 @@ def test_health_says_whether_the_scan_engine_is_here(
     for m in scan_models.MODELS:
         (tmp_path / m.name).write_bytes(b"\0" * m.size)
     assert TestClient(app).get("/health").json()["scanEngine"] is True
+
+
+def test_ocr_page_returns_regions_when_the_detector_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[int, int]] = []
+
+    def detect(img: Image.Image) -> list[layout_detect.Region]:
+        seen.append(img.size)
+        return [layout_detect.Region("paragraph_title", 0.75, 0.1, 0.2, 0.6, 0.25)]
+
+    monkeypatch.setattr(layout_detect, "available", lambda: True)
+    monkeypatch.setattr(layout_detect, "detect", detect)
+    body = post_page(TestClient(app), page(line("huis", 100, 100, block=0, line=0)))
+    assert seen == [(200, 280)]
+    assert body["layout"] == layout_detect.NAME
+    [got] = body["regions"]
+    assert got.pop("label") == "paragraph_title"
+    assert got == pytest.approx({"score": 0.75, "x": 0.1, "y": 0.2, "w": 0.5, "h": 0.05})
+    assert body["engine"] == Fake.name
+
+
+def test_ocr_page_without_the_detector_answers_as_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    def detect(img: Image.Image) -> list[layout_detect.Region]:
+        raise AssertionError("the detector ran")
+
+    monkeypatch.setattr(layout_detect, "detect", detect)
+    hint = page(line("huis", 100, 100, block=0, line=0))
+    body = post_page(TestClient(app), hint)
+    assert body["regions"] == []
+    assert body["layout"] is None
+    assert [ScanWord.model_validate(w) for w in body["words"]] == hint.words
+    assert all(w["region"] is None for w in body["words"])
+    res = TestClient(app).post("/ocr/pages", json={"pages": [body]})
+    assert res.status_code == 200, res.text

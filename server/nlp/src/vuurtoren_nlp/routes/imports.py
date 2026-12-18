@@ -79,19 +79,17 @@ async def ocr_text_endpoint(req: OcrTextRequest) -> OcrResult:
 
 def _read_page(data: bytes, n: int, hint: ScanPage | None) -> ScanPage:
     """Decode the photo, read it, and let go of the bytes and the image before answering."""
-    reader = scan_read.reader()
     photo = load_photo(data)
     del data
     try:
-        # Upright first: the engine's boxes are fractions of the upright page, so is its size.
+        # Upright first: the boxes are fractions of the upright page, so is its size.
         img = ImageOps.exif_transpose(photo)
-        words = reader.read_page(img, hint)
-        width, height = (hint.width, hint.height) if hint else img.size
+        page = scan_read.read_photo(img, n, hint)
         img.close()
     finally:
         photo.close()
         del photo
-    return ScanPage(n=n, width=width, height=height, words=words, engine=reader.name)
+    return page
 
 
 async def ocr_page_endpoint(
@@ -102,7 +100,8 @@ async def ocr_page_endpoint(
 ) -> ScanPage:
     """One scanned page: its photo (the scanner's cleaned page) and ML Kit's words as ``hint``
     -> the words the server's engine reads, with boxes in fractions of the page, in ML Kit's
-    blocks (:mod:`vuurtoren_nlp.scan_read`). 503 without the engine.
+    blocks, and the layout detector's regions when it is here (:mod:`vuurtoren_nlp.scan_read`).
+    503 without the engine.
 
     The photo is read in memory: the upload is closed before reading, nothing is written to
     disk, logged or cached, and the answer holds no image.

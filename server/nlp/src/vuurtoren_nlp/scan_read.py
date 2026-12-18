@@ -17,25 +17,38 @@ line the engine read keeps its own words; a word takes the ML Kit block of the h
 covers most of its box, a line is split where its words change block (a line read across a
 column gutter), and a line ML Kit did not read at all takes the block whose box holds it, else a
 block of its own. Lines ML Kit read and the engine did not are left out.
+
+:func:`read_photo` also runs the page layout detector (:mod:`vuurtoren_nlp.layout_detect`) on
+the same photo when it is here. Each word then names the region that holds most of its box
+(:func:`place_in_regions`). Without ML Kit's blocks the regions are the blocks. When the
+detector is missing, switched off or fails, the page is read as without it.
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from collections.abc import Callable, Sequence
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from PIL import Image, ImageOps
 
 from vuurtoren_nlp import rapid, scan_models
-from vuurtoren_nlp.models import ScanPage, ScanWord
+from vuurtoren_nlp.models import ScanPage, ScanRegion, ScanWord
 from vuurtoren_nlp.scan_dutch import Thresholds
+
+if TYPE_CHECKING:
+    from vuurtoren_nlp.layout_detect import Region
+
+log = logging.getLogger(__name__)
 
 MATCH = 0.3
 """A word sits in a hint word when that word's box covers at least this share of its own."""
 IN_BLOCK = 0.5
 """A line ML Kit did not read joins a hint block that covers at least this share of its box."""
+MAX_REGIONS = 200
+"""A page keeps at most this many of the detector's regions (``ScanPage.regions``)."""
 
 RAPID = Thresholds(repair=0.60, low=0.55, number=0.75)
 """The engine's repair and flag thresholds, measured on the derivation pages of the reference set
@@ -72,7 +85,12 @@ class PageReader(Protocol):
         """What to install when :meth:`available` is false."""
         ...
 
-    def read_page(self, photo: Image.Image, layout_hint: ScanPage | None) -> list[ScanWord]: ...
+    def read_page(
+        self,
+        photo: Image.Image,
+        layout_hint: ScanPage | None,
+        regions: Sequence[Region] = (),
+    ) -> list[ScanWord]: ...
 
 
 def _threads() -> int:
@@ -244,6 +262,64 @@ def place_words(words: Sequence[ScanWord], hint: ScanPage | None) -> list[ScanWo
     return sorted(out, key=lambda w: (w.block, w.line, w.x))
 
 
+def _region_of(w: ScanWord, boxes: Sequence[tuple[float, float, float, float]]) -> int | None:
+    """The region that covers most of the word's box, if it covers at least ``MATCH`` of it; of
+    regions that cover it alike (one inside the other), the smaller."""
+    best, most, size = None, 0.0, 0.0
+    for i, b in enumerate(boxes):
+        ov = _overlap(w, b)
+        area = (b[2] - b[0]) * (b[3] - b[1])
+        if ov > most or (ov == most and ov > 0 and area < size):
+            best, most, size = i, ov, area
+    return best if most >= MATCH * max(w.w * w.h, 1e-12) else None
+
+
+def place_in_regions(
+    words: Sequence[ScanWord], regions: Sequence[Region], hint: ScanPage | None
+) -> list[ScanWord]:
+    """The engine's words (grouped in lines by ``block`` and ``line``) with their regions.
+
+    Each word's ``region`` is the index of the region that holds most of its box, else None.
+    With a hint, the blocks are ML Kit's (:func:`place_words`). Without one, a region is a block
+    (its index); a line is cut where its words change region, a word no region holds taking the
+    region of the nearest word in its line that has one (on the nine reference pages, read
+    without ML Kit's blocks, cutting gave a WER of 17.9% against 22.7% for a line kept whole in
+    the region of most of its words). A line no region holds keeps its engine block, numbered
+    after the regions. Line numbers are new. Order: by block, line and x. Without
+    regions this is :func:`place_words`.
+    """
+    if not regions:
+        return place_words(words, hint)
+    boxes = [(r.x0, r.y0, r.x1, r.y1) for r in regions]
+    if hint is not None and hint.words:
+        return [
+            w.model_copy(update={"region": _region_of(w, boxes)}) for w in place_words(words, hint)
+        ]
+    lines: dict[tuple[int, int], list[ScanWord]] = {}
+    for w in words:
+        lines.setdefault((w.block, w.line), []).append(w)
+    out: list[ScanWord] = []
+    next_line = -1
+    for (block, _), ws in sorted(lines.items()):
+        ws = sorted(ws, key=lambda w: w.x)
+        got = [_region_of(w, boxes) for w in ws]
+        known = [i for i, g in enumerate(got) if g is not None]
+        if not known:
+            blocks = [len(regions) + block] * len(ws)
+        else:
+            blocks = [
+                g if g is not None else got[min(known, key=lambda j: abs(j - i))]
+                for i, g in enumerate(got)
+            ]
+        run = None
+        for w, g, b in zip(ws, got, blocks, strict=True):
+            if b != run:
+                next_line += 1
+                run = b
+            out.append(w.model_copy(update={"block": b, "line": next_line, "region": g}))
+    return sorted(out, key=lambda w: (w.block, w.line, w.x))
+
+
 class RapidReader:
     """PP-OCRv5 mobile (detection, Latin recognition) through RapidOCR."""
 
@@ -263,7 +339,12 @@ class RapidReader:
             return INSTALL_HINT
         return MODELS_HINT
 
-    def read_page(self, photo: Image.Image, layout_hint: ScanPage | None) -> list[ScanWord]:
+    def read_page(
+        self,
+        photo: Image.Image,
+        layout_hint: ScanPage | None,
+        regions: Sequence[Region] = (),
+    ) -> list[ScanWord]:
         img = ImageOps.exif_transpose(photo).convert("RGB")
         width, height = img.size
         words = [
@@ -272,9 +353,42 @@ class RapidReader:
             for w in ln.words
             if w.text.strip()
         ]
-        return place_words(words, layout_hint)
+        return place_in_regions(words, regions, layout_hint)
 
 
 def reader() -> PageReader:
     """The engine in use. Nothing else names it."""
     return RapidReader()
+
+
+def _detect(img: Image.Image) -> tuple[list[Region], list[ScanRegion], str | None]:
+    """The detector's regions on the page and its name; none when it is not here or fails."""
+    from vuurtoren_nlp import layout_detect  # it imports this module
+
+    if not layout_detect.available():
+        return [], [], None
+    try:
+        found = layout_detect.detect(img)[:MAX_REGIONS]
+        regions = [
+            ScanRegion(label=r.label, score=r.score, x=r.x0, y=r.y0, w=r.x1 - r.x0, h=r.y1 - r.y0)
+            for r in found
+        ]
+    except Exception as e:  # the page keeps today's reading
+        log.warning("The layout detector failed on a page: %s", type(e).__name__)
+        return [], [], None
+    return found, regions, layout_detect.NAME
+
+
+def read_photo(img: Image.Image, n: int, hint: ScanPage | None) -> ScanPage:
+    """Page ``n`` from its upright photo: the engine's words and the detector's regions.
+
+    ``hint`` is ML Kit's reading of the page, if the phone sent one; the page then has its size.
+    The detector runs before the engine, not inside it: each takes ``_run_lock``.
+    """
+    rd = reader()
+    found, regions, layout = _detect(img)
+    words = rd.read_page(img, hint, found)
+    width, height = (hint.width, hint.height) if hint else img.size
+    return ScanPage(
+        n=n, width=width, height=height, words=words, engine=rd.name, regions=regions, layout=layout
+    )
