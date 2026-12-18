@@ -3137,9 +3137,9 @@ svg.lucide {
   background: var(--accent);
 }
 
-/* A right answer: the tick pops and draws itself, the answer
-   bounces, sparks rise from Continue, and Continue breathes until pressed. Only with movement on
-   (.practice-move) and when the system doesn't ask for less. */
+/* A right answer: the tick pops and draws itself, the answer bounces and sparks rise from
+   Continue; Continue itself stays still. Only with movement on (.practice-move) and when the
+   system doesn't ask for less. */
 .ex-tick {
   width: 28px;
   height: 28px;
@@ -3196,11 +3196,8 @@ svg.lucide {
   .practice-move .ex-sparks i {
     animation: ex-spark 0.9s var(--d) ease-out forwards;
   }
-  .practice-move .ex-strip--right .ex-continue {
-    animation: ex-breathe 1.6s 0.6s ease-in-out 2;
-  }
 }
-/* The tick grows from 0.6 and Continue breathes twice, not for ever. */
+/* The tick grows from 0.6; Continue stays still. */
 @keyframes ex-tick-grow {
   from {
     transform: scale(0.6);
@@ -3225,11 +3222,6 @@ svg.lucide {
   100% {
     opacity: 0;
     transform: translate(var(--x), var(--y)) rotate(260deg);
-  }
-}
-@keyframes ex-breathe {
-  50% {
-    transform: scale(1.025);
   }
 }
 

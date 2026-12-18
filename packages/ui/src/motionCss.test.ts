@@ -174,3 +174,9 @@ describe("pairs (G8)", () => {
     );
   });
 });
+
+describe("a right answer (G14)", () => {
+  it("Continue does not breathe", () => {
+    expect(css).not.toMatch(/ex-breathe/);
+  });
+});

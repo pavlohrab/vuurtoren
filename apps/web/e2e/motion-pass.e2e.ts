@@ -1125,3 +1125,25 @@ test("G8: under reduced motion a miss does not move (412)", async ({ page }) => 
   await page.waitForTimeout(60);
   await expect(wrong).toHaveCSS("transform", "none");
 });
+
+for (const w of WIDTHS) {
+  test(`G14 G17: a still Continue and the lesson end (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await movement(page, true);
+    await page.goto("/?demo");
+    await page.goto("/practice?words=gracht&start=1&demo");
+    await page.getByRole("button", { name: "1 canal" }).click();
+    const cont = page.locator(".ex-strip--right .ex-continue");
+    await expect(cont).toBeVisible();
+    await page.waitForTimeout(900);
+    expect(await cont.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+    expect(await cont.evaluate((el) => el.getAnimations().length)).toBe(0);
+    await still(page, info, `g14-continue-${w}`);
+    await cont.click();
+    const ring = page.locator(".done-ring").first();
+    await expect(ring).toBeVisible();
+    await page.waitForTimeout(900);
+    await expect(page.locator(".done-ring i")).toHaveCount(0);
+    await still(page, info, `g17-end-${w}`);
+  });
+}

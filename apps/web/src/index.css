@@ -1242,34 +1242,6 @@
   font: 700 28px var(--font-display);
   font-variant-numeric: tabular-nums;
 }
-.done-ring i {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  border-radius: 2px;
-  background: var(--accent);
-  opacity: 0;
-}
-.done-ring i:nth-child(odd) {
-  background: var(--success);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .done-ring--sparks i {
-    animation: done-spark 0.9s 0.7s ease-out forwards;
-  }
-}
-@keyframes done-spark {
-  0% {
-    opacity: 1;
-    transform: translate(0, 0) rotate(0deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--dx), var(--dy)) rotate(200deg);
-  }
-}
 /* Settings → Your words → Practice: a switch per line. */
 .feel-row {
   display: grid;

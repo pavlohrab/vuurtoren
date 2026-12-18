@@ -1113,9 +1113,8 @@ function useSteadyExercise(ref: React.RefObject<HTMLElement | null>, answered: b
 }
 
 /**
- * The end of a lesson: a ring fills to the share you got right while the number counts up, a few
- * sparks, and the three-note chime (Settings → Your words → Practice; still and silent when those
- * are off).
+ * The end of a lesson: a ring fills to the share you got right while the number counts up, and
+ * the three-note chime (Settings → Your words → Practice; still and silent when those are off).
  */
 function DoneRing({ correct, total }: { correct: number; total: number }) {
   const feel = useFeel();
@@ -1138,26 +1137,13 @@ function DoneRing({ correct, total }: { correct: number; total: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <div className={`done-ring${move ? " done-ring--sparks" : ""}`} aria-hidden>
+    <div className="done-ring" aria-hidden>
       {/* The counter counts up with the ring: the animation keeps its counter. */}
       <div className="done-ring-fill" style={{ "--share": `${shown}%` } as React.CSSProperties}>
         <b>
           {share ? Math.round((correct * shown) / share) : 0}/{total}
         </b>
       </div>
-      {move
-        ? Array.from({ length: 12 }, (_, i) => (
-            <i
-              key={i}
-              style={
-                {
-                  "--dx": `${Math.cos((i / 12) * Math.PI * 2) * 64}px`,
-                  "--dy": `${Math.sin((i / 12) * Math.PI * 2) * 64}px`,
-                } as React.CSSProperties
-              }
-            />
-          ))
-        : null}
     </div>
   );
 }

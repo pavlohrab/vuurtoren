@@ -68,7 +68,8 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
   const cont = page.locator(".ex-continue");
   await expect(right).toBeVisible();
   await expect(cont).toBeVisible();
-  expect(await cont.evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe("2");
+  // Continue stays still (G14).
+  expect(await cont.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
   const first = await page.evaluate(() => {
     for (const sheet of Array.from(document.styleSheets))
       for (const rule of Array.from(sheet.cssRules))
