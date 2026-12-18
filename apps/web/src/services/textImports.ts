@@ -461,6 +461,8 @@ export function createTextImports({
         // Saved before the tab closed: it is in Your texts already, so a scan's photos go.
         const textId = j.textId;
         remove(j.id);
+        // A scan job stored by an older version has no `scan`, and its input was never stored, so its
+        // photos stay under Saved scans and could be added a second time. Rare, and only once.
         if (j.scan) r.discardScan(j.scan);
         r.onDone(textId);
         continue;
