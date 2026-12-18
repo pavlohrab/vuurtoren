@@ -52,10 +52,11 @@ class MirrorArgs {
 /**
  * Scan pages on Android (`src/mobile.rs` calls it; apps/web/src/platform/pageScan.ts uses it):
  * Google's document scanner finds, crops and straightens the pages, and ML Kit Text Recognition
- * (the bundled Latin model) reads them on the phone. The page photos stay in the app's private
- * files ([PageScans]) and are deleted when the text is added to the library, on the check
- * screen's Cancel, or on Delete under Saved scans. Only the words, their boxes and confidences
- * leave the phone (`POST /ocr/text`).
+ * (the bundled Latin model) reads their layout on the phone. The page photos stay in the app's
+ * private files ([PageScans]) and are deleted when the text is added to the library, on the
+ * check screen's Cancel, or on Delete under Saved scans. Each photo and its layout go only to the
+ * learner's own server or computer to be read (`POST /ocr/page`); a server that can't read them
+ * gets ML Kit's words, boxes and confidences (`POST /ocr/text`).
  */
 @TauriPlugin
 class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
