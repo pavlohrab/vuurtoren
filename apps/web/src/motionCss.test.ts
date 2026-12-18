@@ -220,3 +220,20 @@ describe("review cards (H3, H4)", () => {
     );
   });
 });
+
+describe("the word stack (H5, H7, H9)", () => {
+  const stackCss = read("src/screens/words/wordStack.css");
+  it("the card has no drag variables; it flies in --dur --ease-out", () => {
+    const rules = cssRules(stackCss);
+    expect(stackCss).not.toMatch(/--drag-/);
+    expect(rules.find((r) => r.selector === ".word-stack-card[data-leaving]")!.body).toBe(
+      "transition: transform var(--dur) var(--ease-out);",
+    );
+  });
+  it("the next card rises by translate and scale, which a drag can take over", () => {
+    const k = cssRules(stackCss).filter((r) => r.at.includes("@keyframes word-stack-in"));
+    expect(k.map((r) => [r.selector, r.body])).toEqual([
+      ["from", "translate: 0 10px; scale: 0.96;"],
+    ]);
+  });
+});

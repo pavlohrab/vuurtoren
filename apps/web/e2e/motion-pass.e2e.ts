@@ -1291,3 +1291,86 @@ test("H2 H4: keys answer at once, under reduced motion nothing rises (412)", asy
   await expect(card).toHaveAttribute("data-enter", "");
   expect(await card.evaluate((el) => el.getAnimations().length)).toBe(0);
 });
+
+/** The word stack in the demo, its top card's details loaded and its rise ended. */
+async function demoStack(page: Page): Promise<Locator> {
+  await page.goto("/?demo");
+  await page.goto("/words/all?layout=cards&demo");
+  const card = page.locator(".word-stack-card:not(.word-stack-card--under)");
+  await expect(card.locator(".word-stack-meaning")).not.toBeEmpty({ timeout: 20000 });
+  await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));
+  await finishAll(page);
+  return card;
+}
+
+test("H5 H6 H7: the stack card follows by transform, takes a flick and flies (412)", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  const card = await demoStack(page);
+  const word = await card.locator("h2").textContent();
+  const box = (await card.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+
+  // H5: the drag writes the card's own transform; H8: let go short, it springs back.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 20, y, { steps: 2 });
+  await page.mouse.move(x + 36, y, { steps: 2 });
+  expect(await cardTransform(card)).toBe("translateX(36px) rotate(2deg)");
+  expect(await card.evaluate((el) => (el as HTMLElement).style.getPropertyValue("--drag-x"))).toBe(
+    "",
+  );
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  expect(await cardTransform(card)).toBe("");
+  await expect(page.getByRole("status")).toHaveCount(0);
+
+  // H6 H7: a 40 px flick in 3 steps over 30 ms answers, and the card flies from where it was.
+  await holdNext(page, ".word-stack-card", 100, () =>
+    card.evaluate(
+      (el, [x0, y0]) => {
+        const t0 = performance.now();
+        const at = (type: string, dx: number, ms: number) => {
+          const ev = new PointerEvent(type, {
+            bubbles: true,
+            pointerId: 1,
+            pointerType: "mouse",
+            isPrimary: true,
+            button: 0,
+            buttons: type === "pointerup" ? 0 : 1,
+            clientX: x0! + dx,
+            clientY: y0!,
+          });
+          Object.defineProperty(ev, "timeStamp", { value: t0 + ms });
+          el.dispatchEvent(ev);
+        };
+        at("pointerdown", 0, 0);
+        for (let i = 1; i <= 3; i++) at("pointermove", (40 * i) / 3, 10 * i);
+        at("pointerup", 40, 35);
+      },
+      [x, y],
+    ),
+  );
+  expect(await card.getAttribute("data-leaving")).toBe("known");
+  expect(await card.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0.2s");
+  const moved = await card.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).e);
+  expect(moved).toBeGreaterThan(40);
+  await still(page, info, "h7-fly-412");
+  await finishAll(page);
+  await expect(page.getByRole("status")).toContainText("Marked as known");
+  await expect(card.locator("h2")).not.toHaveText(word!);
+});
+
+test("H7: → answers at once, the next card shows (1440)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await demoStack(page);
+  const word = await card.locator("h2").textContent();
+  await card.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(card.locator("h2")).not.toHaveText(word!, { timeout: 150 });
+  await expect(page.locator(".word-stack-card[data-leaving]")).toHaveCount(0);
+  await finishAll(page);
+  await still(page, info, "h7-key-1440");
+});

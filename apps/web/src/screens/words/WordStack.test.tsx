@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -42,6 +42,20 @@ async function ready(): Promise<void> {
   (await card()).focus();
 }
 
+/** A pointer event with its own time; jsdom's timeStamp is read-only, so it is defined on the event. */
+function pointer(el: Element, type: string, x: number, t: number) {
+  const ev = new MouseEvent(type, { clientX: x, clientY: 100, bubbles: true, button: 0 });
+  Object.defineProperty(ev, "pointerId", { value: 1 });
+  Object.defineProperty(ev, "timeStamp", { value: t });
+  fireEvent(el, ev);
+}
+/** A drag of `dx` px in `ms`, in 3 moves, then let go right after the last one. */
+function drag(el: Element, dx: number, ms: number) {
+  pointer(el, "pointerdown", 100, 0);
+  for (let i = 1; i <= 3; i++) pointer(el, "pointermove", 100 + (dx * i) / 3, (ms * i) / 3);
+  pointer(el, "pointerup", 100 + dx, ms + 5);
+}
+
 describe("the word stack", () => {
   it("opens Your words as cards; → is I know it, saved when the next answer comes", async () => {
     const { markKnown, user } = setup();
@@ -57,6 +71,78 @@ describe("the word stack", () => {
     await user.keyboard("{ArrowRight}");
     await waitFor(() => expect(markKnown).toHaveBeenCalledTimes(1));
     expect(markKnown.mock.calls[0]![0].key).toBe(first.replace(/^(de|het) /, ""));
+  });
+
+  it("a quick 40px flick right is I know it; the same 40px slowly springs back", async () => {
+    const { markKnown } = setup();
+    const c = await card();
+    drag(c, 40, 1000);
+    expect(c.style.transform).toBe("");
+    expect(screen.queryByRole("status")).toBeNull();
+    drag(c, 40, 30);
+    expect(await screen.findByRole("status")).toHaveTextContent(/Marked as known/);
+    // Saved when the next answer comes, as before.
+    expect(markKnown).not.toHaveBeenCalled();
+  });
+
+  it("the card moves by its own transform, not by variables", async () => {
+    setup();
+    const c = await card();
+    pointer(c, "pointerdown", 100, 0);
+    pointer(c, "pointermove", 130, 500);
+    expect(c.style.transform).toBe("translateX(30px) rotate(1.67deg)");
+    expect(c.style.getPropertyValue("--drag-x")).toBe("");
+  });
+
+  it("→ answers at once, without a flight", async () => {
+    const { user } = setup();
+    await ready();
+    const c = await card();
+    await user.keyboard("{ArrowRight}");
+    expect(c).not.toHaveAttribute("data-leaving");
+    expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
+  });
+
+  it("a button flies the card in --dur from where it is", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      setup();
+      const c = await card();
+      await ready();
+      act(() => screen.getByRole("button", { name: /I know it/ }).click());
+      expect(c).toHaveAttribute("data-leaving", "known");
+      expect(screen.queryByRole("status")).toBeNull();
+      act(() => vi.advanceTimersByTime(200));
+      expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a second answer during the flight lands the flying card now, answered once", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { markKnown } = setup();
+      const first = await wordOf();
+      await ready();
+      const c = await card();
+      act(() => screen.getByRole("button", { name: /I know it/ }).click());
+      // → 50 ms into the flight: the flying card lands now; the next card waits for its own answer.
+      act(() => vi.advanceTimersByTime(50));
+      act(() => {
+        fireEvent.keyDown(c, { key: "ArrowRight" });
+      });
+      expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
+      await waitFor(async () => expect(await wordOf()).not.toBe(first));
+      act(() => vi.advanceTimersByTime(500));
+      expect(markKnown).not.toHaveBeenCalled();
+      expect(await card()).not.toHaveAttribute("data-leaving");
+      // Undo brings back the first card: it was the only answer.
+      act(() => screen.getByRole("button", { name: /Undo/ }).click());
+      await waitFor(async () => expect(await wordOf()).toBe(first));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("opens the word's details again after they were closed", async () => {

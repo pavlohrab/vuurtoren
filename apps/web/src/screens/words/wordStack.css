@@ -93,8 +93,6 @@
   max-height: 100%;
 }
 .word-stack-card {
-  --drag-x: 0px;
-  --drag-r: 0deg;
   position: relative;
   grid-area: 1 / 1;
   display: flex;
@@ -111,7 +109,6 @@
   cursor: grab;
   touch-action: pan-y;
   user-select: none;
-  transform: translateX(var(--drag-x)) rotate(var(--drag-r));
   transition: transform var(--dur-slow) var(--ease-spring);
   animation: word-stack-in var(--dur-slow) var(--ease-out);
 }
@@ -123,13 +120,9 @@
   cursor: grabbing;
   transition: none;
 }
-.word-stack-card[data-leaving="known"] {
-  transform: translateX(120vw) rotate(18deg);
-  transition: transform 220ms var(--ease-out);
-}
-.word-stack-card[data-leaving="learn"] {
-  transform: translateX(-120vw) rotate(-18deg);
-  transition: transform 220ms var(--ease-out);
+/* Flying off: the drag (or the button) sets where to, from where the card is. */
+.word-stack-card[data-leaving] {
+  transition: transform var(--dur) var(--ease-out);
 }
 .word-stack-card--under {
   position: absolute;
@@ -140,9 +133,12 @@
   animation: none;
   cursor: default;
 }
+/* By `translate` and `scale`, so a finger that takes the card while it rises moves it at once
+   (the drag writes `transform`, which an animation of its own would hold). */
 @keyframes word-stack-in {
   from {
-    transform: translateY(10px) scale(0.96);
+    translate: 0 10px;
+    scale: 0.96;
   }
 }
 /* While dragged, the card says what letting go does. */
