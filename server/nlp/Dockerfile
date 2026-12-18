@@ -59,6 +59,9 @@ COPY scripts/fetch_scan_models.py ./scripts/
 RUN if [ "$OCR" = 1 ]; then /opt/venv/bin/python scripts/fetch_scan_models.py; fi
 COPY src ./src
 COPY scripts ./scripts
+# The Apache-2.0 text the layout detector's ported code and model ask to ship with them.
+COPY LICENSES ./LICENSES
+COPY DATA_LICENSES.md ./
 RUN extra=""; [ "$OCR" = 1 ] && extra="--extra ocr --extra speech"; \
     uv sync --locked --no-dev $extra && find /opt/venv /app -depth -name __pycache__ -exec rm -rf {} +
 
