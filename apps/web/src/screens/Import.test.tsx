@@ -533,6 +533,20 @@ describe("Scan pages on Android", () => {
     );
   });
 
+  it("a saved scan being added leaves the list, so it can't be deleted meanwhile", async () => {
+    fake.list.mockResolvedValue([
+      { id: "a", created: CREATED, pages: 3 },
+      { id: "b", created: CREATED, pages: 1 },
+    ]);
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = phone({ importText });
+    await screen.findByText(/^3 pages, /);
+    await user.click(screen.getAllByRole("button", { name: "Finish" })[0]!);
+    await waitFor(() => expect(screen.queryByText(/^3 pages, /)).toBeNull());
+    expect(screen.getByText(/^1 page, /)).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(1);
+  });
+
   it("Delete asks first, then removes the scan", async () => {
     fake.list.mockResolvedValue([{ id: "a", created: CREATED, pages: 3 }]);
     const user = phone();

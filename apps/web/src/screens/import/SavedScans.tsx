@@ -12,16 +12,19 @@ const pagesLabel = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
  * Scans kept on the phone that are not in the library yet (no language server answered, the import
  * failed, Android closed the app while the scanner was open): Finish adds one, Delete removes
  * its pages from the phone. Nothing when there are none. `waits`: why Finish can't run now.
+ * `adding`: the scans being added now, left out so Delete can't take their pages mid-way.
  */
 export function SavedScans({
   scanner,
   canFinish,
   waits,
+  adding,
   onFinish,
 }: {
   scanner: PageScanner;
   canFinish: boolean;
   waits: string | null;
+  adding: ReadonlySet<string>;
   onFinish: (s: SavedScan) => void;
 }) {
   const qc = useQueryClient();
@@ -36,7 +39,7 @@ export function SavedScans({
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [qc]);
-  const list = scans.data ?? [];
+  const list = (scans.data ?? []).filter((s) => !adding.has(s.id));
   if (list.length === 0) return null;
   return (
     <section className="saved-scans" aria-labelledby="saved-scans-title">
