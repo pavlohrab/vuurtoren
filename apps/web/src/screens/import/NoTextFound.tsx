@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@app/ui";
 import { PageHeader } from "../../shell/PageHeader.js";
 
@@ -12,19 +13,34 @@ export function emptyPagesLine(pages: number[]): string | null {
 
 /**
  * In place of the check screen when a scan gave no text at all: scan again, or (when the server
- * reads photos) choose a photo for the Photo tab.
+ * reads photos) choose a photo for the Photo tab. Add text and Cancel leave as on the check
+ * screen.
  */
 export function NoTextFound({
   onTryAgain,
   onChoosePhoto,
+  onBack,
+  onCancel,
 }: {
   onTryAgain: () => void;
   onChoosePhoto: ((f: File) => void) | null;
+  /** Back to Add text; the scan is kept. */
+  onBack: () => void;
+  /** Back to Add text; the scan is deleted. */
+  onCancel: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <PageHeader title="No text found" lede="No text was found on these pages." />
+      <PageHeader
+        back={
+          <button type="button" className="link-button" onClick={onBack}>
+            <ArrowLeft size={14} aria-hidden /> Add text
+          </button>
+        }
+        title="No text found"
+        lede="No text was found on these pages."
+      />
       <div className="row">
         <Button variant="primary" onClick={onTryAgain}>
           Try again
@@ -47,6 +63,9 @@ export function NoTextFound({
             />
           </>
         ) : null}
+        <Button variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
       </div>
     </>
   );

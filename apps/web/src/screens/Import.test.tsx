@@ -327,6 +327,24 @@ describe("Scan pages on Android", () => {
     await waitFor(() => expect(fake.scan).toHaveBeenCalledTimes(2));
   });
 
+  it("nothing read: Add text leaves and keeps the scan; Cancel deletes it", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    let user = phone({ importText: checkScreen("", [1, 2]) });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "No text found" });
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "No text found" })).toBeNull();
+    expect(fake.discard).not.toHaveBeenCalled();
+    cleanup();
+    user = phone({ importText: checkScreen("", [1, 2]) });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "No text found" });
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeVisible();
+    expect(fake.discard).toHaveBeenCalledWith("s1");
+  });
+
   it("nothing read: Choose photo picks a photo", async () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});

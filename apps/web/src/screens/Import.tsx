@@ -489,6 +489,12 @@ export function ImportScreen() {
                 }
               : null
           }
+          onBack={() => finishReview(null)}
+          onCancel={() => {
+            // Cancel removes the scan from the phone; leaving the page keeps it.
+            discardScan();
+            finishReview(null);
+          }}
         />
       </div>
     );
