@@ -25,7 +25,7 @@ const REASON: Record<string, string> = {
 
 /** The label of a reason; a reason this app does not know yet reads "Left out". */
 export const reasonLabel = (reason: string): string =>
-  Object.hasOwn(REASON, reason) ? (REASON[reason] ?? "Left out") : "Left out";
+  (Object.hasOwn(REASON, reason) && REASON[reason]) || "Left out";
 
 /** The first five words of `text`, for a control's name. */
 export function shortText(text: string): string {
@@ -34,22 +34,22 @@ export function shortText(text: string): string {
 }
 
 export interface LeftOutProps {
-  /** The blocks of one page, with their index in the review's `leftOut`. */
+  /** The blocks still left out of one page, with their index in the review's `leftOut`. */
   blocks: { i: number; block: ReviewState["leftOut"][number] }[];
   /** The group's name: "Left out of page 2". */
   label: string;
-  /** Bring block `i` back, or leave it out again. */
+  /** Bring block `i` back (it then shows in the text, with Leave out). */
   onToggle: (i: number) => void;
 }
 
 /**
  * The page furniture the server left out of a page's text, under that page's text: each block
- * struck out with why it was left out, and one button to bring it back (and to leave it out again).
+ * struck out with why it was left out, and one button to bring it back.
  */
 export function LeftOut({ blocks, label, onToggle }: LeftOutProps) {
   const id = useId();
   return (
-    <div className="ocr-leftout" role="group" aria-labelledby={id} lang="en">
+    <div className="ocr-leftout" role="group" aria-labelledby={id} lang="en" data-ui>
       <p className="ocr-leftout__label" id={id}>
         {label}
       </p>
@@ -57,27 +57,22 @@ export function LeftOut({ blocks, label, onToggle }: LeftOutProps) {
         {blocks.map(({ i, block }) => {
           const name = shortText(block.text);
           return (
-            <li key={i} className="ocr-leftout__row" data-back={block.back || undefined}>
+            <li key={i} className="ocr-leftout__row">
               <span className="ocr-leftout__body">
                 <span className="ocr-leftout__why">{reasonLabel(block.reason)}</span>
-                {block.back ? (
-                  <span className="ocr-leftout__text" lang="nl">
-                    {block.text}
-                  </span>
-                ) : (
-                  <s className="ocr-leftout__text" lang="nl">
-                    {block.text}
-                  </s>
-                )}
+                <s className="ocr-leftout__text" lang="nl">
+                  {block.text}
+                </s>
               </span>
               <Button
                 size="sm"
                 variant="ghost"
                 className="ocr-hit"
-                aria-label={block.back ? `Leave out “${name}”` : `Bring back “${name}”`}
+                data-left-out={i}
+                aria-label={`Bring back “${name}”`}
                 onClick={() => onToggle(i)}
               >
-                {block.back ? "Leave out" : "Bring back"}
+                Bring back
               </Button>
             </li>
           );

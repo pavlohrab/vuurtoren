@@ -303,15 +303,17 @@ const LAYOUT: ReviewLayout = {
 };
 
 function Check({
+  text = SCAN,
   layout = LAYOUT,
   headings = true,
   seen,
 }: {
+  text?: string;
   layout?: ReviewLayout;
   headings?: boolean;
   seen?: (s: ReviewState) => void;
 }) {
-  const [value, setValue] = useState(() => initReview(SCAN, [], layout));
+  const [value, setValue] = useState(() => initReview(text, [], layout));
   return (
     <OcrReview
       value={value}
@@ -325,6 +327,13 @@ function Check({
       actions={null}
     />
   );
+}
+
+/** The text the screen shows: the prose without its controls, labels and left-out groups. */
+function shown(container: HTMLElement): string {
+  const prose = container.querySelector(".ocr-review__prose")!.cloneNode(true) as HTMLElement;
+  for (const ui of prose.querySelectorAll("[data-ui]")) ui.remove();
+  return prose.textContent ?? "";
 }
 
 /** True when `a` comes before `b` in the document. */
@@ -377,11 +386,44 @@ describe("OcrReview outline and left-out blocks", () => {
     expect(within(page2).getByText("Page footer")).toBeInTheDocument();
     await user.click(within(page1).getByRole("button", { name: "Bring back “12”" }));
     expect(reviewText(state!)).toContain("kraam.\n\n12\n\nThuis");
-    expect(within(page1).getByText("12").closest("s")).toBeNull();
-    const out = within(page1).getByRole("button", { name: "Leave out “12”" });
+    // Back in the text at its place; page 1 has nothing left out now.
+    expect(screen.queryByRole("group", { name: "Left out of page 1" })).toBeNull();
+    const out = screen.getByRole("button", { name: "Leave out “12”" });
     expect(out).toHaveFocus();
     await user.click(out);
     expect(reviewText(state!)).toBe(SCAN);
+    expect(
+      screen.getByRole("group", { name: "Left out of page 1" }).querySelector("button"),
+    ).toHaveFocus();
+  });
+
+  it("shows a brought-back block where it goes into the text", async () => {
+    const user = userEvent.setup();
+    const text = "Op de markt\n\nWij kochten vis.\n\nWe aten soep.";
+    let state: ReviewState | undefined;
+    const { container } = render(
+      <Check
+        text={text}
+        layout={{
+          leftOut: [leftOut(1, "header", "Kookboek", 0), leftOut(1, "number", "12", text.length)],
+        }}
+        seen={(s) => (state = s)}
+      />,
+    );
+    expect(shown(container)).toBe(text);
+    await user.click(screen.getByRole("button", { name: "Bring back “Kookboek”" }));
+    // The header goes in at the top of the page, as it is added.
+    expect(shown(container)).toBe(reviewText(state!));
+    expect(reviewText(state!).startsWith("Kookboek\n\nOp de markt")).toBe(true);
+    const group = screen.getByRole("group", { name: /Left out/ });
+    expect(group).not.toHaveTextContent("Kookboek");
+    expect(group).toHaveTextContent("12");
+    await user.click(screen.getByRole("button", { name: "Bring back “12”" }));
+    expect(shown(container)).toBe(reviewText(state!));
+    expect(screen.queryByRole("group", { name: /Left out/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Leave out “Kookboek”" }));
+    expect(shown(container)).toBe(reviewText(state!));
+    expect(reviewText(state!)).toBe(text + "\n\n12");
   });
 
   it("a marked caption can be struck", async () => {

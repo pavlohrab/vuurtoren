@@ -10,8 +10,8 @@ export interface CheckOutlineProps {
   /** True while each paragraph of the text offers a Heading toggle. */
   marking: boolean;
   onMarking: (on: boolean) => void;
-  /** Turn the heading at `char` of the checked text into text. */
-  onToggle: (char: number) => void;
+  /** Turn the heading at `char` of the checked text into text; false when nothing changed. */
+  onToggle: (char: number) => boolean;
 }
 
 /**
@@ -62,8 +62,7 @@ export function CheckOutline({ outline, marking, onMarking, onToggle }: CheckOut
                 className="ocr-hit"
                 aria-label={`“${shortText(o.text)}” is not a heading`}
                 onClick={() => {
-                  onToggle(o.char);
-                  refocus.current = k;
+                  if (onToggle(o.char)) refocus.current = k;
                 }}
               >
                 Not a heading

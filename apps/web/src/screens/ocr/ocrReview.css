@@ -342,6 +342,11 @@
   gap: var(--s-1);
 }
 
+/* The break before a page's left-out blocks: in the text, not shown (their margin stands in). */
+.ocr-gap {
+  display: none;
+}
+
 /* The blocks left out of a page, under its text. */
 .ocr-leftout {
   margin: var(--s-4) 0 var(--s-5);
@@ -380,13 +385,11 @@
 }
 .ocr-leftout__text {
   display: block;
+  color: var(--ink-muted);
   font-family: var(--font-reading);
   font-size: 16px;
   line-height: 1.5;
   overflow-wrap: anywhere;
-}
-s.ocr-leftout__text {
-  color: var(--ink-muted);
   text-decoration-thickness: 1px;
 }
 

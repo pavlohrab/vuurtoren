@@ -1,6 +1,6 @@
 import { type MenuItem, MenuButton } from "../library/MenuButton.js";
 import { Check, ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { paragraphStarts } from "@app/core";
 import { Button } from "@app/ui";
@@ -8,6 +8,7 @@ import {
   type ReviewFlag,
   type ReviewImage,
   type ReviewState,
+  backInsertions,
   bringBack,
   fixFlag,
   keepFlag,
@@ -88,16 +89,19 @@ interface RunStyle {
 }
 
 /**
- * The text cut into runs and flags, with what goes between them: a Heading toggle at each
- * paragraph start (while marking headings), a marked block's label and toggle at its start, and
- * each page's left-out blocks after its text (at the paragraph where its last block would go back).
+ * The text cut into runs and flags, with what goes between them: each page's left-out blocks
+ * after its text (at the paragraph where its last one would go back), the brought-back blocks
+ * where they go into the text, a Heading toggle at each paragraph start (while marking headings)
+ * and a marked block's label and toggle at its start. A text run's `gap` is the paragraph break
+ * before a page's left-out blocks: kept in the text, not shown (their margin stands in for it).
  */
 type Piece =
-  | ({ kind: "text"; s: string } & RunStyle)
+  | ({ kind: "text"; s: string; gap?: string } & RunStyle)
   | ({ kind: "flag"; i: number } & RunStyle)
   | { kind: "heading"; at: number; on: boolean; name: string }
   | { kind: "mark"; m: number }
-  | { kind: "leftOut"; page: number };
+  | { kind: "leftOut"; page: number }
+  | { kind: "back"; i: number; lead: string; block: string; tail: string };
 
 function pieces(state: ReviewState, marking: boolean): Piece[] {
   const { text, flags, outline, marked, leftOut } = state;
@@ -114,11 +118,23 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
   const at = new Map<number, Piece[]>();
   const put = (pos: number, p: Piece) => at.set(pos, [...(at.get(pos) ?? []), p]);
   const starts = paragraphStarts(text);
-  const pages = [...new Set(leftOut.map((b) => b.page))].sort((a, b) => a - b);
+  const away = leftOut.filter((b) => !b.back);
+  const pages = [...new Set(away.map((b) => b.page))].sort((a, b) => a - b);
   for (const page of pages) {
     // Where the page's last block goes back: the end of its text (or the next paragraph's start).
-    const last = Math.max(...leftOut.filter((b) => b.page === page).map((b) => b.at));
+    const last = Math.max(...away.filter((b) => b.page === page).map((b) => b.at));
     put(out(starts.find((p) => p >= last) ?? text.length), { kind: "leftOut", page });
+  }
+  for (const { i, edit } of backInsertions(state)) {
+    const block = leftOut[i]?.text ?? "";
+    const from = edit.text.indexOf(block);
+    put(edit.start, {
+      kind: "back",
+      i,
+      lead: edit.text.slice(0, from),
+      block,
+      tail: edit.text.slice(from + block.length),
+    });
   }
   if (marking) {
     starts.forEach((p, k) => {
@@ -158,7 +174,12 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
     // The break before a page's left-out blocks is their margin, the same after every page.
     const run = text.slice(a, b);
     const s = at.get(b)?.some((p) => p.kind === "leftOut") ? run.trimEnd() : run;
-    list.push(i >= 0 ? { kind: "flag", i, ...style } : { kind: "text", s, ...style });
+    const gap = run.slice(s.length);
+    list.push(
+      i >= 0
+        ? { kind: "flag", i, ...style }
+        : { kind: "text", s, ...(gap ? { gap } : {}), ...style },
+    );
   }
   return list;
 }
@@ -338,7 +359,22 @@ export function OcrReview({
   const showOutline = headings && editingAll === null && (outline.length > 0 || marking);
   const unmark = (char: number) => {
     const at = stateOffset(value, char);
-    if (at !== null) onChange(toggleHeading(value, at));
+    if (at === null) return false;
+    onChange(toggleHeading(value, at));
+    return true;
+  };
+  // A left-out block's control moves between its page's group and the text: the focus follows.
+  const root = useRef<HTMLDivElement>(null);
+  const followLeftOut = useRef<number | null>(null);
+  useEffect(() => {
+    const i = followLeftOut.current;
+    if (i === null) return;
+    followLeftOut.current = null;
+    root.current?.querySelector<HTMLElement>(`[data-left-out="${i}"]`)?.focus();
+  }, [value]);
+  const toggleLeftOut = (i: number) => {
+    followLeftOut.current = i;
+    onChange(value.leftOut[i]?.back ? leaveOut(value, i) : bringBack(value, i));
   };
   const leftOutLabel = (page: number) =>
     pages.length > 1 ? `Left out of page ${page}` : "Left out of the text";
@@ -361,7 +397,7 @@ export function OcrReview({
         : `${left} ${left === 1 ? "word" : "words"} to check`;
 
   return (
-    <div className="ocr-review">
+    <div className="ocr-review" ref={root}>
       <div className="ocr-review__bar">
         <p className="ocr-review__summary" role="status">
           {label}
@@ -569,16 +605,47 @@ export function OcrReview({
                   const runAttrs = style
                     ? { "data-heading": style.heading, "data-struck": style.struck || undefined }
                     : {};
-                  if (p.kind === "text")
-                    return style?.struck ? (
-                      <s key={k} className="ocr-run" {...runAttrs}>
+                  if (p.kind === "text") {
+                    const run = style?.struck ? (
+                      <s className="ocr-run" {...runAttrs}>
                         {p.s}
                       </s>
                     ) : (
-                      <span key={k} className={p.heading ? "ocr-run" : undefined} {...runAttrs}>
+                      <span className={p.heading ? "ocr-run" : undefined} {...runAttrs}>
                         {p.s}
                       </span>
                     );
+                    return (
+                      <Fragment key={k}>
+                        {run}
+                        {p.gap ? <span className="ocr-gap">{p.gap}</span> : null}
+                      </Fragment>
+                    );
+                  }
+                  if (p.kind === "back") {
+                    const b = value.leftOut[p.i];
+                    if (!b) return null;
+                    return (
+                      <Fragment key={k}>
+                        {p.lead}
+                        <span className="ocr-mark" lang="en" data-ui>
+                          <span className="k-chip ocr-mark__label">{reasonLabel(b.reason)}</span>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="ocr-mark__toggle ocr-hit"
+                            data-left-out={p.i}
+                            aria-label={`Leave out “${shortText(b.text)}”`}
+                            onClick={() => toggleLeftOut(p.i)}
+                          >
+                            Leave out
+                          </Button>
+                        </span>
+                        <span className="ocr-back">{p.block}</span>
+                        {p.tail}
+                      </Fragment>
+                    );
+                  }
                   if (p.kind === "heading")
                     return (
                       <button
@@ -586,6 +653,7 @@ export function OcrReview({
                         type="button"
                         lang="en"
                         className="k-toggle k-toggle--sm ocr-para-toggle ocr-hit"
+                        data-ui
                         aria-pressed={p.on}
                         aria-label={`Heading: ${p.name}`}
                         onClick={() => onChange(toggleHeading(value, p.at))}
@@ -599,7 +667,7 @@ export function OcrReview({
                     if (!m) return null;
                     const name = shortText(value.text.slice(m.offset, m.offset + m.length));
                     return (
-                      <span key={k} className="ocr-mark" lang="en">
+                      <span key={k} className="ocr-mark" lang="en" data-ui>
                         <span className="k-chip ocr-mark__label">{reasonLabel(m.mark)}</span>
                         <Button
                           size="sm"
@@ -620,12 +688,8 @@ export function OcrReview({
                         label={leftOutLabel(p.page)}
                         blocks={value.leftOut
                           .map((block, i) => ({ i, block }))
-                          .filter(({ block }) => block.page === p.page)}
-                        onToggle={(i) =>
-                          onChange(
-                            value.leftOut[i]?.back ? leaveOut(value, i) : bringBack(value, i),
-                          )
-                        }
+                          .filter(({ block }) => block.page === p.page && !block.back)}
+                        onToggle={toggleLeftOut}
                       />
                     );
                   // A span, not a <button>: a button is always an inline block, and a flag

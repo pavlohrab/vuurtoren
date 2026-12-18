@@ -218,24 +218,42 @@ function insertion(text: string, at: number, block: string): TextEdit {
   return { start: at, end: at, text: lead + block + tail };
 }
 
-/**
- * Every decision as edits of the original text (`start === end` inserts), sorted by offset.
- * Struck blocks win over a fix that overlaps them; an insertion inside an edit moves to its start;
- * at one offset, insertions come first.
- */
-function changes(state: ReviewState): TextEdit[] {
+/** The struck blocks and the fixes as edits of the original text; struck blocks win. */
+function replacements(state: ReviewState): TextEdit[] {
   const ranges = struckRanges(state);
   const overlaps = (c: TextEdit) => ranges.some((r) => c.start < r.end && r.start < c.end);
   for (const f of state.flags) {
     const c = { start: f.start, end: f.end, text: shownWord(state, f) };
     if (c.text !== state.text.slice(c.start, c.end) && !overlaps(c)) ranges.push(c);
   }
-  const inserts = state.leftOut
-    .filter((b) => b.back)
-    .map((b) => {
-      const inside = ranges.find((r) => r.start < b.at && b.at < r.end);
-      return insertion(state.text, inside ? inside.start : b.at, b.text);
-    });
+  return ranges;
+}
+
+/**
+ * The brought-back blocks as they go into the text: left-out block `i` inserted at `edit.start`
+ * of the original text, with its paragraph breaks. One whose place falls inside an edit moves to
+ * the edit's start.
+ */
+export function backInsertions(
+  state: ReviewState,
+  ranges: readonly TextEdit[] = replacements(state),
+): { i: number; edit: TextEdit }[] {
+  const out: { i: number; edit: TextEdit }[] = [];
+  state.leftOut.forEach((b, i) => {
+    if (!b.back) return;
+    const inside = ranges.find((r) => r.start < b.at && b.at < r.end);
+    out.push({ i, edit: insertion(state.text, inside ? inside.start : b.at, b.text) });
+  });
+  return out;
+}
+
+/**
+ * Every decision as edits of the original text (`start === end` inserts), sorted by offset.
+ * At one offset, insertions come first.
+ */
+function changes(state: ReviewState): TextEdit[] {
+  const ranges = replacements(state);
+  const inserts = backInsertions(state, ranges).map((b) => b.edit);
   return [...inserts, ...ranges].sort((a, b) => a.start - b.start); // stable: inserts first
 }
 

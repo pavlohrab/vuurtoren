@@ -67,6 +67,7 @@ const OCR: OcrResult = {
     { page: 2, kind: "para", text: TEXT.slice(at("We aten")), offset: at("We aten") },
   ],
   left_out: [
+    { page: 1, reason: "head", text: "Markt en keuken", at: 0 },
     { page: 1, reason: "number", text: "12", at: at("Thuis") },
     { page: 2, reason: "footer", text: "Uitgeverij De Kraam", at: TEXT.length },
   ],
@@ -171,6 +172,11 @@ for (const device of ["computer", "phone"] as const) {
 
       await outline.getByRole("button", { name: "“Thuis” is not a heading" }).click();
       await page1.getByRole("button", { name: "Bring back “12”" }).click();
+      // Back in the text, at its place: under page 1's text, before "Thuis".
+      await expect(page1).not.toContainText("12");
+      await expect(page.locator(".ocr-review__prose")).toContainText(
+        /proeven\.\s*Page number\s*Leave out\s*12\s*Thuis/,
+      );
       await page.getByRole("button", { name: "Leave out “Foto: de kraam op zaterdag”" }).click();
       await outline.getByRole("button", { name: "Mark headings" }).click();
       await expect(page.getByRole("button", { name: "Heading: Thuis" })).toHaveAttribute(
