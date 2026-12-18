@@ -107,7 +107,10 @@ export function pasteOutline(raw: string): { content: string; outline: OutlineEn
   const parts: { text: string; level?: 1 | 2 | 3 }[] = [];
   let lines: string[] = [];
   const flush = () => {
-    const text = lines.join("\n").replace(/^(?:[ \t]*\n)+/, "").replace(/(?:\n[ \t]*)+$/, "");
+    const text = lines
+      .join("\n")
+      .replace(/^(?:[ \t]*\n)+/, "")
+      .replace(/(?:\n[ \t]*)+$/, "");
     if (text.trim()) parts.push({ text });
     lines = [];
   };
@@ -142,7 +145,8 @@ export function cleanOutline(content: string, outline: readonly OutlineEntry[]):
   const out = new Map<number, OutlineEntry>();
   for (const o of outline) {
     const text = o.text.trim();
-    if (!text || out.has(o.char) || !starts.has(o.char) || !content.startsWith(text, o.char)) continue;
+    if (!text || out.has(o.char) || !starts.has(o.char) || !content.startsWith(text, o.char))
+      continue;
     const level = Math.min(3, Math.max(1, Math.trunc(o.level) || 1)) as 1 | 2 | 3;
     out.set(o.char, { level, text, char: o.char });
   }

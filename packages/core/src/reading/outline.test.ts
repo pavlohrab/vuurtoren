@@ -15,10 +15,15 @@ const LONG = "Een lange zin over de trein naar Amsterdam die laat was.";
 
 describe("isHeadingLine", () => {
   /** The same cases server/nlp/tests/test_cleanup.py checks against `_is_heading`. */
-  it.each(CASES as { line: string; prev: string | null; longest: number; heading: boolean; why: string }[])(
-    "$why",
-    (c) => expect(isHeadingLine(c.line, c.prev, c.longest)).toBe(c.heading),
-  );
+  it.each(
+    CASES as {
+      line: string;
+      prev: string | null;
+      longest: number;
+      heading: boolean;
+      why: string;
+    }[],
+  )("$why", (c) => expect(isHeadingLine(c.line, c.prev, c.longest)).toBe(c.heading));
 
   it("is false for an empty line", () => {
     expect(isHeadingLine("", null, 40)).toBe(false);
@@ -89,13 +94,17 @@ describe("pasteOutline", () => {
   });
 
   it("keeps ### and treats #### as text", () => {
-    const { content, outline } = pasteOutline(`### Klein kopje\n${LONG}\n\n#### Geen kopje\n\n${LONG}`);
+    const { content, outline } = pasteOutline(
+      `### Klein kopje\n${LONG}\n\n#### Geen kopje\n\n${LONG}`,
+    );
     expect(outline).toEqual([{ level: 3, text: "Klein kopje", char: 0 }]);
     expect(content).toContain("#### Geen kopje");
   });
 
   it("adds the guess and keeps text order", () => {
-    const { content, outline } = pasteOutline(`${LONG}\n\nDe trein\n\n${LONG}\n\n# Einde\n\n${LONG}`);
+    const { content, outline } = pasteOutline(
+      `${LONG}\n\nDe trein\n\n${LONG}\n\n# Einde\n\n${LONG}`,
+    );
     expect(outline.map((o) => [o.level, o.text])).toEqual([
       [2, "De trein"],
       [1, "Einde"],
