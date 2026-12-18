@@ -355,17 +355,21 @@ export function createLiveSettings({
   /** Can the phone add texts through its computer now? */
   const checkComputer = async (pc: ComputerLink): Promise<ComputerState> => {
     if ("unusable" in pc) return { ready: false, message: pc.unusable };
-    // Asked once, and no longer than 5 s: the app's own request can't be cancelled (it ends
-    // after 5 s too), and a computer that doesn't answer at once is away for this check.
+    // Asked once, and no longer than 5 s: a computer that doesn't answer at once is away for
+    // this check, and its request is stopped (the app's own request ends after 5 s too).
+    const stop = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), COMPUTER_CHECK_SECS * 1000);
+      timer = setTimeout(() => {
+        stop.abort();
+        resolve(null);
+      }, COMPUTER_CHECK_SECS * 1000);
     });
     const asked = withBearer(
       pc.check ?? pc.fetch,
       pc.url,
       pc.token,
-    )(`${pc.url}/health`).catch(() => null);
+    )(`${pc.url}/health`, { signal: stop.signal }).catch(() => null);
     const res = await Promise.race([asked, late]);
     clearTimeout(timer);
     if (!res) return { ready: false, message: COMPUTER_AWAY };
@@ -390,20 +394,29 @@ export function createLiveSettings({
     // here (localhost), so a paired computer comes first.
     const pc =
       c.where === "paired" || c.where === "server" ? null : await computerLanguageServer?.();
+    if (!pc) return { client: await nlp(), computer: false };
+    const state = await checkComputer(pc);
     // With the computer away, the phone's own language server adds the text.
-    if (pc && ownFallback(c) && !(await checkComputer(pc)).ready)
-      return { client: await nlp(), computer: false };
-    if (pc && "unusable" in pc) throw new OurError(pc.unusable);
-    if (pc)
-      return {
-        client: new NlpClient({
-          url: pc.url,
-          fetch: withBearer(pc.fetch, pc.url, pc.token),
-          timeoutMs: IMPORT_TIMEOUT_SECS * 1000,
-        }),
-        computer: true,
-      };
-    return { client: await nlp(), computer: false };
+    if (!state.ready && ownFallback(c)) return { client: await nlp(), computer: false };
+    if ("unusable" in pc) throw new OurError(pc.unusable);
+    // Said within 5 s, instead of after the import's own request gives up (a scan is kept).
+    if (!state.ready && state.message === COMPUTER_AWAY) throw new OurError(COMPUTER_AWAY);
+    // A health check is short; reading and analysing a text may take the computer minutes.
+    const health = `${pc.url}/health`;
+    const quick = pc.check ?? pc.fetch;
+    const routed = ((input, init) =>
+      (String(input instanceof Request ? input.url : input) === health ? quick : pc.fetch)(
+        input,
+        init,
+      )) as typeof globalThis.fetch;
+    return {
+      client: new NlpClient({
+        url: pc.url,
+        fetch: withBearer(routed, pc.url, pc.token),
+        timeoutMs: IMPORT_TIMEOUT_SECS * 1000,
+      }),
+      computer: true,
+    };
   };
 
   const ankiOptions = async (timeoutMs?: number) => {

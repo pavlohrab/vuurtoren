@@ -295,8 +295,32 @@ describe("one resolved language connection", () => {
       }),
     });
     expect(await config.services.computerState()).toEqual({ ready: false, message: COMPUTER_AWAY });
-    await (await config.importNlp()).client.health().catch(() => undefined);
+    // Adding a text says so at once instead of waiting for the import's own request.
+    await expect(config.importNlp()).rejects.toThrow(COMPUTER_AWAY);
     expect(degradedEntries()).toEqual([]);
+  });
+
+  it("the import's health checks go through the short-timeout fetch", async () => {
+    site.on = false;
+    const imports = vi.fn(async () => ok());
+    const check = vi.fn(async () => ok());
+    const config = make(DEFAULT_SETTINGS.nlpUrl, {
+      noOwnLanguageServer: true,
+      languageServer: () => null,
+      computerLanguageServer: async () => ({
+        url: "https://pc/nlp",
+        token: "t",
+        fetch: imports as unknown as typeof fetch,
+        check: check as unknown as typeof fetch,
+      }),
+    });
+    const { client } = await config.importNlp();
+    check.mockClear();
+    await client.health();
+    expect(asked(check)).toEqual({ url: "https://pc/nlp/health", bearer: "Bearer t" });
+    await client.extractUrl("https://example.org/a").catch(() => undefined);
+    expect(asked(imports)).toEqual({ url: "https://pc/nlp/extract/url", bearer: "Bearer t" });
+    expect(check).toHaveBeenCalledTimes(1);
   });
 
   it("a phone with no computer: not reachable is no answer, and imports use its own", async () => {
@@ -336,6 +360,9 @@ describe("one resolved language connection", () => {
       await vi.advanceTimersByTimeAsync(5000);
       expect(await state).toEqual({ ready: false, message: COMPUTER_AWAY });
       expect(f).toHaveBeenCalledTimes(1);
+      // The request itself is stopped too, not left to the app's own timeout.
+      const init = (f.mock.calls[0] as unknown as [string, RequestInit])[1];
+      expect(init.signal?.aborted).toBe(true);
     } finally {
       vi.useRealTimers();
     }
@@ -497,9 +524,8 @@ describe("one resolved language connection", () => {
         ready: false,
         message: COMPUTER_AWAY,
       });
-      const imports = await config.importNlp();
-      expect(imports.computer).toBe(true);
-      await imports.client.health().catch(() => undefined);
+      // The computer is away, and the loopback address is not tried instead.
+      await expect(config.importNlp()).rejects.toThrow(COMPUTER_AWAY);
       expect(local).not.toHaveBeenCalled();
     }
   });
