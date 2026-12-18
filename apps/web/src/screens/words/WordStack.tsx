@@ -20,14 +20,16 @@ import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
 import { clipId, wordClipText } from "@app/anki";
 import { isMeaningKey, metMeaningEntry } from "@app/core";
-import { Button, Count, EmptyState, Skeleton, useNativeMode, useToast } from "@app/ui";
+import { Button, Count, EmptyState, MOTION, Skeleton, useNativeMode, useToast } from "@app/ui";
 import { PlayButton, useSay } from "../../audio/useSay.js";
 import { useServices } from "../../services/context.js";
+import { FLICK_MIN, isFlick, tilt } from "../../shell/flick.js";
 import { errorText } from "../../services/errors.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import { useDeckChoice } from "../useDeckChoice.js";
@@ -52,8 +54,10 @@ export type StackAnswer = "known" | "learn";
 
 /** How long (ms) an answer waits for Undo before it is saved. */
 const UNDO_MS = 5000;
-/** A drag this far (px) sideways is an answer; less springs back. */
+/** A drag this far (px) sideways is an answer, and so is a flick; less springs back. */
 const DECIDES = 96;
+/** The card tilts one degree for every this many px it is dragged. */
+const TILT_PER = 18;
 /** Cards loaded per choice. */
 const STACK_SIZE = 200;
 
@@ -140,7 +144,8 @@ const WORD_VIEWS = ["words", "learner", "home", "textWords", "texts", "practice"
 interface Pending {
   key: string;
   answer: StackAnswer;
-  timer: ReturnType<typeof setTimeout>;
+  /** Undefined for an answer saved at once. */
+  timer?: ReturnType<typeof setTimeout> | undefined;
 }
 
 function reducedMotion(): boolean {
@@ -297,50 +302,95 @@ export function WordStack({
     };
   }, [commit]);
 
-  // The card follows the finger (with a little rotation) and springs away or back.
+  // The card follows the finger (with a little rotation) and springs away or back. The drag
+  // writes the card's transform itself: no render per move, and no variables that every child
+  // would have to work out again.
   const cardRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; id: number; dx: number; moved: boolean } | null>(
-    null,
-  );
+  const drag = useRef<{
+    x: number;
+    y: number;
+    id: number;
+    dx: number;
+    moved: boolean;
+    trail: { x: number; y: number; t: number }[];
+  } | null>(null);
   // A tap opens the word on its click, not on the finger lifting: opened earlier, the card
   // re-renders under the finger, the click goes to the page and the sheet takes it for a tap
   // outside, closing at once.
   const tapped = useRef(false);
   const [leaving, setLeaving] = useState<StackAnswer | null>(null);
+  /** The card in flight: its answer is given when it lands. */
+  const flight = useRef<{ key: string; answer: StackAnswer; timer: number } | null>(null);
   const place = (dx: number) => {
     const el = cardRef.current;
     if (!el) return;
-    el.style.setProperty("--drag-x", `${dx}px`);
-    el.style.setProperty("--drag-r", `${dx / 18}deg`);
+    el.style.transform = dx ? `translateX(${dx}px) rotate(${tilt(dx, TILT_PER)})` : "";
     el.dataset["lean"] = dx > 24 ? "known" : dx < -24 ? "learn" : "";
   };
-  const fling = (a: StackAnswer) => {
-    if (!top) return;
-    const key = top.key;
-    if (reducedMotion()) {
-      place(0);
-      answer(key, a);
+  /** The card in flight lands now and gives its answer. */
+  const land = () => {
+    const f = flight.current;
+    if (!f) return;
+    flight.current = null;
+    window.clearTimeout(f.timer);
+    setLeaving(null);
+    place(0);
+    answer(f.key, f.answer);
+  };
+  /**
+   * Answer the top card: a key at once, a swipe or a button by throwing the card off from where
+   * it is. A second answer while one card flies lands that card now, and is not taken for the
+   * next card, which has not been seen yet.
+   */
+  const fling = (a: StackAnswer, fly = true) => {
+    if (flight.current) {
+      land();
       return;
     }
-    setLeaving(a);
-    window.setTimeout(() => {
-      setLeaving(null);
+    if (!top) return;
+    const el = cardRef.current;
+    if (!fly || !el || reducedMotion()) {
       place(0);
-      answer(key, a);
-    }, 220);
+      answer(top.key, a);
+      return;
+    }
+    // The flight's transition comes with `data-leaving`, set here with the transform so the
+    // two change together, from where the finger let go.
+    el.dataset["leaving"] = a;
+    el.style.transform =
+      a === "known" ? "translateX(120vw) rotate(18deg)" : "translateX(-120vw) rotate(-18deg)";
+    setLeaving(a);
+    flight.current = { key: top.key, answer: a, timer: window.setTimeout(land, MOTION.base) };
   };
+  // Leaving the page while a card flies saves its answer, as it saves a waiting one.
+  const saveFlight = useEffectEvent(() => {
+    const f = flight.current;
+    if (!f) return;
+    flight.current = null;
+    window.clearTimeout(f.timer);
+    commit({ key: f.key, answer: f.answer });
+  });
+  useEffect(() => () => saveFlight(), []);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || leaving) return;
     tapped.current = false;
     if ((e.target as Element).closest("button")) return;
-    drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, moved: false };
+    drag.current = {
+      x: e.clientX,
+      y: e.clientY,
+      id: e.pointerId,
+      dx: 0,
+      moved: false,
+      trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }],
+    };
     cardRef.current?.setAttribute("data-dragging", "");
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d || e.pointerId !== d.id) return;
     d.dx = e.clientX - d.x;
+    d.trail = [...d.trail.slice(-1), { x: e.clientX, y: e.clientY, t: e.timeStamp }];
     if (!d.moved && Math.abs(d.dx) > 6 && Math.abs(d.dx) > Math.abs(e.clientY - d.y)) {
       d.moved = true;
       e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -356,8 +406,12 @@ export function WordStack({
       tapped.current = e.type === "pointerup";
       return;
     }
-    if (d.dx >= DECIDES) fling("known");
-    else if (d.dx <= -DECIDES) fling("learn");
+    // Far enough, or a quick flick a shorter way (Review's numbers): a flick sideways, the way
+    // the card leans. A quick pull back toward the middle or a throw mostly down is no answer.
+    const f = e.type === "pointerup" ? isFlick(d.trail, e.timeStamp) : null;
+    const sideways = !!f?.fast && Math.abs(f.vx) > Math.abs(f.vy);
+    if (d.dx >= DECIDES || (sideways && d.dx >= FLICK_MIN && f.vx > 0)) fling("known");
+    else if (d.dx <= -DECIDES || (sideways && d.dx <= -FLICK_MIN && f.vx < 0)) fling("learn");
     else place(0);
   };
 
@@ -371,10 +425,10 @@ export function WordStack({
     if (!top || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      fling("known");
+      fling("known", false);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      fling("learn");
+      fling("learn", false);
     } else if (e.key === "Enter" && e.target === e.currentTarget) {
       e.preventDefault();
       onOpen(top.key);
@@ -529,10 +583,10 @@ export function WordStack({
           </div>
           <div className="word-stack-actions">
             {/* Each button carries the arrow of its swipe, on the side the card goes. */}
-            <Button onClick={() => fling("learn")} disabled={!!leaving}>
+            <Button onClick={() => fling("learn")}>
               <ArrowLeft size={16} className="swipe-arrow" aria-hidden /> Keep learning
             </Button>
-            <Button variant="primary" onClick={() => fling("known")} disabled={!!leaving}>
+            <Button variant="primary" onClick={() => fling("known")}>
               I know it <ArrowRight size={16} className="swipe-arrow" aria-hidden />
             </Button>
           </div>

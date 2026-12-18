@@ -199,3 +199,49 @@ describe("pairs and a miss (G7, G8)", () => {
     expect(move.map((r) => r.body).join("\n")).not.toMatch(/\d(\.\d+)?m?s\b|cubic-bezier\(/);
   });
 });
+
+describe("review cards (H3, H4)", () => {
+  const reviewCss = read("src/screens/review/review.css");
+  it("the card after an answer rises from .6 opacity in --dur by translate and scale, which a drag can take over", () => {
+    const rules = cssRules(reviewCss);
+    expect(rules.find((r) => r.selector === ".review-card[data-enter]")!.body).toMatch(
+      /animation:\s*review-card-in var\(--dur\) var\(--ease-out\)/,
+    );
+    // Not `transform`: an animation on it would hold the card still under a finger until it ends.
+    const k = rules.filter((r) => r.at.includes("@keyframes review-card-in"));
+    expect(k.map((r) => [r.selector, r.body])).toEqual([
+      ["from", "translate: 0 8px; scale: 0.96; opacity: 0.6;"],
+    ]);
+  });
+  it("with reduced motion the card after an answer does not rise: the override is as specific", () => {
+    const off = cssRules(reviewCss).find(
+      (r) =>
+        r.at.includes("@media (prefers-reduced-motion: reduce)") &&
+        r.selector === ".review-card[data-enter]",
+    );
+    expect(off?.body).toMatch(/animation:\s*none/);
+  });
+  it("a short drag springs back in --dur --ease-out", () => {
+    const card = cssRules(reviewCss).filter((r) => r.selector === ".review-card" && !r.at.length);
+    expect(card.map((r) => r.body).join("\n")).toMatch(
+      /transition:\s*transform var\(--dur\) var\(--ease-out\)/,
+    );
+  });
+});
+
+describe("the word stack (H5, H7, H9)", () => {
+  const stackCss = read("src/screens/words/wordStack.css");
+  it("the card has no drag variables; it flies in --dur --ease-out", () => {
+    const rules = cssRules(stackCss);
+    expect(stackCss).not.toMatch(/--drag-/);
+    expect(rules.find((r) => r.selector === ".word-stack-card[data-leaving]")!.body).toBe(
+      "transition: transform var(--dur) var(--ease-out);",
+    );
+  });
+  it("the next card rises by translate and scale, which a drag can take over", () => {
+    const k = cssRules(stackCss).filter((r) => r.at.includes("@keyframes word-stack-in"));
+    expect(k.map((r) => [r.selector, r.body])).toEqual([
+      ["from", "translate: 0 10px; scale: 0.96;"],
+    ]);
+  });
+});

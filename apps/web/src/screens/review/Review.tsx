@@ -12,7 +12,15 @@ import { type Retries, keepRetries, keptRetries } from "./reviewRetries.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Undo2, Volume2, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button, Skeleton } from "@app/ui";
 import { nextStudyDayStart, studyDayStart } from "@app/core";
 import { plural } from "../../format.js";
@@ -124,6 +132,8 @@ export function Review() {
   // The answer is shown for one card at a time: a new card (or the same one again, after an
   // answer or an undo) starts hidden. Every answer and undo is a new turn.
   const [turn, setTurn] = useState(0);
+  /** The card on screen came after an answer, so it comes in; the first card of a visit is just there. */
+  const [enter, setEnter] = useState(false);
   const cardKey = card ? `${card.cardId}:${turn}` : "";
   const [shownKey, setShownKey] = useState<string | null>(null);
   const shown = shownKey === cardKey;
@@ -228,6 +238,7 @@ export function Review() {
       setGone((g) => new Set(g).add(answered));
       setFirst(null);
       setTurn((t) => t + 1);
+      setEnter(true);
       try {
         const day = studyDayStart(Date.now());
         const { reviewId } = await services.answerReview(
@@ -270,7 +281,9 @@ export function Review() {
   const canUndo = undo.length > 0 || !!stored.data;
 
   const takeBack = useCallback(async () => {
-    if (busy) return;
+    // A card in flight still lands with its answer: Undo now would bring the last card back
+    // for the landing to answer.
+    if (busy || leavingRef.current) return;
     const own = undo.at(-1);
     setBusy(true);
     setError(null);
@@ -284,6 +297,7 @@ export function Review() {
       }
       setFirst(last.cardId);
       setTurn((t) => t + 1);
+      setEnter(false);
       await refresh();
       await stored.refetch();
     } catch (e) {
@@ -336,8 +350,10 @@ export function Review() {
   const left = toGo + waiting;
   const deferred = queue.data?.deferred ?? 0;
   // A swipe answers on the front too: no need to show the answer first.
+  const cardRef = useRef<HTMLElement>(null);
   const swipe = useSwipe({
     enabled: !!card && !busy,
+    card: cardRef,
     onLeft: () => void answer(1),
     onRight: () => void answer(3),
     onUp: () => void answer(4),
@@ -390,6 +406,8 @@ export function Review() {
           <CardView
             key={cardKey}
             card={card}
+            cardRef={cardRef}
+            enter={enter}
             shown={shown}
             swipe={swipe}
             onReveal={() => setShown(true)}
@@ -467,7 +485,11 @@ export function Review() {
               to="/review"
               search={{ more: "new", ...(from ? { from } : {}) }}
               className="k-btn k-btn--secondary"
-              onClick={() => setExtraLeft(MORE.new)}
+              onClick={() => {
+                // The first card of the new session is just there, as the first of a visit.
+                setEnter(false);
+                setExtraLeft(MORE.new);
+              }}
             >
               Continue with new words
             </Link>
@@ -475,7 +497,10 @@ export function Review() {
               to="/review"
               search={{ more: "learning", ...(from ? { from } : {}) }}
               className="k-btn k-btn--secondary"
-              onClick={() => setExtraLeft(MORE.learning)}
+              onClick={() => {
+                setEnter(false);
+                setExtraLeft(MORE.learning);
+              }}
             >
               Continue with learning words
             </Link>
@@ -498,6 +523,8 @@ function useFocusMode() {
 
 function CardView({
   card,
+  cardRef: ref,
+  enter,
   shown,
   swipe,
   onReveal,
@@ -505,6 +532,10 @@ function CardView({
   onPlay,
 }: {
   card: ReviewCard;
+  /** The card's element: the swipe moves it, and a long card scrolls inside it. */
+  cardRef: RefObject<HTMLElement | null>;
+  /** It came after an answer: it rises into place. */
+  enter: boolean;
   shown: boolean;
   swipe: ReturnType<typeof useSwipe>;
   onReveal: () => void;
@@ -521,7 +552,6 @@ function CardView({
   const audio = shown ? [...new Set([...card.audioFront, ...card.audioBack])] : card.audioFront;
   // The screen takes every drag as a swipe; a card too long for the screen scrolls up and down
   // inside itself instead, and still swipes left and right.
-  const ref = useRef<HTMLElement>(null);
   const [long, setLong] = useState(false);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -531,12 +561,13 @@ function CardView({
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [shown, front, back]);
+  }, [shown, front, back, ref]);
   return (
     <article
       ref={ref}
       className="review-card"
       data-long={long ? "" : undefined}
+      data-enter={enter ? "" : undefined}
       aria-live="polite"
       data-layout={card.layout}
       data-swipe={swipe.direction ?? undefined}

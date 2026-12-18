@@ -146,6 +146,29 @@ describe("Review", () => {
     );
   });
 
+  it("the first card of Continue with new words is just there, as the first of a visit", async () => {
+    const full = await createMockServices({
+      latencyMs: 0,
+      native: true,
+      synced: true,
+    }).reviewQueue();
+    let calls = 0;
+    const reviewQueue = vi.fn(async (extra?: unknown) => {
+      calls++;
+      if (extra) return full;
+      if (calls === 1) return { ...full, cards: [full.cards[0]!], remaining: 1, waiting: 0 };
+      return { cards: [], due: 0, fresh: 0, nextDue: null };
+    });
+    const { user } = setup("/review", { reviewQueue });
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "Continue with new words" }));
+    await waitFor(() => expect(document.querySelector(".review-card")).not.toBeNull());
+    expect(document.querySelector(".review-card")).not.toHaveAttribute("data-enter");
+  });
+
   it("says the word as a card shows, then its sentence after a short pause", async () => {
     setup("/review");
     await screen.findByText("de fiets");
@@ -290,6 +313,20 @@ describe("Review", () => {
     expect(screen.getByRole("status")).toHaveTextContent("1 answered");
   });
 
+  it("keys answer without a flight; the next card comes in after an answer", async () => {
+    const { user } = setup("/review");
+    expect(await screen.findByText("de fiets")).toBeVisible();
+    // The first card of a visit is just there.
+    expect(document.querySelector(".review-card")).not.toHaveAttribute("data-enter");
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    expect(await screen.findByText("gezellig")).toBeVisible();
+    const card = document.querySelector<HTMLElement>(".review-card")!;
+    expect(card).toHaveAttribute("data-enter");
+    expect(card.style.transform).toBe("");
+    expect(card.style.transition).toBe("");
+  });
+
   it("each answer carries the arrow of its swipe, hidden from screen readers; no help line", async () => {
     const { user } = setup("/review");
     expect(await screen.findByText("de fiets")).toBeVisible();
@@ -345,6 +382,27 @@ describe("Review", () => {
     // The card comes back with its answer hidden, as the first time.
     expect(screen.queryByText("bicycle")).toBeNull();
     expect(screen.getByRole("button", { name: /Show answer/ })).toBeVisible();
+  });
+
+  it("Z while a card flies off takes nothing back, so the landing answers the card it was for", async () => {
+    const { user, services } = setup();
+    const answerReview = vi.spyOn(services, "answerReview");
+    const undoReview = vi.spyOn(services, "undoReview");
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("1");
+    expect(await screen.findByText("gezellig")).toBeVisible();
+    await waitFor(() => expect(answerReview).toHaveBeenCalledTimes(1));
+    await user.keyboard(" ");
+    // Easy flies the card off; Z comes during the flight.
+    fireEvent.click(await screen.findByRole("button", { name: /Easy/ }));
+    fireEvent.keyDown(window, { key: "z" });
+    await waitFor(() => expect(answerReview).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(undoReview).not.toHaveBeenCalled();
+    const [first, second] = answerReview.mock.calls.map((c) => c[0]);
+    expect(second).not.toBe(first);
+    expect(answerReview).toHaveBeenCalledTimes(2);
   });
 
   it("undoes an answer from an earlier session, one after another", async () => {
