@@ -323,6 +323,8 @@ describe("Review", () => {
       timeout: 4000,
     });
     expect(said).not.toContain("end word-demo1");
+    // The mock's clip ends on its own; let it, so it is not heard in the next test.
+    await waitFor(() => expect(said).toContain("end word-demo1"), { timeout: 3000 });
   });
 
   it("stops the last card's word when the next card shows", async () => {
@@ -351,6 +353,7 @@ describe("Review", () => {
     await user.keyboard("3");
     await waitFor(() => expect(stops.value).toBeGreaterThan(0));
     expect(said).toEqual(["word-demo1"]);
+    await waitFor(() => expect(said).toContain("end word-demo1"), { timeout: 3000 });
   });
 
   it("says a template card's word once with the answer, across a fetch of the queue", async () => {
