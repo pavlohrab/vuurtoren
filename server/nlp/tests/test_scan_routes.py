@@ -19,6 +19,8 @@ from vuurtoren_nlp.app import app
 from vuurtoren_nlp.errors import take_photo
 from vuurtoren_nlp.models import ScanPage, ScanWord
 
+REAL_READY = layout_detect.ready
+
 
 class Fake:
     """Reads the hint's words back, as if the engine read the same letters."""
@@ -44,6 +46,8 @@ def fake_reader(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("VUURTOREN_NLP_AUTH", "off")
     monkeypatch.delenv("VUURTOREN_NLP_TOKEN", raising=False)
     monkeypatch.setattr(scan_read, "reader", Fake)
+    # Without a hint a photo is read only with the detector (the rules stand in for it here).
+    monkeypatch.setattr(layout_detect, "ready", lambda: True)
 
 
 def jpeg() -> bytes:
@@ -145,15 +149,56 @@ def test_the_page_size_is_the_upright_photo() -> None:
     assert (res.json()["width"], res.json()["height"]) == (280, 200)
 
 
-def test_a_photo_with_several_frames_is_refused() -> None:
+def _frames(fmt: str) -> bytes:
+    """Two frames of different sizes: the first is the page, the second a preview or a later
+    frame (a gain map in an Ultra HDR JPEG, a second scanned page, an animation)."""
     buf = io.BytesIO()
-    frames = [Image.new("RGB", (200, 280), c) for c in ("white", "gray")]
-    frames[0].save(buf, "TIFF", save_all=True, append_images=frames[1:])
+    first, second = Image.new("RGB", (200, 280), "white"), Image.new("RGB", (60, 40), "gray")
+    if fmt in ("GIF", "WEBP"):
+        second = Image.new("RGB", (200, 280), "gray")  # animation frames share the canvas size
+    first.save(buf, fmt, save_all=True, append_images=[second])
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("fmt", ["MPO", "TIFF", "GIF", "WEBP"])
+def test_a_photo_with_several_frames_is_read_from_its_first(fmt: str) -> None:
+    """As ``/ocr`` does: a phone's JPEG with a second image (MPO) is one page."""
+    data = _frames(fmt)
+    with Image.open(io.BytesIO(data)) as im:
+        assert getattr(im, "n_frames", 1) == 2
     res = TestClient(app).post(
-        "/ocr/page", files={"photo": ("p.tif", buf.getvalue(), "image/tiff")}, data={"n": "1"}
+        "/ocr/page", files={"photo": ("p", data, "application/octet-stream")}, data={"n": "1"}
     )
-    assert res.status_code == 422
-    assert "one page" in res.json()["detail"]
+    assert res.status_code == 200, res.text
+    assert (res.json()["width"], res.json()["height"]) == (200, 280)
+
+
+@pytest.mark.parametrize("without", ["rules", "corrupt model"])
+def test_a_photo_without_a_hint_needs_the_detector(
+    monkeypatch: pytest.MonkeyPatch, without: str
+) -> None:
+    """Without the detector ``/ocr`` reads a computer's photo as before: ``/ocr/page`` sends it
+    there with 503. A scanner page with its hint is still read."""
+    monkeypatch.setattr(layout_detect, "ready", REAL_READY)
+    monkeypatch.setattr(layout_detect, "_runtime_installed", lambda: True)
+    monkeypatch.setattr(scan_models, "layout_present", lambda: True)
+    monkeypatch.setattr(layout_detect, "_session", None)
+    monkeypatch.setattr(layout_detect, "_labels", None)
+    monkeypatch.setattr(layout_detect, "_build_error", None)
+    monkeypatch.setattr(layout_detect, "read_labels", lambda: ["text"])
+
+    def broken() -> None:
+        raise RuntimeError("protobuf parsing failed")
+
+    monkeypatch.setattr(layout_detect, "_new_session", broken)
+    if without == "corrupt model":
+        monkeypatch.delenv("VUURTOREN_LAYOUT", raising=False)
+    client = TestClient(app)
+    res = client.post(
+        "/ocr/page", files={"photo": ("p.jpg", jpeg(), "image/jpeg")}, data={"n": "1"}
+    )
+    assert res.status_code == 503
+    post_page(client, page(line("huis", 100, 100, block=0, line=0)))
 
 
 def test_pages_say_which_engine_read_them() -> None:

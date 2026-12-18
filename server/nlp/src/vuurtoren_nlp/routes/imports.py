@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from PIL import ImageOps
 from starlette.concurrency import run_in_threadpool
 
-from vuurtoren_nlp import scan_read
+from vuurtoren_nlp import layout_detect, scan_read
 from vuurtoren_nlp.course import COURSE_MAX_UPLOAD_BYTES, CourseOcr
 from vuurtoren_nlp.errors import InMemoryForm, ServiceError, read_upload, take_photo
 from vuurtoren_nlp.extract_url import extract_from_url
@@ -84,9 +84,13 @@ async def ocr_text_endpoint(req: OcrTextRequest) -> OcrResult:
 
 def _read_page(data: bytes, n: int, hint: ScanPage | None) -> ScanPageRead:
     """Decode the photo, read it, and let go of the bytes and the image before answering.
-    Without a hint the answer has a picture of the straightened page it read."""
+    Without a hint the answer has a picture of the straightened page it read; such a photo
+    needs the layout detector, and without it is sent to ``/ocr`` with 503."""
     photo = load_photo(data)
     del data
+    if hint is None and not layout_detect.ready():
+        photo.close()
+        raise ServiceError(503, "The layout detector is not here: /ocr reads this photo.")
     try:
         # Upright first: the boxes are fractions of the upright page, so is its size.
         img = ImageOps.exif_transpose(photo)
@@ -112,7 +116,7 @@ async def ocr_page_endpoint(
     """One scanned page: its photo (the scanner's cleaned page) and ML Kit's words as ``hint``
     -> the words the server's engine reads, with boxes in fractions of the page, in ML Kit's
     blocks, and the layout detector's regions when it is here (:mod:`vuurtoren_nlp.scan_read`).
-    503 without the engine.
+    503 without the engine, and for a photo with no hint without the detector.
 
     The photo is read in memory: the upload is closed before reading, nothing is written to
     disk, logged or cached. The answer holds no image, except for a photo sent without a hint

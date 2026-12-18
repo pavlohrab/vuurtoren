@@ -165,16 +165,14 @@ def load_images(data: bytes) -> list[Image.Image]:
 
 
 def load_photo(data: bytes) -> Image.Image:
-    """Decode a photo of one page: only its first frame, and a file with several is refused.
+    """Decode a photo of one page: its first frame, as :func:`load_images` reads it. A phone's
+    JPEG with a second image (MPO: Ultra HDR, an embedded preview) is one page.
 
     Raises:
-        ServiceError: 422 for several frames, 415 if not a supported image, 413 if too big.
+        ServiceError: 415 if not a supported image, 413 if too big.
     """
     try:
         img = Image.open(io.BytesIO(data))
-        if getattr(img, "n_frames", 1) > 1:
-            img.close()
-            raise ServiceError(422, "A photo holds one page, not several frames.")
         img.load()
         return img
     except Image.DecompressionBombError as e:
@@ -199,8 +197,8 @@ def iter_pages(
 def run_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, object]:
     """OCR an image/PDF upload. Returns ``{"text", "confidence", "pages"}``.
 
-    With the scan engine on the server the pages are read like a scan (:func:`run_scan_ocr`);
-    otherwise as below.
+    With the scan engine and the layout detector on the server the pages are read like a scan
+    (:func:`run_scan_ocr`); otherwise as below.
 
     PDF pages with a usable text layer keep it (:func:`vuurtoren_nlp.pdf.text_layer_ok`); the
     others are recognised. ``confidence`` is the mean word confidence of the recognised words
@@ -213,9 +211,9 @@ def run_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, object]:
     word boxes show the cleaned page (:mod:`vuurtoren_nlp.straighten`).
     """
     code = ensure_engine(lang)
-    from vuurtoren_nlp import scan_read
+    from vuurtoren_nlp import layout_detect, scan_read
 
-    if scan_read.reader().available():
+    if scan_read.reader().available() and layout_detect.ready():
         return run_scan_ocr(data, lang, review)
     page_texts: list[str] = []
     all_confs: list[float] = []

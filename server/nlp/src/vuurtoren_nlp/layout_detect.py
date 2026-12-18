@@ -84,6 +84,18 @@ def available() -> bool:
     return _runtime_installed() and scan_models.layout_present()
 
 
+def ready() -> bool:
+    """True when the detector is :func:`available` and its session builds (now or before). A
+    corrupt model file is found here, at the first page that needs the detector."""
+    if not available():
+        return False
+    try:
+        _build()
+    except RuntimeError:
+        return False
+    return True
+
+
 def layout_error() -> str | None:
     """Why the detector's session failed to build, or None when it built (or wasn't asked)."""
     return _build_error

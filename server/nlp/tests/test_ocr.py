@@ -9,8 +9,8 @@ from scan_helpers import PAGE_H, PAGE_W, dictionary
 from scan_helpers import line as scan_line
 from test_pdf import DUTCH, make_pdf
 
+from vuurtoren_nlp import layout_detect, rapid, scan_models, scan_read
 from vuurtoren_nlp import ocr as ocr_module
-from vuurtoren_nlp import rapid, scan_read
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.models import ScanPage, ScanWord
 from vuurtoren_nlp.ocr import PageRows, words_to_text
@@ -131,6 +131,8 @@ class FakeScanReader:
 @pytest.fixture
 def fake_scan(monkeypatch: pytest.MonkeyPatch) -> FakeScanReader:
     monkeypatch.setenv("VUURTOREN_LAYOUT", "rules")
+    # The scan route is for servers with the detector (the rules stand in for it here).
+    monkeypatch.setattr(layout_detect, "ready", lambda: True)
     monkeypatch.setattr(rapid, "available", lambda: True)
     fake = FakeScanReader()
     monkeypatch.setattr(scan_read, "reader", lambda: fake)
@@ -193,6 +195,52 @@ def test_ocr_without_the_scan_engine_answers_as_before(monkeypatch: pytest.Monke
     r = client.post("/ocr", files={"file": ("a.png", png_bytes(), "image/png")})
     assert r.status_code == 200
     assert r.json() == {"text": "Hallo wereld", "confidence": 0.85, "pages": 1}
+
+
+def _old_route(img: Image.Image, code: str, clean: bool = True) -> PageRows:
+    """The engine read through the old ``/ocr`` path: two words on one line."""
+    data = {
+        "text": ["Hallo", "wereld"],
+        "conf": [90, 80],
+        "block_num": [1, 1],
+        "par_num": [1, 1],
+        "line_num": [1, 1],
+        "left": [0, 50],
+        "top": [0, 0],
+        "width": [40, 40],
+        "height": [10, 10],
+    }
+    return PageRows(data, img.width, img.height, img)
+
+
+def _broken_session() -> None:
+    raise RuntimeError("Load model failed\nprotobuf parsing failed")
+
+
+@pytest.mark.parametrize("without", ["rules", "no files", "no runtime", "corrupt model"])
+def test_ocr_without_the_layout_detector_reads_through_the_old_route(
+    monkeypatch: pytest.MonkeyPatch, without: str
+) -> None:
+    """The scan route is for servers with the detector: without it ``/ocr`` reads as before."""
+    monkeypatch.setattr(layout_detect, "_runtime_installed", lambda: without != "no runtime")
+    monkeypatch.setattr(scan_models, "layout_present", lambda: without != "no files")
+    monkeypatch.setattr(layout_detect, "_session", None)
+    monkeypatch.setattr(layout_detect, "_labels", None)
+    monkeypatch.setattr(layout_detect, "_build_error", None)
+    monkeypatch.setattr(layout_detect, "read_labels", lambda: ["text"])
+    monkeypatch.setattr(layout_detect, "_new_session", _broken_session)
+    if without == "rules":
+        monkeypatch.setenv("VUURTOREN_LAYOUT", "rules")
+    else:
+        monkeypatch.delenv("VUURTOREN_LAYOUT", raising=False)
+    monkeypatch.setattr(rapid, "available", lambda: True)
+    fake = FakeScanReader()
+    monkeypatch.setattr(scan_read, "reader", lambda: fake)
+    monkeypatch.setattr(ocr_module, "recognize", _old_route)
+    r = client.post("/ocr", files={"file": ("a.png", png_bytes(), "image/png")})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"text": "Hallo wereld", "confidence": 0.85, "pages": 1}
+    assert fake.seen == []
 
 
 def test_a_scanned_pdf_keeps_its_page_pictures(fake_scan) -> None:
