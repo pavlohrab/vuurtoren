@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { VuurtorenRepository } from "@app/db";
 import { createLiveSettings, DEFAULT_SETTINGS, scanNoteFor } from "./liveSettings.js";
-import { clearDegraded, degradedEntries, resetDegraded } from "./degraded.js";
+import { clearDegraded, degradedEntries, reportDegraded, resetDegraded } from "./degraded.js";
 import {
   COMPUTER_AWAY,
   COMPUTER_MOVED,
@@ -660,6 +660,68 @@ describe("language health asks the server the calls use", () => {
       own: { health: { version: "1" } },
     });
     expect(String(local.mock.calls[0]![0])).toBe("http://127.0.0.1:9000/health");
+  });
+
+  it("a phone asks only the server, not a language server of its own it never has", async () => {
+    site.on = false;
+    const server = vi.fn(async () => answer("2")());
+    const local = vi.fn(async () => answer("1")());
+    const config = createLiveSettings({
+      repo: { setting: async () => ({}) } as unknown as VuurtorenRepository,
+      platform: { fetch: local as unknown as typeof fetch, storage },
+      changed: () => undefined,
+      noOwnLanguageServer: true,
+      serverLanguageServer: async () => ({
+        url: "https://srv.example/nlp",
+        token: "t",
+        fetch: server as unknown as typeof fetch,
+      }),
+    });
+    const h = await config.services.languageHealth();
+    expect(h).toMatchObject({ where: "server", health: { version: "2" } });
+    expect(h).not.toHaveProperty("own");
+    expect(local).not.toHaveBeenCalled();
+  });
+});
+
+describe("language health and the degraded signal", () => {
+  const storage = { getItem: () => null, setItem: () => undefined } as never;
+  const answer = () =>
+    new Response(JSON.stringify({ status: "ok", version: "1" }), {
+      headers: { "content-type": "application/json" },
+    });
+  const live = (server: typeof fetch) =>
+    createLiveSettings({
+      repo: {
+        setting: async () => ({ nlpUrl: "http://127.0.0.1:9000" }),
+      } as unknown as VuurtorenRepository,
+      platform: { fetch: (async () => answer()) as unknown as typeof fetch, storage },
+      changed: () => undefined,
+      serverLanguageServer: async () => ({
+        url: "https://srv.example/nlp",
+        token: "t",
+        fetch: server,
+      }),
+    });
+
+  it("the server answering again ends an outage reported before (a scan made away from it)", async () => {
+    site.on = false;
+    resetDegraded();
+    reportDegraded("nlp", "away");
+    await live((async () => answer()) as unknown as typeof fetch).services.languageHealth();
+    expect(degradedEntries()).toEqual([]);
+  });
+
+  it("this computer answering while the server is down does not end it", async () => {
+    site.on = false;
+    resetDegraded();
+    reportDegraded("nlp", "away");
+    const down = (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    await live(down).services.languageHealth();
+    expect(degradedEntries().map((e) => e.source)).toEqual(["nlp"]);
+    resetDegraded();
   });
 });
 

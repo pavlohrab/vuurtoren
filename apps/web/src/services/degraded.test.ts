@@ -1,4 +1,4 @@
-import { NlpError } from "@app/nlp-client";
+import { NlpClient, NlpError } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearDegraded,
@@ -100,6 +100,20 @@ describe("degraded signal", () => {
     await expect(client.ping()).rejects.toBe(fail);
     fail = null;
     await expect(client.ping()).resolves.toBe("pong");
+    expect(degradedEntries()).toEqual([]);
+  });
+
+  it("a scan upload stopped by Cancel does not report the language server away", async () => {
+    // The fetch never answers by itself; only Cancel ends it, as on the phone.
+    const fetch = ((_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      })) as typeof globalThis.fetch;
+    const client = watchClient(new NlpClient({ url: "http://nlp.test", fetch }), "nlp", nlpOutage);
+    const cancel = new AbortController();
+    const upload = client.ocrPage(1, new Blob(["jpg"]), null, "nl", { signal: cancel.signal });
+    cancel.abort();
+    await upload.catch(() => undefined);
     expect(degradedEntries()).toEqual([]);
   });
 });

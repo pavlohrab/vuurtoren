@@ -12,10 +12,10 @@ export interface ModeOption {
 }
 
 const DESCRIPTION: Record<string, string> = {
-  read: "The text, with new words marked.",
+  read: "Shows the text with new words marked.",
   cloze: "Fill in words you know well.",
-  gloss: "English below the words you may not know.",
-  side: "Dutch and English, sentence by sentence.",
+  gloss: "Shows English below the words you may not know.",
+  side: "Shows Dutch and English sentence by sentence.",
 };
 
 export function ModeMenu({

@@ -197,7 +197,7 @@ describe("plain errors", () => {
     await user.type(await screen.findByLabelText("Dutch text"), "Ik bel mijn zus op.");
     await user.click(screen.getByRole("button", { name: "Add text" }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("This text could not be added. Try again.");
+    expect(alert).toHaveTextContent("This text could not be added.");
     expect(alert).toHaveTextContent(/can't reach the server that prepares texts/);
     expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(within(alert).getByText("Technical details")).toBeInTheDocument();

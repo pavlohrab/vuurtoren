@@ -43,7 +43,7 @@ export function NoTextFound({
           </button>
         }
         title="No text found"
-        lede="No text was found on these pages."
+        lede="Scan the pages again, or choose a photo of them."
       />
       <div className="row">
         <Button variant="primary" disabled={!canTryAgain} onClick={onTryAgain}>

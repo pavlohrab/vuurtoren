@@ -54,8 +54,9 @@ import { PhoneAsking } from "./PhoneAsking.js";
 import { FeedbackMoreItem, FeedbackProvider } from "../feedback/FeedbackSheet.js";
 import { DictionaryPackKeeper } from "../screens/settings/DictionaryPack.js";
 import { useAutoSync } from "./useAutoSync.js";
+import { useLanguageRecheck } from "./useLanguageRecheck.js";
 import { useResumeImports } from "./useResumeImports.js";
-import { useBackClose, useSystemBack } from "./backStack.js";
+import { useBackClose } from "./backStack.js";
 import { SidebarNav, type FixedRoute } from "./SidebarNav.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
@@ -118,6 +119,7 @@ export function AppShell() {
   const { notice, demo, onLeaveDemo, desktop } = useAppInfo();
   const qc = useQueryClient();
   useAutoSync(services, qc);
+  useLanguageRecheck(services);
   useAnkiAutoSync(services, qc, !demo);
   useResumeImports(services, qc);
 
@@ -181,7 +183,6 @@ export function AppShell() {
     moreButton.current?.focus();
   }, []);
   useBackClose(moreOpen, dismissMore);
-  useSystemBack();
   useEffect(() => {
     if (!moreOpen) return;
     const onKey = (e: KeyboardEvent) => {

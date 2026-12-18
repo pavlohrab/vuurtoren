@@ -53,7 +53,7 @@ describe("describeError", () => {
     const busy = describeError(new Error("NLP /ocr: HTTP 429 Text recognition is busy."));
     expect(busy.next).toBe("Try again.");
     const raw = describeError(new Error('NLP /analyze/text: HTTP 422 [{"loc":["body"]}]'));
-    expect(raw.message).toBe("The server that prepares texts could not process this.");
+    expect(raw.message).toBe("The server that prepares texts could not process it.");
   });
 
   it("keeps plain messages as they are, without details", () => {

@@ -562,8 +562,8 @@ export function ImportScreen() {
           title="Check the text"
           lede={
             state.flags.length > 0
-              ? "Underlined words may be misread. Fix them, then import."
-              : "Check the text against the original, then import."
+              ? "Underlined words may be misread. Fix them, then press Add text."
+              : undefined
           }
         />
         <OcrReview
@@ -600,7 +600,7 @@ export function ImportScreen() {
                 Cancel
               </Button>
               <Button size="sm" variant="primary" onClick={() => finishReview(reviewText(state))}>
-                Import
+                Add text
               </Button>
             </>
           }
@@ -780,7 +780,7 @@ export function ImportScreen() {
               {scanError ? (
                 <ErrorNotice
                   error={scanError}
-                  title="This text could not be added. Try again."
+                  title="This text could not be added."
                   onRetry={() => void startScan()}
                 />
               ) : null}

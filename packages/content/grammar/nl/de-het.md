@@ -19,9 +19,9 @@ sources:
 
 ## Explanation
 
-"The" has two forms in Dutch: **de** and **het**. Every noun belongs to one of them, so learn each noun together with its article: _de tafel_, _het huis_. About two out of three nouns are de-words.
+“The” has two forms in Dutch: **de** and **het**. Every noun belongs to one of them, so learn each noun together with its article: _de tafel_, _het huis_. About two out of three nouns are de-words.
 
-"A" is always **een**, for de-words and het-words alike. Its negative is **geen** (see negation).
+“A” is always **een**, for de-words and het-words alike. Its negative is **geen** (see negation).
 
 **All plurals take de**: _het huis → de huizen_.
 

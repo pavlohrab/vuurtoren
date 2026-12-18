@@ -262,8 +262,8 @@ function ReadingSettings() {
           onValueChange={(v) => set({ help: v / 100 })}
         />
         <p className="k-hint">
-          In Gloss mode (English below the words you may not know), left shows English only for new
-          words, right for most words.
+          In Gloss mode, English shows below the words you may not know. Move the slider left to
+          show it only for new words, or right to show it for most words.
         </p>
       </div>
       <div style={{ maxWidth: 320 }}>
@@ -305,7 +305,7 @@ function ReadingSettings() {
         <span>
           Show the meaning above blanks
           <small>
-            In Cloze mode (fill in words you know well), the English of each missing word. Saved on
+            In Cloze mode, the English of each missing word shows above its blank. This is saved on
             this device.
           </small>
         </span>

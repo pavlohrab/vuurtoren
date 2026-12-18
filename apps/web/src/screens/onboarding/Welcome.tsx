@@ -55,6 +55,7 @@ import {
   writeStartLevel,
 } from "../../services/stories.js";
 import { startTour } from "../../shell/Tour.js";
+import { useBackClose } from "../../shell/backStack.js";
 import { DeckChecklist, DestinationFields, LanguageChoice, deckRows } from "./deckParts.js";
 import { ONBOARDING_DRAFT } from "./unfinished.js";
 import "./onboarding.css";
@@ -468,6 +469,21 @@ export function Welcome() {
     else if (!["first", "practise", "level", "convert"].includes(draft.step)) next();
   };
 
+  // The round back button, and the system Back while it is shown (from the first step Back
+  // moves the app to the background).
+  const showBack =
+    draft.step === "server" || draft.step === "ready" || (at > 0 && draft.step !== "first");
+  const stepBack = () => {
+    if (starter.isPending) return;
+    // The level result goes back to the story: a wrong tap can be fixed there.
+    if (draft.step === "ready") {
+      setEstimate(null);
+      writeLocal(START_LEVEL_KEY, null);
+      go("first");
+    } else back();
+  };
+  useBackClose(showBack, stepBack);
+
   const errorOf = (e: unknown) => (e instanceof Error && e.message ? e.message : "Try again.");
   const root = rootDeck(draft.lang);
 
@@ -480,21 +496,12 @@ export function Welcome() {
         </div>
         {/* A round back button, "Step 2 of 3" and one bar (the list is for screen readers). */}
         <div className="ob-top">
-          {draft.step === "server" ||
-          draft.step === "ready" ||
-          (at > 0 && draft.step !== "first") ? (
+          {showBack ? (
             <button
               type="button"
               className="ob-back"
               aria-label="Back"
-              onClick={() => {
-                // The level result goes back to the story: a wrong tap can be fixed there.
-                if (draft.step === "ready") {
-                  setEstimate(null);
-                  writeLocal(START_LEVEL_KEY, null);
-                  go("first");
-                } else back();
-              }}
+              onClick={stepBack}
               disabled={starter.isPending}
             >
               <ChevronLeft size={18} aria-hidden />

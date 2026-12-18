@@ -34,6 +34,48 @@ async function overflowing(page: Page, selector: string): Promise<string[]> {
   }, selector);
 }
 
+/**
+ * Add text's row of sources, with text recognition on the language server (`ocr`, the Photo
+ * tab) and a local AI set up (`ai`, the Write with AI tab).
+ */
+async function sourcesRow(page: Page, opts: { ocr?: boolean; ai?: boolean }): Promise<Locator> {
+  if (opts.ai)
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "vuurtoren.ai.config",
+        JSON.stringify({ provider: "ollama", baseUrl: "http://localhost:11434/v1", model: "x" }),
+      );
+    });
+  await fakeNlp(page);
+  if (opts.ocr)
+    await page.route("**/nlp/health", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ status: "ok", version: "e2e", ocr: true }),
+      }),
+    );
+  await fakeAnki(page);
+  await page.goto("/");
+  await finishOnboarding(page);
+  await page.goto("/import");
+  return page.getByRole("tablist", { name: "Add text from" });
+}
+
+/** Where the row's last tab ends, where the row's inside ends, and how far the row can scroll. */
+async function rowEnds(row: Locator): Promise<{ last: number; inner: number; scroll: number }> {
+  return row.evaluate((el) => {
+    const tabs = el.querySelectorAll("[role=tab]");
+    const last = tabs[tabs.length - 1]!.getBoundingClientRect().right;
+    const inner =
+      el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).borderRightWidth);
+    return {
+      last: Math.round(last),
+      inner: Math.round(inner),
+      scroll: el.scrollWidth - el.clientWidth,
+    };
+  });
+}
+
 /** The insets the Android app reports: a 32px status bar and a 34px gesture line. */
 async function withInsets(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -106,6 +148,57 @@ for (const size of SIZES) {
       expect(tops[0]).toBeLessThan(tops[1]!);
       await page.getByRole("radio", { name: /Start syncing from this device/ }).check();
       await expect(next).toBeEnabled();
+    });
+
+    test("Add text: the row of sources ends at its last source, with no empty cell after it", async ({
+      page,
+    }) => {
+      // No text recognition and no AI here: Paste, Web link and PDF, a row shorter than the screen.
+      await fakeNlp(page);
+      await fakeAnki(page);
+      await page.goto("/");
+      await finishOnboarding(page);
+      await page.goto("/import");
+      const row = page.getByRole("tablist", { name: "Add text from" });
+      await expect(row.getByRole("tab")).toHaveCount(3);
+      const ends = await row.evaluate((el) => {
+        const tabs = el.querySelectorAll("[role=tab]");
+        const last = tabs[tabs.length - 1]!.getBoundingClientRect().right;
+        const style = getComputedStyle(el);
+        const inner = el.getBoundingClientRect().right - parseFloat(style.borderRightWidth);
+        return [Math.round(last), Math.round(inner)];
+      });
+      expect(ends[1]! - ends[0]!).toBeLessThanOrEqual(1);
+    });
+
+    test("Add text: with Photo the row of four sources still ends at its last source", async ({
+      page,
+    }) => {
+      const row = await sourcesRow(page, { ocr: true });
+      await expect(row.getByRole("tab")).toHaveCount(4);
+      const { last, inner, scroll } = await rowEnds(row);
+      expect(scroll).toBe(0);
+      expect(inner - last).toBeLessThanOrEqual(1);
+    });
+
+    test("Add text: with Photo and AI the row of five sources scrolls on a narrow phone, and stays on the screen", async ({
+      page,
+    }) => {
+      const row = await sourcesRow(page, { ocr: true, ai: true });
+      await expect(row.getByRole("tab")).toHaveCount(5);
+      expect(await overflowing(page, '[role="tablist"]')).toEqual([]);
+      const before = await rowEnds(row);
+      // 360 px is too narrow for five; 412 px fits them.
+      if (size.width === 360) expect(before.scroll).toBeGreaterThan(0);
+      // Scrolled to its end, the last source ends at the row's edge: nothing cut, no empty cell.
+      await row.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
+      await row.getByRole("tab", { name: "Write with AI" }).click();
+      await expect(row.getByRole("tab", { name: "Write with AI" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      const after = await rowEnds(row);
+      expect(Math.abs(after.inner - after.last)).toBeLessThanOrEqual(1);
     });
 
     test("Your devices: choosing Username and password does not move the choices", async ({
