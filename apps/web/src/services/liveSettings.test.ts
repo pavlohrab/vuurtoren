@@ -596,7 +596,9 @@ describe("the note on scanned pages read from the phone's words", () => {
     expect(scanNoteFor({}, false)).toBe(SCAN_WORDS_OLD_SERVER);
     expect(scanNoteFor({}, true)).toBe(SCAN_WORDS_OLD_COMPUTER);
     expect(scanNoteFor({ scanEngine: false, ocr: false }, false)).toBe(SCAN_WORDS_NO_PHOTOS);
-    expect(scanNoteFor({ scanEngine: false, ocr: false }, true)).toBe(SCAN_WORDS_NO_PHOTOS_COMPUTER);
+    expect(scanNoteFor({ scanEngine: false, ocr: false }, true)).toBe(
+      SCAN_WORDS_NO_PHOTOS_COMPUTER,
+    );
     // It reads photos (Choose photo), only not scanned pages.
     expect(scanNoteFor({ scanEngine: false, ocr: true }, false)).toBe(SCAN_WORDS_NO_SCANS);
     expect(scanNoteFor({ scanEngine: false, ocr: true }, true)).toBe(SCAN_WORDS_NO_SCANS_COMPUTER);

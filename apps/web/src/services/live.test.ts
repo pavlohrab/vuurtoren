@@ -852,11 +852,18 @@ describe("live scan import", () => {
         ocrPage: { failOn: status === undefined ? { n: 7 } : { n: 7, status } },
       });
       const progress: string[] = [];
-      const id = await services.importText(
-        { kind: "scan", scan: { id: "s1", pages: 8 } },
-        (m) => progress.push(m),
+      const id = await services.importText({ kind: "scan", scan: { id: "s1", pages: 8 } }, (m) =>
+        progress.push(m),
       );
-      expect(backend.ocrPageForms.map((f) => f.get("n"))).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+      expect(backend.ocrPageForms.map((f) => f.get("n"))).toEqual([
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+      ]);
       expect(backend.ocrPagesBodies).toEqual([]);
       expect(backend.ocrTextBodies[0]?.pages).toHaveLength(8);
       expect(progress).toContain(scanFallbackNote(7));
