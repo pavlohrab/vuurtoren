@@ -145,6 +145,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
         lang: await deps.lang(),
         source: { kind: "paste", ref: storyRef(slug) },
         content: story.content,
+        outline: [],
       },
       { type: "TextMetaUpdated", textId, patch: { level: story.level } },
     ]);
@@ -287,6 +288,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
         lang,
         source: { kind: "paste", ref: newsRef(date, slug) },
         content: item.content,
+        outline: [],
       },
       {
         type: "TextMetaUpdated",
