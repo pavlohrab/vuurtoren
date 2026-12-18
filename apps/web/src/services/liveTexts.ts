@@ -505,9 +505,14 @@ export function createLiveTexts({
       const layouts: OcrTextPage[] = [];
       const read: OcrTextPage[] = [];
       let fromPhotos = photos;
+      const cancelled = () => {
+        if (opts.signal?.aborted) throw new ImportCancelledError();
+      };
       for (let n = 1; n <= scan.pages; n++) {
+        cancelled();
         onProgress?.(`Reading page ${n} of ${scan.pages}…`);
         const layout = await scanner.read(scan.id, n);
+        cancelled();
         layouts.push(layout);
         if (!fromPhotos) continue;
         try {
@@ -516,14 +521,18 @@ export function createLiveTexts({
               n,
               blobOf((await scanner.photo(scan.id, n, READ_SIDE)).src),
               layout,
+              "nl",
+              opts.signal ? { signal: opts.signal } : {},
             ),
           );
         } catch (e) {
+          cancelled();
           // A server older than `/ocr/page`, or one without its engine: ML Kit's words, as before.
           if (!(e instanceof NlpError && [404, 405, 503].includes(e.status ?? 0))) throw e;
           fromPhotos = false;
         }
       }
+      cancelled();
       onProgress?.("Cleaning up and checking the text…");
       let r: OcrResult;
       try {

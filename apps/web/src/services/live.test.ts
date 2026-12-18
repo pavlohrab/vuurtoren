@@ -766,6 +766,24 @@ describe("live scan import", () => {
     expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
   });
 
+  it("Cancel stops the page uploads", async () => {
+    const { backend, scanner, services } = await scanSetup({ scanEngine: true });
+    const cancel = new AbortController();
+    scanner.read.mockImplementation(async (_id: string, n: number) => {
+      if (n === 3) cancel.abort();
+      return pageWith(n, ["Het", "huis"]);
+    });
+    await expect(
+      services.importText({ kind: "scan", scan: { id: "s1", pages: 5 } }, undefined, {
+        signal: cancel.signal,
+      }),
+    ).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(backend.ocrPageForms.map((f) => f.get("n"))).toEqual(["1", "2"]);
+    expect(backend.ocrPagesBodies).toEqual([]);
+    expect(backend.ocrTextBodies).toEqual([]);
+    expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
   it("a server that reads no photos reads the scan from the phone's words", async () => {
     const { backend, repo, services } = await scanSetup({ scanEngine: false });
     const id = await services.importText(SCAN);

@@ -63,6 +63,16 @@ describe("NlpClient import + gloss endpoints", () => {
     expect((calls[1]?.init.body as FormData).has("hint")).toBe(false);
   });
 
+  it("ocrPage stops its upload when the import is cancelled", async () => {
+    const { client, calls } = mockClient({ n: 1, width: 10, height: 10, words: [] });
+    const cancel = new AbortController();
+    await client.ocrPage(1, new Blob(["jpg"]), null, "nl", { signal: cancel.signal });
+    const sent = calls[0]?.init.signal;
+    expect(sent?.aborted).toBe(false);
+    cancel.abort();
+    expect(sent?.aborted).toBe(true);
+  });
+
   it("ocrPages posts the pages as JSON", async () => {
     const { client, calls } = mockClient({ text: "huis", confidence: 0.9, pages: 1, title: "T" });
     const page = {

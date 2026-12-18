@@ -442,13 +442,15 @@ export class NlpClient {
     this.timeoutMs = opts.timeoutMs ?? 120_000;
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async request<T>(path: string, init: RequestInit = {}, stop?: AbortSignal): Promise<T> {
     let res: Response;
-    const send = () =>
-      this.fetchImpl(`${this.url}${path}`, {
+    const send = () => {
+      const timeout = AbortSignal.timeout(this.timeoutMs);
+      return this.fetchImpl(`${this.url}${path}`, {
         ...init,
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: stop ? AbortSignal.any([timeout, stop]) : timeout,
       });
+    };
     try {
       try {
         res = await send();
@@ -495,8 +497,8 @@ export class NlpClient {
     });
   }
 
-  private postForm<T>(path: string, form: FormData): Promise<T> {
-    return this.request<T>(path, { method: "POST", body: form });
+  private postForm<T>(path: string, form: FormData, stop?: AbortSignal): Promise<T> {
+    return this.request<T>(path, { method: "POST", body: form }, stop);
   }
 
   private async batched<T>(
@@ -703,20 +705,22 @@ export class NlpClient {
    * One scanned page: its photo (the scanner's cleaned page) and ML Kit's layout as `hint`. The
    * server's engine reads the letters, puts them in ML Kit's blocks and drops the photo; the
    * answer is the page for `ocrPages`. 503 when the server has no engine for it (health
-   * `scanEngine` false); 404 or 405 from a server older than this route.
+   * `scanEngine` false); 404 or 405 from a server older than this route. `signal` stops the
+   * upload.
    */
   ocrPage(
     n: number,
     photo: Blob,
     hint: OcrTextPage | null,
     lang: OcrLang = "nl",
+    opts: { signal?: AbortSignal } = {},
   ): Promise<OcrTextPage> {
     const form = new FormData();
     form.append("photo", photo, `page-${n}.jpg`);
     form.append("n", String(n));
     form.append("lang", lang);
     if (hint) form.append("hint", JSON.stringify(hint));
-    return this.postForm("/ocr/page", form);
+    return this.postForm("/ocr/page", form, opts.signal);
   }
 
   /**
