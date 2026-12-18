@@ -256,12 +256,25 @@ def _is_clutter(text: str, link_only: bool) -> bool:
     return link_only or text.casefold().startswith(LEAD_INS)
 
 
+def _has_text_under(blocks: list[tuple[int | None, str, bool]], i: int) -> bool:
+    """True when a paragraph follows heading ``i`` before a heading of its level or higher."""
+    level = blocks[i][0]
+    assert level is not None
+    for other, _, _ in blocks[i + 1 :]:
+        if other is None:
+            return True
+        if other <= level:
+            return False
+    return False
+
+
 def parse_article(xml: str, title: str) -> tuple[str, list[dict]]:
     """Turn trafilatura's XML into ``(text, outline)``.
 
     Headings h1 to h3 become outline entries (an h1 equal to the title is dropped); list items,
     quotes and paragraphs become blank-line paragraphs. Short link-only and "Lees ook" style
-    lines are dropped, then every heading with no paragraph under it. ``char`` is in UTF-16.
+    lines are dropped, then every heading with no paragraph before the next heading of its
+    level or higher (a heading with subsections stays). ``char`` is in UTF-16.
 
     Raises:
         xml.etree.ElementTree.ParseError: when ``xml`` is not well-formed.
@@ -276,11 +289,7 @@ def parse_article(xml: str, title: str) -> tuple[str, list[dict]]:
         if not (b[0] is None and _is_clutter(b[1], b[2]))
         and not (b[0] == 1 and _bare(b[1]) == _bare(title))
     ]
-    blocks = [
-        b
-        for i, b in enumerate(blocks)
-        if b[0] is None or (i + 1 < len(blocks) and blocks[i + 1][0] is None)
-    ]
+    blocks = [b for i, b in enumerate(blocks) if b[0] is None or _has_text_under(blocks, i)]
     parts: list[str] = []
     outline: list[dict] = []
     pos = 0  # code points
@@ -334,7 +343,7 @@ def extract_from_url(url: str) -> dict:
     )
     try:
         text, outline = parse_article(xml, title) if xml else ("", [])
-    except ET.ParseError:
+    except (ET.ParseError, RecursionError):  # malformed, or nested too deep to walk
         text, outline = _plain_text(body, final_url), []
     if len(text) < MIN_TEXT_CHARS:
         raise ServiceError(422, "No readable article text found on that page.")

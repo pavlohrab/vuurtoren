@@ -321,6 +321,27 @@ def test_a_heading_without_text_under_it_is_dropped() -> None:
     assert "Reviews" not in text
 
 
+def test_a_heading_with_a_subheading_under_it_stays() -> None:
+    xml = doc(
+        p("Begin")
+        + '<head rend="h2">Sport</head>'
+        + '<head rend="h3">Voetbal</head>'
+        + p("Over voetbal")
+        + '<head rend="h2">Leeg</head>'
+        + '<head rend="h3">Ook leeg</head>'
+        + '<head rend="h2">Weer</head>'
+        + p("Over het weer")
+    )
+    text, outline = parse_article(xml, "Titel")
+    assert [(o["level"], o["text"]) for o in outline] == [
+        (2, "Sport"),
+        (3, "Voetbal"),
+        (2, "Weer"),
+    ]
+    assert "Sport\n\nVoetbal" in text
+    assert "Leeg" not in text and "Ook leeg" not in text
+
+
 def test_a_heading_left_empty_by_clutter_is_dropped() -> None:
     xml = doc(p("Begin") + '<head rend="h2">Meer</head><p>Lees ook: iets anders</p>')
     text, outline = parse_article(xml, "Titel")
@@ -424,6 +445,23 @@ def test_unparsable_xml_falls_back_to_plain_text(monkeypatch: pytest.MonkeyPatch
         return real(*args, **kwargs)
 
     monkeypatch.setattr(trafilatura, "extract", broken_xml)
+    Net(monkeypatch, {"example.nl": PUBLIC_IP}, html_ok)
+    r = post("https://example.nl/artikel")
+    assert r.status_code == 200, r.text
+    assert "eerste alinea" in r.json()["text"]
+    assert r.json()["outline"] == []
+
+
+def test_too_deep_xml_falls_back_to_plain_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    import trafilatura
+
+    real = trafilatura.extract
+    deep = doc("<list><item>" * 5000 + "diep" + "</item></list>" * 5000)
+
+    def deep_xml(*args, **kwargs):
+        return deep if kwargs.get("output_format") == "xml" else real(*args, **kwargs)
+
+    monkeypatch.setattr(trafilatura, "extract", deep_xml)
     Net(monkeypatch, {"example.nl": PUBLIC_IP}, html_ok)
     r = post("https://example.nl/artikel")
     assert r.status_code == 200, r.text
