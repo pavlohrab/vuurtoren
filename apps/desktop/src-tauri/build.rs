@@ -49,7 +49,6 @@ fn main() {
             "lan_answer",
             "lan_firewall",
             "lan_firewall_allow",
-            "app_exit",
             "page_scan_available",
             "page_scan",
             "page_scan_list",

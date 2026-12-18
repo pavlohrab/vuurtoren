@@ -1061,8 +1061,6 @@ pub fn run() {
             #[cfg(desktop)]
             lan_cmd::lan_firewall_allow,
             #[cfg(mobile)]
-            mobile::app_exit,
-            #[cfg(mobile)]
             mobile::page_scan_available,
             #[cfg(mobile)]
             mobile::page_scan,
