@@ -190,11 +190,11 @@ describe("ocr review state with an outline", () => {
     ]);
   });
 
-  it("two paragraphs merged keep only the first heading", () => {
+  it("two headings merged into one paragraph both go", () => {
     const text = "Op de markt\n\nThuis\n\nWe aten vis.";
     const s = initReview(text, [], { outline: [h2(text, "Op de markt"), h2(text, "Thuis")] });
     const r = rebase(s, "Op de markt Thuis\n\nWe aten vis.");
-    expect(reviewOutline(r)).toEqual([{ level: 2, text: "Op de markt", char: 0 }]);
+    expect(reviewOutline(r)).toEqual([]);
   });
 
   it("toggleHeading turns text into a heading and back", () => {
@@ -275,6 +275,25 @@ describe("ocr review state with an outline", () => {
     });
     s = strikeMarked(strikeMarked(s, 0), 1);
     expect(reviewText(s)).toBe("We aten vis.");
+  });
+
+  it("a deleted heading does not move onto a paragraph that starts with its words", () => {
+    const text = "Het weer\n\nHet weer is mooi vandaag.";
+    const s = initReview(text, [], { outline: [h2(text, "Het weer")] });
+    expect(reviewOutline(rebase(s, "Het weer is mooi vandaag."))).toEqual([]);
+  });
+
+  it("a heading joined with the paragraph after it goes", () => {
+    const text = "Het weer\n\nHet weer is mooi vandaag.";
+    const s = initReview(text, [], { outline: [h2(text, "Het weer")] });
+    expect(reviewOutline(rebase(s, "Het weer Het weer is mooi vandaag."))).toEqual([]);
+  });
+
+  it("a heading stays when only the spaces in its line change", () => {
+    const text = "Op de markt\n\nWij kochten vis.";
+    const s = initReview(text, [], { outline: [h2(text, "Op de markt")] });
+    const edited = "Op  de markt \n\nWij kochten vis.";
+    expect(reviewOutline(rebase(s, edited))).toEqual([{ level: 2, text: "Op  de markt", char: 0 }]);
   });
 
   it("rebase finds a heading only as a whole word at a paragraph start", () => {

@@ -445,6 +445,23 @@ const findParagraph = (text: string, head: string, from: number) =>
       !/^[\p{L}\p{N}]/u.test(text.slice(p + head.length, p + head.length + 2)),
   ) ?? -1;
 
+const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * First paragraph of `text` from `from` on that is `head` (spaces aside): its start and its
+ * trimmed text; null when none.
+ */
+const findHeading = (text: string, head: string, from: number) => {
+  const want = squash(head);
+  for (const p of paragraphStarts(text)) {
+    if (p < from) continue;
+    const end = text.slice(p).search(/\n[ \t]*\n/);
+    const line = (end < 0 ? text.slice(p) : text.slice(p, p + end)).trim();
+    if (squash(line) === want) return { at: p, text: line };
+  }
+  return null;
+};
+
 /** The first four words of `paragraph` (one paragraph): what a left-out block's place is found by. */
 const firstWords = (paragraph: string) => /^\S+(?:\s+\S+){0,3}/.exec(paragraph)?.[0] ?? "";
 
@@ -476,10 +493,10 @@ export function rebase(state: ReviewState, edited: string): ReviewState {
   const outline: OutlineEntry[] = [];
   let from = 0;
   for (const o of reviewOutline(state)) {
-    const at = findParagraph(edited, o.text, from);
-    if (at < 0) continue;
-    outline.push({ ...o, char: at });
-    from = at + 1;
+    const found = findHeading(edited, o.text, from);
+    if (!found) continue;
+    outline.push({ ...o, text: found.text, char: found.at });
+    from = found.at + 1;
   }
 
   const marked: MarkedBlock[] = [];
