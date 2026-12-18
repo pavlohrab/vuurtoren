@@ -74,6 +74,8 @@ export interface PdfExtraction {
   title: string;
   text: string;
   pages: number;
+  /** The PDF's headings; absent when unknown, and for a PDF that needs `ocr()`. */
+  outline?: OutlineEntry[];
   /** True when the PDF has (almost) no text layer: send it to `ocr()` instead. */
   needs_ocr: boolean;
 }

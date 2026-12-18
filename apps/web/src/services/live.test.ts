@@ -2550,6 +2550,8 @@ describe("live words to decide", () => {
 });
 
 describe("a phone paired with its computer", () => {
+  const PDF = new File(["%PDF"], "a.pdf", { type: "application/pdf" });
+
   /** The computer's language server: analysis and web pages. */
   function computer(
     opts: {
@@ -2557,6 +2559,7 @@ describe("a phone paired with its computer", () => {
       answer?: [number, unknown];
       without?: string;
       page?: Record<string, unknown>;
+      pdf?: Record<string, unknown>;
     } = {},
   ) {
     const seen: string[] = [];
@@ -2568,7 +2571,13 @@ describe("a phone paired with its computer", () => {
         return Response.json({ detail: "Not Found" }, { status: 404 });
       seen.push(`${init?.method ?? "GET"} ${u.pathname.replace(/^\/nlp/, "")}`);
       if (u.pathname.endsWith("/extract/pdf"))
-        return Response.json({ title: "", text: TEXT, pages: 1, needs_ocr: false });
+        return Response.json({
+          title: "",
+          text: TEXT,
+          pages: 1,
+          needs_ocr: false,
+          ...opts.pdf,
+        });
       if (u.pathname.endsWith("/ocr"))
         return Response.json({ text: TEXT, confidence: 0.9, pages: 1 });
       const body = JSON.parse(String(init?.body ?? "{}")) as { texts?: string[] };
@@ -2724,6 +2733,43 @@ describe("a phone paired with its computer", () => {
   it("a web page whose headings are unknown (null) stores no field", async () => {
     const { repo, texts } = await phoneTexts(computer({ page: { outline: null } }).importNlp);
     const id = await texts.services.importText({ kind: "url", url: "https://nos.nl/a" });
+    expect((await repo.getText(id))?.outline).toBeUndefined();
+  });
+
+  it("a pdf's outline is stored", async () => {
+    const text = "Kop\r\n\r\nEen lange zin over de trein naar Amsterdam die laat was.";
+    const pc = computer({ pdf: { text, outline: [{ level: 1, text: "Kop", char: 0 }] } });
+    const { repo, texts } = await phoneTexts(pc.importNlp);
+    const id = await texts.services.importText({ kind: "pdf", file: PDF });
+    expect((await repo.getText(id))?.outline).toEqual([{ level: 1, text: "Kop", char: 0 }]);
+  });
+
+  it("a pdf with no headings stores an empty outline", async () => {
+    const { repo, texts } = await phoneTexts(computer({ pdf: { outline: [] } }).importNlp);
+    const id = await texts.services.importText({ kind: "pdf", file: PDF });
+    expect((await repo.getText(id))?.outline).toEqual([]);
+  });
+
+  it("a pdf with CRLF line endings keeps its outline offsets", async () => {
+    const text = "Kop\r\n\r\nEen zin over de trein.\r\n\r\nTwee\r\n\r\nNog een zin over de gracht.";
+    const pc = computer({
+      pdf: { text, outline: [{ level: 2, text: "Twee", char: text.indexOf("Twee") }] },
+    });
+    const { repo, texts } = await phoneTexts(pc.importNlp);
+    const id = await texts.services.importText({ kind: "pdf", file: PDF });
+    const stored = await repo.getText(id);
+    expect(stored?.outline).toEqual([
+      { level: 2, text: "Twee", char: stored!.content.indexOf("Twee") },
+    ]);
+  });
+
+  it("a scanned pdf stores no outline from extract until the scan route keeps outlines", async () => {
+    const pc = computer({
+      pdf: { needs_ocr: true, text: "", outline: [{ level: 1, text: "Kop", char: 0 }] },
+    });
+    const { repo, texts } = await phoneTexts(pc.importNlp);
+    const id = await texts.services.importText({ kind: "pdf", file: PDF });
+    expect((await repo.getText(id))?.content).toBe(TEXT);
     expect((await repo.getText(id))?.outline).toBeUndefined();
   });
 

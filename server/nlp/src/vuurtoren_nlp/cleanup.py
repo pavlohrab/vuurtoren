@@ -92,6 +92,25 @@ def _edge_indices(lines: list[str]) -> list[int]:
     return sorted(set(idx[:_EDGE_LINES] + idx[-_EDGE_LINES:]))
 
 
+def running_lines(pages: list[str]) -> list[set[int]]:
+    """For each page, the indices of its lines (split on ``\\n``) that
+    :func:`remove_running_lines` drops."""
+    split = [p.split("\n") for p in pages]
+    counts: Counter[str] = Counter()
+    for lines in split:
+        counts.update({_signature(lines[i]) for i in _edge_indices(lines)})
+    min_pages = max(2, (len(pages) + 1) // 2)
+    repeated = {sig for sig, n in counts.items() if n >= min_pages and len(pages) >= 2}
+    return [
+        {
+            i
+            for i in _edge_indices(lines)
+            if is_page_number(lines[i]) or _signature(lines[i]) in repeated
+        }
+        for lines in split
+    ]
+
+
 def remove_running_lines(pages: list[str]) -> list[str]:
     """Drop headers/footers repeated across pages and bare page numbers at page edges.
 
@@ -99,20 +118,9 @@ def remove_running_lines(pages: list[str]) -> list[str]:
     least two pages and at least half of all pages. Bare page numbers at the edges are
     always removed (also on single-page input).
     """
-    split = [p.split("\n") for p in pages]
-    counts: Counter[str] = Counter()
-    for lines in split:
-        counts.update({_signature(lines[i]) for i in _edge_indices(lines)})
-    min_pages = max(2, (len(pages) + 1) // 2)
-    repeated = {sig for sig, n in counts.items() if n >= min_pages and len(pages) >= 2}
     cleaned: list[str] = []
-    for lines in split:
-        drop = {
-            i
-            for i in _edge_indices(lines)
-            if is_page_number(lines[i]) or _signature(lines[i]) in repeated
-        }
-        kept = [ln for i, ln in enumerate(lines) if i not in drop]
+    for page, drop in zip(pages, running_lines(pages), strict=True):
+        kept = [ln for i, ln in enumerate(page.split("\n")) if i not in drop]
         cleaned.append("\n".join(kept).strip("\n"))
     return cleaned
 
@@ -161,18 +169,26 @@ def _is_heading(line: str, prev: str | None, longest: int) -> bool:
     )
 
 
-def reflow_paragraph(block: str) -> str:
-    """Merge the hard-wrapped lines of one blank-line-delimited block into paragraph(s).
+def _join(prev: tuple[str, list[int]], nxt: str) -> tuple[str, list[int]]:
+    """:func:`join_lines` on a paragraph and its line starts, adding where ``nxt`` starts
+    when it is joined after a space (not inside a repaired word)."""
+    text, starts = prev
+    joined = join_lines(text, nxt)
+    at = len(joined) - len(nxt.lstrip())
+    if nxt.strip() and text.strip() and joined[at - 1 : at].isspace():
+        starts = [*starts, at]
+    return joined, starts
 
-    Returns one or more paragraphs separated by a blank line (a block is split again where a
-    markedly short line ends a sentence, as at the end of a paragraph in OCR output).
-    """
+
+def _reflow(block: str) -> list[tuple[str, list[int]]]:
+    """The paragraphs of :func:`reflow_paragraph`, each with the offsets where a line of
+    ``block`` starts inside it (after a space; the paragraph's own start is not listed)."""
     lines = [ln.strip() for ln in block.split("\n") if ln.strip()]
     if not lines:
-        return ""
+        return []
     longest = max(len(ln) for ln in lines)
-    paragraphs: list[str] = []
-    current = lines[0]
+    paragraphs: list[tuple[str, list[int]]] = []
+    current: tuple[str, list[int]] = (lines[0], [])
     headings = {
         k
         for k, ln in enumerate(lines)
@@ -185,16 +201,24 @@ def reflow_paragraph(block: str) -> str:
         split = k in headings or (k + 1) in headings
         if split or (_ends_paragraph(prev_line, longest) and line[:1].isupper()):
             paragraphs.append(current)
-            current = line
+            current = (line, [])
         else:
-            current = join_lines(current, line)
+            current = _join(current, line)
     paragraphs.append(current)
-    return "\n\n".join(paragraphs)
+    return paragraphs
 
 
-def _page_paragraphs(page: str) -> list[str]:
-    blocks = (reflow_paragraph(b) for b in _PARAGRAPH_SPLIT.split(page))
-    return [p for b in blocks for p in b.split("\n\n") if p]
+def reflow_paragraph(block: str) -> str:
+    """Merge the hard-wrapped lines of one blank-line-delimited block into paragraph(s).
+
+    Returns one or more paragraphs separated by a blank line (a block is split again where a
+    markedly short line ends a sentence, as at the end of a paragraph in OCR output).
+    """
+    return "\n\n".join(text for text, _ in _reflow(block))
+
+
+def _page_paragraphs(page: str) -> list[tuple[str, list[int]]]:
+    return [p for b in _PARAGRAPH_SPLIT.split(page) for p in _reflow(b) if p[0]]
 
 
 def _continues(prev: str, nxt: str) -> bool:
@@ -208,18 +232,38 @@ def _continues(prev: str, nxt: str) -> bool:
 
 def clean_pages(pages: list[str]) -> str:
     """Full cleanup of per-page text; returns paragraphs separated by blank lines."""
+    return "\n\n".join(clean_page_paragraphs(pages)[0])
+
+
+def clean_page_paragraphs(pages: list[str]) -> tuple[list[str], list[int]]:
+    """The paragraphs of :func:`clean_pages`, and for each page the index of the paragraph
+    its text starts in (the number of paragraphs so far for a page with no text)."""
+    paragraphs, starts, _ = clean_page_lines(pages)
+    return paragraphs, starts
+
+
+def clean_page_lines(pages: list[str]) -> tuple[list[str], list[int], list[list[int]]]:
+    """:func:`clean_page_paragraphs`, and for each paragraph the offsets where a line of the
+    page text starts inside it: a line the cleanup joined after a space, not one joined
+    into a repaired word. A paragraph's own start is not listed."""
     pages = [normalize_text(p) for p in pages]
     pages = remove_running_lines(pages)
-    paragraphs: list[str] = []
+    paragraphs: list[tuple[str, list[int]]] = []
+    starts: list[int] = []
     for page in pages:
         page_paras = _page_paragraphs(page)
+        starts.append(len(paragraphs))
         if not page_paras:
             continue
-        if paragraphs and _continues(paragraphs[-1], page_paras[0]):
-            paragraphs[-1] = join_lines(paragraphs[-1], page_paras[0])
+        if paragraphs and _continues(paragraphs[-1][0], page_paras[0][0]):
+            starts[-1] -= 1
+            nxt, nxt_lines = page_paras[0]
+            text, lines = _join(paragraphs[-1], nxt)
+            at = len(text) - len(nxt)  # where the next page's paragraph goes on
+            paragraphs[-1] = (text, lines + [at + i for i in nxt_lines])
             page_paras = page_paras[1:]
         paragraphs.extend(page_paras)
-    return "\n\n".join(paragraphs)
+    return [text for text, _ in paragraphs], starts, [lines for _, lines in paragraphs]
 
 
 def clean_text(text: str) -> str:
