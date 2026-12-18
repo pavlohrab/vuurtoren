@@ -63,10 +63,28 @@ export interface OcrReviewDoc {
   photo?: (n: number) => Promise<ReviewImage>;
   /** Scanned pages on which no words were read. */
   emptyPages?: number[];
+  /** The server's headings of `text` (absent: it sent none, the outline is unknown). */
+  outline?: OutlineEntry[];
+  /** The blocks of `text`, with the captions, footnotes and side texts marked. */
+  blocks?: OcrBlock[];
+  /** The page furniture left out of `text`. */
+  leftOut?: LeftOutBlock[];
 }
 
-/** Shows the review and resolves with the text to import, or null when the learner backs out. */
-export type OcrReviewHandler = (doc: OcrReviewDoc) => Promise<string | null>;
+/** The text the learner checked, and its headings. */
+export interface CheckedText {
+  text: string;
+  outline: OutlineEntry[];
+}
+
+/** The text and headings of `state` with every decision applied. */
+export const checkedText = (state: ReviewState): CheckedText => ({
+  text: reviewText(state),
+  outline: reviewOutline(state),
+});
+
+/** Shows the review and resolves with the checked text, or null when the learner backs out. */
+export type OcrReviewHandler = (doc: OcrReviewDoc) => Promise<CheckedText | null>;
 
 /** One flagged page of a course book. `image` loads its picture (null: there is none). */
 export interface CourseReviewPage {

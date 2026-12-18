@@ -12,14 +12,15 @@ import { type ImportRun, textImports, useTextImports } from "../services/textImp
 import { ImportStatus } from "./ImportStatus.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import {
+  type CheckedText,
   ImportCancelledError,
   type OcrReviewDoc,
   type ReviewImage,
   type ReviewState,
   acceptAllSuggestions,
   changedCount,
+  checkedText,
   initReview,
-  reviewText,
   ScanKeptError,
   suggestionCount,
 } from "../services/ocrReview.js";
@@ -376,7 +377,10 @@ export function ImportScreen() {
   const waiting = imports.find((j) => j.review);
   const [checking, setChecking] = useState<{ id: string; state: ReviewState } | null>(null);
   if (waiting?.review && checking?.id !== waiting.id)
-    setChecking({ id: waiting.id, state: initReview(waiting.review.text, waiting.review.flags) });
+    setChecking({
+      id: waiting.id,
+      state: initReview(waiting.review.text, waiting.review.flags, waiting.review),
+    });
   const review: { doc: OcrReviewDoc; state: ReviewState } | null =
     waiting?.review && checking?.id === waiting.id
       ? { doc: waiting.review, state: checking.state }
@@ -384,8 +388,8 @@ export function ImportScreen() {
   const picture = usePagePictures(review?.doc);
   const setReview = (next: { state: ReviewState }) =>
     waiting && setChecking({ id: waiting.id, state: next.state });
-  const finishReview = (text: string | null) => {
-    if (waiting) textImports.answer(waiting.id, text);
+  const finishReview = (checked: CheckedText | null) => {
+    if (waiting) textImports.answer(waiting.id, checked);
     setChecking(null);
   };
 
@@ -599,7 +603,7 @@ export function ImportScreen() {
                 ]
               : []),
             ...(changedCount(state) === 0
-              ? [{ label: "Skip review", onSelect: () => finishReview(doc.text) }]
+              ? [{ label: "Skip review", onSelect: () => finishReview(checkedText(state)) }]
               : []),
           ]}
           actions={
@@ -615,7 +619,7 @@ export function ImportScreen() {
               >
                 Cancel
               </Button>
-              <Button size="sm" variant="primary" onClick={() => finishReview(reviewText(state))}>
+              <Button size="sm" variant="primary" onClick={() => finishReview(checkedText(state))}>
                 Add text
               </Button>
             </>

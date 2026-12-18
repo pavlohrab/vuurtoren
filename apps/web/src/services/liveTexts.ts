@@ -54,7 +54,7 @@ import { DEFAULT_STAIRCASE, type LearnerCache } from "./liveLearner.js";
 import { fetchTexts } from "./textBatch.js";
 import { asOldest } from "./liveStories.js";
 import { computerFailure, nlpOutage } from "./liveSettings.js";
-import { ImportCancelledError, ScanKeptError } from "./ocrReview.js";
+import { type CheckedText, ImportCancelledError, ScanKeptError } from "./ocrReview.js";
 import {
   OLD_COMPUTER,
   OLD_COMPUTER_SCAN,
@@ -537,28 +537,50 @@ export function createLiveTexts({
     layouts: OcrTextPage[] = [],
     checked: { text?: string; title?: string } = {},
   ): Promise<string> {
-    /**
-     * The server's title and outline of what it read, when `text` is still that text: a changed
-     * text gets its title from itself and no outline (the reader may guess one).
-     */
-    const kept = (r: OcrResult, text: string): { title?: string; outline?: OutlineEntry[] } => {
-      if (text !== r.text) return {};
+    /** What the server read, with its title and outline (a text no one checked). */
+    const asRead = (r: OcrResult): Read => {
       const outline = shiftOutline(r.text, r.outline);
-      return { ...(r.title ? { title: r.title } : {}), ...(outline ? { outline } : {}) };
+      return {
+        text: r.text,
+        ...(r.title ? { title: r.title } : {}),
+        ...(outline ? { outline } : {}),
+      };
+    };
+    /** What the check screen is shown of `r` besides its text and flags. */
+    const layoutOf = (r: OcrResult) => ({
+      ...(r.outline ? { outline: r.outline } : {}),
+      ...(r.blocks ? { blocks: r.blocks } : {}),
+      ...(r.left_out ? { leftOut: r.left_out } : {}),
+    });
+    /**
+     * The checked text with its outline from the check screen, edited or not. When the server
+     * sent no outline and the learner marked no heading, it stays unknown (the reader may guess
+     * one). The server's title only while the text is unchanged.
+     */
+    const fromCheck = (r: OcrResult, c: CheckedText): Read => {
+      const outline =
+        r.outline !== undefined || c.outline.length > 0
+          ? shiftOutline(c.text, c.outline)
+          : undefined;
+      return {
+        text: c.text,
+        ...(c.text === r.text && r.title ? { title: r.title } : {}),
+        ...(outline ? { outline } : {}),
+      };
     };
     /** OCR, then (when asked for and something looks misread) the learner's review. */
     const recognise = async (file: File): Promise<Read> => {
       const r = await client.ocr(file, "nl", file.name, { review: Boolean(opts.review) });
-      if (!opts.review || !r.review || r.review.flags.length === 0)
-        return { text: r.text, ...kept(r, r.text) };
+      if (!opts.review || !r.review || r.review.flags.length === 0) return asRead(r);
       onProgress?.("Waiting for you to check the text…");
       const checked = await opts.review({
         text: r.text,
         flags: r.review.flags,
         pages: r.review.pages,
+        ...layoutOf(r),
       });
       if (checked === null) throw new ImportCancelledError();
-      return { text: checked, ...kept(r, checked) };
+      return fromCheck(r, checked);
     };
     /** The server's health, or null when it does not answer; Cancel stops the wait. */
     const healthOrNull = () =>
@@ -594,8 +616,7 @@ export function createLiveTexts({
         review: Boolean(opts.review),
         ...(opts.signal ? { signal: opts.signal } : {}),
       });
-      if (!opts.review || !r.review || r.review.flags.length === 0)
-        return { text: r.text, ...kept(r, r.text) };
+      if (!opts.review || !r.review || r.review.flags.length === 0) return asRead(r);
       onProgress?.("Waiting for you to check the text…");
       let url: string | undefined;
       try {
@@ -607,9 +628,10 @@ export function createLiveTexts({
             image
               ? { src: image, width: page.width, height: page.height }
               : { src: (url ??= URL.createObjectURL(file)) },
+          ...layoutOf(r),
         });
         if (checked === null) throw new ImportCancelledError();
-        return { text: checked, ...kept(r, checked) };
+        return fromCheck(r, checked);
       } finally {
         if (url) URL.revokeObjectURL(url);
       }
@@ -723,7 +745,7 @@ export function createLiveTexts({
           throw new OurError(OLD_SERVER_SCAN, { cause: e });
         throw e;
       }
-      if (!opts.review) return { text: r.text, ...kept(r, r.text) };
+      if (!opts.review) return asRead(r);
       // A scan always opens the check screen; each page's photo is loaded once it is shown there.
       // The pages read for the text: the engine's when it read them, else ML Kit's.
       const emptyPages = (fromPhotos ? read : layouts)
@@ -736,14 +758,17 @@ export function createLiveTexts({
         pages: Array.from({ length: scan.pages }, (_, i) => ({ n: i + 1 })),
         photo: (n) => scanner.photo(scan.id, n),
         emptyPages,
+        ...layoutOf(r),
       });
       if (checked === null) throw new ImportCancelledError();
-      return { text: checked, ...kept(r, checked), checked: true };
+      return { ...fromCheck(r, checked), checked: true };
     };
     let title: string;
     let content: string;
     let ref: string | undefined;
-    // Pasted text keeps its headings; Talk writes none. The web link, a PDF, a scan and a photo keep the server's when it sent them (a scan's or photo's only while its text is unchanged).
+    // Pasted text keeps its headings; Talk writes none. The web link and a PDF keep the server's
+    // when it sent them; a checked scan, photo or scanned PDF keeps the check screen's. A saved
+    // scan finished with its kept text has none (the phone keeps only text and title).
     let outline: OutlineEntry[] | undefined;
     if (input.kind === "paste") {
       ({ content, outline } = pasteOutline(input.content));
