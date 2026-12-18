@@ -60,6 +60,74 @@ describe("OcrReview pages", () => {
     expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p2");
   });
 
+  it("keeps the page in view after the learner edits the whole text", async () => {
+    const user = userEvent.setup();
+    function Edit() {
+      const [value, setValue] = useState(() => initReview("Een zin over het huis.", []));
+      return (
+        <OcrReview
+          value={value}
+          onChange={setValue}
+          pages={[1, 2]}
+          image={(n) => ({ src: "p" + n, width: 10, height: 14 })}
+          allowTextEdit
+          actions={null}
+        />
+      );
+    }
+    render(<Edit />);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit the whole text" }));
+    await user.type(screen.getByLabelText("Recognized text"), " Nog een zin.");
+    await user.click(screen.getByRole("button", { name: "Done editing" }));
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p2");
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+  });
+
+  it("names the real page number, also of a page with no picture", async () => {
+    const user = userEvent.setup();
+    const flag: OcrFlag = {
+      start: 4,
+      end: 7,
+      word: "zin",
+      reason: "unknown",
+      conf: 0.5,
+      suggestions: [],
+      box: { page: 3, x: 0.1, y: 0.1, w: 0.1, h: 0.05 },
+    };
+    render(
+      <OcrReview
+        value={initReview("Een zin over het huis.", [flag])}
+        onChange={() => {}}
+        pages={[2, 3, 4]}
+        image={(n) => (n === 3 ? null : { src: "p" + n, width: 10, height: 14 })}
+        actions={null}
+      />,
+    );
+    expect(screen.getByText("Page 3 of 4")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "The scanned page" })).toBeNull();
+    expect(screen.getByText("The photo of this page could not be loaded.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p2");
+    expect(screen.getByText("Page 2 of 4")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  });
+
+  it("keeps the pager while a page's photo loads", () => {
+    render(
+      <OcrReview
+        value={initReview("Tekst.", [])}
+        onChange={() => {}}
+        pages={[1, 2]}
+        image={() => undefined}
+        actions={null}
+      />,
+    );
+    expect(screen.queryByRole("img", { name: "The scanned page" })).toBeNull();
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+  });
+
   it("a single page has no pager", () => {
     const [value] = [initReview("Tekst.", [])];
     render(

@@ -53,6 +53,19 @@
     max-height: calc(100vh - 310px);
   }
 }
+/* In place of a page photo while it loads, or when it could not be loaded. */
+.ocr-page--empty {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 5 / 7;
+  padding: var(--s-4);
+  color: var(--ink-muted);
+  font-size: 14px;
+  text-align: center;
+}
+.ocr-page--empty p {
+  margin: 0;
+}
 /* Under the picture when a scan has more than one page. */
 .ocr-pager {
   display: flex;

@@ -114,15 +114,15 @@ export interface OcrReviewProps {
   more?: MenuItem[];
   /** Shown before the count of words to check, e.g. "Page 12 · ". */
   label?: ReactNode;
-  /** The pages with a picture, in order. With more than one, a pager under the picture. */
+  /** The page numbers with a picture, in order. With more than one, a pager under the picture. */
   pages?: number[];
 }
 
 /**
  * Review of OCR'd text: the page picture beside the text (stacked on phones), words that may be
  * misread underlined; choosing one shows the scan around it and suggestions to take, a box to
- * type the word, or "Keep". The picture follows the chosen word's page; a pager turns it. Keys: ← → move between the words, 1–3 take a suggestion, E edits,
- * K keeps.
+ * type the word, or "Keep". The picture follows the chosen word's page; a pager turns it. Keys:
+ * ← → move between the words, 1–3 take a suggestion, E edits, K keeps.
  */
 export function OcrReview({
   value,
@@ -142,11 +142,16 @@ export function OcrReview({
   const input = useRef<HTMLInputElement>(null);
   const flag = value.flags[active];
   const left = openCount(value);
-  const pageImg = image(shown) ?? null;
-  const at = pages.indexOf(shown);
+  const pageImg = image(shown);
+  // The pages before and after the one shown (which need not have a picture itself).
+  const prevPage = pages.filter((n) => n < shown).at(-1);
+  const nextPage = pages.find((n) => n > shown);
+  const lastPage = Math.max(shown, ...pages);
   const firstPage = pages[0] ?? 1;
+  const paged = pages.length > 1;
 
-  // A new text (the next course page): start at its first open word.
+  // A new text (the next course page): start at its first open word. The learner's own edit of
+  // the whole text is not a new text: the page in view stays.
   const textRef = useRef(value.text);
   useEffect(() => {
     if (textRef.current === value.text) return;
@@ -253,32 +258,38 @@ export function OcrReview({
         </div>
       </div>
 
-      <div className="ocr-review__grid" data-picture={pageImg ? true : undefined}>
-        {pageImg ? (
+      <div className="ocr-review__grid" data-picture={pageImg !== null || paged ? true : undefined}>
+        {pageImg !== null || paged ? (
           <div className="ocr-review__page">
-            <PageView flag={flag?.box.page === shown ? flag : undefined} img={pageImg} />
-            {pages.length > 1 ? (
+            {pageImg ? (
+              <PageView flag={flag?.box.page === shown ? flag : undefined} img={pageImg} />
+            ) : (
+              <div className="ocr-page ocr-page--empty" aria-busy={pageImg === undefined}>
+                {pageImg === null ? <p>The photo of this page could not be loaded.</p> : null}
+              </div>
+            )}
+            {paged ? (
               <div className="ocr-pager">
                 <Button
                   size="sm"
                   variant="ghost"
                   icon
                   aria-label="Previous page"
-                  disabled={at <= 0}
-                  onClick={() => setShown(pages[at - 1] ?? shown)}
+                  disabled={prevPage === undefined}
+                  onClick={() => setShown(prevPage ?? shown)}
                 >
                   <ChevronLeft size={16} aria-hidden />
                 </Button>
                 <span className="ocr-pager__pos">
-                  Page {Math.max(1, at + 1)} of {pages.length}
+                  Page {shown} of {lastPage}
                 </span>
                 <Button
                   size="sm"
                   variant="ghost"
                   icon
                   aria-label="Next page"
-                  disabled={at >= pages.length - 1}
-                  onClick={() => setShown(pages[at + 1] ?? shown)}
+                  disabled={nextPage === undefined}
+                  onClick={() => setShown(nextPage ?? shown)}
                 >
                   <ChevronRight size={16} aria-hidden />
                 </Button>
@@ -303,6 +314,7 @@ export function OcrReview({
                   variant="secondary"
                   onClick={() => {
                     const next = rebase(value, editingAll);
+                    textRef.current = next.text;
                     onChange(next);
                     setEditingAll(null);
                     setActive(Math.max(0, nextOpen(next, -1, 1)));
