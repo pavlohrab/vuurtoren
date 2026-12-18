@@ -123,12 +123,15 @@ pub fn known_health(
 /// for at most 5 s.
 pub async fn phone_health(app: &AppHandle) -> Response<Vec<u8>> {
     let state = app.state::<crate::State>();
-    let now = state.sidecar.state();
-    let fresh = if now == NlpState::Ready {
-        state.sidecar.fetch_health(&state.client).await
-    } else {
-        None
-    };
+    let mut now = state.sidecar.state();
+    let mut fresh = None;
+    if now == NlpState::Ready {
+        fresh = state.sidecar.fetch_health(&state.client).await;
+        // No answer: a language server that stopped is not ready, one that is busy still is.
+        if fresh.is_none() {
+            now = state.sidecar.recheck();
+        }
+    }
     let kept = state.sidecar.health.lock().unwrap().clone();
     let (status, body) = known_health(&now, fresh, kept);
     reply(status, "application/json", body.to_string().into_bytes())

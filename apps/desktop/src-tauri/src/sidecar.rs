@@ -187,6 +187,19 @@ impl Sidecar {
         }
     }
 
+    /// The state, with a ready process that has exited since counted as failed (only
+    /// `wait_ready` looks at the process otherwise).
+    pub fn recheck(&self) -> NlpState {
+        if self.state() == NlpState::Ready {
+            if let Some(status) = self.exited() {
+                self.set_state(NlpState::Failed {
+                    error: format!("The language server stopped ({status})."),
+                });
+            }
+        }
+        self.state()
+    }
+
     /// Stop the process (app exit, restart).
     pub fn stop(&self) {
         if let Some(mut child) = self.child.lock().unwrap().take() {
@@ -329,6 +342,42 @@ mod tests {
         assert_eq!(bundled_packs(Some(dir.path())), None);
         std::fs::create_dir_all(dir.path().join("sidecar").join("packs")).unwrap();
         assert!(bundled_packs(Some(dir.path())).is_some());
+    }
+
+    /// A language server that stopped after it was ready reads as failed, not ready, once it is
+    /// asked about; one that still runs stays ready.
+    #[cfg(unix)]
+    #[test]
+    fn a_ready_sidecar_that_stopped_is_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("fake");
+        std::fs::write(&exe, "#!/bin/sh\nexit 3\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let sidecar = Sidecar::default();
+        sidecar.set_state(NlpState::Ready);
+        assert_eq!(sidecar.recheck(), NlpState::Ready);
+        let launch = Launch {
+            exe: &exe,
+            port: free_port().unwrap(),
+            token: &sidecar.token,
+            data_dir: &dir.path().join("data"),
+            cache_dir: &dir.path().join("cache"),
+            packs_dir: None,
+        };
+        sidecar.spawn(&launch, &dir.path().join("log")).unwrap();
+        sidecar.set_state(NlpState::Ready);
+        let started = Instant::now();
+        while sidecar.exited().is_none() && started.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let state = sidecar.recheck();
+        assert!(
+            matches!(&state, NlpState::Failed { error } if error.contains("stopped")),
+            "{state:?}"
+        );
+        assert_eq!(sidecar.state(), state);
+        sidecar.stop();
     }
 
     /// Start a fake sidecar (a tiny HTTP server in a shell script is not portable, so this uses
