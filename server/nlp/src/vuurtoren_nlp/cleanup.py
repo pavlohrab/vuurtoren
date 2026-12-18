@@ -92,6 +92,25 @@ def _edge_indices(lines: list[str]) -> list[int]:
     return sorted(set(idx[:_EDGE_LINES] + idx[-_EDGE_LINES:]))
 
 
+def running_lines(pages: list[str]) -> list[set[int]]:
+    """For each page, the indices of its lines (split on ``\\n``) that
+    :func:`remove_running_lines` drops."""
+    split = [p.split("\n") for p in pages]
+    counts: Counter[str] = Counter()
+    for lines in split:
+        counts.update({_signature(lines[i]) for i in _edge_indices(lines)})
+    min_pages = max(2, (len(pages) + 1) // 2)
+    repeated = {sig for sig, n in counts.items() if n >= min_pages and len(pages) >= 2}
+    return [
+        {
+            i
+            for i in _edge_indices(lines)
+            if is_page_number(lines[i]) or _signature(lines[i]) in repeated
+        }
+        for lines in split
+    ]
+
+
 def remove_running_lines(pages: list[str]) -> list[str]:
     """Drop headers/footers repeated across pages and bare page numbers at page edges.
 
@@ -99,20 +118,9 @@ def remove_running_lines(pages: list[str]) -> list[str]:
     least two pages and at least half of all pages. Bare page numbers at the edges are
     always removed (also on single-page input).
     """
-    split = [p.split("\n") for p in pages]
-    counts: Counter[str] = Counter()
-    for lines in split:
-        counts.update({_signature(lines[i]) for i in _edge_indices(lines)})
-    min_pages = max(2, (len(pages) + 1) // 2)
-    repeated = {sig for sig, n in counts.items() if n >= min_pages and len(pages) >= 2}
     cleaned: list[str] = []
-    for lines in split:
-        drop = {
-            i
-            for i in _edge_indices(lines)
-            if is_page_number(lines[i]) or _signature(lines[i]) in repeated
-        }
-        kept = [ln for i, ln in enumerate(lines) if i not in drop]
+    for page, drop in zip(pages, running_lines(pages), strict=True):
+        kept = [ln for i, ln in enumerate(page.split("\n")) if i not in drop]
         cleaned.append("\n".join(kept).strip("\n"))
     return cleaned
 

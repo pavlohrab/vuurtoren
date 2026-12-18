@@ -11,12 +11,14 @@ font encodings and the poor OCR layers some scanners add. Pages with fewer than
 from __future__ import annotations
 
 import re
+import statistics
 import threading
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
+from collections import Counter
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
-from vuurtoren_nlp.cleanup import clean_page_paragraphs
+from vuurtoren_nlp.cleanup import clean_page_paragraphs, normalize_text, running_lines
 from vuurtoren_nlp.errors import ServiceError
 from vuurtoren_nlp.offsets import utf16
 
@@ -40,6 +42,14 @@ MAX_PAGES = 300
 MAX_OCR_PAGES = 60
 OCR_DPI = 300
 _WORD = re.compile(r"[^\W\d_]{2,}")
+HEADING_RATIO = 1.12
+"""A line in type at least this many times the body size is a heading. Measured on the four
+research PDFs (stb, kst, wiki-vuurtoren, pshal): their headings stand at 1.17 to 2.9 times the
+body size, the larger body text of pshal at 1.11 and the cover lines of stb and kst at 1.05."""
+HEADING_WEIGHT = 600
+"""A line at body size or larger with at least this font weight is a heading."""
+HEADING_MAX_WORDS = 14
+_BOLD_NAME = re.compile(r"bold|black|heavy", re.IGNORECASE)
 
 
 def dutch_share(text: str) -> tuple[float, int]:
@@ -107,14 +117,18 @@ def extract_pdf(data: bytes) -> dict[str, object]:
                     page.close()
             meta = pdf.get_metadata_dict()
             toc = _read_toc(pdf)
+            paragraphs, page_starts = clean_page_paragraphs(raw_pages)
+            text = "\n\n".join(paragraphs)
+            if toc:
+                text, outline = pdf_outline(toc, text, page_starts)
+            else:
+                text, outline = type_outline(pdf, text, page_starts)
         finally:
             pdf.close()
     alnum = sum(c.isalnum() for p in raw_pages for c in p)
     needs_ocr = n_pages == 0 or alnum < MIN_ALNUM_PER_PAGE * n_pages
     if not needs_ocr and _ocr_installed():
         needs_ocr = not all(text_layer_ok(p) for p in raw_pages)
-    paragraphs, page_starts = clean_page_paragraphs(raw_pages)
-    text, outline = pdf_outline(toc, "\n\n".join(paragraphs), page_starts)
     return {
         "title": (meta.get("Title") or "").strip(),
         "text": text,
@@ -150,6 +164,8 @@ def pdf_outline(
     toc: list[tuple[int, str, int | None]],
     text: str,
     page_starts: list[int] | None = None,
+    *,
+    on_page: bool = False,
 ) -> tuple[str, list[dict]]:
     """Match bookmarks ``(depth, title, page index)`` to the paragraphs of ``text``.
 
@@ -158,8 +174,9 @@ def pdf_outline(
     match, and not before the bookmark's page when ``page_starts`` gives the index of each
     page's first paragraph, so a printed contents list does not take the match. A paragraph
     that goes on after the title is split there, so the heading is its own paragraph. A
-    bookmark not found is left out. Level is depth + 1, at most 3. Returns the new text and
-    the outline (``char`` in UTF-16).
+    bookmark not found is left out. With ``on_page`` the search also ends with the bookmark's
+    page (headings read from the page itself). Level is depth + 1, at most 3. Returns the new
+    text and the outline (``char`` in UTF-16).
     """
     paragraphs = text.split("\n\n") if text else []
     origin = list(range(len(paragraphs)))  # index of each paragraph before any split
@@ -169,10 +186,12 @@ def pdf_outline(
         pattern = _title_pattern(title)
         if pattern is None:
             continue
-        start = cursor
+        start, end = cursor, len(paragraphs)
         if page_starts is not None and page is not None and 0 <= page < len(page_starts):
             start = max(cursor, bisect_left(origin, page_starts[page]))
-        for i in range(start, len(paragraphs)):
+            if on_page and page + 1 < len(page_starts):
+                end = bisect_right(origin, page_starts[page + 1])
+        for i in range(start, end):
             m = pattern.match(paragraphs[i])
             if not m:
                 continue
@@ -189,6 +208,108 @@ def pdf_outline(
         pos += utf16(p, len(p)) + 2
     outline = [{"level": lv, "text": head, "char": offsets[i]} for i, lv, head in found]
     return "\n\n".join(paragraphs), outline
+
+
+def _weight(tp, i: int) -> float:  # noqa: ANN001 (raw FPDF_TEXTPAGE)
+    """The font weight of character ``i``; when the PDF gives none (the standard fonts),
+    700 for a font named bold, black or heavy and 400 for any other."""
+    import ctypes
+
+    import pypdfium2.raw as pdfium_c
+
+    weight = pdfium_c.FPDFText_GetFontWeight(tp, i)
+    if weight > 0:
+        return weight
+    name = ctypes.create_string_buffer(128)
+    pdfium_c.FPDFText_GetFontInfo(tp, i, name, len(name), None)
+    return 700 if _BOLD_NAME.search(name.value.decode("latin-1")) else 400
+
+
+def _page_lines(pdf: PdfDocument, index: int) -> list[tuple[str, float, float]]:
+    """The lines of one page as ``(text, size, weight)``: the median font size and weight of
+    the line's characters. The size counts the text matrix, as many PDFs set the font at
+    1 pt and scale it there."""
+    import pypdfium2.raw as pdfium_c
+
+    page = pdf[index]
+    textpage = page.get_textpage()
+    try:
+        tp = textpage.raw
+        n = pdfium_c.FPDFText_CountChars(tp)
+        lines = []
+        units: list[int] = []
+        sizes: list[float] = []
+        weights: list[float] = []
+        matrix = pdfium_c.FS_MATRIX()
+        for i in range(n + 1):
+            code = pdfium_c.FPDFText_GetUnicode(tp, i) if i < n else 10
+            if code == 13:
+                continue
+            if code != 10:
+                units.append(code)
+                if not chr(code).isspace():
+                    pdfium_c.FPDFText_GetMatrix(tp, i, matrix)
+                    scale = (matrix.c**2 + matrix.d**2) ** 0.5 or 1.0
+                    sizes.append(round(pdfium_c.FPDFText_GetFontSize(tp, i) * scale, 1))
+                    weights.append(_weight(tp, i))
+                continue
+            raw = "".join(map(chr, units)).encode("utf-16-le", "surrogatepass")
+            line = normalize_text(raw.decode("utf-16-le", "replace")).replace("\n", " ")
+            if line and sizes:
+                lines.append((line, statistics.median(sizes), statistics.median(weights)))
+            units, sizes, weights = [], [], []
+        return lines
+    finally:
+        textpage.close()
+        page.close()
+
+
+def type_outline(
+    pdf: PdfDocument, text: str, page_starts: list[int] | None = None
+) -> tuple[str, list[dict]]:
+    """Headings from type size and weight, for a PDF without bookmarks.
+
+    A line is a level 2 heading when its type is at least :data:`HEADING_RATIO` times the
+    body size (the most common size over the document's characters), or at body size or
+    larger with a weight of at least :data:`HEADING_WEIGHT`; it has at most
+    :data:`HEADING_MAX_WORDS` words and is not a running line the cleanup removes. The lines
+    are matched to ``text`` as bookmarks are (:func:`pdf_outline`).
+    """
+    pages = [_page_lines(pdf, i) for i in range(len(pdf))]
+    chars: Counter[float] = Counter()
+    for lines in pages:
+        for line, size, _ in lines:
+            chars[size] += sum(not c.isspace() for c in line)
+    if not chars:
+        return text, []
+    body = chars.most_common(1)[0][0]
+    running = running_lines(["\n".join(line for line, _, _ in lines) for lines in pages])
+    toc: list[tuple[int, str, int | None]] = []
+    for index, lines in enumerate(pages):
+        k = 0
+        while k < len(lines):
+            # A run of lines in the same heading type; a run with a long line is body text set
+            # large or bold. A line that starts in lowercase goes on the heading before it.
+            _, size, weight = lines[k]
+            run = []
+            while k < len(lines) and lines[k][1:] == (size, weight) and k not in running[index]:
+                run.append(lines[k][0])
+                k += 1
+            if not run:
+                k += 1
+                continue
+            large = size >= HEADING_RATIO * body
+            bold = weight >= HEADING_WEIGHT and size >= body
+            if not (large or bold) or any(len(ln.split()) > HEADING_MAX_WORDS for ln in run):
+                continue
+            heads: list[str] = []
+            for ln in run:
+                if heads and ln[:1].islower():
+                    heads[-1] += " " + ln
+                else:
+                    heads.append(ln)
+            toc += [(1, h, index) for h in heads if len(h.split()) <= HEADING_MAX_WORDS]
+    return pdf_outline(toc, text, page_starts, on_page=True)
 
 
 def _ocr_installed() -> bool:

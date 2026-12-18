@@ -267,7 +267,7 @@ def test_pdf_bookmark_missing_from_the_text_is_left_out() -> None:
 
 
 def test_pdf_body_text_gives_no_outline() -> None:
-    pdf = make_pdf([[("Hoofdstuk 1", 20, True), *STORY]])
+    pdf = make_pdf([["Hoofdstuk 1", *STORY]])
     body = post_pdf(pdf).json()
     assert body["outline"] == []
     assert "Hoofdstuk 1" in body["text"]
@@ -329,3 +329,82 @@ def test_pdf_bookmarks_skip_a_printed_contents_list() -> None:
     assert body["text"] == plain  # the contents list is not split
     chars = [plain.index("Hoofdstuk 1 De markt\n\n"), plain.index("Hoofdstuk 2 De trein\n\n")]
     assert [o["char"] for o in body["outline"]] == chars
+
+
+def body(lines: list[str], size: float = 11) -> list[Line]:
+    return [(line, size, False) for line in lines]
+
+
+def test_pdf_without_bookmarks_uses_larger_type() -> None:
+    body_ = post_pdf(make_pdf([[("De trein naar Amsterdam", 20, False), *body(STORY)]])).json()
+    assert [(o["level"], o["text"]) for o in body_["outline"]] == [(2, "De trein naar Amsterdam")]
+    assert body_["text"].startswith("De trein naar Amsterdam\n\nHet was een mooie dag")
+
+
+def test_bold_body_size_line_is_a_heading() -> None:
+    pages = [[*body(TRAIN), ("Op de markt", 11, True), *body(STORY)]]
+    body_ = post_pdf(make_pdf(pages)).json()
+    char = body_["text"].index("Op de markt\n\n")
+    assert body_["outline"] == [{"level": 2, "text": "Op de markt", "char": char}]
+
+
+def test_a_long_bold_sentence_is_not_a_heading() -> None:
+    line = "Op een dag gingen wij met de hele familie naar de markt in de stad"
+    assert len(line.split()) == 15
+    body_ = post_pdf(make_pdf([[(line, 11, True), *body(STORY)]])).json()
+    assert body_["outline"] == []
+
+
+def test_bookmarks_win_over_type_size() -> None:
+    pages = [[("Hoofdstuk 1", 11, False), *body(STORY), ("De trein", 20, False), *body(TRAIN)]]
+    body_ = post_pdf(make_pdf(pages, bookmarks=[(0, 0, "Hoofdstuk 1")])).json()
+    assert [(o["level"], o["text"]) for o in body_["outline"]] == [(1, "Hoofdstuk 1")]
+
+
+def test_a_bold_running_head_is_not_a_heading() -> None:
+    pages = [
+        [("De markt", 11, True), *body(STORY)],
+        [("De markt", 11, True), *body([*TRAIN, "De markt was vol met mensen uit het dorp."])],
+    ]
+    body_ = post_pdf(make_pdf(pages)).json()
+    assert body_["outline"] == []
+    assert "De markt was vol" in body_["text"]
+
+
+def test_type_size_counts_the_text_matrix() -> None:
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(595, 842))
+    y = 800
+    for line, scale in [("De trein naar Amsterdam", 20), *((s, 11) for s in STORY)]:
+        t = c.beginText()
+        t.setFont("Helvetica", 1)  # the size is in the text matrix, as in many real PDFs
+        t.setTextTransform(scale, 0, 0, scale, 50, y)
+        t.textOut(line)
+        c.drawText(t)
+        y -= scale + 4
+    c.showPage()
+    c.save()
+    body_ = post_pdf(buf.getvalue()).json()
+    assert [(o["level"], o["text"]) for o in body_["outline"]] == [(2, "De trein naar Amsterdam")]
+
+
+def test_a_heading_on_two_lines_is_one_heading() -> None:
+    head = [
+        ("Artikel 39. Gegevens ten behoeve van statistiek, monitoring en", 11, True),
+        ("evaluatie", 11, True),
+    ]
+    body_ = post_pdf(make_pdf([[*head, *body(STORY)]])).json()
+    title = "Artikel 39. Gegevens ten behoeve van statistiek, monitoring en evaluatie"
+    assert [o["text"] for o in body_["outline"]] == [title]
+    assert body_["text"].startswith(title + "\n\nHet was een mooie dag")
+
+
+def test_body_text_set_large_is_not_a_heading() -> None:
+    intro = [
+        "Als de stichter van het klooster in het jaar",
+        "1104 op deze plek gaat wonen, wijdt hij die aan de dienst van God"
+        " en aan de zorg voor de armen.",
+        "Ze is dat nog steeds.",
+    ]
+    pages = [[*((line, 14, False) for line in intro), *body(STORY * 3)]]
+    assert post_pdf(make_pdf(pages)).json()["outline"] == []
