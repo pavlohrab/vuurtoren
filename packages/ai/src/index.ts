@@ -13,3 +13,15 @@ export * from "./unitExercises.js";
 export * from "./models.js";
 export * from "./useCheck.js";
 export * from "./careful/model.js";
+export * from "./careful/prompts.js";
+// conversation.js already exports a Correction, so careful mode's is renamed here.
+export {
+  markdownBlocks,
+  pageMessage,
+  parseCorrections,
+  type CarefulBlock,
+  type CarefulKind,
+  type CarefulLeftOut,
+  type CarefulPage,
+  type Correction as CarefulCorrection,
+} from "./careful/page.js";

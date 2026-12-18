@@ -1,0 +1,9 @@
+{
+  "corrections": [
+    { "op": "kind", "b": "0", "kind": "title" },
+    { "op": "fix", "b": "1", "from": "cen", "to": "een" },
+    { "op": "merge", "b": ["2", "3"] },
+    { "op": "fix", "b": "2", "from": "narn", "to": "naam" },
+    { "op": "fix", "b": "7", "from": "rnarkt", "to": "markt" }
+  ]
+}
