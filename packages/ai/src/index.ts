@@ -12,3 +12,4 @@ export * from "./exam.js";
 export * from "./unitExercises.js";
 export * from "./models.js";
 export * from "./useCheck.js";
+export * from "./careful/model.js";
