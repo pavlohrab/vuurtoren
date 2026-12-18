@@ -34,6 +34,22 @@ for (const width of widths) {
       await p.waitForTimeout(150);
     }
     await p.waitForTimeout(1600);
+    // A late entrance (how.html's practice result comes in after 3.4 s) is measured once it ends:
+    // until then it sits a few px lower, unseen, and looks cut off.
+    await p.evaluate(() =>
+      Promise.race([
+        Promise.all(
+          document
+            .getAnimations()
+            .filter(
+              (a) =>
+                a.playState === "running" && a.effect?.getComputedTiming().endTime !== Infinity,
+            )
+            .map((a) => a.finished.catch(() => {})),
+        ),
+        new Promise((r) => setTimeout(r, 10000)),
+      ]),
+    );
     const found = await p.evaluate(() => {
       const out = [];
       const name = (e) =>
@@ -53,7 +69,8 @@ for (const width of widths) {
           (cs.overflowY === "hidden" || cs.overflow === "hidden") &&
           text &&
           e.scrollHeight > e.clientHeight + 4 &&
-          !e.closest(".peek, .phone, .win, .page")
+          // .visually-hidden is a 1px box for screen readers, cut off on purpose.
+          !e.closest(".peek, .phone, .win, .page, .visually-hidden")
         )
           out.push(`${name(e)} cuts off ${e.scrollHeight - e.clientHeight}px of its content`);
         // Text squeezed into a column narrower than a short word.
