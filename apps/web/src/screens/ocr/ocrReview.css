@@ -254,3 +254,154 @@
     display: none;
   }
 }
+
+/* The headings above the text: one hairline row each, indented by level, the heading in the
+   reading face. */
+.ocr-outline {
+  margin-bottom: var(--s-5);
+  padding-bottom: var(--s-3);
+  border-bottom: 1px solid var(--hairline);
+  max-width: var(--measure);
+}
+.ocr-outline__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-bottom: var(--s-2);
+}
+.ocr-outline__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ocr-outline__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 44px;
+  padding: var(--s-1) 0;
+}
+.ocr-outline__row + .ocr-outline__row {
+  border-top: 1px solid var(--hairline);
+}
+.ocr-outline__text {
+  min-width: 0;
+  font-family: var(--font-reading);
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ocr-outline__row[data-level="1"] .ocr-outline__text {
+  font-weight: 600;
+}
+.ocr-outline__row[data-level="2"] .ocr-outline__text {
+  padding-left: var(--s-4);
+}
+.ocr-outline__row[data-level="3"] .ocr-outline__text {
+  padding-left: var(--s-6);
+  color: var(--ink-muted);
+}
+.ocr-outline__row .k-btn,
+.ocr-leftout__row .k-btn {
+  flex: none;
+}
+.ocr-outline__none {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
+/* Headings in the text, and the marked blocks the learner struck out. */
+.ocr-review__prose [data-heading] {
+  font-weight: 600;
+}
+.ocr-review__prose [data-heading="1"] {
+  font-size: 1.2em;
+}
+.ocr-review__prose [data-struck],
+.ocr-review__prose [data-struck].ocr-flag {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+/* Before a paragraph while marking headings, and before a caption, footnote or side text: small
+   UI controls inside the reading text. */
+.ocr-para-toggle,
+.ocr-mark {
+  margin-right: var(--s-2);
+  font-family: var(--font-ui);
+  white-space: nowrap;
+  vertical-align: 0.1em;
+}
+.ocr-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+/* The blocks left out of a page, under its text. */
+.ocr-leftout {
+  margin: var(--s-4) 0 var(--s-5);
+  font-family: var(--font-ui);
+  white-space: normal;
+}
+.ocr-leftout__label {
+  margin: 0 0 var(--s-1);
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.ocr-leftout__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--hairline);
+}
+.ocr-leftout__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 48px;
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.ocr-leftout__body {
+  min-width: 0;
+}
+.ocr-leftout__why {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.ocr-leftout__text {
+  display: block;
+  font-family: var(--font-reading);
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+s.ocr-leftout__text {
+  color: var(--ink-muted);
+  text-decoration-thickness: 1px;
+}
+
+/* A finger gets 44px around the small controls; they keep their size. */
+.ocr-hit {
+  position: relative;
+}
+@media (pointer: coarse) {
+  .ocr-hit::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}

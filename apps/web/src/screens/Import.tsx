@@ -593,6 +593,7 @@ export function ImportScreen() {
           pages={doc.pages.map((p) => p.n)}
           label={blank ? <span>{blank} </span> : undefined}
           allowTextEdit
+          headings
           more={[
             ...(canAccept > 0
               ? [

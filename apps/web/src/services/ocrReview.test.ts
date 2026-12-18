@@ -321,4 +321,11 @@ describe("ocr review state with an outline", () => {
     s = toggleHeading(s, stateOffset(s, final.indexOf("We aten"))!);
     expect(reviewOutline(s)).toEqual([h2(final, "We aten vis.")]);
   });
+
+  it("rebase finds a left-out place by words of its own paragraph only", () => {
+    const text = "Thuis\n\nWe aten vis.";
+    const s = initReview(text, [], { leftOut: [out("Pagina 2", 0)] });
+    const edited = "Thuis\n\nWe aten soep.";
+    expect(rebase(s, edited).leftOut.map((b) => b.at)).toEqual([0]);
+  });
 });

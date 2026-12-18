@@ -427,7 +427,7 @@ const findParagraph = (text: string, head: string, from: number) =>
       !/^[\p{L}\p{N}]/u.test(text.slice(p + head.length, p + head.length + 2)),
   ) ?? -1;
 
-/** The first four words of a paragraph: what a left-out block's place is found by. */
+/** The first four words of `paragraph` (one paragraph): what a left-out block's place is found by. */
 const firstWords = (paragraph: string) => /^\S+(?:\s+\S+){0,3}/.exec(paragraph)?.[0] ?? "";
 
 /**
@@ -484,7 +484,9 @@ export function rebase(state: ReviewState, edited: string): ReviewState {
     // The paragraph it goes before, or the end of the text.
     const next = paragraphStarts(was).find((p) => p >= start);
     const at =
-      next === undefined ? edited.length : findParagraph(edited, firstWords(was.slice(next)), from);
+      next === undefined
+        ? edited.length
+        : findParagraph(edited, firstWords(was.slice(next, nextStart(was, next))), from);
     if (at < 0) continue;
     leftOut.push({ ...b, at });
     from = at;

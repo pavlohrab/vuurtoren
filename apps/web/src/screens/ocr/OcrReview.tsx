@@ -1,21 +1,30 @@
 import { type MenuItem, MenuButton } from "../library/MenuButton.js";
-import { ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { paragraphStarts } from "@app/core";
 import { Button } from "@app/ui";
 import {
   type ReviewFlag,
   type ReviewImage,
   type ReviewState,
+  bringBack,
   fixFlag,
   keepFlag,
+  leaveOut,
   nextOpen,
   openCount,
   rebase,
   reopenFlag,
+  reviewOutline,
   reviewText,
   shownWord,
+  stateOffset,
+  strikeMarked,
+  toggleHeading,
 } from "../../services/ocrReview.js";
+import { CheckOutline } from "./CheckOutline.js";
+import { LeftOut, reasonLabel, shortText } from "./LeftOut.js";
 import "./ocrReview.css";
 
 const REASON: Record<ReviewFlag["reason"], string> = {
@@ -72,6 +81,88 @@ function WordCrop({ flag, img }: { flag: ReviewFlag; img: ReviewImage | null | u
   );
 }
 
+/** What a run of the text is part of: a heading (its level) and a marked block (struck or not). */
+interface RunStyle {
+  heading?: 1 | 2 | 3;
+  struck?: boolean;
+}
+
+/**
+ * The text cut into runs and flags, with what goes between them: a Heading toggle at each
+ * paragraph start (while marking headings), a marked block's label and toggle at its start, and
+ * each page's left-out blocks after its text (at the paragraph where its last block would go back).
+ */
+type Piece =
+  | ({ kind: "text"; s: string } & RunStyle)
+  | ({ kind: "flag"; i: number } & RunStyle)
+  | { kind: "heading"; at: number; on: boolean; name: string }
+  | { kind: "mark"; m: number }
+  | { kind: "leftOut"; page: number };
+
+function pieces(state: ReviewState, marking: boolean): Piece[] {
+  const { text, flags, outline, marked, leftOut } = state;
+  const inFlag = (pos: number) => flags.some((f) => f.start < pos && pos < f.end);
+  const out = (pos: number) => {
+    const f = flags.find((g) => g.start < pos && pos < g.end);
+    return f ? f.end : pos;
+  };
+  const inside = (pos: number, start: number, length: number) =>
+    start <= pos && pos < start + length;
+
+  // What goes at each offset, in this order: the pages' left-out blocks, then a Heading toggle,
+  // then a marked block's label.
+  const at = new Map<number, Piece[]>();
+  const put = (pos: number, p: Piece) => at.set(pos, [...(at.get(pos) ?? []), p]);
+  const starts = paragraphStarts(text);
+  const pages = [...new Set(leftOut.map((b) => b.page))].sort((a, b) => a - b);
+  for (const page of pages) {
+    // Where the page's last block goes back: the end of its text (or the next paragraph's start).
+    const last = Math.max(...leftOut.filter((b) => b.page === page).map((b) => b.at));
+    put(out(starts.find((p) => p >= last) ?? text.length), { kind: "leftOut", page });
+  }
+  if (marking) {
+    starts.forEach((p, k) => {
+      if (inFlag(p) || marked.some((m) => m.struck && inside(p, m.offset, m.length))) return;
+      put(p, {
+        kind: "heading",
+        at: p,
+        on: outline.some((o) => o.char === p),
+        name: shortText(text.slice(p, starts[k + 1] ?? text.length)),
+      });
+    });
+  }
+  marked.forEach((m, k) => {
+    if (!inFlag(m.offset)) put(m.offset, { kind: "mark", m: k });
+  });
+
+  const cuts = new Set([0, text.length, ...at.keys()]);
+  for (const f of flags) cuts.add(f.start).add(f.end);
+  for (const o of outline) cuts.add(o.char).add(o.char + o.text.length);
+  for (const m of marked) cuts.add(m.offset).add(m.offset + m.length);
+  const sorted = [...cuts].filter((c) => c >= 0 && c <= text.length && !inFlag(c));
+  sorted.sort((a, b) => a - b);
+
+  const list: Piece[] = [];
+  for (let k = 0; k < sorted.length; k++) {
+    const a = sorted[k] as number;
+    list.push(...(at.get(a) ?? []));
+    const b = sorted[k + 1];
+    if (b === undefined) break;
+    const level = outline.find((o) => inside(a, o.char, o.text.length))?.level;
+    const struck = marked.some((m) => m.struck && inside(a, m.offset, m.length));
+    const style: RunStyle = {
+      ...(level ? { heading: level } : {}),
+      ...(struck ? { struck } : {}),
+    };
+    const i = flags.findIndex((f) => f.start === a);
+    // The break before a page's left-out blocks is their margin, the same after every page.
+    const run = text.slice(a, b);
+    const s = at.get(b)?.some((p) => p.kind === "leftOut") ? run.trimEnd() : run;
+    list.push(i >= 0 ? { kind: "flag", i, ...style } : { kind: "text", s, ...style });
+  }
+  return list;
+}
+
 /** The page picture with a quiet frame around the chosen word. */
 function PageView({ flag, img }: { flag: ReviewFlag | undefined; img: ReviewImage | null }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -119,13 +210,17 @@ export interface OcrReviewProps {
   label?: ReactNode;
   /** The page numbers with a picture, in order. With more than one, a pager under the picture. */
   pages?: number[];
+  /** Show the headings above the text and let the learner mark and unmark them. */
+  headings?: boolean;
 }
 
 /**
  * Review of OCR'd text: the page picture beside the text (stacked on phones), words that may be
  * misread underlined; choosing one shows the scan around it and suggestions to take, a box to
  * type the word, or "Keep". The picture follows the chosen word's page; a pager turns it. Keys:
- * ← → move between the words, 1–3 take a suggestion, E edits, K keeps.
+ * ← → move between the words, 1–3 take a suggestion, E edits, K keeps. A scan's layout shows too:
+ * its headings above the text, the blocks left out of each page under that page's text, and the
+ * captions, footnotes and side texts in the text, each of which can be struck.
  */
 export function OcrReview({
   value,
@@ -136,11 +231,13 @@ export function OcrReview({
   more = [],
   label,
   pages = [1],
+  headings = false,
 }: OcrReviewProps) {
   const [active, setActive] = useState(() => Math.max(0, nextOpen(value, -1, 1)));
   const [shown, setShown] = useState(() => value.flags[active]?.box.page ?? pages[0] ?? 1);
   const [draft, setDraft] = useState<string | null>(null);
   const [editingAll, setEditingAll] = useState<string | null>(null);
+  const [marking, setMarking] = useState(false);
   const flagEls = useRef(new Map<number, HTMLSpanElement>());
   const input = useRef<HTMLInputElement>(null);
   const flag = value.flags[active];
@@ -234,21 +331,24 @@ export function OcrReview({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // Text split around the flags (the original text with each flag's current word).
-  const parts = useMemo(() => {
-    const out: ({ kind: "text"; s: string } | { kind: "flag"; i: number })[] = [];
-    let at = 0;
-    value.flags.forEach((f, i) => {
-      out.push({ kind: "text", s: value.text.slice(at, f.start) }, { kind: "flag", i });
-      at = f.end;
-    });
-    out.push({ kind: "text", s: value.text.slice(at) });
-    return out;
-  }, [value]);
+  // The original text with each flag's current word, and the layout's controls between.
+  const parts = useMemo(() => pieces(value, headings && marking), [value, headings, marking]);
+  // The headings of the checked text; a heading's place there maps back to the review's text.
+  const outline = useMemo(() => (headings ? reviewOutline(value) : []), [value, headings]);
+  const showOutline = headings && editingAll === null && (outline.length > 0 || marking);
+  const unmark = (char: number) => {
+    const at = stateOffset(value, char);
+    if (at !== null) onChange(toggleHeading(value, at));
+  };
+  const leftOutLabel = (page: number) =>
+    pages.length > 1 ? `Left out of page ${page}` : "Left out of the text";
 
   const menu: MenuItem[] = [
     ...(allowTextEdit && editingAll === null
       ? [{ label: "Edit the whole text", onSelect: () => setEditingAll(reviewText(value)) }]
+      : []),
+    ...(headings && !showOutline && editingAll === null
+      ? [{ label: "Mark headings", onSelect: () => setMarking(true) }]
       : []),
     ...more,
   ];
@@ -344,6 +444,14 @@ export function OcrReview({
             </div>
           ) : (
             <>
+              {showOutline ? (
+                <CheckOutline
+                  outline={outline}
+                  marking={marking}
+                  onMarking={setMarking}
+                  onToggle={unmark}
+                />
+              ) : null}
               {flag ? (
                 <div className="ocr-word" aria-label="Chosen word">
                   {flag.box.page === shown ? (
@@ -456,12 +564,73 @@ export function OcrReview({
               ) : null}
 
               <div className="ocr-review__prose" lang="nl">
-                {parts.map((p, k) =>
-                  p.kind === "text" ? (
-                    <span key={k}>{p.s}</span>
-                  ) : (
-                    // A span, not a <button>: a button is always an inline block, and a flag
-                    // can span a line or paragraph break (a split hyphenation).
+                {parts.map((p, k) => {
+                  const style = p.kind === "text" || p.kind === "flag" ? p : null;
+                  const runAttrs = style
+                    ? { "data-heading": style.heading, "data-struck": style.struck || undefined }
+                    : {};
+                  if (p.kind === "text")
+                    return style?.struck ? (
+                      <s key={k} className="ocr-run" {...runAttrs}>
+                        {p.s}
+                      </s>
+                    ) : (
+                      <span key={k} className={p.heading ? "ocr-run" : undefined} {...runAttrs}>
+                        {p.s}
+                      </span>
+                    );
+                  if (p.kind === "heading")
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        lang="en"
+                        className="k-toggle k-toggle--sm ocr-para-toggle ocr-hit"
+                        aria-pressed={p.on}
+                        aria-label={`Heading: ${p.name}`}
+                        onClick={() => onChange(toggleHeading(value, p.at))}
+                      >
+                        {p.on ? <Check size={14} aria-hidden /> : null}
+                        Heading
+                      </button>
+                    );
+                  if (p.kind === "mark") {
+                    const m = value.marked[p.m];
+                    if (!m) return null;
+                    const name = shortText(value.text.slice(m.offset, m.offset + m.length));
+                    return (
+                      <span key={k} className="ocr-mark" lang="en">
+                        <span className="k-chip ocr-mark__label">{reasonLabel(m.mark)}</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="ocr-mark__toggle ocr-hit"
+                          aria-label={m.struck ? `Bring back “${name}”` : `Leave out “${name}”`}
+                          onClick={() => onChange(strikeMarked(value, p.m))}
+                        >
+                          {m.struck ? "Bring back" : "Leave out"}
+                        </Button>
+                      </span>
+                    );
+                  }
+                  if (p.kind === "leftOut")
+                    return (
+                      <LeftOut
+                        key={k}
+                        label={leftOutLabel(p.page)}
+                        blocks={value.leftOut
+                          .map((block, i) => ({ i, block }))
+                          .filter(({ block }) => block.page === p.page)}
+                        onToggle={(i) =>
+                          onChange(
+                            value.leftOut[i]?.back ? leaveOut(value, i) : bringBack(value, i),
+                          )
+                        }
+                      />
+                    );
+                  // A span, not a <button>: a button is always an inline block, and a flag
+                  // can span a line or paragraph break (a split hyphenation).
+                  return (
                     <span
                       key={k}
                       role="button"
@@ -471,6 +640,7 @@ export function OcrReview({
                         else flagEls.current.delete(p.i);
                       }}
                       className="ocr-flag"
+                      {...runAttrs}
                       data-status={value.flags[p.i]?.status}
                       data-active={p.i === active || undefined}
                       aria-pressed={p.i === active}
@@ -484,8 +654,8 @@ export function OcrReview({
                     >
                       {value.flags[p.i] ? shownWord(value, value.flags[p.i] as ReviewFlag) : null}
                     </span>
-                  ),
-                )}
+                  );
+                })}
               </div>
               {total > 0 ? (
                 <p className="ocr-review__keys k-keyhint">

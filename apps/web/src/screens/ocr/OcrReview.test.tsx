@@ -3,10 +3,17 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import type { OcrFlag } from "@app/nlp-client";
+import type { LeftOutBlock, OcrBlock, OcrFlag } from "@app/nlp-client";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
-import { initReview } from "../../services/ocrReview.js";
+import {
+  type ReviewLayout,
+  type ReviewState,
+  initReview,
+  reviewOutline,
+  reviewText,
+} from "../../services/ocrReview.js";
+import { reasonLabel } from "./LeftOut.js";
 import { OcrReview } from "./OcrReview.js";
 
 function Pages({ flags = [] }: { flags?: OcrFlag[] }) {
@@ -234,6 +241,15 @@ describe("OCR review in Import", () => {
     expect(text).toContain("onze vrienden");
   });
 
+  it("a scan's check lets the learner mark headings", async () => {
+    const { user } = await toReview();
+    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Mark headings" }));
+    expect(screen.getByRole("region", { name: "Headings" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("heading", { name: "Add text" })).toBeInTheDocument();
+  });
+
   it("types a correction and can cancel the import", async () => {
     const { history, user } = await toReview();
     await user.keyboard("e");
@@ -249,4 +265,166 @@ describe("OCR review in Import", () => {
     expect(history.location.pathname).toBe("/import");
     // Many steps through the whole import: more than the default 5 s on a slow CI machine.
   }, 15_000);
+});
+
+/** Two pages: a heading on each, a page number and a footer left out, a caption on page 2. */
+const SCAN =
+  "Op de markt\n\nWij kochten vis en kaas bij de kraam.\n\nThuis\n\nFoto: de kraam\n\nWe aten de vis met brood.";
+const at = (s: string) => SCAN.indexOf(s);
+const block = (page: number, s: string, extra: Partial<OcrBlock> = {}): OcrBlock => ({
+  page,
+  kind: "para",
+  text: s,
+  offset: at(s),
+  ...extra,
+});
+const leftOut = (page: number, reason: string, s: string, where: number): LeftOutBlock => ({
+  page,
+  reason,
+  text: s,
+  at: where,
+});
+const LAYOUT: ReviewLayout = {
+  outline: [
+    { level: 1, text: "Op de markt", char: 0 },
+    { level: 2, text: "Thuis", char: at("Thuis") },
+  ],
+  blocks: [
+    block(1, "Op de markt", { kind: "title" }),
+    block(1, "Wij kochten vis en kaas bij de kraam."),
+    block(2, "Thuis", { kind: "heading" }),
+    block(2, "Foto: de kraam", { mark: "caption" }),
+    block(2, "We aten de vis met brood."),
+  ],
+  leftOut: [
+    leftOut(1, "number", "12", at("Thuis")),
+    leftOut(2, "footer", "Uitgeverij Kraam", SCAN.length),
+  ],
+};
+
+function Check({
+  layout = LAYOUT,
+  headings = true,
+  seen,
+}: {
+  layout?: ReviewLayout;
+  headings?: boolean;
+  seen?: (s: ReviewState) => void;
+}) {
+  const [value, setValue] = useState(() => initReview(SCAN, [], layout));
+  return (
+    <OcrReview
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        seen?.(next);
+      }}
+      pages={[1, 2]}
+      image={(n) => ({ src: "p" + n, width: 10, height: 14 })}
+      headings={headings}
+      actions={null}
+    />
+  );
+}
+
+/** True when `a` comes before `b` in the document. */
+const before = (a: Element, b: Element) =>
+  Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+describe("OcrReview outline and left-out blocks", () => {
+  it("shows the outline above the text and turns a heading into text", async () => {
+    const user = userEvent.setup();
+    let state: ReviewState | undefined;
+    render(<Check seen={(s) => (state = s)} />);
+    const outline = screen.getByRole("region", { name: "Headings" });
+    const items = within(outline).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent)).toEqual([
+      expect.stringContaining("Op de markt"),
+      expect.stringContaining("Thuis"),
+    ]);
+    expect(
+      before(outline, screen.getByText("Wij kochten vis en kaas bij de kraam.", { exact: false })),
+    ).toBe(true);
+    await user.click(within(outline).getByRole("button", { name: "“Thuis” is not a heading" }));
+    expect(reviewOutline(state!)).toEqual([{ level: 1, text: "Op de markt", char: 0 }]);
+    expect(within(outline).getAllByRole("listitem")).toHaveLength(1);
+    // The focus stays in the outline.
+    expect(outline.contains(document.activeElement)).toBe(true);
+    // Back again from the text: each paragraph start has a Heading toggle while marking.
+    await user.click(within(outline).getByRole("button", { name: "Mark headings" }));
+    const toggle = screen.getByRole("button", { name: "Heading: Thuis" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(reviewOutline(state!).map((o) => o.text)).toEqual(["Op de markt", "Thuis"]);
+  });
+
+  it("shows left-out blocks struck out under their page and brings one back", async () => {
+    const user = userEvent.setup();
+    let state: ReviewState | undefined;
+    render(<Check seen={(s) => (state = s)} />);
+    const page1 = screen.getByRole("group", { name: "Left out of page 1" });
+    const page2 = screen.getByRole("group", { name: "Left out of page 2" });
+    // Under page 1's text, before page 2's.
+    expect(
+      before(screen.getByText("Wij kochten vis en kaas bij de kraam.", { exact: false }), page1),
+    ).toBe(true);
+    expect(before(page1, screen.getByText("We aten de vis met brood.", { exact: false }))).toBe(
+      true,
+    );
+    expect(within(page1).getByText("Page number")).toBeInTheDocument();
+    expect(within(page1).getByText("12").closest("s")).not.toBeNull();
+    expect(within(page2).getByText("Page footer")).toBeInTheDocument();
+    await user.click(within(page1).getByRole("button", { name: "Bring back “12”" }));
+    expect(reviewText(state!)).toContain("kraam.\n\n12\n\nThuis");
+    expect(within(page1).getByText("12").closest("s")).toBeNull();
+    const out = within(page1).getByRole("button", { name: "Leave out “12”" });
+    expect(out).toHaveFocus();
+    await user.click(out);
+    expect(reviewText(state!)).toBe(SCAN);
+  });
+
+  it("a marked caption can be struck", async () => {
+    const user = userEvent.setup();
+    let state: ReviewState | undefined;
+    render(<Check seen={(s) => (state = s)} />);
+    expect(screen.getByText("Caption")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Leave out “Foto: de kraam”" }));
+    expect(reviewText(state!)).not.toContain("Foto");
+    expect(screen.getByText("Foto: de kraam", { exact: false }).closest("s")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Bring back “Foto: de kraam”" }));
+    expect(reviewText(state!)).toBe(SCAN);
+  });
+
+  it("a text without blocks shows the screen as before", () => {
+    for (const headings of [false, true]) {
+      const { container, unmount } = render(<Check layout={{}} headings={headings} />);
+      expect(screen.queryByRole("region", { name: "Headings" })).toBeNull();
+      expect(screen.queryByRole("group", { name: /Left out/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Heading:|Leave out|Bring back/ })).toBeNull();
+      expect(container.querySelector(".ocr-review__prose")?.textContent).toBe(SCAN);
+      unmount();
+    }
+  });
+
+  it("a text without blocks can still get headings through the menu", async () => {
+    const user = userEvent.setup();
+    let state: ReviewState | undefined;
+    render(<Check layout={{}} seen={(s) => (state = s)} />);
+    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Mark headings" }));
+    await user.click(screen.getByRole("button", { name: "Heading: Thuis" }));
+    expect(reviewOutline(state!).map((o) => o.text)).toEqual(["Thuis"]);
+  });
+
+  it("every reason the server can give has its own label", () => {
+    // server/nlp scan_layout.py REASONS, then the marks of blocks that stay in the text.
+    const reasons = [
+      "header", "footer", "number", "head", "sideways", "address", "code", "label", "logo", "noise",
+      "caption", "footnote", "aside",
+    ]; // prettier-ignore
+    const labels = reasons.map(reasonLabel);
+    expect(labels).not.toContain(reasonLabel("something new"));
+    expect(new Set(labels).size).toBe(reasons.length);
+  });
 });
