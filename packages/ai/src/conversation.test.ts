@@ -192,7 +192,7 @@ describe("reader helpers", () => {
       vocabEstimate: 900,
       grammar: [{ title: "Inversion", note: "«Morgen» comes first." }],
     });
-    const msg = p.calls[0]!.messages[0]!.content;
+    const msg = p.calls[0]!.messages[0]!.content as string;
     expect(msg.startsWith("Morgen ga ik.")).toBe(true);
     expect(msg).toContain("- Inversion: «Morgen» comes first.");
     expect(p.calls[0]!.system).toContain("cover those points first");

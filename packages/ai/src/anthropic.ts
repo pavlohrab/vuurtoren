@@ -54,7 +54,21 @@ export function createAnthropic(
           ? Math.max(req.maxTokens ?? 4096, THINKING_MIN_TOKENS)
           : (req.maxTokens ?? 4096),
         system,
-        messages: req.messages,
+        messages: req.messages.map((m) =>
+          typeof m.content === "string"
+            ? m
+            : {
+                role: m.role,
+                content: m.content.map((p) =>
+                  p.type === "text"
+                    ? p
+                    : {
+                        type: "image",
+                        source: { type: "base64", media_type: p.mediaType, data: p.data },
+                      },
+                ),
+              },
+        ),
       };
       const res = (await postJson(
         fetchImpl,

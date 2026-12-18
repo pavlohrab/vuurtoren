@@ -1,0 +1,16 @@
+{
+  "corrections": [
+    { "op": "order", "ids": ["1", "2", "3", "4", "5", "7", "6", "8", "9"] },
+    { "op": "drop", "b": "9" },
+    { "op": "restore", "d": 2, "after": "8" },
+    { "op": "split", "b": "8", "before": "Ze kletst" },
+    {
+      "op": "insert",
+      "after": "7",
+      "id": "n1",
+      "kind": "list",
+      "text": "een spuitje met suikerwater"
+    },
+    { "op": "rewrite", "b": "7", "text": "dikke handschoenen of een rookpot" }
+  ]
+}

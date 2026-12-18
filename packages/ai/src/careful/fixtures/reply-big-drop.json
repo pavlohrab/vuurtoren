@@ -1,0 +1,6 @@
+{
+  "corrections": [
+    { "op": "drop", "b": "2" },
+    { "op": "drop", "b": "8" }
+  ]
+}

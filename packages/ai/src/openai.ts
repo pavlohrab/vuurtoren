@@ -3,6 +3,7 @@ import { presetFor } from "./presets.js";
 import {
   AIError,
   type AIProvider,
+  type ChatMessage,
   type ChatRequest,
   type ChatResult,
   type FetchLike,
@@ -26,6 +27,18 @@ interface CompletionBody {
 /** The least answer length a reasoning model gets: its thinking plus the text. */
 const REASONING_MIN_TOKENS = 16_000;
 
+function wireMessage(m: ChatMessage): unknown {
+  if (typeof m.content === "string") return m;
+  return {
+    role: m.role,
+    content: m.content.map((p) =>
+      p.type === "text"
+        ? p
+        : { type: "image_url", image_url: { url: `data:${p.mediaType};base64,${p.data}` } },
+    ),
+  };
+}
+
 export function createOpenAICompatible(
   config: ProviderConfig,
   fetchImpl: FetchLike = (...a) => globalThis.fetch(...a),
@@ -46,7 +59,7 @@ export function createOpenAICompatible(
       const system = sys.extra ? `${sys.cached}\n\n${sys.extra}` : sys.cached;
       const body: Record<string, unknown> = {
         model: config.model,
-        messages: [{ role: "system", content: system }, ...req.messages],
+        messages: [{ role: "system", content: system }, ...req.messages.map(wireMessage)],
         // Thinking counts against the limit too: a reasoning model gets room for both (gpt-5 ran
         // out at 4,096 on a 400-word dialogue). Only what it uses is billed.
         [limitField]: reasoning

@@ -1,0 +1,38 @@
+{
+  "n": 12,
+  "blocks": [
+    { "id": "1", "kind": "para", "text": "Het bijenhuisje" },
+    {
+      "id": "2",
+      "kind": "para",
+      "text": "Wietske bestiert sinds de lente twee bijenkasten naast cen schuurtje aan de kade. Iedere schemering wandelt ze langs de wetering naar haar kasten."
+    },
+    {
+      "id": "3",
+      "kind": "para",
+      "text": "Op donderdagmiddag slingert ze de honing. Daar schept ze potjes, flesjes en"
+    },
+    {
+      "id": "4",
+      "kind": "para",
+      "text": "glazen bakjes. De imker uit Sloterhoek weet haar voornarn al."
+    },
+    { "id": "5", "kind": "heading", "text": "Benodigdheden" },
+    { "id": "6", "kind": "list", "text": "een imkerskap met kantwerk" },
+    { "id": "7", "kind": "list", "text": "dikkc handschoencn of ecn rookpot" },
+    {
+      "id": "8",
+      "kind": "para",
+      "text": "Na het slingeren drinkt ze thee met haar buurvrouw Ottelien. Ze kletst over haar rnoestuin en over de egel die altijd bij de schutting slaapt."
+    },
+    { "id": "9", "kind": "para", "text": "Atelier Kwakkel" }
+  ],
+  "leftOut": [
+    { "reason": "header", "text": "Buitenleven 5" },
+    { "reason": "footer", "text": "Blader om voor de bijenquiz." }
+  ],
+  "image": {
+    "mediaType": "image/png",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAAAAABxv6TAAAAAJ0lEQVR42mP4RSJgGKQaNIgE5GsYDaXRUBoNpdFQolYoUUsDTf0AAI7AqxVwqnAwAAAAAElFTkSuQmCC"
+  }
+}
