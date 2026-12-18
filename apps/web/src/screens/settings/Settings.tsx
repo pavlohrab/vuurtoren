@@ -45,6 +45,7 @@ import { ServerStatus } from "./ServerStatus.js";
 import { useAutosave } from "./useAutosave.js";
 import "./settings.css";
 import { UpLink } from "../../shell/UpLink.js";
+import { backTransition } from "../../shell/viewTransition.js";
 
 /** Voice speeds, slowest first: 1 is normal, the same pace for the recordings and every voice. */
 const AUDIO_RATES = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] as const;
@@ -244,7 +245,8 @@ function ReadingSettings() {
           <Button
             onClick={() => {
               startTour();
-              void navigate({ to: "/" });
+              // Up a level: Read slides in from the left, in place of Settings.
+              void navigate({ to: "/", replace: true, viewTransition: backTransition() });
             }}
           >
             Show the tour

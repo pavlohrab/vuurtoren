@@ -96,6 +96,7 @@ import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
 import { isTourTap } from "../shell/tourTap.js";
 import { UpLink } from "../shell/UpLink.js";
+import { backTransition } from "../shell/viewTransition.js";
 
 /** From this many tapped words, the end of the text offers to practice them. */
 const PRACTICE_FROM = 2;
@@ -1577,7 +1578,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                                   "Marked as not read",
                                   "Its reviews and words stay as they are.",
                                 );
-                                void navigate({ to: "/" });
+                                // Up a level: the library slides in from the left, in place of the reader.
+                                void navigate({
+                                  to: "/",
+                                  replace: true,
+                                  viewTransition: backTransition(),
+                                });
                               })
                               .catch((e: unknown) =>
                                 toast("Could not mark this text as not read", errorText(e)),

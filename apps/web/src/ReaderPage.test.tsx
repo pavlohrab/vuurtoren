@@ -1894,6 +1894,21 @@ describe("ReaderPage: the place in Scroll", () => {
     await reopensOn("zingen");
   });
 
+  it("Mark as not read goes up to the library in place of the reader, not on top of it", async () => {
+    const { history } = setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const v = await s.getReading(id);
+        return v && { ...v, text: { ...v.text, lastSegment: 1 } };
+      },
+    }));
+    await userEvent.click(await screen.findByRole("button", { name: "More reading options" }));
+    const before = history.length;
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Mark as not read" }));
+    await waitFor(() => expect(history.location.pathname).toBe("/"));
+    expect(history.length).toBe(before);
+  });
+
   it("Mark as not read during a slow pass leaves no place", async () => {
     const { saved, next, savedPlace } = await slowPages();
     scrollToWord("zingen");
