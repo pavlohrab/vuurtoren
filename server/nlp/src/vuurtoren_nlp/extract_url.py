@@ -175,6 +175,7 @@ def fetch_html(url: str) -> tuple[bytes, str]:
 
 _LEVELS = {"h1": 1, "h2": 2, "h3": 3}
 _BLOCKS = {"p", "head", "list", "item", "quote", "code", "table", "row", "cell", "div"}
+_INLINE_WHEN_NESTED = {"quote", "code"}
 _QUOTE_CHARS = "\"'\u201c\u201d\u201e\u2018\u2019\u201a\u00ab\u00bb\u2039\u203a"
 _BREAK = "\x00"
 LEAD_INS = ("lees ook", "leestip", "lees meer", "volg ons", "luister ook")
@@ -215,12 +216,12 @@ def _walk(el: ET.Element, out: list[tuple[int | None, str, bool]]) -> None:
             text = normalize_text(" ".join(_inline(child)[0].replace(_BREAK, " ").split()))
             if text:
                 out.append((_LEVELS[child.get("rend", "")], text, False))
-        elif any(c.tag in _BLOCKS for c in child):
+        elif any(_is_block(c) for c in child):
             # mixed: inline text around nested blocks (a list in an item, paragraphs in a quote)
             run = ET.Element("run")
             run.text = child.text
             for c in child:
-                if c.tag in _BLOCKS:
+                if _is_block(c):
                     out.extend(_paragraphs(*_inline(run), linked=_has_ref(run)))
                     _walk(_wrap(c), out)
                     run = ET.Element("run")
@@ -230,6 +231,13 @@ def _walk(el: ET.Element, out: list[tuple[int | None, str, bool]]) -> None:
             out.extend(_paragraphs(*_inline(run), linked=_has_ref(run)))
         else:
             out.extend(_paragraphs(*_inline(child), linked=_has_ref(child)))
+
+
+def _is_block(el: ET.Element) -> bool:
+    """A nested block; an inline ``<q>`` or ``<code>`` (no blocks inside) stays in its text."""
+    if el.tag in _INLINE_WHEN_NESTED:
+        return any(c.tag in _BLOCKS for c in el)
+    return el.tag in _BLOCKS
 
 
 def _has_ref(el: ET.Element) -> bool:

@@ -410,6 +410,34 @@ def test_list_items_and_quotes_become_paragraphs() -> None:
     ]
 
 
+def test_inline_quote_and_code_stay_in_their_paragraph() -> None:
+    xml = doc(
+        p("Begin")
+        + "<p>Hij zei <quote>dat het plan goed was</quote>, en liep weg.</p>"
+        + '<list rend="ul"><item>Een regel met <code>code</code> erin.</item></list>'
+    )
+    text, _ = parse_article(xml, "Titel")
+    assert text.split("\n\n")[1:] == [
+        "Hij zei dat het plan goed was, en liep weg.",
+        "Een regel met code erin.",
+    ]
+
+
+def test_a_quote_with_paragraphs_inside_an_item_is_still_split() -> None:
+    xml = doc(
+        '<list rend="ul"><item>Intro<quote><p>Een</p><p>Twee</p></quote>Slot</item></list>'
+    )
+    text, _ = parse_article(xml, "Titel")
+    assert text.split("\n\n") == ["Intro", "Een", "Twee", "Slot"]
+
+
+def test_a_page_without_headings_keeps_its_paragraphs() -> None:
+    words = ["Eerste alinea", "Tweede alinea", "Derde alinea"]
+    text, outline = parse_article(doc("".join(p(w) for w in words)), "Titel")
+    assert outline == []
+    assert text == "\n\n".join(f"{w} {LONG}." for w in words)
+
+
 def test_bad_xml_raises_parse_error() -> None:
     with pytest.raises(ET.ParseError):
         parse_article("<doc><main><p>kapot", "Titel")
