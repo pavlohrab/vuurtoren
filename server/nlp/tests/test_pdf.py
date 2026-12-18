@@ -432,7 +432,7 @@ def test_a_type_outline_failure_keeps_the_text(monkeypatch) -> None:
     monkeypatch.setattr(pdf_mod, "_page_lines", broken)
     body_ = post_pdf(make_pdf(pages)).json()
     assert body_["text"] == plain["text"]
-    assert body_["outline"] == []
+    assert "outline" not in body_  # not sent, so the app guesses
 
 
 def test_type_headings_are_matched_on_their_own_page() -> None:
@@ -491,3 +491,106 @@ def test_a_type_heading_joined_into_a_paragraph_is_split_off() -> None:
     assert body_["text"].split() == plain.split()
     assert "daarvoor geldt.\n\nArtikel 5. Ontheffing\n\n1. Onze Minister" in body_["text"]
     assert [o["text"] for o in body_["outline"]] == ["Artikel 5. Ontheffing"]
+
+
+def test_a_bookmark_failure_keeps_the_text(monkeypatch) -> None:
+    from vuurtoren_nlp import pdf as pdf_mod
+
+    pages = [["Hoofdstuk 1", *STORY]]
+    plain = post_pdf(make_pdf(pages)).json()
+
+    def broken(*a, **k):
+        raise ValueError("bad title")
+
+    monkeypatch.setattr(pdf_mod, "pdf_outline", broken)
+    body_ = post_pdf(make_pdf(pages, bookmarks=[(0, 0, "Hoofdstuk 1")])).json()
+    assert body_["text"] == plain["text"]
+    assert "outline" not in body_
+
+
+def test_a_scan_gets_no_outline_pass(monkeypatch) -> None:
+    from vuurtoren_nlp import pdf as pdf_mod
+
+    def called(*a, **k):
+        raise AssertionError("outline computed for a scan")
+
+    monkeypatch.setattr(pdf_mod, "type_outline", called)
+    monkeypatch.setattr(pdf_mod, "_read_toc", called)
+    body_ = post_pdf(make_pdf([[""], [""]])).json()
+    assert body_["needs_ocr"] is True
+    assert "outline" not in body_
+
+
+# A bookmark whose title is also the start of a cross-reference line before it on its page.
+CROSS_REF = [
+    "Artikel 4. Melding",
+    "De aanvrager meldt zich bij de gemeente zoals bedoeld in",
+    "artikel 5, eerste lid, en wacht daarna op een besluit van het college.",
+    "Artikel 5",
+    "1. Het college kan ontheffing verlenen van de plicht in dit hoofdstuk genoemd.",
+]
+
+
+def test_a_bookmark_at_the_start_of_a_running_line_is_not_matched() -> None:
+    plain = post_pdf(make_pdf([CROSS_REF])).json()["text"]
+    body_ = post_pdf(make_pdf([CROSS_REF], bookmarks=[(0, 0, "Artikel 5")])).json()
+    text = body_["text"]
+    assert text.split() == plain.split()
+    assert "zoals bedoeld in artikel 5, eerste lid, en wacht" in text
+    char = len(text.split("Artikel 5\n\n1. Het college")[0])
+    assert body_["outline"] == [{"level": 1, "text": "Artikel 5", "char": char}]
+
+
+def test_a_type_heading_at_the_start_of_a_running_line_is_not_matched() -> None:
+    lines = [
+        "Wij liepen die ochtend samen door de stad en kwamen toen eindelijk bij",
+        "de markt aan, waar het al heel druk was met mensen uit het hele land.",
+        "Daar kochten we brood, kaas en groente voor het hele weekend bij de bakker.",
+    ]
+    after = "Op zaterdag staan er meer dan honderd kramen op het plein bij de oude kerk."
+    plain = post_pdf(make_pdf([[*lines, "De markt", after]])).json()["text"]
+    body_ = post_pdf(make_pdf([[*body(lines, 12), ("De markt", 12, True), after]])).json()
+    text = body_["text"]
+    assert text.split() == plain.split()
+    assert "eindelijk bij de markt aan, waar" in text
+    char = text.index("De markt\n\nOp zaterdag")
+    assert body_["outline"] == [{"level": 2, "text": "De markt", "char": char}]
+
+
+def test_a_title_glued_to_a_word_is_not_matched() -> None:
+    from vuurtoren_nlp.pdf import pdf_outline
+
+    cases = [
+        ("De trein", "De trein-reis naar Amsterdam was lang en koud."),
+        ("Artikel 2", "Artikel 2.Rechtshandelingen Een minderjarige is bekwaam."),
+    ]
+    for title, text in cases:
+        new, outline = pdf_outline([(0, title, None)], text)
+        assert new.split() == text.split(), title
+        assert outline == [], title
+
+
+def test_a_pdf_set_all_in_bold_gives_no_headings() -> None:
+    lines = [
+        "Wij liepen die ochtend samen door de stad en kwamen",
+        "De markt was al heel druk met mensen uit het land.",
+        "Daar kochten we brood, kaas en groente voor het weekend",
+        "Toen gingen we naar huis, want het begon te regenen.",
+    ]
+    plain = post_pdf(make_pdf([lines])).json()["text"]
+    body_ = post_pdf(make_pdf([[(ln, 12, True) for ln in lines]])).json()
+    assert body_["outline"] == []
+    assert body_["text"] == plain
+
+
+def test_an_outline_over_its_time_budget_is_not_sent(monkeypatch) -> None:
+    from vuurtoren_nlp import pdf as pdf_mod
+
+    pages = [[("De trein naar Amsterdam", 20, False), *body(STORY)]]
+    plain = post_pdf(make_pdf([[("De trein naar Amsterdam", 11, False), *body(STORY)]])).json()
+    for bookmarks in ([], [(0, 0, "De trein naar Amsterdam")]):
+        clock = iter([0.0])  # the pass starts at 0 s, every later reading is 6 s
+        monkeypatch.setattr(pdf_mod, "_now", lambda clock=clock: next(clock, 6.0))
+        body_ = post_pdf(make_pdf(pages, bookmarks=bookmarks)).json()
+        assert body_["text"] == plain["text"], bookmarks
+        assert "outline" not in body_, bookmarks

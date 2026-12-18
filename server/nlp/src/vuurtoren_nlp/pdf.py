@@ -14,6 +14,7 @@ import logging
 import re
 import statistics
 import threading
+import time
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Iterator
@@ -53,6 +54,19 @@ HEADING_WEIGHT = 600
 """A line at body size or larger with at least this font weight is a heading."""
 HEADING_MAX_WORDS = 14
 _BOLD_NAME = re.compile(r"bold|black|heavy", re.IGNORECASE)
+OUTLINE_SECONDS = 5.0
+"""Time the outline pass of one PDF may take inside :data:`PDFIUM_LOCK`; over it the PDF
+gets no outline and the app guesses its headings."""
+_now = time.monotonic
+
+
+class _OverBudget(Exception):
+    """The outline pass ran past its :data:`OUTLINE_SECONDS`."""
+
+
+def _check(deadline: float | None) -> None:
+    if deadline is not None and _now() > deadline:
+        raise _OverBudget
 
 
 def dutch_share(text: str) -> tuple[float, int]:
@@ -105,7 +119,8 @@ def extract_pdf(data: bytes) -> dict[str, object]:
         raise ServiceError(415, "The file is not a PDF.")
     with PDFIUM_LOCK:
         pdf = _open(data)
-        try:
+    try:
+        with PDFIUM_LOCK:
             n_pages = len(pdf)
             if n_pages > MAX_PAGES:
                 raise ServiceError(413, f"Too many pages (limit {MAX_PAGES}).")
@@ -119,31 +134,46 @@ def extract_pdf(data: bytes) -> dict[str, object]:
                 finally:
                     page.close()
             meta = pdf.get_metadata_dict()
-            toc = _read_toc(pdf)
-            paragraphs, page_starts, line_starts = clean_page_lines(raw_pages)
-            text = "\n\n".join(paragraphs)
-            if toc:
-                text, outline = pdf_outline(toc, text, page_starts, line_starts)
-            else:
-                try:
-                    text, outline = type_outline(pdf, text, page_starts, line_starts)
-                except Exception:  # noqa: BLE001 (a heading guess must not cost the text)
-                    log.exception("pdf type outline failed")
-                    outline = []
-        finally:
+        alnum = sum(c.isalnum() for p in raw_pages for c in p)
+        needs_ocr = n_pages == 0 or alnum < MIN_ALNUM_PER_PAGE * n_pages
+        if not needs_ocr and _ocr_installed():
+            needs_ocr = not all(text_layer_ok(p) for p in raw_pages)
+        paragraphs, page_starts, line_starts = clean_page_lines(raw_pages)
+        text = "\n\n".join(paragraphs)
+        # A scan's headings come from its OCR route, not from the little text it has.
+        outline = None
+        if not needs_ocr:
+            with PDFIUM_LOCK:
+                text, outline = _outline(pdf, text, page_starts, line_starts)
+    finally:
+        with PDFIUM_LOCK:
             pdf.close()
-    alnum = sum(c.isalnum() for p in raw_pages for c in p)
-    needs_ocr = n_pages == 0 or alnum < MIN_ALNUM_PER_PAGE * n_pages
-    if not needs_ocr and _ocr_installed():
-        needs_ocr = not all(text_layer_ok(p) for p in raw_pages)
     return {
         "title": (meta.get("Title") or "").strip(),
         "text": text,
         "pages": n_pages,
         "needs_ocr": needs_ocr,
-        # A scan's headings come from its OCR route, not from the little text it has.
-        "outline": None if needs_ocr else outline,
+        "outline": outline,
     }
+
+
+def _outline(
+    pdf: PdfDocument, text: str, page_starts: list[int], line_starts: list[list[int]]
+) -> tuple[str, list[dict] | None]:
+    """``text`` with its headings split off, and its outline: from the bookmarks, else from
+    the type (:func:`type_outline`). When the pass fails or runs past
+    :data:`OUTLINE_SECONDS`, the text as it was and no outline, so the app guesses."""
+    deadline = _now() + OUTLINE_SECONDS
+    try:
+        toc = _read_toc(pdf)
+        if toc:
+            return pdf_outline(toc, text, page_starts, line_starts, deadline=deadline)
+        return type_outline(pdf, text, page_starts, line_starts, deadline=deadline)
+    except _OverBudget:
+        log.warning("pdf outline over its time budget")
+    except Exception:  # noqa: BLE001 (a heading guess must not cost the text)
+        log.exception("pdf outline failed")
+    return text, None
 
 
 def _read_toc(pdf: PdfDocument) -> list[tuple[int, str, int | None]]:
@@ -165,7 +195,7 @@ def _title_pattern(title: str) -> re.Pattern[str] | None:
     if not runs:
         return None
     body = r"\W*".join(map(re.escape, runs))
-    return re.compile(r"\W*" + body + r"(?![^\W_])[^\w\s]*", re.IGNORECASE)
+    return re.compile(r"\W*" + body + r"(?![^\W_])[^\w\s]*(?=\s|\Z)", re.IGNORECASE)
 
 
 def pdf_outline(
@@ -175,20 +205,28 @@ def pdf_outline(
     line_starts: list[list[int]] | None = None,
     *,
     on_page: bool = False,
+    whole_lines: bool = False,
+    deadline: float | None = None,
 ) -> tuple[str, list[dict]]:
     """Match bookmarks ``(depth, title, page index)`` to the paragraphs of ``text``.
 
     Each bookmark goes, in order, to the first paragraph that starts with the title's letters
     and digits (case, spaces and punctuation aside), or, with ``line_starts`` (for each
     paragraph the offsets where a line of the page text starts inside it), that has the title
-    at one of those line starts; it is split there. The search starts after the previous
-    match, and not before the bookmark's page when ``page_starts`` gives the index of each
-    page's first paragraph, so a printed contents list does not take the match. A paragraph
-    that goes on after the title is split there, so the heading is its own paragraph. A
-    bookmark not found is left out. With ``on_page`` the search also ends with the bookmark's
-    page (headings read from the page itself); it still checks the first paragraph of the
-    next page, which holds the end of the page when a paragraph runs over. Level is depth + 1,
-    at most 3. Returns the new text and the outline (``char`` in UTF-16).
+    filling whole lines from one of those line starts; it is split there. The title ends at a
+    space or the end of the paragraph, never inside a word. With ``whole_lines`` (headings
+    read from the type, which are whole lines) a title at the paragraph start must fill whole
+    lines too. The search starts after the previous match, and not before the bookmark's page
+    when ``page_starts`` gives the index of each page's first paragraph, so a printed contents
+    list does not take the match. A paragraph that goes on after the title is split there, so
+    the heading is its own paragraph. A bookmark not found is left out. With ``on_page`` the
+    search also ends with the bookmark's page (headings read from the page itself); it still
+    checks the first paragraph of the next page, which holds the end of the page when a
+    paragraph runs over. Level is depth + 1, at most 3. Returns the new text and the outline
+    (``char`` in UTF-16).
+
+    Raises:
+        _OverBudget: when the clock passes ``deadline``.
     """
     paragraphs = text.split("\n\n") if text else []
     lines = [list(x) for x in line_starts] if line_starts else [[] for _ in paragraphs]
@@ -196,6 +234,7 @@ def pdf_outline(
     found: list[tuple[int, int, str]] = []  # (paragraph index, level, heading)
     cursor = 0
     for depth, title, page in toc:
+        _check(deadline)
         pattern = _title_pattern(title)
         if pattern is None:
             continue
@@ -206,11 +245,14 @@ def pdf_outline(
                 end = bisect_right(origin, page_starts[page + 1])
         for i in range(start, end):
             para = paragraphs[i]
-            m = next(filter(None, (pattern.match(para, at) for at in [0, *lines[i]])), None)
-            if not m:
+            ends = {*lines[i], len(para)}  # where a page line ends (the next one starts)
+            for at in [0, *lines[i]]:
+                m = pattern.match(para, at)
+                after = len(para) - len(para[m.end() :].lstrip()) if m else 0
+                if m and ((at == 0 and not whole_lines) or after in ends):
+                    break
+            else:
                 continue
-            at = m.start()
-            after = len(para) - len(para[m.end() :].lstrip())  # where the rest starts
             parts = [
                 (para[:at].strip(), [x for x in lines[i] if x < at]),
                 (para[at : m.end()].strip(), []),
@@ -248,10 +290,12 @@ def _weight(tp, i: int) -> float:  # noqa: ANN001 (raw FPDF_TEXTPAGE)
     return 700 if _BOLD_NAME.search(name.value.decode("latin-1")) else 400
 
 
-def _page_lines(pdf: PdfDocument, index: int) -> list[tuple[str, float, float]]:
+def _page_lines(
+    pdf: PdfDocument, index: int, deadline: float | None = None
+) -> list[tuple[str, float, float]]:
     """The lines of one page as ``(text, size, weight)``: the median font size and weight of
     the line's characters. The size counts the text matrix, as many PDFs set the font at
-    1 pt and scale it there."""
+    1 pt and scale it there. Checks ``deadline`` every 1024 characters."""
     import pypdfium2.raw as pdfium_c
 
     page = pdf[index]
@@ -265,6 +309,8 @@ def _page_lines(pdf: PdfDocument, index: int) -> list[tuple[str, float, float]]:
         weights: list[float] = []
         matrix = pdfium_c.FS_MATRIX()
         for i in range(n + 1):
+            if i % 1024 == 0:
+                _check(deadline)
             code = pdfium_c.FPDFText_GetUnicode(tp, i) if i < n else 10
             if code == 13:
                 continue
@@ -292,23 +338,30 @@ def type_outline(
     text: str,
     page_starts: list[int] | None = None,
     line_starts: list[list[int]] | None = None,
+    *,
+    deadline: float | None = None,
 ) -> tuple[str, list[dict]]:
     """Headings from type size and weight, for a PDF without bookmarks.
 
     A line is a level 2 heading when its type is at least :data:`HEADING_RATIO` times the
     body size (the most common size over the document's characters), or at body size or
-    larger with a weight of at least :data:`HEADING_WEIGHT`; it has at most
+    larger with a weight of at least :data:`HEADING_WEIGHT` and above the body weight (the
+    most common weight, so a PDF set all in bold has no bold headings); it has at most
     :data:`HEADING_MAX_WORDS` words and is not a running line the cleanup removes. The lines
-    are matched to ``text`` as bookmarks are (:func:`pdf_outline`).
+    are matched to ``text`` as bookmarks are (:func:`pdf_outline`), as whole lines.
     """
-    pages = [_page_lines(pdf, i) for i in range(len(pdf))]
+    pages = [_page_lines(pdf, i, deadline) for i in range(len(pdf))]
     chars: Counter[float] = Counter()
+    weights: Counter[float] = Counter()
     for lines in pages:
-        for line, size, _ in lines:
-            chars[size] += sum(not c.isspace() for c in line)
+        for line, size, weight in lines:
+            n = sum(not c.isspace() for c in line)
+            chars[size] += n
+            weights[weight] += n
     if not chars:
         return text, []
     body = chars.most_common(1)[0][0]
+    body_weight = weights.most_common(1)[0][0]
     running = running_lines(["\n".join(line for line, _, _ in lines) for lines in pages])
     toc: list[tuple[int, str, int | None]] = []
     for index, lines in enumerate(pages):
@@ -325,7 +378,7 @@ def type_outline(
                 k += 1
                 continue
             large = size >= HEADING_RATIO * body
-            bold = weight >= HEADING_WEIGHT and size >= body
+            bold = weight >= HEADING_WEIGHT and weight > body_weight and size >= body
             if not (large or bold) or any(len(ln.split()) > HEADING_MAX_WORDS for ln in run):
                 continue
             heads: list[str] = []
@@ -335,7 +388,9 @@ def type_outline(
                 else:
                     heads.append(ln)
             toc += [(1, h, index) for h in heads if len(h.split()) <= HEADING_MAX_WORDS]
-    return pdf_outline(toc, text, page_starts, line_starts, on_page=True)
+    return pdf_outline(
+        toc, text, page_starts, line_starts, on_page=True, whole_lines=True, deadline=deadline
+    )
 
 
 def _ocr_installed() -> bool:
