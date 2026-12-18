@@ -19,19 +19,19 @@ describe("careful page", () => {
     expect(parts[1]?.type).toBe("text");
     expect(parts[1]?.type === "text" && parts[1].text).toMatchInlineSnapshot(`
       "Page 12. The app's text, as numbered blocks:
-      [1] (para) De nieuwe buurt
-      [2] (para) Sanne woont sinds de zomer in cen klein huis aan de rand van de stad. Elke ochtend fietst ze langs het kanaal naar haar werk.
-      [3] (para) Op zaterdag gaat ze naar de markt. Daar koopt ze brood, kaas en
-      [4] (para) verse groente. De koopman kent haar al bij narn.
-      [5] (heading) Wat neem je mee?
-      [6] (list) een tas voor de boodschappen
-      [7] (list) gcnoeg gelcl of jc pas
-      [8] (para) Na de rnarkt drinkt ze koffie met haar buurman Joris. Hij vertelt over zijn tuin en over de kat die altijd bij hem binnenloopt.
-      [9] (para) Foto: Studio Noord
+      [1] (para) Het bijenhuisje
+      [2] (para) Wietske bestiert sinds de lente twee bijenkasten naast cen schuurtje aan de kade. Iedere schemering wandelt ze langs de wetering naar haar kasten.
+      [3] (para) Op donderdagmiddag slingert ze de honing. Daar schept ze potjes, flesjes en
+      [4] (para) glazen bakjes. De imker uit Sloterhoek weet haar voornarn al.
+      [5] (heading) Benodigdheden
+      [6] (list) een imkerskap met kantwerk
+      [7] (list) dikkc handschoencn of ecn rookpot
+      [8] (para) Na het slingeren drinkt ze thee met haar buurvrouw Ottelien. Ze kletst over haar rnoestuin en over de egel die altijd bij de schutting slaapt.
+      [9] (para) Atelier Kwakkel
 
       Left out:
-      D1 (header) Hoofdstuk 3 Wonen
-      D2 (footer) Lees verder op de volgende bladzijde."
+      D1 (header) Buitenleven 5
+      D2 (footer) Blader om voor de bijenquiz."
     `);
   });
 
@@ -40,7 +40,7 @@ describe("careful page", () => {
     const text = (m.content as Exclude<typeof m.content, string>)[1];
     expect(text).toEqual({
       type: "text",
-      text: "Page 12. The app's text, as numbered blocks:\n[1] (para) De nieuwe buurt",
+      text: "Page 12. The app's text, as numbered blocks:\n[1] (para) Het bijenhuisje",
     });
   });
 
@@ -49,8 +49,8 @@ describe("careful page", () => {
       { op: "kind", b: "1", kind: "title" },
       { op: "fix", b: "2", from: "cen", to: "een" },
       { op: "merge", b: ["3", "4"] },
-      { op: "fix", b: "3", from: "narn", to: "naam" },
-      { op: "fix", b: "8", from: "rnarkt", to: "markt" },
+      { op: "fix", b: "3", from: "voornarn", to: "voornaam" },
+      { op: "fix", b: "8", from: "rnoestuin", to: "moestuin" },
     ]);
   });
 
@@ -59,9 +59,9 @@ describe("careful page", () => {
     expect(parseCorrections(JSON.stringify(replyReread))).toEqual(replyReread.corrections);
     expect(
       parseCorrections(
-        '{"corrections": [{"op": "restore", "d": 1, "after": "0", "text": "Hoofdstuk 3"}]}',
+        '{"corrections": [{"op": "restore", "d": 1, "after": "0", "text": "Buitenleven 5"}]}',
       ),
-    ).toEqual([{ op: "restore", d: 1, after: "0", text: "Hoofdstuk 3" }]);
+    ).toEqual([{ op: "restore", d: 1, after: "0", text: "Buitenleven 5" }]);
   });
 
   it("block ids are the OcrBlock index plus one, so 0 is only the start of the page", () => {
@@ -76,7 +76,7 @@ describe("careful page", () => {
             { op: "fix", b: 2, from: "cen", to: "een" },
             { op: "merge", b: [3, "4"] },
             { op: "restore", d: 1, after: 0 },
-            { op: "insert", after: 5, id: "n1", kind: "list", text: "een lijstje" },
+            { op: "insert", after: 5, id: "n1", kind: "list", text: "een spuitje" },
             { op: "order", ids: [1, 2, 3] },
           ],
         }),
@@ -85,7 +85,7 @@ describe("careful page", () => {
       { op: "fix", b: "2", from: "cen", to: "een" },
       { op: "merge", b: ["3", "4"] },
       { op: "restore", d: 1, after: "0" },
-      { op: "insert", after: "5", id: "n1", kind: "list", text: "een lijstje" },
+      { op: "insert", after: "5", id: "n1", kind: "list", text: "een spuitje" },
       { op: "order", ids: ["1", "2", "3"] },
     ]);
     expect(
@@ -117,34 +117,44 @@ describe("careful page", () => {
     expect(
       parseCorrections('{"corrections": [{"op": "restore", "d": "1", "after": "0"}]}'),
     ).toBeNull();
+    expect(
+      parseCorrections('{"corrections": [{"op": "restore", "d": 0, "after": "0"}]}'),
+    ).toBeNull();
+    expect(
+      parseCorrections('{"corrections": [{"op": "restore", "d": -1, "after": "0"}]}'),
+    ).toBeNull();
   });
 
   it("reads a reread answer's Markdown into blocks", () => {
     const md = replyReread.corrections[0]?.markdown ?? "";
     expect(markdownBlocks(md)).toEqual([
-      { id: "x0", kind: "title", text: "De nieuwe buurt" },
+      { id: "x0", kind: "title", text: "Het bijenhuisje" },
       {
         id: "x1",
         kind: "para",
-        text: "Sanne woont sinds de zomer in een klein huis aan de rand van de stad. Elke ochtend fietst ze langs het kanaal naar haar werk.",
+        text: "Wietske bestiert sinds de lente twee bijenkasten naast een schuurtje aan de kade. Iedere schemering wandelt ze langs de wetering naar haar kasten.",
       },
       {
         id: "x2",
         kind: "para",
-        text: "Op zaterdag gaat ze naar de markt. Daar koopt ze brood, kaas en verse groente. De koopman kent haar al bij naam.",
+        text: "Op donderdagmiddag slingert ze de honing. Daar schept ze potjes, flesjes en glazen bakjes. De imker uit Sloterhoek weet haar voornaam al.",
       },
-      { id: "x3", kind: "heading", text: "Wat neem je mee?" },
-      { id: "x4", kind: "list", text: "een tas voor de boodschappen" },
-      { id: "x5", kind: "list", text: "genoeg geld of je pas" },
-      { id: "x6", kind: "para", text: "Na de markt drinkt ze koffie met haar buurman Joris." },
+      { id: "x3", kind: "heading", text: "Benodigdheden" },
+      { id: "x4", kind: "list", text: "een imkerskap met kantwerk" },
+      { id: "x5", kind: "list", text: "dikke handschoenen of een rookpot" },
+      {
+        id: "x6",
+        kind: "para",
+        text: "Na het slingeren drinkt ze thee met haar buurvrouw Ottelien.",
+      },
       {
         id: "x7",
         kind: "para",
-        text: "Hij vertelt over zijn tuin en over de kat die altijd bij hem binnenloopt.",
+        text: "Ze kletst over haar moestuin en over de egel die altijd bij de schutting slaapt.",
       },
     ]);
-    expect(markdownBlocks("### Deel\n\n* een\n• twee\n\n   \n")).toEqual([
-      { id: "x0", kind: "heading", text: "Deel" },
+    expect(markdownBlocks("### Zwerm\n\n* een\n• twee\n\n   \n")).toEqual([
+      { id: "x0", kind: "heading", text: "Zwerm" },
       { id: "x1", kind: "list", text: "een" },
       { id: "x2", kind: "list", text: "twee" },
     ]);

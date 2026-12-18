@@ -1,31 +1,35 @@
 {
   "n": 12,
   "blocks": [
-    { "id": "1", "kind": "para", "text": "De nieuwe buurt" },
+    { "id": "1", "kind": "para", "text": "Het bijenhuisje" },
     {
       "id": "2",
       "kind": "para",
-      "text": "Sanne woont sinds de zomer in cen klein huis aan de rand van de stad. Elke ochtend fietst ze langs het kanaal naar haar werk."
+      "text": "Wietske bestiert sinds de lente twee bijenkasten naast cen schuurtje aan de kade. Iedere schemering wandelt ze langs de wetering naar haar kasten."
     },
     {
       "id": "3",
       "kind": "para",
-      "text": "Op zaterdag gaat ze naar de markt. Daar koopt ze brood, kaas en"
+      "text": "Op donderdagmiddag slingert ze de honing. Daar schept ze potjes, flesjes en"
     },
-    { "id": "4", "kind": "para", "text": "verse groente. De koopman kent haar al bij narn." },
-    { "id": "5", "kind": "heading", "text": "Wat neem je mee?" },
-    { "id": "6", "kind": "list", "text": "een tas voor de boodschappen" },
-    { "id": "7", "kind": "list", "text": "gcnoeg gelcl of jc pas" },
+    {
+      "id": "4",
+      "kind": "para",
+      "text": "glazen bakjes. De imker uit Sloterhoek weet haar voornarn al."
+    },
+    { "id": "5", "kind": "heading", "text": "Benodigdheden" },
+    { "id": "6", "kind": "list", "text": "een imkerskap met kantwerk" },
+    { "id": "7", "kind": "list", "text": "dikkc handschoencn of ecn rookpot" },
     {
       "id": "8",
       "kind": "para",
-      "text": "Na de rnarkt drinkt ze koffie met haar buurman Joris. Hij vertelt over zijn tuin en over de kat die altijd bij hem binnenloopt."
+      "text": "Na het slingeren drinkt ze thee met haar buurvrouw Ottelien. Ze kletst over haar rnoestuin en over de egel die altijd bij de schutting slaapt."
     },
-    { "id": "9", "kind": "para", "text": "Foto: Studio Noord" }
+    { "id": "9", "kind": "para", "text": "Atelier Kwakkel" }
   ],
   "leftOut": [
-    { "reason": "header", "text": "Hoofdstuk 3 Wonen" },
-    { "reason": "footer", "text": "Lees verder op de volgende bladzijde." }
+    { "reason": "header", "text": "Buitenleven 5" },
+    { "reason": "footer", "text": "Blader om voor de bijenquiz." }
   ],
   "image": {
     "mediaType": "image/png",

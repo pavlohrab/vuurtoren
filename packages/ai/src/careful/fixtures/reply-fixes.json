@@ -3,7 +3,7 @@
     { "op": "kind", "b": "1", "kind": "title" },
     { "op": "fix", "b": "2", "from": "cen", "to": "een" },
     { "op": "merge", "b": ["3", "4"] },
-    { "op": "fix", "b": "3", "from": "narn", "to": "naam" },
-    { "op": "fix", "b": "8", "from": "rnarkt", "to": "markt" }
+    { "op": "fix", "b": "3", "from": "voornarn", "to": "voornaam" },
+    { "op": "fix", "b": "8", "from": "rnoestuin", "to": "moestuin" }
   ]
 }

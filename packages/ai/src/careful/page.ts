@@ -82,7 +82,7 @@ function correction(v: unknown): Correction | null {
     case "drop":
       return isStr(o.b) ? { op: "drop", b: o.b } : null;
     case "restore":
-      if (!Number.isInteger(o.d) || !isStr(o.after)) return null;
+      if (!Number.isInteger(o.d) || (o.d as number) < 1 || !isStr(o.after)) return null;
       if (o.text !== undefined && !isStr(o.text)) return null;
       return isStr(o.text)
         ? { op: "restore", d: o.d as number, after: o.after, text: o.text }
