@@ -289,8 +289,8 @@ def run_scan_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, obje
     """
     from vuurtoren_nlp import scan_read
     from vuurtoren_nlp.models import ScanPage
-    from vuurtoren_nlp.scan_pages import _u16, run_scan_pages
-    from vuurtoren_nlp.scan_text import _mean
+    from vuurtoren_nlp.offsets import utf16
+    from vuurtoren_nlp.scan_pages import run_scan_pages
 
     # (scanned, its pages: (0-based index, text layer) or ScanPages)
     runs: list[tuple[bool, list[Any]]] = []
@@ -307,7 +307,8 @@ def run_scan_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, obje
             if upright is not shown and upright is not img:
                 upright.close()
             page = scan_read.read_photo(shown, n, None)
-            conf = _mean([w.conf for w in page.words])
+            known = [w.conf for w in page.words if w.conf is not None]
+            conf = round(sum(known) / len(known), 3) if known else 0.0
         if review and shown is not None:
             preview = preview_webp(shown)
             pw, ph = _webp_size(preview)
@@ -363,7 +364,7 @@ def run_scan_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, obje
             )
         if text:
             parts.append(text)
-            at, at16 = at + len(text), at16 + _u16(text)
+            at, at16 = at + len(text), at16 + utf16(text, len(text))
     any_scanned = any(scanned for scanned, _ in runs)
     joined = "\n\n".join(parts)
     # No scanned page: as run_ocr, 1 for a text from text layers alone.

@@ -268,6 +268,16 @@ class ScanPage(BaseModel):
     """The layout detector that found ``regions``; ``None`` when it did not run."""
 
 
+class ScanPageRead(ScanPage):
+    """``/ocr/page``'s answer: the page as read, and for a photo read without a hint the picture
+    it was read from."""
+
+    image: str | None = None
+    """Only without a hint: a small grayscale WebP (data URL) of the page as the engine read it,
+    straightened, so the check screen can draw the boxes on it. Made in memory for the answer,
+    never stored, logged or cached. Not sent back to ``/ocr/pages``."""
+
+
 class OcrTextRequest(BaseModel):
     """``POST /ocr/text``: the pages of a scan as words read on the phone, never the photos."""
 

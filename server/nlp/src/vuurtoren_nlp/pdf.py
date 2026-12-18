@@ -17,7 +17,7 @@ import threading
 import time
 from bisect import bisect_left, bisect_right
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from typing import TYPE_CHECKING
 
 from vuurtoren_nlp.cleanup import clean_page_lines, normalize_text, running_lines
@@ -162,8 +162,8 @@ def layer_text(
 ) -> tuple[str, list[dict] | None]:
     """Some pages of a PDF read from their text layer, as :func:`extract_pdf` gives them: the
     cleaned text of ``texts`` (the layers of the 0-based ``pages``, the other pages left empty)
-    with its outline (:func:`_outline`; None when unknown). For the text-layer pages of a PDF
-    ``/ocr`` reads.
+    with its outline (:func:`_outline` on those pages only; None when unknown). For the
+    text-layer pages of a PDF ``/ocr`` reads.
     """
     with PDFIUM_LOCK:
         pdf = _open(data)
@@ -174,24 +174,31 @@ def layer_text(
             raw[i] = t
         paragraphs, page_starts, line_starts = clean_page_lines(raw)
         with PDFIUM_LOCK:
-            return _outline(pdf, "\n\n".join(paragraphs), page_starts, line_starts)
+            return _outline(pdf, "\n\n".join(paragraphs), page_starts, line_starts, set(pages))
     finally:
         with PDFIUM_LOCK:
             pdf.close()
 
 
 def _outline(
-    pdf: PdfDocument, text: str, page_starts: list[int], line_starts: list[list[int]]
+    pdf: PdfDocument,
+    text: str,
+    page_starts: list[int],
+    line_starts: list[list[int]],
+    only: Collection[int] | None = None,
 ) -> tuple[str, list[dict] | None]:
     """``text`` with its headings split off, and its outline: from the bookmarks, else from
-    the type (:func:`type_outline`). When the pass fails or runs past
-    :data:`OUTLINE_SECONDS`, the text as it was and no outline, so the app guesses."""
+    the type (:func:`type_outline`). With ``only`` (0-based page indexes) just the bookmarks
+    and type of those pages count. When the pass fails or runs past :data:`OUTLINE_SECONDS`,
+    the text as it was and no outline, so the app guesses."""
     deadline = _now() + OUTLINE_SECONDS
     try:
         toc = _read_toc(pdf)
         if toc:
+            if only is not None:
+                toc = [b for b in toc if b[2] in only]
             return pdf_outline(toc, text, page_starts, line_starts, deadline=deadline)
-        return type_outline(pdf, text, page_starts, line_starts, deadline=deadline)
+        return type_outline(pdf, text, page_starts, line_starts, deadline=deadline, only=only)
     except _OverBudget:
         log.warning("pdf outline over its time budget")
     except Exception:  # noqa: BLE001 (a heading guess must not cost the text)
@@ -371,8 +378,10 @@ def type_outline(
     line_starts: list[list[int]] | None = None,
     *,
     deadline: float | None = None,
+    only: Collection[int] | None = None,
 ) -> tuple[str, list[dict]]:
-    """Headings from type size and weight, for a PDF without bookmarks.
+    """Headings from type size and weight, for a PDF without bookmarks (with ``only``, from
+    those 0-based pages alone).
 
     A line is a level 2 heading when its type is at least :data:`HEADING_RATIO` times the
     body size (the most common size over the document's characters), or at body size or
@@ -381,7 +390,9 @@ def type_outline(
     :data:`HEADING_MAX_WORDS` words and is not a running line the cleanup removes. The lines
     are matched to ``text`` as bookmarks are (:func:`pdf_outline`), as whole lines.
     """
-    pages = [_page_lines(pdf, i, deadline) for i in range(len(pdf))]
+    pages = [
+        _page_lines(pdf, i, deadline) if only is None or i in only else [] for i in range(len(pdf))
+    ]
     chars: Counter[float] = Counter()
     weights: Counter[float] = Counter()
     for lines in pages:

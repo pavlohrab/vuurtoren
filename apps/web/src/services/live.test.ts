@@ -123,6 +123,8 @@ function fakeBackend(opts: {
     failOn?: { n: number; status?: number };
     /** A page on which the engine reads no words. */
     blank?: number;
+    /** The picture of the page as read that `/ocr/page` answers (a photo sent without a hint). */
+    image?: string;
   };
 }) {
   const calls: string[] = [];
@@ -133,6 +135,8 @@ function fakeBackend(opts: {
   /** The forms sent to `/ocr/page`, and the bodies sent to `/ocr/pages`. */
   const ocrPageForms: FormData[] = [];
   const ocrPagesBodies: { pages: unknown[]; review: boolean }[] = [];
+  /** The Cancel signal each `/ocr/pages` request carried. */
+  const ocrPagesSignals: (AbortSignal | null)[] = [];
   /** `/health` requests made after the first `/ocr/page` upload. */
   let healthAfterUpload = 0;
   let healthCalls = 0;
@@ -189,6 +193,7 @@ function fakeBackend(opts: {
     if (u.includes("/nlp/")) nlpCalls.push(u.slice(u.indexOf("/nlp/") + 4));
     if (u.includes("/nlp/ocr/pages")) {
       ocrPagesBodies.push(body as { pages: unknown[]; review: boolean });
+      ocrPagesSignals.push(init?.signal ?? null);
       const status = opts.ocrPage?.pagesStatus ?? 200;
       if (status !== 200) return Response.json({ detail: "Not Found" }, { status });
       const pages = body["pages"] as { n: number; width: number; height: number }[];
@@ -228,6 +233,7 @@ function fakeBackend(opts: {
             ? []
             : [{ text: "Het", conf: 0.9, x: 0.1, y: 0.1, w: 0.1, h: 0.02, block: 0, line: 0 }],
         engine: "pp-ocrv5-mobile-latin",
+        ...(opts.ocrPage?.image ? { image: opts.ocrPage.image } : {}),
       });
     }
     if (u.includes("/nlp/ocr?"))
@@ -331,6 +337,7 @@ function fakeBackend(opts: {
     ocrTextBodies,
     ocrPageForms,
     ocrPagesBodies,
+    ocrPagesSignals,
     healthAfterUpload: () => healthAfterUpload,
   };
 }
@@ -916,7 +923,7 @@ describe("live scan import", () => {
     }
   });
 
-  it("a photo's check screen shows the photo on the computer, read by the server", async () => {
+  it("on a server that sends no picture, a photo's check screen shows the photo on the computer", async () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:page");
     const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const { services } = await scanSetup({ ocrPage: { flags: [FLAG] } });
@@ -930,6 +937,23 @@ describe("live scan import", () => {
     expect(review).toHaveBeenCalledTimes(1);
     expect(URL.createObjectURL).toHaveBeenCalledWith(PHOTO.file);
     expect(revoke).toHaveBeenCalledWith("blob:page");
+  });
+
+  it("a photo's check screen shows the page the server read, and ocrPages gets no picture", async () => {
+    const image = "data:image/webp;base64,UklG";
+    const { backend, services } = await scanSetup({ ocrPage: { flags: [FLAG], image } });
+    const cancel = new AbortController();
+    const review = vi.fn(async (doc: OcrReviewDoc) => {
+      expect(await doc.photo?.(1)).toEqual({ src: image, width: 1000, height: 1400 });
+      return doc.text;
+    });
+    await services.importText(PHOTO, undefined, { review, signal: cancel.signal });
+    expect(review).toHaveBeenCalledTimes(1);
+    const sent = backend.ocrPagesBodies[0]?.pages as Record<string, unknown>[];
+    expect(sent[0]).not.toHaveProperty("image");
+    expect(backend.ocrPagesSignals[0]).not.toBeNull();
+    cancel.abort();
+    expect(backend.ocrPagesSignals[0]?.aborted).toBe(true);
   });
 
   it("an unchanged scan stores the server's outline", async () => {

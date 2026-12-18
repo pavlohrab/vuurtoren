@@ -78,6 +78,19 @@ def test_a_letter_read_again_does_not_replace_its_word() -> None:
     assert lines[0].text == "Wij gingen sarnen"
 
 
+def test_a_piece_of_a_word_ending_a_line_does_not_replace_the_word() -> None:
+    # The mirror case: the engine read "Wij gi" as one line, the piece "gi" being the start of
+    # "gingen", which opens the next line. The whole word stays, surer or not.
+    gingen = 100 + 4 * 15
+    p = page(
+        line("Wij gi", 100, 500, block=0, line=0, conf=0.95),
+        line("gingen sarnen", gingen, 500, block=0, line=1, conf=0.62),
+    )
+    lines = lines_of(p)
+    assert len(lines) == 1
+    assert lines[0].text == "Wij gingen sarnen"
+
+
 def test_left_column_before_right_column() -> None:
     right = column(1100, 500, 8, block=0)
     left = column(100, 500, 8, block=1)

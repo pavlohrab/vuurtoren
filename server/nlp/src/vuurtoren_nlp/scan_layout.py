@@ -219,13 +219,15 @@ def build_lines(words: list[LWord]) -> list[Line]:
                         ]
                         if dup and gap < 0:
                             k = dup[0]
-                            # A word for a word only when each lies mostly in the other: a
-                            # letter read again at a word's end ("gingen", "n") is a piece of
-                            # it and leaves the word as it is.
+                            # When each lies mostly in the other, the surer reading stays.
+                            # Otherwise one is a piece of the other (a letter read again at a
+                            # word's end, "gingen" and "n", or a word's start, "gi" and
+                            # "gingen"), and the wider word stays.
                             whole = min(k.x1, w.x1) - max(k.x0, w.x0) > 0.5 * max(
                                 k.x1 - k.x0, w.x1 - w.x0
                             )
-                            if whole and w.conf > k.conf:
+                            better = w.conf > k.conf if whole else w.x1 - w.x0 > k.x1 - k.x0
+                            if better:
                                 keep[keep.index(k)] = w
                         else:
                             keep.append(w)

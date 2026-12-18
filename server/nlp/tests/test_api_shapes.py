@@ -1159,6 +1159,7 @@ def test_the_options_that_do_not_show_in_openapi_are_pinned() -> None:
     assert by_path["/ocr/pages"].response_model_exclude_none is True
     assert by_path["/forms"].response_model_exclude_none is True
     assert by_path["/gloss"].response_model_exclude_unset is True
+    assert by_path["/ocr/page"].response_model_exclude_unset is True
     others = [
         p
         for p, r in by_path.items()
@@ -1171,6 +1172,7 @@ def test_the_options_that_do_not_show_in_openapi_are_pinned() -> None:
             "/ocr/pages",
             "/forms",
             "/gloss",
+            "/ocr/page",
         }
         and (r.response_model_exclude_none or r.response_model_exclude_unset)
     ]

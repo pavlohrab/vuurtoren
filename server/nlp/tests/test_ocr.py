@@ -1,3 +1,4 @@
+import base64
 import io
 
 import numpy as np
@@ -290,3 +291,35 @@ def test_a_mixed_pdf_whose_text_layer_outline_is_unknown_sends_none(
     body = r.json()
     assert "outline" not in body
     assert body["text"].endswith(SCAN_TEXT) and body["blocks"]
+
+
+def test_ocr_page_without_a_hint_answers_a_picture_of_the_page_it_read(
+    fake_scan, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VUURTOREN_NLP_AUTH", "off")
+    monkeypatch.delenv("VUURTOREN_NLP_TOKEN", raising=False)
+    photo = png_bytes((PAGE_W, PAGE_H))
+    r = client.post("/ocr/page", files={"photo": ("p.png", photo, "image/png")}, data={"n": "1"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["image"].startswith("data:image/webp;base64,")
+    with Image.open(io.BytesIO(base64.b64decode(body["image"].split(",", 1)[1]))) as im:
+        w, h = im.size
+    assert abs(w / h - body["width"] / body["height"]) < 0.01
+    hint = ScanPage(n=1, width=PAGE_W, height=PAGE_H, words=[]).model_dump_json()
+    r = client.post(
+        "/ocr/page", files={"photo": ("p.png", photo, "image/png")}, data={"n": "1", "hint": hint}
+    )
+    assert "image" not in r.json()
+
+
+def test_a_text_layer_run_takes_only_its_own_pages_bookmarks(fake_scan) -> None:
+    # Bookmarks on the scanned pages (1 and 3) name lines that the text layer of page 2 has.
+    pdf = make_pdf(
+        [[""], ["Hoofdstuk 1", *DUTCH, "Hoofdstuk 3", *DUTCH], [""]],
+        bookmarks=[(0, 0, "Hoofdstuk 1"), (2, 0, "Hoofdstuk 3")],
+    )
+    r = client.post("/ocr", files={"file": ("m.pdf", pdf, "application/pdf")})
+    assert r.status_code == 200, r.text
+    texts = [o["text"] for o in r.json()["outline"]]
+    assert texts == ["Titel van het stuk", "Titel van het stuk"]

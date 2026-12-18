@@ -563,7 +563,8 @@ export function createLiveTexts({
     /**
      * A photo chosen on the computer, read like a scan's page: `/ocr/page` with no layout, then
      * `/ocr/pages`. A server older than `/ocr/page`, or one without its engine, reads it through
-     * `/ocr` as before. The check screen shows the photo from the computer itself.
+     * `/ocr` as before. The check screen shows the page as the server read it (straightened,
+     * so the boxes fit), or, from a server that sends no picture, the photo on the computer.
      */
     const readPhoto = async (file: File): Promise<Read> => {
       let page: OcrTextPage;
@@ -580,7 +581,11 @@ export function createLiveTexts({
           return recognise(file);
         throw e;
       }
-      const r = await client.ocrPages([page], "nl", { review: Boolean(opts.review) });
+      const { image, ...read } = page;
+      const r = await client.ocrPages([read], "nl", {
+        review: Boolean(opts.review),
+        ...(opts.signal ? { signal: opts.signal } : {}),
+      });
       if (!opts.review || !r.review || r.review.flags.length === 0)
         return { text: r.text, ...kept(r, r.text) };
       onProgress?.("Waiting for you to check the text…");
@@ -590,7 +595,10 @@ export function createLiveTexts({
           text: r.text,
           flags: r.review.flags,
           pages: [{ n: 1 }],
-          photo: async () => ({ src: (url ??= URL.createObjectURL(file)) }),
+          photo: async () =>
+            image
+              ? { src: image, width: page.width, height: page.height }
+              : { src: (url ??= URL.createObjectURL(file)) },
         });
         if (checked === null) throw new ImportCancelledError();
         return { text: checked, ...kept(r, checked) };

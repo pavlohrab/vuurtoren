@@ -193,6 +193,11 @@ export interface OcrTextPage {
   regions?: OcrRegion[];
   /** The layout detector that found `regions`; absent when it did not run. */
   layout?: string;
+  /**
+   * From `ocrPage` without a hint only: a small WebP (data URL) of the page as the server read
+   * it (straightened), which the words' boxes fit. Leave it out when sending pages back.
+   */
+  image?: string;
 }
 
 /** One OCR'd page of a course job: full text plus layout blocks (box = fractions of the page). */
@@ -551,12 +556,16 @@ export class NlpClient {
     return json as T;
   }
 
-  private post<T>(path: string, body: unknown): Promise<T> {
-    return this.request<T>(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+  private post<T>(path: string, body: unknown, stop?: AbortSignal): Promise<T> {
+    return this.request<T>(
+      path,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      stop,
+    );
   }
 
   private postForm<T>(path: string, form: FormData, stop?: AbortSignal): Promise<T> {
@@ -793,9 +802,9 @@ export class NlpClient {
   ocrPages(
     pages: OcrTextPage[],
     lang: OcrLang = "nl",
-    opts: { review?: boolean } = {},
+    opts: { review?: boolean; signal?: AbortSignal } = {},
   ): Promise<OcrResult> {
-    return this.post("/ocr/pages", { lang, pages, review: Boolean(opts.review) });
+    return this.post("/ocr/pages", { lang, pages, review: Boolean(opts.review) }, opts.signal);
   }
 
   /**
