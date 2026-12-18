@@ -232,7 +232,7 @@ def test_pdf_bookmarks_become_the_outline() -> None:
 def test_pdf_outline_char_counts_utf16() -> None:
     from vuurtoren_nlp.pdf import pdf_outline
 
-    text, outline = pdf_outline([(0, "Twee")], "Een 😀 lach.\n\nTwee")
+    text, outline = pdf_outline([(0, "Twee", None)], "Een 😀 lach.\n\nTwee")
     assert outline == [{"level": 1, "text": "Twee", "char": len("Een 😀 lach.") + 1 + 2}]
     assert at(text, outline[0]["char"]) == "Twee"
 
@@ -241,7 +241,7 @@ def test_pdf_outline_levels_are_clamped_and_matched_in_order() -> None:
     from vuurtoren_nlp.pdf import pdf_outline
 
     text = "Deel\n\nA\n\nDeel\n\nB\n\nArtikel 20 tekst"
-    toc = [(0, "deel"), (5, "Deel"), (1, "Artikel 2")]
+    toc = [(0, "deel", None), (5, "Deel", None), (1, "Artikel 2", None)]
     new, outline = pdf_outline(toc, text)
     assert new == text
     assert [(o["level"], o["char"]) for o in outline] == [(1, 0), (3, 9)]
@@ -286,3 +286,46 @@ def test_pdf_with_unreadable_bookmarks_keeps_its_text(monkeypatch) -> None:
     body = post_pdf(pdf).json()
     assert body["text"] == plain["text"]
     assert body["outline"] == []
+
+
+def test_pdf_outline_ignores_punctuation_and_spacing() -> None:
+    from vuurtoren_nlp.pdf import pdf_outline
+
+    cases = [
+        ("Artikel 2", "Artikel 2. Rechten Een kind", "Artikel 2.", "Rechten Een kind"),
+        ("Artikel 2.", "Artikel 2 Een kind mag dat", "Artikel 2", "Een kind mag dat"),
+        ("1. Algemeen", "1.Algemeen Dit hoofdstuk gaat", "1.Algemeen", "Dit hoofdstuk gaat"),
+        ("Artikel  3   Slot", "Artikel 3 Slot De wet geldt", "Artikel 3 Slot", "De wet geldt"),
+    ]
+    for title, para, head, rest in cases:
+        text, outline = pdf_outline([(0, title, None)], "Voor.\n\n" + para)
+        assert text == f"Voor.\n\n{head}\n\n{rest}", title
+        assert outline == [{"level": 1, "text": head, "char": 7}], title
+
+
+def test_pdf_outline_number_does_not_match_a_longer_number() -> None:
+    from vuurtoren_nlp.pdf import pdf_outline
+
+    text = "Artikel 20 De wet.\n\nArtikelen 2 tot 5."
+    assert pdf_outline([(0, "Artikel 2", None)], text) == (text, [])
+
+
+TRAIN = [
+    "De trein reed langzaam door het vlakke land naar de grote stad Utrecht.",
+    "Wij zaten bij het raam en keken naar de koeien in de wei.",
+]
+
+
+def test_pdf_bookmarks_skip_a_printed_contents_list() -> None:
+    contents = [
+        "Hoofdstuk 1 De markt, bladzijde 2.",
+        "Hoofdstuk 2 De trein, bladzijde 3.",
+        "Dit boek vertelt over een dag in de stad en over de reis naar huis.",
+    ]
+    pages = [contents, ["Hoofdstuk 1 De markt", *STORY], ["Hoofdstuk 2 De trein", *TRAIN]]
+    plain = post_pdf(make_pdf(pages)).json()["text"]
+    bookmarks = [(1, 0, "Hoofdstuk 1 De markt"), (2, 0, "Hoofdstuk 2 De trein")]
+    body = post_pdf(make_pdf(pages, bookmarks=bookmarks)).json()
+    assert body["text"] == plain  # the contents list is not split
+    chars = [plain.index("Hoofdstuk 1 De markt\n\n"), plain.index("Hoofdstuk 2 De trein\n\n")]
+    assert [o["char"] for o in body["outline"]] == chars

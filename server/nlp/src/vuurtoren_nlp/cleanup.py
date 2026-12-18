@@ -208,18 +208,27 @@ def _continues(prev: str, nxt: str) -> bool:
 
 def clean_pages(pages: list[str]) -> str:
     """Full cleanup of per-page text; returns paragraphs separated by blank lines."""
+    return "\n\n".join(clean_page_paragraphs(pages)[0])
+
+
+def clean_page_paragraphs(pages: list[str]) -> tuple[list[str], list[int]]:
+    """The paragraphs of :func:`clean_pages`, and for each page the index of the paragraph
+    its text starts in (the number of paragraphs so far for a page with no text)."""
     pages = [normalize_text(p) for p in pages]
     pages = remove_running_lines(pages)
     paragraphs: list[str] = []
+    starts: list[int] = []
     for page in pages:
         page_paras = _page_paragraphs(page)
+        starts.append(len(paragraphs))
         if not page_paras:
             continue
         if paragraphs and _continues(paragraphs[-1], page_paras[0]):
+            starts[-1] -= 1
             paragraphs[-1] = join_lines(paragraphs[-1], page_paras[0])
             page_paras = page_paras[1:]
         paragraphs.extend(page_paras)
-    return "\n\n".join(paragraphs)
+    return paragraphs, starts
 
 
 def clean_text(text: str) -> str:

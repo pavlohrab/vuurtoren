@@ -12,16 +12,17 @@ from __future__ import annotations
 
 import re
 import threading
+from bisect import bisect_left
 from collections.abc import Iterator
-from itertools import islice
 from typing import TYPE_CHECKING
 
-from vuurtoren_nlp.cleanup import clean_pages
+from vuurtoren_nlp.cleanup import clean_page_paragraphs
 from vuurtoren_nlp.errors import ServiceError
 from vuurtoren_nlp.offsets import utf16
 
 if TYPE_CHECKING:
     from PIL.Image import Image
+    from pypdfium2 import PdfDocument
 
 # PDFium is not thread-safe, and FastAPI runs sync endpoints in a thread pool.
 PDFIUM_LOCK = threading.RLock()
@@ -112,7 +113,8 @@ def extract_pdf(data: bytes) -> dict[str, object]:
     needs_ocr = n_pages == 0 or alnum < MIN_ALNUM_PER_PAGE * n_pages
     if not needs_ocr and _ocr_installed():
         needs_ocr = not all(text_layer_ok(p) for p in raw_pages)
-    text, outline = pdf_outline(toc, clean_pages(raw_pages))
+    paragraphs, page_starts = clean_page_paragraphs(raw_pages)
+    text, outline = pdf_outline(toc, "\n\n".join(paragraphs), page_starts)
     return {
         "title": (meta.get("Title") or "").strip(),
         "text": text,
@@ -122,47 +124,71 @@ def extract_pdf(data: bytes) -> dict[str, object]:
     }
 
 
-def _read_toc(pdf) -> list[tuple[int, str]]:  # noqa: ANN001
-    """The bookmarks of ``pdf`` as ``(depth, title)``; none when they cannot be read."""
+def _read_toc(pdf: PdfDocument) -> list[tuple[int, str, int | None]]:
+    """The bookmarks of ``pdf`` as ``(depth, title, page index)``; none when unreadable."""
     try:
-        return [(bm.level, bm.get_title() or "") for bm in pdf.get_toc()]
+        toc = []
+        for bm in pdf.get_toc():
+            dest = bm.get_dest()
+            toc.append((bm.level, bm.get_title() or "", dest.get_index() if dest else None))
+        return toc
     except Exception:  # noqa: BLE001 (a broken outline must not cost the text)
         return []
 
 
-def pdf_outline(toc: list[tuple[int, str]], text: str) -> tuple[str, list[dict]]:
-    """Match bookmarks ``(depth, title)`` to the paragraphs of ``text``.
+def _title_pattern(title: str) -> re.Pattern[str] | None:
+    """The letters and digits of ``title`` with any punctuation or space between, ending on a
+    word boundary and taking the punctuation right after it ("Artikel 2" matches "Artikel 2.")."""
+    runs = re.findall(r"[^\W_]+", title)
+    if not runs:
+        return None
+    body = r"\W*".join(map(re.escape, runs))
+    return re.compile(r"\W*" + body + r"(?![^\W_])[^\w\s]*", re.IGNORECASE)
 
-    Each bookmark goes, in order, to the first paragraph after the previous match whose
-    words (casefolded) start with the title's words. A paragraph that goes on after the
-    title is split there, so the heading is its own paragraph. A bookmark not found is left
-    out. Level is depth + 1, at most 3. Returns the new text and the outline (``char`` in
-    UTF-16).
+
+def pdf_outline(
+    toc: list[tuple[int, str, int | None]],
+    text: str,
+    page_starts: list[int] | None = None,
+) -> tuple[str, list[dict]]:
+    """Match bookmarks ``(depth, title, page index)`` to the paragraphs of ``text``.
+
+    Each bookmark goes, in order, to the first paragraph that starts with the title's letters
+    and digits (case, spaces and punctuation aside). The search starts after the previous
+    match, and not before the bookmark's page when ``page_starts`` gives the index of each
+    page's first paragraph, so a printed contents list does not take the match. A paragraph
+    that goes on after the title is split there, so the heading is its own paragraph. A
+    bookmark not found is left out. Level is depth + 1, at most 3. Returns the new text and
+    the outline (``char`` in UTF-16).
     """
     paragraphs = text.split("\n\n") if text else []
+    origin = list(range(len(paragraphs)))  # index of each paragraph before any split
     found: list[tuple[int, int, str]] = []  # (paragraph index, level, heading)
-    start = 0
-    for depth, title in toc:
-        words = title.casefold().split()
-        if not words:
+    cursor = 0
+    for depth, title, page in toc:
+        pattern = _title_pattern(title)
+        if pattern is None:
             continue
+        start = cursor
+        if page_starts is not None and page is not None and 0 <= page < len(page_starts):
+            start = max(cursor, bisect_left(origin, page_starts[page]))
         for i in range(start, len(paragraphs)):
-            para = paragraphs[i]
-            spans = list(islice(re.finditer(r"\S+", para), len(words)))
-            if [m.group().casefold() for m in spans] != words:
+            m = pattern.match(paragraphs[i])
+            if not m:
                 continue
-            end = spans[-1].end()
-            head, rest = para[:end].strip(), para[end:].strip()
+            head, rest = paragraphs[i][: m.end()].strip(), paragraphs[i][m.end() :].strip()
             paragraphs[i : i + 1] = [head, rest] if rest else [head]
+            origin[i : i + 1] = [origin[i]] * (2 if rest else 1)
             found.append((i, min(max(depth + 1, 1), 3), head))
-            start = i + 1
+            cursor = i + 1
             break
-    joined = "\n\n".join(paragraphs)
-    outline = []
-    for i, level, head in found:
-        pos = sum(len(p) + 2 for p in paragraphs[:i])
-        outline.append({"level": level, "text": head, "char": utf16(joined, pos)})
-    return joined, outline
+    offsets = []
+    pos = 0
+    for p in paragraphs:
+        offsets.append(pos)
+        pos += utf16(p, len(p)) + 2
+    outline = [{"level": lv, "text": head, "char": offsets[i]} for i, lv, head in found]
+    return "\n\n".join(paragraphs), outline
 
 
 def _ocr_installed() -> bool:
