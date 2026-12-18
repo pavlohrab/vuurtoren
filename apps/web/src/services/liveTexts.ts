@@ -584,8 +584,8 @@ export function createLiveTexts({
       // No answer at all (the phone is away from home): the scan waits on the phone now. A
       // health that answered with an error: send the photos anyway, and the first one decides.
       if (health === null && nlpOutage(healthFailure)) throw healthFailure;
-      // No `scanEngine`: older than `/ocr/text` too (0.4.3), so it reads no scans at all.
-      if (health && health.scanEngine === undefined) throw new OurError(OLD_SERVER_SCAN);
+      // No `scanEngine`: older than `/ocr/page`. Some builds have `/ocr/text` (the phone's words),
+      // 0.4.3 has neither; its 404 there says to update.
       const photos = health === null || health.scanEngine === true;
       const read: OcrTextPage[] = [];
       let fromPhotos = photos;

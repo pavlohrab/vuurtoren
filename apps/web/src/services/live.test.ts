@@ -1075,12 +1075,12 @@ describe("live scan import", () => {
     expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
   });
 
-  it("a server older than /ocr/text says to update it at once, without sending the scan", async () => {
-    const { backend, scanner, services } = await scanSetup();
-    await expect(services.importText(SCAN)).rejects.toThrow(OLD_SERVER_SCAN);
-    expect(backend.ocrTextBodies).toEqual([]);
+  it("a server with /ocr/text but no scanEngine in its health reads the scan from the phone's words", async () => {
+    const { backend, repo, services } = await scanSetup();
+    const id = await services.importText(SCAN);
     expect(backend.ocrPageForms).toEqual([]);
-    expect(scanner.discard).not.toHaveBeenCalled();
+    expect(backend.ocrTextBodies).toHaveLength(1);
+    expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
   });
 
   it("an old server gets a clear message and the scan stays", async () => {
