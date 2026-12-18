@@ -246,13 +246,15 @@ export function ImportScreen() {
     : (pageScan?.state ?? null);
   // A scan is read by the language server (the server's, or the paired computer's). Scan pages
   // works without one: the scan then waits on the phone, and Finish reads it once one answers.
-  const canFinish = useCanAddTexts() && importServer === "ready";
+  const canAddTexts = useCanAddTexts();
+  const canFinish = canAddTexts && importServer === "ready";
+  // Why Finish waits, under Saved scans. A paired computer's trouble already stands at the top.
   const finishWaits =
-    canFinish || importServer === "checking"
-      ? null
-      : typeof importServer === "object"
-        ? importServer.trouble
-        : "Finishing a scan needs your server.";
+    importServer === "none"
+      ? "You can finish a saved scan once your phone is connected to your server or your computer."
+      : importServer === "ready" && !canAddTexts
+        ? "You can finish a saved scan when your server can be reached."
+        : null;
   /** The last scan was saved on the phone because no language server answered: where it waits. */
   const [scanKept, setScanKept] = useState<string | null>(null);
   // A server or computer that can't read the photos of scanned pages reads them from the words

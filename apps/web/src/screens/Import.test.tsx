@@ -7,6 +7,7 @@ import { currentDevice } from "../platform/index.js";
 import { COMPUTER_AWAY, SCAN_WORDS_NO_PHOTOS } from "../services/errors.js";
 import { createMockServices } from "../services/mock.js";
 import { ImportCancelledError, ScanKeptError } from "../services/ocrReview.js";
+import { clearDegraded, reportDegraded } from "../services/degraded.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
 
@@ -395,6 +396,9 @@ describe("Scan pages on Android", () => {
   });
 
   const SAVED_SERVER = "Saved on your phone. Finish it here when your server can be reached.";
+  const FINISH_NO_SERVER =
+    "You can finish a saved scan once your phone is connected to your server or your computer.";
+  const FINISH_SERVER_AWAY = "You can finish a saved scan when your server can be reached.";
   const SAVED_COMPUTER =
     "Saved on your phone. Finish it here when your computer is on the same Wi-Fi, with Vuurtoren open.";
 
@@ -416,7 +420,8 @@ describe("Scan pages on Android", () => {
     expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
     expect(screen.queryByText("This text could not be added. Try again.")).toBeNull();
     expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
-    expect(screen.getByText("Finishing a scan needs your server.")).toBeVisible();
+    const saved = screen.getByRole("region", { name: "Saved scans" });
+    expect(await within(saved).findByText(FINISH_NO_SERVER)).toBeVisible();
     expect(scan).toBeEnabled();
   });
 
@@ -455,8 +460,26 @@ describe("Scan pages on Android", () => {
     await user.click(scan);
     expect(await screen.findByText(SAVED_COMPUTER)).toBeVisible();
     expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
+    // The line at the top of Add text says what the computer needs; Saved scans does not repeat it.
+    expect(screen.getAllByText(COMPUTER_AWAY)).toHaveLength(1);
     const saved = screen.getByRole("region", { name: "Saved scans" });
-    expect(within(saved).getByText(COMPUTER_AWAY)).toBeVisible();
+    expect(within(saved).queryByRole("note")).toBeNull();
+  });
+
+  it("a server that can't be reached: Finish waits for it", async () => {
+    reportDegraded("nlp", "The server that prepares texts is not answering.");
+    try {
+      fake.list.mockResolvedValue([
+        { id: "s1", created: CREATED, pages: 2, text: null, title: null },
+      ]);
+      phone();
+      expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
+      const saved = screen.getByRole("region", { name: "Saved scans" });
+      expect(within(saved).getByText(FINISH_SERVER_AWAY)).toBeVisible();
+      expect(within(saved).queryByText(FINISH_NO_SERVER)).toBeNull();
+    } finally {
+      clearDegraded("nlp");
+    }
   });
 
   it("Finish with checked text skips the check screen", async () => {
