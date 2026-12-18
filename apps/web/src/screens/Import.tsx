@@ -20,6 +20,7 @@ import {
   changedCount,
   initReview,
   reviewText,
+  ScanKeptError,
   suggestionCount,
 } from "../services/ocrReview.js";
 import { OcrReview } from "./ocr/OcrReview.js";
@@ -285,9 +286,19 @@ export function ImportScreen() {
   const scanState = scanUnavailable
     ? { ok: false as const, reason: scanUnavailable }
     : (pageScan?.state ?? null);
-  // A scan is read on the phone and prepared by the language server (the server's, or the
-  // paired computer's): only while it answers.
-  const canScan = useCanAddTexts() && importServer === "ready";
+  // A scan is read by the language server (the server's, or the paired computer's). Scan pages
+  // works without one: the scan then waits on the phone, and Finish reads it once one answers.
+  const canAddTexts = useCanAddTexts();
+  const canFinish = canAddTexts && importServer === "ready";
+  // Why Finish waits, under Saved scans. A paired computer's trouble already stands at the top.
+  const finishWaits =
+    importServer === "none"
+      ? "You can finish a saved scan once your phone is connected to your server or your computer."
+      : importServer === "ready" && !canAddTexts
+        ? "You can finish a saved scan when your server can be reached."
+        : null;
+  /** The last scan was saved on the phone because no language server answered: where it waits. */
+  const [scanKept, setScanKept] = useState<string | null>(null);
   // A server or computer that can't read the photos of scanned pages reads them from the words
   // found on the phone (`/ocr/text`): a line under Scan pages says so.
   const scanNote = useQuery({
@@ -394,6 +405,11 @@ export function ImportScreen() {
     } catch (e) {
       if (kind === "scan") void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
       if (e instanceof ImportCancelledError) return;
+      if (e instanceof ScanKeptError) {
+        if (mounted.current) setScanKept(e.message);
+        else toast(e.message);
+        return;
+      }
       // A failed live import may still have changed the library (e.g. saved before analysis).
       void qc.invalidateQueries({ queryKey: ["texts"] });
       // Here the error stands under the form; elsewhere Your texts on Read shows it.
@@ -406,6 +422,7 @@ export function ImportScreen() {
     const payload = given ?? input();
     if (!payload) return;
     setScanError(null);
+    setScanKept(null);
     await follow(textImports.start(payload, run).done, payload.kind);
   };
 
@@ -424,6 +441,7 @@ export function ImportScreen() {
     setScanning(true);
     setScanModule(false);
     setScanError(null);
+    setScanKept(null);
     try {
       const r = await pageScan.scanner.scan();
       if (token !== scanToken.current) return;
@@ -613,8 +631,13 @@ export function ImportScreen() {
         {scanState === "checking" ? null : scanState?.ok ? (
           <>
             <div className="row">
-              <ScanPick onScan={() => void startScan()} disabled={!canScan || busy || scanning} />
+              <ScanPick onScan={() => void startScan()} disabled={busy || scanning} />
             </div>
+            {scanKept ? (
+              <p className="k-hint" role="status" style={{ margin: 0 }}>
+                {scanKept}
+              </p>
+            ) : null}
             {scanModule ? (
               <p className="k-hint" role="note" style={{ margin: 0 }}>
                 {scanUnavailableLine("module", false)} Try again in a moment.
@@ -641,12 +664,15 @@ export function ImportScreen() {
         )}
         <SavedScans
           scanner={pageScan.scanner}
-          canFinish={canScan && !busy && !scanning}
+          canFinish={canFinish && !busy && !scanning}
+          waits={finishWaits}
           onFinish={(s) =>
             void submit({
               kind: "scan",
               scan: { id: s.id, pages: s.pages },
               ...(title.trim() ? { title: title.trim() } : {}),
+              ...(s.text ? { text: s.text } : {}),
+              ...(s.text && s.title ? { textTitle: s.title } : {}),
             })
           }
         />

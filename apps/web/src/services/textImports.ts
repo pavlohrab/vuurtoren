@@ -16,7 +16,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { errorText } from "./errors.js";
-import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
+import { ImportCancelledError, type OcrReviewDoc, ScanKeptError } from "./ocrReview.js";
 import type { ImportInput } from "./types.js";
 import { readLocal } from "../storage/local.js";
 import { titleFrom } from "./textTitle.js";
@@ -424,6 +424,11 @@ export function createTextImports({
       return textId;
     } catch (e) {
       if (stopped === "time") throw tooLong;
+      // A scan saved on the phone for later is not a failed text: it waits under Saved scans.
+      if (e instanceof ScanKeptError) {
+        remove(id);
+        throw e;
+      }
       if (stopped === "cancel" || e instanceof ImportCancelledError) {
         remove(id);
         throw e instanceof ImportCancelledError ? e : new ImportCancelledError();

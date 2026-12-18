@@ -9,17 +9,19 @@ export const SAVED_SCANS_KEY = ["page-scan", "list"] as const;
 const pagesLabel = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
 
 /**
- * Scans kept on the phone that are not in the library yet (the server was away, the import
+ * Scans kept on the phone that are not in the library yet (no language server answered, the import
  * failed, Android closed the app while the scanner was open): Finish adds one, Delete removes
- * its pages from the phone. Nothing when there are none.
+ * its pages from the phone. Nothing when there are none. `waits`: why Finish can't run now.
  */
 export function SavedScans({
   scanner,
   canFinish,
+  waits,
   onFinish,
 }: {
   scanner: PageScanner;
   canFinish: boolean;
+  waits: string | null;
   onFinish: (s: SavedScan) => void;
 }) {
   const qc = useQueryClient();
@@ -62,6 +64,11 @@ export function SavedScans({
           </li>
         ))}
       </ul>
+      {waits ? (
+        <p className="k-hint" role="note" style={{ margin: 0 }}>
+          {waits}
+        </p>
+      ) : null}
       <Dialog
         open={toDelete !== null}
         onOpenChange={(o) => {

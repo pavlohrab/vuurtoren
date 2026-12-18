@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
+import { ImportCancelledError, type OcrReviewDoc, ScanKeptError } from "./ocrReview.js";
 import {
   IMPORT_STOPPED,
   IMPORT_TOO_LONG,
@@ -155,6 +155,15 @@ describe("text imports", () => {
     const { done } = jobs.start(paste, r.run);
     r.reject(new ImportCancelledError());
     await expect(done).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(jobs.list()).toEqual([]);
+  });
+
+  it("drops a scan saved on the phone without an error", async () => {
+    const jobs = createTextImports({ storage: memory() });
+    const r = manual();
+    const { done } = jobs.start({ kind: "scan", scan: { id: "s1", pages: 2 } }, r.run);
+    r.reject(new ScanKeptError(false));
+    await expect(done).rejects.toBeInstanceOf(ScanKeptError);
     expect(jobs.list()).toEqual([]);
   });
 

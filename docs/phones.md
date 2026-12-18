@@ -19,8 +19,9 @@ are on the same Wi-Fi and Vuurtoren is open on the computer.
 | Add and prepare a new text on your phone             | No          | On the same Wi-Fi, with Vuurtoren open on the computer | Yes                            |
 
 With a server, **Add text → Photo → Scan pages** scans printed pages with Google's scanner. The
-photos go only to your server, which reads the text and then deletes them. A phone paired with your computer can
-scan too, while both are on the same Wi-Fi and Vuurtoren is open on the computer. See
+photos go only to your server, which reads the text and then deletes them. A phone paired with
+your computer can scan too. A scan made while your server or computer can't be reached waits on
+the phone under **Saved scans**, and you finish it once it can be reached. See
 [Add a text](guide/reading.md#add-a-text).
 
 WebDAV can also carry your words and prepared texts between devices. See

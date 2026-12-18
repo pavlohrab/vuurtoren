@@ -6,7 +6,8 @@ import { App } from "../App.js";
 import { currentDevice } from "../platform/index.js";
 import { COMPUTER_AWAY, SCAN_WORDS_NO_PHOTOS } from "../services/errors.js";
 import { createMockServices } from "../services/mock.js";
-import { ImportCancelledError } from "../services/ocrReview.js";
+import { ImportCancelledError, ScanKeptError } from "../services/ocrReview.js";
+import { clearDegraded, reportDegraded } from "../services/degraded.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
 
@@ -88,6 +89,7 @@ describe("Scan pages on Android", () => {
     list: ReturnType<typeof vi.fn>;
     read: ReturnType<typeof vi.fn>;
     photo: ReturnType<typeof vi.fn>;
+    keepText: ReturnType<typeof vi.fn>;
     discard: ReturnType<typeof vi.fn>;
   };
   let fake: Fake;
@@ -100,6 +102,7 @@ describe("Scan pages on Android", () => {
       list: vi.fn(async () => []),
       read: vi.fn(),
       photo: vi.fn(),
+      keepText: vi.fn(async () => {}),
       discard: vi.fn(async () => {}),
     };
     Object.defineProperty(window, "__VUURTOREN_DESKTOP__", {
@@ -573,19 +576,39 @@ describe("Scan pages on Android", () => {
     }
   });
 
-  it("without a server Scan pages and Finish wait", async () => {
-    fake.list.mockResolvedValue([{ id: "a", created: CREATED, pages: 3 }]);
-    phone({
-      syncStatus: async () => ({ ...(await createMockServices().syncStatus()), place: null }),
+  const SAVED_SERVER = "Saved on your phone. Finish it here when your server can be reached.";
+  const FINISH_NO_SERVER =
+    "You can finish a saved scan once your phone is connected to your server or your computer.";
+  const FINISH_SERVER_AWAY = "You can finish a saved scan when your server can be reached.";
+  const SAVED_COMPUTER =
+    "Saved on your phone. Finish it here when your computer is on the same Wi-Fi, with Vuurtoren open.";
+
+  it("without a server: Scan pages works, the scan is saved, Finish waits", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const importText = vi.fn(async () => {
+      throw new ScanKeptError(false);
     });
-    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeDisabled();
+    const user = phone({
+      syncStatus: async () => ({ ...(await createMockServices().syncStatus()), place: null }),
+      importText,
+    });
+    const scan = await screen.findByRole("button", { name: /Scan pages/ });
+    expect(scan).toBeEnabled();
+    fake.list.mockResolvedValue([
+      { id: "s1", created: CREATED, pages: 2, text: null, title: null },
+    ]);
+    await user.click(scan);
+    expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
+    expect(screen.queryByText("This text could not be added. Try again.")).toBeNull();
     expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
+    const saved = screen.getByRole("region", { name: "Saved scans" });
+    expect(await within(saved).findByText(FINISH_NO_SERVER)).toBeVisible();
+    expect(scan).toBeEnabled();
   });
 
-  it("a phone paired with a computer: Scan pages works when the computer answers, and waits and says what is needed when it does not", async () => {
-    fake.list.mockResolvedValue([{ id: "a", created: CREATED, pages: 3 }]);
+  it("a phone paired with a computer: Scan pages works when the computer answers, saves a draft and says what is needed when it does not", async () => {
     fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
-    const paired = (ready: boolean, importText = vi.fn(async () => "t1")) =>
+    const paired = (ready: boolean, importText: AppServices["importText"]) =>
       phone({
         syncStatus: async () =>
           ({ place: { kind: "server", label: "Your computer", computer: true } }) as never,
@@ -595,7 +618,7 @@ describe("Scan pages on Android", () => {
       });
 
     const importText = vi.fn(async () => new Promise<string>(() => {}));
-    const user = paired(true, importText);
+    let user = paired(true, importText);
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     await waitFor(() =>
       expect(importText).toHaveBeenCalledWith(
@@ -605,11 +628,58 @@ describe("Scan pages on Android", () => {
       ),
     );
     cleanup();
+    for (const j of textImports.list()) textImports.remove(j.id);
 
-    paired(false);
-    expect(await screen.findByText(COMPUTER_AWAY)).toBeVisible();
-    expect(screen.getByRole("button", { name: /Scan pages/ })).toBeDisabled();
+    user = paired(false, async () => {
+      throw new ScanKeptError(true);
+    });
+    const scan = await screen.findByRole("button", { name: /Scan pages/ });
+    await waitFor(() => expect(scan).toBeEnabled());
+    fake.list.mockResolvedValue([
+      { id: "s1", created: CREATED, pages: 2, text: null, title: null },
+    ]);
+    await user.click(scan);
+    expect(await screen.findByText(SAVED_COMPUTER)).toBeVisible();
     expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
+    // The line at the top of Add text says what the computer needs; Saved scans does not repeat it.
+    expect(screen.getAllByText(COMPUTER_AWAY)).toHaveLength(1);
+    const saved = screen.getByRole("region", { name: "Saved scans" });
+    expect(within(saved).queryByRole("note")).toBeNull();
+  });
+
+  it("a server that can't be reached: Finish waits for it", async () => {
+    reportDegraded("nlp", "The server that prepares texts is not answering.");
+    try {
+      fake.list.mockResolvedValue([
+        { id: "s1", created: CREATED, pages: 2, text: null, title: null },
+      ]);
+      phone();
+      expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
+      const saved = screen.getByRole("region", { name: "Saved scans" });
+      expect(within(saved).getByText(FINISH_SERVER_AWAY)).toBeVisible();
+      expect(within(saved).queryByText(FINISH_NO_SERVER)).toBeNull();
+    } finally {
+      clearDegraded("nlp");
+    }
+  });
+
+  it("Finish with checked text skips the check screen", async () => {
+    fake.list.mockResolvedValue([
+      { id: "a", created: CREATED, pages: 3, text: "Het huis is groot.", title: "Het huis" },
+    ]);
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = phone({ importText });
+    await user.click(await screen.findByRole("button", { name: "Finish" }));
+    expect(importText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "scan",
+        scan: { id: "a", pages: 3 },
+        text: "Het huis is groot.",
+        textTitle: "Het huis",
+      }),
+      expect.anything(),
+      expect.anything(),
+    );
   });
 });
 

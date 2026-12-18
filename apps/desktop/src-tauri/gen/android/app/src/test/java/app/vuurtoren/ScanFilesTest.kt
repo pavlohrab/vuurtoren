@@ -69,6 +69,31 @@ class ScanFilesTest {
     assertEquals(listOf(b, a), listScans(dir, null, ::meta, noRetry).map { it.id })
   }
 
+  @Test
+  fun aCheckedTextIsListedWithItsTitle() {
+    val dir = tmp()
+    saved(dir, a, "100,2")
+    saved(dir, b, "200,1")
+    keepCheckedText(File(dir, a), "De vuurtoren\n\nHet huis.", "De vuurtoren")
+    keepCheckedText(File(dir, b), "Het huis.", "Het huis")
+    keepCheckedText(File(dir, b), "Het huis staat.", null)
+    assertEquals(
+      listOf(null, "De vuurtoren"),
+      listScans(dir, null, ::meta, noRetry).map { it.title },
+    )
+  }
+
+  @Test
+  fun aCheckedTextIsListedWithItsScan() {
+    val dir = tmp()
+    saved(dir, a, "100,2")
+    saved(dir, b, "200,1")
+    keepCheckedText(File(dir, a), "Het huis.")
+    keepCheckedText(File(dir, a), "Het huis staat.")
+    assertEquals(listOf(null, "Het huis staat."), listScans(dir, null, ::meta, noRetry).map { it.text })
+    assertFalse(File(File(dir, a), "checked.txt.tmp").exists())
+  }
+
   private fun scannerPages(n: Int): List<File> {
     val cache = tmp()
     return (1..n).map { File(cache, "p$it.jpg").apply { writeText("jpg$it") } }

@@ -33,6 +33,7 @@
     "allow-page-scan-list",
     "allow-page-scan-read",
     "allow-page-scan-photo",
+    "allow-page-scan-keep-text",
     "allow-page-scan-discard",
     "allow-page-scan-bench-mirror",
     "barcode-scanner:allow-scan",

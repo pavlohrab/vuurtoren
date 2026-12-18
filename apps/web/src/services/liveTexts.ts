@@ -51,7 +51,7 @@ import { DEFAULT_STAIRCASE, type LearnerCache } from "./liveLearner.js";
 import { fetchTexts } from "./textBatch.js";
 import { asOldest } from "./liveStories.js";
 import { computerFailure, nlpOutage } from "./liveSettings.js";
-import { ImportCancelledError } from "./ocrReview.js";
+import { ImportCancelledError, ScanKeptError } from "./ocrReview.js";
 import {
   OLD_COMPUTER_SCAN,
   OLD_SERVER_SCAN,
@@ -78,6 +78,9 @@ const CHUNK_CHARS = 40_000;
 
 /** Texts the list plans before it answers (the rest follow in the background, as many at once). */
 const PLAN_FIRST = 8;
+
+/** How long a scan's import waits for the server's health after a page upload got no answer. */
+const HEALTH_RECHECK_MS = 5_000;
 
 /** Split at paragraph (or line) boundaries into chunks of at most `max` chars. */
 export function chunkText(text: string, max = CHUNK_CHARS): { start: number; text: string }[] {
@@ -474,12 +477,38 @@ export function createLiveTexts({
     return textId;
   }
 
-  /** Add a text through `client`: read it (a page, a PDF, a photo), analyse it, store it. */
+  /**
+   * ML Kit's layout of every page of a scan, read on the phone and kept there with the photos,
+   * so a scan made while no language server answers is ready to be read later.
+   */
+  async function readLayouts(
+    scan: { id: string; pages: number },
+    onProgress: ((msg: string) => void) | undefined,
+    opts: ImportOptions,
+  ): Promise<OcrTextPage[]> {
+    const scanner = pageScanner();
+    if (!scanner) throw new OurError("Scanning pages needs the Android app.");
+    const layouts: OcrTextPage[] = [];
+    for (let n = 1; n <= scan.pages; n++) {
+      if (opts.signal?.aborted) throw new ImportCancelledError();
+      onProgress?.(`Getting page ${n} of ${scan.pages} ready…`);
+      layouts.push(await scanner.read(scan.id, n));
+    }
+    return layouts;
+  }
+
+  /**
+   * Add a text through `client`: read it (a page, a PDF, a photo), analyse it, store it.
+   * `layouts`: every page of a scan as read on the phone (`readLayouts`). `checked` gets a scan's
+   * text once the learner has checked it on the check screen, and the server's title of it.
+   */
   async function importWith(
     client: NlpClient,
     input: ImportInput,
     onProgress: ((msg: string) => void) | undefined,
     opts: ImportOptions,
+    layouts: OcrTextPage[] = [],
+    checked: { text?: string; title?: string } = {},
   ): Promise<string> {
     /** OCR, then (when asked for and something looks misread) the learner's review. */
     const recognise = async (file: File): Promise<string> => {
@@ -499,19 +528,40 @@ export function createLiveTexts({
      * and that layout go to the server (or the paired computer), whose engine reads the letters
      * and drops the photo, and `/ocr/pages` builds the text and its title. A server that can't
      * read photos (health `scanEngine` not true, or no `/ocr/page`), or a page whose upload
-     * fails, gets ML Kit's words for the whole scan instead (`/ocr/text`). The check screen
-     * shows the phone's own photos.
+     * fails while the server still answers, gets ML Kit's words for the whole scan instead
+     * (`/ocr/text`). The check screen shows the phone's own photos.
      */
+    /**
+     * Is the server away after an upload got no answer? `failure`: how the first health check
+     * failed, if it did. Otherwise it is asked again, for no longer than `HEALTH_RECHECK_MS`.
+     */
+    const serverAway = async (failure: unknown): Promise<boolean> => {
+      if (failure !== undefined) return nlpOutage(failure);
+      const late = new AbortController();
+      const timer = setTimeout(() => late.abort(), HEALTH_RECHECK_MS);
+      const signal = opts.signal ? AbortSignal.any([opts.signal, late.signal]) : late.signal;
+      try {
+        return await client.health({ signal }).then(
+          () => false,
+          (h: unknown) => nlpOutage(h),
+        );
+      } finally {
+        clearTimeout(timer);
+      }
+    };
     const readScan = async (scan: {
       id: string;
       pages: number;
-    }): Promise<{ text: string; title?: string }> => {
+    }): Promise<{ text: string; title?: string; checked?: true }> => {
       const scanner = pageScanner();
       if (!scanner) throw new OurError("Scanning pages needs the Android app.");
       // No health answer: send the photos anyway, and the server's answer to the first decides.
-      const health = await client.health().catch(() => null);
+      let healthFailure: unknown;
+      const health = await client.health().catch((e: unknown) => {
+        healthFailure = e;
+        return null;
+      });
       const photos = health === null || health.scanEngine === true;
-      const layouts: OcrTextPage[] = [];
       const read: OcrTextPage[] = [];
       let fromPhotos = photos;
       const cancelled = () => {
@@ -519,16 +569,16 @@ export function createLiveTexts({
       };
       for (let n = 1; n <= scan.pages; n++) {
         cancelled();
+        const layout = layouts[n - 1];
+        if (!layout || !fromPhotos) continue;
         onProgress?.(`Reading page ${n} of ${scan.pages}…`);
-        const layout = await scanner.read(scan.id, n);
-        cancelled();
-        layouts.push(layout);
-        if (!fromPhotos) continue;
         try {
+          const photo = blobOf((await scanner.photo(scan.id, n, READ_SIDE)).src);
+          cancelled();
           read.push(
             await client.ocrPage(
               n,
-              blobOf((await scanner.photo(scan.id, n, READ_SIDE)).src),
+              photo,
               layout,
               "nl",
               opts.signal ? { signal: opts.signal } : {},
@@ -542,6 +592,13 @@ export function createLiveTexts({
           // A lost connection or a refused photo: ML Kit's words for every page, since
           // `/ocr/pages` takes only pages its engine read.
           if (!old && !(e.status === null || (e.status >= 400 && e.status < 500))) throw e;
+          // No answer and no health either: the server is away, and the scan waits for it. A
+          // server whose first health check got no answer is not asked again.
+          if (e.status === null) {
+            const away = await serverAway(healthFailure);
+            cancelled();
+            if (away) throw e;
+          }
           if (!old) onProgress?.(scanFallbackNote(n));
           fromPhotos = false;
         }
@@ -575,7 +632,9 @@ export function createLiveTexts({
       });
       if (checked === null) throw new ImportCancelledError();
       // The server's title is of the text it read: a changed text gets its title from itself.
-      return checked === r.text ? { text: checked, ...title } : { text: checked };
+      return checked === r.text
+        ? { text: checked, ...title, checked: true }
+        : { text: checked, checked: true };
     };
     let title: string;
     let content: string;
@@ -606,10 +665,18 @@ export function createLiveTexts({
       } else content = pdf.text;
       title = input.title?.trim() || pdfTitle(pdf.title, content, input.file.name);
       ref = input.file.name;
+    } else if (input.kind === "scan" && input.text !== undefined) {
+      // A saved scan whose text was checked before: it goes straight to the analysis.
+      content = input.text;
+      title = input.title?.trim() || input.textTitle || titleFrom(content);
     } else if (input.kind === "scan") {
       const scanned = await readScan(input.scan);
       content = scanned.text;
       title = input.title?.trim() || scanned.title || titleFrom(content);
+      if (scanned.checked) {
+        checked.text = content;
+        if (scanned.title) checked.title = scanned.title;
+      }
     } else {
       onProgress?.("Recognizing text in the photo…");
       content = await recognise(input.file);
@@ -740,12 +807,39 @@ export function createLiveTexts({
       onProgress?: (msg: string) => void,
       opts: ImportOptions = {},
     ): Promise<string> {
-      const { client, computer } = importNlp
-        ? await importNlp()
-        : { client: await nlp(), computer: false };
+      // A scan's layout is read on the phone first, so it is kept even when no server answers.
+      const layouts =
+        input.kind === "scan" && input.text === undefined
+          ? await readLayouts(input.scan, onProgress, opts)
+          : [];
+      let through: { client: NlpClient; computer: boolean };
       try {
-        return await importWith(client, input, onProgress, opts);
+        through = importNlp ? await importNlp() : { client: await nlp(), computer: false };
       } catch (e) {
+        // The paired computer can't be used now (its sync stopped, no token): the scan waits
+        // on the phone, as when no language server answers.
+        if (input.kind === "scan" && !opts.signal?.aborted)
+          throw new ScanKeptError(e instanceof OurError);
+        throw e;
+      }
+      const { client, computer } = through;
+      const checked: { text?: string; title?: string } = {};
+      try {
+        return await importWith(client, input, onProgress, opts, layouts, checked);
+      } catch (e) {
+        // No language server answered: the scan waits on the phone, with the text the learner
+        // checked, so Finish skips reading it and the check screen.
+        if (
+          input.kind === "scan" &&
+          !opts.signal?.aborted &&
+          nlpOutage(e instanceof OurError ? e.cause : e)
+        ) {
+          if (checked.text !== undefined)
+            await pageScanner()
+              ?.keepText(input.scan.id, checked.text, checked.title)
+              .catch((w: unknown) => console.warn("Could not keep the scan's text:", w));
+          throw new ScanKeptError(computer);
+        }
         // A 404 to /ocr/text: an old build without it, or, from a computer, a phone it no
         // longer knows. A computer that answers its /health is the old build.
         if (e instanceof OurError && e.message === OLD_SERVER_SCAN) {
