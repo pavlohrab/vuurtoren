@@ -1,0 +1,170 @@
+[
+  {
+    "line": "De trein naar Amsterdam",
+    "prev": null,
+    "longest": 40,
+    "heading": true,
+    "why": "no prev"
+  },
+  {
+    "line": "De trein naar Amsterdam",
+    "prev": "Dit is de vorige zin.",
+    "longest": 40,
+    "heading": true,
+    "why": "prev ends in period"
+  },
+  {
+    "line": "De trein naar Amsterdam",
+    "prev": "Dit is de vorige zin!",
+    "longest": 40,
+    "heading": true,
+    "why": "prev ends in exclamation"
+  },
+  {
+    "line": "De trein naar Amsterdam",
+    "prev": "Dit is de vorige zin?",
+    "longest": 40,
+    "heading": true,
+    "why": "prev ends in question mark"
+  },
+  {
+    "line": "De trein naar Amsterdam",
+    "prev": "Dit is de vorige zin…",
+    "longest": 40,
+    "heading": true,
+    "why": "prev ends in ellipsis"
+  },
+  {
+    "line": "De trein naar Amsterdam",
+    "prev": "Dit is de vorige zin",
+    "longest": 40,
+    "heading": false,
+    "why": "prev without an end"
+  },
+  {
+    "line": "De trein naar Amsterdam",
+    "prev": "Dit is de vorige zin,",
+    "longest": 40,
+    "heading": false,
+    "why": "prev ends in a comma"
+  },
+  {
+    "line": "De trein naar Amsterdam",
+    "prev": null,
+    "longest": 39,
+    "heading": false,
+    "why": "longest 39"
+  },
+  {
+    "line": "De trein naar Amsterdam",
+    "prev": null,
+    "longest": 40,
+    "heading": true,
+    "why": "longest 40"
+  },
+  {
+    "line": "Hoofdstuk aaaaaaaaaaaaax",
+    "prev": null,
+    "longest": 40,
+    "heading": true,
+    "why": "length at 0.6 of longest 40 (24)"
+  },
+  {
+    "line": "Hoofdstuk aaaaaaaaaaaaaax",
+    "prev": null,
+    "longest": 40,
+    "heading": false,
+    "why": "length above 0.6 of longest 40 (25)"
+  },
+  {
+    "line": "Hoofdstuk aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax",
+    "prev": null,
+    "longest": 100,
+    "heading": true,
+    "why": "length at 0.6 of longest 100 (60)"
+  },
+  {
+    "line": "Hoofdstuk aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax",
+    "prev": null,
+    "longest": 100,
+    "heading": false,
+    "why": "length above 0.6 of longest 100 (61)"
+  },
+  {
+    "line": "Hoofdstuk aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax",
+    "prev": null,
+    "longest": 200,
+    "heading": true,
+    "why": "length 80 with longest 200"
+  },
+  {
+    "line": "Hoofdstuk aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax",
+    "prev": null,
+    "longest": 200,
+    "heading": false,
+    "why": "length 81 with longest 200"
+  },
+  {
+    "line": "De trein naar Amsterdam,",
+    "prev": null,
+    "longest": 40,
+    "heading": false,
+    "why": "line ends in comma"
+  },
+  {
+    "line": "De trein naar Amsterdam;",
+    "prev": null,
+    "longest": 40,
+    "heading": false,
+    "why": "line ends in semicolon"
+  },
+  {
+    "line": "De trein naar Amsterdam.",
+    "prev": null,
+    "longest": 40,
+    "heading": false,
+    "why": "line ends in period"
+  },
+  {
+    "line": "De trein naar Amsterdam:",
+    "prev": null,
+    "longest": 40,
+    "heading": false,
+    "why": "line ends in colon"
+  },
+  {
+    "line": "De trein naar Amsterdam\"",
+    "prev": null,
+    "longest": 40,
+    "heading": false,
+    "why": "line ends in closing quote"
+  },
+  {
+    "line": "De trein naar Amsterdam)",
+    "prev": null,
+    "longest": 40,
+    "heading": false,
+    "why": "line ends in closing parenthesis"
+  },
+  {
+    "line": "de trein naar Amsterdam",
+    "prev": null,
+    "longest": 40,
+    "heading": false,
+    "why": "lowercase start"
+  },
+  {
+    "line": "3 treinen naar Amsterdam",
+    "prev": null,
+    "longest": 40,
+    "heading": false,
+    "why": "digit start"
+  },
+  {
+    "line": "De trein naar Amsterdam",
+    "prev": "Dit is de vorige zin.",
+    "longest": 200,
+    "heading": true,
+    "why": "prev ending decides with a long prev"
+  }
+]
