@@ -26,7 +26,18 @@ import {
 import { createLearnerCache } from "./liveLearner.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import { createLiveTexts } from "./liveTexts.js";
-import { ImportCancelledError, type OcrReviewDoc, ScanKeptError } from "./ocrReview.js";
+import {
+  ImportCancelledError,
+  type OcrReviewDoc,
+  ScanKeptError,
+  bringBack,
+  fixFlag,
+  initReview,
+  rebase,
+  reviewOutline,
+  reviewText,
+  toggleHeading,
+} from "./ocrReview.js";
 import { titleFrom } from "./textTitle.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
@@ -121,6 +132,8 @@ function fakeBackend(opts: {
     flags?: unknown[];
     /** The outline `/ocr/pages` sends (absent: none, as a server before outlines). */
     outline?: unknown[];
+    /** The page furniture `/ocr/pages` left out of the text. */
+    leftOut?: unknown[];
     /** The page whose upload fails: the connection is reset, or the server answers this status. */
     failOn?: { n: number; status?: number };
     /** A page on which the engine reads no words. */
@@ -206,6 +219,7 @@ function fakeBackend(opts: {
         pages: pages.length,
         ...(opts.ocrPage?.title ? { title: opts.ocrPage.title } : {}),
         ...(opts.ocrPage?.outline ? { outline: opts.ocrPage.outline } : {}),
+        ...(opts.ocrPage?.leftOut ? { left_out: opts.ocrPage.leftOut } : {}),
         ...(body["review"]
           ? {
               review: {
@@ -888,10 +902,12 @@ describe("live scan import", () => {
       scanEngine: true,
       ocrPage: { title: "De vuurtoren", flags: [FLAG] },
     });
-    const kept = await services.importText(SCAN, undefined, { review: async ({ text }) => text });
+    const kept = await services.importText(SCAN, undefined, {
+      review: async ({ text }) => ({ text, outline: [] }),
+    });
     expect((await repo.getText(kept))?.title).toBe("De vuurtoren");
     const changed = await services.importText(SCAN, undefined, {
-      review: async () => "De zee\n\nHet huis is groot.",
+      review: async () => ({ text: "De zee\n\nHet huis is groot.", outline: [] }),
     });
     expect((await repo.getText(changed))?.title).toBe(titleFrom("De zee\n\nHet huis is groot."));
   });
@@ -981,7 +997,7 @@ describe("live scan import", () => {
       expect(doc.pages).toEqual([{ n: 1 }]);
       expect(await doc.photo?.(1)).toEqual({ src: "blob:page" });
       expect(revoke).not.toHaveBeenCalled();
-      return doc.text;
+      return { text: doc.text, outline: doc.outline ?? [] };
     });
     await services.importText(PHOTO, undefined, { review });
     expect(review).toHaveBeenCalledTimes(1);
@@ -998,7 +1014,7 @@ describe("live scan import", () => {
     const cancel = new AbortController();
     const review = vi.fn(async (doc: OcrReviewDoc) => {
       expect(await doc.photo?.(1)).toEqual({ src: image, width: 1000, height: 1400 });
-      return doc.text;
+      return { text: doc.text, outline: doc.outline ?? [] };
     });
     await services.importText(PHOTO, undefined, { review, signal: cancel.signal });
     expect(review).toHaveBeenCalledTimes(1);
@@ -1016,7 +1032,9 @@ describe("live scan import", () => {
         layoutDetector: true,
         ocrPage: { flags: [FLAG], outline: OUTLINE },
       });
-      const id = await services.importText(input, undefined, { review: async (d) => d.text });
+      const id = await services.importText(input, undefined, {
+        review: async (d) => ({ text: d.text, outline: d.outline ?? [] }),
+      });
       expect((await repo.getText(id))?.outline).toEqual(OUTLINE);
       // Without a check screen the server's text is the text.
       const quiet = await services.importText(input);
@@ -1024,7 +1042,15 @@ describe("live scan import", () => {
     }
   });
 
-  it("a changed scan stores none (until edits keep the outline)", async () => {
+  /** What the check screen answers: the server's text with `decide` applied. */
+  const check =
+    (decide: (s: ReturnType<typeof initReview>) => ReturnType<typeof initReview>) =>
+    async (d: OcrReviewDoc) => {
+      const s = decide(initReview(d.text, d.flags, d));
+      return { text: reviewText(s), outline: reviewOutline(s) };
+    };
+
+  it("an edited scan keeps its headings", async () => {
     for (const input of [SCAN, PHOTO]) {
       const { repo, services } = await scanSetup({
         scanEngine: true,
@@ -1032,13 +1058,78 @@ describe("live scan import", () => {
         ocrPage: { flags: [FLAG], outline: OUTLINE },
       });
       const id = await services.importText(input, undefined, {
-        review: async () => "De zee\n\nHet huis is groot.",
+        review: check((s) => rebase(s, "De vuurtoren\n\nHet huis is klein.")),
       });
-      expect((await repo.getText(id))?.outline).toBeUndefined();
+      const text = await repo.getText(id);
+      expect(text?.content).toBe("De vuurtoren\n\nHet huis is klein.");
+      expect(text?.outline).toEqual(OUTLINE);
     }
   });
 
-  it("a scanned pdf stores the outline /ocr sends, unless its text was changed", async () => {
+  it("a heading the learner turned into text is not stored", async () => {
+    for (const input of [SCAN, PHOTO]) {
+      const { repo, services } = await scanSetup({
+        scanEngine: true,
+        layoutDetector: true,
+        ocrPage: { flags: [FLAG], outline: OUTLINE },
+      });
+      const id = await services.importText(input, undefined, {
+        review: check((s) => toggleHeading(s, 0)),
+      });
+      expect((await repo.getText(id))?.outline).toEqual([]);
+    }
+  });
+
+  it("a brought-back running head is in the stored text", async () => {
+    for (const input of [SCAN, PHOTO]) {
+      const { repo, services } = await scanSetup({
+        scanEngine: true,
+        layoutDetector: true,
+        ocrPage: {
+          flags: [FLAG],
+          outline: OUTLINE,
+          leftOut: [{ page: 1, reason: "header", text: "Hoofdstuk 1", at: 0 }],
+        },
+      });
+      const id = await services.importText(input, undefined, {
+        review: check((s) => bringBack(s, 0)),
+      });
+      const text = await repo.getText(id);
+      expect(text?.content).toBe("Hoofdstuk 1\n\nDe vuurtoren\n\nHet huis is groot.");
+      expect(text?.outline).toEqual([{ level: 1, text: "De vuurtoren", char: 13 }]);
+    }
+  });
+
+  it("an outline the server did not send stays unknown, unless the learner marks a heading", async () => {
+    for (const input of [SCAN, PHOTO]) {
+      const { repo, services } = await scanSetup({
+        scanEngine: true,
+        layoutDetector: true,
+        ocrPage: { flags: [FLAG] },
+      });
+      const plain = await services.importText(input, undefined, { review: check((s) => s) });
+      expect((await repo.getText(plain))?.outline).toBeUndefined();
+      const marked = await services.importText(input, undefined, {
+        review: check((s) => toggleHeading(s, 14)),
+      });
+      expect((await repo.getText(marked))?.outline).toEqual([
+        { level: 2, text: "Het huis is groot.", char: 14 },
+      ]);
+    }
+  });
+
+  it("a saved scan's checked text stores no outline", async () => {
+    const { repo, services } = await scanSetup({ scanEngine: true, ocrPage: { outline: OUTLINE } });
+    const id = await services.importText({
+      kind: "scan",
+      scan: { id: "s1", pages: 2 },
+      text: "De vuurtoren\n\nHet huis is klein.",
+      textTitle: "De vuurtoren",
+    });
+    expect((await repo.getText(id))?.outline).toBeUndefined();
+  });
+
+  it("a scanned pdf stores the outline of its check", async () => {
     const outline = [{ level: 2, text: "Het huis is groot.", char: 0 }];
     const flags = [{ ...FLAG, start: 4, end: 8 }];
     const { repo, services } = await scanSetup({
@@ -1046,13 +1137,15 @@ describe("live scan import", () => {
     });
     const file = new File(["%PDF"], "scan.pdf", { type: "application/pdf" });
     const kept = await services.importText({ kind: "pdf", file }, undefined, {
-      review: async (d) => d.text,
+      review: check((s) => s),
     });
     expect((await repo.getText(kept))?.outline).toEqual(outline);
     const changed = await services.importText({ kind: "pdf", file }, undefined, {
-      review: async () => "Het huis is klein.",
+      review: check((s) => fixFlag(s, 0, "boot")),
     });
-    expect((await repo.getText(changed))?.outline).toBeUndefined();
+    expect((await repo.getText(changed))?.outline).toEqual([
+      { level: 2, text: "Het boot is groot.", char: 0 },
+    ]);
   });
 
   it("the check screen loads the phone's photos of a scan the server read one by one", async () => {
@@ -1067,7 +1160,7 @@ describe("live scan import", () => {
         width: 10,
         height: 14,
       });
-      return doc.text;
+      return { text: doc.text, outline: doc.outline ?? [] };
     });
     await services.importText(SCAN, undefined, { review });
     expect(shown?.pages).toEqual([{ n: 1 }, { n: 2 }]);
@@ -1083,14 +1176,14 @@ describe("live scan import", () => {
     });
     const review = vi.fn(async (doc: OcrReviewDoc) => {
       await expect(doc.photo?.(1)).rejects.toThrow("gone");
-      return doc.text;
+      return { text: doc.text, outline: doc.outline ?? [] };
     });
     await expect(services.importText(SCAN, undefined, { review })).resolves.toBeTruthy();
   });
 
   it("the check screen opens after a scan with no flags, naming blank pages", async () => {
     const { services } = await scanSetup({ scanEngine: true, ocrPage: { blank: 2 } });
-    const review = vi.fn(async ({ text }: { text: string }) => text);
+    const review = vi.fn(async ({ text }: { text: string }) => ({ text, outline: [] }));
     await services.importText(SCAN, undefined, { review });
     expect(review).toHaveBeenCalledTimes(1);
     const shown = review.mock.calls[0]?.[0] as unknown as {
@@ -1108,7 +1201,7 @@ describe("live scan import", () => {
     scanner.read.mockImplementation(async (_id: string, n: number) =>
       pageWith(n, n === 1 ? [] : ["Het", "huis"]),
     );
-    const review = vi.fn(async ({ text }: { text: string }) => text);
+    const review = vi.fn(async ({ text }: { text: string }) => ({ text, outline: [] }));
     await services.importText(SCAN, undefined, { review });
     const shown = review.mock.calls[0]?.[0] as unknown as { emptyPages: number[] };
     expect(shown.emptyPages).toEqual([1]);
@@ -1253,7 +1346,7 @@ describe("live scan import", () => {
     });
     const review = vi.fn(async (doc: OcrReviewDoc) => {
       expect((await doc.photo?.(1))?.src).toBe("data:image/jpeg;base64,AAAA");
-      return doc.text;
+      return { text: doc.text, outline: doc.outline ?? [] };
     });
     await services.importText(SCAN, undefined, { review });
     expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
@@ -1426,7 +1519,9 @@ describe("live scan import", () => {
       ocrText: { flags: [FLAG] },
     });
     await expect(
-      services.importText(SCAN, undefined, { review: async () => "Het huis is klein." }),
+      services.importText(SCAN, undefined, {
+        review: async () => ({ text: "Het huis is klein.", outline: [] }),
+      }),
     ).rejects.toThrow(SAVED_SERVER);
     expect(scanner.keepText).toHaveBeenCalledTimes(1);
     expect(scanner.keepText.mock.calls[0]?.slice(0, 2)).toEqual(["s1", "Het huis is klein."]);
@@ -1440,7 +1535,7 @@ describe("live scan import", () => {
       ocrPage: { title: "De vuurtoren", flags: [FLAG] },
     });
     await expect(
-      services.importText(SCAN, undefined, { review: async ({ text }) => text }),
+      services.importText(SCAN, undefined, { review: async ({ text }) => ({ text, outline: [] }) }),
     ).rejects.toThrow(SAVED_SERVER);
     expect(scanner.keepText).toHaveBeenCalledWith(
       "s1",
@@ -1470,7 +1565,10 @@ describe("live scan import", () => {
 
   it("Finish of a scan kept before the check screen opens the check screen like a fresh scan", async () => {
     const { repo, scanner, services } = await scanSetup({ nlpDown: "unreachable" });
-    const review = vi.fn(async (doc: OcrReviewDoc) => doc.text);
+    const review = vi.fn(async (doc: OcrReviewDoc) => ({
+      text: doc.text,
+      outline: doc.outline ?? [],
+    }));
     await expect(services.importText(SCAN, undefined, { review })).rejects.toThrow(SAVED_SERVER);
     expect(review).not.toHaveBeenCalled();
     expect(scanner.keepText).not.toHaveBeenCalled();
@@ -1490,7 +1588,7 @@ describe("live scan import", () => {
   ])("%s does not keep the checked text", async (_name, fails) => {
     const { scanner, services } = await scanSetup({ ...fails, ocrText: { flags: [FLAG] } });
     const failed = services.importText(SCAN, undefined, {
-      review: async () => "Het huis is klein.",
+      review: async () => ({ text: "Het huis is klein.", outline: [] }),
     });
     await expect(failed).rejects.toThrow();
     await expect(failed).rejects.not.toBeInstanceOf(ScanKeptError);
@@ -1512,7 +1610,7 @@ describe("live scan import", () => {
         signal: stop.signal,
         review: async () => {
           stop.abort(reason);
-          return "Het huis is klein.";
+          return { text: "Het huis is klein.", outline: [] };
         },
       }),
     ).rejects.toThrow();
@@ -1521,7 +1619,7 @@ describe("live scan import", () => {
 
   it("a draft with checked text goes straight to the analysis", async () => {
     const { backend, repo, scanner, services } = await scanSetup({ scanEngine: true });
-    const review = vi.fn(async ({ text }: { text: string }) => text);
+    const review = vi.fn(async ({ text }: { text: string }) => ({ text, outline: [] }));
     const id = await services.importText(
       { kind: "scan", scan: { id: "s1", pages: 2 }, text: "Het huis is klein." },
       undefined,

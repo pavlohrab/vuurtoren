@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ImportCancelledError, type OcrReviewDoc, ScanKeptError } from "./ocrReview.js";
+import {
+  type CheckedText,
+  ImportCancelledError,
+  type OcrReviewDoc,
+  ScanKeptError,
+} from "./ocrReview.js";
 import {
   IMPORT_STOPPED,
   IMPORT_TOO_LONG,
@@ -338,7 +343,7 @@ describe("text imports", () => {
     const jobs = createTextImports({ storage: memory() });
     const doc: OcrReviewDoc = { text: "De kaas", flags: [], pages: [] };
     const file = new File(["x"], "page.jpg", { type: "image/jpeg" });
-    let checked: string | null | undefined;
+    let checked: CheckedText | null | undefined;
     const r = manual();
     const { id } = jobs.start({ kind: "image", file }, r.run);
     void r
@@ -346,9 +351,9 @@ describe("text imports", () => {
       .review(doc)
       .then((t) => (checked = t));
     expect(jobs.list()[0]!.review).toBe(doc);
-    jobs.answer(id, "De kaas!");
+    jobs.answer(id, { text: "De kaas!", outline: [] });
     await flush();
-    expect(checked).toBe("De kaas!");
+    expect(checked).toEqual({ text: "De kaas!", outline: [] });
     expect(jobs.list()[0]!.review).toBeUndefined();
   });
 

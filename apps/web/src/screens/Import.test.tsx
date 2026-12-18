@@ -158,6 +158,87 @@ describe("Add a photo on the computer", () => {
   });
 });
 
+describe("Add a photo on the computer, with headings", () => {
+  it("a photo whose title was fixed on the check screen keeps it as its heading", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/ocr/page"))
+        return Response.json({ n: 1, width: 10, height: 14, words: [], engine: "e" });
+      if (path.endsWith("/ocr/pages")) {
+        const box = { page: 1, x: 0, y: 0, w: 0.1, h: 0.1 };
+        return Response.json({
+          text: "De zec\n\nHet huis.",
+          confidence: 0.9,
+          pages: 1,
+          outline: [{ level: 1, text: "De zec", char: 0 }],
+          review: {
+            pages: [{ n: 1, confidence: 0.9, image: "", width: 10, height: 14 }],
+            flags: [
+              {
+                start: 3,
+                end: 6,
+                word: "zec",
+                reason: "unknown",
+                conf: 0.3,
+                suggestions: ["zee"],
+                box,
+              },
+            ],
+          },
+        });
+      }
+      if (path.endsWith("/analyze/text")) {
+        const { texts } = JSON.parse(String(init?.body)) as { texts: string[] };
+        return Response.json(texts.map(() => ({ tokens: [] })));
+      }
+      return Response.json({
+        status: "ok",
+        version: "1",
+        ocr: true,
+        scanEngine: true,
+        layoutDetector: true,
+      });
+    }) as typeof globalThis.fetch;
+    const repo = await createRepository(await createNodeDriver());
+    const client = new NlpClient({ url: "http://nlp.test", fetch });
+    const texts = createLiveTexts({
+      deviceKind: () => "desktop",
+      repo,
+      settings: async () => DEFAULT_SETTINGS,
+      nlp: async () => client,
+      learner: createLearnerCache(repo, async () => "nl" as const),
+      dictionary: {} as never,
+      autoCover: async () => undefined,
+    });
+    const saved = vi.fn(async (...args: Parameters<typeof texts.services.importText>) =>
+      texts.services.importText(...args),
+    );
+    const user = setup("/import?tab=photo", { importText: saved });
+    await user.upload(
+      await screen.findByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await screen.findByRole("img", { name: "The scanned page" });
+    // The fix is in the title: the title stays a heading with its new text.
+    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Accept all suggestions" }));
+    // The check screen's Add text, not its back link of the same name.
+    const add = screen
+      .getAllByRole("button", { name: "Add text" })
+      .find((b) => !b.classList.contains("link-button"));
+    await user.click(add!);
+    await waitFor(() => expect(saved).toHaveResolved());
+    const id = await saved.mock.results[0]!.value;
+    const text = await repo.getText(id as string);
+    expect(text?.content).toBe("De zee\n\nHet huis.");
+    expect(text?.outline).toEqual([{ level: 1, text: "De zee", char: 0 }]);
+    await repo.close();
+  });
+});
+
 describe("Scan pages on Android", () => {
   type Fake = {
     available: ReturnType<typeof vi.fn>;

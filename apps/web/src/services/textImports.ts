@@ -16,7 +16,12 @@
  */
 import { useSyncExternalStore } from "react";
 import { errorText } from "./errors.js";
-import { ImportCancelledError, type OcrReviewDoc, ScanKeptError } from "./ocrReview.js";
+import {
+  type CheckedText,
+  ImportCancelledError,
+  type OcrReviewDoc,
+  ScanKeptError,
+} from "./ocrReview.js";
 import type { ImportInput } from "./types.js";
 import { readLocal } from "../storage/local.js";
 import { titleFrom } from "./textTitle.js";
@@ -27,7 +32,7 @@ export interface ImportHooks {
   /** The text is saved: from here on it is never added again (also not after a reload). */
   onSaved: (textId: string) => void;
   /** A photo or scanned PDF waits here until the learner has checked its words. */
-  review: (doc: OcrReviewDoc) => Promise<string | null>;
+  review: (doc: OcrReviewDoc) => Promise<CheckedText | null>;
   /** Aborted on Cancel, or when it takes too long. */
   signal: AbortSignal;
 }
@@ -237,7 +242,10 @@ export function createTextImports({
   // The inputs (files too), errors and checks of this visit; only `jobs` is stored.
   const inputs = new Map<string, ImportInput>();
   const causes = new Map<string, unknown>();
-  const reviews = new Map<string, { doc: OcrReviewDoc; answer: (text: string | null) => void }>();
+  const reviews = new Map<
+    string,
+    { doc: OcrReviewDoc; answer: (checked: CheckedText | null) => void }
+  >();
   // How to stop each text this tab runs.
   const stops = new Map<string, (why: "cancel") => void>();
   const listeners = new Set<() => void>();
@@ -431,11 +439,11 @@ export function createTextImports({
             clearTimeout(timer);
             reviews.set(id, {
               doc,
-              answer: (text) => {
+              answer: (checked) => {
                 reviews.delete(id);
                 if (!stopped) clock();
                 publish();
-                resolve(text);
+                resolve(checked);
               },
             });
             publish();
@@ -577,9 +585,9 @@ export function createTextImports({
      * the list, and its run goes on, in this tab or another: it is in Your texts.
      */
     remove,
-    /** The learner's checked text for a photo or scanned PDF (null: Cancel). */
-    answer(id: string, text: string | null): void {
-      reviews.get(id)?.answer(text);
+    /** The learner's checked text and headings for a photo or scanned PDF (null: Cancel). */
+    answer(id: string, checked: CheckedText | null): void {
+      reviews.get(id)?.answer(checked);
     },
     /**
      * Once per visit: the texts that were being prepared when Vuurtoren closed, and later those
