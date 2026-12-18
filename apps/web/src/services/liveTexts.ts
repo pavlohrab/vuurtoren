@@ -483,6 +483,7 @@ export function createLiveTexts({
    */
   async function readLayouts(
     scan: { id: string; pages: number },
+    onProgress: ((msg: string) => void) | undefined,
     opts: ImportOptions,
   ): Promise<OcrTextPage[]> {
     const scanner = pageScanner();
@@ -490,6 +491,7 @@ export function createLiveTexts({
     const layouts: OcrTextPage[] = [];
     for (let n = 1; n <= scan.pages; n++) {
       if (opts.signal?.aborted) throw new ImportCancelledError();
+      onProgress?.(`Getting page ${n} of ${scan.pages} ready…`);
       layouts.push(await scanner.read(scan.id, n));
     }
     return layouts;
@@ -567,9 +569,9 @@ export function createLiveTexts({
       };
       for (let n = 1; n <= scan.pages; n++) {
         cancelled();
-        onProgress?.(`Reading page ${n} of ${scan.pages}…`);
         const layout = layouts[n - 1];
         if (!layout || !fromPhotos) continue;
+        onProgress?.(`Reading page ${n} of ${scan.pages}…`);
         try {
           const photo = blobOf((await scanner.photo(scan.id, n, READ_SIDE)).src);
           cancelled();
@@ -805,7 +807,7 @@ export function createLiveTexts({
       // A scan's layout is read on the phone first, so it is kept even when no server answers.
       const layouts =
         input.kind === "scan" && input.text === undefined
-          ? await readLayouts(input.scan, opts)
+          ? await readLayouts(input.scan, onProgress, opts)
           : [];
       let through: { client: NlpClient; computer: boolean };
       try {

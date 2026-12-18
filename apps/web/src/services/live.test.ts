@@ -814,6 +814,26 @@ describe("live scan import", () => {
     expect(scanner.discard).toHaveBeenCalledTimes(1);
   });
 
+  it("says when the pages are made ready on the phone, then when each is read", async () => {
+    const { services } = await scanSetup({ scanEngine: true });
+    const progress: string[] = [];
+    await services.importText(SCAN, (m) => progress.push(m));
+    expect(progress.slice(0, 4)).toEqual([
+      "Getting page 1 of 2 ready…",
+      "Getting page 2 of 2 ready…",
+      "Reading page 1 of 2…",
+      "Reading page 2 of 2…",
+    ]);
+  });
+
+  it("a server that reads the phone's words does not say it reads each page", async () => {
+    const { services } = await scanSetup({ scanEngine: false });
+    const progress: string[] = [];
+    await services.importText(SCAN, (m) => progress.push(m));
+    expect(progress.filter((m) => m.startsWith("Reading page"))).toEqual([]);
+    expect(progress).toContain("Getting page 2 of 2 ready…");
+  });
+
   it("the scan is called by its title", async () => {
     const { repo, services } = await scanSetup({
       scanEngine: true,
@@ -950,8 +970,8 @@ describe("live scan import", () => {
     const id = await services.importText(SCAN, (m) => progress.push(m));
     expect(progress).toEqual(
       expect.arrayContaining([
-        "Reading page 1 of 2…",
-        "Reading page 2 of 2…",
+        "Getting page 1 of 2 ready…",
+        "Getting page 2 of 2 ready…",
         "Cleaning up and checking the text…",
       ]),
     );
