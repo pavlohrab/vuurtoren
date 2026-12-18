@@ -417,30 +417,38 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   background: var(--accent);
   color: var(--accent-ink);
 }
-.k-btn--primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+@media (hover: hover) and (pointer: fine) {
+  .k-btn--primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+  }
 }
 .k-btn--secondary {
   background: transparent;
   color: var(--ink);
   border-color: var(--line);
 }
-.k-btn--secondary:hover:not(:disabled) {
-  background: var(--surface-2);
+@media (hover: hover) and (pointer: fine) {
+  .k-btn--secondary:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
 }
 .k-btn--ghost {
   background: transparent;
   color: var(--ink);
 }
-.k-btn--ghost:hover:not(:disabled) {
-  background: var(--surface-2);
+@media (hover: hover) and (pointer: fine) {
+  .k-btn--ghost:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
 }
 .k-btn--danger {
   background: var(--danger);
   color: var(--surface);
 }
-.k-btn--danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 88%, var(--ink));
+@media (hover: hover) and (pointer: fine) {
+  .k-btn--danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--danger) 88%, var(--ink));
+  }
 }
 .k-btn--sm {
   height: 28px;
@@ -789,8 +797,10 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   font-weight: 600;
   cursor: pointer;
 }
-.k-toast-action:hover {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .k-toast-action:hover {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
 }
 /* Toasts rise from the bottom edge and leave the same way. The rise is a transition from
    @starting-style, so a toast that arrives while another moves never restarts. The exit stays a
@@ -917,16 +927,20 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   padding: 0;
   cursor: pointer;
 }
-.k-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) and (pointer: fine) {
+  .k-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 .k-link svg {
   flex: none;
   transition: transform var(--dur-fast) var(--ease);
 }
-.k-link:hover svg:last-child {
-  transform: translateX(2px);
+@media (hover: hover) and (pointer: fine) {
+  .k-link:hover svg:last-child {
+    transform: translateX(2px);
+  }
 }
 /* Section: h2 with an optional quiet link on the right, 16px above its content. */
 .k-section + .k-section {
@@ -969,6 +983,10 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   border-radius: 6px;
   transition: background var(--dur-fast) var(--ease);
 }
+/* A row tints while pressed and does not move. */
+.k-row:active:is(a, button) {
+  background: var(--surface-2);
+}
 button.k-row {
   width: 100%;
   font: inherit;
@@ -977,9 +995,11 @@ button.k-row {
   border: 0;
   cursor: pointer;
 }
-a.k-row:hover,
-button.k-row:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  a.k-row:hover,
+  button.k-row:hover {
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
 }
 .k-row-main {
   flex: 1;
@@ -1000,10 +1020,12 @@ button.k-row:hover {
   color: var(--ink-muted);
   transition: transform var(--dur-fast) var(--ease);
 }
-a.k-row:hover .k-row-go,
-button.k-row:hover .k-row-go {
-  transform: translateX(2px);
-  color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  a.k-row:hover .k-row-go,
+  button.k-row:hover .k-row-go {
+    transform: translateX(2px);
+    color: var(--accent);
+  }
 }
 /* Numbers: display face, tabular, label below. */
 .k-num {
@@ -1037,8 +1059,10 @@ button.k-row:hover .k-row-go {
   color: inherit;
   text-decoration: none;
 }
-.k-stats dd a:hover {
-  color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .k-stats dd a:hover {
+    color: var(--accent);
+  }
 }
 /* A clickable Dutch word: Inter, article muted. */
 .k-word-chip {
@@ -1064,18 +1088,25 @@ button.k-row:hover .k-row-go {
 button.k-word-chip {
   cursor: pointer;
 }
-.k-word-chip:hover,
 .k-word-chip[aria-pressed="true"] {
   border-color: color-mix(in srgb, var(--learn) 60%, transparent);
   background: var(--learn-soft);
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-word-chip:hover {
+    border-color: color-mix(in srgb, var(--learn) 60%, transparent);
+    background: var(--learn-soft);
+  }
 }
 .k-word-chip--quiet {
   border-color: var(--hairline);
   background: transparent;
 }
-.k-word-chip--quiet:hover {
-  border-color: var(--line-strong);
-  background: var(--surface-2);
+@media (hover: hover) and (pointer: fine) {
+  .k-word-chip--quiet:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-2);
+  }
 }
 .k-word-art {
   color: var(--ink-muted);
@@ -1104,9 +1135,11 @@ button.k-word-chip {
 .k-toggle:active:not([aria-disabled="true"]) {
   transform: translateY(1px);
 }
-.k-toggle:hover:not([aria-disabled="true"]) {
-  border-color: var(--line-strong);
-  background: var(--surface-2);
+@media (hover: hover) and (pointer: fine) {
+  .k-toggle:hover:not([aria-disabled="true"]) {
+    border-color: var(--line-strong);
+    background: var(--surface-2);
+  }
 }
 .k-toggle[aria-pressed="true"],
 .k-toggle[aria-checked="true"] {
@@ -1370,8 +1403,10 @@ button.k-word-chip {
   cursor: pointer;
   transition: background var(--dur) var(--ease);
 }
-.k-tok:hover {
-  background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .k-tok:hover {
+    background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
 }
 /* Word states use lines at the baseline (text decoration, the to-learn line); grammar uses
    dots further down (see .k-tok--spot), so the two never sit on the same line. */
@@ -1469,10 +1504,14 @@ button.k-word-chip {
     background var(--dur) var(--ease),
     transform var(--dur) var(--ease);
 }
-.k-gmark:hover::before,
 .k-gmark:focus-visible::before,
 .k-gmark[data-open="true"]::before {
   background: var(--state-grammar-line);
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-gmark:hover::before {
+    background: var(--state-grammar-line);
+  }
 }
 .k-gmark:focus-visible {
   outline: 1.5px solid var(--accent);
@@ -1516,8 +1555,10 @@ button.k-word-chip {
   font-size: 13px;
   cursor: pointer;
 }
-.k-inspector-back:hover {
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .k-inspector-back:hover {
+    text-decoration: underline;
+  }
 }
 .k-tok[data-selected="true"],
 .k-tok[data-selected="true"]:focus {
@@ -1614,11 +1655,16 @@ button.k-word-chip {
     transform var(--dur-fast) var(--ease-out);
   z-index: 5;
 }
-.k-cloze-wrap:hover .k-cloze-hint,
 .k-cloze-wrap:focus-within .k-cloze-hint,
 .k-cloze-wrap--pinned .k-cloze-hint {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-cloze-wrap:hover .k-cloze-hint {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
 }
 .k-cloze-hintbtn {
   font-family: var(--font-ui);
@@ -1643,10 +1689,12 @@ button.k-word-chip {
   opacity: 0.6;
   pointer-events: auto;
 }
-.k-cloze-wrap:focus-within .k-cloze-hintbtn:hover {
-  opacity: 1;
-  color: var(--accent);
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .k-cloze-wrap:focus-within .k-cloze-hintbtn:hover {
+    opacity: 1;
+    color: var(--accent);
+    border-color: var(--accent);
+  }
 }
 
 /* ---------- Word inspector ---------- */
@@ -1732,8 +1780,10 @@ button.k-word-chip {
 .k-inspector-actions .k-btn--ghost {
   color: var(--ink-muted);
 }
-.k-inspector-actions .k-btn--ghost:hover:not(:disabled) {
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .k-inspector-actions .k-btn--ghost:hover:not(:disabled) {
+    color: var(--ink);
+  }
 }
 .k-recall {
   font-variant-numeric: tabular-nums;
@@ -1780,20 +1830,14 @@ button.k-word-chip {
   background: var(--surface);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-card);
-  transition:
-    border-color var(--dur) var(--ease),
-    transform var(--dur) var(--ease),
-    box-shadow var(--dur) var(--ease);
+  transition: border-color var(--dur) var(--ease);
 }
-.k-card:hover,
 .k-card:focus-within {
   border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
 }
-/* Card lift on hover (pointer devices only). */
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .k-card:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-lift);
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
   }
 }
 .k-card-title {
@@ -1987,6 +2031,7 @@ svg.lucide {
   border: 1px solid var(--line);
   border-radius: 10px;
   cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 .ex-pair.ex-dutch {
   font-family: var(--font-reading);
@@ -2111,10 +2156,13 @@ svg.lucide {
   cursor: pointer;
   transition:
     background var(--dur) var(--ease),
-    border-color var(--dur) var(--ease);
+    border-color var(--dur) var(--ease),
+    transform var(--dur-fast) var(--ease-out);
 }
-.ex-choice:hover:not(:disabled) {
-  background: var(--surface-2);
+@media (hover: hover) and (pointer: fine) {
+  .ex-choice:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
 }
 /* Flat, like the rest of the app; the border is a bit heavier so an answer still reads as a button. */
 .ex-choice,
@@ -2190,9 +2238,23 @@ svg.lucide {
   border: 2px solid var(--line);
   border-radius: 12px;
   cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 .ex-piece {
   position: relative;
+}
+/* Choices, tiles and pairs press like buttons: down at once, back in --dur-fast. */
+.ex-choice:active:not(:disabled) {
+  transform: translateY(1px);
+  transition-duration: 0s;
+}
+.ex-piece:active:not(:disabled) {
+  transform: translateY(1px);
+  transition-duration: 0s;
+}
+.ex-pair:active:not(:disabled) {
+  transform: translateY(1px);
+  transition-duration: 0s;
 }
 /* The tile's key (1–9), fixed to the tile; only where there is a keyboard. */
 .ex-tile-n {
@@ -2743,9 +2805,11 @@ svg.lucide {
   outline: 1.5px solid var(--accent);
   outline-offset: 1px;
 }
-.k-sbs-en-w:not([data-active]):hover,
-.k-sbs-w.k-tok:not([data-active]):hover {
-  background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .k-sbs-en-w:not([data-active]):hover,
+  .k-sbs-w.k-tok:not([data-active]):hover {
+    background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
 }
 .k-sbs-show {
   font-family: var(--font-ui);
@@ -2761,8 +2825,10 @@ svg.lucide {
   text-decoration: underline dotted color-mix(in srgb, var(--ink-muted) 60%, transparent);
   text-underline-offset: 3px;
 }
-.k-sbs-show:hover {
-  color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .k-sbs-show:hover {
+    color: var(--accent);
+  }
 }
 .k-sbs-show:focus-visible,
 .k-sbs-struct:focus-visible {
@@ -2785,8 +2851,10 @@ svg.lucide {
   color: var(--ink-muted);
   cursor: pointer;
 }
-.k-sbs-struct:hover {
-  color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .k-sbs-struct:hover {
+    color: var(--accent);
+  }
 }
 .k-sbs-struct[aria-pressed="true"] {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
@@ -2846,7 +2914,7 @@ svg.lucide {
   }
 }
 /* With a mouse the symbol is faint until its sentence is pointed at. */
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .k-sbs-row:not(:hover, :focus-within) .k-sbs-struct[aria-pressed="false"] {
     opacity: 0.35;
   }
@@ -3354,7 +3422,11 @@ svg.lucide {
   font-size: 14px;
   cursor: pointer;
 }
-.k-inspector-expand:hover,
 .k-inspector-expand:focus-visible {
   color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-inspector-expand:hover {
+    color: var(--ink);
+  }
 }

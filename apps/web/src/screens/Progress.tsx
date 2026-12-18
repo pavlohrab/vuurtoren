@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, TrendingUp } from "lucide-react";
-import type { ReactNode } from "react";
-import { EmptyState, Skeleton } from "@app/ui";
+import { useEffect, useState, type ReactNode } from "react";
+import { Count, EmptyState, Skeleton } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { groupWeeks, streak, type ActivityWeek, type KnownPoint } from "../services/activity.js";
 import { PageHeader, SectionHeader } from "../shell/PageHeader.js";
@@ -12,7 +12,7 @@ import { WordsRoom } from "./words/WordsRoom.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import "./progress.css";
 
-const fmt = (n: number) => n.toLocaleString();
+const fmt = (n: number) => n.toLocaleString("en");
 const WEEKS = 12;
 /** The known-words line is drawn from this many known words (below it is a flat line). */
 const KNOWN_CHART_MIN = 20;
@@ -35,6 +35,16 @@ export function libraryCoverage(texts: readonly TextListItem[]): number | null {
 export function Progress() {
   const services = useServices();
   const q = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
+  // The counts may be refetched as the page opens (another screen had them). Those show without
+  // a roll, and counts after them (a sync while the page is open) roll: NumberFlow would roll
+  // counts that come in the same render that lets them roll.
+  const [roll, setRoll] = useState(false);
+  const fetched = q.isFetchedAfterMount;
+  useEffect(() => {
+    if (!fetched) return;
+    const frame = requestAnimationFrame(() => setRoll(true));
+    return () => cancelAnimationFrame(frame);
+  }, [fetched]);
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const coverage = texts.data ? libraryCoverage(texts.data) : null;
   const { from }: { from?: string } = useSearch({ from: "/progress" });
@@ -91,15 +101,16 @@ export function Progress() {
       {q.isPending ? (
         <Skeleton style={{ height: 110, borderRadius: 10 }} />
       ) : s ? (
+        // A sync that brings new counts while the page is open rolls them.
         <div className="stat-grid">
           {/* The estimate is only meaningful once there is a collection to read, and words in
               it: below 200 it shows its floor (200), which read as 200 words beside 0 known. */}
           {synced && s.known + s.learning >= 200 ? (
-            <Stat value={fmt(s.vocabEstimate)} label="Estimated vocabulary" />
+            <Stat value={s.vocabEstimate} label="Estimated vocabulary" animated={roll} />
           ) : null}
-          <Stat value={fmt(s.known)} label="Known words" state="known" />
-          <Stat value={fmt(s.learning)} label="Learning" state="learning" />
-          <Stat value={fmt(s.unknown)} label="New words" state="unknown" />
+          <Stat value={s.known} label="Known words" animated={roll} state="known" />
+          <Stat value={s.learning} label="Learning" animated={roll} state="learning" />
+          <Stat value={s.unknown} label="New words" animated={roll} state="unknown" />
           {coverage !== null ? (
             <Stat value={pct(coverage)} label="Words you know in your texts" />
           ) : null}
@@ -138,16 +149,22 @@ export function Progress() {
   );
 }
 
-/** A number; with `state` it opens Words filtered to that state. */
+/**
+ * A number; with `state` it opens Words filtered to that state. A number (not text) rolls to its
+ * new value when sync brings one while the page is open, never when the page opens.
+ */
 function Stat({
-  value,
+  value: raw,
   label,
   state,
+  animated = true,
 }: {
-  value: string;
+  value: number | string;
   label: string;
   state?: "known" | "learning" | "unknown";
+  animated?: boolean;
 }) {
+  const value = typeof raw === "number" ? <Count value={raw} animated={animated} /> : raw;
   if (state) {
     return (
       <Link to="/words/all" search={{ state }} className="stat stat--link">
@@ -407,11 +424,11 @@ function ThisWeek() {
     <section className="k-section progress-section" aria-labelledby="progress-week-h">
       <SectionHeader id="progress-week-h" title="This week" />
       <div className="stat-grid">
-        <Stat value={fmt(sum("reviews"))} label="Cards reviewed" />
-        <Stat value={fmt(sum("added"))} label="Words added" />
-        <Stat value={fmt(sum("pages"))} label="Pages read" />
-        <Stat value={fmt(sum("exercises"))} label="Exercises done" />
-        <Stat value={fmt(days)} label={days === 1 ? "Day in a row" : "Days in a row"} />
+        <Stat value={sum("reviews")} label="Cards reviewed" />
+        <Stat value={sum("added")} label="Words added" />
+        <Stat value={sum("pages")} label="Pages read" />
+        <Stat value={sum("exercises")} label="Exercises done" />
+        <Stat value={days} label={days === 1 ? "Day in a row" : "Days in a row"} />
       </div>
     </section>
   );
@@ -446,7 +463,7 @@ function PracticeSection() {
             Exercises due <ArrowRight size={12} aria-hidden />
           </div>
         </Link>
-        <Stat value={fmt(p.learned)} label="Learned in practice" />
+        <Stat value={p.learned} label="Learned in practice" />
         {p.lastSession ? <Stat value={relativeTime(p.lastSession)} label="Last practiced" /> : null}
       </div>
       <details className="k-disclosure progress-skills">

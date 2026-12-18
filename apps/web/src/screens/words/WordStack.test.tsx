@@ -1,12 +1,26 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import { saveAnswer } from "./WordStack.js";
 import { loadStarterIndex } from "./WordsRoom.js";
+
+/** Every words-left count the stack shows, in order. */
+const left = vi.hoisted(() => [] as number[]);
+vi.mock("@app/ui", async (importOriginal) => {
+  const ui = await importOriginal<typeof import("@app/ui")>();
+  return {
+    ...ui,
+    Count: (props: ComponentProps<typeof ui.Count>) => {
+      if (props.suffix?.includes(" left in ")) left.push(props.value);
+      return ui.Count(props);
+    },
+  };
+});
 
 function setup(url = "/words/all") {
   const services: AppServices = createMockServices({ latencyMs: 0, native: true });
@@ -267,5 +281,54 @@ describe("the word stack's first set and order", () => {
     // The next answer saves the first at once; then the header is asked again.
     await user.keyboard("{ArrowLeft}");
     await waitFor(() => expect(summary.textContent).not.toBe(before));
+  });
+});
+
+describe("the word stack's words left", () => {
+  it("stays down after a saved answer until the level's counts come back with it", async () => {
+    const base = createMockServices({ latencyMs: 0, native: true });
+    // The level's counts read every starter word; they can be held back.
+    let hold: Promise<void> | null = null;
+    let release = () => {};
+    let synced = false;
+    const services: AppServices = {
+      ...base,
+      words: async (opts = {}) => {
+        if (hold && (opts.keys?.length ?? 0) > 1000) await hold;
+        return base.words(opts);
+      },
+      autoSync: async (why) => why === "focus" && synced,
+    };
+    const markKnown = vi.spyOn(services, "markKnown");
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/words/all"] })} />,
+    );
+    const user = userEvent.setup();
+    left.length = 0;
+    await user.click(await screen.findByRole("radio", { name: "A1 · 1–500" }));
+    await waitFor(() => expect(left.length).toBeGreaterThan(0));
+    const start = left.at(-1)!;
+    await ready();
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => expect(left.at(-1)).toBe(start - 1));
+    await ready();
+    left.length = 0;
+    hold = new Promise((done) => (release = done));
+    // Keep learning saves the first answer at once; its counts are asked for again.
+    await user.keyboard("{ArrowLeft}");
+    await waitFor(() => expect(markKnown).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 20));
+    // A sync comes in meanwhile and asks for every count again: the save is done before they are.
+    synced = true;
+    act(() => {
+      dispatchEvent(new Event("focus"));
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    hold = null;
+    release();
+    await new Promise((r) => setTimeout(r, 200));
+    // One word fewer the whole time, never back up for a moment.
+    expect(left).not.toContain(start);
+    expect(left.at(-1)).toBe(start - 1);
   });
 });

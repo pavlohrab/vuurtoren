@@ -47,6 +47,8 @@ import {
   shelfRows,
   sortTexts,
 } from "./library/shelving.js";
+import { useFirstVisit } from "../shell/firstVisit.js";
+import { leaveThen } from "../shell/listMotion.js";
 import { StoriesShelf } from "./library/StoriesShelf.js";
 import { TodaySection } from "./library/TodaySection.js";
 import { TodayStrip } from "./library/TodayStrip.js";
@@ -263,6 +265,13 @@ export function Read() {
 
   const needsAnki = summary.data != null && summary.data.lastSync === null && !summary.data.native;
   const searching = query.trim() !== "";
+  /** The covers of these texts on the page, or only inside `within` (one shelf). */
+  const leaving = (ids: string[], within = ".library") =>
+    ids.flatMap((id) => [
+      ...document.querySelectorAll(`${within} [data-leave-key="${CSS.escape(id)}"]`),
+    ]);
+  // Covers cascade in on the first visit only, and never after a filter, a sort or a search.
+  const first = useFirstVisit("library", [view, shelfPick, sort, query, source].join("\n"));
 
   const toggleSelected = (id: string) =>
     setSelected((s) => {
@@ -326,7 +335,10 @@ export function Read() {
           {
             label: `Remove from "${row.name}"`,
             icon: <MinusCircle size={16} aria-hidden />,
-            onSelect: () => shelve.mutate({ shelf: row, ids: [t.id], add: false }),
+            onSelect: () =>
+              void leaveThen(leaving([t.id], `[data-shelf-id="${CSS.escape(row.id)}"]`), () =>
+                shelve.mutateAsync({ shelf: row, ids: [t.id], add: false }),
+              ).catch(() => {}),
           },
         ]
       : []),
@@ -362,7 +374,7 @@ export function Read() {
   );
 
   const grid = (list: TextListItem[]) => (
-    <ul className="shelf lib-grid" aria-label="All texts">
+    <ul className="shelf lib-grid" aria-label="All texts" data-first={first ? "" : undefined}>
       {list.map((t) => item(t, "grid"))}
     </ul>
   );
@@ -481,6 +493,7 @@ export function Read() {
         <ShelfRowView
           key={row.id}
           row={row}
+          first={first}
           renderItem={(t, extra) => item(t, "shelf", row, extra)}
           shelfMenu={
             shelf
@@ -693,7 +706,11 @@ export function Read() {
           <Button
             variant="danger"
             onClick={() => {
-              if (pendingDelete) remove.mutate(pendingDelete.id);
+              // The cover fades and the rest close up; onError says when the delete fails.
+              if (pendingDelete) {
+                const id = pendingDelete.id;
+                void leaveThen(leaving([id]), () => remove.mutateAsync(id)).catch(() => {});
+              }
               setPendingDelete(null);
             }}
           >
@@ -746,11 +763,14 @@ interface RovingProps {
  */
 function ShelfRowView({
   row,
+  first,
   renderItem,
   shelfMenu,
   onDropTexts,
 }: {
   row: ShelfRow;
+  /** The first visit of this app run: the covers cascade in. */
+  first: boolean;
   renderItem: (t: TextListItem, extra: RovingProps) => ReactNode;
   shelfMenu: MenuItem[] | null;
   onDropTexts?: ((ids: string[], how: DropHow) => void) | undefined;
@@ -788,6 +808,7 @@ function ShelfRowView({
       <section
         className="lib-shelf"
         aria-labelledby={headingId}
+        data-shelf-id={row.id}
         data-own={row.own ? "" : undefined}
         data-drop={over ? "" : undefined}
         data-takes-drop={onDropTexts ? "" : undefined}
@@ -808,7 +829,7 @@ function ShelfRowView({
           ) : null}
         </header>
         {row.texts.length ? (
-          <ul className="lib-row" aria-labelledby={headingId}>
+          <ul className="lib-row" aria-labelledby={headingId} data-first={first ? "" : undefined}>
             {row.texts.map((t, i) =>
               renderItem(t, {
                 tabIndex: i === current ? 0 : -1,

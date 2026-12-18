@@ -19,6 +19,7 @@ import { grammarTopic } from "@app/content";
 import { clearLesson, liveLesson, rememberPracticeReturn } from "./practiceReturn.js";
 import {
   Button,
+  Count,
   EmptyState,
   ExerciseCard,
   ExerciseProgress,
@@ -1001,7 +1002,12 @@ function Session({
         </button>
         <ExerciseProgress done={index + (feedback ? 1 : 0)} total={exercises.length} />
         <span className="practice-count">
-          {index + 1} of {exercises.length}
+          <Count
+            value={index + 1}
+            trend={1}
+            animated={moving(feel)}
+            suffix={` of ${exercises.length}`}
+          />
         </span>
       </div>
       {confirmEnd ? (

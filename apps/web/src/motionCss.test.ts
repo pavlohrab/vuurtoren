@@ -68,3 +68,76 @@ describe("the word sheet (C3)", () => {
     );
   });
 });
+
+describe("presses (E3)", () => {
+  const todayCss = read("src/screens/library/today.css");
+  const onboardingCss = read("src/screens/onboarding/onboarding.css");
+  const PRESS: [string, string][] = [
+    [".practice-option", indexCss],
+    [".today-tile", todayCss],
+    [".ob-choice", onboardingCss],
+  ];
+  it.each(PRESS)("%s presses 1px at once and lets go in --dur-fast", (sel, text) => {
+    const active = cssRules(text).find((r) => r.selector.startsWith(`${sel}:active`))!;
+    expect(active.body).toMatch(/transform:\s*translateY\(1px\)/);
+    expect(active.body).toMatch(/transition-duration:\s*0s/);
+    expect(cssRules(text).find((r) => r.selector === sel)!.body).toMatch(
+      /transform var\(--dur-fast\) var\(--ease-out\)/,
+    );
+  });
+  it("no hover shade outside a hover-capable pointer (E4)", () => {
+    const loose = cssRules(indexCss).filter(
+      (r) =>
+        r.selector.includes(":hover") &&
+        !r.at.some((a) => a.includes("(hover: hover) and (pointer: fine)")),
+    );
+    expect(loose.map((r) => r.selector)).toEqual([]);
+  });
+  it("a tab tints on press and does not move", () => {
+    const tab = cssRules(indexCss).find((r) => r.selector.startsWith(".nav-link:active"))!;
+    expect(tab.body).toMatch(/background:\s*var\(--surface-2\)/);
+    expect(tab.body).not.toMatch(/transform/);
+  });
+  it("the current tab keeps its fill on press", () => {
+    const tab = cssRules(indexCss).find((r) => r.selector.startsWith(".nav-link:active"))!;
+    expect(tab.selector).toMatch(/:not\(\[data-status="active"\],\s*\[data-active\]\)/);
+  });
+});
+
+describe("cascades once (E9, E10)", () => {
+  it("covers cascade at 0, 40, 70, 90, 105 ms with a 6px rise, only on the first visit", () => {
+    const r = cssRules(indexCss).filter((x) => x.selector.includes(".shelf[data-first]"));
+    expect(r.map((x) => /animation-delay:\s*(\d+)ms/.exec(x.body)?.[1]).filter(Boolean)).toEqual([
+      "40",
+      "70",
+      "90",
+      "105",
+    ]);
+    expect(indexCss).toMatch(
+      /@keyframes k-cascade-in\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(6px\)/,
+    );
+  });
+  it("no cover or row cascades without the first-visit mark", () => {
+    const loose = cssRules(indexCss).filter(
+      (x) =>
+        /\.shelf|\.lib-row|\.words-row/.test(x.selector) &&
+        /animation(-name)?:\s*k-(appear|fade-in|cascade-in)/.test(x.body) &&
+        !x.selector.includes("[data-first]"),
+    );
+    expect(loose.map((x) => x.selector)).toEqual([]);
+  });
+});
+
+describe("bars move by scale (I3, I5)", () => {
+  const onboardingCss = read("src/screens/onboarding/onboarding.css");
+  it("the onboarding bar scales in --dur-slow --ease-out; the setup bar is linear", () => {
+    expect(cssRules(onboardingCss).find((r) => r.selector === ".ob-progress b")!.body).toMatch(
+      /transform:\s*scaleX\(var\(--p\)\);[\s\S]*transform-origin:\s*left;[\s\S]*transition:\s*transform var\(--dur-slow\) var\(--ease-out\)/,
+    );
+    expect(
+      cssRules(indexCss).find((r) => r.selector === ".desktop-setup-bar > span")!.body,
+    ).toMatch(
+      /transform:\s*scaleX\(var\(--p\)\);[\s\S]*transition:\s*transform var\(--dur-slow\) linear/,
+    );
+  });
+});

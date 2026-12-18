@@ -87,7 +87,12 @@ export function LibraryItem({
     />
   );
   return (
-    <li className="lib-item" data-variant={variant} data-selected={selected ? "" : undefined}>
+    <li
+      className="lib-item"
+      data-variant={variant}
+      data-selected={selected ? "" : undefined}
+      data-leave-key={t.id}
+    >
       <div className="lib-item-cover">
         {selecting ? (
           <button

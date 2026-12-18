@@ -668,9 +668,8 @@ for (const size of SIZES) {
       await expect(
         chips.getByRole("radio", { name: /^(A1|A2|B1|B2) · /, checked: false }),
       ).not.toHaveCount(0);
-      await expect(page.getByText(`left in ${name}`)).toHaveText(
-        new RegExp(`^\\d+ words? left in ${name}$`),
-      );
+      // Read once, from the line's screen-reader text; the rolling digits never match it.
+      await expect(page.getByText(new RegExp(`^\\d+ words? left in ${name}$`))).toHaveCount(1);
       // The chosen chip is inside its row, not cut off at the right edge.
       await expect
         .poll(async () => {

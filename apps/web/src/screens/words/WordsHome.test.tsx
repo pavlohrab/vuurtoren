@@ -113,3 +113,34 @@ describe("Words while the mode is still loading", () => {
     expect(screen.queryByRole("link", { name: "Start" })).toBeNull();
   });
 });
+
+describe("words left while answers are saved", () => {
+  it("stays down after I know it until the saved count comes back, never back up", async () => {
+    const base = createMockServices({ latencyMs: 0, native: true });
+    let hold: Promise<void> | null = null;
+    let release = () => {};
+    const words: AppServices["words"] = async (opts = {}) => {
+      if (opts.keys && hold) await hold;
+      return base.words(opts);
+    };
+    const { user } = setup("/words/all?layout=cards&level=1", { ...base, words });
+    const summary = await screen.findByLabelText("Where you are");
+    await waitFor(() => expect(summary).toHaveTextContent(/A1 · \d+ of 500 known/));
+    const known = Number(/(\d+) of 500 known/.exec(summary.textContent!)![1]);
+    const left = (n: number) => `${n} words left in A1 · 1–500`;
+    expect(await screen.findByText(left(500 - known))).toBeInTheDocument();
+    await screen.findByRole("group", { name: /Swipe right/ });
+    await user.click(screen.getByRole("button", { name: /I know it/ }));
+    expect(await screen.findByText(left(499 - known))).toBeInTheDocument();
+    // The next answer saves the first; its count is not back from the store yet.
+    hold = new Promise((done) => (release = done));
+    await user.click(await screen.findByRole("button", { name: /Keep learning/ }));
+    await screen.findByText(/Kept for learning/);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByText(left(499 - known))).toBeInTheDocument();
+    hold = null;
+    release();
+    await waitFor(() => expect(summary).toHaveTextContent(`A1 · ${known + 1} of 500 known`));
+    expect(screen.getByText(left(499 - known))).toBeInTheDocument();
+  });
+});

@@ -3,15 +3,16 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
+import { forgetVisits } from "../../shell/firstVisit.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
-import { groupMeanings, loadRows, nextIn, parseSource, type WordRow } from "./Words.js";
+import { groupMeanings, leavesView, loadRows, nextIn, parseSource, type WordRow } from "./Words.js";
 
 function setup(url: string, patch: Partial<AppServices> = {}) {
   const services: AppServices = { ...createMockServices({ latencyMs: 0 }), ...patch };
   const history = createMemoryHistory({ initialEntries: [url] });
-  render(<App services={services} history={history} />);
-  return { services, history, user: userEvent.setup() };
+  const { unmount } = render(<App services={services} history={history} />);
+  return { services, history, unmount, user: userEvent.setup() };
 }
 
 describe("parseSource", () => {
@@ -44,6 +45,14 @@ describe("groupMeanings", () => {
   it("keeps meanings together where the first was, without their word", () => {
     const out = groupMeanings([row("bank~bench"), row("fiets"), row("bank~money")]);
     expect(out.map((r) => r.key)).toEqual(["bank~bench", "bank~money", "fiets"]);
+  });
+});
+
+describe("leavesView", () => {
+  it("a word marked known leaves Learning but stays in All", () => {
+    expect(leavesView("learning", "known")).toBe(true);
+    expect(leavesView("all", "known")).toBe(false);
+    expect(leavesView("new", "seen")).toBe(false);
   });
 });
 
@@ -120,6 +129,35 @@ describe("Words", () => {
     await waitFor(async () => expect(await services.suggestedWords()).toEqual([]));
     expect((await services.inspectWord("reis")).inAnki).toBe(true);
     await waitFor(() => expect(screen.queryByRole("button", { name: /words? to add/ })).toBeNull());
+  });
+
+  it("rows cascade on the first load only, never after a search", async () => {
+    forgetVisits();
+    const { user } = setup("/words/all?state=all");
+    const body = await screen.findByRole("rowgroup", { name: /words/i });
+    expect(body).toHaveAttribute("data-first");
+    await user.type(screen.getByRole("searchbox"), "h");
+    expect(body).not.toHaveAttribute("data-first");
+  });
+
+  it("rows from Show more do not cascade on the first visit", async () => {
+    forgetVisits();
+    const { user } = setup("/words/all?state=all");
+    const body = await screen.findByRole("rowgroup", { name: /words/i });
+    expect(body).toHaveAttribute("data-first");
+    await user.click(await screen.findByRole("button", { name: "Show more" }));
+    expect(body).not.toHaveAttribute("data-first");
+  });
+
+  it("rows do not cascade when the list is opened again", async () => {
+    forgetVisits();
+    const first = setup("/words/all?state=all");
+    await screen.findByRole("rowgroup", { name: /words/i });
+    first.unmount();
+    setup("/words/all?state=all");
+    expect(await screen.findByRole("rowgroup", { name: /words/i })).not.toHaveAttribute(
+      "data-first",
+    );
   });
 
   it("filters by state from the URL and shows a removable chip", async () => {
@@ -355,5 +393,32 @@ describe("the sentence of a met meaning", () => {
     expect(met[0]).toMatchObject({ sentence: row.sentence, sentenceHighlight: [13, 17] });
     const all = await loadRows(services, null, { view: "all", limit: 10 });
     expect(all[0]!.sentence).toBeUndefined();
+  });
+});
+
+describe("rows leave after an action without a known new state (E15)", () => {
+  it("Stop ignoring fades the row out of Ignored", async () => {
+    const faded: Element[] = [];
+    Element.prototype.animate = vi.fn(function (this: Element, frames: unknown) {
+      if (JSON.stringify(frames).includes('"opacity":0')) faded.push(this);
+      return { finished: Promise.resolve(), cancel: () => {} };
+    }) as never;
+    try {
+      // Anki has utrecht as a word to learn: Stop ignoring takes it out of Ignored.
+      const base = createMockServices({ latencyMs: 0 });
+      const { user } = setup("/words/all?layout=list&state=ignored&word=utrecht", {
+        ...base,
+        resetWordState: async (key) => void (await base.learnNext(await base.inspectWord(key))),
+      });
+      await screen.findByRole("button", { name: "Open utrecht" });
+      const panel = await screen.findByRole("complementary", { name: "Inspector" });
+      await user.click(await within(panel).findByRole("button", { name: "Stop ignoring" }));
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Open utrecht" })).toBeNull(),
+      );
+      expect(faded.map((el) => el.getAttribute("data-leave-key"))).toContain("utrecht");
+    } finally {
+      delete (Element.prototype as Partial<Element>).animate;
+    }
   });
 });

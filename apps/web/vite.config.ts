@@ -127,5 +127,10 @@ export default defineConfig({
     // Screen tests render whole pages (stories and their data included); on a busy machine 5 s is
     // too tight. A real hang still fails.
     testTimeout: 15_000,
+    // NumberFlow asks esm-env whether it runs in a browser. Vitest answers no, so it would also
+    // write its number into the page as text for the server; tests then read every count twice.
+    // jsdom is our browser here.
+    alias: [{ find: /^esm-env\/browser$/, replacement: "esm-env/node" }],
+    server: { deps: { inline: ["@number-flow/react", "number-flow", "esm-env"] } },
   },
 });

@@ -139,6 +139,18 @@ describe("Practice start view", () => {
     await waitFor(() => expect(history.location.search).not.toContain("start"));
   });
 
+  it("the lesson count does not roll with Movement off", async () => {
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: false }));
+    const { user } = setup();
+    await begin(user);
+    expect(await screen.findByText(`1 of ${MOCK_EXERCISES.length}`)).toBeInTheDocument();
+    expect(document.querySelector(".practice-count .k-count")).toHaveAttribute(
+      "data-motion",
+      "off",
+    );
+    localStorage.removeItem("vuurtoren.practice.feel");
+  });
+
   it("a lesson left for a grammar page goes on where it was", async () => {
     const { user, history, services } = setup();
     await begin(user);

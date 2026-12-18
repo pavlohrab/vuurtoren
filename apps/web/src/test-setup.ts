@@ -44,6 +44,8 @@ if (typeof window !== "undefined") {
   Element.prototype.hasPointerCapture ??= () => false;
   Element.prototype.setPointerCapture ??= () => {};
   Element.prototype.releasePointerCapture ??= () => {};
+  // NumberFlow (counts) asks its shadow root for running animations; jsdom runs none.
+  ShadowRoot.prototype.getAnimations ??= () => [];
 }
 
 // Routes are code-split: the first findBy in a file also pays for a cold screen import, which

@@ -582,3 +582,341 @@ test("D4: under reduced motion a toast fades in where it rests", async ({ page }
   expect(o).toEqual([...o].sort((a, b) => a - b));
   await expect(page.locator(".k-toast")).toHaveCSS("opacity", "1");
 });
+
+/** Starts the demo lesson; its first exercise is "de gracht", and "1 canal" is right. */
+async function demoLesson(page: Page): Promise<Locator> {
+  await page.goto("/?demo");
+  await page.goto("/practice?demo");
+  await page.getByRole("button", { name: /^Start/ }).click();
+  return page.getByRole("button", { name: "1 canal" });
+}
+
+test("E3: a pressed choice sits 1px down (412)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  const choice = await demoLesson(page);
+  await finishAll(page);
+  const box = (await choice.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(choice).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 1)");
+  await still(page, info, "e3-press-412");
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  await expect(choice).toHaveCSS("transform", "none");
+});
+
+test("E4: a choice shades under a mouse (1440)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const choice = await demoLesson(page);
+  await finishAll(page);
+  const before = await choice.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await choice.hover();
+  await expect
+    .poll(() => choice.evaluate((el) => getComputedStyle(el).backgroundColor))
+    .not.toBe(before);
+  await still(page, info, "e4-hover-1440");
+});
+
+/** Running animations on elements that match `selector` (not their children: a cover's meter fills on its own). */
+const animationsOn = (page: Page, selector: string) =>
+  page.evaluate(
+    (sel) =>
+      document
+        .getAnimations()
+        .filter((a) => !!(a.effect as KeyframeEffect | null)?.target?.matches(sel)).length,
+    selector,
+  );
+
+for (const w of WIDTHS) {
+  test(`E9: covers cascade on the first visit only (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await page.goto("/?demo");
+    const covers = page.locator(".lib-row[data-first] > .lib-item");
+    await expect(covers.first()).toBeAttached({ timeout: 20000 });
+    expect(await animationsOn(page, ".lib-row > *")).toBeGreaterThan(0);
+    await freezeAt(page, 60);
+    await covers.first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await still(page, info, `e9-first-${w}`);
+    await finishAll(page);
+    await page.locator(".nav-link", { hasText: "Words" }).first().click();
+    await expect(page).toHaveURL(/\/words/);
+    await page.locator(".nav-link", { hasText: "Read" }).first().click();
+    await expect(page.locator(".lib-row > .lib-item").first()).toBeVisible();
+    await expect(page.locator(".lib-row[data-first]")).toHaveCount(0);
+    expect(await animationsOn(page, ".lib-row > *")).toBe(0);
+  });
+}
+
+test("E10: Words rows show at once while searching (1440)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?demo");
+  await page.goto("/words/all?group=none&state=all&demo");
+  await expect(page.locator(".words-row").first()).toBeVisible({ timeout: 20000 });
+  await finishAll(page);
+  await page.getByRole("searchbox").fill("huis");
+  await expect(page.locator(".words-table tbody")).not.toHaveAttribute("data-first");
+  await expect(page.locator(".words-row").first()).toBeVisible();
+  expect(await animationsOn(page, ".words-row")).toBe(0);
+});
+
+/**
+ * Opens Delete for the first text on the De Opmaat shelf. Returns the cover that leaves and the
+ * one after it, found by their keys (the open dialog hides the shelf's region from roles).
+ */
+async function deleteFirstText(page: Page): Promise<{ gone: Locator; next: Locator }> {
+  const shelf = page.getByRole("region", { name: "De Opmaat" });
+  await expect(shelf).toBeVisible({ timeout: 20000 });
+  await page.waitForLoadState("networkidle");
+  await finishAll(page);
+  const items = shelf.locator(".lib-row > .lib-item");
+  const goneId = await items.nth(0).getAttribute("data-leave-key");
+  const nextId = await items.nth(1).getAttribute("data-leave-key");
+  const row = page
+    .locator(`.lib-shelf[data-shelf-id] .lib-row:has([data-leave-key="${goneId}"])`)
+    .filter({ has: page.locator(`[data-leave-key="${nextId}"]`) });
+  const gone = row.locator(`[data-leave-key="${goneId}"]`);
+  const next = row.locator(`[data-leave-key="${nextId}"]`);
+  await gone.scrollIntoViewIfNeeded();
+  await gone.getByRole("button", { name: /^More for / }).click();
+  await page.getByRole("menuitem", { name: /Delete/ }).click();
+  return { gone, next };
+}
+/** A computed transform that moves the element (the cascade's end, an identity matrix, does not). */
+const moved = (t: string) => t !== "none" && t !== "matrix(1, 0, 0, 1, 0, 0)";
+const confirmDelete = (page: Page) =>
+  page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+/** Animations on `el` that fade it (held or running). */
+const fadingOn = (el: Locator) =>
+  el.evaluate(
+    (node) =>
+      node
+        .getAnimations()
+        .filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => "opacity" in k))
+        .length,
+  );
+
+for (const w of WIDTHS) {
+  test(`E15: a deleted text fades and the rest close up (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await page.goto("/?demo");
+    const { gone, next } = await deleteFirstText(page);
+    const id = await gone.getAttribute("data-leave-key");
+    await holdNext(page, ".lib-row", 100, () => confirmDelete(page));
+    expect(await gone.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0);
+    await still(page, info, `e15-leave-${w}`);
+    // One evaluate plays the held animations and watches from that frame on, so a busy machine
+    // cannot start the watch late. The next cover: does it close up (a transform animation, or a
+    // moved transform when a frame lands on it) and come to rest? The deleted one: once faded,
+    // does it ever show again before the list drops it (a flash)?
+    const [n, g] = [(await next.elementHandle())!, (await gone.elementHandle())!];
+    const { closedUp, rest, flash } = await page.evaluate(
+      ([nextEl, goneEl]) =>
+        new Promise<{ closedUp: boolean; rest: string; flash: boolean }>((done) => {
+          let closedUp = false;
+          let faded = false;
+          let flash = false;
+          const still = (t: string) => t === "none" || t === "matrix(1, 0, 0, 1, 0, 0)";
+          for (const a of document.getAnimations()) a.play();
+          const t0 = performance.now();
+          const read = () => {
+            const t = getComputedStyle(nextEl).transform;
+            if (
+              !still(t) ||
+              nextEl
+                .getAnimations()
+                .some((a) =>
+                  (a.effect as KeyframeEffect).getKeyframes().some((k) => "transform" in k),
+                )
+            )
+              closedUp = true;
+            if (goneEl.isConnected) {
+              const cs = getComputedStyle(goneEl);
+              const shown = cs.display !== "none" && Number(cs.opacity) > 0.5;
+              if (faded && shown) flash = true;
+              if (!shown) faded = true;
+            }
+            if (
+              performance.now() - t0 > 1500 &&
+              !nextEl.getAnimations().some((a) => a.playState === "running")
+            )
+              done({ closedUp, rest: t, flash });
+            else requestAnimationFrame(read);
+          };
+          read();
+        }),
+      [n, g] as const,
+    );
+    expect(flash).toBe(false);
+    expect(closedUp).toBe(true);
+    expect(moved(rest)).toBe(false);
+    await expect(page.locator(`[data-leave-key="${id}"]`)).toHaveCount(0);
+  });
+}
+
+test("E15: under reduced motion the rest do not move (412)", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/?demo");
+  const { gone, next } = await deleteFirstText(page);
+  const id = await gone.getAttribute("data-leave-key");
+  const transforms = next.evaluate(
+    (el) =>
+      new Promise<string[]>((done) => {
+        const out: string[] = [];
+        const t0 = performance.now();
+        const read = () => {
+          out.push(getComputedStyle(el).transform);
+          if (performance.now() - t0 > 600) done(out);
+          else requestAnimationFrame(read);
+        };
+        read();
+      }),
+  );
+  await confirmDelete(page);
+  expect((await transforms).filter(moved)).toEqual([]);
+  await expect(page.locator(`[data-leave-key="${id}"]`)).toHaveCount(0);
+});
+
+test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?demo");
+  await page.goto("/words/all?group=none&state=learning&demo");
+  const rows = page.locator(".words-row");
+  await expect(rows.nth(1)).toBeVisible({ timeout: 20000 });
+  await finishAll(page);
+  const row = rows.first();
+  const key = await row.getAttribute("data-leave-key");
+  await row.click();
+  const leaving = page.locator(`.words-row[data-leave-key="${key}"]`);
+  await holdNext(page, ".words-table", 60, () =>
+    page.getByRole("button", { name: "I know it" }).click(),
+  );
+  expect(await fadingOn(leaving)).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) a.play();
+  });
+  await expect(leaving).toHaveCount(0);
+  // A filter: the list changes, nothing animates.
+  await finishAll(page);
+  await page.goto("/words/all?group=none&state=learning&demo");
+  await expect(rows.first()).toBeVisible();
+  await page.getByRole("button", { name: /Remove filter Showing: Learning/ }).click();
+  await expect(page).not.toHaveURL(/state=learning/);
+  await expect(rows.first()).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        document
+          .getAnimations()
+          .filter(
+            (a) =>
+              a.playState === "running" &&
+              !!(a.effect as KeyframeEffect).target?.closest(".words-table"),
+          ).length,
+    ),
+  ).toBe(0);
+});
+
+/**
+ * Does `act`, then holds the roll of the NumberFlow inside `selector` (its animations live in
+ * its shadow root) and every other running animation `ms` in.
+ */
+async function holdRoll(page: Page, selector: string, ms: number, act: () => Promise<void>) {
+  const held = page.evaluate(
+    ([sel, t]) =>
+      new Promise<void>((done, fail) => {
+        const t0 = performance.now();
+        const look = () => {
+          const host = document.querySelector(`${sel} number-flow-react`);
+          const rolls = host?.shadowRoot?.getAnimations() ?? [];
+          if (!rolls.length) {
+            // A throw here would land in the frame callback, not the promise: the test hung.
+            if (performance.now() - t0 > 5000) return fail(new Error("no roll"));
+            return void requestAnimationFrame(look);
+          }
+          for (const a of [...document.getAnimations(), ...rolls]) {
+            if (!Number.isFinite(a.effect?.getComputedTiming().endTime)) continue;
+            a.pause();
+            a.currentTime = t;
+          }
+          done();
+        };
+        look();
+      }),
+    [selector, ms] as const,
+  );
+  await act();
+  await held;
+}
+
+test("G11: the lesson count rolls to the next number (412)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true })),
+  );
+  const choice = await demoLesson(page);
+  await expect(page.getByText(/^1 of \d+$/)).toHaveCount(1);
+  await choice.click();
+  await finishAll(page);
+  await holdRoll(page, ".practice-count", 150, () => page.locator(".ex-continue").click());
+  await still(page, info, "g11-count-412");
+  await finishAll(page);
+  await expect(page.getByText(/^2 of \d+$/)).toHaveCount(1);
+});
+
+test("H12: the words-left count rolls when a word goes (412)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/?demo");
+  await page.goto("/words/all?layout=cards&level=1&demo");
+  const line = page.getByText(/^\d+ words? left in /);
+  await expect(line).toHaveCount(1, { timeout: 20000 });
+  const before = Number((await line.textContent())!.split(" ")[0]!.replace(/,/g, ""));
+  await finishAll(page);
+  await holdRoll(page, ".word-stack-count", 150, () =>
+    page.getByRole("button", { name: "I know it" }).click(),
+  );
+  await still(page, info, "h12-left-412");
+  await finishAll(page);
+  await expect(
+    page.getByText(new RegExp(`^${(before - 1).toLocaleString("en")} words? left in `)),
+  ).toHaveCount(1);
+});
+
+test("I11: Progress numbers do not roll when the page opens (1440)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?demo");
+  await page.goto("/progress?demo");
+  const stat = page.locator(".stat-value .k-count").first();
+  await expect(stat).toBeVisible({ timeout: 20000 });
+  await page.waitForLoadState("networkidle");
+  const rolling = await page.evaluate(
+    () =>
+      [...document.querySelectorAll(".stat-value number-flow-react")].flatMap(
+        (el) => el.shadowRoot?.getAnimations() ?? [],
+      ).length,
+  );
+  expect(rolling).toBe(0);
+  await still(page, info, "i11-stats-1440");
+});
+
+for (const w of WIDTHS) {
+  test(`I3: the onboarding bar grows by scale (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await page.goto("/welcome");
+    await expect(page.getByText("Step 1 of 2")).toBeVisible({ timeout: 20000 });
+    const bar = page.locator(".ob-progress b");
+    await expect(bar).toHaveCSS("transform", "matrix(0.5, 0, 0, 1, 0, 0)");
+    await finishAll(page);
+    await holdNext(page, ".ob-progress", 150, () =>
+      page.getByRole("button", { name: "No" }).click(),
+    );
+    const mid = await bar.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    expect(mid).toBeGreaterThan(0.5);
+    expect(mid).toBeLessThan(1);
+    await still(page, info, `i3-bar-${w}`);
+    await finishAll(page);
+    await expect(bar).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  });
+}

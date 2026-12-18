@@ -154,6 +154,15 @@ describe("onboarding", () => {
     expect(screen.getByText("Step 2 of 2")).toBeVisible();
   });
 
+  it("the step bar fills by scale, not width (I3)", async () => {
+    setup();
+    await screen.findByRole("heading", { name: "Do you use Anki?" });
+    expect(screen.getByText("Step 1 of 2")).toBeVisible();
+    const bar = document.querySelector<HTMLElement>(".ob-progress b")!;
+    expect(bar.style.getPropertyValue("--p")).toBe("0.5");
+    expect(bar.style.width).toBe("");
+  });
+
   it("no Anki: three steps to a story at your level, no Anki and no deck questions", async () => {
     const ankiStatus = vi.fn(async () => ({ connected: true, state: "connected" as const }));
     const { user, saveLanguageProfile, history } = setup({ ankiStatus });

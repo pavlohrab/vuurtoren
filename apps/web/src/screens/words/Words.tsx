@@ -47,6 +47,8 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import type { WordInfo } from "@app/db";
+import { useFirstVisit } from "../../shell/firstVisit.js";
+import { leaveThen } from "../../shell/listMotion.js";
 import { PageHeader } from "../../shell/PageHeader.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { useShell } from "../../shell/ShellContext.js";
@@ -125,6 +127,11 @@ function inView(view: WordsView, r: { state: WordState; hasCard?: boolean | unde
   if (view === "decide") return fresh && !r.hasCard;
   if (view === "new") return fresh;
   return r.state === view;
+}
+
+/** A word whose state became `state` no longer belongs in `view`: its row leaves (E15). */
+export function leavesView(view: WordsView, state: WordState): boolean {
+  return !inView(view, { state });
 }
 
 /** Optional table columns, off by default; the choice is remembered on this device. */
@@ -441,6 +448,12 @@ function WordsList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
   const [limit, setLimit] = useState(PAGE_SIZE);
+  // Rows fade in on the first load only; a filter, a keystroke or Show more shows the new rows
+  // at once.
+  const first = useFirstVisit(
+    "words",
+    [view, params.source, params.level, params.group, draft, limit].join("\n"),
+  );
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [columns, setColumns] = useState<WordColumns>(readColumns);
@@ -545,7 +558,31 @@ function WordsList() {
       : loaded;
   const dictionary = useWordEntry(entry?.lemma, entry?.pos ?? "");
   const audio = useReaderAudio();
-  const actions = useWordActions("reading");
+  // A word the learner's own action takes out of this view leaves its row, and the rows below
+  // close up; the list refetches after that. Reset, Learn next and the Undos do not say the
+  // word's new state: it is read from the store first. The reader's pages refresh as they did.
+  const tableRef = useRef<HTMLTableElement>(null);
+  const stateNow = async (key: string) =>
+    (await services.words({ keys: [key.split("~")[0]!], withMeanings: true })).find(
+      (w) => w.key === key,
+    )?.state;
+  const actions = useWordActions("reading", async (key, change) => {
+    const state =
+      change ??
+      (view === "all" || view === "due" ? undefined : await stateNow(key).catch(() => {}));
+    return Promise.all([
+      qc.invalidateQueries({ queryKey: ["reading"] }),
+      state && leavesView(view, state)
+        ? leaveThen(
+            [
+              ...(tableRef.current?.querySelectorAll(`[data-leave-key="${CSS.escape(key)}"]`) ??
+                []),
+            ],
+            () => qc.invalidateQueries({ queryKey: ["words"] }),
+          )
+        : undefined,
+    ]);
+  });
 
   useEffect(() => {
     setInspectorAvailable(Boolean(word));
@@ -1024,7 +1061,7 @@ function WordsList() {
         ) : (
           <>
             <div className="words-table-wrap">
-              <table className="data-table words-table">
+              <table className="data-table words-table" ref={tableRef}>
                 <thead>
                   <tr>
                     {selecting ? (
@@ -1048,7 +1085,7 @@ function WordsList() {
                     {columns.decks ? <th className="words-col-decks">Decks</th> : null}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody aria-label="Words" data-first={first ? "" : undefined}>
                   {groups.map((g) => (
                     <Fragment key={String(g.level)}>
                       {g.level !== undefined && index.data ? (
@@ -1061,6 +1098,7 @@ function WordsList() {
                       {g.rows.map((w) => (
                         <tr
                           key={w.key}
+                          data-leave-key={w.key}
                           aria-selected={w.key === word}
                           {...(w.meaning ? { "data-meaning": "" } : {})}
                           className="words-row"
