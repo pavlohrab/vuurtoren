@@ -169,14 +169,17 @@ export function Review() {
   // once per card: a fetch that changes the card's sentence or clips does not start it again.
   const wordSaid = useRef("");
   const sentenceSaid = useRef("");
+  // A fetch during the word runs this again: that run waits for the same word to end too.
+  const wordDone = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
     if (!cardKey || !wordFirst) return;
     let stopped = false;
     void (async () => {
       if (autoWord && wordSaying && wordSaid.current !== cardKey) {
         wordSaid.current = cardKey;
-        await play("word", wordSaying);
+        wordDone.current = play("word", wordSaying);
       }
+      await wordDone.current;
       if (stopped || !autoSentence || !sentenceSaying || sentenceSaid.current === cardKey) return;
       await new Promise((r) => setTimeout(r, SENTENCE_PAUSE_MS));
       if (stopped || sentenceSaid.current === cardKey) return;

@@ -11,18 +11,27 @@ import { sanitizeCardHtml } from "./sanitize.js";
 // What was played, in order ("word-demo1", "sentence-demo1"). The play buttons also fetch clips
 // ahead to know whether there is anything to play, so fetching is not playing.
 const said = vi.hoisted(() => [] as string[]);
+// A word clip this long (ms), when set: its end is logged too ("end word-demo1").
+const wordMs = vi.hoisted(() => ({ value: 0 }));
 vi.mock("../../audio/play.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../audio/play.js")>();
   return {
     ...real,
-    say: (...args: Parameters<typeof real.say>) => {
-      said.push(args[0].clip ?? args[0].text ?? "");
+    say: async (...args: Parameters<typeof real.say>) => {
+      const id = args[0].clip ?? args[0].text ?? "";
+      said.push(id);
+      if (wordMs.value && id.startsWith("word-")) {
+        await new Promise((r) => setTimeout(r, wordMs.value));
+        said.push(`end ${id}`);
+        return "clip" as const;
+      }
       return real.say(...args);
     },
   };
 });
 beforeEach(() => {
   said.length = 0;
+  wordMs.value = 0;
 });
 
 function setup(path = "/review", patch: Partial<AppServices> = {}) {
@@ -258,6 +267,27 @@ describe("Review", () => {
     expect(await screen.findByText("Mijn fiets is nieuw.")).toBeVisible();
     await new Promise((r) => setTimeout(r, 800));
     expect(said).toEqual(["word-demo1", "sentence-demo1"]);
+  });
+
+  it("lets a long word end before its sentence when the queue comes again during the word", async () => {
+    wordMs.value = 1500;
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const full = await base.reviewQueue();
+    let calls = 0;
+    const reviewQueue = vi.fn(async () => {
+      calls++;
+      const cards = full.cards.map((c, i) =>
+        i === 0 && calls > 1 ? { ...c, sentence: "Mijn fiets is nieuw." } : { ...c },
+      );
+      return { ...full, cards, remaining: cards.length + calls };
+    });
+    setup("/review", { ...base, reviewQueue });
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(said).toEqual(["word-demo1"]));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByText("Mijn fiets is nieuw.")).toBeVisible();
+    await waitFor(() => expect(said).toHaveLength(3), { timeout: 4000 });
+    expect(said).toEqual(["word-demo1", "end word-demo1", "sentence-demo1"]);
   });
 
   it("says a template card's word once with the answer, across a fetch of the queue", async () => {
