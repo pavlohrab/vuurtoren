@@ -1,5 +1,6 @@
 import io
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw, ImageFont
@@ -10,8 +11,9 @@ from test_pdf import DUTCH, make_pdf
 from vuurtoren_nlp import ocr as ocr_module
 from vuurtoren_nlp import rapid, scan_read
 from vuurtoren_nlp.app import app
-from vuurtoren_nlp.models import ScanWord
+from vuurtoren_nlp.models import ScanPage, ScanWord
 from vuurtoren_nlp.ocr import PageRows, words_to_text
+from vuurtoren_nlp.straighten import skew_angle
 
 client = TestClient(app)
 HAS_RAPIDOCR = rapid.available()
@@ -106,6 +108,7 @@ class FakeScanReader:
 
     def __init__(self) -> None:
         self.seen: list[tuple[tuple[int, int], object]] = []
+        self.photos: list[Image.Image] = []
 
     def available(self) -> bool:
         return True
@@ -115,6 +118,7 @@ class FakeScanReader:
 
     def read_page(self, photo: Image.Image, hint: object, regions: object = ()) -> list[ScanWord]:
         self.seen.append((photo.size, hint))
+        self.photos.append(photo.copy())
         title = scan_line("Titel van het stuk", 100, 300, block=0, line=0, h=60, cw=30)
         body = [
             scan_line(t, 100, 450 + 45 * i, block=1, line=i + 1)
@@ -221,3 +225,68 @@ def test_a_mixed_pdf_joins_its_pages_in_order(fake_scan) -> None:
     assert [p["n"] for p in body["review"]["pages"]] == [1, 2, 3]
     assert [p["confidence"] for p in body["review"]["pages"]] == [1.0, 0.9, 1.0]
     assert all(p["image"].startswith("data:image/webp;base64,") for p in body["review"]["pages"])
+
+
+def _skewed_png() -> bytes:
+    pytest.importorskip("cv2")
+    from test_straighten import text_page
+
+    buf = io.BytesIO()
+    text_page().rotate(3, expand=True, fillcolor="white").save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _skew(img: Image.Image) -> float:
+    return abs(skew_angle(np.asarray(img.convert("L"))))
+
+
+def test_a_skewed_photo_is_straightened_before_the_scan_route_reads_it(fake_scan) -> None:
+    r = client.post("/ocr", files={"file": ("a.png", _skewed_png(), "image/png")})
+    assert r.status_code == 200, r.text
+    assert _skew(fake_scan.photos[0]) < 0.5
+
+
+def test_ocr_page_straightens_a_photo_without_a_hint_only(
+    fake_scan, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VUURTOREN_NLP_AUTH", "off")
+    monkeypatch.delenv("VUURTOREN_NLP_TOKEN", raising=False)
+    photo = _skewed_png()
+    r = client.post("/ocr/page", files={"photo": ("p.png", photo, "image/png")}, data={"n": "1"})
+    assert r.status_code == 200, r.text
+    assert _skew(fake_scan.photos[0]) < 0.5
+    # A scanner page comes with ML Kit's layout: it is read as the phone sent it.
+    hint = ScanPage(n=1, width=10, height=10, words=[]).model_dump_json()
+    r = client.post(
+        "/ocr/page", files={"photo": ("p.png", photo, "image/png")}, data={"n": "1", "hint": hint}
+    )
+    assert r.status_code == 200, r.text
+    assert _skew(fake_scan.photos[1]) > 2
+
+
+def test_a_mixed_pdf_merges_the_text_layer_outline_and_the_scan_outline(fake_scan) -> None:
+    story = ["Het was een mooie dag in de stad en wij gingen samen naar de markt.", *DUTCH]
+    pdf = make_pdf([["Hoofdstuk 1", *story], [""]], bookmarks=[(0, 0, "Hoofdstuk 1")])
+    r = client.post("/ocr", files={"file": ("m.pdf", pdf, "application/pdf")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    text = body["text"]
+    assert text.startswith("Hoofdstuk 1\n\n") and text.endswith(SCAN_TEXT)
+    scan = len(text) - len(SCAN_TEXT)  # ASCII: UTF-16 offsets are the same
+    assert body["outline"] == [
+        {"level": 1, "text": "Hoofdstuk 1", "char": 0},
+        {"level": 1, "text": "Titel van het stuk", "char": scan},
+    ]
+
+
+def test_a_mixed_pdf_whose_text_layer_outline_is_unknown_sends_none(
+    fake_scan, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import vuurtoren_nlp.pdf as pdf_module
+
+    monkeypatch.setattr(pdf_module, "_outline", lambda pdf, text, *a: (text, None))
+    r = client.post("/ocr", files={"file": ("m.pdf", make_pdf([DUTCH, [""]]), "application/pdf")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert "outline" not in body
+    assert body["text"].endswith(SCAN_TEXT) and body["blocks"]

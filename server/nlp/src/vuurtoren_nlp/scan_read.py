@@ -6,9 +6,10 @@ mobile detection with the Latin recognition model, run by RapidOCR on ONNX Runti
 (``.plan/notes/mlkit/compare-3.md``, "Engine choice" in ``design.md``); its model files are in
 ``scan_models``.
 
-The photo is read as the phone sends it. It is **not** straightened (``straighten_page``):
+A scanner page is read as the phone sends it. It is **not** straightened (``straighten_page``):
 Google's scanner has already cropped and flattened the page, and straightening would move the
-words away from ML Kit's boxes.
+words away from ML Kit's boxes. A photo without ML Kit's layout is straightened first
+(:func:`page_image`).
 
 The layout hint is ML Kit's reading of the same page on the phone. Only its blocks are used,
 never its letters: the engine reads lines well but cannot tell two columns apart, and ML Kit's
@@ -379,10 +380,23 @@ def _detect(img: Image.Image) -> tuple[list[Region], list[ScanRegion], str | Non
     return found, regions, layout_detect.NAME
 
 
+def page_image(img: Image.Image, hint: ScanPage | None) -> Image.Image:
+    """The upright image a page is read from. A scanner page (with ML Kit's layout as ``hint``)
+    is read as the phone sent it; a photo without one (chosen on the computer, or a page of a
+    scanned PDF) is first straightened like ``/ocr`` pages
+    (:func:`vuurtoren_nlp.straighten.straighten_page`; a flat scan passes unchanged)."""
+    if hint is not None:
+        return img
+    from vuurtoren_nlp.straighten import straighten_page
+
+    return straighten_page(img).image
+
+
 def read_photo(img: Image.Image, n: int, hint: ScanPage | None) -> ScanPage:
     """Page ``n`` from its upright photo: the engine's words and the detector's regions.
 
     ``hint`` is ML Kit's reading of the page, if the phone sent one; the page then has its size.
+    ``img`` is the image to read, as :func:`page_image` gives it.
     The detector runs before the engine, not inside it: each takes ``_run_lock``.
     """
     rd = reader()

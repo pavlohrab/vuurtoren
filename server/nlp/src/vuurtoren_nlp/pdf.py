@@ -17,7 +17,7 @@ import threading
 import time
 from bisect import bisect_left, bisect_right
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING
 
 from vuurtoren_nlp.cleanup import clean_page_lines, normalize_text, running_lines
@@ -155,6 +155,29 @@ def extract_pdf(data: bytes) -> dict[str, object]:
         "needs_ocr": needs_ocr,
         "outline": outline,
     }
+
+
+def layer_text(
+    data: bytes, pages: Sequence[int], texts: Sequence[str]
+) -> tuple[str, list[dict] | None]:
+    """Some pages of a PDF read from their text layer, as :func:`extract_pdf` gives them: the
+    cleaned text of ``texts`` (the layers of the 0-based ``pages``, the other pages left empty)
+    with its outline (:func:`_outline`; None when unknown). For the text-layer pages of a PDF
+    ``/ocr`` reads.
+    """
+    with PDFIUM_LOCK:
+        pdf = _open(data)
+    try:
+        with PDFIUM_LOCK:
+            raw = [""] * len(pdf)
+        for i, t in zip(pages, texts, strict=True):
+            raw[i] = t
+        paragraphs, page_starts, line_starts = clean_page_lines(raw)
+        with PDFIUM_LOCK:
+            return _outline(pdf, "\n\n".join(paragraphs), page_starts, line_starts)
+    finally:
+        with PDFIUM_LOCK:
+            pdf.close()
 
 
 def _outline(

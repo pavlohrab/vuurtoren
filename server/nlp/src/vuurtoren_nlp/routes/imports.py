@@ -87,7 +87,10 @@ def _read_page(data: bytes, n: int, hint: ScanPage | None) -> ScanPage:
     try:
         # Upright first: the boxes are fractions of the upright page, so is its size.
         img = ImageOps.exif_transpose(photo)
-        page = scan_read.read_photo(img, n, hint)
+        read = scan_read.page_image(img, hint)
+        page = scan_read.read_photo(read, n, hint)
+        if read is not img:
+            read.close()
         img.close()
     finally:
         photo.close()

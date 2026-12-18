@@ -8,7 +8,8 @@ confidence), from which the text, layout blocks, word boxes and review flags are
 
 When the scan engine is here (:func:`vuurtoren_nlp.scan_read.reader`), ``/ocr`` reads its pages
 the way the app's scans are read instead: each image, and each PDF page without a usable text
-layer, through :func:`vuurtoren_nlp.scan_read.read_photo` with no layout hint, then
+layer, is straightened (:func:`vuurtoren_nlp.scan_read.page_image`) and read through
+:func:`vuurtoren_nlp.scan_read.read_photo` with no layout hint, then
 :func:`vuurtoren_nlp.scan_pages.run_scan_pages` for the title, headings and paragraphs.
 
 OCR reads Dutch only. An *engine code* names the engine and language of a request
@@ -36,7 +37,7 @@ from vuurtoren_nlp.ocr_review import (
     page_words,
     preview_webp,
 )
-from vuurtoren_nlp.pdf import is_pdf, iter_pdf_pages
+from vuurtoren_nlp.pdf import is_pdf, iter_pdf_pages, layer_text
 from vuurtoren_nlp.straighten import straighten_page
 
 OCR_LANGS = ("nl",)
@@ -273,11 +274,14 @@ def run_scan_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, obje
     pictures.
 
     Each image, and each PDF page without a usable text layer, is read by
-    :func:`vuurtoren_nlp.scan_read.read_photo` with no hint, in memory, and its image is closed
-    once read (and its preview made). Pages keep their order: a run of text-layer pages is joined
-    by :func:`vuurtoren_nlp.cleanup.clean_pages` as before, a run of scanned pages by
-    :func:`vuurtoren_nlp.scan_pages.run_scan_pages`, and the runs by a blank line. ``blocks``,
-    ``left_out``, ``outline`` and flags point into the whole text; text-layer pages add none.
+    :func:`vuurtoren_nlp.scan_read.read_photo` with no hint (straightened first,
+    :func:`vuurtoren_nlp.scan_read.page_image`), in memory, and its images are closed
+    once read (and its preview made). Pages keep their order: a run of text-layer pages is read
+    as ``/extract/pdf`` reads it, with its outline (:func:`vuurtoren_nlp.pdf.layer_text`), a run
+    of scanned pages by :func:`vuurtoren_nlp.scan_pages.run_scan_pages`, and the runs are joined
+    by a blank line. ``blocks``, ``left_out``, ``outline`` and flags point into the whole text;
+    text-layer pages add outline entries only. The outline is sent only when a page was scanned,
+    and not when a text layer's outline is unknown, so the app may guess.
     ``title`` is the scan's title when the text starts with scanned pages. ``confidence`` is the
     scanned runs' confidence weighted by their words (as :func:`run_ocr` when no page was
     scanned). With ``review`` every page has a preview, a scanned one of the image it was read
@@ -288,16 +292,20 @@ def run_scan_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, obje
     from vuurtoren_nlp.scan_pages import _u16, run_scan_pages
     from vuurtoren_nlp.scan_text import _mean
 
-    runs: list[tuple[bool, list[Any]]] = []  # (scanned, its pages: texts or ScanPages)
+    # (scanned, its pages: (0-based index, text layer) or ScanPages)
+    runs: list[tuple[bool, list[Any]]] = []
     previews: list[dict[str, object]] = []
     for n, (layer, img) in enumerate(iter_pages(data, previews=review), start=1):
         scanned = layer is None
-        page: str | ScanPage
+        page: tuple[int, str] | ScanPage
         if layer is not None:
-            page, conf, shown = layer, 1.0, img
+            page, conf, shown = (n - 1, layer), 1.0, img
         else:
             assert img is not None
-            shown = ImageOps.exif_transpose(img)
+            upright = ImageOps.exif_transpose(img)
+            shown = scan_read.page_image(upright, None)
+            if upright is not shown and upright is not img:
+                upright.close()
             page = scan_read.read_photo(shown, n, None)
             conf = _mean([w.conf for w in page.words])
         if review and shown is not None:
@@ -320,16 +328,16 @@ def run_scan_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, obje
     at = at16 = 0  # where the next run's text starts: code points, UTF-16 code units
     blocks: list[dict[str, Any]] = []
     left_out: list[dict[str, Any]] = []
-    outline: list[dict[str, Any]] = []
+    outline: list[dict[str, Any]] | None = []
     flags: list[dict[str, Any]] = []
     title: str | None = None
     weighted = words = 0.0
     for i, (scanned, pages) in enumerate(runs):
-        out: dict[str, Any] = (
-            run_scan_pages(pages, lang, review, scan_read.reader().thresholds)
-            if scanned
-            else {"text": clean_pages(pages)}
-        )
+        if scanned:
+            out: dict[str, Any] = run_scan_pages(pages, lang, review, scan_read.reader().thresholds)
+        else:
+            text, known = layer_text(data, [i for i, _ in pages], [t for _, t in pages])
+            out = {"text": text, "outline": known}
         text = str(out["text"])
         if text and parts:
             at, at16 = at + 2, at16 + 2
@@ -341,12 +349,18 @@ def run_scan_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, obje
                 title = out["title"]
             blocks += [{**b, "offset": b["offset"] + at16} for b in out["blocks"]]
             left_out += [{**b, "at": b["at"] + at16} for b in out["left_out"]]
-            outline += [{**o, "char": o["char"] + at16} for o in out["outline"]]
             if review:
                 flags += [
                     {**f, "start": f["start"] + at, "end": f["end"] + at}
                     for f in out["review"]["flags"]
                 ]
+        if outline is not None:
+            # Unknown for one part (a text layer's outline pass failed): unknown for the text.
+            outline = (
+                None
+                if out["outline"] is None
+                else outline + [{**o, "char": o["char"] + at16} for o in out["outline"]]
+            )
         if text:
             parts.append(text)
             at, at16 = at + len(text), at16 + _u16(text)
@@ -360,7 +374,9 @@ def run_scan_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, obje
         "pages": sum(len(pages) for _, pages in runs),
     }
     if any_scanned:
-        result |= {"blocks": blocks, "left_out": left_out, "outline": outline}
+        result |= {"blocks": blocks, "left_out": left_out}
+        if outline is not None:
+            result["outline"] = outline
     if title is not None:
         result["title"] = title
     if review:

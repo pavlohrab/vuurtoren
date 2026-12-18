@@ -218,8 +218,15 @@ def build_lines(words: list[LWord]) -> list[Line]:
                             > 0.5 * min(k.x1 - k.x0, w.x1 - w.x0)
                         ]
                         if dup and gap < 0:
-                            if w.conf > dup[0].conf:
-                                keep[keep.index(dup[0])] = w
+                            k = dup[0]
+                            # A word for a word only when each lies mostly in the other: a
+                            # letter read again at a word's end ("gingen", "n") is a piece of
+                            # it and leaves the word as it is.
+                            whole = min(k.x1, w.x1) - max(k.x0, w.x0) > 0.5 * max(
+                                k.x1 - k.x0, w.x1 - w.x0
+                            )
+                            if whole and w.conf > k.conf:
+                                keep[keep.index(k)] = w
                         else:
                             keep.append(w)
                     left.words = sorted(keep, key=lambda w: w.x0)

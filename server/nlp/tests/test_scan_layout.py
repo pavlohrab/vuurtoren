@@ -65,6 +65,19 @@ def test_the_same_print_read_twice_keeps_the_surer_word() -> None:
     assert [(w.text, w.conf) for w in lines[0].words] == [("eind:", 0.9)]
 
 
+def test_a_letter_read_again_does_not_replace_its_word() -> None:
+    # The engine read "Wij gingen" as one line and "n sarnen" as the next, the "n" being the
+    # last letter of "gingen" again: half of the "n" lies in "gingen", a tenth of "gingen" in it.
+    gingen = 100 + 4 * 15  # "Wij " then "gingen", 90 px wide
+    p = page(
+        line("Wij gingen", 100, 500, block=0, line=0, conf=0.62),
+        line("n sarnen", gingen + 90 - 8, 500, block=0, line=1, conf=0.95),
+    )
+    lines = lines_of(p)
+    assert len(lines) == 1
+    assert lines[0].text == "Wij gingen sarnen"
+
+
 def test_left_column_before_right_column() -> None:
     right = column(1100, 500, 8, block=0)
     left = column(100, 500, 8, block=1)
