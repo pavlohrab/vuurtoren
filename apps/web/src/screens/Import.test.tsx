@@ -7,7 +7,6 @@ import { currentDevice } from "../platform/index.js";
 import { COMPUTER_AWAY, SCAN_WORDS_NO_PHOTOS } from "../services/errors.js";
 import { createMockServices } from "../services/mock.js";
 import { ImportCancelledError, ScanKeptError } from "../services/ocrReview.js";
-import { NlpClient } from "@app/nlp-client";
 import { createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import {
