@@ -1,14 +1,15 @@
 """URL extraction + SSRF protection. All network access is mocked (DNS and HTTP)."""
 
 import ipaddress
+import xml.etree.ElementTree as ET
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from vuurtoren_nlp import extract_url
+from vuurtoren_nlp import extract_url, offsets
 from vuurtoren_nlp.app import app
-from vuurtoren_nlp.extract_url import is_public_ip
+from vuurtoren_nlp.extract_url import is_public_ip, parse_article
 
 client = TestClient(app)
 
@@ -243,3 +244,188 @@ def test_slow_drip_hits_the_total_deadline(monkeypatch: pytest.MonkeyPatch) -> N
     r = post("https://x.example/")
     assert r.status_code == 422
     assert "too long" in r.json()["detail"]
+
+
+LONG = "met genoeg woorden om als een echte alinea van het artikel te gelden"
+
+
+def p(words: str) -> str:
+    return f"<p>{words} {LONG}.</p>"
+
+
+def doc(body: str) -> str:
+    return f'<doc fingerprint="x"><main>{body}</main><comments/></doc>'
+
+
+def at(text: str, char: int) -> str:
+    """The text from UTF-16 offset ``char`` on."""
+    return text.encode("utf-16-le")[2 * char :].decode("utf-16-le")
+
+
+def test_outline_keeps_h1_to_h3_and_drops_the_title_h1() -> None:
+    xml = doc(
+        '<head rend="h1">Het nieuws</head>'
+        + p("Eerste alinea")
+        + '<head rend="h2">Het weer</head>'
+        + p("Over het weer")
+        + '<head rend="h3">Morgen</head>'
+        + p("Over morgen")
+        + '<head rend="h4">Klein</head>'
+        + p("Onder de kleine kop")
+    )
+    text, outline = parse_article(xml, "Het nieuws")
+    assert [(o["level"], o["text"]) for o in outline] == [(2, "Het weer"), (3, "Morgen")]
+    assert "Klein" in text
+    assert not text.startswith("Het nieuws")
+    for o in outline:
+        assert at(text, o["char"]).startswith(o["text"])
+
+
+def test_title_h1_match_ignores_case_and_quotes() -> None:
+    xml = doc('<head rend="h1">“Het Nieuws”</head>' + p("Eerste alinea"))
+    text, outline = parse_article(xml, "'het nieuws'")
+    assert outline == []
+    assert "Nieuws" not in text
+
+
+def test_an_h1_that_is_not_the_title_stays() -> None:
+    xml = doc('<head rend="h1">Iets anders</head>' + p("Eerste alinea"))
+    text, outline = parse_article(xml, "Het nieuws")
+    assert outline == [{"level": 1, "text": "Iets anders", "char": 0}]
+    assert text.startswith("Iets anders\n\nEerste alinea")
+
+
+def test_outline_offsets_after_an_emoji_are_utf16() -> None:
+    xml = doc(
+        p("Een alinea met een emoji \U0001f600 en nog \U0001f308")
+        + '<head rend="h2">Na de emoji</head>'
+        + p("Tekst na de kop")
+    )
+    text, outline = parse_article(xml, "Titel")
+    [entry] = outline
+    assert entry["char"] == offsets.utf16(text, text.index("Na de emoji"))
+    assert entry["char"] == text.index("Na de emoji") + 2  # two astral characters before it
+    assert at(text, entry["char"]).startswith("Na de emoji")
+
+
+def test_a_heading_without_text_under_it_is_dropped() -> None:
+    xml = doc(
+        p("Begin")
+        + '<head rend="h2">Reviews</head>'
+        + '<head rend="h2">Het weer</head>'
+        + p("Over het weer")
+        + '<head rend="h2">Reviews</head>'
+    )
+    text, outline = parse_article(xml, "Titel")
+    assert [o["text"] for o in outline] == ["Het weer"]
+    assert "Reviews" not in text
+
+
+def test_a_heading_left_empty_by_clutter_is_dropped() -> None:
+    xml = doc(p("Begin") + '<head rend="h2">Meer</head><p>Lees ook: iets anders</p>')
+    text, outline = parse_article(xml, "Titel")
+    assert outline == []
+    assert "Meer" not in text and "Lees ook" not in text
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Lees ook: het weer van morgen",
+        "Leestip: fietsen in de regen",
+        "Lees meer over dit onderwerp",
+        "Volg ons op sociale media",
+        "Luister ook naar onze podcast",
+        "LEES OOK het andere stuk",
+    ],
+)
+def test_lead_in_lines_are_dropped(line: str) -> None:
+    xml = doc(p("Begin") + f"<p>{line}</p>" + p("Einde"))
+    text, _ = parse_article(xml, "Titel")
+    assert line not in text
+    assert "Begin" in text and "Einde" in text
+
+
+def test_link_only_lines_are_dropped_and_links_in_a_sentence_stay() -> None:
+    xml = doc(
+        p("Begin")
+        + '<p>\n      <ref target="https://x.nl/a">Bekijk de foto\'s van het evenement</ref>'
+        + "\n    </p>"
+        + '<item><ref target="/b">Meer nieuws</ref></item>'
+        + '<p>Tekst met <ref target="/q">een link</ref> in het midden van de zin.</p>'
+    )
+    text, _ = parse_article(xml, "Titel")
+    assert "Bekijk" not in text and "Meer nieuws" not in text
+    assert "Tekst met een link in het midden van de zin." in text
+
+
+def test_long_lead_in_and_long_link_paragraphs_stay() -> None:
+    long_lead = "Lees ook dit verhaal over de boer die " + LONG
+    long_link = '<p><ref target="/x">Een heel lange link ' + LONG + "</ref></p>"
+    text, _ = parse_article(doc(p("Begin") + f"<p>{long_lead}</p>" + long_link), "Titel")
+    assert long_lead in text
+    assert "Een heel lange link" in text
+
+
+def test_list_items_and_quotes_become_paragraphs() -> None:
+    xml = doc(
+        p("Begin")
+        + '<list rend="ul"><item>Punt een met tekst<list rend="ul"><item>Sub punt twee</item>'
+        "</list></item><item>\n<p>Punt drie in een p</p>\n</item></list>"
+        + "<quote>Een citaat van iemand die iets zei over het weer</quote>"
+        + "<quote><p>Eerste citaat alinea</p><p>Tweede citaat alinea</p></quote>"
+        + "<p>Regel een<lb/>Regel twee</p>"
+    )
+    text, _ = parse_article(xml, "Titel")
+    assert text.split("\n\n")[1:] == [
+        "Punt een met tekst",
+        "Sub punt twee",
+        "Punt drie in een p",
+        "Een citaat van iemand die iets zei over het weer",
+        "Eerste citaat alinea",
+        "Tweede citaat alinea",
+        "Regel een",
+        "Regel twee",
+    ]
+
+
+def test_bad_xml_raises_parse_error() -> None:
+    with pytest.raises(ET.ParseError):
+        parse_article("<doc><main><p>kapot", "Titel")
+
+
+HEADED = """<html><head><title>Het nieuws</title></head><body><article><h1>Het nieuws</h1>
+<p>Dit is de eerste alinea van het artikel. Ze bevat genoeg tekst om als inhoud te gelden.</p>
+<h2>Het weer</h2>
+<p>Het weer wordt morgen mooi, zegt het KNMI in een bericht aan de pers van vandaag.</p>
+</article></body></html>"""
+
+
+def test_url_route_returns_the_outline(monkeypatch: pytest.MonkeyPatch) -> None:
+    Net(
+        monkeypatch,
+        {"example.nl": PUBLIC_IP},
+        lambda _: httpx.Response(200, text=HEADED, headers={"content-type": "text/html"}),
+    )
+    body = post("https://example.nl/nieuws").json()
+    assert body["outline"] == [
+        {"level": 2, "text": "Het weer", "char": body["text"].index("Het weer")}
+    ]
+
+
+def test_unparsable_xml_falls_back_to_plain_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    import trafilatura
+
+    real = trafilatura.extract
+
+    def broken_xml(*args, **kwargs):
+        if kwargs.get("output_format") == "xml":
+            return "<doc><main><p>kapot"
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(trafilatura, "extract", broken_xml)
+    Net(monkeypatch, {"example.nl": PUBLIC_IP}, html_ok)
+    r = post("https://example.nl/artikel")
+    assert r.status_code == 200, r.text
+    assert "eerste alinea" in r.json()["text"]
+    assert r.json()["outline"] == []
