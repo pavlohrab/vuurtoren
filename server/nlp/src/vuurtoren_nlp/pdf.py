@@ -13,10 +13,12 @@ from __future__ import annotations
 import re
 import threading
 from collections.abc import Iterator
+from itertools import islice
 from typing import TYPE_CHECKING
 
 from vuurtoren_nlp.cleanup import clean_pages
 from vuurtoren_nlp.errors import ServiceError
+from vuurtoren_nlp.offsets import utf16
 
 if TYPE_CHECKING:
     from PIL.Image import Image
@@ -103,18 +105,64 @@ def extract_pdf(data: bytes) -> dict[str, object]:
                 finally:
                     page.close()
             meta = pdf.get_metadata_dict()
+            toc = _read_toc(pdf)
         finally:
             pdf.close()
     alnum = sum(c.isalnum() for p in raw_pages for c in p)
     needs_ocr = n_pages == 0 or alnum < MIN_ALNUM_PER_PAGE * n_pages
     if not needs_ocr and _ocr_installed():
         needs_ocr = not all(text_layer_ok(p) for p in raw_pages)
+    text, outline = pdf_outline(toc, clean_pages(raw_pages))
     return {
         "title": (meta.get("Title") or "").strip(),
-        "text": clean_pages(raw_pages),
+        "text": text,
         "pages": n_pages,
         "needs_ocr": needs_ocr,
+        "outline": outline,
     }
+
+
+def _read_toc(pdf) -> list[tuple[int, str]]:  # noqa: ANN001
+    """The bookmarks of ``pdf`` as ``(depth, title)``; none when they cannot be read."""
+    try:
+        return [(bm.level, bm.get_title() or "") for bm in pdf.get_toc()]
+    except Exception:  # noqa: BLE001 (a broken outline must not cost the text)
+        return []
+
+
+def pdf_outline(toc: list[tuple[int, str]], text: str) -> tuple[str, list[dict]]:
+    """Match bookmarks ``(depth, title)`` to the paragraphs of ``text``.
+
+    Each bookmark goes, in order, to the first paragraph after the previous match whose
+    words (casefolded) start with the title's words. A paragraph that goes on after the
+    title is split there, so the heading is its own paragraph. A bookmark not found is left
+    out. Level is depth + 1, at most 3. Returns the new text and the outline (``char`` in
+    UTF-16).
+    """
+    paragraphs = text.split("\n\n") if text else []
+    found: list[tuple[int, int, str]] = []  # (paragraph index, level, heading)
+    start = 0
+    for depth, title in toc:
+        words = title.casefold().split()
+        if not words:
+            continue
+        for i in range(start, len(paragraphs)):
+            para = paragraphs[i]
+            spans = list(islice(re.finditer(r"\S+", para), len(words)))
+            if [m.group().casefold() for m in spans] != words:
+                continue
+            end = spans[-1].end()
+            head, rest = para[:end].strip(), para[end:].strip()
+            paragraphs[i : i + 1] = [head, rest] if rest else [head]
+            found.append((i, min(max(depth + 1, 1), 3), head))
+            start = i + 1
+            break
+    joined = "\n\n".join(paragraphs)
+    outline = []
+    for i, level, head in found:
+        pos = sum(len(p) + 2 for p in paragraphs[:i])
+        outline.append({"level": level, "text": head, "char": utf16(joined, pos)})
+    return joined, outline
 
 
 def _ocr_installed() -> bool:

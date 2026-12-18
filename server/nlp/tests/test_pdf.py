@@ -8,16 +8,33 @@ from vuurtoren_nlp.app import app
 client = TestClient(app)
 
 
-def make_pdf(pages: list[list[str]], title: str = "Testdocument") -> bytes:
-    """Build a small text PDF; each page is a list of lines drawn top to bottom."""
+Line = str | tuple[str, float, bool]
+"""A line of text, or ``(text, font size, bold)``."""
+
+
+def make_pdf(
+    pages: list[list[Line]],
+    title: str = "Testdocument",
+    bookmarks: list[tuple[int, int, str]] = (),
+) -> bytes:
+    """Build a small text PDF; each page is a list of lines drawn top to bottom.
+
+    ``bookmarks`` are ``(page index, depth, title)`` in outline order.
+    """
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=(595, 842))
     c.setTitle(title)
-    for lines in pages:
+    for i, lines in enumerate(pages):
+        for n, (page, depth, name) in enumerate(bookmarks):
+            if page == i:
+                c.bookmarkPage(f"b{n}")
+                c.addOutlineEntry(name, f"b{n}", level=depth)
         y = 800
         for line in lines:
-            c.drawString(50, y, line)
-            y -= 16
+            text, size, bold = (line, 12, False) if isinstance(line, str) else line
+            c.setFont("Helvetica-Bold" if bold else "Helvetica", size)
+            c.drawString(50, y, text)
+            y -= size + 4
         c.showPage()
     c.save()
     return buf.getvalue()
@@ -184,3 +201,88 @@ def test_ocr_of_a_mixed_pdf_keeps_the_text_layer(monkeypatch) -> None:
     assert body["confidence"] == 0.85 and body["pages"] == 2
     assert [p["n"] for p in body["review"]["pages"]] == [1, 2]
     assert body["review"]["pages"][0]["confidence"] == 1.0
+
+
+# --------------------------------------------------------------------------- outline
+
+STORY = [
+    "Het was een mooie dag in de stad en wij gingen samen naar de markt.",
+    "Daar kochten we brood, kaas en groente voor het weekend bij de bakker.",
+]
+
+
+def at(text: str, char: int) -> str:
+    """The text from a UTF-16 offset on."""
+    return text.encode("utf-16-le")[char * 2 :].decode("utf-16-le")
+
+
+def test_pdf_bookmarks_become_the_outline() -> None:
+    pdf = make_pdf(
+        [["Hoofdstuk 1", *STORY], ["De trein", "Één trein reed naar Utrecht en wij zaten erin."]],
+        bookmarks=[(0, 0, "Hoofdstuk 1"), (1, 1, "De trein")],
+    )
+    body = post_pdf(pdf).json()
+    text, outline = body["text"], body["outline"]
+    assert [(o["level"], o["text"]) for o in outline] == [(1, "Hoofdstuk 1"), (2, "De trein")]
+    for o in outline:
+        assert at(text, o["char"]).startswith(o["text"] + "\n\n")
+        assert o["char"] == 0 or at(text, o["char"] - 2).startswith("\n\n")
+
+
+def test_pdf_outline_char_counts_utf16() -> None:
+    from vuurtoren_nlp.pdf import pdf_outline
+
+    text, outline = pdf_outline([(0, "Twee")], "Een 😀 lach.\n\nTwee")
+    assert outline == [{"level": 1, "text": "Twee", "char": len("Een 😀 lach.") + 1 + 2}]
+    assert at(text, outline[0]["char"]) == "Twee"
+
+
+def test_pdf_outline_levels_are_clamped_and_matched_in_order() -> None:
+    from vuurtoren_nlp.pdf import pdf_outline
+
+    text = "Deel\n\nA\n\nDeel\n\nB\n\nArtikel 20 tekst"
+    toc = [(0, "deel"), (5, "Deel"), (1, "Artikel 2")]
+    new, outline = pdf_outline(toc, text)
+    assert new == text
+    assert [(o["level"], o["char"]) for o in outline] == [(1, 0), (3, 9)]
+
+
+def test_a_heading_glued_to_its_paragraph_is_split_off() -> None:
+    line = "Artikel 2. Rechtshandelingen Een minderjarige is bekwaam rechtshandelingen te"
+    lines = [line, "verrichten, voor zover hij handelt met toestemming van zijn vertegenwoordiger."]
+    plain = post_pdf(make_pdf([lines])).json()
+    body = post_pdf(make_pdf([lines], bookmarks=[(0, 0, "Artikel 2.  Rechtshandelingen")])).json()
+    assert body["text"].split() == plain["text"].split()
+    assert body["text"].startswith("Artikel 2. Rechtshandelingen\n\nEen minderjarige")
+    assert body["outline"] == [{"level": 1, "text": "Artikel 2. Rechtshandelingen", "char": 0}]
+
+
+def test_pdf_bookmark_missing_from_the_text_is_left_out() -> None:
+    pdf = make_pdf(
+        [["Hoofdstuk 1", *STORY]],
+        bookmarks=[(0, 0, "Voorwoord"), (0, 0, "Hoofdstuk 1")],
+    )
+    body = post_pdf(pdf).json()
+    assert [o["text"] for o in body["outline"]] == ["Hoofdstuk 1"]
+
+
+def test_pdf_body_text_gives_no_outline() -> None:
+    pdf = make_pdf([[("Hoofdstuk 1", 20, True), *STORY]])
+    body = post_pdf(pdf).json()
+    assert body["outline"] == []
+    assert "Hoofdstuk 1" in body["text"]
+
+
+def test_pdf_with_unreadable_bookmarks_keeps_its_text(monkeypatch) -> None:
+    import pypdfium2 as pdfium
+
+    pdf = make_pdf([["Hoofdstuk 1", *STORY]], bookmarks=[(0, 0, "Hoofdstuk 1")])
+    plain = post_pdf(make_pdf([["Hoofdstuk 1", *STORY]])).json()
+
+    def broken(self, *a, **k):
+        raise pdfium.PdfiumError("bad outline")
+
+    monkeypatch.setattr(pdfium.PdfDocument, "get_toc", broken)
+    body = post_pdf(pdf).json()
+    assert body["text"] == plain["text"]
+    assert body["outline"] == []
