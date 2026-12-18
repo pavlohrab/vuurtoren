@@ -716,6 +716,12 @@ export function createLiveTexts({
       throw new ImportCancelledError();
     }
     opts.onSaved?.(textId);
+    // The text is in the library: the scan's photos leave the phone now, so Android closing
+    // the app during the steps below can't leave it under Saved scans for a second Finish.
+    if (input.kind === "scan")
+      await pageScanner()
+        ?.discard(input.scan.id)
+        .catch((e: unknown) => console.warn("Could not delete the scanned pages:", e));
     // The text is in, so the import does not fail here: the reader analyses it when it opens.
     await storeAnalysis({ id: textId, content }, analysis).catch((error: unknown) =>
       console.warn("Could not save the text's analysis:", error),
@@ -724,11 +730,6 @@ export function createLiveTexts({
       onProgress?.("Making a cover…");
       await autoCover(textId, input.file, input.file.name, client);
     }
-    // The text is in the library: the scan's photos leave the phone.
-    if (input.kind === "scan")
-      await pageScanner()
-        ?.discard(input.scan.id)
-        .catch((e: unknown) => console.warn("Could not delete the scanned pages:", e));
     return textId;
   }
 

@@ -59,6 +59,8 @@ interface Stored extends Omit<TextImport, "canRetry" | "review"> {
   owner: string;
   /** Set once the text is saved. */
   textId?: string;
+  /** A scan's id on the phone, so its photos can be deleted if the app closed before. */
+  scan?: string;
   /** When its tab last said it is still open (without Web Locks). */
   seenAt?: number;
 }
@@ -129,6 +131,7 @@ function valid(v: unknown): Stored | null {
     startedAt: typeof o["startedAt"] === "number" ? o["startedAt"] : Date.now(),
     owner: typeof o["owner"] === "string" ? o["owner"] : "",
     ...(typeof o["textId"] === "string" ? { textId: o["textId"] } : {}),
+    ...(typeof o["scan"] === "string" ? { scan: o["scan"] } : {}),
     ...(typeof o["seenAt"] === "number" ? { seenAt: o["seenAt"] } : {}),
   };
 }
@@ -234,7 +237,13 @@ export function createTextImports({
   // Owners whose texts this tab takes over once they are gone.
   const watched = new Set<string>();
   let resumer:
-    { go: ImportRun; onDone: (textId: string) => void; onFailed: (e: unknown) => void } | undefined;
+    | {
+        go: ImportRun;
+        onDone: (textId: string) => void;
+        onFailed: (e: unknown) => void;
+        discardScan: (scanId: string) => void;
+      }
+    | undefined;
   let seq = 0;
 
   function load(): Stored[] {
@@ -449,9 +458,10 @@ export function createTextImports({
     for (const j of jobs) {
       if (j.owner !== owner || j.state !== "preparing") continue;
       if (j.textId) {
-        // Saved before the tab closed: it is in Your texts already.
+        // Saved before the tab closed: it is in Your texts already, so a scan's photos go.
         const textId = j.textId;
         remove(j.id);
+        if (j.scan) r.discardScan(j.scan);
         r.onDone(textId);
         continue;
       }
@@ -518,6 +528,7 @@ export function createTextImports({
           steps: [],
           startedAt: Date.now(),
           owner: me,
+          ...(input.kind === "scan" ? { scan: input.scan.id } : {}),
         },
       ]);
       // Stored after the list, so a tab that clears inputs not on the list keeps it.
@@ -546,15 +557,17 @@ export function createTextImports({
     /**
      * Once per visit: the texts that were being prepared when Vuurtoren closed, and later those
      * of other tabs as they close. A pasted text or a web link is prepared again; a file is
-     * gone, so it is marked as stopped; a text already saved is only taken off the list.
+     * gone, so it is marked as stopped; a text already saved is
+     * only taken off the list (`discardScan`: a saved scan's photos leave the phone).
      */
     resume(
       go: ImportRun,
       onDone: (textId: string) => void,
       onFailed: (e: unknown) => void = () => {},
+      discardScan: (scanId: string) => void = () => {},
     ): void {
       if (resumer) return;
-      resumer = { go, onDone, onFailed };
+      resumer = { go, onDone, onFailed, discardScan };
       watch();
     },
   };

@@ -1042,6 +1042,17 @@ describe("live scan import", () => {
     expect(scanner.discard).toHaveBeenCalledWith("s1");
   });
 
+  it("a scan's photos leave the phone as soon as its text is saved, before its analysis is stored", async () => {
+    const { repo, scanner, services } = await scanSetup();
+    let seen: { id: string; analyzed: boolean }[] = [];
+    scanner.discard.mockImplementation(async () => {
+      seen = (await repo.listTexts()).map((t) => ({ id: t.id, analyzed: t.analyzed }));
+    });
+    const id = await services.importText(SCAN);
+    // The text is in the library, its analysis not stored yet.
+    expect(seen.find((t) => t.id === id)).toEqual({ id, analyzed: false });
+  });
+
   it("shows the check screen with the phone's own photos", async () => {
     const { scanner, services } = await scanSetup({ ocrText: { flags: [FLAG] } });
     const review = vi.fn(async (doc: OcrReviewDoc) => {

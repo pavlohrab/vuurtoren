@@ -213,6 +213,26 @@ describe("text imports", () => {
     expect(reloaded.list()).toEqual([]);
   });
 
+  it("after a reload, a scan already added leaves the phone and is not listed under Saved scans", async () => {
+    const storage = memory();
+    const t = tabs();
+    const first = manual();
+    createTextImports({ storage, owners: t.owners }).start(
+      { kind: "scan", scan: { id: "s1", pages: 2 } },
+      first.run,
+    );
+    // Android closed the app after the text was saved, before its photos were deleted.
+    first.hooks().onSaved("t5");
+    t.closeAll();
+    const reloaded = createTextImports({ storage, owners: t.owners });
+    const discard = vi.fn<(scanId: string) => void>();
+    const finished: string[] = [];
+    reloaded.resume(manual().run, (id) => finished.push(id), undefined, discard);
+    expect(discard).toHaveBeenCalledWith("s1");
+    expect(finished).toEqual(["t5"]);
+    expect(reloaded.list()).toEqual([]);
+  });
+
   it("does not run a text that another open tab is preparing, and runs it once that tab is closed", async () => {
     const storage = memory();
     const t = tabs();
