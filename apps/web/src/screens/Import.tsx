@@ -24,6 +24,7 @@ import {
 import { OcrReview } from "./ocr/OcrReview.js";
 import { ScanPick, usePageScanner } from "./import/ScanPick.js";
 import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
+import { NoTextFound, emptyPagesLine } from "./import/NoTextFound.js";
 import { scanUnavailableLine, type ScanUnavailable } from "../platform/pageScan.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { ADD_TEXTS_ELSEWHERE } from "../services/errors.js";
@@ -366,9 +367,12 @@ export function ImportScreen() {
     await follow(textImports.start(payload, run).done, payload.kind);
   };
 
-  /** Open Google's scanner; after its Done the pages are read and the text prepared at once. */
-  const startScan = async () => {
-    if (!pageScan || scanning || busy) return;
+  /**
+   * Open Google's scanner; after its Done the pages are read and the text prepared at once.
+   * `again`: No text found's Try again, whose import is being canceled but not yet gone.
+   */
+  const startScan = async (again = false) => {
+    if (!pageScan || scanning || (busy && !again)) return;
     const token = ++scanToken.current;
     setScanning(true);
     setScanModule(false);
@@ -415,10 +419,44 @@ export function ImportScreen() {
     <Input label="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
   );
 
+  /** Leaving the check screen for good: the scan is removed from the phone. */
+  const discardScan = () => {
+    const scan = waiting ? textImports.input(waiting.id) : undefined;
+    if (scan?.kind === "scan" && pageScan)
+      void pageScan.scanner
+        .discard(scan.scan.id)
+        .catch((e: unknown) => console.warn("Could not delete the scan:", e));
+  };
+
+  if (review && review.doc.text.trim() === "") {
+    return (
+      <div className="page import-page">
+        <NoTextFound
+          onTryAgain={() => {
+            discardScan();
+            finishReview(null);
+            void startScan(true);
+          }}
+          onChoosePhoto={
+            ocr
+              ? (f) => {
+                  discardScan();
+                  finishReview(null);
+                  setImageFile(f);
+                  setTab("image");
+                }
+              : null
+          }
+        />
+      </div>
+    );
+  }
+
   if (review) {
     const { state, doc } = review;
     const pages = new Map(doc.pages.map((p) => [p.n, p]));
     const canAccept = suggestionCount(state);
+    const blank = emptyPagesLine(doc.emptyPages ?? []);
     return (
       <div className="page import-page">
         <PageHeader
@@ -428,7 +466,11 @@ export function ImportScreen() {
             </button>
           }
           title="Check the text"
-          lede="Underlined words may be misread. Fix them, then import."
+          lede={
+            state.flags.length > 0
+              ? "Underlined words may be misread. Fix them, then import."
+              : "Check the text against the original, then import."
+          }
         />
         <OcrReview
           value={state}
@@ -437,6 +479,8 @@ export function ImportScreen() {
             const p = pages.get(n);
             return p ? { src: p.image, width: p.width, height: p.height } : null;
           }}
+          pages={doc.pages.map((p) => p.n)}
+          label={blank ? <span>{blank} </span> : undefined}
           allowTextEdit
           more={[
             ...(canAccept > 0
@@ -458,11 +502,7 @@ export function ImportScreen() {
                 variant="ghost"
                 onClick={() => {
                   // Cancel removes the scan from the phone; leaving the page keeps it.
-                  const scan = waiting ? textImports.input(waiting.id) : undefined;
-                  if (scan?.kind === "scan" && pageScan)
-                    void pageScan.scanner
-                      .discard(scan.scan.id)
-                      .catch((e: unknown) => console.warn("Could not delete the scan:", e));
+                  discardScan();
                   finishReview(null);
                 }}
               >

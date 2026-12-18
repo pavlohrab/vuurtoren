@@ -102,6 +102,8 @@ function fakeBackend(opts: {
     flags?: unknown[];
     /** The page whose upload fails: the connection is reset, or the server answers this status. */
     failOn?: { n: number; status?: number };
+    /** A page on which the engine reads no words. */
+    blank?: number;
   };
 }) {
   const calls: string[] = [];
@@ -167,7 +169,10 @@ function fakeBackend(opts: {
         n,
         width: 1000,
         height: 1400,
-        words: [{ text: "Het", conf: 0.9, x: 0.1, y: 0.1, w: 0.1, h: 0.02, block: 0, line: 0 }],
+        words:
+          n === opts.ocrPage?.blank
+            ? []
+            : [{ text: "Het", conf: 0.9, x: 0.1, y: 0.1, w: 0.1, h: 0.02, block: 0, line: 0 }],
         engine: "pp-ocrv5-mobile-latin",
       });
     }
@@ -796,6 +801,35 @@ describe("live scan import", () => {
     const shown = review.mock.calls[0]?.[0] as unknown as { pages: { image: string }[] };
     expect(shown.pages[0]?.image).toBe("data:image/jpeg;base64,AAAA");
     expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
+  });
+
+  it("the check screen opens after a scan with no flags, naming blank pages", async () => {
+    const { services } = await scanSetup({ scanEngine: true, ocrPage: { blank: 2 } });
+    const review = vi.fn(async ({ text }: { text: string }) => text);
+    await services.importText(SCAN, undefined, { review });
+    expect(review).toHaveBeenCalledTimes(1);
+    const shown = review.mock.calls[0]?.[0] as unknown as {
+      flags: unknown[];
+      emptyPages: number[];
+      pages: { n: number; image: string }[];
+    };
+    expect(shown.flags).toEqual([]);
+    expect(shown.emptyPages).toEqual([2]);
+    expect(shown.pages.map((p) => [p.n, p.image])).toEqual([
+      [1, "data:image/jpeg;base64,AAAA"],
+      [2, "data:image/jpeg;base64,AAAA"],
+    ]);
+  });
+
+  it("a scan read from the phone's words names the pages where the phone read none", async () => {
+    const { scanner, services } = await scanSetup({ scanEngine: false });
+    scanner.read.mockImplementation(async (_id: string, n: number) =>
+      pageWith(n, n === 1 ? [] : ["Het", "huis"]),
+    );
+    const review = vi.fn(async ({ text }: { text: string }) => text);
+    await services.importText(SCAN, undefined, { review });
+    const shown = review.mock.calls[0]?.[0] as unknown as { emptyPages: number[] };
+    expect(shown.emptyPages).toEqual([1]);
   });
 
   it("Cancel stops the page uploads", async () => {

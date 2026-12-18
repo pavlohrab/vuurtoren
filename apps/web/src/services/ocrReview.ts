@@ -35,6 +35,8 @@ export interface OcrReviewDoc {
   text: string;
   flags: OcrFlag[];
   pages: { n: number; image: string; width: number; height: number }[];
+  /** Scanned pages on which no words were read. */
+  emptyPages?: number[];
 }
 
 /** Shows the review and resolves with the text to import, or null when the learner backs out. */

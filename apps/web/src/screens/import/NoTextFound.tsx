@@ -1,0 +1,53 @@
+import { useRef } from "react";
+import { Button } from "@app/ui";
+import { PageHeader } from "../../shell/PageHeader.js";
+
+/** The line above the check screen naming the scanned pages where no text was found. */
+export function emptyPagesLine(pages: number[]): string | null {
+  if (pages.length === 0) return null;
+  if (pages.length === 1) return `No text was found on page ${pages[0]}.`;
+  const last = pages[pages.length - 1];
+  return `No text was found on pages ${pages.slice(0, -1).join(", ")} and ${last}.`;
+}
+
+/**
+ * In place of the check screen when a scan gave no text at all: scan again, or (when the server
+ * reads photos) choose a photo for the Photo tab.
+ */
+export function NoTextFound({
+  onTryAgain,
+  onChoosePhoto,
+}: {
+  onTryAgain: () => void;
+  onChoosePhoto: ((f: File) => void) | null;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <PageHeader title="No text found" lede="No text was found on these pages." />
+      <div className="row">
+        <Button variant="primary" onClick={onTryAgain}>
+          Try again
+        </Button>
+        {onChoosePhoto ? (
+          <>
+            <Button variant="secondary" onClick={() => input.current?.click()}>
+              Choose photo
+            </Button>
+            <input
+              ref={input}
+              type="file"
+              accept="image/*"
+              hidden
+              aria-label="Choose photo"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) onChoosePhoto(f);
+              }}
+            />
+          </>
+        ) : null}
+      </div>
+    </>
+  );
+}
