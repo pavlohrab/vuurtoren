@@ -1142,6 +1142,32 @@ describe("live scan import", () => {
     expect(backend.ocrPageForms).toEqual([]);
   });
 
+  it("an engine error on /ocr/page reads the scan from the phone's words", async () => {
+    const { backend, repo, scanner, services } = await scanSetup({
+      scanEngine: true,
+      ocrPage: { status: 500 },
+    });
+    const progress: string[] = [];
+    const id = await services.importText(SCAN, (m) => progress.push(m));
+    expect(backend.ocrPageForms).toHaveLength(1);
+    expect(backend.ocrTextBodies[0]?.pages).toHaveLength(2);
+    expect(progress).toContain(scanFallbackNote(1));
+    expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
+    expect(scanner.discard).toHaveBeenCalledTimes(1);
+  });
+
+  it("a gateway error on /ocr/page keeps the scan", async () => {
+    for (const status of [502, 504]) {
+      const { backend, scanner, services } = await scanSetup({
+        scanEngine: true,
+        ocrPage: { status },
+      });
+      await expect(services.importText(SCAN)).rejects.toThrow(SAVED_SERVER);
+      expect(backend.ocrTextBodies).toEqual([]);
+      expect(scanner.discard).not.toHaveBeenCalled();
+    }
+  });
+
   it("a page upload that is lost while the server answers still reads the scan", async () => {
     const { backend, repo, services } = await scanSetup({
       scanEngine: true,

@@ -597,9 +597,10 @@ export function createLiveTexts({
           if (!(e instanceof NlpError)) throw e;
           // A server older than `/ocr/page`, or one without its engine: ML Kit's words, as before.
           const old = [404, 405, 503].includes(e.status ?? 0);
-          // A lost connection or a refused photo: ML Kit's words for every page, since
-          // `/ocr/pages` takes only pages its engine read.
-          if (!old && !(e.status === null || (e.status >= 400 && e.status < 500))) throw e;
+          // The server or the computer's language server is down: the scan waits on the phone.
+          if (e.status === 502 || e.status === 504) throw e;
+          // A lost connection, a refused photo or an engine that failed: ML Kit's words for
+          // every page, since `/ocr/pages` takes only pages its engine read.
           // No answer and no health either: the server is away, and the scan waits for it. A
           // server whose first health check got no answer is not asked again.
           if (e.status === null) {
