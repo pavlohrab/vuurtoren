@@ -153,6 +153,13 @@ describe("careful page", () => {
         text: "Ze kletst over haar moestuin en over de egel die altijd bij de schutting slaapt.",
       },
     ]);
+    expect(markdownBlocks("```markdown\n# Kop\n\nTekst hier.\n```")).toEqual([
+      { id: "x0", kind: "title", text: "Kop" },
+      { id: "x1", kind: "para", text: "Tekst hier." },
+    ]);
+    expect(markdownBlocks("```\nTekst hier.\n```\n")).toEqual([
+      { id: "x0", kind: "para", text: "Tekst hier." },
+    ]);
     expect(markdownBlocks("### Zwerm\n\n* een\n• twee\n\n   \n")).toEqual([
       { id: "x0", kind: "heading", text: "Zwerm" },
       { id: "x1", kind: "list", text: "een" },

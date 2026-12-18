@@ -126,11 +126,16 @@ export function parseCorrections(text: string): Correction[] | null {
 /**
  * The blocks of a Markdown page (a `reread` answer, or READ_PROMPT's): "# " title, "## " and
  * deeper headings, "- " list items, "> " stripped, every other line a paragraph. Ids are x0, x1, ...
- * Port of apply_fix.py's md_blocks: each non-empty line is its own block.
+ * Port of apply_fix.py's md_blocks: each non-empty line is its own block. A code fence around the
+ * whole answer is dropped.
  */
 export function markdownBlocks(md: string): CarefulBlock[] {
   const out: CarefulBlock[] = [];
-  for (const raw of md.split(/\n\s*\n/)) {
+  const body = md
+    .trim()
+    .replace(/^```[\w-]*\n/, "")
+    .replace(/\n```$/, "");
+  for (const raw of body.split(/\n\s*\n/)) {
     for (const ln of raw.trim().split("\n")) {
       if (!ln.trim()) continue;
       const h = /^\s*(#{1,6})\s+(.*)/.exec(ln);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import pageJson from "./fixtures/page.json";
 import replyClean from "./fixtures/reply-clean.json";
 import replyFixes from "./fixtures/reply-fixes.json";
+import replyInvented from "./fixtures/reply-invented.json";
 import replyReread from "./fixtures/reply-reread.json";
 import notJson from "./fixtures/reply-not-json.txt?raw";
 import { applyCorrections } from "./apply.js";
@@ -67,12 +68,20 @@ describe("correctPage", () => {
 
   it("an answer that is not JSON leaves the page unchanged", async () => {
     const out = await correctPage(fakeProvider([notJson]), page, { flags: 0 });
-    expect(out).toEqual({ status: "unchanged", reason: "not-json" });
+    expect(out).toEqual({
+      status: "unchanged",
+      reason: "not-json",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    });
   });
 
   it("a blank answer leaves the page unchanged", async () => {
     const out = await correctPage(fakeProvider(["  "]), page, { flags: 0 });
-    expect(out).toEqual({ status: "unchanged", reason: "empty" });
+    expect(out).toEqual({
+      status: "unchanged",
+      reason: "empty",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    });
   });
 
   it("a provider error leaves the page unchanged", async () => {
@@ -124,6 +133,34 @@ describe("correctPage", () => {
       reason: "empty",
       usage: { inputTokens: 20, outputTokens: 10 },
     });
+  });
+
+  it("a second reading marks the words it brings in", async () => {
+    const ai = fakeProvider([
+      reply(replyReread),
+      "# Het bijenhuisje\n\nEen alinea over Buitenleven.",
+    ]);
+    const out = await correctPage(ai, page, { flags: 0 });
+    expect(out.status).toBe("reread");
+    if (out.status !== "reread") return;
+    // "het", "een" and "over" are on the page, "buitenleven" in a left-out block.
+    expect(out.theirsBroughtIn).toEqual(["alinea"]);
+    expect(out.changes).toEqual([]);
+    expect(out.broughtIn).toEqual([]);
+    expect(out.leftOut).toEqual(page.leftOut);
+  });
+
+  it("a poor page keeps its first pass's changes, brought-in words and left-out blocks", async () => {
+    const ai = fakeProvider([reply(replyInvented), MD]);
+    const out = await correctPage(ai, page, { flags: 1000 });
+    expect(out.status).toBe("reread");
+    if (out.status !== "reread") return;
+    const corrected = applyCorrections(page, parseCorrections(reply(replyInvented))!);
+    expect(corrected.broughtIn).not.toEqual([]);
+    expect(out.ours).toEqual(corrected.blocks);
+    expect(out.changes).toEqual(corrected.changes);
+    expect(out.broughtIn).toEqual(corrected.broughtIn);
+    expect(out.leftOut).toEqual(corrected.leftOut);
   });
 
   it("an error that is not an AIError or an abort is rethrown", async () => {

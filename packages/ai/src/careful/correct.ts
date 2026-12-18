@@ -1,5 +1,11 @@
 import { AIError, type AIProvider, type ChatResult, type Usage } from "../types.js";
-import { applyCorrections, isPoorPage } from "./apply.js";
+import {
+  applyCorrections,
+  broughtInWords,
+  isPoorPage,
+  type CarefulChange,
+  type CarefulLeftOutResult,
+} from "./apply.js";
 import {
   markdownBlocks,
   pageMessage,
@@ -11,7 +17,19 @@ import { CORRECT_PROMPT, READ_PROMPT } from "./prompts.js";
 
 export type CarefulOutcome =
   | { status: "corrected"; result: ReturnType<typeof applyCorrections>; usage?: Usage; ms: number }
-  | { status: "reread"; ours: CarefulBlock[]; theirs: CarefulBlock[]; usage?: Usage; ms: number }
+  | {
+      status: "reread";
+      ours: CarefulBlock[];
+      /** The first pass's changes, brought-in words and left-out blocks that made `ours`. */
+      changes: CarefulChange[];
+      broughtIn: string[];
+      leftOut: CarefulLeftOutResult[];
+      theirs: CarefulBlock[];
+      /** The copies of words `theirs` holds beyond the page's blocks and left-out blocks. */
+      theirsBroughtIn: string[];
+      usage?: Usage;
+      ms: number;
+    }
   | {
       status: "unchanged";
       reason: "not-json" | "provider" | "empty";
@@ -36,8 +54,9 @@ function add(a: Usage | undefined, b: Usage | undefined): Usage | undefined {
 /**
  * One page, end to end: ask for corrections and apply them. A `reread` op, or a page that is poor
  * as we read it (isPoorPage on the page as sent), is read again whole from the photo and both
- * readings are returned: `ours` is the corrected blocks, or the page's blocks when the answer was
- * a `reread` op, `theirs` the second reading. If that second reading fails or is empty, a poor
+ * readings are returned: `ours` is the corrected blocks with the changes, brought-in words and
+ * left-out blocks of that pass, or the page's blocks when the answer was a `reread` op; `theirs` is
+ * the second reading with the words it brings in. If that second reading fails or is empty, a poor
  * page keeps its corrections and a `reread` op leaves the page unchanged. A provider error or an
  * answer that is not JSON leaves the page unchanged; usage already spent is carried on. An abort
  * and any error that is not an AIError are rethrown.
@@ -67,9 +86,10 @@ export async function correctPage(
     ...(signal ? { signal } : {}),
   });
   if (first instanceof AIError) return { status: "unchanged", reason: "provider", error: first };
-  if (!first.text.trim()) return { status: "unchanged", reason: "empty" };
+  const spent = first.usage ? { usage: first.usage } : {};
+  if (!first.text.trim()) return { status: "unchanged", reason: "empty", ...spent };
   const ops = parseCorrections(first.text);
-  if (!ops) return { status: "unchanged", reason: "not-json" };
+  if (!ops) return { status: "unchanged", reason: "not-json", ...spent };
 
   const result = applyCorrections(page, ops);
   const wantsReread = result.reread !== undefined || isPoorPage(page, opts.flags);
@@ -77,7 +97,7 @@ export async function correctPage(
     return {
       status: "corrected",
       result,
-      ...(first.usage ? { usage: first.usage } : {}),
+      ...spent,
       ms: Date.now() - t0,
     };
   }
@@ -107,10 +127,15 @@ export async function correctPage(
       ...(usage ? { usage } : {}),
     };
   }
+  const poor = result.reread === undefined;
   return {
     status: "reread",
-    ours: result.reread === undefined ? result.blocks : page.blocks,
+    ours: poor ? result.blocks : page.blocks,
+    changes: poor ? result.changes : [],
+    broughtIn: poor ? result.broughtIn : [],
+    leftOut: poor ? result.leftOut : [...page.leftOut],
     theirs,
+    theirsBroughtIn: broughtInWords(page, theirs),
     ...(usage ? { usage } : {}),
     ms: Date.now() - t0,
   };
