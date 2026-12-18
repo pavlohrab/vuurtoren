@@ -807,9 +807,17 @@ export function createLiveTexts({
         input.kind === "scan" && input.text === undefined
           ? await readLayouts(input.scan, opts)
           : [];
-      const { client, computer } = importNlp
-        ? await importNlp()
-        : { client: await nlp(), computer: false };
+      let through: { client: NlpClient; computer: boolean };
+      try {
+        through = importNlp ? await importNlp() : { client: await nlp(), computer: false };
+      } catch (e) {
+        // The paired computer can't be used now (its sync stopped, no token): the scan waits
+        // on the phone, as when no language server answers.
+        if (input.kind === "scan" && !opts.signal?.aborted)
+          throw new ScanKeptError(e instanceof OurError);
+        throw e;
+      }
+      const { client, computer } = through;
       const checked: { text?: string; title?: string } = {};
       try {
         return await importWith(client, input, onProgress, opts, layouts, checked);

@@ -15,7 +15,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NlpClient } from "@app/nlp-client";
 import { createLiveServices } from "./live.js";
 import type { PageScanner } from "../platform/pageScan.js";
-import { COMPUTER_AWAY, COMPUTER_MOVED, COMPUTER_UNPAIRED } from "./errors.js";
+import {
+  COMPUTER_AWAY,
+  COMPUTER_MOVED,
+  COMPUTER_NO_TOKEN,
+  COMPUTER_UNPAIRED,
+  OurError,
+} from "./errors.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import { createLiveTexts } from "./liveTexts.js";
@@ -2481,6 +2487,31 @@ describe("a phone paired with its computer", () => {
     expect(scanner.read).toHaveBeenCalledTimes(2);
     expect(scanner.discard).not.toHaveBeenCalled();
     expect((await repo.listTexts()).length).toBe(0);
+  });
+
+  it("a phone whose computer can't be used: the scan is saved", async () => {
+    const scanner = {
+      available: vi.fn(async () => ({ ok: true as const })),
+      scan: vi.fn(async () => ({ cancelled: true as const })),
+      list: vi.fn(async () => []),
+      read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
+      photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      keepText: vi.fn(async () => {}),
+      discard: vi.fn(async () => {}),
+    };
+    const unusable = async (): Promise<never> => {
+      throw new OurError(COMPUTER_NO_TOKEN);
+    };
+    const { texts } = await phoneTexts(unusable, () => scanner);
+    const failed = texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 2 } });
+    await expect(failed).rejects.toBeInstanceOf(ScanKeptError);
+    await expect(failed).rejects.toThrow(
+      "Saved on your phone. Finish it here when your computer is on the same Wi-Fi, with Vuurtoren open.",
+    );
+    expect(scanner.discard).not.toHaveBeenCalled();
+    await expect(texts.services.importText({ kind: "paste", content: TEXT })).rejects.toThrow(
+      COMPUTER_NO_TOKEN,
+    );
   });
 
   it("a phone with no server: the scan is saved", async () => {
