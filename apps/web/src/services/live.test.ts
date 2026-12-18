@@ -156,7 +156,7 @@ function fakeBackend(opts: {
       throw new TypeError("fetch failed: connection refused");
     if (u.includes("/nlp/analyze/text") && opts.analyzeFails === "incomplete")
       return Response.json([]);
-    if (u.includes("/nlp/analyze/text") && opts.analyzeFails)
+    if (u.includes("/nlp/analyze/text") && typeof opts.analyzeFails === "number")
       return Response.json({ detail: "Bad text" }, { status: opts.analyzeFails });
     // The reader asks the server's analyzer version once per session.
     if (u.includes("/nlp/health") && opts.healthDown === true)
