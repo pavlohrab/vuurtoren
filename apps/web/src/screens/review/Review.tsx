@@ -281,7 +281,9 @@ export function Review() {
   const canUndo = undo.length > 0 || !!stored.data;
 
   const takeBack = useCallback(async () => {
-    if (busy) return;
+    // A card in flight still lands with its answer: Undo now would bring the last card back
+    // for the landing to answer.
+    if (busy || leavingRef.current) return;
     const own = undo.at(-1);
     setBusy(true);
     setError(null);

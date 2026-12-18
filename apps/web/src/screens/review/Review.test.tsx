@@ -361,6 +361,27 @@ describe("Review", () => {
     expect(screen.getByRole("button", { name: /Show answer/ })).toBeVisible();
   });
 
+  it("Z while a card flies off takes nothing back, so the landing answers the card it was for", async () => {
+    const { user, services } = setup();
+    const answerReview = vi.spyOn(services, "answerReview");
+    const undoReview = vi.spyOn(services, "undoReview");
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("1");
+    expect(await screen.findByText("gezellig")).toBeVisible();
+    await waitFor(() => expect(answerReview).toHaveBeenCalledTimes(1));
+    await user.keyboard(" ");
+    // Easy flies the card off; Z comes during the flight.
+    fireEvent.click(await screen.findByRole("button", { name: /Easy/ }));
+    fireEvent.keyDown(window, { key: "z" });
+    await waitFor(() => expect(answerReview).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(undoReview).not.toHaveBeenCalled();
+    const [first, second] = answerReview.mock.calls.map((c) => c[0]);
+    expect(second).not.toBe(first);
+    expect(answerReview).toHaveBeenCalledTimes(2);
+  });
+
   it("undoes an answer from an earlier session, one after another", async () => {
     const services = createMockServices({ latencyMs: 0, synced: true, native: true });
     const first = render(
