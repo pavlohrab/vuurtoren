@@ -677,6 +677,40 @@ describe("Scan pages on Android", () => {
     }
   });
 
+  it("a server back after a scan made away from it: Finish works again, without a restart", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // The scan made away from the server reported it away.
+    reportDegraded("nlp", "The server that prepares texts is not answering.");
+    try {
+      fake.list.mockResolvedValue([
+        { id: "s1", created: CREATED, pages: 2, text: null, title: null },
+      ]);
+      let back = false;
+      const languageHealth = vi.fn(async () => {
+        // The live service ends the outage when the server answers (liveSettings.test.ts).
+        if (!back) return { where: "server" as const, url: "u", error: "Failed to fetch" };
+        clearDegraded("nlp");
+        return { where: "server" as const, url: "u", health: { status: "ok", version: "1" } };
+      });
+      phone({ languageHealth });
+      const finish = await screen.findByRole("button", { name: "Finish" });
+      expect(finish).toBeDisabled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(finish).toBeDisabled();
+      // The cable is back in.
+      back = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      await waitFor(() => expect(finish).toBeEnabled());
+    } finally {
+      clearDegraded("nlp");
+      vi.useRealTimers();
+    }
+  });
+
   it("Finish with checked text skips the check screen", async () => {
     fake.list.mockResolvedValue([
       { id: "a", created: CREATED, pages: 3, text: "Het huis is groot.", title: "Het huis" },

@@ -108,6 +108,27 @@ for (const size of SIZES) {
       await expect(next).toBeEnabled();
     });
 
+    test("Add text: the row of sources ends at its last source, with no empty cell after it", async ({
+      page,
+    }) => {
+      // No text recognition and no AI here: Paste, Web link and PDF, a row shorter than the screen.
+      await fakeNlp(page);
+      await fakeAnki(page);
+      await page.goto("/");
+      await finishOnboarding(page);
+      await page.goto("/import");
+      const row = page.getByRole("tablist", { name: "Add text from" });
+      await expect(row.getByRole("tab")).toHaveCount(3);
+      const ends = await row.evaluate((el) => {
+        const tabs = el.querySelectorAll("[role=tab]");
+        const last = tabs[tabs.length - 1]!.getBoundingClientRect().right;
+        const style = getComputedStyle(el);
+        const inner = el.getBoundingClientRect().right - parseFloat(style.borderRightWidth);
+        return [Math.round(last), Math.round(inner)];
+      });
+      expect(ends[1]! - ends[0]!).toBeLessThanOrEqual(1);
+    });
+
     test("Your devices: choosing Username and password does not move the choices", async ({
       page,
     }) => {
