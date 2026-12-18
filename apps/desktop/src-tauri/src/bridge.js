@@ -236,8 +236,13 @@
                 };
               },
               exit: function () {
-                window.VuurtorenApp.leave();
-                return Promise.resolve();
+                try {
+                  window.VuurtorenApp.leave();
+                  return Promise.resolve();
+                } catch (e) {
+                  // No bridge from MainActivity (or it failed): a rejection, never a throw.
+                  return Promise.reject(e);
+                }
               },
             })
           : undefined,

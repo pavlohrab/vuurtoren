@@ -174,7 +174,7 @@ export function useSystemBack(): void {
       const loc = router.state.location;
       systemBack(
         { pathname: loc.pathname, search: loc.search as Record<string, unknown> },
-        routerBackNav(router, () => void back.exit()),
+        routerBackNav(router, () => void back.exit().catch(() => {})),
       );
     });
   }, [router]);

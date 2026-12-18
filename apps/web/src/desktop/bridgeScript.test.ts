@@ -24,4 +24,13 @@ describe("Android Back on the start of a tab", () => {
     // threads still running crashed on its destroyed locks, and a launch in that second closed.
     expect(invoke).not.toHaveBeenCalled();
   });
+
+  it("rejects, without throwing, when the activity's bridge is missing", async () => {
+    const { bridge } = loadBridge("android");
+    let result: Promise<void> | undefined;
+    expect(() => {
+      result = bridge.back?.exit();
+    }).not.toThrow();
+    await expect(result).rejects.toThrow();
+  });
 });
