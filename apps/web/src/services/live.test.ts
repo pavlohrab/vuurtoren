@@ -2758,6 +2758,28 @@ describe("a phone paired with its computer", () => {
     expect(scanner.discard).not.toHaveBeenCalled();
   });
 
+  it("a scan through a computer whose language server is down says why, and the scan stays", async () => {
+    for (const status of [502, 504]) {
+      const said = "The language server stopped (exit status: 3).";
+      const pc = computer({ answer: [status, { detail: said }] });
+      const scanner = {
+        available: vi.fn(async () => ({ ok: true as const })),
+        scan: vi.fn(async () => ({ cancelled: true as const })),
+        list: vi.fn(async () => []),
+        read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
+        photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+        keepText: vi.fn(async () => {}),
+        discard: vi.fn(async () => {}),
+      };
+      const { texts } = await phoneTexts(pc.importNlp, () => scanner);
+      const failed = texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 1 } });
+      // It is on the same Wi-Fi with Vuurtoren open: waiting for that does not help.
+      await expect(failed).rejects.not.toBeInstanceOf(ScanKeptError);
+      await expect(failed).rejects.toThrow(said);
+      expect(scanner.discard).not.toHaveBeenCalled();
+    }
+  });
+
   it("says the computer's own words when its language server is missing or starting", async () => {
     for (const status of [502, 503, 504]) {
       const said = "This build of Vuurtoren has no language server.";

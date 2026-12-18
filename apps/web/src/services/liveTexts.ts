@@ -843,15 +843,19 @@ export function createLiveTexts({
       } catch (e) {
         // No language server answered: the scan waits on the phone, with the text the learner
         // checked, so Finish skips reading it and the check screen.
-        if (
-          input.kind === "scan" &&
-          !opts.signal?.aborted &&
-          nlpOutage(e instanceof OurError ? e.cause : e)
-        ) {
+        const failure = e instanceof OurError ? e.cause : e;
+        if (input.kind === "scan" && !opts.signal?.aborted && nlpOutage(failure)) {
           if (checked.text !== undefined)
             await pageScanner()
               ?.keepText(input.scan.id, checked.text, checked.title)
               .catch((w: unknown) => console.warn("Could not keep the scan's text:", w));
+          // The computer answered (its language server is missing or failed): it is on the
+          // same Wi-Fi with Vuurtoren open, so say what it said. The scan still waits.
+          const said =
+            computer && failure instanceof NlpError && failure.status !== null
+              ? computerFailure(failure)
+              : null;
+          if (said) throw new OurError(said, { cause: failure });
           throw new ScanKeptError(computer);
         }
         // A 404 to /ocr/text: an old build without it, or, from a computer, a phone it no
