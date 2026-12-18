@@ -117,8 +117,8 @@ let sent = 0;
  * A `fetch` sent by the desktop app, only to addresses the user allowed. Failures of the bridge
  * (no network, a refused address) surface as a `TypeError`, like a failed browser fetch.
  * `timeoutSecs`: how long the app waits for an answer (its default is 2 min). An aborted signal
- * (Cancel, a time limit) stops the app's request and fails with the signal's reason, so the
- * caller does not send it again.
+ * (Cancel, a time limit), in `init` or on a `Request`, stops the app's request and fails with
+ * the signal's reason, so the caller does not send it again.
  */
 export function desktopFetch(
   sync: DesktopSync,
@@ -126,7 +126,8 @@ export function desktopFetch(
   timeoutSecs?: number,
 ): typeof fetch {
   return async (input, init) => {
-    const signal = init?.signal;
+    // A Request carries its own signal; one in `init` wins, as in `fetch`.
+    const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
     let method: string;
     let res: Awaited<ReturnType<DesktopSync["fetch"]>>;
     let cancel: string | undefined;

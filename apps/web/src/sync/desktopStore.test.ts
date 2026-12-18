@@ -221,6 +221,21 @@ describe("desktop sync", () => {
     expect(sync.fetch).not.toHaveBeenCalled();
   });
 
+  it("a Request's own signal stops the app's request too", async () => {
+    const sync = fakeSync();
+    vi.mocked(sync.fetch).mockImplementation(() => new Promise(() => undefined));
+    const cancel = vi.fn<(id: string) => Promise<void>>(() => Promise.resolve());
+    sync.cancelFetch = cancel;
+    const stop = new AbortController();
+    const asked = desktopFetch(sync)(
+      new Request("https://pc.local/nlp/health", { signal: stop.signal }),
+    );
+    await vi.waitFor(() => expect(sync.fetch).toHaveBeenCalled());
+    stop.abort();
+    expect(await asked.catch((e: unknown) => e)).toMatchObject({ name: "AbortError" });
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it("a request that ends by itself is not cancelled afterwards", async () => {
     const sync = fakeSync();
     const cancel = vi.fn<(id: string) => Promise<void>>(() => Promise.resolve());
