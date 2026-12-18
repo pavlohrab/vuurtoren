@@ -109,7 +109,6 @@ export function chunkText(text: string, max = CHUNK_CHARS): { start: number; tex
   return chunks;
 }
 
-/** Re-base chunk analyses into one token list for the whole text. */
 /** The server's outline moved to offsets of the text with its line endings normalised; none when it sent none. */
 function shiftOutline(
   text: string,
@@ -120,6 +119,7 @@ function shiftOutline(
   return outline.map((o) => ({ ...o, char: o.char - removed(o.char) }));
 }
 
+/** Re-base chunk analyses into one token list for the whole text. */
 function mergeChunkTokens(chunks: { start: number; tokens: AnalyzedToken[] }[]): AnalyzedToken[] {
   const out: AnalyzedToken[] = [];
   let sentBase = 0;
