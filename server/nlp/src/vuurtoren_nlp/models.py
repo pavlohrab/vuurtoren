@@ -108,6 +108,13 @@ class Detection(BaseModel):
     confidence: float
 
 
+class OutlineEntry(BaseModel):
+    level: Literal[1, 2, 3]
+    text: str
+    char: int
+    """Offset of the heading in the result text, in UTF-16 code units."""
+
+
 class ExtractUrlRequest(BaseModel):
     url: str = Field(max_length=2048)
 
@@ -117,6 +124,7 @@ class UrlExtraction(BaseModel):
     text: str
     url: str
     """Final URL after redirects."""
+    outline: list[OutlineEntry] = []
 
 
 class PdfExtraction(BaseModel):
@@ -125,6 +133,7 @@ class PdfExtraction(BaseModel):
     pages: int
     needs_ocr: bool
     """True when the PDF has (almost) no text layer: send it to /ocr instead."""
+    outline: list[OutlineEntry] = []
 
 
 class OcrBox(BaseModel):
@@ -176,6 +185,7 @@ class OcrResult(BaseModel):
     """Only with ``?review=true``."""
     title: str | None = None
     """The page's title when the layout found one; only from ``/ocr/pages``."""
+    outline: list[OutlineEntry] = []
 
 
 class ScanWord(BaseModel):
