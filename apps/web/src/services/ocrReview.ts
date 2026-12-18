@@ -14,7 +14,7 @@ export type ReviewFlag = OcrFlag & {
 };
 
 /** A caption, footnote or side text in the text; `struck` takes it out with its paragraph break. */
-export interface MarkedBlock {
+interface MarkedBlock {
   page: number;
   offset: number;
   mark: "caption" | "footnote" | "aside";
