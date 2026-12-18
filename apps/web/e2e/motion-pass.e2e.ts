@@ -1246,7 +1246,7 @@ test("H1 H2 H4: the card follows, flies and the next one rises (412)", async ({
   expect(parseFloat(flight)).toBeLessThan(0.3);
   await expect(page.locator(".review-word")).not.toHaveText(first!);
 
-  // H4: after an answer the next card rises from 8px and .96.
+  // H4: after an answer the next card rises from 8px, .96 and .6 opacity.
   await expect(card).toHaveAttribute("data-enter", "");
   await finishAll(page);
   await page.keyboard.press("Space");
@@ -1257,10 +1257,16 @@ test("H1 H2 H4: the card follows, flies and the next one rises (412)", async ({
   );
   const rise = await page
     .locator(".review-card")
-    .evaluate((el) => [getComputedStyle(el).translate, getComputedStyle(el).scale]);
+    .evaluate((el) => [
+      getComputedStyle(el).translate,
+      getComputedStyle(el).scale,
+      getComputedStyle(el).opacity,
+    ]);
   expect(parseFloat(rise[0]!.split(" ")[1] ?? "0")).toBeGreaterThan(0);
   expect(parseFloat(rise[0]!.split(" ")[1] ?? "8")).toBeLessThan(8);
   expect(parseFloat(rise[1]!)).toBeGreaterThan(0.96);
+  expect(parseFloat(rise[2]!)).toBeGreaterThan(0.6);
+  expect(parseFloat(rise[2]!)).toBeLessThan(1);
   await still(page, info, "h4-next-412");
   const video = page.video()!;
   await context.close();
@@ -1353,10 +1359,15 @@ test("H5 H6 H7: the stack card follows by transform, takes a flick and flies (41
       [x, y],
     ),
   );
-  expect(await card.getAttribute("data-leaving")).toBe("known");
-  expect(await card.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0.2s");
-  const moved = await card.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).e);
-  expect(moved).toBeGreaterThan(40);
+  // Read in one go: the card lands on a timer, which the held animations do not stop.
+  const flying = await card.evaluate((el) => ({
+    leaving: el.getAttribute("data-leaving"),
+    duration: getComputedStyle(el).transitionDuration,
+    moved: new DOMMatrix(getComputedStyle(el).transform).e,
+  }));
+  expect(flying.leaving).toBe("known");
+  expect(flying.duration).toBe("0.2s");
+  expect(flying.moved).toBeGreaterThan(40);
   await still(page, info, "h7-fly-412");
   await finishAll(page);
   await expect(page.getByRole("status")).toContainText("Marked as known");

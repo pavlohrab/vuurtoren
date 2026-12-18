@@ -202,7 +202,7 @@ describe("pairs and a miss (G7, G8)", () => {
 
 describe("review cards (H3, H4)", () => {
   const reviewCss = read("src/screens/review/review.css");
-  it("the card after an answer rises in --dur by translate and scale, which a drag can take over", () => {
+  it("the card after an answer rises from .6 opacity in --dur by translate and scale, which a drag can take over", () => {
     const rules = cssRules(reviewCss);
     expect(rules.find((r) => r.selector === ".review-card[data-enter]")!.body).toMatch(
       /animation:\s*review-card-in var\(--dur\) var\(--ease-out\)/,
@@ -210,7 +210,7 @@ describe("review cards (H3, H4)", () => {
     // Not `transform`: an animation on it would hold the card still under a finger until it ends.
     const k = rules.filter((r) => r.at.includes("@keyframes review-card-in"));
     expect(k.map((r) => [r.selector, r.body])).toEqual([
-      ["from", "translate: 0 8px; scale: 0.96;"],
+      ["from", "translate: 0 8px; scale: 0.96; opacity: 0.6;"],
     ]);
   });
   it("a short drag springs back in --dur --ease-out", () => {
