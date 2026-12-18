@@ -1353,6 +1353,61 @@ describe("a phone and its computer at home", () => {
     expect(tokens.token).toBe("ksync_phone");
   });
 
+  it("the same computer's new code pairs again when the computer answers but turns this phone away", async () => {
+    const clock = { t: Date.UTC(2026, 10, 25, 9) };
+    const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");
+    const [HOME, FP] = ["https://192.168.1.20:47120", "ab".repeat(32)];
+    const laptop = await device("aaaaaaaaaaaa", server.fetch, clock);
+    await laptop.sync.services.setUpSync(
+      { kind: "server", url: HOME, token: "ksync_phone" },
+      "start",
+      PASS,
+      "Laptop",
+    );
+    let forbidden = false;
+    const desktop = {
+      fetch: async (req: {
+        url: string;
+        method: string;
+        headers: Record<string, string>;
+        body?: Uint8Array;
+      }) => {
+        const r =
+          forbidden && !req.url.endsWith("/api/sync/pair")
+            ? Response.json({ ok: false, error: "Not for this device." }, { status: 403 })
+            : await server.fetch(req.url, {
+                method: req.method,
+                headers: req.headers,
+                body: req.body ? new TextDecoder().decode(req.body) : null,
+              });
+        return {
+          status: r.status,
+          headers: Object.fromEntries(r.headers),
+          body: new Uint8Array(await r.arrayBuffer()),
+        };
+      },
+    } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
+    const tokens = memTokens();
+    await tokens.save("ksync_phone");
+    const phone = await device("bbbbbbbbbbbb", server.fetch, clock, {
+      tokens,
+      phone: true,
+      desktop,
+    });
+    await phone.sync.services.setUpSync(
+      { kind: "server", url: HOME, token: "", kept: true, pinned: FP },
+      "join",
+      PASS,
+      "Phone",
+    );
+    // An answer that is not "out of reach" (here a 403): the code pairs the phone again.
+    forbidden = true;
+    await phone.sync.services
+      .connectServer({ server: HOME, code: "ABCDE-FGHJK", pinned: FP }, "")
+      .catch(() => undefined);
+    expect(server.paired).toHaveLength(1);
+  });
+
   it("a phone that lost its token for the computer says so", async () => {
     const clock = { t: Date.UTC(2026, 10, 25, 9) };
     const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");

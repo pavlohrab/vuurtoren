@@ -113,6 +113,12 @@ export type ComputerLink =
       syncHealth?: string;
     }
   | { unusable: string };
+/** No answer came at all (offline, a firewall, a wrong address), as opposed to an answer. */
+const outOfReach = (e: unknown): boolean =>
+  e instanceof TypeError ||
+  (e instanceof SyncPlaceError && e.unreachable) ||
+  (typeof e === "object" && e !== null && "status" in e && e.status === null);
+
 /** How long the check whether a phone's computer is there waits for it, in seconds. Longer than
  * the computer's own wait on its language server (`PHONE_HEALTH_WAIT` in proxy.rs, 2 s). */
 export const COMPUTER_CHECK_SECS = 5;
@@ -887,8 +893,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
               synced = true;
             } catch (e) {
               // Out of reach for now (a firewall, the Wi-Fi): the new address stays saved and
-              // sync tries it again. Only a refused token pairs again, below.
-              if (!isRefused(e)) throw e;
+              // sync tries it again. Any answer that turns this phone away pairs again, below.
+              if (outOfReach(e)) throw e;
             }
           }
           if (synced) {
