@@ -88,13 +88,18 @@ def test_a_scan_reads_into_one_text() -> None:
     assert text.index("eerste") < text.index("tweede")
 
 
-def test_ocr_answers_have_no_outline_until_scans_get_headings() -> None:
+def test_scan_pages_send_their_outline_and_ocr_text_does_not() -> None:
     client = TestClient(app)
     one = post_page(client, page(line("Het eerste blad.", 100, 400, block=0, line=0), n=1))
-    for route in ("/ocr/pages", "/ocr/text"):
-        res = client.post(route, json={"pages": [one]})
-        assert res.status_code == 200, res.text
-        assert "outline" not in res.json(), route
+    res = client.post("/ocr/pages", json={"pages": [one]})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["outline"] == []
+    assert body["blocks"] == [{"page": 1, "kind": "para", "text": "Het eerste blad.", "offset": 0}]
+    assert body["left_out"] == []
+    res = client.post("/ocr/text", json={"pages": [one]})
+    assert res.status_code == 200, res.text
+    assert not {"outline", "blocks", "left_out"} & set(res.json())
 
 
 def big_jpeg() -> bytes:

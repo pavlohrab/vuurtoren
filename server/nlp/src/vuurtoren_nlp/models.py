@@ -178,6 +178,33 @@ class OcrReview(BaseModel):
     flags: list[OcrFlag]
 
 
+class OcrBlock(BaseModel):
+    """A title, heading, list item or paragraph of a scan's text."""
+
+    page: int
+    """The page it starts on (a paragraph can run on to the next page)."""
+    kind: Literal["title", "heading", "list", "para"]
+    text: str
+    offset: int
+    """Where it starts in the result text, in UTF-16 code units."""
+    mark: Literal["caption", "footnote", "aside"] | None = None
+    """A caption, footnote or side text the layout detector found; it stays in the text."""
+
+
+class LeftOutBlock(BaseModel):
+    """Page furniture left out of a scan's text."""
+
+    page: int
+    reason: str
+    """Why: ``header``, ``footer``, ``number`` (the layout detector), or ``head``, ``sideways``,
+    ``address``, ``code``, ``label``, ``logo``, ``noise`` (the rules); ``scan_layout.REASONS``."""
+    text: str
+    box: OcrBox | None
+    at: int
+    """Where it would go back into the result text, in UTF-16 code units: the start of the
+    next block on its page, else the end of the page's last block."""
+
+
 class OcrResult(BaseModel):
     text: str
     confidence: float
@@ -188,7 +215,12 @@ class OcrResult(BaseModel):
     title: str | None = None
     """The page's title when the layout found one; only from ``/ocr/pages``."""
     outline: list[OutlineEntry] | None = None
-    """Not sent until scans get headings, so the app may guess them."""
+    """From ``/ocr/pages``: the title (level 1) and the headings (level 2), possibly none. Not
+    sent by the other routes, so the app may guess them."""
+    blocks: list[OcrBlock] | None = None
+    """From ``/ocr/pages``: the blocks of ``text`` in order."""
+    left_out: list[LeftOutBlock] | None = None
+    """From ``/ocr/pages``: the page furniture left out of ``text``, in reading order."""
 
 
 class ScanWord(BaseModel):

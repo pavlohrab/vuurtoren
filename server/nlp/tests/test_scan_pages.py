@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from scan_helpers import dictionary, line, page
+from scan_helpers import PAGE_H, PAGE_W, dictionary, line, page, region
 
 from vuurtoren_nlp.models import OcrResult, ScanPage, ScanWord
 from vuurtoren_nlp.scan_dutch import Thresholds
@@ -206,3 +206,156 @@ def test_a_flagged_word_with_a_zero_height_box_gets_a_box(monkeypatch: pytest.Mo
     flags = out["review"]["flags"]  # type: ignore[index]
     assert [f["word"] for f in flags] == ["sehrijven"]
     assert flags[0]["box"]["h"] == 0
+
+
+# Blocks, left-out blocks and the outline
+
+
+def u16(text: str) -> bytes:
+    return text.encode("utf-16-le")
+
+
+def at16(text: str, start: int) -> str:
+    """``text`` from UTF-16 offset ``start`` on (``String.slice`` in the app)."""
+    return u16(text)[2 * start :].decode("utf-16-le")
+
+
+FIRST_TEXT, SECOND_TEXT = BODY_TEXT.split("\n\n")
+
+
+def test_header_footer_and_page_number_are_left_out_with_their_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dictionary(monkeypatch, WORDS)
+    one = page(
+        line("Filosofie Magazine", 100, 60, block=0, line=0, region=0),
+        *lines(FIRST, 150, block=1),
+        line("Uitgeverij De Toren", 100, 1500, block=2, line=0, region=1),
+        regions=[region("header", 90, 50, 500, 100), region("footer", 90, 1490, 500, 1540)],
+        n=1,
+    )
+    two = page(
+        *lines(SECOND, 150, block=0),
+        line("13", 300, 2700, block=1, line=0, region=0),
+        regions=[region("number", 290, 2690, 340, 2740)],
+        n=2,
+    )
+    out = run(one, two)
+    assert out["text"] == BODY_TEXT
+    left = [{k: v for k, v in b.items() if k != "box"} for b in out["left_out"]]  # type: ignore[union-attr]
+    assert left == [
+        {"page": 1, "reason": "header", "text": "Filosofie Magazine", "at": 0},
+        {"page": 1, "reason": "footer", "text": "Uitgeverij De Toren", "at": len(FIRST_TEXT)},
+        {"page": 2, "reason": "number", "text": "13", "at": len(BODY_TEXT)},
+    ]
+    box = out["left_out"][0]["box"]  # type: ignore[index]
+    assert box["page"] == 1
+    assert box["x"] == pytest.approx(100 / PAGE_W)
+    assert box["y"] == pytest.approx(60 / PAGE_H)
+    assert box["w"] == pytest.approx(len("Filosofie Magazine") * 15 / PAGE_W)
+    assert box["h"] == pytest.approx(30 / PAGE_H)
+
+
+def test_without_regions_the_rules_furniture_is_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    dictionary(monkeypatch, WORDS)
+    out = run(
+        page(
+            line("Filosofie Magazine 2", 100, 60, block=0, line=0),
+            *lines(FIRST, 150, block=1),
+            line("12", 300, 2700, block=2, line=0),
+        )
+    )
+    assert out["text"] == FIRST_TEXT
+    assert [(b["reason"], b["text"], b["at"]) for b in out["left_out"]] == [  # type: ignore[index]
+        ("head", "Filosofie Magazine 2", 0),
+        ("head", "12", len(FIRST_TEXT)),
+    ]
+    assert out["outline"] == []
+    assert out["blocks"] == [{"page": 1, "kind": "para", "text": FIRST_TEXT, "offset": 0}]
+
+
+def test_captions_stay_in_the_text_and_are_marked(monkeypatch: pytest.MonkeyPatch) -> None:
+    dictionary(monkeypatch, WORDS)
+    out = run(
+        page(
+            *lines(FIRST, 150, block=0),
+            line("Het huis en de tuin", 100, 600, block=1, line=0, region=0),
+            line("Over de tuin van het huis", 100, 900, block=2, line=0, region=1),
+            regions=[
+                region("figure_title", 90, 590, 700, 640),
+                region("aside_text", 90, 890, 800, 940),
+            ],
+        )
+    )
+    assert out["text"] == FIRST_TEXT + "\n\nHet huis en de tuin\n\nOver de tuin van het huis"
+    assert out["left_out"] == []
+    caption = len(FIRST_TEXT) + 2
+    aside = caption + len("Het huis en de tuin") + 2
+    para = {"page": 1, "kind": "para"}
+    assert out["blocks"] == [
+        {**para, "text": FIRST_TEXT, "offset": 0},
+        {**para, "text": "Het huis en de tuin", "offset": caption, "mark": "caption"},
+        {**para, "text": "Over de tuin van het huis", "offset": aside, "mark": "aside"},
+    ]
+
+
+def outline_page(first: list[str]) -> ScanPage:
+    return page(
+        line("Titel van het stuk", 100, 100, block=0, line=0, region=0),
+        *lines(first, 200, block=1),
+        line("Over de stad", 100, 400, block=2, line=0, region=1),
+        *lines(SECOND, 445, block=3),
+        regions=[
+            region("doc_title", 90, 90, 600, 140),
+            region("paragraph_title", 90, 390, 500, 440),
+        ],
+    )
+
+
+def test_title_and_headings_become_the_outline(monkeypatch: pytest.MonkeyPatch) -> None:
+    dictionary(monkeypatch, WORDS)
+    # a character above U+FFFF before the heading: two UTF-16 code units, one in Python
+    first = [*FIRST[:-1], "de tuin van de buren. \U0001f3e0"]
+    out = run(outline_page(first))
+    text = str(out["text"])
+    assert text.startswith("Titel van het stuk\n\n")
+    heading = len(u16(text[: text.index("Over de stad")])) // 2
+    assert heading == text.index("Over de stad") + 1
+    assert out["outline"] == [
+        {"level": 1, "text": "Titel van het stuk", "char": 0},
+        {"level": 2, "text": "Over de stad", "char": heading},
+    ]
+    assert out["title"] == "Titel van het stuk"
+    assert OcrResult.model_validate(out).outline is not None
+
+
+def test_blocks_point_into_the_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    dictionary(monkeypatch, WORDS)
+    first = [*FIRST[:-1], "de tuin van de buren. \U0001f3e0"]
+    out = run(
+        outline_page(first),
+        page(*lines(["Eerste alinea met een paar woorden."], 500, block=0), n=2),
+    )
+    blocks = out["blocks"]
+    assert [(b["page"], b["kind"]) for b in blocks] == [  # type: ignore[union-attr]
+        (1, "title"), (1, "para"), (1, "heading"), (1, "para"), (2, "para")
+    ]  # fmt: skip
+    for b in blocks:  # type: ignore[union-attr]
+        assert at16(str(out["text"]), b["offset"]).startswith(b["text"])
+    assert "\U0001f3e0" in blocks[1]["text"]  # type: ignore[index]
+
+
+def test_a_block_that_runs_on_belongs_to_the_page_it_starts_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dictionary(monkeypatch, WORDS)
+    one = page(*lines(["Het verhaal van de man die naar", "huis is ge"], 500, block=0), n=1)
+    two = page(
+        *lines(["komen in de stad waar wij", "wonen sinds vorig jaar."], 150, block=0),
+        line("13", 300, 2700, block=1, line=0, region=0),
+        regions=[region("number", 290, 2690, 340, 2740)],
+        n=2,
+    )
+    out = run(one, two)
+    assert [(b["page"], b["offset"]) for b in out["blocks"]] == [(1, 0)]  # type: ignore[union-attr]
+    assert [(b["page"], b["at"]) for b in out["left_out"]] == [(2, len(str(out["text"])))]  # type: ignore[union-attr]
