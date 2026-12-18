@@ -40,6 +40,11 @@ export interface SideBySideProps {
   onSentenceOpen?: (sent: number, token: number) => void;
   /** Something to show after each Dutch sentence (a play button), given its number and text. */
   sentenceAction?: (sent: number, text: string) => ReactNode;
+  /**
+   * Heading level by the char where a paragraph starts (its first non-space character): the
+   * Dutch side of that paragraph is drawn as a heading.
+   */
+  headings?: ReadonlyMap<number, 1 | 2 | 3>;
 }
 
 /** The pair a word belongs to: its sentence and the pair's index there. */
@@ -60,6 +65,16 @@ interface Sentence {
   /** Source text before the sentence's first token (inside the page). */
   before: string;
   coverage: number;
+  /**
+   * A heading the analysis joined to the next paragraph's first sentence: this part, up to the
+   * blank line, is a row of its own, Dutch only. The rest of the sentence has the English.
+   */
+  heading?: 1 | 2 | 3;
+  /**
+   * The part of a sentence before a heading that starts inside it (the paragraph before the
+   * heading has no sentence end): a row of its own, Dutch only.
+   */
+  lead?: boolean;
 }
 
 /**
@@ -81,6 +96,7 @@ export function SideBySide({
   onTokenClick,
   onSentenceOpen,
   sentenceAction,
+  headings,
 }: SideBySideProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<PairRef | null>(null);
@@ -116,14 +132,29 @@ export function SideBySide({
     // last token, so it is looked for from there.
     let solid = cursor;
     let cur: Sentence | null = null;
+    // Where each sentence's first token with text starts, and whether it was split already.
+    let first: number | null = null;
     for (const t of tokens) {
       if (!planned.has(t.i)) continue;
+      const blank = cur !== null && /\n[ \t]*\n/.test(text.slice(solid, t.start));
       if (cur === null || t.sent !== cur.sent) {
         const gap = text.slice(cursor, t.start);
-        if (cur !== null && /\n[ \t]*\n/.test(text.slice(solid, t.start))) out.push([]);
+        if (blank) out.push([]);
         cur = { sent: t.sent, tokens: [], before: gap, coverage: 1 };
         out[out.length - 1]?.push(cur);
+        first = null;
+      } else if (blank && first !== null && (headings?.has(first) || headings?.has(t.start))) {
+        // The sentence runs on past a blank line from a heading or into one: the heading gets
+        // its own row, and so does the part before it.
+        const level = headings.get(first);
+        if (level) cur.heading = level;
+        else cur.lead = true;
+        out.push([]);
+        cur = { sent: t.sent, tokens: [], before: text.slice(cursor, t.start), coverage: 1 };
+        out[out.length - 1]?.push(cur);
+        first = null;
       }
+      if (first === null && text.slice(t.start, t.end).trim()) first = t.start;
       cur.tokens.push(t);
       cursor = t.end;
       if (text.slice(t.start, t.end).trim()) solid = t.end;
@@ -142,7 +173,7 @@ export function SideBySide({
       }
     }
     return out.filter((p) => p.length > 0);
-  }, [tokens, planned, plan, text]);
+  }, [tokens, planned, plan, text, headings]);
 
   /** Dutch token -> its pair; English token per sentence -> its pair. */
   const index = useMemo(() => {
@@ -364,12 +395,38 @@ export function SideBySide({
     return out;
   };
 
-  const renderRow = (s: Sentence): ReactNode => {
+  const renderRow = (s: Sentence, level: 1 | 2 | 3 | undefined): ReactNode => {
     const sp = pairs?.get(s.sent);
     const hard = s.coverage < hardBelow;
     const visible = visibility === "always" || (visibility === "hard" && hard) || shown.has(s.sent);
     const structured = structure.has(s.sent) && visible && !!sp?.english;
     const dutch = renderDutch(s, structured);
+    if (s.lead) {
+      // The part of a sentence before a heading: Dutch only, the English is on the last row.
+      return (
+        <div key={`${s.sent}-lead`} className="k-sbs-row" data-sent={s.sent}>
+          <p className="k-sbs-nl" lang="nl">
+            {dutch}
+          </p>
+        </div>
+      );
+    }
+    if (s.heading) {
+      // A heading split from its sentence: Dutch only, the English is on the rest's row.
+      return (
+        <div key={`${s.sent}-head`} className="k-sbs-row" data-sent={s.sent} data-head="">
+          <p
+            className="k-sbs-nl k-head"
+            lang="nl"
+            role="heading"
+            aria-level={s.heading + 1}
+            data-level={s.heading}
+          >
+            {dutch}
+          </p>
+        </div>
+      );
+    }
     // The tail: the last word with the punctuation after it (strings without spaces).
     let cut = dutch.length;
     while (cut > 0 && typeof dutch[cut - 1] === "string" && !/\s/.test(dutch[cut - 1] as string))
@@ -414,8 +471,13 @@ export function SideBySide({
         data-sent={s.sent}
         {...(structured ? { "data-structure": "" } : {})}
         {...(hard ? { "data-hard": "" } : {})}
+        {...(level ? { "data-head": "" } : {})}
       >
-        <p className="k-sbs-nl" lang="nl">
+        <p
+          className={cn("k-sbs-nl", level && "k-head")}
+          lang="nl"
+          {...(level ? { role: "heading", "aria-level": level + 1, "data-level": level } : {})}
+        >
           {dutch}
           {/* The last word and the play button stay on one line (it wrapped alone). */}
           <span className="k-sbs-tail">
@@ -478,11 +540,25 @@ export function SideBySide({
           Each Dutch sentence with its English. Arrow keys move along a side; up and down jump to
           the partner word on the other side.
         </p>
-        {paragraphs.map((para, k) => (
-          <div key={k} className="k-sbs-para">
-            {para.map(renderRow)}
-          </div>
-        ))}
+        {paragraphs.map((para, k) => {
+          // The paragraph's first character that is not a space, as the Reader keys headings. A
+          // sentence that runs on past a blank line (a heading without a full stop can join the
+          // next paragraph's first sentence) is not drawn as a heading.
+          const solid = para
+            .flatMap((s) => s.tokens)
+            .filter((t) => text.slice(t.start, t.end).trim());
+          const first = solid[0];
+          const last = solid[solid.length - 1];
+          const level =
+            first && last && !/\n[ \t]*\n/.test(text.slice(first.start, last.end))
+              ? headings?.get(first.start)
+              : undefined;
+          return (
+            <div key={k} className="k-sbs-para">
+              {para.map((s) => renderRow(s, level))}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

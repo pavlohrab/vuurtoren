@@ -1398,6 +1398,30 @@ button.k-word-chip {
   margin: 0 0 1.1em;
   white-space: pre-wrap;
 }
+/* A heading of the text (its outline), in every mode and view: the reader mock's h2
+   (600 24px/1.25 over 20px text, margin 1.6em 0 0.5em). It stays with the paragraph after it. */
+.k-head {
+  font-weight: 600;
+  font-size: 1.2em;
+  line-height: 1.25;
+  text-wrap: balance;
+  break-after: avoid;
+  break-inside: avoid;
+}
+/* On a phone the heading is the text size, as in the mock: weight and space set it apart. */
+@media (max-width: 599px) {
+  .k-head {
+    font-size: 1em;
+  }
+}
+.k-reader p.k-head {
+  margin: 1.6em 0 0.5em;
+}
+.k-reader p.k-head:first-child {
+  margin-top: 0;
+  /* The half-leading of a body line, so a heading first on a page clears the margin row. */
+  padding-top: 0.15em;
+}
 .k-tok {
   border-radius: 3px;
   cursor: pointer;
@@ -2721,6 +2745,10 @@ svg.lucide {
   grid-area: nl;
   margin: 0;
   white-space: pre-wrap;
+}
+.k-sbs-row[data-head] {
+  break-after: avoid;
+  padding-block-end: 0;
 }
 .k-sbs-en {
   grid-area: en;

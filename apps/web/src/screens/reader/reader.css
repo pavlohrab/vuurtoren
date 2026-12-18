@@ -1547,6 +1547,12 @@ dl.card-meaning dd,
   hyphens: auto;
   -webkit-hyphens: auto;
 }
+/* A heading is not stretched or hyphenated. */
+:is(.book-flow, .scroll-flow)[data-justify] .k-reader p.k-head {
+  text-align: start;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+}
 .book-flow .reader-cloze-empty,
 .book-flow .reader-story-credit,
 .book-flow .reader-simplify,
@@ -2011,6 +2017,10 @@ dl.card-meaning dd,
 :is(.book, .scroll-flow) .k-reader[data-mode="gloss"] {
   line-height: 2.45;
 }
+/* The English under a heading word hangs below the heading box: room before the next line. */
+:is(.book, .scroll-flow) .k-reader[data-mode="gloss"] p.k-head {
+  margin-bottom: 1.2em;
+}
 :is(.book, .scroll-flow) .k-gloss-mark {
   /* Hidden: it only keeps the word as wide as its English. Its height is given back exactly
      (0.45 + 1.2 = 1.65em), so the word's box ends at the word's foot: the amber line and tint
@@ -2192,6 +2202,10 @@ dl.card-meaning dd,
 }
 :is(.book, .scroll-flow) .k-sbs-para {
   margin-bottom: 1.6em;
+}
+/* A heading belongs to the paragraph under it: about Read's 0.5em gap, not a paragraph gap. */
+:is(.book, .scroll-flow) .k-sbs-para:has(> .k-sbs-row[data-head]) {
+  margin-bottom: 0.4em;
 }
 
 /* On a phone the bars float over the page instead of keeping rows of their own: the page

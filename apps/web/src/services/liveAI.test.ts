@@ -261,6 +261,7 @@ describe("AI stories and sentences (live)", () => {
     expect(ev).toMatchObject({
       source: { kind: "ai", provider: "anthropic", targets: ["graag"], topic: "koffie" },
     });
+    expect(text?.outline).toEqual([]);
     expect(JSON.stringify(await repo.events())).not.toContain("sk-story");
     expect(steps.at(-1)).toMatch(/Saving/);
   });

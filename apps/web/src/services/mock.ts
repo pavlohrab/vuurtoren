@@ -6,6 +6,7 @@
 import type {
   AnalyzedToken,
   LearnerModel,
+  OutlineEntry,
   PlannedToken,
   SegmentPlan,
   StaircaseState,
@@ -190,6 +191,29 @@ const SAMPLE_TEXTS: {
     content:
       "Morgen bel ik mijn moeder op. Omdat het gisteren zo hard regende, bleven we binnen.\n\nWe hebben samen een film gekeken. De film die we kozen was erg grappig.",
     particles: [[5, 1]],
+  },
+];
+
+/**
+ * Headings in the demo: a pasted text with its stored outline, and an old pasted text without
+ * one, whose heading the reader guesses on open.
+ */
+const HEADING_TEXTS: { id: string; title: string; content: string; outline?: OutlineEntry[] }[] = [
+  {
+    id: "t-trein",
+    title: "Met de trein",
+    content:
+      "De reis\n\nVandaag reis ik met de trein naar Amsterdam. De reis duurt een uur, dus ik lees een boek.\n\nHet station\n\nHet station in Amsterdam is groot en druk. Veel mensen lopen snel naar hun trein.",
+    outline: [
+      { level: 2, text: "De reis", char: 0 },
+      { level: 2, text: "Het station", char: 100 },
+    ],
+  },
+  {
+    id: "t-strand",
+    title: "Naar het strand",
+    content:
+      "Op het strand\n\nWe gaan vandaag met de hele familie naar het strand bij Zandvoort. Het water is nog koud, maar de zon schijnt.\n\nIn de middag eten we patat en kijken we naar de golven.",
   },
 ];
 
@@ -413,7 +437,10 @@ export function createMockServices(
     latencyMs?: number;
     /** Start as if Anki was synced an hour ago (the ?demo app). */
     synced?: boolean;
-    /** Seed more texts, shelves and image covers for the bookshelf (the ?demo app). */
+    /**
+     * Seed more texts, shelves and image covers for the bookshelf, and two texts with headings
+     * (the ?demo app).
+     */
     demoLibrary?: boolean;
     /** Start in native mode (Vuurtoren holds the cards); connected to Anki by default. */
     native?: boolean;
@@ -745,6 +772,12 @@ export function createMockServices(
     lastSegments,
     demo: options.demoLibrary === true,
   });
+  if (options.demoLibrary) {
+    for (const h of HEADING_TEXTS) {
+      addText(h.title, h.content, "paste", undefined, h.id);
+      if (h.outline) texts.set(h.id, { ...texts.get(h.id)!, outline: h.outline });
+    }
+  }
   /** What was done in this demo session, for the Home week strip. */
   const sessionActivity: ActivityEntry[] = [];
   const ai = createMockAI(wait, { saveText: (title, content) => addText(title, content, "ai") });

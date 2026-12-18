@@ -24,6 +24,9 @@ import {
   tokenKey,
   updateStaircase,
   usualMeaning,
+  type OutlineEntry,
+  cleanOutline,
+  pasteOutline,
 } from "@app/core";
 import {
   type VuurtorenRepository,
@@ -474,6 +477,7 @@ export function createLiveTexts({
       lang: (await settings()).lang,
       source: t.source,
       content: t.content,
+      outline: [],
     });
     if (analysis) {
       await storeAnalysis({ id: textId, content: t.content }, analysis).catch((error: unknown) =>
@@ -662,8 +666,15 @@ export function createLiveTexts({
     let title: string;
     let content: string;
     let ref: string | undefined;
-    if (input.kind === "paste" || input.kind === "talk") {
+    // Pasted text keeps its headings; Talk writes none. The other imports write no outline yet.
+    let outline: OutlineEntry[] | undefined;
+    if (input.kind === "paste") {
+      ({ content, outline } = pasteOutline(input.content));
+      title = input.title?.trim() || titleFrom(content);
+      ref = input.ref;
+    } else if (input.kind === "talk") {
       content = input.content;
+      outline = [];
       title = input.title?.trim() || titleFrom(content);
       ref = input.ref;
     } else if (input.kind === "url") {
@@ -723,6 +734,7 @@ export function createLiveTexts({
       lang: (await settings()).lang,
       source: ref === undefined ? { kind: sourceKind } : { kind: sourceKind, ref },
       content,
+      ...(outline ? { outline: cleanOutline(content, outline) } : {}),
     });
     // Cancel while it was being saved: Cancel still means the text is not added.
     if (opts.signal?.aborted) {

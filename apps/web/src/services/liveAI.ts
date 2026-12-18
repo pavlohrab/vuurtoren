@@ -256,7 +256,13 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     deps.saveText ??
     (async (t: { title: string; content: string; source: TextSource }) => {
       const textId = crypto.randomUUID();
-      await repo.append({ type: "TextImported", textId, lang: (await deps.settings()).lang, ...t });
+      await repo.append({
+        type: "TextImported",
+        textId,
+        lang: (await deps.settings()).lang,
+        outline: [],
+        ...t,
+      });
       return textId;
     });
 
