@@ -8,7 +8,7 @@ Only cheap checks: no model is loaded here.
 
 from __future__ import annotations
 
-from vuurtoren_nlp import __version__, packs, scan_read
+from vuurtoren_nlp import __version__, layout_detect, packs, scan_read
 from vuurtoren_nlp.analyzer import analyzer_version
 from vuurtoren_nlp.dictionary import default_db_path as dictionary_path
 from vuurtoren_nlp.grammar_examples import default_cache_path as grammar_examples_path
@@ -43,5 +43,8 @@ def health_report() -> dict[str, object]:
         "ocrEngine": ocr_engine_name(),
         # /ocr/page can read a scanner photo: RapidOCR and the scan engine's model files.
         "scanEngine": scan_read.reader().available(),
+        # The page layout detector finds headings and page furniture on a scan (off with
+        # VUURTOREN_LAYOUT=rules).
+        "layoutDetector": layout_detect.available(),
         "packs": {"mode": packs.mode(), "busy": packs.busy(), "items": packs.status()},
     }

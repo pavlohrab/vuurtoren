@@ -30,6 +30,9 @@ ocr = [
     "onnxruntime>=1.32.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "onnxruntime>=1.23.2,<1.24; sys_platform == 'darwin' and platform_machine == 'x86_64'",
     "rapidocr>=3.10.0",
+    # The page layout detector reads its class names from YAML and compares its boxes as polygons.
+    "pyyaml>=6.0.3",
+    "shapely>=2.2.0",
 ]
 
 # A Dutch voice for words without a recording (Piper, offline; its model is the tts-nl pack).
