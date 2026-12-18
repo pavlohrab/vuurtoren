@@ -661,6 +661,27 @@ describe("language health asks the server the calls use", () => {
     });
     expect(String(local.mock.calls[0]![0])).toBe("http://127.0.0.1:9000/health");
   });
+
+  it("a phone asks only the server, not a language server of its own it never has", async () => {
+    site.on = false;
+    const server = vi.fn(async () => answer("2")());
+    const local = vi.fn(async () => answer("1")());
+    const config = createLiveSettings({
+      repo: { setting: async () => ({}) } as unknown as VuurtorenRepository,
+      platform: { fetch: local as unknown as typeof fetch, storage },
+      changed: () => undefined,
+      noOwnLanguageServer: true,
+      serverLanguageServer: async () => ({
+        url: "https://srv.example/nlp",
+        token: "t",
+        fetch: server as unknown as typeof fetch,
+      }),
+    });
+    const h = await config.services.languageHealth();
+    expect(h).toMatchObject({ where: "server", health: { version: "2" } });
+    expect(h).not.toHaveProperty("own");
+    expect(local).not.toHaveBeenCalled();
+  });
 });
 
 describe("language health and the degraded signal", () => {

@@ -17,9 +17,18 @@ export function useLanguageRecheck(services: Pick<AppServices, "languageHealth">
   );
   useEffect(() => {
     if (!away) return;
+    // One request at a time: a timer tick and the app coming back into view can meet while the
+    // last request still waits for its answer.
+    let asking = false;
     const ask = () => {
-      if (document.visibilityState === "hidden") return;
-      void services.languageHealth().catch(() => undefined);
+      if (asking || document.visibilityState === "hidden") return;
+      asking = true;
+      void services
+        .languageHealth()
+        .catch(() => undefined)
+        .finally(() => {
+          asking = false;
+        });
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") ask();

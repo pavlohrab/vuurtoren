@@ -57,4 +57,32 @@ describe("asking the language server again while it is reported away", () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(languageHealth).toHaveBeenCalledTimes(1);
   });
+
+  it("does not ask again while an answer is still on its way", async () => {
+    let answer: (v: { where: "server"; url: string; error: string }) => void = () => undefined;
+    const languageHealth = vi.fn(
+      () =>
+        new Promise<{ where: "server"; url: string; error: string }>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    renderHook(() => useLanguageRecheck({ languageHealth }));
+    act(() => reportDegraded("nlp", "away"));
+    await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+    expect(languageHealth).toHaveBeenCalledTimes(1);
+
+    // The app comes back into view while the timer's request still waits for its 8 s.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(languageHealth).toHaveBeenCalledTimes(1);
+
+    await act(async () => answer({ where: "server", url: "u", error: "x" }));
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(languageHealth).toHaveBeenCalledTimes(2);
+  });
 });

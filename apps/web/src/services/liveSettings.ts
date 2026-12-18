@@ -326,6 +326,12 @@ export function createLiveSettings({
       if ("health" in answer) clearDegraded("nlp");
       return { where: c.where, url: c.url, ...answer };
     }
+    // A phone has no language server of its own to ask.
+    if (noOwnLanguageServer) {
+      const answer = await askHealth(c.url, c.direct ?? c.fetch);
+      if ("health" in answer) clearDegraded("nlp");
+      return { where: c.where, url: c.url, ...answer };
+    }
     const ownUrl = (await settings()).nlpUrl;
     const [answer, own] = await Promise.all([
       askHealth(c.url, c.direct ?? c.fetch),
