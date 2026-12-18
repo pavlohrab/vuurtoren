@@ -244,12 +244,12 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "TextImported": {
       const hash = contentHash(e.content);
       await driver.exec(
-        `INSERT INTO texts (id, title, lang, source_kind, source_ref, content, content_hash, word_count, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?)
+        `INSERT INTO texts (id, title, lang, source_kind, source_ref, content, content_hash, word_count, created_at, outline)
+         VALUES (?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(id) DO UPDATE SET title=excluded.title, lang=excluded.lang,
            source_kind=excluded.source_kind, source_ref=excluded.source_ref,
            content=excluded.content, content_hash=excluded.content_hash,
-           word_count=excluded.word_count`,
+           word_count=excluded.word_count, outline=excluded.outline`,
         [
           e.textId,
           e.title,
@@ -260,6 +260,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
           hash,
           countWords(e.content),
           ctx.createdAt,
+          e.outline ? JSON.stringify(e.outline) : null,
         ],
       );
       // Tokens and grammar hits computed for different content are stale.
