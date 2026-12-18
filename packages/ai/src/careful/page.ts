@@ -3,7 +3,10 @@ import type { ChatMessage } from "../types.js";
 
 export type CarefulKind = "title" | "heading" | "list" | "para";
 
-/** One block of the app's text. `id` is the index of the page's OcrBlock, as a string. */
+/**
+ * One block of the app's text. `id` is the index of the page's OcrBlock plus one, as a string
+ * ("1" is OcrBlock 0), so "0" in a restore or insert `after` only ever means the start of the page.
+ */
 export interface CarefulBlock {
   id: string;
   kind: CarefulKind;
@@ -60,10 +63,15 @@ const isStr = (v: unknown): v is string => typeof v === "string";
 const isKind = (v: unknown): v is CarefulKind => isStr(v) && KINDS.includes(v);
 const isStrs = (v: unknown): v is string[] => Array.isArray(v) && v.every(isStr);
 
+/** A block id: models sometimes write it as a number, which is taken as its string. */
+const idOf = (v: unknown): unknown => (typeof v === "number" && Number.isFinite(v) ? String(v) : v);
+
 /** One reply item as a Correction with only its own fields, or null when it is not one. */
 function correction(v: unknown): Correction | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
-  const o = v as Record<string, unknown>;
+  const o = { ...(v as Record<string, unknown>) };
+  for (const k of ["b", "after", "id"]) o[k] = Array.isArray(o[k]) ? o[k].map(idOf) : idOf(o[k]);
+  if (Array.isArray(o.ids)) o.ids = o.ids.map(idOf);
   switch (o.op) {
     case "fix":
       return isStr(o.b) && isStr(o.from) && isStr(o.to)

@@ -1,16 +1,16 @@
 {
   "corrections": [
-    { "op": "order", "ids": ["0", "1", "2", "3", "4", "6", "5", "7", "8"] },
-    { "op": "drop", "b": "8" },
-    { "op": "restore", "d": 2, "after": "7" },
-    { "op": "split", "b": "7", "before": "Hij vertelt" },
+    { "op": "order", "ids": ["1", "2", "3", "4", "5", "7", "6", "8", "9"] },
+    { "op": "drop", "b": "9" },
+    { "op": "restore", "d": 2, "after": "8" },
+    { "op": "split", "b": "8", "before": "Hij vertelt" },
     {
       "op": "insert",
-      "after": "6",
+      "after": "7",
       "id": "n1",
       "kind": "list",
       "text": "een lijstje met wat je nodig hebt"
     },
-    { "op": "rewrite", "b": "6", "text": "genoeg geld of je pas" }
+    { "op": "rewrite", "b": "7", "text": "genoeg geld of je pas" }
   ]
 }

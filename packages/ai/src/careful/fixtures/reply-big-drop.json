@@ -1,6 +1,6 @@
 {
   "corrections": [
-    { "op": "drop", "b": "1" },
-    { "op": "drop", "b": "7" }
+    { "op": "drop", "b": "2" },
+    { "op": "drop", "b": "8" }
   ]
 }

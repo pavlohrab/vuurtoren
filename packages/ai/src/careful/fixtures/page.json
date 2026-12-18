@@ -1,27 +1,27 @@
 {
   "n": 12,
   "blocks": [
-    { "id": "0", "kind": "para", "text": "De nieuwe buurt" },
+    { "id": "1", "kind": "para", "text": "De nieuwe buurt" },
     {
-      "id": "1",
+      "id": "2",
       "kind": "para",
       "text": "Sanne woont sinds de zomer in cen klein huis aan de rand van de stad. Elke ochtend fietst ze langs het kanaal naar haar werk."
     },
     {
-      "id": "2",
+      "id": "3",
       "kind": "para",
       "text": "Op zaterdag gaat ze naar de markt. Daar koopt ze brood, kaas en"
     },
-    { "id": "3", "kind": "para", "text": "verse groente. De koopman kent haar al bij narn." },
-    { "id": "4", "kind": "heading", "text": "Wat neem je mee?" },
-    { "id": "5", "kind": "list", "text": "een tas voor de boodschappen" },
-    { "id": "6", "kind": "list", "text": "gcnoeg gelcl of jc pas" },
+    { "id": "4", "kind": "para", "text": "verse groente. De koopman kent haar al bij narn." },
+    { "id": "5", "kind": "heading", "text": "Wat neem je mee?" },
+    { "id": "6", "kind": "list", "text": "een tas voor de boodschappen" },
+    { "id": "7", "kind": "list", "text": "gcnoeg gelcl of jc pas" },
     {
-      "id": "7",
+      "id": "8",
       "kind": "para",
       "text": "Na de rnarkt drinkt ze koffie met haar buurman Joris. Hij vertelt over zijn tuin en over de kat die altijd bij hem binnenloopt."
     },
-    { "id": "8", "kind": "para", "text": "Foto: Studio Noord" }
+    { "id": "9", "kind": "para", "text": "Foto: Studio Noord" }
   ],
   "leftOut": [
     { "reason": "header", "text": "Hoofdstuk 3 Wonen" },
