@@ -62,6 +62,9 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
   await page.getByRole("button", { name: /^Start/ }).click();
   await expect(page.getByText(/^1 of \d+$/)).toBeVisible();
   await expect(page.locator(".practice-move")).toHaveCount(1);
+  // The first card is just there; only a card after Continue slides in.
+  const card = page.locator(".practice-card .ex-card");
+  expect(await card.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
   // The demo's first exercise is "de gracht": choose the meaning, and "canal" is right.
   await page.getByRole("button", { name: "1 canal" }).click();
   const right = page.locator(".ex-strip--right");
@@ -78,4 +81,8 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
     return null;
   });
   expect(first).toBe("scale(0.6)");
+  await cont.click();
+  await expect(page.getByText(/^2 of \d+$/)).toBeVisible();
+  await expect(card).toHaveCount(1);
+  expect(await card.evaluate((el) => getComputedStyle(el).animationName)).toBe("practice-in");
 });

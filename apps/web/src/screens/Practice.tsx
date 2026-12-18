@@ -926,6 +926,9 @@ function Session({
   // Another device's changes wait until the session ends.
   useHoldFreshness();
   const cardRef = useRef<HTMLDivElement>(null);
+  // The first card is just there; only one that comes after Continue slides in.
+  const [firstCard, setFirstCard] = useState<string | null>(null);
+  if (current && firstCard === null) setFirstCard(current.id);
   useSteadyExercise(cardRef, feedback !== null);
 
   // Android Back in a lesson is the ×: the same check, then the result with its way back. While it
@@ -1032,7 +1035,7 @@ function Session({
       ) : null}
       <div
         ref={cardRef}
-        className={`practice-card${moving(feel) ? " practice-move" : ""}${leaving ? " practice-leaving" : ""}`}
+        className={`practice-card${moving(feel) ? " practice-move" : ""}${current.id === firstCard ? " practice-first" : ""}${leaving ? " practice-leaving" : ""}`}
         style={{ "--leave-ms": `${LEAVE_MS}ms` } as React.CSSProperties}
       >
         <ExerciseCard

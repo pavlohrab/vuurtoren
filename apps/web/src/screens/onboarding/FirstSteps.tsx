@@ -89,7 +89,9 @@ export function TryPractice({
       </p>
     );
   return (
-    <div className={`ob-practice${moving(feel) ? " practice-move" : ""}`}>
+    <div
+      className={`ob-practice${moving(feel) ? " practice-move" : ""}${at === 0 ? " practice-first" : ""}`}
+    >
       <ExerciseCard
         key={current.id}
         exercise={current}

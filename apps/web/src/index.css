@@ -1217,7 +1217,7 @@
   flex: 1;
   height: 8px;
 }
-/* The end of a lesson: the ring, its count and a few sparks. */
+/* The end of a lesson: the ring and its count. */
 .done-ring {
   position: relative;
   width: 132px;
@@ -1558,10 +1558,11 @@
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
   box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--danger) 12%, var(--surface));
 }
-/* Movement (Settings → Your words → Practice; never with reduced motion): a new exercise slides in,
-   a wrong answer shakes once, the band rises. Tiles fly by FLIP in ExerciseCard. */
+/* Movement (Settings → Your words → Practice; never with reduced motion): the next exercise slides in
+   after Continue (the first one is just there), a wrong answer shakes once, the band rises. Tiles fly
+   by FLIP in ExerciseCard. */
 @media (prefers-reduced-motion: no-preference) {
-  .practice-move .ex-card {
+  .practice-move:not(.practice-first) .ex-card {
     animation: practice-in var(--dur) var(--ease-out);
   }
   .practice-move .ex-choice--wrong,
@@ -1600,10 +1601,10 @@
     transform: translateX(32px);
   }
 }
-/* One shake, from the 1px press the tap left it in. */
+/* One shake, from rest. */
 @keyframes practice-shake {
   0% {
-    transform: translateY(1px);
+    transform: none;
   }
   20% {
     transform: translateX(-4px);

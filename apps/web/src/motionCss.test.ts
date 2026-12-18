@@ -152,6 +152,13 @@ describe("one lesson step (G5, G6, G9)", () => {
       rules.find((r) => r.selector === '.practice-top[data-motion="off"] .ex-progress-bar')!.body,
     ).toMatch(/transition:\s*none/);
   });
+  it("a card slides in only after Continue, never the first one", () => {
+    const rules = cssRules(indexCss);
+    expect(rules.find((r) => r.selector === ".practice-move .ex-card")).toBeUndefined();
+    expect(
+      rules.find((r) => r.selector === ".practice-move:not(.practice-first) .ex-card")!.body,
+    ).toMatch(/animation:\s*practice-in var\(--dur\) var\(--ease-out\)/);
+  });
   it("the band rises in --dur and the speaker pulses twice in --dur-slow", () => {
     const rules = cssRules(indexCss);
     expect(rules.find((r) => r.selector === ".practice-move .ex-strip")!.body).toMatch(
@@ -165,10 +172,10 @@ describe("one lesson step (G5, G6, G9)", () => {
 });
 
 describe("pairs and a miss (G7, G8)", () => {
-  it("one shake: from the press, 4, 4, 3, 2 px", () => {
+  it("one shake: from rest, 4, 4, 3, 2 px", () => {
     const k = cssRules(indexCss).filter((r) => r.at.includes("@keyframes practice-shake"));
     expect(k.map((r) => [r.selector, r.body])).toEqual([
-      ["0%", "transform: translateY(1px);"],
+      ["0%", "transform: none;"],
       ["20%", "transform: translateX(-4px);"],
       ["40%", "transform: translateX(4px);"],
       ["60%", "transform: translateX(-3px);"],
