@@ -45,6 +45,12 @@ class ScanPageArgs {
 }
 
 @InvokeArg
+class ScanTextArgs {
+  lateinit var id: String
+  lateinit var text: String
+}
+
+@InvokeArg
 class MirrorArgs {
   var on: Boolean = false
 }
@@ -54,7 +60,8 @@ class MirrorArgs {
  * Google's document scanner finds, crops and straightens the pages, and ML Kit Text Recognition
  * (the bundled Latin model) reads their layout on the phone. The page photos stay in the app's
  * private files ([PageScans]) and are deleted when the text is added to the library, on the
- * check screen's Cancel, or on Delete under Saved scans. Each photo and its layout go only to the
+ * check screen's Cancel, or on Delete under Saved scans. A scan that could not be added because no
+ * language server answered stays, with the text checked on the check screen when there is one. Each photo and its layout go only to the
  * learner's own server or computer to be read (`POST /ocr/page`); a server that can't read them
  * gets ML Kit's words, boxes and confidences (`POST /ocr/text`).
  */
@@ -140,7 +147,15 @@ class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
             { folder -> PageScans.keep(ctx, folder, readSources(folder)) },
           )
         val out = JSONArray()
-        for (s in scans) out.put(JSONObject().put("id", s.id).put("created", s.created).put("pages", s.pages))
+        for (s in scans) {
+          out.put(
+            JSONObject()
+              .put("id", s.id)
+              .put("created", s.created)
+              .put("pages", s.pages)
+              .put("text", s.text ?: JSONObject.NULL)
+          )
+        }
         invoke.resolve(JSObject().put("scans", out))
       } catch (e: Exception) {
         fail(invoke, e)
@@ -227,6 +242,25 @@ class PageScanPlugin(private val activity: Activity) : Plugin(activity) {
         shown.compress(Bitmap.CompressFormat.JPEG, photoQuality(side), out)
         val src = "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
         invoke.resolve(JSObject().put("src", src).put("width", shown.width).put("height", shown.height))
+      } catch (e: Exception) {
+        fail(invoke, e)
+      }
+    }
+  }
+
+  /**
+   * Keep the text checked on the check screen with its scan (`checked.txt`), when adding it
+   * failed because no language server answered. Finish then skips the check screen.
+   */
+  @Command
+  fun keepText(invoke: Invoke) {
+    val args = invoke.parseArgs(ScanTextArgs::class.java)
+    val dir = folder(invoke, args.id) ?: return
+    PageScans.io.execute {
+      try {
+        require(File(dir, "scan.json").isFile) { "This scan is not on the phone." }
+        keepCheckedText(dir, args.text)
+        invoke.resolve()
       } catch (e: Exception) {
         fail(invoke, e)
       }

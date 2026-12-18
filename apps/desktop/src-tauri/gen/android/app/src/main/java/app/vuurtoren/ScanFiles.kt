@@ -9,8 +9,26 @@ import java.io.InputStream
  * JVM (ScanFilesTest).
  */
 
-/** A scan kept on the phone, as `scan.json` says (`created` in epoch ms). */
-data class SavedScanMeta(val id: String, val created: Long, val pages: Int)
+/**
+ * A scan kept on the phone, as `scan.json` says (`created` in epoch ms), and the text checked on
+ * the check screen when the scan could not be added yet (`checked.txt`, [keepCheckedText]).
+ */
+data class SavedScanMeta(val id: String, val created: Long, val pages: Int, val text: String? = null)
+
+private fun checkedFile(folder: File) = File(folder, "checked.txt")
+
+/** Keep the text checked on the check screen with its scan, so Finish skips the check screen. */
+fun keepCheckedText(folder: File, text: String) {
+  writeAtomically(checkedFile(folder), text)
+}
+
+/** The scan's checked text, or null when there is none or it can't be read this time. */
+private fun readCheckedText(folder: File): String? =
+  try {
+    checkedFile(folder).takeIf { it.isFile }?.readText()
+  } catch (e: IOException) {
+    null
+  }
 
 private fun pendingFile(dir: File) = File(dir, ".pending")
 
@@ -46,7 +64,8 @@ fun writeAtomically(file: File, text: String) {
 }
 
 /**
- * The scans in `dir`, newest first, each read by `parse` from its `scan.json`. A folder whose
+ * The scans in `dir`, newest first, each read by `parse` from its `scan.json`, with its checked
+ * text when it has one. A folder whose
  * `scan.json` is malformed is deleted; one whose `scan.json` can't be read this time (an IO error)
  * is skipped and kept. A folder still `pending` that is not `open`, the scan the scanner is open
  * for, is deleted, unless it names the scanner's pages (`sources`, a copy that failed): then
@@ -82,7 +101,7 @@ fun listScans(
         continue
       }
     try {
-      scans += parse(text).copy(id = f.name)
+      scans += parse(text).copy(id = f.name, text = readCheckedText(f))
     } catch (e: Exception) {
       f.deleteRecursively()
     }

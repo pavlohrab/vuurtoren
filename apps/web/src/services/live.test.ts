@@ -710,6 +710,7 @@ describe("live scan import", () => {
         width: 10,
         height: 14,
       })),
+      keepText: vi.fn(async () => {}),
       discard: vi.fn(async () => {}),
     };
   }
@@ -2255,6 +2256,7 @@ describe("a phone paired with its computer", () => {
       list: vi.fn(async () => []),
       read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
       photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      keepText: vi.fn(async () => {}),
       discard: vi.fn(async () => {}),
     };
     const { repo, texts } = await phoneTexts(pc.importNlp, () => scanner);
@@ -2274,6 +2276,7 @@ describe("a phone paired with its computer", () => {
       list: vi.fn(async () => []),
       read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
       photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      keepText: vi.fn(async () => {}),
       discard: vi.fn(async () => {}),
     };
     const { texts } = await phoneTexts(pc.importNlp, () => scanner);
@@ -2291,6 +2294,7 @@ describe("a phone paired with its computer", () => {
       list: vi.fn(async () => []),
       read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
       photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      keepText: vi.fn(async () => {}),
       discard: vi.fn(async () => {}),
     };
     const { texts } = await phoneTexts(pc.importNlp, () => scanner);

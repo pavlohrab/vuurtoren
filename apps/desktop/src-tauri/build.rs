@@ -54,6 +54,7 @@ fn main() {
             "page_scan_list",
             "page_scan_read",
             "page_scan_photo",
+            "page_scan_keep_text",
             "page_scan_discard",
             "page_scan_bench_mirror",
         ]),

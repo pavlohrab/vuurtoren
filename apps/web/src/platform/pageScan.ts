@@ -13,11 +13,13 @@ export type ScanUnavailable = "no-play-services" | "module" | "unsupported";
 type ScanStart =
   { id: string; pages: number } | { cancelled: true } | { unavailable: ScanUnavailable };
 
-/** A scan kept on the phone (`created` in epoch ms). */
+/** A scan kept on the phone (`created` in epoch ms), with the text checked on the check screen
+ * when it could not be added yet. */
 export interface SavedScan {
   id: string;
   created: number;
   pages: number;
+  text: string | null;
 }
 
 /** The long side of a page photo the server reads (its `rapid.MAX_SIDE`). */
@@ -38,6 +40,8 @@ export interface PageScanner {
   /** Page `n` as a JPEG data URL: long side 1400 for the check screen, or `longSide` (200 to
    * `READ_SIDE`) for the server to read. */
   photo(id: string, n: number, longSide?: number): Promise<PagePhoto>;
+  /** Keep the checked text with the scan, when no language server answered to add it. */
+  keepText(id: string, text: string): Promise<void>;
   discard(id: string): Promise<void>;
 }
 

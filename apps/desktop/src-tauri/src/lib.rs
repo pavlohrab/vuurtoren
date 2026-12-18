@@ -1052,6 +1052,8 @@ pub fn run() {
             #[cfg(mobile)]
             mobile::page_scan_photo,
             #[cfg(mobile)]
+            mobile::page_scan_keep_text,
+            #[cfg(mobile)]
             mobile::page_scan_discard,
             #[cfg(mobile)]
             mobile::page_scan_bench_mirror

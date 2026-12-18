@@ -277,6 +277,9 @@
               photo: function (id, n, longSide) {
                 return invoke("page_scan_photo", { id: id, n: n, longSide: longSide });
               },
+              keepText: function (id, text) {
+                return invoke("page_scan_keep_text", { id: id, text: text });
+              },
               discard: function (id) {
                 return invoke("page_scan_discard", { id: id });
               },
