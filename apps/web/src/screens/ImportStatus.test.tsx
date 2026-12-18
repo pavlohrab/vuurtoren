@@ -25,4 +25,9 @@ describe("a text being prepared", () => {
     expect(screen.getByText("Making a cover…")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Cancel/ })).toBeNull();
   });
+
+  it("can be taken off the list with Remove once it is saved", () => {
+    render(<ImportStatus job={{ ...job, saved: true }} />);
+    expect(screen.getByRole("button", { name: 'Remove "krant.pdf"' })).toBeVisible();
+  });
 });

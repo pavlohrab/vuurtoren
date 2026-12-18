@@ -69,19 +69,17 @@ export function ImportStatus({ job, onRetry, busy = false }: ImportStatusProps) 
           ? " If some words in a photo or a scanned PDF may be misread, Add text asks you to check them."
           : null}
       </p>
-      {/* Saved to Your texts already: too late to cancel. */}
-      {job.saved ? null : (
-        <div className="row">
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={`Cancel "${job.title}"`}
-            onClick={() => textImports.remove(job.id)}
-          >
-            Cancel
-          </Button>
-        </div>
-      )}
+      {/* Saved to Your texts already: too late to cancel, so Remove only takes it off the list. */}
+      <div className="row">
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={`${job.saved ? "Remove" : "Cancel"} "${job.title}"`}
+          onClick={() => textImports.remove(job.id)}
+        >
+          {job.saved ? "Remove" : "Cancel"}
+        </Button>
+      </div>
     </section>
   );
 }

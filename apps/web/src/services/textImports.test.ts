@@ -149,7 +149,7 @@ describe("text imports", () => {
     expect(jobs.list()).toEqual([]);
   });
 
-  it("says a text is saved, and keeps it once saved: Cancel then would not stop it", async () => {
+  it("says a text is saved, and Remove then takes it off the list without stopping it", async () => {
     const jobs = createTextImports({ storage: memory() });
     const r = manual();
     const { id, done } = jobs.start({ kind: "url", url: "https://nos.nl/b" }, r.run);
@@ -157,24 +157,41 @@ describe("text imports", () => {
     r.hooks().onSaved("t5");
     expect(jobs.list()[0]!.saved).toBe(true);
     jobs.remove(id);
-    expect(jobs.list()).toMatchObject([{ id, state: "preparing" }]);
+    expect(jobs.list()).toEqual([]);
+    expect(r.hooks().signal.aborted).toBe(false);
     r.resolve("t5");
     await expect(done).resolves.toBe("t5");
     expect(jobs.list()).toEqual([]);
   });
 
-  it("another tab does not take off a text saved and still being finished", () => {
+  it("Remove in another tab takes a saved text off both lists, and its run goes on", async () => {
     const storage = shared();
     const t = tabs();
     const a = createTextImports({ storage: storage.tab(), owners: t.owners });
     const b = createTextImports({ storage: storage.tab(), owners: t.owners });
     const r = manual();
-    const { id } = a.start({ kind: "url", url: "https://nos.nl/c" }, r.run);
+    const { id, done } = a.start({ kind: "url", url: "https://nos.nl/c" }, r.run);
     r.hooks().onSaved("t6");
     expect(b.list()).toMatchObject([{ id, saved: true }]);
     b.remove(id);
-    expect(a.list()).toMatchObject([{ id, saved: true }]);
-    expect(b.list()).toMatchObject([{ id, saved: true }]);
+    expect(a.list()).toEqual([]);
+    expect(b.list()).toEqual([]);
+    expect(r.hooks().signal.aborted).toBe(false);
+    r.resolve("t6");
+    await expect(done).resolves.toBe("t6");
+  });
+
+  it("finishes a saved text whose last stage hangs once the time after saving is up", async () => {
+    vi.useFakeTimers();
+    const jobs = createTextImports({ storage: memory(), savedLimitMs: 1000 });
+    const r = manual();
+    const { done } = jobs.start({ kind: "url", url: "https://nos.nl/d" }, r.run);
+    r.hooks().onSaved("t7");
+    vi.advanceTimersByTime(999);
+    expect(jobs.list()).toMatchObject([{ saved: true }]);
+    vi.advanceTimersByTime(1);
+    expect(jobs.list()).toEqual([]);
+    await expect(done).resolves.toBe("t7");
   });
 
   it("drops a cancelled import without an error", async () => {

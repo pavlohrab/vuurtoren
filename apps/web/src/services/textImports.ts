@@ -49,7 +49,7 @@ export interface TextImport {
   error?: string;
   /** False when the input is gone (a file after a reload): only Remove is left. */
   canRetry: boolean;
-  /** Saved to Your texts already, and being finished (a cover): too late to cancel. */
+  /** Saved to Your texts already, and being finished (a cover): too late to cancel, only Remove. */
   saved: boolean;
   startedAt: number;
   /** The recognized text waiting for the learner to check it (in the tab that runs it). */
@@ -73,6 +73,8 @@ export const IMPORT_TOO_LONG =
   "Preparing this text took more than an hour, so Vuurtoren stopped it.";
 
 const LIMIT_MS = 60 * 60 * 1000;
+/** How long a saved text may take to finish (a cover) before it is taken as done. */
+const SAVED_LIMIT_MS = 5 * 60 * 1000;
 const HEARTBEAT_MS = 5000;
 
 const KEY = "vuurtoren-text-imports";
@@ -208,12 +210,15 @@ interface Options {
   heartbeatMs?: number;
   /** How long one run may take, the learner's check of the words not counted. */
   limitMs?: number;
+  /** How long the run may go on once the text is saved. */
+  savedLimitMs?: number;
 }
 
 export function createTextImports({
   storage = localStore,
   owners = lockOwners(),
   limitMs = LIMIT_MS,
+  savedLimitMs = SAVED_LIMIT_MS,
   heartbeatMs = HEARTBEAT_MS,
 }: Options = {}) {
   const me = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -391,10 +396,13 @@ export function createTextImports({
       clearTimeout(timer);
       timer = setTimeout(() => stop("time"), limitMs);
     };
+    // Settles the run once the text is saved and its last stage takes too long.
+    let finish!: (textId: string) => void;
+    const finished = new Promise<string>((resolve) => (finish = resolve));
     stops.set(id, stop);
     clock();
     try {
-      const textId = await go(input, {
+      const running = go(input, {
         onProgress: (step) => {
           if (!stopped) update(id, (j) => ({ ...j, steps: [...j.steps, step] }));
         },
@@ -402,6 +410,11 @@ export function createTextImports({
           saved = true;
           clearTimeout(timer);
           update(id, (j) => ({ ...j, textId }));
+          // The text is in Your texts: a later stage that hangs does not keep it on the list.
+          timer = setTimeout(() => {
+            remove(id);
+            finish(textId);
+          }, savedLimitMs);
         },
         review: (doc) =>
           new Promise((resolve) => {
@@ -420,6 +433,7 @@ export function createTextImports({
           }),
         signal: ctl.signal,
       });
+      const textId = await Promise.race([running, finished]);
       // Cancelled before it was saved, but the run did not stop: it is not opened.
       const cancelled = stopped === "cancel";
       remove(id);
@@ -541,14 +555,10 @@ export function createTextImports({
       return run(id, input, go);
     },
     /**
-     * Remove a failed text, or cancel one being prepared. A text saved already is left to finish,
-     * in this tab or another: it is in Your texts, so it is opened or announced as ready.
+     * Remove a failed text, or cancel one being prepared. A text saved already is only taken off
+     * the list, and its run goes on, in this tab or another: it is in Your texts.
      */
-    remove(id: string): void {
-      if (jobs.some((j) => j.id === id && j.state === "preparing" && j.textId !== undefined))
-        return;
-      remove(id);
-    },
+    remove,
     /** The learner's checked text for a photo or scanned PDF (null: Cancel). */
     answer(id: string, text: string | null): void {
       reviews.get(id)?.answer(text);
