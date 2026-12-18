@@ -23,9 +23,20 @@ export interface ProviderConfig {
   apiKey?: string;
 }
 
+/** One piece of a message: text, or an image as base64 (never logged or stored). */
+export type ContentPart =
+  | { type: "text"; text: string }
+  | {
+      type: "image";
+      mediaType: "image/jpeg" | "image/png" | "image/webp";
+      /** Base64, without the data: prefix. */
+      data: string;
+    };
+
 export interface ChatMessage {
   role: "user" | "assistant";
-  content: string;
+  /** A plain string, or parts when the message carries images. */
+  content: string | ContentPart[];
 }
 
 /**

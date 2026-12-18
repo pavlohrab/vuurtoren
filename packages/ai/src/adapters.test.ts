@@ -171,3 +171,68 @@ describe("createProvider validation and presets", () => {
     expect(PRESETS.find((p) => p.id === "anthropic")?.defaultModel).toBe("claude-sonnet-5-5");
   });
 });
+
+describe("image parts in chat messages", () => {
+  const anthropicCfg = {
+    provider: "anthropic",
+    baseUrl: "https://api.anthropic.com",
+    model: "claude-haiku-5-5",
+    apiKey: "sk-test",
+  } as const;
+  const openaiCfg = {
+    provider: "openai",
+    baseUrl: "https://api.openai.com/v1",
+    model: "gpt-4o",
+    apiKey: "sk-test",
+  } as const;
+  const parts = [
+    { type: "text", text: "What is this?" },
+    { type: "image", mediaType: "image/png", data: "AAAA" },
+  ] as const;
+
+  it("anthropic sends an image part as a base64 source", async () => {
+    const { f, calls } = stubFetch({ content: [{ type: "text", text: "ok" }] });
+    await createProvider(anthropicCfg, f).chat({
+      system: "s",
+      messages: [{ role: "user", content: [...parts] }],
+    });
+    const body = JSON.parse(calls[0]!.init.body as string);
+    expect(body.messages[0].content).toEqual([
+      { type: "text", text: "What is this?" },
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
+    ]);
+  });
+
+  it("openai sends an image part as a data URL", async () => {
+    const { f, calls } = stubFetch({ choices: [{ message: { content: "ok" } }] });
+    await createProvider(openaiCfg, f).chat({
+      system: "s",
+      messages: [{ role: "user", content: [...parts] }],
+    });
+    const body = JSON.parse(calls[0]!.init.body as string);
+    expect(body.messages[1].content).toEqual([
+      { type: "text", text: "What is this?" },
+      { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+    ]);
+  });
+
+  it("a string message is unchanged", async () => {
+    const a = stubFetch({ content: [{ type: "text", text: "ok" }] });
+    await createProvider(anthropicCfg, a.f).chat({
+      system: "s",
+      messages: [{ role: "user", content: "hi" }],
+    });
+    expect(JSON.parse(a.calls[0]!.init.body as string).messages).toEqual([
+      { role: "user", content: "hi" },
+    ]);
+    const o = stubFetch({ choices: [{ message: { content: "ok" } }] });
+    await createProvider(openaiCfg, o.f).chat({
+      system: "s",
+      messages: [{ role: "user", content: "hi" }],
+    });
+    expect(JSON.parse(o.calls[0]!.init.body as string).messages[1]).toEqual({
+      role: "user",
+      content: "hi",
+    });
+  });
+});
