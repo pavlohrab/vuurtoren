@@ -12,7 +12,12 @@ import { CORRECT_PROMPT, READ_PROMPT } from "./prompts.js";
 export type CarefulOutcome =
   | { status: "corrected"; result: ReturnType<typeof applyCorrections>; usage?: Usage; ms: number }
   | { status: "reread"; ours: CarefulBlock[]; theirs: CarefulBlock[]; usage?: Usage; ms: number }
-  | { status: "unchanged"; reason: "not-json" | "provider" | "empty"; error?: AIError };
+  | {
+      status: "unchanged";
+      reason: "not-json" | "provider" | "empty";
+      error?: AIError;
+      usage?: Usage;
+    };
 
 const MAX_TOKENS = 4096;
 
@@ -30,8 +35,12 @@ function add(a: Usage | undefined, b: Usage | undefined): Usage | undefined {
 
 /**
  * One page, end to end: ask for corrections and apply them. A `reread` op, or a page that is poor
- * after the corrections, is read again whole from the photo and both readings are returned. A
- * provider error or an unreadable answer leaves the page unchanged; an abort is rethrown.
+ * as we read it (isPoorPage on the page as sent), is read again whole from the photo and both
+ * readings are returned: `ours` is the corrected blocks, or the page's blocks when the answer was
+ * a `reread` op, `theirs` the second reading. If that second reading fails or is empty, a poor
+ * page keeps its corrections and a `reread` op leaves the page unchanged. A provider error or an
+ * answer that is not JSON leaves the page unchanged; usage already spent is carried on. An abort
+ * and any error that is not an AIError are rethrown.
  */
 export async function correctPage(
   ai: AIProvider,
@@ -80,24 +89,27 @@ export async function correctPage(
     ...(signal ? { signal } : {}),
   });
   const theirs = second instanceof AIError ? [] : markdownBlocks(second.text);
+  const usage = add(first.usage, second instanceof AIError ? undefined : second.usage);
   if (theirs.length === 0) {
-    // A failed or empty second reading: keep the corrections, unless the model itself asked to reread.
+    // A failed or empty second reading: a poor page keeps its corrections; a reread op has none.
     if (result.reread === undefined) {
       return {
         status: "corrected",
         result,
-        ...(first.usage ? { usage: first.usage } : {}),
+        ...(usage ? { usage } : {}),
         ms: Date.now() - t0,
       };
     }
-    return second instanceof AIError
-      ? { status: "unchanged", reason: "provider", error: second }
-      : { status: "unchanged", reason: "empty" };
+    return {
+      status: "unchanged",
+      reason: second instanceof AIError ? "provider" : "empty",
+      ...(second instanceof AIError ? { error: second } : {}),
+      ...(usage ? { usage } : {}),
+    };
   }
-  const usage = add(first.usage, second instanceof AIError ? undefined : second.usage);
   return {
     status: "reread",
-    ours: page.blocks,
+    ours: result.reread === undefined ? result.blocks : page.blocks,
     theirs,
     ...(usage ? { usage } : {}),
     ms: Date.now() - t0,
