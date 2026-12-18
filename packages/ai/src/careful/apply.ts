@@ -7,8 +7,8 @@ import type { CarefulBlock, CarefulKind, CarefulLeftOut, CarefulPage, Correction
  * by "\n". `blocks` are the ids of the page as sent that the change sits in, in page order, so the
  * change can be placed in the server's text after merges, splits and inserts: a new block sits at
  * the end of the block it follows, and at the start of the page when that list is empty. `kind`
- * is the block's kind after a `kind`, `insert` or `restore`. `broughtIn` are the words of `after`
- * that are not in `before` and nowhere on the page or in its left-out blocks.
+ * is the block's kind after a `kind`, `insert` or `restore`. `broughtIn` are the copies of words
+ * this change adds beyond what the page's blocks and left-out blocks hold together.
  */
 export interface CarefulChange {
   i: number;
@@ -85,7 +85,8 @@ interface Live extends CarefulBlock {
  * Applies a reply's corrections to the page, in order. Port of apply_fix.py with its guards: a
  * fix needs its `from` in the block as it stands; an op naming a block or left-out block that is
  * not there is refused; when the drops of a reply add up to more than 30% of the page's words,
- * every drop is refused. A `reread` stops and hands back its Markdown. Blocks left empty go.
+ * every drop is refused; an op that empties a block counts as a drop. A `reread` stops and hands
+ * back its Markdown.
  */
 export function applyCorrections(p: CarefulPage, ops: Correction[]): CarefulResult {
   const pageWords = p.blocks.reduce((n, b) => n + toks(b.text).length, 0);
@@ -111,7 +112,15 @@ function run(
   let blocks: Live[] = p.blocks.map((b) => ({ ...b, at: [b.id] }));
   const leftOut: CarefulLeftOutResult[] = [...p.leftOut];
   const restored = new Set<number>();
-  const seen = new Set([...p.blocks, ...p.leftOut].flatMap((b) => toks(b.text)));
+  const pool = count([...p.blocks, ...p.leftOut].flatMap((b) => toks(b.text)));
+  /** The copies of words the blocks hold beyond the pool, as counts. */
+  const excess = (): Map<string, number> => {
+    const m = count(blocks.flatMap((b) => toks(b.text)));
+    for (const [w, n] of pool) m.set(w, (m.get(w) ?? 0) - n);
+    return m;
+  };
+  let prior = new Map<string, number>();
+  const restoreIds = new Set(p.leftOut.map((_, k) => `d${k + 1}`));
   const changes: CarefulChange[] = [];
   const refused: Correction[] = [];
   let dropped = 0;
@@ -119,8 +128,12 @@ function run(
 
   const get = (id: string): Live | undefined => blocks.find((b) => b.id === id);
   const change = (c: Omit<CarefulChange, "broughtIn">): void => {
-    const fresh = minus(toks(c.after), count(toks(c.before))).filter((w) => !seen.has(w));
-    changes.push({ ...c, broughtIn: fresh });
+    const fresh: string[] = [];
+    for (const [w, n] of excess()) {
+      const added = n - Math.max(0, prior.get(w) ?? 0);
+      for (let k = 0; k < added; k++) fresh.push(w);
+    }
+    changes.push({ ...c, broughtIn: fresh.sort() });
   };
   /** Where a new block goes after `after`, with its `at`; null when that block is not there. */
   const anchor = (after: string): { index: number; at: string[] } | null => {
@@ -133,6 +146,7 @@ function run(
 
   ops.forEach((op, i) => {
     if (reread !== undefined) return;
+    prior = excess();
     switch (op.op) {
       case "reread":
         reread = op.markdown;
@@ -140,10 +154,10 @@ function run(
       case "restore": {
         const d = leftOut[op.d - 1];
         const at = anchor(op.after);
-        if (op.d > p.leftOut.length || !d || restored.has(op.d) || !at)
-          return void refused.push(op);
-        const text = op.text ?? d.text;
         const id = `d${op.d}`;
+        const text = op.text || (d?.text ?? "");
+        if (op.d > p.leftOut.length || !d || restored.has(op.d) || !at || get(id) || !text.trim())
+          return void refused.push(op);
         restored.add(op.d);
         blocks.splice(at.index, 0, { id, kind: "para", text, at: at.at });
         return change({
@@ -158,7 +172,8 @@ function run(
       }
       case "insert": {
         const at = anchor(op.after);
-        if (!at || get(op.id)) return void refused.push(op);
+        const taken = op.id === "0" || !op.id.trim() || restoreIds.has(op.id) || get(op.id);
+        if (!at || taken || !op.text.trim()) return void refused.push(op);
         blocks.splice(at.index, 0, { id: op.id, kind: op.kind, text: op.text, at: at.at });
         return change({
           i,
@@ -172,7 +187,7 @@ function run(
       }
       case "order": {
         const named = op.ids.map(get);
-        if (new Set(op.ids).size !== op.ids.length || named.some((b) => !b))
+        if (op.ids.length === 0 || new Set(op.ids).size !== op.ids.length || named.some((b) => !b))
           return void refused.push(op);
         const moved = named as Live[];
         const before = blocks.filter((b) => op.ids.includes(b.id));
@@ -211,36 +226,43 @@ function run(
     const b = get(op.b);
     if (!b) return void refused.push(op);
     const base = { i, op: op.op, block: b.id, blocks: inPage(b.at) };
+    /** The block leaves the text, as a drop: counted for the 30% guard, kept in leftOut. */
+    const remove = (): void => {
+      if (!allowDrops) return void refused.push(op);
+      dropped += toks(b.text).length;
+      leftOut.push({ reason: "model", text: b.text, by: "model" });
+      blocks = blocks.filter((x) => x !== b);
+      return change({ ...base, before: b.text, after: "" });
+    };
     switch (op.op) {
       case "fix": {
         if (op.from === "" || !b.text.includes(op.from)) return void refused.push(op);
-        b.text = b.text.replace(op.from, () => op.to);
+        const text = b.text.replace(op.from, () => op.to);
+        if (!text.trim()) return remove();
+        b.text = text;
         return change({ ...base, before: op.from, after: op.to });
       }
       case "kind": {
         b.kind = op.kind;
         return change({ ...base, kind: op.kind, before: b.text, after: b.text });
       }
-      case "drop": {
-        if (!allowDrops) return void refused.push(op);
-        dropped += toks(b.text).length;
-        leftOut.push({ reason: "model", text: b.text, by: "model" });
-        blocks = blocks.filter((x) => x !== b);
-        return change({ ...base, before: b.text, after: "" });
-      }
+      case "drop":
+        return remove();
       case "rewrite": {
+        if (!op.text.trim()) return remove();
         const before = b.text;
         b.text = op.text;
         return change({ ...base, before, after: op.text });
       }
       case "split": {
         const k = b.text.indexOf(op.before);
-        if (op.before === "" || k <= 0) return void refused.push(op);
+        const head = b.text.slice(0, k).trim();
+        const tail = b.text.slice(k).trim();
+        if (op.before === "" || k <= 0 || !head || !tail) return void refused.push(op);
         let id = `${b.id}b`;
         while (get(id)) id += "b";
         const before = b.text;
-        const tail = b.text.slice(k).trim();
-        b.text = b.text.slice(0, k).trim();
+        b.text = head;
         blocks.splice(blocks.indexOf(b) + 1, 0, { id, kind: b.kind, text: tail, at: [...b.at] });
         return change({ ...base, before, after: `${b.text}\n${tail}` });
       }

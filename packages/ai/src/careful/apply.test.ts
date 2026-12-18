@@ -45,7 +45,15 @@ describe("applyCorrections", () => {
         after: "Het bijenhuisje",
         broughtIn: [],
       },
-      { i: 1, op: "fix", block: "2", blocks: ["2"], before: "cen", after: "een", broughtIn: [] },
+      {
+        i: 1,
+        op: "fix",
+        block: "2",
+        blocks: ["2"],
+        before: "cen",
+        after: "een",
+        broughtIn: ["een"],
+      },
       {
         i: 2,
         op: "merge",
@@ -137,6 +145,14 @@ describe("applyCorrections", () => {
       [5, "rewrite", "7", ["7"]],
     ]);
     expect(r.changes[1]).toMatchObject({ before: "Atelier Kwakkel", after: "" });
+    expect(r.changes.map((c) => c.broughtIn)).toEqual([
+      [],
+      [],
+      [],
+      [],
+      ["een", "met", "spuitje", "suikerwater"],
+      ["dikke", "een", "handschoenen"],
+    ]);
     expect(r.changes[3]?.after).toBe(`${text("8", r)}\n${text("8b", r)}`);
     expect(r.broughtIn).toEqual([
       "dikke",
@@ -202,7 +218,7 @@ describe("applyCorrections", () => {
   it("lists an invented word as brought in", () => {
     const r = applyCorrections(page, ops(replyInvented));
     expect(text("2", r)).toContain("naast een blauw schuurtje");
-    expect(r.changes[0]?.broughtIn).toEqual(["blauw"]);
+    expect(r.changes[0]?.broughtIn).toEqual(["blauw", "een"]);
     expect(r.broughtIn).toEqual(["blauw", "een"]);
   });
 
@@ -312,6 +328,127 @@ describe("applyCorrections", () => {
     applyCorrections(page, ops(replyOps));
     applyCorrections(page, ops(replyFixes));
     expect(page).toEqual(copy);
+  });
+});
+
+describe("applyCorrections, review fixes", () => {
+  it("never loses a block to an id clash: insert ids of left-out blocks, 0 or taken are refused", () => {
+    const list: Correction[] = [
+      { op: "insert", after: "1", id: "d1", kind: "para", text: "Nieuw." },
+      { op: "restore", d: 1, after: "2" },
+      { op: "order", ids: ["d1", "1"] },
+      { op: "insert", after: "1", id: "0", kind: "para", text: "Nieuw." },
+      { op: "insert", after: "1", id: "3", kind: "para", text: "Nieuw." },
+      { op: "insert", after: "1", id: "n1", kind: "para", text: " " },
+    ];
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual([list[0], list[3], list[4], list[5]]);
+    expect(r.blocks.map((b) => b.id).sort()).toEqual(
+      [...page.blocks.map((b) => b.id), "d1"].sort(),
+    );
+    expect(r.blocks.slice(0, 2).map((b) => b.id)).toEqual(["d1", "1"]);
+  });
+
+  it("brought-in words of the changes add up to the result's", () => {
+    for (const reply of [replyFixes, replyOps, replyInvented]) {
+      const r = applyCorrections(page, ops(reply));
+      expect(r.changes.flatMap((c) => c.broughtIn).sort()).toEqual(r.broughtIn);
+    }
+  });
+
+  it("a block emptied by a rewrite or fix counts as a drop for the 30% guard", () => {
+    const whole = page.blocks[2]?.text ?? "";
+    const list: Correction[] = [
+      { op: "rewrite", b: "2", text: "" },
+      { op: "rewrite", b: "8", text: " " },
+      { op: "fix", b: "3", from: whole, to: "" },
+    ];
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual(list);
+    expect(r.blocks).toEqual(page.blocks);
+    expect(r.leftOut).toEqual(page.leftOut);
+  });
+
+  it("a block emptied by a rewrite or fix moves to the left-out blocks", () => {
+    const list: Correction[] = [
+      { op: "rewrite", b: "9", text: "" },
+      { op: "fix", b: "1", from: "Het bijenhuisje", to: " " },
+    ];
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual([]);
+    expect(r.blocks.map((b) => b.id)).toEqual(["2", "3", "4", "5", "6", "7", "8"]);
+    expect(r.leftOut.slice(2)).toEqual([
+      { reason: "model", text: "Atelier Kwakkel", by: "model" },
+      { reason: "model", text: "Het bijenhuisje", by: "model" },
+    ]);
+    expect(r.changes.map((c) => [c.op, c.block, c.before, c.after])).toEqual([
+      ["rewrite", "9", "Atelier Kwakkel", ""],
+      ["fix", "1", "Het bijenhuisje", ""],
+    ]);
+  });
+
+  it("a restore with empty text brings back the left-out text", () => {
+    const r = applyCorrections(page, [{ op: "restore", d: 1, after: "0", text: "" }]);
+    expect(r.blocks[0]).toEqual({ id: "d1", kind: "para", text: "Buitenleven 5" });
+    expect(r.changes[0]?.after).toBe("Buitenleven 5");
+  });
+
+  it("refuses an empty order", () => {
+    const list: Correction[] = [{ op: "order", ids: [] }];
+    expect(applyCorrections(page, list).refused).toEqual(list);
+  });
+
+  it("a change whose block is gone is followed by the change that moved it to the left-out blocks", () => {
+    const r = applyCorrections(page, [
+      ...ops(replyOps),
+      { op: "rewrite", b: "n1", text: "" },
+      { op: "split", b: "2", before: "Iedere" },
+      { op: "drop", b: "2b" },
+    ]);
+    const ids = new Set(r.blocks.map((b) => b.id));
+    for (const c of r.changes) {
+      if (c.block === undefined || ids.has(c.block)) continue;
+      const gone = r.changes.filter((x) => x.block === c.block && x.i >= c.i && x.after === "");
+      expect(gone).toHaveLength(1);
+      expect(r.leftOut).toContainEqual({ reason: "model", text: gone[0]?.before, by: "model" });
+    }
+  });
+
+  it("never throws on odd op lists", () => {
+    const odd: Correction[][] = [
+      [],
+      [{ op: "merge", b: [] }],
+      [{ op: "order", ids: ["1", "1"] }],
+      [{ op: "restore", d: 1e9, after: "0" }],
+      [
+        { op: "restore", d: 1, after: "0" },
+        { op: "restore", d: 1, after: "0" },
+      ],
+      [{ op: "fix", b: "2", from: "cen", to: "$& $1 $$" }],
+      [{ op: "insert", after: "0", id: "", kind: "para", text: "x" }],
+      [{ op: "split", b: "2", before: "zzz" }],
+      [
+        { op: "reread", markdown: "" },
+        { op: "drop", b: "1" },
+      ],
+      [
+        { op: "drop", b: "1" },
+        { op: "drop", b: "1" },
+        { op: "restore", d: 3, after: "1" },
+      ],
+      page.blocks.map((b): Correction => ({ op: "rewrite", b: b.id, text: "" })),
+      [
+        { op: "merge", b: ["1", "2"] },
+        { op: "merge", b: ["1", "3"] },
+        { op: "split", b: "1", before: "Op" },
+      ],
+    ];
+    for (const list of odd) {
+      const r = applyCorrections(page, list);
+      expect(r.changes.length + r.refused.length).toBeLessThanOrEqual(list.length);
+    }
+    const dollars = applyCorrections(page, odd[5] ?? []);
+    expect(dollars.blocks[1]?.text).toContain("naast $& $1 $$ schuurtje");
   });
 });
 
