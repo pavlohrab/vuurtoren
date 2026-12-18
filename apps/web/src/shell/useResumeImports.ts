@@ -1,8 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useToast } from "@app/ui";
+import { currentDevice } from "../platform/index.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
+import { SAVED_SCANS_KEY } from "../screens/import/SavedScans.js";
 
 /**
  * Load Your texts again with a new text in it. A first load still running started before the
@@ -25,6 +27,12 @@ export function useResumeImports(services: AppServices, qc: QueryClient): void {
       },
       // A failed import may still have changed Your texts.
       () => void refreshTexts(qc),
+      // A scan added before Android closed the app: its photos leave the phone.
+      (scanId) =>
+        void currentDevice()
+          .pageScanner?.discard(scanId)
+          .catch((e: unknown) => console.warn("Could not delete the scanned pages:", e))
+          .then(() => qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY })),
     );
   }, [services, qc, toast]);
 }

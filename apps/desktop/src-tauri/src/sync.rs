@@ -14,9 +14,12 @@
 // Phones have no sync folders.
 #![cfg_attr(mobile, allow(dead_code))]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+use tokio::sync::oneshot;
 
 use tauri::Url;
 
@@ -240,6 +243,104 @@ pub fn request_timeout(asked: Option<u64>) -> Duration {
     Duration::from_secs(asked.unwrap_or(120).clamp(1, 900))
 }
 
+/// Said when the page stopped a request (Cancel, a time limit); the page no longer waits for it.
+pub const STOPPED: &str = "The request was stopped.";
+/// Cancels kept for requests that never came (the page cancelled one that had already ended).
+const MAX_EARLY: usize = 64;
+
+/// The requests waiting to be stopped, and the names cancelled before their request came
+/// (oldest first, at most `MAX_EARLY`).
+#[derive(Default)]
+struct Pending {
+    waiting: HashMap<String, oneshot::Sender<()>>,
+    early: VecDeque<String>,
+}
+
+/// Requests the page may still stop (`sync_cancel`), by the name it gave each one.
+#[derive(Default)]
+pub struct Cancels(Arc<Mutex<Pending>>);
+
+/// One request's way to be stopped; it leaves `Cancels` when dropped.
+pub struct Watch {
+    id: Option<String>,
+    stop: Option<oneshot::Receiver<()>>,
+    cancels: Arc<Mutex<Pending>>,
+}
+
+impl Cancels {
+    /// Watch the request named `id` (none: it can't be stopped).
+    pub fn watch(&self, id: Option<&str>) -> Watch {
+        let Some(id) = id else {
+            return Watch {
+                id: None,
+                stop: None,
+                cancels: self.0.clone(),
+            };
+        };
+        let (tx, rx) = oneshot::channel();
+        let mut pending = self.0.lock().unwrap();
+        if let Some(at) = pending.early.iter().position(|e| e == id) {
+            pending.early.remove(at);
+            let _ = tx.send(());
+        } else {
+            pending.waiting.insert(id.to_string(), tx);
+        }
+        Watch {
+            id: Some(id.to_string()),
+            stop: Some(rx),
+            cancels: self.0.clone(),
+        }
+    }
+
+    /// Stop the request named `id`, now or as soon as it is watched. Past `MAX_EARLY` early
+    /// cancels, the oldest is forgotten.
+    pub fn cancel(&self, id: &str) {
+        let mut pending = self.0.lock().unwrap();
+        if let Some(tx) = pending.waiting.remove(id) {
+            let _ = tx.send(());
+            return;
+        }
+        if pending.early.iter().any(|e| e == id) {
+            return;
+        }
+        if pending.early.len() >= MAX_EARLY {
+            pending.early.pop_front();
+        }
+        pending.early.push_back(id.to_string());
+    }
+
+    #[cfg(test)]
+    fn is_empty(&self) -> bool {
+        let pending = self.0.lock().unwrap();
+        pending.waiting.is_empty() && pending.early.is_empty()
+    }
+}
+
+impl Watch {
+    /// `fut`'s answer, or `STOPPED` as soon as the request is cancelled (`fut` is dropped, which
+    /// ends the connection).
+    pub async fn run<T>(
+        mut self,
+        fut: impl std::future::Future<Output = Result<T, String>>,
+    ) -> Result<T, String> {
+        let Some(stop) = self.stop.take() else {
+            return fut.await;
+        };
+        tokio::select! {
+            answer = fut => answer,
+            Ok(()) = stop => Err(STOPPED.to_string()),
+        }
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        if let Some(id) = &self.id {
+            self.cancels.lock().unwrap().waiting.remove(id);
+        }
+    }
+}
+
 /// The address a permission is kept for: scheme, host and port (`https://dav.example.org`).
 pub fn origin(url: &Url) -> String {
     url.origin().ascii_serialization()
@@ -318,6 +419,55 @@ mod tests {
         assert_eq!(request_timeout(Some(900)), Duration::from_secs(900));
         assert_eq!(request_timeout(Some(100_000)), Duration::from_secs(900));
         assert_eq!(request_timeout(Some(0)), Duration::from_secs(1));
+    }
+
+    /// Cancel stops a request that waits, also when the cancel comes before the request is
+    /// registered; a request that was not cancelled runs to its end.
+    #[test]
+    fn a_cancelled_request_stops_waiting() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let cancels = Cancels::default();
+            let forever = std::future::pending::<Result<u8, String>>();
+            let stop = cancels.watch(Some("a"));
+            cancels.cancel("a");
+            assert_eq!(stop.run(forever).await, Err(STOPPED.to_string()));
+            // Cancelled first, registered after: stopped at once.
+            cancels.cancel("b");
+            let stop = cancels.watch(Some("b"));
+            let forever = std::future::pending::<Result<u8, String>>();
+            assert_eq!(stop.run(forever).await, Err(STOPPED.to_string()));
+            // Not cancelled, or without a name: the answer comes through.
+            assert_eq!(cancels.watch(Some("c")).run(async { Ok(7) }).await, Ok(7));
+            assert_eq!(cancels.watch(None).run(async { Ok(8) }).await, Ok(8));
+            // Nothing is kept once requests end.
+            assert!(cancels.is_empty());
+        });
+    }
+
+    /// Past the limit, only the oldest early cancel is dropped: a newer one still stops its
+    /// request when it comes.
+    #[test]
+    fn early_cancels_past_the_limit_drop_only_the_oldest() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let cancels = Cancels::default();
+            for n in 0..=MAX_EARLY {
+                cancels.cancel(&format!("r{n}"));
+            }
+            let forever = std::future::pending::<Result<u8, String>>();
+            let stop = cancels.watch(Some("r1"));
+            let ran = tokio::time::timeout(Duration::from_secs(1), stop.run(forever)).await;
+            assert_eq!(ran, Ok(Err(STOPPED.to_string())));
+            // The oldest is gone: its request runs.
+            assert_eq!(cancels.watch(Some("r0")).run(async { Ok(7) }).await, Ok(7));
+        });
     }
 
     #[test]

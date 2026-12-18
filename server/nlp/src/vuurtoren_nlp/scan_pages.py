@@ -127,7 +127,9 @@ def read_layout(page: ScanPage, th: Thresholds, repairs: bool = True) -> PageRes
 def _box(token: Token, sizes: dict[int, tuple[int, int]]) -> dict[str, float | int]:
     """The union of the token's words on their first line, in fractions of its page."""
     first = token.words[0]
-    ws = [w for w in token.words if w.page == first.page and w.y0 < first.y1 and w.y1 > first.y0]
+    ws = [
+        w for w in token.words if w.page == first.page and w.y0 < first.y1 and w.y1 > first.y0
+    ] or [first]  # a zero-height first word overlaps nothing, itself included
     width, height = sizes[first.page]
     x0, y0 = min(w.x0 for w in ws), min(w.y0 for w in ws)
     x1, y1 = max(w.x1 for w in ws), max(w.y1 for w in ws)

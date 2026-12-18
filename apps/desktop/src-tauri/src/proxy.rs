@@ -119,19 +119,34 @@ pub fn known_health(
     }
 }
 
+/// How long a paired phone's `/health` waits for a busy language server before it answers from
+/// what is known. Shorter than the phone's own check (`COMPUTER_CHECK_SECS`, 5 s), so a busy
+/// computer reads as busy, not away.
+const PHONE_HEALTH_WAIT: Duration = Duration::from_secs(2);
+
 /// A paired phone's `/health` ([`known_health`]): asks the language server only when it runs,
-/// for at most 5 s.
+/// for at most [`PHONE_HEALTH_WAIT`].
 pub async fn phone_health(app: &AppHandle) -> Response<Vec<u8>> {
     let state = app.state::<crate::State>();
-    let now = state.sidecar.state();
-    let fresh = if now == NlpState::Ready {
-        state.sidecar.fetch_health(&state.client).await
-    } else {
-        None
-    };
-    let kept = state.sidecar.health.lock().unwrap().clone();
-    let (status, body) = known_health(&now, fresh, kept);
+    let (status, body) = sidecar_health(&state.sidecar, &state.client).await;
     reply(status, "application/json", body.to_string().into_bytes())
+}
+
+async fn sidecar_health(
+    sidecar: &crate::sidecar::Sidecar,
+    client: &reqwest::Client,
+) -> (StatusCode, serde_json::Value) {
+    let mut now = sidecar.state();
+    let mut fresh = None;
+    if now == NlpState::Ready {
+        fresh = sidecar.fetch_health_within(client, PHONE_HEALTH_WAIT).await;
+        // No answer: a language server that stopped is not ready, one that is busy still is.
+        if fresh.is_none() {
+            now = sidecar.recheck();
+        }
+    }
+    let kept = sidecar.health.lock().unwrap().clone();
+    known_health(&now, fresh, kept)
 }
 
 /// Forward one request to the language server (the page's `vuurtoren-nlp:` requests, and a
@@ -275,6 +290,39 @@ mod tests {
         assert_eq!(
             (s, b["detail"].as_str()),
             (StatusCode::BAD_GATEWAY, Some("It crashed."))
+        );
+    }
+
+    /// A busy language server that does not answer within PHONE_HEALTH_WAIT: the phone hears
+    /// the last known health, well before its own 5 s check gives up.
+    #[test]
+    fn a_busy_language_server_answers_the_phone_from_what_is_known() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            for s in listener.incoming().flatten() {
+                held.push(s); // accepted, never answered
+            }
+        });
+        let sidecar = crate::sidecar::Sidecar::with_token("t".into());
+        *sidecar.base.lock().unwrap() = Some(format!("http://127.0.0.1:{port}"));
+        sidecar.set_state(NlpState::Ready);
+        let kept = serde_json::json!({ "status": "ok" });
+        *sidecar.health.lock().unwrap() = Some(kept.clone());
+        let client = crate::http_builder().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let started = Instant::now();
+        let (s, b) = rt.block_on(sidecar_health(&sidecar, &client));
+        assert_eq!((s, b), (StatusCode::OK, kept));
+        assert!(PHONE_HEALTH_WAIT < Duration::from_secs(4));
+        assert!(
+            started.elapsed() < Duration::from_secs(4),
+            "{:?}",
+            started.elapsed()
         );
     }
 

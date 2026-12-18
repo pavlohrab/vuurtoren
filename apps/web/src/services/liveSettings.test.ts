@@ -7,12 +7,11 @@ import {
   COMPUTER_MOVED,
   COMPUTER_NO_TOKEN,
   COMPUTER_UNPAIRED,
+  OLD_COMPUTER,
   SCAN_WORDS_NO_PHOTOS,
   SCAN_WORDS_NO_PHOTOS_COMPUTER,
   SCAN_WORDS_NO_SCANS,
   SCAN_WORDS_NO_SCANS_COMPUTER,
-  SCAN_WORDS_OLD_COMPUTER,
-  SCAN_WORDS_OLD_SERVER,
 } from "./errors.js";
 
 const site = vi.hoisted(() => ({ on: false }));
@@ -295,8 +294,32 @@ describe("one resolved language connection", () => {
       }),
     });
     expect(await config.services.computerState()).toEqual({ ready: false, message: COMPUTER_AWAY });
-    await (await config.importNlp()).client.health().catch(() => undefined);
+    // Adding a text says so at once instead of waiting for the import's own request.
+    await expect(config.importNlp()).rejects.toThrow(COMPUTER_AWAY);
     expect(degradedEntries()).toEqual([]);
+  });
+
+  it("the import's health checks go through the short-timeout fetch", async () => {
+    site.on = false;
+    const imports = vi.fn(async () => ok());
+    const check = vi.fn(async () => ok());
+    const config = make(DEFAULT_SETTINGS.nlpUrl, {
+      noOwnLanguageServer: true,
+      languageServer: () => null,
+      computerLanguageServer: async () => ({
+        url: "https://pc/nlp",
+        token: "t",
+        fetch: imports as unknown as typeof fetch,
+        check: check as unknown as typeof fetch,
+      }),
+    });
+    const { client } = await config.importNlp();
+    check.mockClear();
+    await client.health();
+    expect(asked(check)).toEqual({ url: "https://pc/nlp/health", bearer: "Bearer t" });
+    await client.extractUrl("https://example.org/a").catch(() => undefined);
+    expect(asked(imports)).toEqual({ url: "https://pc/nlp/extract/url", bearer: "Bearer t" });
+    expect(check).toHaveBeenCalledTimes(1);
   });
 
   it("a phone with no computer: not reachable is no answer, and imports use its own", async () => {
@@ -336,6 +359,26 @@ describe("one resolved language connection", () => {
       await vi.advanceTimersByTimeAsync(5000);
       expect(await state).toEqual({ ready: false, message: COMPUTER_AWAY });
       expect(f).toHaveBeenCalledTimes(1);
+      // The request itself is stopped too, not left to the app's own timeout.
+      const init = (f.mock.calls[0] as unknown as [string, RequestInit])[1];
+      expect(init.signal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // The computer answers its own /health from what it knows after 2 s (PHONE_HEALTH_WAIT in
+  // proxy.rs); the phone waits longer, so a busy computer is not taken for one that is away.
+  it("a computer that answers after its own 2 s wait, plus the network, is ready", async () => {
+    site.on = false;
+    vi.useFakeTimers();
+    try {
+      const { config } = pairedTo(
+        () => new Promise<Response>((resolve) => setTimeout(() => resolve(ok()), 3500)),
+      );
+      const state = config.services.computerState();
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(await state).toEqual({ ready: true });
     } finally {
       vi.useRealTimers();
     }
@@ -394,6 +437,38 @@ describe("one resolved language connection", () => {
     });
     const unknown = pairedTo(said(404, { ok: false, error: "Not found." }));
     expect(await unknown.config.services.computerState()).toEqual({
+      ready: false,
+      message: COMPUTER_UNPAIRED,
+    });
+  });
+
+  it("a computer on 0.4.3 (no /nlp) says to update it, not to pair again", async () => {
+    site.on = false;
+    /** /nlp is not there; its sync health answers 200 to a paired phone, 404 to others. */
+    const computerOn043 = (paired: boolean) =>
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const known = new Headers(init?.headers).get("authorization") === "Bearer t" && paired;
+        const sync = String(url) === "https://pc/api/health";
+        return sync && known
+          ? Response.json({ ok: true, service: "vuurtoren-desktop" })
+          : Response.json({ ok: false, error: "Not found." }, { status: 404 });
+      });
+    const linked = (f: unknown) =>
+      make(DEFAULT_SETTINGS.nlpUrl, {
+        noOwnLanguageServer: true,
+        languageServer: () => null,
+        computerLanguageServer: async () => ({
+          url: "https://pc/nlp",
+          token: "t",
+          syncHealth: "https://pc/api/health",
+          fetch: f as typeof fetch,
+        }),
+      });
+    const old = linked(computerOn043(true));
+    expect(await old.services.computerState()).toEqual({ ready: false, message: OLD_COMPUTER });
+    await expect(old.importNlp()).rejects.toThrow(OLD_COMPUTER);
+    const forgot = linked(computerOn043(false));
+    expect(await forgot.services.computerState()).toEqual({
       ready: false,
       message: COMPUTER_UNPAIRED,
     });
@@ -497,9 +572,8 @@ describe("one resolved language connection", () => {
         ready: false,
         message: COMPUTER_AWAY,
       });
-      const imports = await config.importNlp();
-      expect(imports.computer).toBe(true);
-      await imports.client.health().catch(() => undefined);
+      // The computer is away, and the loopback address is not tried instead.
+      await expect(config.importNlp()).rejects.toThrow(COMPUTER_AWAY);
       expect(local).not.toHaveBeenCalled();
     }
   });
@@ -590,11 +664,14 @@ describe("language health asks the server the calls use", () => {
 });
 
 describe("the note on scanned pages read from the phone's words", () => {
-  it("names the server or the computer, and says to update only an older one", () => {
+  it("names the server or the computer; an older one has no note until its 404", () => {
     expect(scanNoteFor({ scanEngine: true }, false)).toBeNull();
     expect(scanNoteFor({ scanEngine: true }, true)).toBeNull();
-    expect(scanNoteFor({}, false)).toBe(SCAN_WORDS_OLD_SERVER);
-    expect(scanNoteFor({}, true)).toBe(SCAN_WORDS_OLD_COMPUTER);
+    // No scanEngine: builds of 17 Dec read scans through /ocr/text, so no "update" note here;
+    // only a 404 there (0.4.3) says to update, when a scan is sent.
+    expect(scanNoteFor({}, false)).toBeNull();
+    expect(scanNoteFor({}, true)).toBeNull();
+    expect(scanNoteFor({ ocr: true }, false)).toBeNull();
     expect(scanNoteFor({ scanEngine: false, ocr: false }, false)).toBe(SCAN_WORDS_NO_PHOTOS);
     expect(scanNoteFor({ scanEngine: false, ocr: false }, true)).toBe(
       SCAN_WORDS_NO_PHOTOS_COMPUTER,

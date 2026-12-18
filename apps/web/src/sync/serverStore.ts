@@ -47,19 +47,27 @@ export function serverStore(
     }
     return res;
   };
+  /**
+   * The error for a failed answer. A 403 is marked `forbidden`: the folder is another device's
+   * (`isForbidden`, so Start leaves that device out), or the computer turns this phone away.
+   */
+  const failed = async (res: Response) => {
+    const err = await readError(res, kind);
+    return res.status === 403 ? Object.assign(err, { forbidden: true }) : err;
+  };
   const file = (path: string) => `/api/sync/file?path=${encodeURIComponent(path)}`;
   return {
     label: placeLabel({ kind: "server", url: base }),
     kind,
     async list(dir) {
       const res = await call(`/api/sync/list?dir=${encodeURIComponent(dir)}`);
-      if (!res.ok) throw await readError(res, kind);
+      if (!res.ok) throw await failed(res);
       return ((await res.json()) as { names: string[] }).names;
     },
     async get(path) {
       const res = await call(file(path));
       if (res.status === 404) return null;
-      if (!res.ok) throw await readError(res, kind);
+      if (!res.ok) throw await failed(res);
       return new Uint8Array(await res.arrayBuffer());
     },
     async put(path, bytes) {
@@ -68,11 +76,7 @@ export function serverStore(
         headers: { "content-type": "application/octet-stream" },
         body: bytes as BodyInit,
       });
-      if (!res.ok) {
-        const err = await readError(res, kind);
-        // The folder is another device's (`isForbidden`): Start leaves that device out.
-        throw res.status === 403 ? Object.assign(err, { forbidden: true }) : err;
-      }
+      if (!res.ok) throw await failed(res);
     },
     async create(path, bytes) {
       const res = await call(file(path), {
@@ -81,16 +85,16 @@ export function serverStore(
         body: bytes as BodyInit,
       });
       if (res.status === 409) return false;
-      if (!res.ok) throw await readError(res, kind);
+      if (!res.ok) throw await failed(res);
       return true;
     },
     async remove(path) {
       const res = await call(file(path), { method: "DELETE" });
-      if (!res.ok && res.status !== 404) throw await readError(res, kind);
+      if (!res.ok && res.status !== 404) throw await failed(res);
     },
     async archive() {
       const res = await call("/api/sync/archive", { method: "POST" });
-      if (!res.ok) throw await readError(res, kind);
+      if (!res.ok) throw await failed(res);
       return ((await res.json()) as { archive: string | null }).archive;
     },
     /**
@@ -104,7 +108,7 @@ export function serverStore(
       const res = await call(`/api/sync/restore?name=${encodeURIComponent(name)}&replace=1`, {
         method: "POST",
       });
-      if (!res.ok) throw await readError(res, kind);
+      if (!res.ok) throw await failed(res);
     },
   };
 }

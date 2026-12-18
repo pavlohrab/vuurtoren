@@ -3,7 +3,7 @@
  * Drive), and a fetch sent by the app for places the page cannot reach because of CORS.
  */
 import { type SyncStore, placeName } from "@app/db";
-import type { DesktopSync } from "../desktop/bridge.js";
+import { abortable, type DesktopSync } from "../desktop/bridge.js";
 import { archiveStamp } from "./archiveName.js";
 import { SyncPlaceError } from "./errors.js";
 import { placeLabel } from "./labels.js";
@@ -75,7 +75,7 @@ async function wireRequest(
   init: RequestInit | undefined,
 ): Promise<WireRequest> {
   const url = urlOf(input);
-  // The app's request cannot be cancelled, so the signal stays with the caller.
+  // The signal stays with `desktopFetch`, which asks the app to stop the request.
   const req = new Request(input instanceof Request ? input : url, { ...init, signal: null });
   const method = req.method.toUpperCase();
   const headers = Object.fromEntries(req.headers.entries());
@@ -109,10 +109,16 @@ function allowHost(sync: DesktopSync, url: string): Promise<void> {
   return p;
 }
 
+/** Names for requests the app may be asked to stop: unique while the page is open. */
+const run = Math.random().toString(36).slice(2, 10);
+let sent = 0;
+
 /**
  * A `fetch` sent by the desktop app, only to addresses the user allowed. Failures of the bridge
  * (no network, a refused address) surface as a `TypeError`, like a failed browser fetch.
- * `timeoutSecs`: how long the app waits for an answer (its default is 2 min).
+ * `timeoutSecs`: how long the app waits for an answer (its default is 2 min). An aborted signal
+ * (Cancel, a time limit), in `init` or on a `Request`, stops the app's request and fails with
+ * the signal's reason, so the caller does not send it again.
  */
 export function desktopFetch(
   sync: DesktopSync,
@@ -120,19 +126,33 @@ export function desktopFetch(
   timeoutSecs?: number,
 ): typeof fetch {
   return async (input, init) => {
+    // A Request carries its own signal; one in `init` wins, as in `fetch`.
+    const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
     let method: string;
     let res: Awaited<ReturnType<DesktopSync["fetch"]>>;
+    let cancel: string | undefined;
     try {
+      signal?.throwIfAborted();
       await allowHost(sync, urlOf(input));
       const req = await wireRequest(input, init);
       method = req.method;
+      signal?.throwIfAborted();
+      if (signal && sync.cancelFetch) cancel = `${run}-${++sent}`;
       // "Connect a phone": only the computer's certificate from the QR code is trusted.
-      res = await sync.fetch({
-        ...req,
-        ...(pinned ? { pinned } : {}),
-        ...(timeoutSecs ? { timeoutSecs } : {}),
-      });
+      res = await abortable(
+        sync.fetch({
+          ...req,
+          ...(pinned ? { pinned } : {}),
+          ...(timeoutSecs ? { timeoutSecs } : {}),
+          ...(cancel ? { cancel } : {}),
+        }),
+        signal,
+      );
     } catch (e) {
+      if (signal?.aborted) {
+        if (cancel) sync.cancelFetch?.(cancel).catch(() => undefined);
+        throw signal.reason;
+      }
       throw new TypeError(e instanceof Error ? e.message : String(e), { cause: e });
     }
     // A Response cannot carry a body for these statuses.

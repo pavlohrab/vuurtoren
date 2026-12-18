@@ -358,6 +358,13 @@ export function ImportScreen() {
   // The texts being added (also those started before this visit to the page), and their errors.
   const imports = useTextImports();
   const busy = imports.some((j) => j.state === "preparing");
+  // The scans being added now: Saved scans leaves them out.
+  const addingScans = new Set(
+    imports.flatMap((j) => {
+      const input = j.state === "preparing" ? textImports.input(j.id) : undefined;
+      return input?.kind === "scan" ? [input.scan.id] : [];
+    }),
+  );
   // The OCR review step: the recognized text waits on its import (textImports) until the
   // learner checks it, also when they leave this page and come back.
   const waiting = imports.find((j) => j.review);
@@ -666,6 +673,7 @@ export function ImportScreen() {
           scanner={pageScan.scanner}
           canFinish={canFinish && !busy && !scanning}
           waits={finishWaits}
+          adding={addingScans}
           onFinish={(s) =>
             void submit({
               kind: "scan",

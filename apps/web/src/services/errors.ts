@@ -63,6 +63,9 @@ export const COMPUTER_MOVED =
 export const COMPUTER_UNPAIRED = `Your computer did not accept this device. ${SCAN_AGAIN}`;
 /** A phone paired with its computer whose sync token can't be read from the key store. */
 export const COMPUTER_NO_TOKEN = `This phone no longer has its sync token for your computer. ${SCAN_AGAIN}`;
+/** The computer is on Vuurtoren 0.4.3 or older: it syncs with this phone but has no `/nlp`. */
+export const OLD_COMPUTER =
+  "Vuurtoren on your computer is too old to add texts from your phone. Update it.";
 /** The computer answered, without saying why its language server did not. */
 export const COMPUTER_NO_LANGUAGE_SERVER =
   "The language server on your computer did not answer. Try again in a moment.";
@@ -77,13 +80,8 @@ export const OLD_COMPUTER_SCAN =
   "Vuurtoren on your computer is too old to read scanned pages. Update it, then try again.";
 /**
  * The Photo tab's note when scanned pages are read from the words ML Kit found on the phone,
- * because the server or computer can't read their photos: older than `/ocr/page`, or without
- * its engine (`-slim`).
+ * because the server or computer can't read their photos: it has no engine (`-slim`).
  */
-export const SCAN_WORDS_OLD_SERVER =
-  "Your server reads scanned pages from the words your phone found. Update your server so it reads the photos and finds more of the words.";
-export const SCAN_WORDS_OLD_COMPUTER =
-  "Vuurtoren on your computer reads scanned pages from the words your phone found. Update it so it reads the photos and finds more of the words.";
 export const SCAN_WORDS_NO_PHOTOS =
   "Your server can't read photos, so it reads scanned pages from the words your phone found.";
 export const SCAN_WORDS_NO_PHOTOS_COMPUTER =

@@ -32,11 +32,11 @@ import { loadStories } from "./stories.js";
 import { loadStarterWords } from "./starterWords.js";
 import type { AppServices } from "./types.js";
 import {
+  OLD_COMPUTER,
   OLD_COMPUTER_SCAN,
   OLD_SERVER_SCAN,
   SCAN_WORDS_NO_PHOTOS,
   SCAN_WORDS_NO_SCANS,
-  SCAN_WORDS_OLD_SERVER,
   scanFallbackNote,
 } from "./errors.js";
 
@@ -98,9 +98,10 @@ function fakeBackend(opts: {
   ocrText?: { status?: number; flags?: unknown[] };
   /** The language server's `/health` scanEngine flag (absent: a server older than `/ocr/page`). */
   scanEngine?: boolean;
-  /** `/health` answers 500, fails to connect, or (`"hangs"`) answers only the first time and
-   * then not until its request is stopped. */
-  healthDown?: boolean | "unreachable" | "hangs";
+  /** `/health` answers 500, fails to connect, (`"hangs"`) answers only the first time and
+   * then not until its request is stopped, (`"silent"`) never answers until it is stopped, or
+   * (`"slow"`) answers after 8 s unless it is stopped first. */
+  healthDown?: boolean | "unreachable" | "hangs" | "silent" | "slow";
   /** No language server answers: every `/nlp/` call fails to connect, or times out. */
   nlpDown?: "unreachable" | "timeout";
   /** `/analyze/text` fails to connect. */
@@ -137,10 +138,19 @@ function fakeBackend(opts: {
       if (ocrPageForms.length > 0) healthAfterUpload++;
       if (opts.healthDown === "unreachable")
         throw new TypeError("fetch failed: connection refused");
-      if (opts.healthDown === "hangs" && healthCalls > 1)
+      if ((opts.healthDown === "hangs" && healthCalls > 1) || opts.healthDown === "silent")
         return new Promise<Response>((_, reject) => {
           const signal = init?.signal;
           signal?.addEventListener("abort", () => reject(signal.reason));
+        });
+      if (opts.healthDown === "slow")
+        await new Promise<void>((resolve, reject) => {
+          const signal = init?.signal;
+          const timer = setTimeout(resolve, 8_000);
+          signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(signal.reason);
+          });
         });
     }
     const body = (typeof init?.body === "string" ? JSON.parse(init.body) : {}) as Record<
@@ -1012,7 +1022,8 @@ describe("live scan import", () => {
       [true, true, null],
       [false, true, SCAN_WORDS_NO_SCANS],
       [false, false, SCAN_WORDS_NO_PHOTOS],
-      [undefined, true, SCAN_WORDS_OLD_SERVER],
+      // No scanEngine (built on 17 Dec): its /ocr/text reads the scan, so no "update" note.
+      [undefined, true, null],
     ] as const) {
       const { services } = await scanSetup(scanEngine === undefined ? {} : { scanEngine, ocr });
       expect(await services.scanNote()).toBe(note);
@@ -1020,7 +1031,7 @@ describe("live scan import", () => {
   });
 
   it("reads every page on the phone, sends only words, and adds the text", async () => {
-    const { backend, repo, scanner, services } = await scanSetup();
+    const { backend, repo, scanner, services } = await scanSetup({ scanEngine: false });
     const progress: string[] = [];
     const id = await services.importText(SCAN, (m) => progress.push(m));
     expect(progress).toEqual(
@@ -1041,14 +1052,36 @@ describe("live scan import", () => {
     expect(scanner.discard).toHaveBeenCalledWith("s1");
   });
 
+  it("a scan's photos leave the phone as soon as its text is saved, before its analysis is stored", async () => {
+    const { repo, scanner, services } = await scanSetup({ scanEngine: false });
+    let seen: { id: string; analyzed: boolean }[] = [];
+    scanner.discard.mockImplementation(async () => {
+      seen = (await repo.listTexts()).map((t) => ({ id: t.id, analyzed: t.analyzed }));
+    });
+    const id = await services.importText(SCAN);
+    // The text is in the library, its analysis not stored yet.
+    expect(seen.find((t) => t.id === id)).toEqual({ id, analyzed: false });
+  });
+
   it("shows the check screen with the phone's own photos", async () => {
-    const { scanner, services } = await scanSetup({ ocrText: { flags: [FLAG] } });
+    const { scanner, services } = await scanSetup({
+      scanEngine: false,
+      ocrText: { flags: [FLAG] },
+    });
     const review = vi.fn(async (doc: OcrReviewDoc) => {
       expect((await doc.photo?.(1))?.src).toBe("data:image/jpeg;base64,AAAA");
       return doc.text;
     });
     await services.importText(SCAN, undefined, { review });
     expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
+  });
+
+  it("a server with /ocr/text but no scanEngine in its health reads the scan from the phone's words", async () => {
+    const { backend, repo, services } = await scanSetup();
+    const id = await services.importText(SCAN);
+    expect(backend.ocrPageForms).toEqual([]);
+    expect(backend.ocrTextBodies).toHaveLength(1);
+    expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
   });
 
   it("an old server gets a clear message and the scan stays", async () => {
@@ -1114,6 +1147,85 @@ describe("live scan import", () => {
     await expect(done).rejects.toThrow(SAVED_SERVER);
   });
 
+  it("a scan made away from home is kept, without sending the photos", async () => {
+    const { backend, scanner, services } = await scanSetup({
+      scanEngine: true,
+      healthDown: "unreachable",
+    });
+    await expect(services.importText(SCAN)).rejects.toThrow(SAVED_SERVER);
+    expect(backend.ocrPageForms).toEqual([]);
+    expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("a server slow to answer its first health check still reads the scan from the photos", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { backend, repo, services } = await scanSetup({
+        scanEngine: true,
+        healthDown: "slow",
+      });
+      const done = services.importText(SCAN);
+      done.catch(() => {});
+      await vi.advanceTimersByTimeAsync(8_000);
+      const id = await done;
+      expect(backend.ocrPageForms).toHaveLength(2);
+      expect((await repo.getText(id))?.content).toBe("De vuurtoren\n\nHet huis is groot.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a first health check that gets no answer in 20 s sends the photos, and the first decides", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { backend, services } = await scanSetup({ scanEngine: true, healthDown: "silent" });
+      const done = services.importText(SCAN);
+      done.catch(() => {});
+      await vi.advanceTimersByTimeAsync(19_000);
+      expect(backend.ocrPageForms).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await done;
+      expect(backend.ocrPageForms).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the first health check stops on Cancel", async () => {
+    const { backend, services } = await scanSetup({ scanEngine: true, healthDown: "silent" });
+    const cancel = new AbortController();
+    const done = services.importText(SCAN, undefined, { signal: cancel.signal });
+    setTimeout(() => cancel.abort(), 20);
+    await expect(done).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(backend.ocrPageForms).toEqual([]);
+  });
+
+  it("an engine error on /ocr/page reads the scan from the phone's words", async () => {
+    const { backend, repo, scanner, services } = await scanSetup({
+      scanEngine: true,
+      ocrPage: { status: 500 },
+    });
+    const progress: string[] = [];
+    const id = await services.importText(SCAN, (m) => progress.push(m));
+    expect(backend.ocrPageForms).toHaveLength(1);
+    expect(backend.ocrTextBodies[0]?.pages).toHaveLength(2);
+    expect(progress).toContain(scanFallbackNote(1));
+    expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
+    expect(scanner.discard).toHaveBeenCalledTimes(1);
+  });
+
+  it("a gateway error on /ocr/page keeps the scan", async () => {
+    for (const status of [502, 504]) {
+      const { backend, scanner, services } = await scanSetup({
+        scanEngine: true,
+        ocrPage: { status },
+      });
+      await expect(services.importText(SCAN)).rejects.toThrow(SAVED_SERVER);
+      expect(backend.ocrTextBodies).toEqual([]);
+      expect(scanner.discard).not.toHaveBeenCalled();
+    }
+  });
+
   it("a page upload that is lost while the server answers still reads the scan", async () => {
     const { backend, repo, services } = await scanSetup({
       scanEngine: true,
@@ -1126,6 +1238,7 @@ describe("live scan import", () => {
 
   it("a checked text is kept when the server is away for the analysis", async () => {
     const { scanner, services } = await scanSetup({
+      scanEngine: false,
       analyzeDown: true,
       ocrText: { flags: [FLAG] },
     });
@@ -1167,7 +1280,7 @@ describe("live scan import", () => {
   });
 
   it("a text the check screen did not show is not kept", async () => {
-    const { scanner, services } = await scanSetup({ analyzeDown: true });
+    const { scanner, services } = await scanSetup({ scanEngine: false, analyzeDown: true });
     await expect(services.importText(SCAN)).rejects.toThrow(SAVED_SERVER);
     expect(scanner.keepText).not.toHaveBeenCalled();
   });
@@ -2600,6 +2713,27 @@ describe("a phone paired with its computer", () => {
     );
   });
 
+  it("a phone whose computer is on 0.4.3: says to update it, and the scan waits under Saved scans", async () => {
+    const scanner = {
+      available: vi.fn(async () => ({ ok: true as const })),
+      scan: vi.fn(async () => ({ cancelled: true as const })),
+      list: vi.fn(async () => []),
+      read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
+      photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      keepText: vi.fn(async () => {}),
+      discard: vi.fn(async () => {}),
+    };
+    const old = async (): Promise<never> => {
+      throw new OurError(OLD_COMPUTER);
+    };
+    const { texts } = await phoneTexts(old, () => scanner);
+    const failed = texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 1 } });
+    // Kept under Saved scans only, with the reason, not also as a failed text.
+    await expect(failed).rejects.toBeInstanceOf(ScanKeptError);
+    await expect(failed).rejects.toThrow(OLD_COMPUTER);
+    expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
   it("a phone with no server: the scan is saved", async () => {
     const client = new NlpClient({
       url: "/nlp",
@@ -2660,6 +2794,29 @@ describe("a phone paired with its computer", () => {
       texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 1 } }),
     ).rejects.toThrow(COMPUTER_UNPAIRED);
     expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("a scan through a computer whose language server is down says why, and the scan stays", async () => {
+    for (const status of [502, 504]) {
+      const said = "The language server stopped (exit status: 3).";
+      const pc = computer({ answer: [status, { detail: said }] });
+      const scanner = {
+        available: vi.fn(async () => ({ ok: true as const })),
+        scan: vi.fn(async () => ({ cancelled: true as const })),
+        list: vi.fn(async () => []),
+        read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
+        photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+        keepText: vi.fn(async () => {}),
+        discard: vi.fn(async () => {}),
+      };
+      const { texts } = await phoneTexts(pc.importNlp, () => scanner);
+      const failed = texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 1 } });
+      // It is on the same Wi-Fi with Vuurtoren open: the scan waits under Saved scans only,
+      // with what the computer said.
+      await expect(failed).rejects.toBeInstanceOf(ScanKeptError);
+      await expect(failed).rejects.toThrow(said);
+      expect(scanner.discard).not.toHaveBeenCalled();
+    }
   });
 
   it("says the computer's own words when its language server is missing or starting", async () => {

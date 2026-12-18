@@ -141,10 +141,15 @@
               pinned: req.pinned || null,
               // Adding a text through the computer waits longer than sync (sync.rs).
               timeoutSecs: req.timeoutSecs || null,
+              // Its name, so cancelFetch can stop it (Cancel, a time limit).
+              cancel: req.cancel || null,
             },
           }).then(function (res) {
             return { status: res.status, headers: res.headers, body: fromBase64(res.bodyBase64) };
           });
+        },
+        cancelFetch: function (id) {
+          return invoke("sync_cancel", { id: id });
         },
         // The typed code: the computer's certificate and its proof that it knows the code.
         probe: function (base, nonce) {

@@ -53,6 +53,7 @@ import { asOldest } from "./liveStories.js";
 import { computerFailure, nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError, ScanKeptError } from "./ocrReview.js";
 import {
+  OLD_COMPUTER,
   OLD_COMPUTER_SCAN,
   OLD_SERVER_SCAN,
   OurError,
@@ -81,6 +82,11 @@ const PLAN_FIRST = 8;
 
 /** How long a scan's import waits for the server's health after a page upload got no answer. */
 const HEALTH_RECHECK_MS = 5_000;
+/** How long a scan's import waits for the server's first health check (one may be starting). */
+const HEALTH_FIRST_MS = 20_000;
+
+/** A health check that got no answer within its own limit (not a failed connection). */
+class HealthLate extends Error {}
 
 /** Split at paragraph (or line) boundaries into chunks of at most `max` chars. */
 export function chunkText(text: string, max = CHUNK_CHARS): { start: number; text: string }[] {
@@ -532,22 +538,32 @@ export function createLiveTexts({
      * (`/ocr/text`). The check screen shows the phone's own photos.
      */
     /**
-     * Is the server away after an upload got no answer? `failure`: how the first health check
-     * failed, if it did. Otherwise it is asked again, for no longer than `HEALTH_RECHECK_MS`.
+     * The server's health, asked for no longer than `limitMs`, and stopped on Cancel. With no
+     * answer by then it fails with `HealthLate`.
      */
-    const serverAway = async (failure: unknown): Promise<boolean> => {
-      if (failure !== undefined) return nlpOutage(failure);
+    const quickHealth = async (limitMs = HEALTH_RECHECK_MS) => {
       const late = new AbortController();
-      const timer = setTimeout(() => late.abort(), HEALTH_RECHECK_MS);
+      const timer = setTimeout(() => late.abort(), limitMs);
       const signal = opts.signal ? AbortSignal.any([opts.signal, late.signal]) : late.signal;
       try {
-        return await client.health({ signal }).then(
-          () => false,
-          (h: unknown) => nlpOutage(h),
-        );
+        return await client.health({ signal });
+      } catch (e) {
+        if (late.signal.aborted && !opts.signal?.aborted) throw new HealthLate("", { cause: e });
+        throw e;
       } finally {
         clearTimeout(timer);
       }
+    };
+    /**
+     * Is the server away after an upload got no answer? `failure`: how the first health check
+     * failed, if it did. Otherwise it is asked again (`quickHealth`).
+     */
+    const serverAway = async (failure: unknown): Promise<boolean> => {
+      if (failure !== undefined) return nlpOutage(failure);
+      return quickHealth().then(
+        () => false,
+        (h: unknown) => h instanceof HealthLate || nlpOutage(h),
+      );
     };
     const readScan = async (scan: {
       id: string;
@@ -555,18 +571,24 @@ export function createLiveTexts({
     }): Promise<{ text: string; title?: string; checked?: true }> => {
       const scanner = pageScanner();
       if (!scanner) throw new OurError("Scanning pages needs the Android app.");
-      // No health answer: send the photos anyway, and the server's answer to the first decides.
       let healthFailure: unknown;
-      const health = await client.health().catch((e: unknown) => {
-        healthFailure = e;
+      // A slow or starting server is not away: with no answer by then, the first photo decides.
+      const health = await quickHealth(HEALTH_FIRST_MS).catch((e: unknown) => {
+        if (!(e instanceof HealthLate)) healthFailure = e;
         return null;
       });
-      const photos = health === null || health.scanEngine === true;
-      const read: OcrTextPage[] = [];
-      let fromPhotos = photos;
       const cancelled = () => {
         if (opts.signal?.aborted) throw new ImportCancelledError();
       };
+      cancelled();
+      // No answer at all (the phone is away from home): the scan waits on the phone now. A
+      // health that answered with an error: send the photos anyway, and the first one decides.
+      if (health === null && nlpOutage(healthFailure)) throw healthFailure;
+      // No `scanEngine`: older than `/ocr/page`. Some builds have `/ocr/text` (the phone's words),
+      // 0.4.3 has neither; its 404 there says to update.
+      const photos = health === null || health.scanEngine === true;
+      const read: OcrTextPage[] = [];
+      let fromPhotos = photos;
       for (let n = 1; n <= scan.pages; n++) {
         cancelled();
         const layout = layouts[n - 1];
@@ -589,9 +611,10 @@ export function createLiveTexts({
           if (!(e instanceof NlpError)) throw e;
           // A server older than `/ocr/page`, or one without its engine: ML Kit's words, as before.
           const old = [404, 405, 503].includes(e.status ?? 0);
-          // A lost connection or a refused photo: ML Kit's words for every page, since
-          // `/ocr/pages` takes only pages its engine read.
-          if (!old && !(e.status === null || (e.status >= 400 && e.status < 500))) throw e;
+          // The server or the computer's language server is down: the scan waits on the phone.
+          if (e.status === 502 || e.status === 504) throw e;
+          // A lost connection, a refused photo or an engine that failed: ML Kit's words for
+          // every page, since `/ocr/pages` takes only pages its engine read.
           // No answer and no health either: the server is away, and the scan waits for it. A
           // server whose first health check got no answer is not asked again.
           if (e.status === null) {
@@ -707,6 +730,12 @@ export function createLiveTexts({
       throw new ImportCancelledError();
     }
     opts.onSaved?.(textId);
+    // The text is in the library: the scan's photos leave the phone now, so Android closing
+    // the app during the steps below can't leave it under Saved scans for a second Finish.
+    if (input.kind === "scan")
+      await pageScanner()
+        ?.discard(input.scan.id)
+        .catch((e: unknown) => console.warn("Could not delete the scanned pages:", e));
     // The text is in, so the import does not fail here: the reader analyses it when it opens.
     await storeAnalysis({ id: textId, content }, analysis).catch((error: unknown) =>
       console.warn("Could not save the text's analysis:", error),
@@ -715,11 +744,6 @@ export function createLiveTexts({
       onProgress?.("Making a cover…");
       await autoCover(textId, input.file, input.file.name, client);
     }
-    // The text is in the library: the scan's photos leave the phone.
-    if (input.kind === "scan")
-      await pageScanner()
-        ?.discard(input.scan.id)
-        .catch((e: unknown) => console.warn("Could not delete the scanned pages:", e));
     return textId;
   }
 
@@ -816,6 +840,10 @@ export function createLiveTexts({
       try {
         through = importNlp ? await importNlp() : { client: await nlp(), computer: false };
       } catch (e) {
+        // A computer too old to add texts: updating it is what helps, not waiting for it. A scan
+        // still waits under Saved scans, with that reason.
+        if (e instanceof OurError && e.message === OLD_COMPUTER)
+          throw input.kind === "scan" ? new ScanKeptError(true, OLD_COMPUTER, { cause: e }) : e;
         // The paired computer can't be used now (its sync stopped, no token): the scan waits
         // on the phone, as when no language server answers.
         if (input.kind === "scan" && !opts.signal?.aborted)
@@ -829,16 +857,19 @@ export function createLiveTexts({
       } catch (e) {
         // No language server answered: the scan waits on the phone, with the text the learner
         // checked, so Finish skips reading it and the check screen.
-        if (
-          input.kind === "scan" &&
-          !opts.signal?.aborted &&
-          nlpOutage(e instanceof OurError ? e.cause : e)
-        ) {
+        const failure = e instanceof OurError ? e.cause : e;
+        if (input.kind === "scan" && !opts.signal?.aborted && nlpOutage(failure)) {
           if (checked.text !== undefined)
             await pageScanner()
               ?.keepText(input.scan.id, checked.text, checked.title)
               .catch((w: unknown) => console.warn("Could not keep the scan's text:", w));
-          throw new ScanKeptError(computer);
+          // The computer answered (its language server is missing or failed): it is on the
+          // same Wi-Fi with Vuurtoren open, so say what it said. The scan still waits.
+          const said =
+            computer && failure instanceof NlpError && failure.status !== null
+              ? computerFailure(failure)
+              : null;
+          throw new ScanKeptError(computer, said ?? undefined, { cause: failure });
         }
         // A 404 to /ocr/text: an old build without it, or, from a computer, a phone it no
         // longer knows. A computer that answers its /health is the old build.

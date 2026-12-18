@@ -17,13 +17,12 @@ import {
   COMPUTER_MOVED,
   COMPUTER_NO_LANGUAGE_SERVER,
   COMPUTER_UNPAIRED,
+  OLD_COMPUTER,
   OurError,
   SCAN_WORDS_NO_PHOTOS,
   SCAN_WORDS_NO_PHOTOS_COMPUTER,
   SCAN_WORDS_NO_SCANS,
   SCAN_WORDS_NO_SCANS_COMPUTER,
-  SCAN_WORDS_OLD_COMPUTER,
-  SCAN_WORDS_OLD_SERVER,
 } from "./errors.js";
 import type { Platform } from "./platform.js";
 import type {
@@ -43,19 +42,17 @@ const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 /**
  * The Photo tab's note for a server (or the paired computer, `computer`) whose `/health` says it
  * can't read a scanned page's photo: `scanEngine` false (no engine; `ocr` says whether it reads
- * other photos) or absent (older than `/ocr/page`). Null when it reads them, or gave no answer
- * (`health` null).
+ * other photos). Null when it reads them, gave no answer (`health` null), or has no `scanEngine`:
+ * builds of 17 Dec read scans through `/ocr/text` all the same, and 0.4.3, which has no
+ * `/ocr/text`, says to update by its 404 there when a scan is sent.
  */
 export function scanNoteFor(
   health: { scanEngine?: boolean; ocr?: boolean } | null,
   computer: boolean,
 ): string | null {
-  if (!health || health.scanEngine === true) return null;
-  if (health.scanEngine === false && health.ocr === true)
-    return computer ? SCAN_WORDS_NO_SCANS_COMPUTER : SCAN_WORDS_NO_SCANS;
-  if (health.scanEngine === false)
-    return computer ? SCAN_WORDS_NO_PHOTOS_COMPUTER : SCAN_WORDS_NO_PHOTOS;
-  return computer ? SCAN_WORDS_OLD_COMPUTER : SCAN_WORDS_OLD_SERVER;
+  if (health?.scanEngine !== false) return null;
+  if (health.ocr === true) return computer ? SCAN_WORDS_NO_SCANS_COMPUTER : SCAN_WORDS_NO_SCANS;
+  return computer ? SCAN_WORDS_NO_PHOTOS_COMPUTER : SCAN_WORDS_NO_PHOTOS;
 }
 
 export const DEFAULT_NLP_URL = (import.meta.env["VITE_NLP_URL"] as string | undefined) ?? "/nlp";
@@ -355,21 +352,30 @@ export function createLiveSettings({
   /** Can the phone add texts through its computer now? */
   const checkComputer = async (pc: ComputerLink): Promise<ComputerState> => {
     if ("unusable" in pc) return { ready: false, message: pc.unusable };
-    // Asked once, and no longer than 5 s: the app's own request can't be cancelled (it ends
-    // after 5 s too), and a computer that doesn't answer at once is away for this check.
+    // Asked once, and no longer than 5 s: a computer that doesn't answer at once is away for
+    // this check, and its request is stopped (the app's own request ends after 5 s too).
+    const stop = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), COMPUTER_CHECK_SECS * 1000);
+      timer = setTimeout(() => {
+        stop.abort();
+        resolve(null);
+      }, COMPUTER_CHECK_SECS * 1000);
     });
-    const asked = withBearer(
-      pc.check ?? pc.fetch,
-      pc.url,
-      pc.token,
-    )(`${pc.url}/health`).catch(() => null);
+    const ask = withBearer(pc.check ?? pc.fetch, pc.url, pc.token);
+    const asked = ask(`${pc.url}/health`, { signal: stop.signal }).catch(() => null);
     const res = await Promise.race([asked, late]);
     clearTimeout(timer);
     if (!res) return { ready: false, message: COMPUTER_AWAY };
     if (res.ok) return { ready: true };
+    // 0.4.3 has no `/nlp` (404 to everyone) but answers its sync health to a paired phone.
+    if (res.status === 404 && pc.syncHealth) {
+      const sync = withBearer(pc.check ?? pc.fetch, pc.syncHealth, pc.token);
+      const old = await sync(pc.syncHealth, {
+        signal: AbortSignal.timeout(COMPUTER_CHECK_SECS * 1000),
+      }).catch(() => null);
+      if (old?.ok) return { ready: false, message: OLD_COMPUTER };
+    }
     const said = (await res.json().catch(() => ({}))) as { detail?: unknown };
     const detail = typeof said.detail === "string" ? said.detail : undefined;
     return {
@@ -390,20 +396,31 @@ export function createLiveSettings({
     // here (localhost), so a paired computer comes first.
     const pc =
       c.where === "paired" || c.where === "server" ? null : await computerLanguageServer?.();
+    if (!pc) return { client: await nlp(), computer: false };
+    const state = await checkComputer(pc);
     // With the computer away, the phone's own language server adds the text.
-    if (pc && ownFallback(c) && !(await checkComputer(pc)).ready)
-      return { client: await nlp(), computer: false };
-    if (pc && "unusable" in pc) throw new OurError(pc.unusable);
-    if (pc)
-      return {
-        client: new NlpClient({
-          url: pc.url,
-          fetch: withBearer(pc.fetch, pc.url, pc.token),
-          timeoutMs: IMPORT_TIMEOUT_SECS * 1000,
-        }),
-        computer: true,
-      };
-    return { client: await nlp(), computer: false };
+    if (!state.ready && ownFallback(c)) return { client: await nlp(), computer: false };
+    if ("unusable" in pc) throw new OurError(pc.unusable);
+    // Said within 5 s, instead of after the import's own request gives up (a scan is kept).
+    if (!state.ready && state.message === COMPUTER_AWAY) throw new OurError(COMPUTER_AWAY);
+    // Each of its requests would end in a 404, which reads as "pair again".
+    if (!state.ready && state.message === OLD_COMPUTER) throw new OurError(OLD_COMPUTER);
+    // A health check is short; reading and analysing a text may take the computer minutes.
+    const health = `${pc.url}/health`;
+    const quick = pc.check ?? pc.fetch;
+    const routed = ((input, init) =>
+      (String(input instanceof Request ? input.url : input) === health ? quick : pc.fetch)(
+        input,
+        init,
+      )) as typeof globalThis.fetch;
+    return {
+      client: new NlpClient({
+        url: pc.url,
+        fetch: withBearer(routed, pc.url, pc.token),
+        timeoutMs: IMPORT_TIMEOUT_SECS * 1000,
+      }),
+      computer: true,
+    };
   };
 
   const ankiOptions = async (timeoutMs?: number) => {

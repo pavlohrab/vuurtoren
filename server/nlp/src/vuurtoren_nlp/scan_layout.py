@@ -222,7 +222,7 @@ def chain_lines(lines: list[Line]) -> list[list[Line]]:
         if not cands:
             return []
         dmin = min(d for d, _ in cands)
-        near = [b for d, b in cands if d < dmin + 0.6 * a.h]
+        near = [b for d, b in cands if d <= dmin + 0.6 * a.h]
         return near if dmin < 3.2 * max(a.h, min(b.h for b in near)) else []
 
     def above(b: Line) -> list[Line]:
@@ -237,7 +237,7 @@ def chain_lines(lines: list[Line]) -> list[list[Line]]:
         if not cands:
             return []
         dmin = min(d for d, _ in cands)
-        return [a for d, a in cands if d < dmin + 0.6 * b.h]
+        return [a for d, a in cands if d <= dmin + 0.6 * b.h]
 
     nxt: dict[int, Line] = {}
     has_prev: set[int] = set()
