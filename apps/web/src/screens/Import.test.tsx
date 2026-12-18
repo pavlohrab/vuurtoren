@@ -315,6 +315,31 @@ describe("Scan pages on Android", () => {
     expect(photo).toHaveBeenCalledTimes(3);
   });
 
+  it("a scan waiting for its check stands in Your texts as Check this text, which opens it", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const user = phone({ importText: checkScreen("Het huis.") });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "Check the text" });
+    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    const adding = await screen.findByRole("list", { name: "Texts being added" });
+    expect(within(adding).getByText("Check this text")).toBeVisible();
+    expect(within(adding).queryByText(/Waiting for you/)).toBeNull();
+    await user.click(within(adding).getByRole("link", { name: "Check this text: Scanned pages" }));
+    expect(await screen.findByRole("heading", { name: "Check the text" })).toBeVisible();
+    expect(screen.getByText("Het huis.")).toBeVisible();
+  });
+
+  it("the check screen is still open when the learner comes back to Add text", async () => {
+    fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
+    const user = phone({ importText: checkScreen("Het huis.") });
+    await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
+    await screen.findByRole("heading", { name: "Check the text" });
+    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await screen.findByRole("list", { name: "Texts being added" });
+    await user.click(screen.getAllByRole("link", { name: /^Add text/ })[0]!);
+    expect(await screen.findByRole("heading", { name: "Check the text" })).toBeVisible();
+  });
+
   it("nothing read: No text found, Try again scans again", async () => {
     let second: (r: unknown) => void = () => {};
     fake.scan

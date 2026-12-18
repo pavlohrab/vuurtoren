@@ -688,3 +688,14 @@
 .lib-adding-failed {
   color: var(--danger);
 }
+/* Waiting for the learner, not for Vuurtoren: the cover at full strength, in the accent. */
+.lib-item[data-adding="check"] .k-cover {
+  opacity: 1;
+}
+.lib-item[data-adding="check"] .lib-adding-mark {
+  color: var(--accent);
+}
+.lib-adding-check {
+  color: var(--accent);
+  font-weight: 600;
+}
