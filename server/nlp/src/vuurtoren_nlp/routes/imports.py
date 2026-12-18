@@ -59,6 +59,9 @@ async def ocr_endpoint(
 ) -> OcrResult:
     """OCR an image (png/jpg/webp/tiff) or a PDF. 503 if RapidOCR is not installed.
 
+    With the scan engine the pages are read like a scan, with title, headings and blocks
+    (:func:`vuurtoren_nlp.ocr.run_scan_ocr`). Every page is read in memory and dropped once read.
+
     ``review=true`` adds ``review``: page images and the words that may be misread, with
     suggestions (see :mod:`vuurtoren_nlp.ocr_review`).
     """

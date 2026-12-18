@@ -97,6 +97,8 @@ function fakeBackend(opts: {
   analyze?: boolean;
   /** `/ocr/text`: its status (default 200) and the review flags it gives. */
   ocrText?: { status?: number; flags?: unknown[] };
+  /** What `/ocr` answers besides its text, confidence and pages (default: nothing more). */
+  ocrResult?: Record<string, unknown>;
   /** The language server's `/health` scanEngine flag (absent: a server older than `/ocr/page`). */
   scanEngine?: boolean;
   /** `/health` answers 500, fails to connect, (`"hangs"`) answers only the first time and
@@ -115,6 +117,8 @@ function fakeBackend(opts: {
     pagesStatus?: number;
     title?: string;
     flags?: unknown[];
+    /** The outline `/ocr/pages` sends (absent: none, as a server before outlines). */
+    outline?: unknown[];
     /** The page whose upload fails: the connection is reset, or the server answers this status. */
     failOn?: { n: number; status?: number };
     /** A page on which the engine reads no words. */
@@ -193,6 +197,7 @@ function fakeBackend(opts: {
         confidence: 0.9,
         pages: pages.length,
         ...(opts.ocrPage?.title ? { title: opts.ocrPage.title } : {}),
+        ...(opts.ocrPage?.outline ? { outline: opts.ocrPage.outline } : {}),
         ...(body["review"]
           ? {
               review: {
@@ -225,6 +230,13 @@ function fakeBackend(opts: {
         engine: "pp-ocrv5-mobile-latin",
       });
     }
+    if (u.includes("/nlp/ocr?"))
+      return Response.json({
+        text: "Het huis is groot.",
+        confidence: 0.9,
+        pages: 1,
+        ...opts.ocrResult,
+      });
     if (u.includes("/nlp/ocr/text")) {
       ocrTextBodies.push(body as { pages: unknown[]; review: boolean });
       const status = opts.ocrText?.status ?? 200;
@@ -871,6 +883,97 @@ describe("live scan import", () => {
       review: async () => "De zee\n\nHet huis is groot.",
     });
     expect((await repo.getText(changed))?.title).toBe(titleFrom("De zee\n\nHet huis is groot."));
+  });
+
+  const PHOTO = {
+    kind: "image" as const,
+    file: new File([new Uint8Array([1, 2, 3])], "page.png", { type: "image/png" }),
+  };
+  const OUTLINE = [{ level: 1, text: "De vuurtoren", char: 0 }];
+
+  it("a photo chosen on the computer goes through ocrPage with no hint", async () => {
+    const { backend, repo, services } = await scanSetup({ scanEngine: true });
+    const id = await services.importText(PHOTO);
+    expect(backend.ocrPageForms).toHaveLength(1);
+    const form = backend.ocrPageForms[0]!;
+    expect(form.get("n")).toBe("1");
+    expect(form.get("hint")).toBeNull();
+    expect(new Uint8Array(await (form.get("photo") as File).arrayBuffer())).toEqual(
+      new Uint8Array([1, 2, 3]),
+    );
+    expect(backend.ocrPagesBodies).toHaveLength(1);
+    expect(backend.nlpCalls.filter((c) => c.startsWith("/ocr?"))).toEqual([]);
+    expect((await repo.getText(id))?.content).toBe("De vuurtoren\n\nHet huis is groot.");
+  });
+
+  it("an older server without ocrPage falls back to ocr", async () => {
+    for (const status of [404, 405, 503]) {
+      const { backend, repo, services } = await scanSetup({ ocrPage: { status } });
+      const id = await services.importText(PHOTO);
+      expect(backend.ocrPagesBodies).toEqual([]);
+      expect(backend.nlpCalls.filter((c) => c.startsWith("/ocr?"))).toHaveLength(1);
+      expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
+    }
+  });
+
+  it("a photo's check screen shows the photo on the computer, read by the server", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:page");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const { services } = await scanSetup({ ocrPage: { flags: [FLAG] } });
+    const review = vi.fn(async (doc: OcrReviewDoc) => {
+      expect(doc.pages).toEqual([{ n: 1 }]);
+      expect(await doc.photo?.(1)).toEqual({ src: "blob:page" });
+      expect(revoke).not.toHaveBeenCalled();
+      return doc.text;
+    });
+    await services.importText(PHOTO, undefined, { review });
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(URL.createObjectURL).toHaveBeenCalledWith(PHOTO.file);
+    expect(revoke).toHaveBeenCalledWith("blob:page");
+  });
+
+  it("an unchanged scan stores the server's outline", async () => {
+    for (const input of [SCAN, PHOTO]) {
+      const { repo, services } = await scanSetup({
+        scanEngine: true,
+        ocrPage: { flags: [FLAG], outline: OUTLINE },
+      });
+      const id = await services.importText(input, undefined, { review: async (d) => d.text });
+      expect((await repo.getText(id))?.outline).toEqual(OUTLINE);
+      // Without a check screen the server's text is the text.
+      const quiet = await services.importText(input);
+      expect((await repo.getText(quiet))?.outline).toEqual(OUTLINE);
+    }
+  });
+
+  it("a changed scan stores none (until edits keep the outline)", async () => {
+    for (const input of [SCAN, PHOTO]) {
+      const { repo, services } = await scanSetup({
+        scanEngine: true,
+        ocrPage: { flags: [FLAG], outline: OUTLINE },
+      });
+      const id = await services.importText(input, undefined, {
+        review: async () => "De zee\n\nHet huis is groot.",
+      });
+      expect((await repo.getText(id))?.outline).toBeUndefined();
+    }
+  });
+
+  it("a scanned pdf stores the outline /ocr sends, unless its text was changed", async () => {
+    const outline = [{ level: 2, text: "Het huis is groot.", char: 0 }];
+    const flags = [{ ...FLAG, start: 4, end: 8 }];
+    const { repo, services } = await scanSetup({
+      ocrResult: { outline, review: { pages: [], flags } },
+    });
+    const file = new File(["%PDF"], "scan.pdf", { type: "application/pdf" });
+    const kept = await services.importText({ kind: "pdf", file }, undefined, {
+      review: async (d) => d.text,
+    });
+    expect((await repo.getText(kept))?.outline).toEqual(outline);
+    const changed = await services.importText({ kind: "pdf", file }, undefined, {
+      review: async () => "Het huis is klein.",
+    });
+    expect((await repo.getText(changed))?.outline).toBeUndefined();
   });
 
   it("the check screen loads the phone's photos of a scan the server read one by one", async () => {
@@ -2773,8 +2876,8 @@ describe("a phone paired with its computer", () => {
     expect((await repo.getText(id))?.outline).toBeUndefined();
   });
 
-  it("a PDF and a photo store no outline, so the reader may guess", async () => {
-    const { repo, texts } = await phoneTexts(computer().importNlp);
+  it("a PDF, and a photo read by an older server, store no outline, so the reader may guess", async () => {
+    const { repo, texts } = await phoneTexts(computer({ without: "/ocr/page" }).importNlp);
     const pdf = await texts.services.importText({
       kind: "pdf",
       file: new File(["%PDF"], "a.pdf", { type: "application/pdf" }),

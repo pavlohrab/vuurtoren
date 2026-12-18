@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw, ImageFont
 
 import vuurtoren_nlp.ocr as ocr
-from vuurtoren_nlp import rapid
+from vuurtoren_nlp import rapid, scan_read
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.errors import ServiceError
 from vuurtoren_nlp.ocr import ensure_engine, lang_of_code, words_to_text
@@ -38,6 +38,8 @@ def _png(img: Image.Image) -> bytes:
 
 
 def test_ocr_endpoint_reads_with_rapidocr(monkeypatch) -> None:
+    # The route without the scan engine; with it, see test_ocr.py's scan route tests.
+    monkeypatch.setattr(scan_read.RapidReader, "available", lambda self: False)
     monkeypatch.setattr(rapid, "available", lambda: True)
     seen = {}
 

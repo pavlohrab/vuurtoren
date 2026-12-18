@@ -119,6 +119,13 @@ function shiftOutline(
   return outline.map((o) => ({ ...o, char: o.char - removed(o.char) }));
 }
 
+/** A text read from pages, with the server's title and outline of it when it is unchanged. */
+interface Read {
+  text: string;
+  title?: string;
+  outline?: OutlineEntry[];
+}
+
 /** Re-base chunk analyses into one token list for the whole text. */
 function mergeChunkTokens(chunks: { start: number; tokens: AnalyzedToken[] }[]): AnalyzedToken[] {
   const out: AnalyzedToken[] = [];
@@ -530,10 +537,20 @@ export function createLiveTexts({
     layouts: OcrTextPage[] = [],
     checked: { text?: string; title?: string } = {},
   ): Promise<string> {
+    /**
+     * The server's title and outline of what it read, when `text` is still that text: a changed
+     * text gets its title from itself and no outline (the reader may guess one).
+     */
+    const kept = (r: OcrResult, text: string): { title?: string; outline?: OutlineEntry[] } => {
+      if (text !== r.text) return {};
+      const outline = shiftOutline(r.text, r.outline);
+      return { ...(r.title ? { title: r.title } : {}), ...(outline ? { outline } : {}) };
+    };
     /** OCR, then (when asked for and something looks misread) the learner's review. */
-    const recognise = async (file: File): Promise<string> => {
+    const recognise = async (file: File): Promise<Read> => {
       const r = await client.ocr(file, "nl", file.name, { review: Boolean(opts.review) });
-      if (!opts.review || !r.review || r.review.flags.length === 0) return r.text;
+      if (!opts.review || !r.review || r.review.flags.length === 0)
+        return { text: r.text, ...kept(r, r.text) };
       onProgress?.("Waiting for you to check the text…");
       const checked = await opts.review({
         text: r.text,
@@ -541,7 +558,45 @@ export function createLiveTexts({
         pages: r.review.pages,
       });
       if (checked === null) throw new ImportCancelledError();
-      return checked;
+      return { text: checked, ...kept(r, checked) };
+    };
+    /**
+     * A photo chosen on the computer, read like a scan's page: `/ocr/page` with no layout, then
+     * `/ocr/pages`. A server older than `/ocr/page`, or one without its engine, reads it through
+     * `/ocr` as before. The check screen shows the photo from the computer itself.
+     */
+    const readPhoto = async (file: File): Promise<Read> => {
+      let page: OcrTextPage;
+      try {
+        page = await client.ocrPage(
+          1,
+          file,
+          null,
+          "nl",
+          opts.signal ? { signal: opts.signal } : {},
+        );
+      } catch (e) {
+        if (e instanceof NlpError && [404, 405, 503].includes(e.status ?? 0))
+          return recognise(file);
+        throw e;
+      }
+      const r = await client.ocrPages([page], "nl", { review: Boolean(opts.review) });
+      if (!opts.review || !r.review || r.review.flags.length === 0)
+        return { text: r.text, ...kept(r, r.text) };
+      onProgress?.("Waiting for you to check the text…");
+      let url: string | undefined;
+      try {
+        const checked = await opts.review({
+          text: r.text,
+          flags: r.review.flags,
+          pages: [{ n: 1 }],
+          photo: async () => ({ src: (url ??= URL.createObjectURL(file)) }),
+        });
+        if (checked === null) throw new ImportCancelledError();
+        return { text: checked, ...kept(r, checked) };
+      } finally {
+        if (url) URL.revokeObjectURL(url);
+      }
     };
     /**
      * Pages scanned on the phone. ML Kit's layout of each page is read there; the page's photo
@@ -582,7 +637,7 @@ export function createLiveTexts({
     const readScan = async (scan: {
       id: string;
       pages: number;
-    }): Promise<{ text: string; title?: string; checked?: true }> => {
+    }): Promise<Read & { checked?: true }> => {
       const scanner = pageScanner();
       if (!scanner) throw new OurError("Scanning pages needs the Android app.");
       let healthFailure: unknown;
@@ -652,8 +707,7 @@ export function createLiveTexts({
           throw new OurError(OLD_SERVER_SCAN, { cause: e });
         throw e;
       }
-      const title = r.title ? { title: r.title } : {};
-      if (!opts.review) return { text: r.text, ...title };
+      if (!opts.review) return { text: r.text, ...kept(r, r.text) };
       // A scan always opens the check screen; each page's photo is loaded once it is shown there.
       // The pages read for the text: the engine's when it read them, else ML Kit's.
       const emptyPages = (fromPhotos ? read : layouts)
@@ -668,15 +722,12 @@ export function createLiveTexts({
         emptyPages,
       });
       if (checked === null) throw new ImportCancelledError();
-      // The server's title is of the text it read: a changed text gets its title from itself.
-      return checked === r.text
-        ? { text: checked, ...title, checked: true }
-        : { text: checked, checked: true };
+      return { text: checked, ...kept(r, checked), checked: true };
     };
     let title: string;
     let content: string;
     let ref: string | undefined;
-    // Pasted text keeps its headings; Talk writes none. The web link and a text-layer PDF keep the server's; the other imports write none yet.
+    // Pasted text keeps its headings; Talk writes none. The web link, a PDF, a scan and a photo keep the server's when it sent them (a scan's or photo's only while its text is unchanged).
     let outline: OutlineEntry[] | undefined;
     if (input.kind === "paste") {
       ({ content, outline } = pasteOutline(input.content));
@@ -707,7 +758,7 @@ export function createLiveTexts({
         onProgress?.(
           "This PDF is scanned, so Vuurtoren is reading the text from the pages. This can take a while…",
         );
-        content = await recognise(input.file);
+        ({ text: content, outline } = await recognise(input.file));
       } else {
         content = pdf.text;
         outline = shiftOutline(pdf.text, pdf.outline);
@@ -721,6 +772,7 @@ export function createLiveTexts({
     } else if (input.kind === "scan") {
       const scanned = await readScan(input.scan);
       content = scanned.text;
+      outline = scanned.outline;
       title = input.title?.trim() || scanned.title || titleFrom(content);
       if (scanned.checked) {
         checked.text = content;
@@ -728,8 +780,10 @@ export function createLiveTexts({
       }
     } else {
       onProgress?.("Recognizing text in the photo…");
-      content = await recognise(input.file);
-      title = input.title?.trim() || titleFrom(content);
+      const photo = await readPhoto(input.file);
+      content = photo.text;
+      outline = photo.outline;
+      title = input.title?.trim() || photo.title || titleFrom(content);
       ref = input.file.name;
     }
     // Normalise line endings so paragraph detection ("\n\n") works for Windows text too.

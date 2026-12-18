@@ -213,14 +213,17 @@ class OcrResult(BaseModel):
     review: OcrReview | None = None
     """Only with ``?review=true``."""
     title: str | None = None
-    """The page's title when the layout found one; only from ``/ocr/pages``."""
+    """The page's title when the layout found one; from ``/ocr/pages``, and from ``/ocr`` when
+    the scan engine read the text's first pages."""
     outline: list[OutlineEntry] | None = None
-    """From ``/ocr/pages``: the title (level 1) and the headings (level 2), possibly none. Not
-    sent by the other routes, so the app may guess them."""
+    """From ``/ocr/pages``, and from ``/ocr`` when the scan engine read a page: the title (level
+    1) and the headings (level 2), possibly none. Not sent by the other routes, so the app may
+    guess them."""
     blocks: list[OcrBlock] | None = None
-    """From ``/ocr/pages``: the blocks of ``text`` in order."""
+    """From ``/ocr/pages`` (and ``/ocr`` with the scan engine): the blocks of ``text`` in order."""
     left_out: list[LeftOutBlock] | None = None
-    """From ``/ocr/pages``: the page furniture left out of ``text``, in reading order."""
+    """From ``/ocr/pages`` (and ``/ocr`` with the scan engine): the page furniture left out of
+    ``text``, in reading order."""
 
 
 class ScanWord(BaseModel):

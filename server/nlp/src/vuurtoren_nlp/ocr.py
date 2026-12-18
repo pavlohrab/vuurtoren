@@ -6,6 +6,11 @@ photo and flattened, deskewed, dewarped; flat scans pass unchanged). Then RapidO
 of an ``image_to_data`` table (one row per word with its block, paragraph, line, box and
 confidence), from which the text, layout blocks, word boxes and review flags are built.
 
+When the scan engine is here (:func:`vuurtoren_nlp.scan_read.reader`), ``/ocr`` reads its pages
+the way the app's scans are read instead: each image, and each PDF page without a usable text
+layer, through :func:`vuurtoren_nlp.scan_read.read_photo` with no layout hint, then
+:func:`vuurtoren_nlp.scan_pages.run_scan_pages` for the title, headings and paragraphs.
+
 OCR reads Dutch only. An *engine code* names the engine and language of a request
 (``rapidocr-nl``); course import keys its page cache by it.
 """
@@ -23,6 +28,7 @@ from vuurtoren_nlp import rapid
 from vuurtoren_nlp.cleanup import clean_pages
 from vuurtoren_nlp.errors import ServiceError
 from vuurtoren_nlp.ocr_review import (
+    MAX_FLAGS,
     PREVIEW_LONG_SIDE,
     OcrWord,
     data_url,
@@ -192,6 +198,9 @@ def iter_pages(
 def run_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, object]:
     """OCR an image/PDF upload. Returns ``{"text", "confidence", "pages"}``.
 
+    With the scan engine on the server the pages are read like a scan (:func:`run_scan_ocr`);
+    otherwise as below.
+
     PDF pages with a usable text layer keep it (:func:`vuurtoren_nlp.pdf.text_layer_ok`); the
     others are recognised. ``confidence`` is the mean word confidence of the recognised words
     in 0..1 (1 when every page had a text layer, 0 if no words were found). The text is
@@ -203,6 +212,10 @@ def run_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, object]:
     word boxes show the cleaned page (:mod:`vuurtoren_nlp.straighten`).
     """
     code = ensure_engine(lang)
+    from vuurtoren_nlp import scan_read
+
+    if scan_read.reader().available():
+        return run_scan_ocr(data, lang, review)
     page_texts: list[str] = []
     all_confs: list[float] = []
     words: list[OcrWord] = []
@@ -253,6 +266,106 @@ def run_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, object]:
             "flags": find_flags(text, words, lang),
         }
     return out
+
+
+def run_scan_ocr(data: bytes, lang: str, review: bool = False) -> dict[str, object]:
+    """:func:`run_ocr` through the scan engine: the ``OcrResult`` of ``/ocr/pages``, with page
+    pictures.
+
+    Each image, and each PDF page without a usable text layer, is read by
+    :func:`vuurtoren_nlp.scan_read.read_photo` with no hint, in memory, and its image is closed
+    once read (and its preview made). Pages keep their order: a run of text-layer pages is joined
+    by :func:`vuurtoren_nlp.cleanup.clean_pages` as before, a run of scanned pages by
+    :func:`vuurtoren_nlp.scan_pages.run_scan_pages`, and the runs by a blank line. ``blocks``,
+    ``left_out``, ``outline`` and flags point into the whole text; text-layer pages add none.
+    ``title`` is the scan's title when the text starts with scanned pages. ``confidence`` is the
+    scanned runs' confidence weighted by their words (as :func:`run_ocr` when no page was
+    scanned). With ``review`` every page has a preview, a scanned one of the image it was read
+    from, so the flags' boxes line up.
+    """
+    from vuurtoren_nlp import scan_read
+    from vuurtoren_nlp.models import ScanPage
+    from vuurtoren_nlp.scan_pages import _u16, run_scan_pages
+    from vuurtoren_nlp.scan_text import _mean
+
+    runs: list[tuple[bool, list[Any]]] = []  # (scanned, its pages: texts or ScanPages)
+    previews: list[dict[str, object]] = []
+    for n, (layer, img) in enumerate(iter_pages(data, previews=review), start=1):
+        scanned = layer is None
+        page: str | ScanPage
+        if layer is not None:
+            page, conf, shown = layer, 1.0, img
+        else:
+            assert img is not None
+            shown = ImageOps.exif_transpose(img)
+            page = scan_read.read_photo(shown, n, None)
+            conf = _mean([w.conf for w in page.words])
+        if review and shown is not None:
+            preview = preview_webp(shown)
+            pw, ph = _webp_size(preview)
+            previews.append(
+                {"n": n, "confidence": conf, "image": data_url(preview), "width": pw, "height": ph}
+            )
+        # The page is read: its images go now, not at the end of the upload.
+        if shown is not None and shown is not img:
+            shown.close()
+        if img is not None:
+            img.close()
+        if runs and runs[-1][0] == scanned:
+            runs[-1][1].append(page)
+        else:
+            runs.append((scanned, [page]))
+
+    parts: list[str] = []
+    at = at16 = 0  # where the next run's text starts: code points, UTF-16 code units
+    blocks: list[dict[str, Any]] = []
+    left_out: list[dict[str, Any]] = []
+    outline: list[dict[str, Any]] = []
+    flags: list[dict[str, Any]] = []
+    title: str | None = None
+    weighted = words = 0.0
+    for i, (scanned, pages) in enumerate(runs):
+        out: dict[str, Any] = (
+            run_scan_pages(pages, lang, review, scan_read.reader().thresholds)
+            if scanned
+            else {"text": clean_pages(pages)}
+        )
+        text = str(out["text"])
+        if text and parts:
+            at, at16 = at + 2, at16 + 2
+        if scanned:
+            n_words = sum(len(p.words) for p in pages)
+            weighted += float(out["confidence"]) * n_words
+            words += n_words
+            if i == 0 and "title" in out:
+                title = out["title"]
+            blocks += [{**b, "offset": b["offset"] + at16} for b in out["blocks"]]
+            left_out += [{**b, "at": b["at"] + at16} for b in out["left_out"]]
+            outline += [{**o, "char": o["char"] + at16} for o in out["outline"]]
+            if review:
+                flags += [
+                    {**f, "start": f["start"] + at, "end": f["end"] + at}
+                    for f in out["review"]["flags"]
+                ]
+        if text:
+            parts.append(text)
+            at, at16 = at + len(text), at16 + _u16(text)
+    any_scanned = any(scanned for scanned, _ in runs)
+    joined = "\n\n".join(parts)
+    # No scanned page: as run_ocr, 1 for a text from text layers alone.
+    confidence = weighted / words if words else float(not any_scanned and bool(joined.strip()))
+    result: dict[str, object] = {
+        "text": joined,
+        "confidence": round(confidence, 3),
+        "pages": sum(len(pages) for _, pages in runs),
+    }
+    if any_scanned:
+        result |= {"blocks": blocks, "left_out": left_out, "outline": outline}
+    if title is not None:
+        result["title"] = title
+    if review:
+        result["review"] = {"pages": previews, "flags": flags[:MAX_FLAGS]}
+    return result
 
 
 def _webp_size(webp: bytes) -> tuple[int, int]:

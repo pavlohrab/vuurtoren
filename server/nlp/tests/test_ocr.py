@@ -3,10 +3,15 @@ import io
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw, ImageFont
+from scan_helpers import PAGE_H, PAGE_W, dictionary
+from scan_helpers import line as scan_line
+from test_pdf import DUTCH, make_pdf
 
-from vuurtoren_nlp import rapid
+from vuurtoren_nlp import ocr as ocr_module
+from vuurtoren_nlp import rapid, scan_read
 from vuurtoren_nlp.app import app
-from vuurtoren_nlp.ocr import words_to_text
+from vuurtoren_nlp.models import ScanWord
+from vuurtoren_nlp.ocr import PageRows, words_to_text
 
 client = TestClient(app)
 HAS_RAPIDOCR = rapid.available()
@@ -88,3 +93,131 @@ def test_ocr_scanned_pdf_integration() -> None:
     r = client.post("/ocr", files={"file": ("scan.pdf", buf.getvalue(), "application/pdf")})
     assert r.status_code == 200
     assert "scan" in r.json()["text"].lower()
+
+
+# --------------------------------------------------------------------------- the scan route
+
+
+class FakeScanReader:
+    """Reads every photo as a title line and two paragraphs, and keeps the photos it saw."""
+
+    name = "fake"
+    thresholds = scan_read.RAPID
+
+    def __init__(self) -> None:
+        self.seen: list[tuple[tuple[int, int], object]] = []
+
+    def available(self) -> bool:
+        return True
+
+    def missing(self) -> str:
+        return ""
+
+    def read_page(self, photo: Image.Image, hint: object, regions: object = ()) -> list[ScanWord]:
+        self.seen.append((photo.size, hint))
+        title = scan_line("Titel van het stuk", 100, 300, block=0, line=0, h=60, cw=30)
+        body = [
+            scan_line(t, 100, 450 + 45 * i, block=1, line=i + 1)
+            for i, t in enumerate(["Het huis is groot en de", "tuin van de buren is mooi."])
+        ]
+        return [w for ln in (title, *body) for w in ln]
+
+
+@pytest.fixture
+def fake_scan(monkeypatch: pytest.MonkeyPatch) -> FakeScanReader:
+    monkeypatch.setenv("VUURTOREN_LAYOUT", "rules")
+    monkeypatch.setattr(rapid, "available", lambda: True)
+    fake = FakeScanReader()
+    monkeypatch.setattr(scan_read, "reader", lambda: fake)
+
+    def no_old_route(*_a: object, **_k: object) -> None:
+        raise AssertionError("read through the old route")
+
+    monkeypatch.setattr(ocr_module, "recognize", no_old_route)
+    dictionary(
+        monkeypatch,
+        {"titel", "van", "het", "stuk", "huis", "is", "groot", "en", "de", "tuin", "buren", "mooi"},
+    )
+    return fake
+
+
+SCAN_TEXT = "Titel van het stuk\n\nHet huis is groot en de tuin van de buren is mooi."
+
+
+def test_ocr_image_uses_the_scan_route_when_the_engine_is_there(fake_scan) -> None:
+    r = client.post(
+        "/ocr?review=true", files={"file": ("a.png", png_bytes((PAGE_W, PAGE_H)), "image/png")}
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert [(size, hint) for size, hint in fake_scan.seen] == [((PAGE_W, PAGE_H), None)]
+    assert body["text"] == SCAN_TEXT
+    assert body["title"] == "Titel van het stuk"
+    assert body["outline"] == [{"level": 1, "text": "Titel van het stuk", "char": 0}]
+    assert [b["kind"] for b in body["blocks"]] == ["title", "para"]
+    assert body["left_out"] == []
+    assert body["pages"] == 1 and body["confidence"] == 0.9
+    page = body["review"]["pages"][0]
+    # The check screen of /ocr shows the page the server read (a photo on the computer).
+    assert page["n"] == 1 and page["image"].startswith("data:image/webp;base64,")
+
+
+def test_ocr_without_the_scan_engine_answers_as_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Missing(FakeScanReader):
+        def available(self) -> bool:
+            return False
+
+    monkeypatch.setattr(rapid, "available", lambda: True)
+    monkeypatch.setattr(scan_read, "reader", Missing)
+
+    def old_route(img: Image.Image, code: str, clean: bool = True) -> PageRows:
+        data = {
+            "text": ["Hallo", "wereld"],
+            "conf": [90, 80],
+            "block_num": [1, 1],
+            "par_num": [1, 1],
+            "line_num": [1, 1],
+            "left": [0, 50],
+            "top": [0, 0],
+            "width": [40, 40],
+            "height": [10, 10],
+        }
+        return PageRows(data, img.width, img.height, img)
+
+    monkeypatch.setattr(ocr_module, "recognize", old_route)
+    r = client.post("/ocr", files={"file": ("a.png", png_bytes(), "image/png")})
+    assert r.status_code == 200
+    assert r.json() == {"text": "Hallo wereld", "confidence": 0.85, "pages": 1}
+
+
+def test_a_scanned_pdf_keeps_its_page_pictures(fake_scan) -> None:
+    pdf = make_pdf([[""], [""]])
+    r = client.post("/ocr?review=true", files={"file": ("s.pdf", pdf, "application/pdf")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(fake_scan.seen) == 2
+    assert body["text"] == SCAN_TEXT + "\n\n" + SCAN_TEXT
+    pages = body["review"]["pages"]
+    assert [p["n"] for p in pages] == [1, 2]
+    assert all(p["image"].startswith("data:image/webp;base64,") for p in pages)
+    assert [b["page"] for b in body["blocks"]] == [1, 1, 2, 2]
+
+
+def test_a_mixed_pdf_joins_its_pages_in_order(fake_scan) -> None:
+    pdf = make_pdf([DUTCH, [""], DUTCH])
+    r = client.post("/ocr?review=true", files={"file": ("m.pdf", pdf, "application/pdf")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(fake_scan.seen) == 1  # only the page without a text layer
+    layer = " ".join(DUTCH)
+    assert body["text"] == f"{layer}\n\n{SCAN_TEXT}\n\n{layer}"
+    start = len(layer) + 2
+    assert body["outline"] == [{"level": 1, "text": "Titel van het stuk", "char": start}]
+    assert [(b["page"], b["offset"]) for b in body["blocks"]] == [
+        (2, start),
+        (2, start + SCAN_TEXT.index("Het huis")),
+    ]
+    assert "title" not in body  # the text does not start with the scan
+    assert [p["n"] for p in body["review"]["pages"]] == [1, 2, 3]
+    assert [p["confidence"] for p in body["review"]["pages"]] == [1.0, 0.9, 1.0]
+    assert all(p["image"].startswith("data:image/webp;base64,") for p in body["review"]["pages"])

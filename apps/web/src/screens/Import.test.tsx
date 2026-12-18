@@ -12,6 +12,7 @@ import {
 import { createMockServices } from "../services/mock.js";
 import { ImportCancelledError, ScanKeptError } from "../services/ocrReview.js";
 import { createRepository } from "@app/db";
+import { NlpClient } from "@app/nlp-client";
 import { createNodeDriver } from "@app/db/node";
 import {
   clearDegraded,
@@ -20,7 +21,7 @@ import {
   resetDegraded,
 } from "../services/degraded.js";
 import { createLearnerCache } from "../services/liveLearner.js";
-import { createLiveSettings } from "../services/liveSettings.js";
+import { DEFAULT_SETTINGS, createLiveSettings } from "../services/liveSettings.js";
 import { createLiveTexts } from "../services/liveTexts.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
@@ -93,6 +94,61 @@ describe("Add text on a phone", () => {
     expect(await screen.findByText(/could not read the PDF/)).toBeVisible();
     expect(screen.getByText("les-3.pdf")).toBeVisible();
     expect(screen.getByRole("button", { name: "Replace" })).toBeVisible();
+  });
+});
+
+describe("Add a photo on the computer", () => {
+  it("the check screen shows the photo from the computer, read like a scan's page", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const sent: string[] = [];
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      sent.push(path);
+      if (path.endsWith("/ocr/page")) {
+        const form = init?.body as FormData;
+        expect(form.get("hint")).toBeNull();
+        return Response.json({ n: 1, width: 10, height: 14, words: [], engine: "e" });
+      }
+      if (path.endsWith("/ocr/pages")) {
+        const box = { page: 1, x: 0, y: 0, w: 0.1, h: 0.1 };
+        return Response.json({
+          text: "Het huis.",
+          confidence: 0.9,
+          pages: 1,
+          review: {
+            pages: [{ n: 1, confidence: 0.9, image: "", width: 10, height: 14 }],
+            flags: [
+              { start: 4, end: 8, word: "huis", reason: "low", conf: 0.3, suggestions: [], box },
+            ],
+          },
+        });
+      }
+      return Response.json({ status: "ok", version: "1", ocr: true, scanEngine: true });
+    }) as typeof globalThis.fetch;
+    const repo = await createRepository(await createNodeDriver());
+    const client = new NlpClient({ url: "http://nlp.test", fetch });
+    const texts = createLiveTexts({
+      deviceKind: () => "desktop",
+      repo,
+      settings: async () => DEFAULT_SETTINGS,
+      nlp: async () => client,
+      learner: createLearnerCache(repo, async () => "nl" as const),
+      dictionary: {} as never,
+      autoCover: async () => undefined,
+    });
+    const user = setup("/import?tab=photo", { importText: texts.services.importText });
+    await user.upload(
+      await screen.findByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    expect(await screen.findByRole("img", { name: "The scanned page" })).toHaveAttribute(
+      "src",
+      "blob:photo",
+    );
+    expect(sent.filter((p) => p.startsWith("/ocr"))).toEqual(["/ocr/page", "/ocr/pages"]);
+    await repo.close();
   });
 });
 
