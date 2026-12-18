@@ -88,22 +88,20 @@ def _read_page(data: bytes, n: int, hint: ScanPage | None) -> ScanPageRead:
     needs the layout detector, and without it is sent to ``/ocr`` with 503."""
     photo = load_photo(data)
     del data
-    if hint is None and not layout_detect.ready():
-        photo.close()
-        raise ServiceError(503, "The layout detector is not here: /ocr reads this photo.")
+    img = read = None
     try:
+        if hint is None and not layout_detect.ready():
+            raise ServiceError(503, "The layout detector is not here: /ocr reads this photo.")
         # Upright first: the boxes are fractions of the upright page, so is its size.
         img = ImageOps.exif_transpose(photo)
         read = scan_read.page_image(img, hint)
         page = ScanPageRead(**dict(scan_read.read_photo(read, n, hint)))
         if hint is None:
             page.image = data_url(preview_webp(read))
-        if read is not img:
-            read.close()
-        img.close()
     finally:
-        photo.close()
-        del photo
+        for im in {id(i): i for i in (read, img, photo) if i is not None}.values():
+            im.close()
+        del photo, img, read
     return page
 
 

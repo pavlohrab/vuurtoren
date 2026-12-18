@@ -201,6 +201,33 @@ def test_a_photo_without_a_hint_needs_the_detector(
     post_page(client, page(line("huis", 100, 100, block=0, line=0)))
 
 
+def test_a_failed_read_closes_every_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    from vuurtoren_nlp.routes import imports
+
+    made: list[Image.Image] = []
+
+    def keep(fn):
+        def wrapped(*a, **k):
+            made.append(fn(*a, **k))
+            return made[-1]
+
+        return wrapped
+
+    monkeypatch.setattr(imports.ImageOps, "exif_transpose", keep(imports.ImageOps.exif_transpose))
+    monkeypatch.setattr(scan_read, "page_image", keep(scan_read.page_image))
+
+    def fails(*_a: object) -> None:
+        raise RuntimeError("engine broke")
+
+    monkeypatch.setattr(scan_read, "read_photo", fails)
+    with pytest.raises(RuntimeError, match="engine broke"):
+        imports._read_page(jpeg(), 1, None)
+    assert len(made) == 2
+    for im in made:
+        with pytest.raises(ValueError, match="closed"):
+            im.getpixel((0, 0))
+
+
 def test_pages_say_which_engine_read_them() -> None:
     body = post_page(TestClient(app), page(line("huis", 100, 100, block=0, line=0)))
     assert body["engine"] == Fake.name

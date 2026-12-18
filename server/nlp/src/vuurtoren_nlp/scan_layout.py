@@ -112,7 +112,7 @@ class Line:
         votes: dict[int | None, int] = {}
         for w in self.words:
             votes[w.region] = votes.get(w.region, 0) + len(w.text)
-        return max(votes, key=lambda r: votes[r])
+        return max(votes, key=lambda r: (votes[r], r is None))  # a tie keeps the rules
 
     def cy_at(self, xa: float, xb: float) -> float:
         """The line's height on the page between two x positions (curved pages)."""

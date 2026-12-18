@@ -12,6 +12,7 @@ from vuurtoren_nlp.models import ScanPage, ScanWord
 from vuurtoren_nlp.scan_layout import (
     REASONS,
     Line,
+    LWord,
     build_lines,
     chain_lines,
     layout_page,
@@ -403,3 +404,13 @@ def test_a_rules_heading_inside_a_text_region_is_a_paragraph() -> None:
         regions = [region(label, 90, 290, 700, 370)]
         first = layout_page(page(in_text, *body, regions=regions)).paras[0]
         assert (first.lines[0].text, first.kind) == ("Grote titel hier", "para"), label
+
+
+def test_a_line_split_evenly_between_a_region_and_none_keeps_the_rules() -> None:
+    """A tie is no majority: the line is in no region, whichever word comes first."""
+    for first, second in ((0, None), (None, 0)):
+        words = [
+            LWord("Kopje", 1.0, 0, 0, 50, 10, 0, 0, region=first),
+            LWord("tekst", 1.0, 60, 0, 110, 10, 0, 0, region=second),
+        ]
+        assert Line(words).region is None
