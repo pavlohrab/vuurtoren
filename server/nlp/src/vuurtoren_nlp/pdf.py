@@ -141,7 +141,8 @@ def extract_pdf(data: bytes) -> dict[str, object]:
         "text": text,
         "pages": n_pages,
         "needs_ocr": needs_ocr,
-        "outline": outline,
+        # A scan's headings come from its OCR route, not from the little text it has.
+        "outline": None if needs_ocr else outline,
     }
 
 

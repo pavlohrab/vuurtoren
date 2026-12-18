@@ -67,10 +67,14 @@ def test_extract_text_pdf_cleans_and_joins_pages() -> None:
     assert "De tweede pagina begint hier." in body["text"]
 
 
-def test_pdf_answer_has_no_outline_until_pdfs_get_headings() -> None:
-    r = post_pdf(make_pdf([["De eerste pagina begint hier."]]))
+def test_pdf_answer_carries_an_outline_only_with_a_text_layer() -> None:
+    r = post_pdf(make_pdf([["De eerste pagina begint hier en gaat daarna rustig verder. " * 4]]))
     assert r.status_code == 200
-    assert "outline" not in r.json()
+    assert r.json()["needs_ocr"] is False
+    assert isinstance(r.json()["outline"], list)
+    scanned = post_pdf(make_pdf([[""]]))
+    assert scanned.json()["needs_ocr"] is True
+    assert "outline" not in scanned.json()
 
 
 def test_image_only_pdf_needs_ocr() -> None:

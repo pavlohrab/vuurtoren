@@ -135,7 +135,7 @@ class PdfExtraction(BaseModel):
     needs_ocr: bool
     """True when the PDF has (almost) no text layer: send it to /ocr instead."""
     outline: list[OutlineEntry] | None = None
-    """Not sent until PDFs get headings, so the app may guess them."""
+    """The headings of a text-layer PDF; not sent for a scan (``needs_ocr``) or when unknown."""
 
 
 class OcrBox(BaseModel):

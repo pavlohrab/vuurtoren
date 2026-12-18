@@ -110,6 +110,16 @@ export function chunkText(text: string, max = CHUNK_CHARS): { start: number; tex
 }
 
 /** Re-base chunk analyses into one token list for the whole text. */
+/** The server's outline moved to offsets of the text with its line endings normalised; none when it sent none. */
+function shiftOutline(
+  text: string,
+  outline: OutlineEntry[] | undefined,
+): OutlineEntry[] | undefined {
+  if (!outline) return undefined;
+  const removed = (char: number) => (text.slice(0, char).match(/\r\n/g) ?? []).length;
+  return outline.map((o) => ({ ...o, char: o.char - removed(o.char) }));
+}
+
 function mergeChunkTokens(chunks: { start: number; tokens: AnalyzedToken[] }[]): AnalyzedToken[] {
   const out: AnalyzedToken[] = [];
   let sentBase = 0;
@@ -666,7 +676,7 @@ export function createLiveTexts({
     let title: string;
     let content: string;
     let ref: string | undefined;
-    // Pasted text keeps its headings; Talk writes none. The web link keeps the server's; the other imports write none yet.
+    // Pasted text keeps its headings; Talk writes none. The web link and a text-layer PDF keep the server's; the other imports write none yet.
     let outline: OutlineEntry[] | undefined;
     if (input.kind === "paste") {
       ({ content, outline } = pasteOutline(input.content));
@@ -682,10 +692,7 @@ export function createLiveTexts({
       const page = await client.extractUrl(input.url);
       // The line endings are normalised below, so the server's offsets move with them.
       content = page.text.replace(/\r\n?/g, "\n");
-      if (page.outline) {
-        const removed = (char: number) => (page.text.slice(0, char).match(/\r\n/g) ?? []).length;
-        outline = page.outline.map((o) => ({ ...o, char: o.char - removed(o.char) }));
-      }
+      outline = shiftOutline(page.text, page.outline);
       title = (page.title && pageTitle(page.title, page.url)) || titleFrom(content);
       ref = page.url;
     } else if (input.kind === "pdf") {
@@ -701,7 +708,10 @@ export function createLiveTexts({
           "This PDF is scanned, so Vuurtoren is reading the text from the pages. This can take a while…",
         );
         content = await recognise(input.file);
-      } else content = pdf.text;
+      } else {
+        content = pdf.text;
+        outline = shiftOutline(pdf.text, pdf.outline);
+      }
       title = input.title?.trim() || pdfTitle(pdf.title, content, input.file.name);
       ref = input.file.name;
     } else if (input.kind === "scan" && input.text !== undefined) {
