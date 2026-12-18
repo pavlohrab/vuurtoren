@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, Settings } from "../../services/types.js";
@@ -60,6 +60,32 @@ describe("Settings", () => {
   it("names the tour button as the menu does: Show the tour", async () => {
     setup("/settings?section=reading");
     expect(await screen.findByRole("button", { name: "Show the tour" })).toBeInTheDocument();
+  });
+
+  it("Show the tour goes history back when Read is the entry before", async () => {
+    onTestFinished(() => localStorage.clear());
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    await screen.findAllByRole("link");
+    act(() => history.push("/settings?section=reading"));
+    const moves: string[] = [];
+    history.subscribe(({ location, action }) => moves.push(`${action.type} ${location.pathname}`));
+    await userEvent.click(await screen.findByRole("button", { name: "Show the tour" }));
+    await waitFor(() => expect(moves[0]).toBeDefined());
+    expect(moves[0]).toBe("BACK /");
+  });
+
+  it("Show the tour goes up to Read in place of Settings", async () => {
+    // The tour waits in storage: the tests after this one start without it.
+    onTestFinished(() => localStorage.clear());
+    const history = createMemoryHistory({ initialEntries: ["/settings?section=reading"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    // How the app leaves Settings for Read (the tour then goes on to a story by itself).
+    const moves: string[] = [];
+    history.subscribe(({ location, action }) => moves.push(`${action.type} ${location.pathname}`));
+    await userEvent.click(await screen.findByRole("button", { name: "Show the tour" }));
+    await waitFor(() => expect(moves[0]).toBeDefined());
+    expect(moves[0]).toBe("REPLACE /");
   });
 
   it("switches the daily story and news off on this device, and Read shows no Today", async () => {

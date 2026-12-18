@@ -8,7 +8,7 @@ import { speedReport } from "../../perf/speed.js";
 import { FeedbackSettings } from "../../feedback/FeedbackSheet.js";
 import { PracticeFeelSettings } from "./PracticeFeelSettings.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BookOpen,
@@ -44,7 +44,7 @@ import { SyncSettings } from "./SyncSettings.js";
 import { ServerStatus } from "./ServerStatus.js";
 import { useAutosave } from "./useAutosave.js";
 import "./settings.css";
-import { UpLink } from "../../shell/UpLink.js";
+import { UpLink, useGoUp } from "../../shell/UpLink.js";
 
 /** Voice speeds, slowest first: 1 is normal, the same pace for the recordings and every voice. */
 const AUDIO_RATES = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] as const;
@@ -225,7 +225,7 @@ const NEW_WORD_OPTIONS = [
 ];
 
 function ReadingSettings() {
-  const navigate = useNavigate();
+  const goUp = useGoUp();
   const services = useServices();
   const { form, set, save } = useSettingsDraft();
   // Per device, shared with the reader's Aa menu.
@@ -244,7 +244,8 @@ function ReadingSettings() {
           <Button
             onClick={() => {
               startTour();
-              void navigate({ to: "/" });
+              // Up a level: Read slides in from the left.
+              goUp("/");
             }}
           >
             Show the tour

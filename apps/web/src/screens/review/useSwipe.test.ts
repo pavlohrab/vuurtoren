@@ -326,6 +326,50 @@ describe("swiping a card", () => {
     expect(card.current.style.transform).toBe("");
   });
 
+  it("a card in flight when the screen goes still gives its answer, once", () => {
+    const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn(), onDown: vi.fn() };
+    const card = newCard();
+    const { result, unmount } = renderHook(() => useSwipe({ enabled: true, card, ...on }));
+    drag(result.current.handlers, -120, 10);
+    act(() => result.current.handlers.onPointerUp(ev(80, 310, 1000)));
+    act(() => vi.advanceTimersByTime(50));
+    unmount();
+    act(() => vi.advanceTimersByTime(300));
+    expect(on.onLeft).toHaveBeenCalledOnce();
+  });
+
+  it("a button's flight cut short by leaving gives its answer, once", () => {
+    const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn(), onDown: vi.fn() };
+    const card = newCard();
+    const { result, unmount } = renderHook(() => useSwipe({ enabled: true, card, ...on }));
+    act(() => result.current.fling("right"));
+    unmount();
+    act(() => vi.advanceTimersByTime(300));
+    expect(on.onRight).toHaveBeenCalledOnce();
+  });
+
+  it("a card in flight when the screen goes gives its answer to onGone alone", () => {
+    const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn(), onDown: vi.fn() };
+    const onGone = vi.fn();
+    const card = newCard();
+    const { result, unmount } = renderHook(() => useSwipe({ enabled: true, card, ...on, onGone }));
+    act(() => result.current.fling("down"));
+    unmount();
+    act(() => vi.advanceTimersByTime(300));
+    expect(onGone).toHaveBeenCalledExactlyOnceWith("down");
+    expect(on.onDown).not.toHaveBeenCalled();
+  });
+
+  it("a card that landed is not answered again when the screen goes", () => {
+    const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn(), onDown: vi.fn() };
+    const card = newCard();
+    const { result, unmount } = renderHook(() => useSwipe({ enabled: true, card, ...on }));
+    act(() => result.current.fling("up"));
+    act(() => vi.advanceTimersByTime(300));
+    unmount();
+    expect(on.onUp).toHaveBeenCalledOnce();
+  });
+
   it("does nothing while it is turned off", () => {
     const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn(), onDown: vi.fn() };
     const card = newCard();

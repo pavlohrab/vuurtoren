@@ -64,6 +64,11 @@ export function useSwipe(opts: {
    * answer). `target` is where the press started.
    */
   onTap?: (target: EventTarget | null) => void;
+  /**
+   * The screen went during a flight (Back, the ×): the answer for `dir`, in place of the action,
+   * since the screen that would show the next card is gone.
+   */
+  onGone?: (dir: Direction) => void;
 }) {
   // A ref by name, so the drag may write its element's style.
   const { enabled, card: cardRef } = opts;
@@ -106,8 +111,15 @@ export function useSwipe(opts: {
     setLeaning(null);
   };
 
+  /** The flight under way, if any, as the last render had it. */
+  const flying = useRef(leaving);
+  useLayoutEffect(() => {
+    flying.current = leaving;
+  }, [leaving]);
+
   /** The card has gone: clear it and give its answer. */
   const land = (dir: Direction) => {
+    flying.current = null;
     setLeaving(null);
     release();
     const a = actions.current;
@@ -124,6 +136,18 @@ export function useSwipe(opts: {
     const t = window.setTimeout(() => landed(leaving.dir), still ? 0 : leaving.ms);
     return () => window.clearTimeout(t);
   }, [leaving]);
+  // Leaving the screen during a flight (Back, the ×) gives the card's answer now: it is saved.
+  const gone = useEffectEvent((dir: Direction) => {
+    const onGone = actions.current.onGone;
+    if (onGone) onGone(dir);
+    else land(dir);
+  });
+  useEffect(
+    () => () => {
+      if (flying.current) gone(flying.current.dir);
+    },
+    [],
+  );
 
   const directionOf = (x: number, y: number, at: number): Direction | null => {
     if (Math.abs(x) >= at && Math.abs(x) > Math.abs(y)) return x < 0 ? "left" : "right";

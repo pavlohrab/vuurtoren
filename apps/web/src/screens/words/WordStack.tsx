@@ -238,6 +238,9 @@ export function WordStack({
       });
   }, [next, qc, services]);
 
+  /** The top card came after an answer, so it comes in; the first card of a set is just there. */
+  const [enter, setEnter] = useState(false);
+
   const deck = deckChoice.chosen;
   const commit = useCallback(
     (p: Pending) => {
@@ -254,6 +257,8 @@ export function WordStack({
           void qc.invalidateQueries({ queryKey: ["inspect-word", p.key] });
           await Promise.all(WORD_VIEWS.map((k) => qc.invalidateQueries({ queryKey: [k] })));
         } catch (err) {
+          // Back on the list as it was: just there, as after an undo.
+          setEnter(false);
           setAnswered((a) => a.filter((k) => k !== p.key));
           toast(
             p.answer === "known"
@@ -273,6 +278,7 @@ export function WordStack({
     (key: string, a: StackAnswer) => {
       // The answer before this one is saved now.
       if (pendingRef.current) commit(pendingRef.current);
+      setEnter(true);
       setAnswered((list) => [...list, key]);
       const p: Pending = { key, answer: a, timer: setTimeout(() => commit(p), UNDO_MS) };
       pendingRef.current = p;
@@ -287,6 +293,7 @@ export function WordStack({
     clearTimeout(p.timer);
     pendingRef.current = null;
     setPending(null);
+    setEnter(false);
     setAnswered((list) => list.filter((k) => k !== p.key));
   };
 
@@ -491,7 +498,10 @@ export function WordStack({
               role="radio"
               aria-checked={choice === c.id}
               className="word-stack-chip"
-              onClick={() => setChoice(c.id)}
+              onClick={() => {
+                setEnter(false);
+                setChoice(c.id);
+              }}
             >
               {c.label}
             </button>
@@ -526,6 +536,7 @@ export function WordStack({
               ref={cardRef}
               className="word-stack-card"
               data-leaving={leaving ?? undefined}
+              data-enter={enter ? "" : undefined}
               role="group"
               aria-roledescription="word card"
               aria-label={`${article ? `${article} ` : ""}${lemma}. Swipe right or press the right arrow for I know it, left for Keep learning, Enter for details.`}

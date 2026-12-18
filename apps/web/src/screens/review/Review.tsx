@@ -32,7 +32,7 @@ import { sanitizeCardHtml } from "./sanitize.js";
 import { useMediaUrls } from "./useMedia.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { PlayButton, useSay } from "../../audio/useSay.js";
-import type { Saying } from "../../audio/play.js";
+import { type Saying, stopSaying } from "../../audio/play.js";
 import { useSwipe } from "./useSwipe.js";
 import "./review.css";
 
@@ -57,6 +57,8 @@ const MORE = { new: 10, learning: 20 } as const;
 
 /** Where each answer throws the card: Again left, Hard down, Good right, Easy up. */
 const FLING = { 1: "left", 2: "down", 3: "right", 4: "up" } as const;
+/** The answer each way a card flies gives. */
+const RATING_OF = { left: 1, down: 2, right: 3, up: 4 } as const;
 
 /** Each answer's button carries the arrow of its swipe; the right arrow sits after Good. */
 const ARROW = {
@@ -169,14 +171,23 @@ export function Review() {
   // once per card: a fetch that changes the card's sentence or clips does not start it again.
   const wordSaid = useRef("");
   const sentenceSaid = useRef("");
+  // A fetch during the word runs this again: that run waits for the same word to end too. The
+  // next card does not wait for it.
+  const wordDone = useRef<{ key: string; done: Promise<unknown> }>({
+    key: "",
+    done: Promise.resolve(),
+  });
+  // The last card's word or sentence stops as the next card shows.
+  useEffect(() => () => stopSaying(), [cardKey]);
   useEffect(() => {
     if (!cardKey || !wordFirst) return;
     let stopped = false;
     void (async () => {
       if (autoWord && wordSaying && wordSaid.current !== cardKey) {
         wordSaid.current = cardKey;
-        await play("word", wordSaying);
+        wordDone.current = { key: cardKey, done: play("word", wordSaying) };
       }
+      if (wordDone.current.key === cardKey) await wordDone.current.done;
       if (stopped || !autoSentence || !sentenceSaying || sentenceSaid.current === cardKey) return;
       await new Promise((r) => setTimeout(r, SENTENCE_PAUSE_MS));
       if (stopped || sentenceSaid.current === cardKey) return;
@@ -188,8 +199,10 @@ export function Review() {
     };
   }, [cardKey, autoWord, autoSentence, wordSaying, sentenceSaying, wordFirst, play]);
   useEffect(() => {
-    if (shown && autoWord && wordSaying && !wordFirst) void play("word", wordSaying);
-  }, [shown, autoWord, wordSaying, wordFirst, play]);
+    if (!shown || !autoWord || !wordSaying || wordFirst || wordSaid.current === cardKey) return;
+    wordSaid.current = cardKey;
+    void play("word", wordSaying);
+  }, [shown, autoWord, wordSaying, wordFirst, play, cardKey]);
 
   const refresh = useCallback(async () => {
     const { data } = await queue.refetch();
@@ -271,6 +284,26 @@ export function Review() {
     },
     [card, busy, services, refresh, more, extraLeft],
   );
+
+  /**
+   * The screen went while the card flew (Back, the ×): its answer is saved and Review's count
+   * comes again. Nothing on this screen changes, since it is gone.
+   */
+  const answerGone = (rating: CardRating) => {
+    if (!card || busy) return;
+    const answered = card.cardId;
+    const day = studyDayStart(Date.now());
+    services
+      .answerReview(answered, rating, Date.now() - shownAt.current)
+      .then(() => {
+        const previous = retries.current?.day === day ? retries.current.ids : [];
+        if (!previous.includes(answered))
+          keepRetries((retries.current = { day, ids: [...previous, answered] }));
+        void qc.invalidateQueries({ queryKey: ["review", "overview"] });
+      })
+      // Not saved: the card is still due, and comes again on the next visit.
+      .catch(() => {});
+  };
 
   // Beyond this session (after a reload, on another day): the latest answer stored.
   const stored = useQuery({
@@ -358,6 +391,7 @@ export function Review() {
     onRight: () => void answer(3),
     onUp: () => void answer(4),
     onDown: () => void answer(2),
+    onGone: (dir) => answerGone(RATING_OF[dir]),
     // A tap that moved a little: show the answer, as a click on the card does.
     onTap: (target) => {
       if (shown || !(target instanceof Element) || target.closest("button")) return;

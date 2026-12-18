@@ -11,18 +11,33 @@ import { sanitizeCardHtml } from "./sanitize.js";
 // What was played, in order ("word-demo1", "sentence-demo1"). The play buttons also fetch clips
 // ahead to know whether there is anything to play, so fetching is not playing.
 const said = vi.hoisted(() => [] as string[]);
+// A word clip this long (ms), when set: its end is logged too ("end word-demo1").
+const wordMs = vi.hoisted(() => ({ value: 0 }));
+// How often what was playing was stopped.
+const stops = vi.hoisted(() => ({ value: 0 }));
 vi.mock("../../audio/play.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../audio/play.js")>();
   return {
     ...real,
-    say: (...args: Parameters<typeof real.say>) => {
-      said.push(args[0].clip ?? args[0].text ?? "");
+    say: async (...args: Parameters<typeof real.say>) => {
+      const id = args[0].clip ?? args[0].text ?? "";
+      said.push(id);
+      if (wordMs.value && id.startsWith("word-")) {
+        await new Promise((r) => setTimeout(r, wordMs.value));
+        said.push(`end ${id}`);
+        return "clip" as const;
+      }
       return real.say(...args);
+    },
+    stopSaying: () => {
+      stops.value++;
+      real.stopSaying();
     },
   };
 });
 beforeEach(() => {
   said.length = 0;
+  wordMs.value = 0;
 });
 
 function setup(path = "/review", patch: Partial<AppServices> = {}) {
@@ -260,6 +275,87 @@ describe("Review", () => {
     expect(said).toEqual(["word-demo1", "sentence-demo1"]);
   });
 
+  it("lets a long word end before its sentence when the queue comes again during the word", async () => {
+    wordMs.value = 1500;
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const full = await base.reviewQueue();
+    let calls = 0;
+    const reviewQueue = vi.fn(async () => {
+      calls++;
+      const cards = full.cards.map((c, i) =>
+        i === 0 && calls > 1 ? { ...c, sentence: "Mijn fiets is nieuw." } : { ...c },
+      );
+      return { ...full, cards, remaining: cards.length + calls };
+    });
+    setup("/review", { ...base, reviewQueue });
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(said).toEqual(["word-demo1"]));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByText("Mijn fiets is nieuw.")).toBeVisible();
+    await waitFor(() => expect(said).toHaveLength(3), { timeout: 4000 });
+    expect(said).toEqual(["word-demo1", "end word-demo1", "sentence-demo1"]);
+  });
+
+  it("does not hold the next card's sentence for the last card's word", async () => {
+    wordMs.value = 1500;
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const full = await base.reviewQueue();
+    const [a, b] = full.cards;
+    let answered = false;
+    // The next card has no word to say, only its sentence.
+    const next: ReviewCard = { ...b! };
+    delete next.spoken;
+    delete next.wordAudio;
+    const reviewQueue = vi.fn(async () => {
+      const cards = answered ? [next] : [a!, next];
+      return { ...full, cards, remaining: cards.length };
+    });
+    const answerReview = async (...args: Parameters<AppServices["answerReview"]>) => {
+      answered = true;
+      return base.answerReview(...args);
+    };
+    const { user } = setup("/review", { ...base, reviewQueue, answerReview });
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(said).toEqual(["word-demo1"]));
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    await waitFor(() => expect(said.some((x) => x.startsWith("sentence-"))).toBe(true), {
+      timeout: 4000,
+    });
+    expect(said).not.toContain("end word-demo1");
+    // The mock's clip ends on its own; let it, so it is not heard in the next test.
+    await waitFor(() => expect(said).toContain("end word-demo1"), { timeout: 3000 });
+  });
+
+  it("stops the last card's word when the next card shows", async () => {
+    wordMs.value = 1500;
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    await base.saveSettings({ autoplaySentence: false });
+    const full = await base.reviewQueue();
+    const [a, b] = full.cards;
+    let answered = false;
+    const next: ReviewCard = { ...b! };
+    delete next.spoken;
+    delete next.wordAudio;
+    const reviewQueue = vi.fn(async () => {
+      const cards = answered ? [next] : [a!, next];
+      return { ...full, cards, remaining: cards.length };
+    });
+    const answerReview = async (...args: Parameters<AppServices["answerReview"]>) => {
+      answered = true;
+      return base.answerReview(...args);
+    };
+    const { user } = setup("/review", { ...base, reviewQueue, answerReview });
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(said).toEqual(["word-demo1"]));
+    stops.value = 0;
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    await waitFor(() => expect(stops.value).toBeGreaterThan(0));
+    expect(said).toEqual(["word-demo1"]);
+    await waitFor(() => expect(said).toContain("end word-demo1"), { timeout: 3000 });
+  });
+
   it("says a template card's word once with the answer, across a fetch of the queue", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
     const full = await base.reviewQueue();
@@ -282,6 +378,47 @@ describe("Review", () => {
     await fetchedShown(reviewQueue);
     expect(screen.getByText("the appointment")).toBeVisible();
     expect(said).toEqual(["word-demo4"]);
+  });
+
+  it("says a template card's word once with the answer when a fetch changes its clip", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const full = await base.reviewQueue();
+    const template = full.cards.find((c) => c.layout === "template")!;
+    let calls = 0;
+    const reviewQueue = vi.fn(async () => {
+      calls++;
+      const clip = calls > 1 ? "word-demo5" : "word-demo4";
+      const cards = [{ ...template, spoken: "de afspraak", wordAudio: clip }];
+      return { ...full, cards, remaining: 10 + calls };
+    });
+    const { user } = setup("/review", { ...base, reviewQueue });
+    await screen.findByText("de afspraak");
+    await user.keyboard(" ");
+    await screen.findByText("the appointment");
+    await waitFor(() => expect(said).toEqual(["word-demo4"]));
+    const before = reviewQueue.mock.calls.length;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(reviewQueue.mock.calls.length).toBeGreaterThan(before));
+    await fetchedShown(reviewQueue);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(said).toEqual(["word-demo4"]);
+  });
+
+  it("saves the answer of a card still flying off when the review is closed", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const answerReview = vi.fn(base.answerReview);
+    const { user } = setup("/review", { ...base, answerReview });
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    // The button throws the card (200 ms); the review closes before it is gone.
+    const good = screen.getByRole("button", { name: /Good/ });
+    const close = screen.getByRole("link", { name: "Close the review" });
+    fireEvent.click(good);
+    fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByText("de fiets")).toBeNull());
+    await new Promise((r) => setTimeout(r, 400));
+    expect(answerReview).toHaveBeenCalledOnce();
+    expect(answerReview.mock.calls[0]![1]).toBe(3);
   });
 
   it("plays nothing by itself with autoplay off", async () => {
@@ -403,6 +540,26 @@ describe("Review", () => {
     const [first, second] = answerReview.mock.calls.map((c) => c[0]);
     expect(second).not.toBe(first);
     expect(answerReview).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaving during a card's flight saves its answer and fetches nothing more", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const answerReview = vi.fn(base.answerReview);
+    const reviewQueue = vi.fn(base.reviewQueue);
+    const services: AppServices = { ...base, answerReview, reviewQueue };
+    const view = render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/review"] })} />,
+    );
+    const user = userEvent.setup();
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.click(await screen.findByRole("button", { name: /Good/ }));
+    const fetched = reviewQueue.mock.calls.length;
+    view.unmount();
+    await waitFor(() => expect(answerReview).toHaveBeenCalledOnce());
+    expect(answerReview.mock.calls[0]![1]).toBe(3);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(reviewQueue).toHaveBeenCalledTimes(fetched);
   });
 
   it("undoes an answer from an earlier session, one after another", async () => {

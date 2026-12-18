@@ -7,7 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, Maximize2, MoreHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -95,7 +95,7 @@ import { pageNeedsHelp } from "./reader/pageNeedsHelp.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
 import { isTourTap } from "../shell/tourTap.js";
-import { UpLink } from "../shell/UpLink.js";
+import { UpLink, useGoUp } from "../shell/UpLink.js";
 
 /** From this many tapped words, the end of the text offers to practice them. */
 const PRACTICE_FROM = 2;
@@ -195,7 +195,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
-  const navigate = useNavigate();
+  const goUp = useGoUp();
   const {
     mode,
     setMode,
@@ -1577,7 +1577,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                                   "Marked as not read",
                                   "Its reviews and words stay as they are.",
                                 );
-                                void navigate({ to: "/" });
+                                // Up a level: the library slides in from the left.
+                                goUp("/");
                               })
                               .catch((e: unknown) =>
                                 toast("Could not mark this text as not read", errorText(e)),
