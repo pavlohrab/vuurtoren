@@ -498,8 +498,9 @@ export function createLiveTexts({
      * Pages scanned on the phone. ML Kit's layout of each page is read there; the page's photo
      * and that layout go to the server (or the paired computer), whose engine reads the letters
      * and drops the photo, and `/ocr/pages` builds the text and its title. A server that can't
-     * read photos (health `scanEngine` not true, or no `/ocr/page`) gets ML Kit's words instead,
-     * as before (`/ocr/text`). The check screen shows the phone's own photos.
+     * read photos (health `scanEngine` not true, or no `/ocr/page`), or a page whose upload
+     * fails, gets ML Kit's words for the whole scan instead (`/ocr/text`). The check screen
+     * shows the phone's own photos.
      */
     const readScan = async (scan: {
       id: string;
@@ -507,7 +508,9 @@ export function createLiveTexts({
     }): Promise<{ text: string; title?: string }> => {
       const scanner = pageScanner();
       if (!scanner) throw new OurError("Scanning pages needs the Android app.");
-      const photos = (await client.health().catch(() => null))?.scanEngine === true;
+      // No health answer: send the photos anyway, and the server's answer to the first decides.
+      const health = await client.health().catch(() => null);
+      const photos = health === null || health.scanEngine === true;
       const layouts: OcrTextPage[] = [];
       const read: OcrTextPage[] = [];
       let fromPhotos = photos;

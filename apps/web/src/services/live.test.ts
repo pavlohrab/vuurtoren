@@ -91,6 +91,8 @@ function fakeBackend(opts: {
   ocrText?: { status?: number; flags?: unknown[] };
   /** The language server's `/health` scanEngine flag (absent: a server older than `/ocr/page`). */
   scanEngine?: boolean;
+  /** `/health` answers 500. */
+  healthDown?: boolean;
   /** `/ocr/page` and `/ocr/pages`: their status (default 200), the title and the review flags. */
   ocrPage?: {
     status?: number;
@@ -116,6 +118,8 @@ function fakeBackend(opts: {
       unknown
     >;
     // The reader asks the server's analyzer version once per session.
+    if (u.includes("/nlp/health") && opts.healthDown)
+      return Response.json({ detail: "down" }, { status: 500 });
     if (u.includes("/nlp/health"))
       return Response.json({
         status: "ok",
@@ -809,6 +813,14 @@ describe("live scan import", () => {
     expect(backend.ocrPagesBodies).toEqual([]);
     expect(backend.ocrTextBodies).toEqual([]);
     expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("a server whose health check fails still gets the photos", async () => {
+    const { backend, repo, services } = await scanSetup({ healthDown: true });
+    const id = await services.importText(SCAN);
+    expect(backend.ocrPageForms).toHaveLength(2);
+    expect(backend.ocrPagesBodies).toHaveLength(1);
+    expect((await repo.getText(id))?.content).toBe("De vuurtoren\n\nHet huis is groot.");
   });
 
   it("a server that reads no photos reads the scan from the phone's words", async () => {
