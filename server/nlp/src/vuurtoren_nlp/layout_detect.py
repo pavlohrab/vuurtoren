@@ -4,15 +4,19 @@ The model is PaddlePaddle's own ONNX export (``scan_models.LAYOUT``). :func:`det
 the photo and reads the model's output the way PaddleX 3.8 does for this model with its
 ONNX Runtime engine (``LayoutDetection(model_name="PP-DocLayoutV4", engine="onnxruntime")``
 in PaddleOCR 3.8, default settings): the page in RGB resized to 800x800 with OpenCV's bicubic
-interpolation, times 1/255, CHW. The postprocess is ported from PaddleX 3.8
-(``paddlex/inference/models/layout_analysis/processors.py`` and ``utils.py``, Apache-2.0,
-Copyright 2024 PaddlePaddle Authors), for the settings that run uses: score over 0.5, reading
+interpolation, times 1/255, CHW. The postprocess (from :func:`postprocess` to the end of this
+file) is ported from PaddleX 3.8 (``paddlex/inference/models/layout_analysis/processors.py`` and
+``utils.py``), under the Apache License 2.0 (``LICENSES/Apache-2.0.txt``); its notice is above
+that part. It is kept to the settings that run uses: score over 0.5, reading
 order from the model's order logits, an image box over most of the page dropped, boxes sorted in
 reading order and cut to the page, then PaddleX's overlap filter (reference boxes and boxes
 under 6 pixels go; of two boxes whose quads overlap by more than 0.7 of the smaller one, the
 smaller goes, unless one is an image, table, seal or chart and the other is not a table).
 Layout NMS, unclipping, box merging and formula splitting are off in that run, so they are not
 here. On the nine reference pages this gives the regions of the PaddleOCR run.
+
+A session that fails to build is not built again: :func:`layout_error` says why, ``/health``
+shows it, and :func:`available` is false from then on.
 
 ``$VUURTOREN_LAYOUT=rules`` switches the detector off; the scan then keeps its rules.
 """
@@ -60,15 +64,26 @@ class Region:
 
 _session: Any = None
 _labels: list[str] | None = None
+_build_error: str | None = None
 _build_lock = threading.Lock()
 
 
+def _runtime_installed() -> bool:
+    """ONNX Runtime comes with the ``ocr`` extra."""
+    return importlib.util.find_spec("onnxruntime") is not None
+
+
 def available() -> bool:
-    """True when ONNX Runtime is installed, the model files are fetched and the detector is not
-    switched off with ``$VUURTOREN_LAYOUT=rules``."""
-    if os.environ.get("VUURTOREN_LAYOUT", "detector") == "rules":
+    """True when ONNX Runtime is installed, the model files are fetched, the session has not
+    failed to build and the detector is not switched off with ``$VUURTOREN_LAYOUT=rules``."""
+    if os.environ.get("VUURTOREN_LAYOUT", "detector") == "rules" or _build_error is not None:
         return False
-    return importlib.util.find_spec("onnxruntime") is not None and scan_models.layout_present()
+    return _runtime_installed() and scan_models.layout_present()
+
+
+def layout_error() -> str | None:
+    """Why the detector's session failed to build, or None when it built (or wasn't asked)."""
+    return _build_error
 
 
 def read_labels() -> list[str]:
@@ -86,27 +101,38 @@ def read_labels() -> list[str]:
     return names
 
 
+def _new_session() -> Any:
+    import onnxruntime as ort
+
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = scan_read._threads()
+    opts.inter_op_num_threads = 1
+    opts.log_severity_level = 3  # the export has unused weights ORT warns about
+    path = scan_models.layout_dir() / scan_models.LAYOUT_ONNX
+    return ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
+
+
 def _build() -> tuple[Any, list[str]]:
-    """The process's one session and the class names, built on first use."""
-    global _session, _labels
+    """The process's one session and the class names, built on first use. Raises
+    ``RuntimeError`` when the build failed, now or before."""
+    global _session, _labels, _build_error
     if _session is None:
         with _build_lock:
+            if _session is None and _build_error is None:
+                try:
+                    _labels = read_labels()
+                    _session = _new_session()
+                except Exception as e:  # a broken file or runtime: the scan keeps its rules
+                    _build_error = (str(e).strip().splitlines() or ["failed"])[-1][:200]
             if _session is None:
-                import onnxruntime as ort
-
-                opts = ort.SessionOptions()
-                opts.intra_op_num_threads = scan_read._threads()
-                opts.inter_op_num_threads = 1
-                opts.log_severity_level = 3  # the export has unused weights ORT warns about
-                path = scan_models.layout_dir() / scan_models.LAYOUT_ONNX
-                _labels = read_labels()
-                _session = ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
+                raise RuntimeError(f"layout detector unavailable: {_build_error}")
     assert _labels is not None
     return _session, _labels
 
 
 def detect(img: Image.Image) -> list[Region]:
     """The regions of the page, in the detector's reading order."""
+    session, labels = _build()
     import cv2
 
     rgb = np.asarray(img.convert("RGB"))
@@ -118,11 +144,33 @@ def detect(img: Image.Image) -> list[Region]:
         "image": np.ascontiguousarray(x.transpose(2, 0, 1)[None]),
         "scale_factor": np.array([[SIZE / h, SIZE / w]], dtype=np.float32),
     }
-    session, labels = _build()
     with scan_read._run_lock:
         rows, count, qi, rel, roor = session.run(None, feeds)[:5]
     n = int(count[0])
     return postprocess(rows[:n], qi[0, :n], rel[0], roor[0], labels, (w, h))
+
+
+# The rest of this file is ported from PaddleX 3.8,
+# paddlex/inference/models/layout_analysis/processors.py and utils.py, under this notice:
+#
+# Copyright (c) 2024 PaddlePaddle Authors. All Rights Reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Modified by the Vuurtoren contributors: only the path PP-DocLayoutV4 takes with PaddleOCR's
+# default settings is kept (no layout NMS, unclipping, box merging, masks or formula
+# splitting), the steps are merged into postprocess() and _filter_overlaps(), boxes are
+# returned as Region fractions, and names and comments are changed.
 
 
 def postprocess(

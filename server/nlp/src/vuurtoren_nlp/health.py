@@ -46,5 +46,7 @@ def health_report() -> dict[str, object]:
         # The page layout detector finds headings and page furniture on a scan (off with
         # VUURTOREN_LAYOUT=rules).
         "layoutDetector": layout_detect.available(),
+        # Set when the detector's session failed to build (the scan then keeps its rules).
+        "layoutDetectorError": layout_detect.layout_error(),
         "packs": {"mode": packs.mode(), "busy": packs.busy(), "items": packs.status()},
     }

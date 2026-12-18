@@ -3,6 +3,8 @@ and one run of the real model when its files are fetched."""
 
 from __future__ import annotations
 
+import importlib.util
+
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -10,6 +12,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 from vuurtoren_nlp import layout_detect, scan_models
 from vuurtoren_nlp.app import app
+
+# The CI job may run without the ocr extra: the overlap filter needs Shapely, the model ONNX
+# Runtime.
+needs_shapely = pytest.mark.skipif(
+    importlib.util.find_spec("shapely") is None, reason="shapely (ocr extra) not installed"
+)
 
 LABELS = ["text", "paragraph_title", "image", "reference", "header"]
 W, H = 1000, 2000
@@ -33,6 +41,7 @@ def run(rows: list[list[float]], roor: np.ndarray | None = None) -> list[layout_
     )
 
 
+@needs_shapely
 def test_postprocess_keeps_scores_over_half_and_drops_overlaps() -> None:
     regions = run(
         [
@@ -51,6 +60,7 @@ def test_postprocess_keeps_scores_over_half_and_drops_overlaps() -> None:
     assert (first.x0, first.y0, first.x1, first.y1) == pytest.approx((0.1, 0.05, 0.9, 0.25))
 
 
+@needs_shapely
 def test_postprocess_follows_the_reading_order() -> None:
     roor = np.full((2, 2), -1.0, dtype=np.float32)
     roor[1, 0] = 5.0  # the second box comes before the first
@@ -61,6 +71,7 @@ def test_postprocess_follows_the_reading_order() -> None:
     assert [r.label for r in regions] == ["paragraph_title", "text"]
 
 
+@needs_shapely
 def test_postprocess_drops_a_whole_page_image_and_tiny_and_reference_boxes() -> None:
     regions = run(
         [
@@ -92,26 +103,60 @@ def test_the_labels_come_from_the_model_yaml(tmp_path, monkeypatch) -> None:
         layout_detect.read_labels()
 
 
-def test_rules_setting_switches_the_detector_off(monkeypatch) -> None:
+@pytest.fixture
+def ready(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
+    """A detector that could run: runtime installed, files fetched, no setting, no failed build."""
+    monkeypatch.setattr(layout_detect, "_runtime_installed", lambda: True)
     monkeypatch.setattr(scan_models, "layout_present", lambda: True)
+    monkeypatch.setattr(layout_detect, "_session", None)
+    monkeypatch.setattr(layout_detect, "_build_error", None)
     monkeypatch.delenv("VUURTOREN_LAYOUT", raising=False)
+    return monkeypatch
+
+
+def test_rules_setting_switches_the_detector_off(ready) -> None:
+    monkeypatch = ready
     assert layout_detect.available()
     monkeypatch.setenv("VUURTOREN_LAYOUT", "rules")
     assert not layout_detect.available()
 
 
-def test_the_detector_needs_its_files(monkeypatch) -> None:
-    monkeypatch.setattr(scan_models, "layout_present", lambda: False)
-    monkeypatch.delenv("VUURTOREN_LAYOUT", raising=False)
+def test_the_detector_needs_its_files(ready) -> None:
+    ready.setattr(scan_models, "layout_present", lambda: False)
     assert not layout_detect.available()
 
 
-def test_health_reports_the_detector(monkeypatch) -> None:
-    monkeypatch.setattr(scan_models, "layout_present", lambda: True)
-    monkeypatch.delenv("VUURTOREN_LAYOUT", raising=False)
+def test_the_detector_needs_onnx_runtime(ready) -> None:
+    ready.setattr(layout_detect, "_runtime_installed", lambda: False)
+    assert not layout_detect.available()
+
+
+def test_health_reports_the_detector(ready) -> None:
+    monkeypatch = ready
     assert TestClient(app).get("/health").json()["layoutDetector"] is True
     monkeypatch.setenv("VUURTOREN_LAYOUT", "rules")
     assert TestClient(app).get("/health").json()["layoutDetector"] is False
+
+
+def test_a_failed_build_is_remembered_and_shown(ready) -> None:
+    calls = []
+
+    def broken() -> None:
+        calls.append(1)
+        raise RuntimeError("Load model failed\nprotobuf parsing failed")
+
+    ready.setattr(layout_detect, "read_labels", lambda: ["text"])
+    ready.setattr(layout_detect, "_new_session", broken)
+    page = Image.new("RGB", (100, 140), "white")
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="protobuf parsing failed"):
+            layout_detect.detect(page)
+    assert len(calls) == 1
+    assert layout_detect.layout_error() == "protobuf parsing failed"
+    assert not layout_detect.available()
+    body = TestClient(app).get("/health").json()
+    assert body["layoutDetector"] is False
+    assert body["layoutDetectorError"] == "protobuf parsing failed"
 
 
 def _font(size: int) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
@@ -121,7 +166,10 @@ def _font(size: int) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
         return ImageFont.load_default(size)
 
 
-@pytest.mark.skipif(not scan_models.layout_present(), reason="layout detector not fetched")
+@pytest.mark.skipif(
+    importlib.util.find_spec("onnxruntime") is None or not scan_models.layout_present(),
+    reason="layout detector not fetched or ONNX Runtime not installed",
+)
 def test_detect_finds_regions_on_a_synthetic_page() -> None:
     page = Image.new("RGB", (1240, 1754), "white")
     draw = ImageDraw.Draw(page)
