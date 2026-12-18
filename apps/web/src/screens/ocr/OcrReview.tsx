@@ -1,5 +1,5 @@
 import { type MenuItem, MenuButton } from "../library/MenuButton.js";
-import { Check, ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Plus, Undo2 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { paragraphStarts } from "@app/core";
@@ -91,9 +91,10 @@ interface RunStyle {
 /**
  * The text cut into runs and flags, with what goes between them: each page's left-out blocks
  * after its text (at the paragraph where its last one would go back), the brought-back blocks
- * where they go into the text, a Heading toggle at each paragraph start (while marking headings)
- * and a marked block's label and toggle at its start. A text run's `gap` is the paragraph break
- * before a page's left-out blocks: kept in the text, not shown (their margin stands in for it).
+ * where they go into the text, a Heading toggle at each paragraph start but a marked block's
+ * (while marking headings) and a marked block's label and toggle at its start. A text run's `gap`
+ * is the paragraph break before a page's left-out blocks: kept in the text, not shown (their
+ * margin stands in for it).
  */
 type Piece =
   | ({ kind: "text"; s: string; gap?: string } & RunStyle)
@@ -138,7 +139,7 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
   }
   if (marking) {
     starts.forEach((p, k) => {
-      if (inFlag(p) || marked.some((m) => m.struck && inside(p, m.offset, m.length))) return;
+      if (inFlag(p) || marked.some((m) => inside(p, m.offset, m.length))) return;
       put(p, {
         kind: "heading",
         at: p,
@@ -357,6 +358,14 @@ export function OcrReview({
   // The headings of the checked text; a heading's place there maps back to the review's text.
   const outline = useMemo(() => (headings ? reviewOutline(value) : []), [value, headings]);
   const showOutline = headings && editingAll === null && (outline.length > 0 || marking);
+  // When the headings section goes with the focus in it, the focus goes to the menu.
+  const hadOutline = useRef(showOutline);
+  useEffect(() => {
+    const went = hadOutline.current && !showOutline;
+    hadOutline.current = showOutline;
+    if (went && (!document.activeElement || document.activeElement === document.body))
+      root.current?.querySelector<HTMLButtonElement>(".ocr-review__more")?.focus();
+  }, [showOutline]);
   const unmark = (char: number) => {
     const at = stateOffset(value, char);
     if (at === null) return false;
@@ -407,7 +416,7 @@ export function OcrReview({
           {menu.length ? (
             <MenuButton label="More for this text" items={menu} className="ocr-review__more" />
           ) : null}
-          {actions}
+          {editingAll === null ? actions : null}
         </div>
       </div>
 
@@ -480,14 +489,6 @@ export function OcrReview({
             </div>
           ) : (
             <>
-              {showOutline ? (
-                <CheckOutline
-                  outline={outline}
-                  marking={marking}
-                  onMarking={setMarking}
-                  onToggle={unmark}
-                />
-              ) : null}
               {flag ? (
                 <div className="ocr-word" aria-label="Chosen word">
                   {flag.box.page === shown ? (
@@ -599,6 +600,14 @@ export function OcrReview({
                 </div>
               ) : null}
 
+              {showOutline ? (
+                <CheckOutline
+                  outline={outline}
+                  marking={marking}
+                  onMarking={setMarking}
+                  onToggle={unmark}
+                />
+              ) : null}
               <div className="ocr-review__prose" lang="nl">
                 {parts.map((p, k) => {
                   const style = p.kind === "text" || p.kind === "flag" ? p : null;
@@ -629,7 +638,7 @@ export function OcrReview({
                       <Fragment key={k}>
                         {p.lead}
                         <span className="ocr-mark" lang="en" data-ui>
-                          <span className="k-chip ocr-mark__label">{reasonLabel(b.reason)}</span>
+                          <span className="ocr-mark__label">{reasonLabel(b.reason, b.box)}</span>
                           <Button
                             size="sm"
                             variant="ghost"
@@ -658,7 +667,7 @@ export function OcrReview({
                         aria-label={`Heading: ${p.name}`}
                         onClick={() => onChange(toggleHeading(value, p.at))}
                       >
-                        {p.on ? <Check size={14} aria-hidden /> : null}
+                        {p.on ? <Check size={14} aria-hidden /> : <Plus size={14} aria-hidden />}
                         Heading
                       </button>
                     );
@@ -668,7 +677,10 @@ export function OcrReview({
                     const name = shortText(value.text.slice(m.offset, m.offset + m.length));
                     return (
                       <span key={k} className="ocr-mark" lang="en" data-ui>
-                        <span className="k-chip ocr-mark__label">{reasonLabel(m.mark)}</span>
+                        <span className="ocr-mark__label">
+                          {m.struck ? <span className="k-sr">Left out: </span> : null}
+                          {reasonLabel(m.mark)}
+                        </span>
                         <Button
                           size="sm"
                           variant="ghost"

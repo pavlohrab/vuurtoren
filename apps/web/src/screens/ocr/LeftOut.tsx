@@ -11,21 +11,27 @@ const REASON: Record<string, string> = {
   header: "Page header",
   footer: "Page footer",
   number: "Page number",
-  head: "Line at the edge of the page",
+  head: "Line at the top or bottom of the page",
   sideways: "Sideways text",
   address: "Address",
-  code: "Code",
-  label: "Small print at the top",
+  code: "Number or code",
+  label: "Small text at the top of the page",
   logo: "Logo",
-  noise: "Could not be read",
+  noise: "Stray marks in the scan",
   caption: "Caption",
   footnote: "Footnote",
-  aside: "Side text",
+  aside: "Box beside the text",
 };
 
-/** The label of a reason; a reason this app does not know yet reads "Left out". */
-export const reasonLabel = (reason: string): string =>
-  (Object.hasOwn(REASON, reason) && REASON[reason]) || "Left out";
+/**
+ * The label of a reason; a reason this app does not know yet reads "Left out". A line at the
+ * edge of the page says which edge when its box is known.
+ */
+export function reasonLabel(reason: string, box?: { y: number }): string {
+  if (reason === "head" && box)
+    return box.y < 0.5 ? "Line at the top of the page" : "Line at the bottom of the page";
+  return (Object.hasOwn(REASON, reason) && REASON[reason]) || "Left out";
+}
 
 /** The first five words of `text`, for a control's name. */
 export function shortText(text: string): string {
@@ -59,7 +65,7 @@ export function LeftOut({ blocks, label, onToggle }: LeftOutProps) {
           return (
             <li key={i} className="ocr-leftout__row">
               <span className="ocr-leftout__body">
-                <span className="ocr-leftout__why">{reasonLabel(block.reason)}</span>
+                <span className="ocr-leftout__why">{reasonLabel(block.reason, block.box)}</span>
                 <s className="ocr-leftout__text" lang="nl">
                   {block.text}
                 </s>

@@ -67,7 +67,13 @@ const OCR: OcrResult = {
     { page: 2, kind: "para", text: TEXT.slice(at("We aten")), offset: at("We aten") },
   ],
   left_out: [
-    { page: 1, reason: "head", text: "Markt en keuken", at: 0 },
+    {
+      page: 1,
+      reason: "head",
+      text: "Markt en keuken",
+      at: 0,
+      box: { page: 1, x: 0.1, y: 0.05, w: 0.36, h: 0.03 },
+    },
     { page: 1, reason: "number", text: "12", at: at("Thuis") },
     { page: 2, reason: "footer", text: "Uitgeverij De Kraam", at: TEXT.length },
   ],

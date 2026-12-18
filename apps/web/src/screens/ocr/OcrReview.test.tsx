@@ -306,14 +306,20 @@ function Check({
   text = SCAN,
   layout = LAYOUT,
   headings = true,
+  flags = [],
+  actions = null,
+  allowTextEdit = false,
   seen,
 }: {
   text?: string;
   layout?: ReviewLayout;
   headings?: boolean;
+  flags?: OcrFlag[];
+  actions?: React.ReactNode;
+  allowTextEdit?: boolean;
   seen?: (s: ReviewState) => void;
 }) {
-  const [value, setValue] = useState(() => initReview(text, [], layout));
+  const [value, setValue] = useState(() => initReview(text, flags, layout));
   return (
     <OcrReview
       value={value}
@@ -324,7 +330,8 @@ function Check({
       pages={[1, 2]}
       image={(n) => ({ src: "p" + n, width: 10, height: 14 })}
       headings={headings}
-      actions={null}
+      allowTextEdit={allowTextEdit}
+      actions={actions}
     />
   );
 }
@@ -459,13 +466,73 @@ describe("OcrReview outline and left-out blocks", () => {
     expect(reviewOutline(state!).map((o) => o.text)).toEqual(["Thuis"]);
   });
 
+  it("puts the word to check before the headings, and the headings before the text", () => {
+    const flag: OcrFlag = {
+      start: SCAN.indexOf("kaas"),
+      end: SCAN.indexOf("kaas") + 4,
+      word: "kaas",
+      reason: "unknown",
+      conf: 0.5,
+      suggestions: [],
+      box: { page: 1, x: 0.1, y: 0.1, w: 0.1, h: 0.05 },
+    };
+    const { container } = render(<Check flags={[flag]} />);
+    const word = screen.getByLabelText("Chosen word");
+    const outline = screen.getByRole("region", { name: "Headings" });
+    expect(before(word, outline)).toBe(true);
+    expect(before(outline, container.querySelector(".ocr-review__prose")!)).toBe(true);
+  });
+
+  it("a marked caption offers no Heading toggle", async () => {
+    const user = userEvent.setup();
+    render(<Check />);
+    await user.click(screen.getByRole("button", { name: "Mark headings" }));
+    expect(screen.getByRole("button", { name: "Heading: Thuis" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Heading: Foto/ })).toBeNull();
+  });
+
+  it("a struck caption says it is left out to a screen reader", async () => {
+    const user = userEvent.setup();
+    render(<Check />);
+    await user.click(screen.getByRole("button", { name: "Leave out “Foto: de kraam”" }));
+    const mark = screen.getByRole("button", { name: "Bring back “Foto: de kraam”" }).parentElement!;
+    expect(within(mark).getByText("Left out:")).toHaveClass("k-sr");
+  });
+
+  it("the focus goes to the menu when the headings section goes", async () => {
+    const user = userEvent.setup();
+    render(<Check layout={{}} />);
+    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Mark headings" }));
+    await user.click(screen.getByRole("button", { name: "Mark headings" }));
+    expect(screen.queryByRole("region", { name: "Headings" })).toBeNull();
+    expect(screen.getByRole("button", { name: "More for this text" })).toHaveFocus();
+  });
+
+  it("hides the screen's actions while the whole text is edited", async () => {
+    const user = userEvent.setup();
+    render(<Check allowTextEdit actions={<button type="button">Add text</button>} />);
+    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit the whole text" }));
+    expect(screen.queryByRole("button", { name: "Add text" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Add text" })).toBeInTheDocument();
+  });
+
+  it("says which edge a line at the edge of the page is on", () => {
+    const box = (y: number) => ({ page: 1, x: 0.1, y, w: 0.5, h: 0.02 });
+    expect(reasonLabel("head", box(0.01))).toBe("Line at the top of the page");
+    expect(reasonLabel("head", box(0.97))).toBe("Line at the bottom of the page");
+    expect(reasonLabel("head")).toBe("Line at the top or bottom of the page");
+  });
+
   it("every reason the server can give has its own label", () => {
     // server/nlp scan_layout.py REASONS, then the marks of blocks that stay in the text.
     const reasons = [
       "header", "footer", "number", "head", "sideways", "address", "code", "label", "logo", "noise",
       "caption", "footnote", "aside",
     ]; // prettier-ignore
-    const labels = reasons.map(reasonLabel);
+    const labels = reasons.map((r) => reasonLabel(r));
     expect(labels).not.toContain(reasonLabel("something new"));
     expect(new Set(labels).size).toBe(reasons.length);
   });

@@ -243,7 +243,7 @@
 .ocr-review__keys {
   margin: var(--s-5) 0 0;
   color: var(--ink-muted);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .ocr-review__keys kbd {
   font-size: 11px;
@@ -327,19 +327,40 @@
   text-decoration-thickness: 1px;
 }
 
-/* Before a paragraph while marking headings, and before a caption, footnote or side text: small
-   UI controls inside the reading text. */
-.ocr-para-toggle,
-.ocr-mark {
+/* Before a paragraph while marking headings: a small toggle inside the reading text. Unpressed
+   it is an offer (dashed, muted, a plus); pressed it is filled with the accent. */
+.ocr-para-toggle {
   margin-right: var(--s-2);
   font-family: var(--font-ui);
   white-space: nowrap;
   vertical-align: 0.1em;
 }
+.ocr-para-toggle[aria-pressed="false"] {
+  border-style: dashed;
+  color: var(--ink-muted);
+}
+.ocr-para-toggle[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+}
+
+/* Above a caption, footnote or side text, and above a brought-back block: the left-out row's
+   layout, the reason as muted meta and the button at the right. */
 .ocr-mark {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--s-1);
+  justify-content: space-between;
+  gap: var(--s-3);
+  font-family: var(--font-ui);
+  white-space: normal;
+}
+.ocr-mark__label {
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.ocr-mark .k-btn {
+  flex: none;
 }
 
 /* The break before a page's left-out blocks: in the text, not shown (their margin stands in). */
@@ -355,7 +376,8 @@
 }
 .ocr-leftout__label {
   margin: 0 0 var(--s-1);
-  color: var(--ink-muted);
+  color: var(--ink);
+  font-weight: 600;
   font-size: 13px;
   line-height: 1.4;
 }
@@ -380,7 +402,7 @@
 .ocr-leftout__why {
   display: block;
   color: var(--ink-muted);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.4;
 }
 .ocr-leftout__text {
