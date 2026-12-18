@@ -26,3 +26,15 @@ export const UpLink = ((props: Props) => {
   };
   return <Link {...props} onClick={up} replace viewTransition={backTransition()} />;
 }) as unknown as typeof Link;
+
+/**
+ * UpLink's move for a button that goes up a level after its work: history back when the entry
+ * before is the target, else a replace that slides back.
+ */
+export function useGoUp(): (to: "/") => void {
+  const router = useRouter();
+  return (to) => {
+    if (previousHref(router.history) === router.buildLocation({ to }).href) router.history.back();
+    else void router.navigate({ to, replace: true, viewTransition: backTransition() });
+  };
+}

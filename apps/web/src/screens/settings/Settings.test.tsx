@@ -62,7 +62,20 @@ describe("Settings", () => {
     expect(await screen.findByRole("button", { name: "Show the tour" })).toBeInTheDocument();
   });
 
-  it("Show the tour goes up to Read in place of Settings, not on top of it", async () => {
+  it("Show the tour goes history back when Read is the entry before", async () => {
+    onTestFinished(() => localStorage.clear());
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    await screen.findAllByRole("link");
+    act(() => history.push("/settings?section=reading"));
+    const moves: string[] = [];
+    history.subscribe(({ location, action }) => moves.push(`${action.type} ${location.pathname}`));
+    await userEvent.click(await screen.findByRole("button", { name: "Show the tour" }));
+    await waitFor(() => expect(moves[0]).toBeDefined());
+    expect(moves[0]).toBe("BACK /");
+  });
+
+  it("Show the tour goes up to Read in place of Settings", async () => {
     // The tour waits in storage: the tests after this one start without it.
     onTestFinished(() => localStorage.clear());
     const history = createMemoryHistory({ initialEntries: ["/settings?section=reading"] });
