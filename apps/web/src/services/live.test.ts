@@ -32,6 +32,7 @@ import { loadStories } from "./stories.js";
 import { loadStarterWords } from "./starterWords.js";
 import type { AppServices } from "./types.js";
 import {
+  OLD_COMPUTER,
   OLD_COMPUTER_SCAN,
   OLD_SERVER_SCAN,
   SCAN_WORDS_NO_PHOTOS,
@@ -2598,6 +2599,26 @@ describe("a phone paired with its computer", () => {
     await expect(texts.services.importText({ kind: "paste", content: TEXT })).rejects.toThrow(
       COMPUTER_NO_TOKEN,
     );
+  });
+
+  it("a phone whose computer is on 0.4.3: says to update it, and the scan waits under Saved scans", async () => {
+    const scanner = {
+      available: vi.fn(async () => ({ ok: true as const })),
+      scan: vi.fn(async () => ({ cancelled: true as const })),
+      list: vi.fn(async () => []),
+      read: vi.fn(async (_id: string, n: number) => ({ n, width: 10, height: 14, words: [] })),
+      photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      keepText: vi.fn(async () => {}),
+      discard: vi.fn(async () => {}),
+    };
+    const old = async (): Promise<never> => {
+      throw new OurError(OLD_COMPUTER);
+    };
+    const { texts } = await phoneTexts(old, () => scanner);
+    const failed = texts.services.importText({ kind: "scan", scan: { id: "s1", pages: 1 } });
+    await expect(failed).rejects.not.toBeInstanceOf(ScanKeptError);
+    await expect(failed).rejects.toThrow(OLD_COMPUTER);
+    expect(scanner.discard).not.toHaveBeenCalled();
   });
 
   it("a phone with no server: the scan is saved", async () => {

@@ -7,6 +7,7 @@ import {
   COMPUTER_MOVED,
   COMPUTER_NO_TOKEN,
   COMPUTER_UNPAIRED,
+  OLD_COMPUTER,
   SCAN_WORDS_NO_PHOTOS,
   SCAN_WORDS_NO_PHOTOS_COMPUTER,
   SCAN_WORDS_NO_SCANS,
@@ -421,6 +422,38 @@ describe("one resolved language connection", () => {
     });
     const unknown = pairedTo(said(404, { ok: false, error: "Not found." }));
     expect(await unknown.config.services.computerState()).toEqual({
+      ready: false,
+      message: COMPUTER_UNPAIRED,
+    });
+  });
+
+  it("a computer on 0.4.3 (no /nlp) says to update it, not to pair again", async () => {
+    site.on = false;
+    /** /nlp is not there; its sync health answers 200 to a paired phone, 404 to others. */
+    const computerOn043 = (paired: boolean) =>
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const known = new Headers(init?.headers).get("authorization") === "Bearer t" && paired;
+        const sync = String(url) === "https://pc/api/health";
+        return sync && known
+          ? Response.json({ ok: true, service: "vuurtoren-desktop" })
+          : Response.json({ ok: false, error: "Not found." }, { status: 404 });
+      });
+    const linked = (f: unknown) =>
+      make(DEFAULT_SETTINGS.nlpUrl, {
+        noOwnLanguageServer: true,
+        languageServer: () => null,
+        computerLanguageServer: async () => ({
+          url: "https://pc/nlp",
+          token: "t",
+          syncHealth: "https://pc/api/health",
+          fetch: f as typeof fetch,
+        }),
+      });
+    const old = linked(computerOn043(true));
+    expect(await old.services.computerState()).toEqual({ ready: false, message: OLD_COMPUTER });
+    await expect(old.importNlp()).rejects.toThrow(OLD_COMPUTER);
+    const forgot = linked(computerOn043(false));
+    expect(await forgot.services.computerState()).toEqual({
       ready: false,
       message: COMPUTER_UNPAIRED,
     });

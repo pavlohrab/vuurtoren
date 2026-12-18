@@ -106,6 +106,11 @@ export type ComputerLink =
       fetch: typeof globalThis.fetch;
       /** For the check whether the computer is there: its request ends after 5 s. */
       check?: typeof globalThis.fetch;
+      /**
+       * The computer's sync health (`/api/health`): 200 for a paired phone. With a 404 from
+       * `/nlp`, it tells a computer older than `/nlp` (0.4.3) from one that forgot this phone.
+       */
+      syncHealth?: string;
     }
   | { unusable: string };
 /** How long the check whether a phone's computer is there waits for it, in seconds. */
@@ -1170,9 +1175,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
       token = "";
     }
     if (!token) return { unusable: COMPUTER_NO_TOKEN };
+    const base = place.url.replace(/\/+$/, "");
     return {
-      url: `${place.url.replace(/\/+$/, "")}/nlp`,
+      url: `${base}/nlp`,
       token,
+      syncHealth: `${base}/api/health`,
       fetch: desktopFetch(deps.desktop, place.pinned, IMPORT_TIMEOUT_SECS),
       check: desktopFetch(deps.desktop, place.pinned, COMPUTER_CHECK_SECS),
     };

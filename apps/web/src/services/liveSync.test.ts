@@ -1221,7 +1221,12 @@ describe("a phone and its computer at home", () => {
     expect(await phone.sync.languageServer()).toBeNull();
     // Adding a text goes to the computer's language server, over the pinned certificate.
     const computer = await phone.sync.computerLanguageServer();
-    expect(computer).toMatchObject({ url: `${OLD}/nlp`, token: "ksync_phone" });
+    // Its sync health tells a computer older than /nlp from one that no longer knows this phone.
+    expect(computer).toMatchObject({
+      url: `${OLD}/nlp`,
+      token: "ksync_phone",
+      syncHealth: `${OLD}/api/health`,
+    });
     asked.length = 0;
     await (computer as { fetch: typeof fetch }).fetch(`${OLD}/nlp/health`).catch(() => undefined);
     // OCR, or the computer's language server starting first, can take longer than sync's 2 min.

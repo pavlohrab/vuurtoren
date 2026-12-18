@@ -17,6 +17,7 @@ import {
   COMPUTER_MOVED,
   COMPUTER_NO_LANGUAGE_SERVER,
   COMPUTER_UNPAIRED,
+  OLD_COMPUTER,
   OurError,
   SCAN_WORDS_NO_PHOTOS,
   SCAN_WORDS_NO_PHOTOS_COMPUTER,
@@ -365,15 +366,20 @@ export function createLiveSettings({
         resolve(null);
       }, COMPUTER_CHECK_SECS * 1000);
     });
-    const asked = withBearer(
-      pc.check ?? pc.fetch,
-      pc.url,
-      pc.token,
-    )(`${pc.url}/health`, { signal: stop.signal }).catch(() => null);
+    const ask = withBearer(pc.check ?? pc.fetch, pc.url, pc.token);
+    const asked = ask(`${pc.url}/health`, { signal: stop.signal }).catch(() => null);
     const res = await Promise.race([asked, late]);
     clearTimeout(timer);
     if (!res) return { ready: false, message: COMPUTER_AWAY };
     if (res.ok) return { ready: true };
+    // 0.4.3 has no `/nlp` (404 to everyone) but answers its sync health to a paired phone.
+    if (res.status === 404 && pc.syncHealth) {
+      const sync = withBearer(pc.check ?? pc.fetch, pc.syncHealth, pc.token);
+      const old = await sync(pc.syncHealth, {
+        signal: AbortSignal.timeout(COMPUTER_CHECK_SECS * 1000),
+      }).catch(() => null);
+      if (old?.ok) return { ready: false, message: OLD_COMPUTER };
+    }
     const said = (await res.json().catch(() => ({}))) as { detail?: unknown };
     const detail = typeof said.detail === "string" ? said.detail : undefined;
     return {
@@ -401,6 +407,8 @@ export function createLiveSettings({
     if ("unusable" in pc) throw new OurError(pc.unusable);
     // Said within 5 s, instead of after the import's own request gives up (a scan is kept).
     if (!state.ready && state.message === COMPUTER_AWAY) throw new OurError(COMPUTER_AWAY);
+    // Each of its requests would end in a 404, which reads as "pair again".
+    if (!state.ready && state.message === OLD_COMPUTER) throw new OurError(OLD_COMPUTER);
     // A health check is short; reading and analysing a text may take the computer minutes.
     const health = `${pc.url}/health`;
     const quick = pc.check ?? pc.fetch;

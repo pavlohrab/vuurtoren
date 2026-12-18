@@ -53,6 +53,7 @@ import { asOldest } from "./liveStories.js";
 import { computerFailure, nlpOutage } from "./liveSettings.js";
 import { ImportCancelledError, ScanKeptError } from "./ocrReview.js";
 import {
+  OLD_COMPUTER,
   OLD_COMPUTER_SCAN,
   OLD_SERVER_SCAN,
   OurError,
@@ -816,6 +817,8 @@ export function createLiveTexts({
       try {
         through = importNlp ? await importNlp() : { client: await nlp(), computer: false };
       } catch (e) {
+        // A computer too old to add texts: updating it is what helps, not waiting for it.
+        if (e instanceof OurError && e.message === OLD_COMPUTER) throw e;
         // The paired computer can't be used now (its sync stopped, no token): the scan waits
         // on the phone, as when no language server answers.
         if (input.kind === "scan" && !opts.signal?.aborted)
