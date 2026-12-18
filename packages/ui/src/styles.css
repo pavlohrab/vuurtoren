@@ -1406,12 +1406,21 @@ button.k-word-chip {
   line-height: 1.25;
   text-wrap: balance;
   break-after: avoid;
+  break-inside: avoid;
+}
+/* On a phone the heading is the text size, as in the mock: weight and space set it apart. */
+@media (max-width: 599px) {
+  .k-head {
+    font-size: 1em;
+  }
 }
 .k-reader p.k-head {
   margin: 1.6em 0 0.5em;
 }
 .k-reader p.k-head:first-child {
   margin-top: 0;
+  /* The half-leading of a body line, so a heading first on a page clears the margin row. */
+  padding-top: 0.15em;
 }
 .k-tok {
   border-radius: 3px;
@@ -2739,6 +2748,7 @@ svg.lucide {
 }
 .k-sbs-row[data-head] {
   break-after: avoid;
+  padding-block-end: 0;
 }
 .k-sbs-en {
   grid-area: en;
