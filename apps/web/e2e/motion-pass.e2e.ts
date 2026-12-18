@@ -992,6 +992,7 @@ test("G9: with Movement off nothing in the lesson moves on an answer (412)", asy
   await movement(page, false);
   await demoLesson(page);
   await expect(page.locator(".practice-top")).toHaveAttribute("data-motion", "off");
+  await expect(page.getByRole("button", { name: "1 canal" })).toBeVisible();
   await finishAll(page);
   // Key 1 answers without a press, so only what the answer starts is counted.
   const moved = await animationsDuring(page, ".practice-card, .practice-top", 600, () =>
@@ -1120,6 +1121,8 @@ test("G8: under reduced motion a miss does not move (412)", async ({ page }) => 
   await movement(page, true);
   await demoLesson(page);
   const wrong = page.getByRole("button", { name: "2 garden" });
+  // Key 2 answers once the exercise is on screen.
+  await expect(wrong).toBeVisible();
   await page.keyboard.press("2");
   await expect(wrong).toHaveClass(/ex-choice--wrong/);
   await page.waitForTimeout(60);
