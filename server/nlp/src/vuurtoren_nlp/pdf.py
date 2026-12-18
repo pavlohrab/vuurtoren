@@ -19,7 +19,7 @@ from collections import Counter
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
-from vuurtoren_nlp.cleanup import clean_page_paragraphs, normalize_text, running_lines
+from vuurtoren_nlp.cleanup import clean_page_lines, normalize_text, running_lines
 from vuurtoren_nlp.errors import ServiceError
 from vuurtoren_nlp.offsets import utf16
 
@@ -120,13 +120,13 @@ def extract_pdf(data: bytes) -> dict[str, object]:
                     page.close()
             meta = pdf.get_metadata_dict()
             toc = _read_toc(pdf)
-            paragraphs, page_starts = clean_page_paragraphs(raw_pages)
+            paragraphs, page_starts, line_starts = clean_page_lines(raw_pages)
             text = "\n\n".join(paragraphs)
             if toc:
-                text, outline = pdf_outline(toc, text, page_starts)
+                text, outline = pdf_outline(toc, text, page_starts, line_starts)
             else:
                 try:
-                    text, outline = type_outline(pdf, text, page_starts)
+                    text, outline = type_outline(pdf, text, page_starts, line_starts)
                 except Exception:  # noqa: BLE001 (a heading guess must not cost the text)
                     log.exception("pdf type outline failed")
                     outline = []
@@ -172,13 +172,16 @@ def pdf_outline(
     toc: list[tuple[int, str, int | None]],
     text: str,
     page_starts: list[int] | None = None,
+    line_starts: list[list[int]] | None = None,
     *,
     on_page: bool = False,
 ) -> tuple[str, list[dict]]:
     """Match bookmarks ``(depth, title, page index)`` to the paragraphs of ``text``.
 
     Each bookmark goes, in order, to the first paragraph that starts with the title's letters
-    and digits (case, spaces and punctuation aside). The search starts after the previous
+    and digits (case, spaces and punctuation aside), or, with ``line_starts`` (for each
+    paragraph the offsets where a line of the page text starts inside it), that has the title
+    at one of those line starts; it is split there. The search starts after the previous
     match, and not before the bookmark's page when ``page_starts`` gives the index of each
     page's first paragraph, so a printed contents list does not take the match. A paragraph
     that goes on after the title is split there, so the heading is its own paragraph. A
@@ -188,6 +191,7 @@ def pdf_outline(
     at most 3. Returns the new text and the outline (``char`` in UTF-16).
     """
     paragraphs = text.split("\n\n") if text else []
+    lines = [list(x) for x in line_starts] if line_starts else [[] for _ in paragraphs]
     origin = list(range(len(paragraphs)))  # index of each paragraph before any split
     found: list[tuple[int, int, str]] = []  # (paragraph index, level, heading)
     cursor = 0
@@ -201,14 +205,24 @@ def pdf_outline(
             if on_page and page + 1 < len(page_starts):
                 end = bisect_right(origin, page_starts[page + 1])
         for i in range(start, end):
-            m = pattern.match(paragraphs[i])
+            para = paragraphs[i]
+            m = next(filter(None, (pattern.match(para, at) for at in [0, *lines[i]])), None)
             if not m:
                 continue
-            head, rest = paragraphs[i][: m.end()].strip(), paragraphs[i][m.end() :].strip()
-            paragraphs[i : i + 1] = [head, rest] if rest else [head]
-            origin[i : i + 1] = [origin[i]] * (2 if rest else 1)
-            found.append((i, min(max(depth + 1, 1), 3), head))
-            cursor = i + 1
+            at = m.start()
+            after = len(para) - len(para[m.end() :].lstrip())  # where the rest starts
+            parts = [
+                (para[:at].strip(), [x for x in lines[i] if x < at]),
+                (para[at : m.end()].strip(), []),
+                (para[after:].strip(), [x - after for x in lines[i] if x > after]),
+            ]
+            head_at = i + (1 if parts[0][0] else 0)
+            parts = [p for p in parts if p[0]]
+            paragraphs[i : i + 1] = [p for p, _ in parts]
+            lines[i : i + 1] = [x for _, x in parts]
+            origin[i : i + 1] = [origin[i]] * len(parts)
+            found.append((head_at, min(max(depth + 1, 1), 3), paragraphs[head_at]))
+            cursor = head_at + 1
             break
     offsets = []
     pos = 0
@@ -274,7 +288,10 @@ def _page_lines(pdf: PdfDocument, index: int) -> list[tuple[str, float, float]]:
 
 
 def type_outline(
-    pdf: PdfDocument, text: str, page_starts: list[int] | None = None
+    pdf: PdfDocument,
+    text: str,
+    page_starts: list[int] | None = None,
+    line_starts: list[list[int]] | None = None,
 ) -> tuple[str, list[dict]]:
     """Headings from type size and weight, for a PDF without bookmarks.
 
@@ -318,7 +335,7 @@ def type_outline(
                 else:
                     heads.append(ln)
             toc += [(1, h, index) for h in heads if len(h.split()) <= HEADING_MAX_WORDS]
-    return pdf_outline(toc, text, page_starts, on_page=True)
+    return pdf_outline(toc, text, page_starts, line_starts, on_page=True)
 
 
 def _ocr_installed() -> bool:

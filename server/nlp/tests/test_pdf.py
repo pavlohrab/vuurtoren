@@ -449,3 +449,45 @@ def test_type_headings_are_matched_on_their_own_page() -> None:
     # the first paragraph of the next page may end the page's own paragraph, so it counts
     text = "Een zin.\n\nNog een zin.\n\nDe markt"
     assert pdf_outline([(1, "De markt", 0)], text, [0, 2], on_page=True)[1] != []
+
+
+# A law page: an article heading on its own line, then a numbered first member. The cleanup
+# joins the heading into the paragraph around it (the line after it does not start in
+# uppercase), as it does with most articles of a real law.
+LAW = [
+    "Het college stelt de hoogte van de boete vast bij een besluit dat het aan",
+    "de inburgeringsplichtige toezendt binnen de termijn die daarvoor geldt.",
+    "Artikel 5. Ontheffing",
+    "1. Onze Minister verleent op aanvraag ontheffing van de plicht aan wie",
+    "aantoonbaar niet in staat is om de examens van de inburgering te halen.",
+]
+
+
+def test_a_bookmark_joined_into_a_paragraph_is_split_off() -> None:
+    plain = post_pdf(make_pdf([LAW])).json()["text"]
+    assert "toezendt binnen de termijn die daarvoor geldt. Artikel 5. Ontheffing 1." in plain
+    body_ = post_pdf(make_pdf([LAW], bookmarks=[(0, 0, "Artikel 5. Ontheffing")])).json()
+    assert body_["text"].split() == plain.split()
+    assert "daarvoor geldt.\n\nArtikel 5. Ontheffing\n\n1. Onze Minister" in body_["text"]
+    char = len(body_["text"].split("Artikel 5. Ontheffing\n\n")[0])
+    assert body_["outline"] == [{"level": 1, "text": "Artikel 5. Ontheffing", "char": char}]
+
+
+def test_a_bookmark_title_inside_a_line_is_not_matched() -> None:
+    lines = [
+        "Het college stelt de hoogte van de boete vast zoals in artikel 5. Ontheffing",
+        "van de plicht staat, bij een besluit dat het aan de inburgeringsplichtige toezendt.",
+    ]
+    plain = post_pdf(make_pdf([lines])).json()["text"]
+    body_ = post_pdf(make_pdf([lines], bookmarks=[(0, 0, "Artikel 5. Ontheffing")])).json()
+    assert body_["text"] == plain
+    assert body_["outline"] == []
+
+
+def test_a_type_heading_joined_into_a_paragraph_is_split_off() -> None:
+    pages = [[*body(LAW[:2]), (LAW[2], 11, True), *body(LAW[3:])]]
+    plain = post_pdf(make_pdf([LAW])).json()["text"]
+    body_ = post_pdf(make_pdf(pages)).json()
+    assert body_["text"].split() == plain.split()
+    assert "daarvoor geldt.\n\nArtikel 5. Ontheffing\n\n1. Onze Minister" in body_["text"]
+    assert [o["text"] for o in body_["outline"]] == ["Artikel 5. Ontheffing"]

@@ -140,3 +140,26 @@ def test_reflow_does_not_take_a_wrapped_name_for_a_heading() -> None:
         "Amsterdam Centraal en daarna loop ik naar mijn werk aan de gracht."
     )
     assert "\n\n" not in reflow_paragraph(block)
+
+
+def test_clean_page_lines_gives_where_each_joined_line_starts() -> None:
+    from vuurtoren_nlp.cleanup import clean_page_lines, clean_page_paragraphs
+
+    pages = [
+        "Het was een mooie dag en wij gingen samen met de hele familie naar de\n"
+        "grote markt in de stad, waar het druk was met mensen uit het dorp.\n"
+        "Daar kochten wij brood en kaas en groente voor het lange weekend in de woor-\n"
+        "den van de bakker, en Noord-\nAmerika",
+        "en verder.\n\nNieuw stuk.",
+    ]
+    paragraphs, starts, lines = clean_page_lines(pages)
+    assert (paragraphs, starts) == clean_page_paragraphs(pages)
+    first = paragraphs[0]
+    assert [first[i : i + 6] for i in lines[0]] == ["grote ", "Daar k", "en ver"]
+    assert lines[1] == []
+    # a word broken over a page: the next page's own line starts still count
+    paragraphs, _, lines = clean_page_lines(
+        ["Wij liepen langs de woor-", "den en daarna\nkwamen we."]
+    )
+    assert paragraphs == ["Wij liepen langs de woorden en daarna kwamen we."]
+    assert [paragraphs[0][i:] for i in lines[0]] == ["kwamen we."]
