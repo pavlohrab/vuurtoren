@@ -271,6 +271,11 @@ export function ImportScreen() {
 
   // Photo import needs text recognition on the language server.
   const ocr = useOcrAvailable();
+  // Asked again on each open, not after the 5 minutes its answer is kept: a server that can't be
+  // reached is then known before anything is sent.
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: ["ocr-available"] });
+  }, [qc]);
   // A phone has no language server of its own: without its server, or its computer on the same
   // Wi-Fi, a new text cannot be prepared here, so say so before anything is typed.
   const importServer = useImportServer();
@@ -295,6 +300,9 @@ export function ImportScreen() {
       : serverAway
         ? "You can finish a saved scan when your server can be reached."
         : null;
+  // Choose photo sends the photo to the server: not while it can't be reached, whatever its
+  // last `/health` said. Scan pages stays, and keeps the scan on the phone.
+  const readsPhotos = ocr && !serverAway;
   /** The last scan was saved on the phone because no language server answered: where it waits. */
   const [scanKept, setScanKept] = useState<string | null>(null);
   // A server or computer that can't read the photos of scanned pages reads them from the words
@@ -387,12 +395,15 @@ export function ImportScreen() {
         ? { kind, content, ...(title.trim() ? { title: title.trim() } : {}) }
         : null;
     if (kind === "url") return url.trim() ? { kind, url: url.trim() } : null;
-    if (kind === "image" && !ocr) return null;
+    if (kind === "image" && !readsPhotos) return null;
     const file = kind === "pdf" ? pdfFile : imageFile;
     return file ? { kind, file, ...(title.trim() ? { title: title.trim() } : {}) } : null;
   };
-  const needsServer = serverAway && kind !== "image" && tab !== "story";
-  const ready = input() !== null && !needsServer;
+  // Scan pages works away from the server (offered, or maybe once the scanner answers): the line
+  // that the tab needs the server stays off the Photo tab then.
+  const scansHere = scanState === "checking" || scanState?.ok === true;
+  const needsServer = serverAway && tab !== "story" && !(kind === "image" && scansHere);
+  const ready = input() !== null && !serverAway;
 
   // The import runs in textImports, so leaving the page does not stop it or hide it.
   const run: ImportRun = (payload, { onProgress, ...opts }) =>
@@ -424,8 +435,9 @@ export function ImportScreen() {
     }
   };
 
+  /** `given`: a scan, kept on the phone when no server answers. Else the form, once it is ready. */
   const submit = async (given?: ImportInput) => {
-    const payload = given ?? input();
+    const payload = given ?? (ready ? input() : null);
     if (!payload) return;
     setScanError(null);
     setScanKept(null);
@@ -531,7 +543,7 @@ export function ImportScreen() {
           }}
           onChoosePhoto={
             // With the scanner, Try again opens it, gallery button and all.
-            ocr && scanState !== "checking" && !scanState?.ok
+            readsPhotos && scanState !== "checking" && !scanState?.ok
               ? (f) => {
                   discardScan();
                   finishReview(null);
@@ -643,7 +655,7 @@ export function ImportScreen() {
     image: !pageScan ? (
       <div className="stack">
         {titleField}
-        <FilePick kind="image" file={imageFile} onFile={setImageFile} />
+        {readsPhotos ? <FilePick kind="image" file={imageFile} onFile={setImageFile} /> : null}
       </div>
     ) : (
       <div className="stack">
@@ -653,11 +665,11 @@ export function ImportScreen() {
             <div className="row">
               <ScanPick
                 onScan={() => void startScan()}
-                onChoosePhoto={ocr ? () => void choosePhoto() : null}
+                onChoosePhoto={readsPhotos ? () => void choosePhoto() : null}
                 disabled={busy || scanning}
               />
             </div>
-            {ocr && imageFile ? (
+            {readsPhotos && imageFile ? (
               <FilePick kind="image" file={imageFile} onFile={setImageFile} />
             ) : null}
             {scanKept ? (
@@ -680,13 +692,13 @@ export function ImportScreen() {
           <>
             {scanState ? (
               <p className="k-hint" role="note" style={{ margin: 0 }}>
-                {scanUnavailableLine(scanState.reason, ocr)}
+                {scanUnavailableLine(scanState.reason, readsPhotos)}
               </p>
             ) : null}
-            {ocr ? <FilePick kind="image" file={imageFile} onFile={setImageFile} /> : null}
+            {readsPhotos ? <FilePick kind="image" file={imageFile} onFile={setImageFile} /> : null}
           </>
         )}
-        {ocr ? (
+        {readsPhotos ? (
           <input
             ref={gallery}
             type="file"
@@ -796,8 +808,11 @@ export function ImportScreen() {
                 <ImportStatus
                   key={job.id}
                   job={job}
-                  busy={busy}
-                  onRetry={() => void follow(textImports.retry(job.id, run), job.kind)}
+                  // Not while the server can't be reached: the text waits, as Add text does.
+                  busy={busy || serverAway}
+                  onRetry={() => {
+                    if (!serverAway) void follow(textImports.retry(job.id, run), job.kind);
+                  }}
                 />
               ))}
 
