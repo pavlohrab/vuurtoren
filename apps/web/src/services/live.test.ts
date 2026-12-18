@@ -92,8 +92,9 @@ function fakeBackend(opts: {
   ocrText?: { status?: number; flags?: unknown[] };
   /** The language server's `/health` scanEngine flag (absent: a server older than `/ocr/page`). */
   scanEngine?: boolean;
-  /** `/health` answers 500. */
-  healthDown?: boolean;
+  /** `/health` answers 500, fails to connect, or (`"hangs"`) answers only the first time and
+   * then not until its request is stopped. */
+  healthDown?: boolean | "unreachable" | "hangs";
   /** No language server answers: every `/nlp/` call fails to connect, or times out. */
   nlpDown?: "unreachable" | "timeout";
   /** `/analyze/text` fails to connect. */
@@ -118,8 +119,22 @@ function fakeBackend(opts: {
   /** The forms sent to `/ocr/page`, and the bodies sent to `/ocr/pages`. */
   const ocrPageForms: FormData[] = [];
   const ocrPagesBodies: { pages: unknown[]; review: boolean }[] = [];
+  /** `/health` requests made after the first `/ocr/page` upload. */
+  let healthAfterUpload = 0;
+  let healthCalls = 0;
   const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
+    if (u.includes("/nlp/health")) {
+      healthCalls++;
+      if (ocrPageForms.length > 0) healthAfterUpload++;
+      if (opts.healthDown === "unreachable")
+        throw new TypeError("fetch failed: connection refused");
+      if (opts.healthDown === "hangs" && healthCalls > 1)
+        return new Promise<Response>((_, reject) => {
+          const signal = init?.signal;
+          signal?.addEventListener("abort", () => reject(signal.reason));
+        });
+    }
     const body = (typeof init?.body === "string" ? JSON.parse(init.body) : {}) as Record<
       string,
       unknown
@@ -136,7 +151,7 @@ function fakeBackend(opts: {
     if (u.includes("/nlp/analyze/text") && opts.analyzeFails)
       return Response.json({ detail: "Bad text" }, { status: opts.analyzeFails });
     // The reader asks the server's analyzer version once per session.
-    if (u.includes("/nlp/health") && opts.healthDown)
+    if (u.includes("/nlp/health") && opts.healthDown === true)
       return Response.json({ detail: "down" }, { status: 500 });
     if (u.includes("/nlp/health"))
       return Response.json({
@@ -274,7 +289,16 @@ function fakeBackend(opts: {
     };
     return Response.json({ result: answer(action, params), error: null });
   });
-  return { fetchFn, calls, glossRequests, nlpCalls, ocrTextBodies, ocrPageForms, ocrPagesBodies };
+  return {
+    fetchFn,
+    calls,
+    glossRequests,
+    nlpCalls,
+    ocrTextBodies,
+    ocrPageForms,
+    ocrPagesBodies,
+    healthAfterUpload: () => healthAfterUpload,
+  };
 }
 
 async function setup(
@@ -973,6 +997,42 @@ describe("live scan import", () => {
     await expect(services.importText(SCAN)).rejects.toThrow(SAVED_SERVER);
     expect(backend.ocrTextBodies).toEqual([]);
     expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("a lost upload after a health check that got no answer keeps the scan without asking again", async () => {
+    const { backend, scanner, services } = await scanSetup({
+      healthDown: "unreachable",
+      ocrPage: { failOn: { n: 1 } },
+    });
+    await expect(services.importText(SCAN)).rejects.toThrow(SAVED_SERVER);
+    expect(backend.healthAfterUpload()).toBe(0);
+    expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("the health check after a lost upload stops on Cancel", async () => {
+    const { services } = await scanSetup({
+      scanEngine: true,
+      healthDown: "hangs",
+      ocrPage: { failOn: { n: 1 } },
+    });
+    const cancel = new AbortController();
+    const done = services.importText(SCAN, undefined, { signal: cancel.signal });
+    setTimeout(() => cancel.abort(), 20);
+    await expect(done).rejects.toBeInstanceOf(ImportCancelledError);
+  });
+
+  it("the health check after a lost upload gives up after a few seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { backend, services } = await scanSetup({
+      scanEngine: true,
+      healthDown: "hangs",
+      ocrPage: { failOn: { n: 1 } },
+    });
+    const done = services.importText(SCAN);
+    done.catch(() => {});
+    await vi.waitFor(() => expect(backend.healthAfterUpload()).toBe(1));
+    await vi.advanceTimersByTimeAsync(5_000);
+    await expect(done).rejects.toThrow(SAVED_SERVER);
   });
 
   it("a page upload that is lost while the server answers still reads the scan", async () => {

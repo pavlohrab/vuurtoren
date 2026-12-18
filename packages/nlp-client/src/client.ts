@@ -515,7 +515,8 @@ export class NlpClient {
     return out;
   }
 
-  health(): Promise<{
+  /** `signal` stops the request. */
+  health(opts: { signal?: AbortSignal } = {}): Promise<{
     status: string;
     version: string;
     analyzerVersion?: string;
@@ -527,7 +528,7 @@ export class NlpClient {
      * speech recognition behind `listen()`. */
     data?: Record<string, boolean>;
   }> {
-    return this.request("/health");
+    return this.request("/health", {}, opts.signal);
   }
 
   analyzeText(lang: NlpLang, texts: string[]): Promise<TextAnalysis[]> {

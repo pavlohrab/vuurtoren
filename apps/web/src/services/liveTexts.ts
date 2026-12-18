@@ -79,6 +79,9 @@ const CHUNK_CHARS = 40_000;
 /** Texts the list plans before it answers (the rest follow in the background, as many at once). */
 const PLAN_FIRST = 8;
 
+/** How long a scan's import waits for the server's health after a page upload got no answer. */
+const HEALTH_RECHECK_MS = 5_000;
+
 /** Split at paragraph (or line) boundaries into chunks of at most `max` chars. */
 export function chunkText(text: string, max = CHUNK_CHARS): { start: number; text: string }[] {
   const chunks: { start: number; text: string }[] = [];
@@ -526,6 +529,24 @@ export function createLiveTexts({
      * fails while the server still answers, gets ML Kit's words for the whole scan instead
      * (`/ocr/text`). The check screen shows the phone's own photos.
      */
+    /**
+     * Is the server away after an upload got no answer? `failure`: how the first health check
+     * failed, if it did. Otherwise it is asked again, for no longer than `HEALTH_RECHECK_MS`.
+     */
+    const serverAway = async (failure: unknown): Promise<boolean> => {
+      if (failure !== undefined) return nlpOutage(failure);
+      const late = new AbortController();
+      const timer = setTimeout(() => late.abort(), HEALTH_RECHECK_MS);
+      const signal = opts.signal ? AbortSignal.any([opts.signal, late.signal]) : late.signal;
+      try {
+        return await client.health({ signal }).then(
+          () => false,
+          (h: unknown) => nlpOutage(h),
+        );
+      } finally {
+        clearTimeout(timer);
+      }
+    };
     const readScan = async (scan: {
       id: string;
       pages: number;
@@ -533,7 +554,11 @@ export function createLiveTexts({
       const scanner = pageScanner();
       if (!scanner) throw new OurError("Scanning pages needs the Android app.");
       // No health answer: send the photos anyway, and the server's answer to the first decides.
-      const health = await client.health().catch(() => null);
+      let healthFailure: unknown;
+      const health = await client.health().catch((e: unknown) => {
+        healthFailure = e;
+        return null;
+      });
       const photos = health === null || health.scanEngine === true;
       const read: OcrTextPage[] = [];
       let fromPhotos = photos;
@@ -565,15 +590,13 @@ export function createLiveTexts({
           // A lost connection or a refused photo: ML Kit's words for every page, since
           // `/ocr/pages` takes only pages its engine read.
           if (!old && !(e.status === null || (e.status >= 400 && e.status < 500))) throw e;
-          // No answer and no health either: the server is away, and the scan waits for it.
-          if (
-            e.status === null &&
-            !(await client.health().then(
-              () => true,
-              (h) => !nlpOutage(h),
-            ))
-          )
-            throw e;
+          // No answer and no health either: the server is away, and the scan waits for it. A
+          // server whose first health check got no answer is not asked again.
+          if (e.status === null) {
+            const away = await serverAway(healthFailure);
+            cancelled();
+            if (away) throw e;
+          }
           if (!old) onProgress?.(scanFallbackNote(n));
           fromPhotos = false;
         }

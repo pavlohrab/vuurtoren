@@ -73,6 +73,16 @@ describe("NlpClient import + gloss endpoints", () => {
     expect(sent?.aborted).toBe(true);
   });
 
+  it("health stops when its signal does", async () => {
+    const { client, calls } = mockClient({ status: "ok", version: "1" });
+    const stop = new AbortController();
+    await client.health({ signal: stop.signal });
+    const sent = calls[0]?.init.signal;
+    expect(sent?.aborted).toBe(false);
+    stop.abort();
+    expect(sent?.aborted).toBe(true);
+  });
+
   it("ocrPages posts the pages as JSON", async () => {
     const { client, calls } = mockClient({ text: "huis", confidence: 0.9, pages: 1, title: "T" });
     const page = {
