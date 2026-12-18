@@ -729,7 +729,7 @@
     "options": {
       "response_model_exclude_defaults": false,
       "response_model_exclude_none": false,
-      "response_model_exclude_unset": false,
+      "response_model_exclude_unset": true,
       "status_code": null
     },
     "parameters": [],
@@ -738,7 +738,7 @@
     },
     "responses": {
       "200": {
-        "application/json": "ScanPage"
+        "application/json": "ScanPageRead"
       },
       "422": {
         "application/json": "HTTPValidationError"

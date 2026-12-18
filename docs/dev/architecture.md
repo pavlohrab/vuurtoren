@@ -267,8 +267,10 @@ request, to the learner's own server or paired computer only. The server reads t
 puts the lines it read into ML Kit's blocks, because ML Kit keeps columns apart and the engine
 does not. The photo is not straightened, so the words stay on ML Kit's boxes. The upload is
 closed before the page is read and nothing of the photo is written to disk, logged or kept; the
-answer is the page's words and the name of the engine that read them (`engine`). Then `POST /ocr/pages` takes the pages as `/ocr/page` answered
-them and makes the text, the title and the flags with the rules in `scan_layout.py`,
+answer is the page's words, the name of the engine that read them (`engine`) and the regions
+the layout detector found (`regions` and `layout`, below). Then `POST /ocr/pages` takes the pages as `/ocr/page` answered
+them and makes the text, the title, the outline, the blocks, the page furniture it left out
+(`left_out`) and the flags with the rules in `scan_layout.py`,
 `scan_dutch.py` and `scan_pages.py` (reading order, page furniture, headings, lists, joined
 words and the Dutch repairs). `/ocr/page` needs the engine and its two model files (12.7 MB,
 `scan_models.py`), which the standard image and the desktop sidecar fetch at build time with
@@ -278,6 +280,25 @@ The server keeps one engine and reads one page at a time, with at most four ONNX
 (`VUURTOREN_OCR_THREADS` sets another number). `/ocr/pages` needs no engine. Its repairs and flags use the engine's thresholds, so it answers 422
 to a page whose `engine` is not the server's (ML Kit's words, for one). `/ocr/text` stays
 for older app builds.
+
+The layout detector (`layout_detect.py`: PP-DocLayoutV4 on ONNX Runtime, 136.8 MB) finds the
+regions of each page on a copy resized to 800 by 800. The standard image and the desktop sidecar
+fetch it with the scan models and check it the same way. Inside a title or heading region a line
+is a heading, inside a header, footer or page number region it is left out, and captions,
+footnotes and side text stay in the text with a `mark`. Inside any other region a line is a
+paragraph, and outside every region the rules decide. The detector runs under the engine's lock,
+one page at a time. `GET /health` reports `layoutDetector`, and `layoutDetectorError` when the
+model did not load. `VUURTOREN_LAYOUT=rules` switches it off, and the pages are then read with
+the rules alone.
+
+A photo chosen on the computer goes to `/ocr/page` with no hint when `/health` reports
+`layoutDetector`. The server straightens it first (`straighten.py`), reads it with the detector,
+and adds a small WebP of the page as read (`image`) for the check screen, made for the answer
+and never kept. With the detector, `/ocr` reads images and scanned PDF pages the same way
+(`run_scan_ocr`) and sends the outline, blocks and `left_out` too. Without it `/ocr` reads them
+as described at the top of this section, and `/ocr/page` answers 503 to a photo with no hint.
+The app sends the photo to `/ocr` when `/ocr/page` answers 404, 405, 415, 422 or 503. An image with several frames, like a phone JPEG with a second
+picture in it or a TIFF with several pages, is read from its first frame on `/ocr/page`.
 
 On the phone, `PageScanPlugin.kt` runs Google's document scanner (GmsDocumentScanning, up to 30
 pages, with its gallery button; Import's Choose photo opens it too, since ML Kit cannot open it

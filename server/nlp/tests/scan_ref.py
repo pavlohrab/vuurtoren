@@ -287,14 +287,33 @@ def engine_words(n: int) -> tuple[list[Any], float]:
     return _read[n]
 
 
+_regions: dict[int, tuple[list[Any], list[Any], str | None]] = {}
+
+
+def detector_regions(n: int) -> tuple[list[Any], list[Any], str | None]:
+    """The layout detector's regions on page ``n`` as ``/ocr/page`` finds them (none when the
+    detector is not here), once per session."""
+    from PIL import ImageOps
+
+    from vuurtoren_nlp.scan_read import _detect
+
+    if n not in _regions:
+        _regions[n] = _detect(ImageOps.exif_transpose(photo(n)).convert("RGB"))
+    return _regions[n]
+
+
 def combined_page(n: int, hint: bool = True) -> ScanPage:
     """Page ``n`` as ``/ocr/page`` answers it: the engine's letters in ML Kit's blocks, at the
-    hint's size. ``hint=False``: the engine's own lines (the engine alone, for comparison)."""
-    from vuurtoren_nlp.scan_read import place_words
+    hint's size, with the detector's regions when it is here. ``hint=False``: without ML Kit's
+    blocks (the engine's own lines, or the detector's regions)."""
+    from vuurtoren_nlp.scan_read import place_in_regions
 
     m = mlkit_page(n)
-    words = place_words(engine_words(n)[0], m if hint else None)
-    return ScanPage(n=n, width=m.width, height=m.height, words=words)
+    found, regions, layout = detector_regions(n)
+    words = place_in_regions(engine_words(n)[0], found, m if hint else None)
+    return ScanPage(
+        n=n, width=m.width, height=m.height, words=words, regions=regions, layout=layout
+    )
 
 
 CUTS = tuple(round(0.30 + 0.05 * i, 2) for i in range(14))

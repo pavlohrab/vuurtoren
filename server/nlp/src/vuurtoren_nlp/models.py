@@ -178,6 +178,33 @@ class OcrReview(BaseModel):
     flags: list[OcrFlag]
 
 
+class OcrBlock(BaseModel):
+    """A title, heading, list item or paragraph of a scan's text."""
+
+    page: int
+    """The page it starts on (a paragraph can run on to the next page)."""
+    kind: Literal["title", "heading", "list", "para"]
+    text: str
+    offset: int
+    """Where it starts in the result text, in UTF-16 code units."""
+    mark: Literal["caption", "footnote", "aside"] | None = None
+    """A caption, footnote or side text the layout detector found; it stays in the text."""
+
+
+class LeftOutBlock(BaseModel):
+    """Page furniture left out of a scan's text."""
+
+    page: int
+    reason: str
+    """Why: ``header``, ``footer``, ``number`` (the layout detector), or ``head``, ``sideways``,
+    ``address``, ``code``, ``label``, ``logo``, ``noise`` (the rules); ``scan_layout.REASONS``."""
+    text: str
+    box: OcrBox | None
+    at: int
+    """Where it would go back into the result text, in UTF-16 code units: the start of the
+    next block on its page, else the end of the page's last block."""
+
+
 class OcrResult(BaseModel):
     text: str
     confidence: float
@@ -186,9 +213,17 @@ class OcrResult(BaseModel):
     review: OcrReview | None = None
     """Only with ``?review=true``."""
     title: str | None = None
-    """The page's title when the layout found one; only from ``/ocr/pages``."""
+    """The page's title when the layout found one; from ``/ocr/pages``, and from ``/ocr`` when
+    the scan engine read the text's first pages."""
     outline: list[OutlineEntry] | None = None
-    """Not sent until scans get headings, so the app may guess them."""
+    """From ``/ocr/pages``, and from ``/ocr`` when the scan engine read a page: the title (level
+    1) and the headings (level 2), possibly none. Not sent by the other routes, so the app may
+    guess them."""
+    blocks: list[OcrBlock] | None = None
+    """From ``/ocr/pages`` (and ``/ocr`` with the scan engine): the blocks of ``text`` in order."""
+    left_out: list[LeftOutBlock] | None = None
+    """From ``/ocr/pages`` (and ``/ocr`` with the scan engine): the page furniture left out of
+    ``text``, in reading order."""
 
 
 class ScanWord(BaseModel):
@@ -204,6 +239,20 @@ class ScanWord(BaseModel):
     block: int = Field(ge=0)
     line: int = Field(ge=0)
     """Line index within the page."""
+    region: int | None = Field(default=None, ge=0)
+    """Index in the page's ``regions`` of the region that holds most of the word's box
+    (``/ocr/page`` with the layout detector); ``None`` when none holds it or it did not run."""
+
+
+class ScanRegion(BaseModel):
+    """A region the layout detector found on a scanned page; the box is in fractions of the page."""
+
+    label: str = Field(min_length=1, max_length=32)
+    score: float = Field(ge=0, le=1)
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    w: float = Field(ge=0, le=1)
+    h: float = Field(ge=0, le=1)
 
 
 class ScanPage(BaseModel):
@@ -213,6 +262,20 @@ class ScanPage(BaseModel):
     words: list[ScanWord] = Field(max_length=5000)
     engine: str | None = Field(default=None, max_length=64)
     """The server engine that read the words (``/ocr/page`` sets it); ``None`` for ML Kit's."""
+    regions: list[ScanRegion] = Field(default=[], max_length=200)
+    """The layout detector's regions, in its reading order; empty when it did not run."""
+    layout: str | None = Field(default=None, max_length=64)
+    """The layout detector that found ``regions``; ``None`` when it did not run."""
+
+
+class ScanPageRead(ScanPage):
+    """``/ocr/page``'s answer: the page as read, and for a photo read without a hint the picture
+    it was read from."""
+
+    image: str | None = None
+    """Only without a hint: a small grayscale WebP (data URL) of the page as the engine read it,
+    straightened, so the check screen can draw the boxes on it. Made in memory for the answer,
+    never stored, logged or cached. Not sent back to ``/ocr/pages``."""
 
 
 class OcrTextRequest(BaseModel):

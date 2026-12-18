@@ -117,8 +117,50 @@ export interface OcrResult {
   pages: number;
   /** Only when asked for (`review: true`) and the server supports it. */
   review?: { pages: OcrReviewPage[]; flags: OcrFlag[] };
-  /** The page's title when the layout found one; only from `ocrPages`. */
+  /** The page's title when the layout found one; from `ocrPages`, and from `ocr` on a server that reads it like a scan. */
   title?: string;
+  /**
+   * The title (level 1) and headings (level 2), possibly none; from `ocrPages`, and from `ocr` on
+   * a server that reads it like a scan. Absent: unknown, the app may guess.
+   */
+  outline?: OutlineEntry[];
+  /** The blocks of `text` in order (where `outline` comes). */
+  blocks?: OcrBlock[];
+  /** The page furniture left out of `text`, in reading order. */
+  left_out?: LeftOutBlock[];
+}
+
+/** A title, heading, list item or paragraph of a scan's text. `offset` is in UTF-16 code units. */
+export interface OcrBlock {
+  /** The page it starts on. */
+  page: number;
+  kind: "title" | "heading" | "list" | "para";
+  text: string;
+  offset: number;
+  /** A caption, footnote or side text the layout detector found; it stays in the text. */
+  mark?: "caption" | "footnote" | "aside";
+}
+
+/** Page furniture left out of a scan's text. */
+export interface LeftOutBlock {
+  page: number;
+  /** Why it was left out: `header`, `footer`, `number`, `head`, `sideways`, `address`, ... */
+  reason: string;
+  text: string;
+  /** Absent when it has none. */
+  box?: { page: number; x: number; y: number; w: number; h: number };
+  /** Where it would go back into the text, in UTF-16 code units. */
+  at: number;
+}
+
+/** A region the layout detector found on a scanned page; the box is in fractions of the page. */
+export interface OcrRegion {
+  label: string;
+  score: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 /** One word read on the phone (ML Kit): box in fractions of the page, confidence 0..1 or null. */
@@ -132,6 +174,8 @@ export interface OcrTextWord {
   block: number;
   /** Line index within the page. */
   line: number;
+  /** The index in the page's `regions` of the region that holds the word (`ocrPage`). */
+  region?: number;
 }
 
 /**
@@ -145,6 +189,15 @@ export interface OcrTextPage {
   words: OcrTextWord[];
   /** The server engine that read the words (`ocrPage` sets it); absent for ML Kit's. */
   engine?: string;
+  /** The layout detector's regions (`ocrPage`), in its reading order; empty when it did not run. */
+  regions?: OcrRegion[];
+  /** The layout detector that found `regions`; absent when it did not run. */
+  layout?: string;
+  /**
+   * From `ocrPage` without a hint only: a small WebP (data URL) of the page as the server read
+   * it (straightened), which the words' boxes fit. Leave it out when sending pages back.
+   */
+  image?: string;
 }
 
 /** One OCR'd page of a course job: full text plus layout blocks (box = fractions of the page). */
@@ -503,12 +556,16 @@ export class NlpClient {
     return json as T;
   }
 
-  private post<T>(path: string, body: unknown): Promise<T> {
-    return this.request<T>(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+  private post<T>(path: string, body: unknown, stop?: AbortSignal): Promise<T> {
+    return this.request<T>(
+      path,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      stop,
+    );
   }
 
   private postForm<T>(path: string, form: FormData, stop?: AbortSignal): Promise<T> {
@@ -538,6 +595,8 @@ export class NlpClient {
     ocr?: boolean;
     /** True when `ocrPage` can read a scanned page's photo; absent on servers older than it. */
     scanEngine?: boolean;
+    /** True when the page layout detector runs; absent on servers older than it. */
+    layoutDetector?: boolean;
     /** What data is installed; `speech` is the Dutch voice behind `speech()`, `listen` the
      * speech recognition behind `listen()`. */
     data?: Record<string, boolean>;
@@ -745,9 +804,9 @@ export class NlpClient {
   ocrPages(
     pages: OcrTextPage[],
     lang: OcrLang = "nl",
-    opts: { review?: boolean } = {},
+    opts: { review?: boolean; signal?: AbortSignal } = {},
   ): Promise<OcrResult> {
-    return this.post("/ocr/pages", { lang, pages, review: Boolean(opts.review) });
+    return this.post("/ocr/pages", { lang, pages, review: Boolean(opts.review) }, opts.signal);
   }
 
   /**

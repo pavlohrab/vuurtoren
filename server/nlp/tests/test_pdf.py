@@ -180,8 +180,11 @@ def test_pages_without_a_usable_text_layer_are_ocrd(monkeypatch) -> None:
 
 def test_ocr_of_a_mixed_pdf_keeps_the_text_layer(monkeypatch) -> None:
     import vuurtoren_nlp.ocr as ocr
+    from vuurtoren_nlp import scan_read
     from vuurtoren_nlp.ocr import PageRows
 
+    # The route without the scan engine; with it, see test_ocr.py's scan route tests.
+    monkeypatch.setattr(scan_read.RapidReader, "available", lambda self: False)
     monkeypatch.setattr(ocr, "ensure_engine", lambda lang: "rapidocr-nl")
     seen = []
 

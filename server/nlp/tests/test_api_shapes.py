@@ -321,8 +321,10 @@ def _ocr_text(body: Any) -> None:
 
 
 def _ocr_page(body: Any) -> None:
-    """The page's words as the engine read them, at the hint's size; no image."""
-    assert set(body) == {"n", "width", "height", "words", "engine"}, body
+    """The page's words as the engine read them, at the hint's size; no image. No regions: the
+    layout detector is off."""
+    assert set(body) == {"n", "width", "height", "words", "engine", "regions", "layout"}, body
+    assert (body["regions"], body["layout"]) == ([], None)
     assert body["engine"] == "fake"
     assert (body["width"], body["height"]) == (1000, 1400)
     assert body["words"][0]["text"] == "huis"
@@ -980,10 +982,13 @@ def fake_reader(monkeypatch: pytest.MonkeyPatch) -> None:
         def missing(self) -> str:
             return ""
 
-        def read_page(self, photo: Image.Image, hint: ScanPage | None) -> list[ScanWord]:
+        def read_page(
+            self, photo: Image.Image, hint: ScanPage | None, regions: object = ()
+        ) -> list[ScanWord]:
             return list(hint.words) if hint else []
 
     monkeypatch.setattr(scan_read, "reader", Fake)
+    monkeypatch.setenv("VUURTOREN_LAYOUT", "rules")
 
 
 @pytest.fixture
@@ -1154,6 +1159,7 @@ def test_the_options_that_do_not_show_in_openapi_are_pinned() -> None:
     assert by_path["/ocr/pages"].response_model_exclude_none is True
     assert by_path["/forms"].response_model_exclude_none is True
     assert by_path["/gloss"].response_model_exclude_unset is True
+    assert by_path["/ocr/page"].response_model_exclude_unset is True
     others = [
         p
         for p, r in by_path.items()
@@ -1166,6 +1172,7 @@ def test_the_options_that_do_not_show_in_openapi_are_pinned() -> None:
             "/ocr/pages",
             "/forms",
             "/gloss",
+            "/ocr/page",
         }
         and (r.response_model_exclude_none or r.response_model_exclude_unset)
     ]

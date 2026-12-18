@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from PIL import ImageOps
 from starlette.concurrency import run_in_threadpool
 
-from vuurtoren_nlp import scan_read
+from vuurtoren_nlp import layout_detect, scan_read
 from vuurtoren_nlp.course import COURSE_MAX_UPLOAD_BYTES, CourseOcr
 from vuurtoren_nlp.errors import InMemoryForm, ServiceError, read_upload, take_photo
 from vuurtoren_nlp.extract_url import extract_from_url
@@ -19,9 +19,11 @@ from vuurtoren_nlp.models import (
     OcrTextRequest,
     PdfExtraction,
     ScanPage,
+    ScanPageRead,
     UrlExtraction,
 )
 from vuurtoren_nlp.ocr import OCR_LANGS, load_photo, run_ocr
+from vuurtoren_nlp.ocr_review import data_url, preview_webp
 from vuurtoren_nlp.pdf import cover_thumbnail, extract_pdf
 from vuurtoren_nlp.scan_pages import run_scan_pages
 from vuurtoren_nlp.scan_text import run_text_ocr
@@ -59,6 +61,9 @@ async def ocr_endpoint(
 ) -> OcrResult:
     """OCR an image (png/jpg/webp/tiff) or a PDF. 503 if RapidOCR is not installed.
 
+    With the scan engine the pages are read like a scan, with title, headings and blocks
+    (:func:`vuurtoren_nlp.ocr.run_scan_ocr`). Every page is read in memory and dropped once read.
+
     ``review=true`` adds ``review``: page images and the words that may be misread, with
     suggestions (see :mod:`vuurtoren_nlp.ocr_review`).
     """
@@ -77,21 +82,27 @@ async def ocr_text_endpoint(req: OcrTextRequest) -> OcrResult:
     return OcrResult(**await run_in_threadpool(run_text_ocr, req.pages, req.lang, req.review))
 
 
-def _read_page(data: bytes, n: int, hint: ScanPage | None) -> ScanPage:
-    """Decode the photo, read it, and let go of the bytes and the image before answering."""
-    reader = scan_read.reader()
+def _read_page(data: bytes, n: int, hint: ScanPage | None) -> ScanPageRead:
+    """Decode the photo, read it, and let go of the bytes and the image before answering.
+    Without a hint the answer has a picture of the straightened page it read; such a photo
+    needs the layout detector, and without it is sent to ``/ocr`` with 503."""
     photo = load_photo(data)
     del data
+    img = read = None
     try:
-        # Upright first: the engine's boxes are fractions of the upright page, so is its size.
+        if hint is None and not layout_detect.ready():
+            raise ServiceError(503, "The layout detector is not here: /ocr reads this photo.")
+        # Upright first: the boxes are fractions of the upright page, so is its size.
         img = ImageOps.exif_transpose(photo)
-        words = reader.read_page(img, hint)
-        width, height = (hint.width, hint.height) if hint else img.size
-        img.close()
+        read = scan_read.page_image(img, hint)
+        page = ScanPageRead(**dict(scan_read.read_photo(read, n, hint)))
+        if hint is None:
+            page.image = data_url(preview_webp(read))
     finally:
-        photo.close()
-        del photo
-    return ScanPage(n=n, width=width, height=height, words=words, engine=reader.name)
+        for im in {id(i): i for i in (read, img, photo) if i is not None}.values():
+            im.close()
+        del photo, img, read
+    return page
 
 
 async def ocr_page_endpoint(
@@ -99,13 +110,16 @@ async def ocr_page_endpoint(
     n: Annotated[int, Form(ge=1)],
     hint: Annotated[str | None, Form()] = None,
     lang: Annotated[str, Form(pattern="^(nl)$")] = "nl",
-) -> ScanPage:
+) -> ScanPageRead:
     """One scanned page: its photo (the scanner's cleaned page) and ML Kit's words as ``hint``
     -> the words the server's engine reads, with boxes in fractions of the page, in ML Kit's
-    blocks (:mod:`vuurtoren_nlp.scan_read`). 503 without the engine.
+    blocks, and the layout detector's regions when it is here (:mod:`vuurtoren_nlp.scan_read`).
+    503 without the engine, and for a photo with no hint without the detector.
 
     The photo is read in memory: the upload is closed before reading, nothing is written to
-    disk, logged or cached, and the answer holds no image.
+    disk, logged or cached. The answer holds no image, except for a photo sent without a hint
+    (chosen on a computer): it is straightened before reading, so the answer has a small picture
+    of the page as read (``image``) for the check screen to draw the boxes on.
     """
     reader = scan_read.reader()
     if not reader.available():
@@ -123,7 +137,11 @@ async def ocr_page_endpoint(
 
 
 router.add_api_route(
-    "/ocr/page", ocr_page_endpoint, methods=["POST"], route_class_override=InMemoryForm
+    "/ocr/page",
+    ocr_page_endpoint,
+    methods=["POST"],
+    route_class_override=InMemoryForm,
+    response_model_exclude_unset=True,
 )
 
 

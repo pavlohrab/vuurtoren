@@ -9,9 +9,10 @@ import pytest
 from PIL import Image
 from scan_helpers import PAGE_H, PAGE_W, line, page
 
-from vuurtoren_nlp import rapid, scan_read
-from vuurtoren_nlp.models import ScanWord
-from vuurtoren_nlp.scan_read import place_words
+from vuurtoren_nlp import layout_detect, rapid, scan_models, scan_read
+from vuurtoren_nlp.layout_detect import Region
+from vuurtoren_nlp.models import ScanPage, ScanWord
+from vuurtoren_nlp.scan_read import place_in_regions, place_words
 
 
 def eline(text: str, x: float, y: float, *, h: float = 30, cw: float = 15) -> rapid.Line:
@@ -28,9 +29,15 @@ def engine(monkeypatch: pytest.MonkeyPatch, *lines: rapid.Line) -> None:
     monkeypatch.setattr(scan_read, "_engine_lines", lambda img: list(lines))
 
 
-def read(monkeypatch: pytest.MonkeyPatch, hint, *lines: rapid.Line) -> list[ScanWord]:
+def read(monkeypatch: pytest.MonkeyPatch, hint, *lines: rapid.Line, regions=()) -> list[ScanWord]:
     engine(monkeypatch, *lines)
-    return scan_read.RapidReader().read_page(Image.new("RGB", (PAGE_W, PAGE_H), "white"), hint)
+    img = Image.new("RGB", (PAGE_W, PAGE_H), "white")
+    return scan_read.RapidReader().read_page(img, hint, regions)
+
+
+def region(x0: float, y0: float, x1: float, y1: float, label: str = "text") -> Region:
+    """A detector region from page pixels (the page is PAGE_W x PAGE_H)."""
+    return Region(label, 0.9, x0 / PAGE_W, y0 / PAGE_H, x1 / PAGE_W, y1 / PAGE_H)
 
 
 def two_columns():
@@ -219,3 +226,192 @@ def test_a_word_is_compared_only_with_hint_words_near_it(monkeypatch: pytest.Mon
     out = place_words(grid, hint)
     assert [w.block for w in out] == sorted(w.block for w in grid)
     assert calls < 20 * len(grid)
+
+
+def test_words_take_the_region_that_holds_them(monkeypatch: pytest.MonkeyPatch) -> None:
+    regions = [region(0, 0, 1000, 300), region(1000, 0, 2000, 300), region(0, 1400, 2000, 1680)]
+    out = read(
+        monkeypatch,
+        None,
+        eline("aaa bbb", 100, 100),
+        eline("ccc", 1100, 100),
+        # 15 of its 60 pixels in region 0, 45 in region 1
+        rapid.Line([rapid.Word("eeee", 0.9, 985, 200, 1045, 230)]),
+        # 5 of its 30 pixels high in region 2: under MATCH
+        eline("rand", 100, 1675),
+        eline("ddd", 100, 2000),
+        regions=regions,
+    )
+    assert {w.text: w.region for w in out} == {
+        "aaa": 0,
+        "bbb": 0,
+        "ccc": 1,
+        "eeee": 1,
+        "rand": None,
+        "ddd": None,
+    }
+
+
+def test_without_a_hint_regions_are_the_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
+    # the detector reads the right column first: blocks follow its order, not the place
+    regions = [region(1000, 0, 2000, 300), region(0, 0, 1000, 300)]
+    out = read(
+        monkeypatch,
+        None,
+        eline("aaa bbb", 100, 100),
+        eline("ggg hhh", 1100, 100),
+        eline("ccc", 100, 150),
+        eline("los", 100, 2000),
+        regions=regions,
+    )
+    blocks = {w.text: w.block for w in out}
+    assert {k: blocks[k] for k in ("aaa", "bbb", "ccc", "ggg", "hhh")} == {
+        "aaa": 1,
+        "bbb": 1,
+        "ccc": 1,
+        "ggg": 0,
+        "hhh": 0,
+    }
+    assert blocks["los"] >= len(regions)
+    assert [w.text for w in out] == ["ggg", "hhh", "aaa", "bbb", "ccc", "los"]
+    lines = {w.text: w.line for w in out}
+    assert lines["aaa"] == lines["bbb"] != lines["ccc"]
+
+
+def test_with_a_hint_blocks_stay_mlkit(monkeypatch: pytest.MonkeyPatch) -> None:
+    across = eline("aaa bbb ccc", 100, 100)
+    across = rapid.Line(across.words + eline("ggg hhh iii", 1100, 100).words)
+    regions = [region(0, 0, 2000, 300)]
+    out = read(monkeypatch, two_columns(), across, regions=regions)
+    assert out == [
+        w.model_copy(update={"region": 0}) for w in read(monkeypatch, two_columns(), across)
+    ]
+    assert {w.text: w.block for w in out} == {
+        "aaa": 0,
+        "bbb": 0,
+        "ccc": 0,
+        "ggg": 1,
+        "hhh": 1,
+        "iii": 1,
+    }
+
+
+def test_no_regions_change_nothing() -> None:
+    words = [
+        ScanWord(text="b", x=0.6, y=0.04, w=0.02, h=0.01, block=1, line=1),
+        ScanWord(text="a", x=0.05, y=0.04, w=0.02, h=0.01, block=0, line=0),
+    ]
+    for hint in (None, page(), two_columns()):
+        assert place_in_regions(words, [], hint) == place_words(words, hint)
+
+
+def photo() -> Image.Image:
+    return Image.new("RGB", (PAGE_W, PAGE_H), "white")
+
+
+@pytest.fixture
+def detector_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(layout_detect, "available", lambda: True)
+
+
+@pytest.mark.usefixtures("detector_on")
+def test_a_photo_reads_with_its_regions(monkeypatch: pytest.MonkeyPatch) -> None:
+    engine(monkeypatch, eline("aaa bbb", 100, 100), eline("ccc", 100, 2000))
+    monkeypatch.setattr(layout_detect, "detect", lambda img: [region(0, 0, 1000, 300, "doc_title")])
+    out = scan_read.read_photo(photo(), 3, None)
+    assert (out.n, out.width, out.height) == (3, PAGE_W, PAGE_H)
+    assert out.engine == scan_read.reader().name
+    assert out.layout == layout_detect.NAME
+    assert [r.model_dump() for r in out.regions] == [
+        {
+            "label": "doc_title",
+            "score": 0.9,
+            "x": 0.0,
+            "y": 0.0,
+            "w": 0.5,
+            "h": pytest.approx(300 / PAGE_H),
+        }
+    ]
+    assert {w.text: w.region for w in out.words} == {"aaa": 0, "bbb": 0, "ccc": None}
+
+
+@pytest.mark.usefixtures("detector_on")
+def test_the_detector_runs_outside_the_engine_lock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``detect`` and the engine each take ``_run_lock`` (not re-entrant): never one inside the
+    other, or the page waits for ever."""
+
+    def free() -> None:
+        assert scan_read._run_lock.acquire(timeout=1), "the engine lock is already held"
+        scan_read._run_lock.release()
+
+    def detect(img: Image.Image) -> list[Region]:
+        free()
+        return [region(0, 0, 1000, 300)]
+
+    def lines(img: Image.Image) -> list[rapid.Line]:
+        free()
+        return [eline("aaa", 100, 100)]
+
+    monkeypatch.setattr(layout_detect, "detect", detect)
+    monkeypatch.setattr(scan_read, "_engine_lines", lines)
+    assert scan_read.read_photo(photo(), 1, None).regions
+
+
+def failing(img: Image.Image) -> list[Region]:
+    raise ValueError("geheim")
+
+
+@pytest.mark.parametrize("how", ["raises", "switched off", "failed to build", "not fetched"])
+def test_a_detector_failure_keeps_todays_page(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, how: str
+) -> None:
+    engine(monkeypatch, eline("geheim woord", 100, 100), eline("ccc", 100, 2000))
+    hint = two_columns()
+    today = ScanPage(
+        n=1,
+        width=hint.width,
+        height=hint.height,
+        words=scan_read.RapidReader().read_page(photo(), hint),
+        engine=scan_read.RapidReader.name,
+    )
+    monkeypatch.setattr(layout_detect, "_runtime_installed", lambda: True)
+    monkeypatch.setattr(layout_detect, "_build_error", None)
+    monkeypatch.setattr(scan_models, "layout_present", lambda: True)
+    monkeypatch.delenv("VUURTOREN_LAYOUT", raising=False)
+    monkeypatch.setattr(layout_detect, "detect", lambda img: [region(0, 0, 2000, 2800)])
+    if how == "raises":
+        monkeypatch.setattr(layout_detect, "detect", failing)
+    elif how == "switched off":
+        monkeypatch.setenv("VUURTOREN_LAYOUT", "rules")
+    elif how == "failed to build":
+        monkeypatch.setattr(layout_detect, "_build_error", "broken file")
+    else:
+        monkeypatch.setattr(scan_models, "layout_present", lambda: False)
+    with caplog.at_level("DEBUG"):
+        out = scan_read.read_photo(photo(), 1, hint)
+    assert out == today
+    assert (out.regions, out.layout) == ([], None)
+    assert "geheim" not in caplog.text
+
+
+def test_without_a_hint_a_line_is_cut_where_its_region_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # the engine reads across the gutter; "zz" sits in the gutter, in no region, and takes the
+    # region of the word before it (a tie goes left, as in place_words)
+    across = rapid.Line(
+        eline("aaa bbb", 100, 100).words
+        + [rapid.Word("zz", 0.9, 1010, 100, 1040, 130)]
+        + eline("ggg hhh", 1100, 100).words
+    )
+    regions = [region(0, 0, 1000, 300), region(1050, 0, 2000, 300)]
+    out = read(monkeypatch, None, across, regions=regions)
+    assert {w.text: (w.block, w.region) for w in out} == {
+        "aaa": (0, 0),
+        "bbb": (0, 0),
+        "zz": (0, None),
+        "ggg": (1, 1),
+        "hhh": (1, 1),
+    }
+    lines = {w.text: w.line for w in out}
+    assert lines["aaa"] == lines["bbb"] == lines["zz"] != lines["ggg"] == lines["hhh"]

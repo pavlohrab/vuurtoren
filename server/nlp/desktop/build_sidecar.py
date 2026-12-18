@@ -6,9 +6,9 @@ Steps: a fresh build venv from uv.lock (no dev tools), trimmed by scripts/trim_s
 with the lists in pack_policy.json, as the Docker image is, then PyInstaller with
 vuurtoren-nlp.spec. The result goes to ``apps/desktop/src-tauri/sidecar/vuurtoren-nlp/`` (bundled as
 a Tauri resource by ``tauri.sidecar.conf.json``). OCR is included: RapidOCR with its bundled
-PaddleOCR models (the ``ocr`` extra) and the scan engine's PP-OCRv5 mobile models
-(``scripts/fetch_scan_models.py``), so photo and scan import work offline from the first start
-and ``/health`` reports ``"ocr": true``.
+PaddleOCR models (the ``ocr`` extra) and the scan engine's PP-OCRv5 mobile and PP-DocLayoutV4
+models (``scripts/fetch_scan_models.py``), so photo and scan import work offline from the first
+start and ``/health`` reports ``"ocr": true``.
 
 ``--packs DIR`` also copies the data pack archives (``<name>-<version>.tar.gz`` for the packs of
 the "desktop-offline" bundle in ``pack_policy.json``, and the grammar-example cache
@@ -77,6 +77,13 @@ def copy_packs(src: Path, out: Path) -> None:
     print(f"packs: {dir_size(dest) / 1e6:.0f} MB in {dest}")
 
 
+def copy_licenses(target: Path) -> None:
+    """The Apache-2.0 text and DATA_LICENSES.md into the sidecar, as the Docker image has them:
+    the layout detector's ported code and model are Apache-2.0 (section 4(a))."""
+    shutil.copytree(NLP / "LICENSES", target / "LICENSES", dirs_exist_ok=True)
+    shutil.copyfile(NLP / "DATA_LICENSES.md", target / "DATA_LICENSES.md")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
@@ -111,8 +118,9 @@ def main() -> None:
     py = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     run(["uv", "pip", "install", "--python", str(py), PYINSTALLER], cwd=NLP, env=env)
     run([sys.executable, str(NLP / "scripts" / "trim_site_packages.py"), str(site_packages(venv))])
-    # The scan engine's models (PP-OCRv5 mobile, 12.7 MB, checksums checked) next to the
-    # installed package, where the server looks and PyInstaller collects them.
+    # The scan engine's models (PP-OCRv5 mobile, 12.7 MB, and the PP-DocLayoutV4 page layout
+    # detector, 136.8 MB; checksums checked) next to the installed package, where the server
+    # looks and PyInstaller collects them.
     run(
         [
             sys.executable,
@@ -146,6 +154,7 @@ def main() -> None:
         cwd=HERE,
         env=env,
     )
+    copy_licenses(target)
     print(f"sidecar: {dir_size(target) / 1e6:.0f} MB in {target}")
     if args.packs:
         copy_packs(args.packs, args.out)

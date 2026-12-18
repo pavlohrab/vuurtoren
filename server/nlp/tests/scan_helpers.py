@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from vuurtoren_nlp.models import ScanPage, ScanWord
+from vuurtoren_nlp.models import ScanPage, ScanRegion, ScanWord
 
 PAGE_W = 2000
 PAGE_H = 2800
@@ -24,8 +24,10 @@ def line(
     h: float = 30,
     cw: float = 15,
     conf: float = 0.9,
+    region: int | None = None,
 ) -> list[ScanWord]:
-    """One printed line: words left to right, each ``cw * len(word)`` wide, one ``cw`` between."""
+    """One printed line: words left to right, each ``cw * len(word)`` wide, one ``cw`` between;
+    ``region`` is the index of the page's region that holds it."""
     out: list[ScanWord] = []
     for word in text.split():
         w = cw * len(word)
@@ -39,14 +41,34 @@ def line(
                 h=h / PAGE_H,
                 block=block,
                 line=line,
+                region=region,
             )
         )
         x += w + cw
     return out
 
 
-def page(*lines: list[ScanWord], n: int = 1) -> ScanPage:
-    return ScanPage(n=n, width=PAGE_W, height=PAGE_H, words=[w for ln in lines for w in ln])
+def page(*lines: list[ScanWord], n: int = 1, regions: list[ScanRegion] | None = None) -> ScanPage:
+    return ScanPage(
+        n=n,
+        width=PAGE_W,
+        height=PAGE_H,
+        words=[w for ln in lines for w in ln],
+        regions=regions or [],
+        layout="pp-doclayoutv4" if regions else None,
+    )
+
+
+def region(label: str, x0: float, y0: float, x1: float, y1: float) -> ScanRegion:
+    """A detector region from ``x0, y0`` to ``x1, y1`` in pixels."""
+    return ScanRegion(
+        label=label,
+        score=0.9,
+        x=x0 / PAGE_W,
+        y=y0 / PAGE_H,
+        w=(x1 - x0) / PAGE_W,
+        h=(y1 - y0) / PAGE_H,
+    )
 
 
 def dictionary(monkeypatch: pytest.MonkeyPatch, words: set[str]) -> None:

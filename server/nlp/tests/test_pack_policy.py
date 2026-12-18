@@ -350,3 +350,11 @@ def test_start_check_fails_when_the_helper_cannot_use_the_voice() -> None:
     # An older server without the key, or no tts-nl at all, is a failure too.
     assert start_check.voice_problem(health({"state": "missing"}))
     assert start_check.voice_problem({"status": "ok"})
+
+
+def test_the_sidecar_ships_the_license_texts(tmp_path: Path) -> None:
+    """Apache-2.0 4(a): the ported PaddleX code and the detector model go out with the license,
+    as in the Docker image."""
+    build_sidecar.copy_licenses(tmp_path)
+    for name in ("LICENSES/Apache-2.0.txt", "DATA_LICENSES.md"):
+        assert (tmp_path / name).read_bytes() == (NLP / name).read_bytes()

@@ -5,14 +5,19 @@ constants and rule order unchanged; the evidence for each rule is in
 ``.plan/notes/mlkit/ocr-rules.md``. Rule names B1-B8 are that file's. Every size is measured in
 line heights (``h``) or character widths (``cw``), so the rules do not depend on the photo's
 resolution. Boxes are in pixels: the phone's page fractions times the page size.
+
+With the layout detector's regions (``ScanPage.regions``) the detector decides inside its
+regions which lines are headings, page furniture or captions (:func:`layout_page`); outside
+every region the rules decide as without it.
 """
 
 from __future__ import annotations
 
 import re
 import statistics
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 from vuurtoren_nlp.models import ScanPage
 
@@ -20,6 +25,19 @@ if TYPE_CHECKING:
     from vuurtoren_nlp.scan_dutch import Token
 
 Kind = Literal["title", "heading", "list", "para"]
+Mark = Literal["caption", "footnote", "aside"]
+
+REASONS = (
+    "head", "sideways", "address", "code", "label", "logo", "noise", "header", "footer", "number"
+)  # fmt: skip
+"""Every furniture kind a line can get, so every reason a left-out block can have: the rules'
+kinds (:func:`mark_furniture`) and the detector's page-edge classes (:func:`edge_reason`)."""
+
+
+def edge_reason(label: str) -> str:
+    """The furniture kind of a line in a detector page-edge region (``layout_detect.DROP``):
+    the label, with ``header_image`` and ``footer_image`` as ``header`` and ``footer``."""
+    return label.removesuffix("_image")
 
 
 @dataclass
@@ -35,6 +53,8 @@ class LWord:
     block: int
     line: int
     page: int = 1
+    region: int | None = None
+    """Index of the detector region that holds the word (``ScanWord.region``)."""
 
     @property
     def cy(self) -> float:
@@ -52,8 +72,7 @@ class Line:
     words: list[LWord]
     vertical: bool = False
     furniture: str = ""
-    """Empty for text, else ``head``, ``sideways``, ``address``, ``code``, ``label``, ``logo``
-    or ``noise``."""
+    """Empty for text, else one of :data:`REASONS`."""
     right: float = 0.0
     """The right edge of its column block (set by :func:`layout_page`)."""
 
@@ -87,6 +106,14 @@ class Line:
     def text(self) -> str:
         return " ".join(w.text for w in self.words)
 
+    @property
+    def region(self) -> int | None:
+        """The detector region that holds most of the line's letters (``None``: none does)."""
+        votes: dict[int | None, int] = {}
+        for w in self.words:
+            votes[w.region] = votes.get(w.region, 0) + len(w.text)
+        return max(votes, key=lambda r: (votes[r], r is None))  # a tie keeps the rules
+
     def cy_at(self, xa: float, xb: float) -> float:
         """The line's height on the page between two x positions (curved pages)."""
         ws = [w for w in self.words if w.x1 > xa and w.x0 < xb] or self.words
@@ -107,6 +134,7 @@ def words_of(page: ScanPage) -> list[LWord]:
             w.block,
             w.line,
             page.n,
+            w.region,
         )
         for w in page.words
     ]
@@ -182,16 +210,28 @@ def build_lines(words: list[LWord]) -> list[Line]:
                 ):
                     keep = list(left.words)
                     for w in right.words:
-                        # the same print read twice ("eind:" in two pieces): keep one
+                        # the same print read twice ("eind:" in two pieces): keep one. The
+                        # same print overlaps both ways, over half the smaller box across and
+                        # down; words of two printed rows (a chart) overlap across only.
                         dup = [
                             k
                             for k in keep
                             if min(k.x1, w.x1) - max(k.x0, w.x0)
                             > 0.5 * min(k.x1 - k.x0, w.x1 - w.x0)
+                            and min(k.y1, w.y1) - max(k.y0, w.y0) > 0.5 * min(k.h, w.h)
                         ]
                         if dup and gap < 0:
-                            if w.conf > dup[0].conf:
-                                keep[keep.index(dup[0])] = w
+                            k = dup[0]
+                            # When each lies mostly in the other, the surer reading stays.
+                            # Otherwise one is a piece of the other (a letter read again at a
+                            # word's end, "gingen" and "n", or a word's start, "gi" and
+                            # "gingen"), and the wider word stays.
+                            whole = min(k.x1, w.x1) - max(k.x0, w.x0) > 0.5 * max(
+                                k.x1 - k.x0, w.x1 - w.x0
+                            )
+                            better = w.conf > k.conf if whole else w.x1 - w.x0 > k.x1 - k.x0
+                            if better:
+                                keep[keep.index(k)] = w
                         else:
                             keep.append(w)
                     left.words = sorted(keep, key=lambda w: w.x0)
@@ -411,6 +451,8 @@ class Para:
     gap_above: float = 0.0
     chain: int = -1
     """Index of its column block in reading order."""
+    mark: Mark | None = None
+    """Set when the detector reads it as a caption, footnote or side text; it stays in the text."""
 
     @property
     def cw(self) -> float:
@@ -426,8 +468,13 @@ class Para:
         return sum(len(ln.words) for ln in self.lines)
 
 
-def split_paragraphs(chain: list[Line], body_cw: float = 0.0) -> list[Para]:
-    """B4, B6: paragraphs and list items inside one column block."""
+def split_paragraphs(
+    chain: list[Line], body_cw: float = 0.0, role: Callable[[Line], Hashable] | None = None
+) -> list[Para]:
+    """B4, B6: paragraphs and list items inside one column block.
+
+    With ``role`` a paragraph also ends where the role of the line changes (a detector region
+    the lines belong to)."""
     lines = [ln for ln in chain if not ln.furniture]
     if not lines:
         return []
@@ -483,7 +530,8 @@ def split_paragraphs(chain: list[Line], body_cw: float = 0.0) -> list[Para]:
             and nxt_x - left < 0.45 * h
         )
         marker = is_list and i in marks
-        if gap or size or short or indent or marker or column:
+        turn = role is not None and role(a) != role(b)
+        if gap or size or short or indent or marker or column or turn:
             paras.append(Para([b], gap_above=max(0.0, d - pitch) if gap else 0.0))
             if marker or (column and not size and not gap):
                 paras[-1].kind = "list"
@@ -536,25 +584,65 @@ class PageLayout:
 
 
 def layout_page(page: ScanPage) -> PageLayout:
-    """B1-B6 on one page: lines, body size, column blocks, furniture, paragraphs, kinds."""
+    """B1-B6 on one page: lines, body size, column blocks, furniture, paragraphs, kinds.
+
+    With the detector's regions, a line is labeled by the region that holds most of its
+    letters. In a page-edge region (``layout_detect.DROP``) it is furniture of that kind
+    (:func:`edge_reason`); in a title or heading region (``HEADING``) it is text whatever the
+    rules said, and its paragraph is the title or a heading; in a caption, footnote or side
+    text region (``MARK``) it gets the mark. Each of these regions is a paragraph of its own.
+    Inside any region the detector decides heading or paragraph: a paragraph the rules call a
+    title or heading in a region of another class is a paragraph. Outside every region the
+    rules decide as without the detector.
+    """
+    from vuurtoren_nlp.layout_detect import DROP, HEADING, MARK  # it imports this module, late
+
+    labels = [r.label for r in page.regions]
+
+    def label(ln: Line) -> str | None:
+        r = ln.region
+        return labels[r] if r is not None and r < len(labels) else None
+
+    def role(ln: Line) -> Hashable:
+        name = label(ln)
+        return (name, ln.region) if name in HEADING or name in MARK else None
+
+    def detector(chains: list[list[Line]]) -> None:
+        for ln in (ln for c in chains for ln in c):
+            name = label(ln)
+            if name in DROP:
+                ln.furniture = edge_reason(name)
+            elif name in HEADING and not ln.vertical:
+                ln.furniture = ""
+
     lines = build_lines(words_of(page))
     flat = [ln for ln in lines if not ln.vertical]
     if not flat:
         chains = [[ln] for ln in lines]
         mark_furniture(chains, page.width, page.height, 0.0)
+        detector(chains)
         return PageLayout(page.n, page.width, page.height, [], chains)
     weights = [(ln.h, len(ln.words)) for ln in flat]
     body_h = statistics.median([h for h, k in weights for _ in range(k)])
     body_cw = statistics.median([ln.cw for ln in flat for _ in range(len(ln.words))])
     chains = order_chains(chain_lines(lines))
     mark_furniture(chains, page.width, page.height, body_h)
+    detector(chains)
     paras: list[Para] = []
     for ci, chain in enumerate(chains):
         text = [ln.x1 for ln in chain if not ln.furniture]
         for ln in chain:
             ln.right = max(text, default=ln.x1)
-        for p in split_paragraphs(chain, body_cw):
+        for p in split_paragraphs(chain, body_cw, role if labels else None):
             p.chain = ci
             paras.append(p)
     classify(paras, body_cw, body_h, page.height)
+    for p in paras:
+        name = label(p.lines[0])
+        if name in HEADING:
+            p.kind = cast(Kind, HEADING[name])
+        elif name is not None and p.kind in ("title", "heading"):
+            p.kind = "para"
+        if name in MARK:
+            p.mark = cast(Mark, MARK[name])
     return PageLayout(page.n, page.width, page.height, paras, chains)

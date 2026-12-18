@@ -2587,7 +2587,9 @@ dependencies = [
 ocr = [
     { name = "onnxruntime", version = "1.23.2", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
     { name = "onnxruntime", version = "1.32.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
+    { name = "pyyaml" },
     { name = "rapidocr" },
+    { name = "shapely" },
 ]
 speech = [
     { name = "piper-tts" },
@@ -2613,8 +2615,10 @@ requires-dist = [
     { name = "piper-tts", marker = "extra == 'speech'", specifier = ">=1.3.0" },
     { name = "pypdfium2", specifier = ">=5.15.2" },
     { name = "python-multipart", specifier = ">=0.0.34" },
+    { name = "pyyaml", marker = "extra == 'ocr'", specifier = ">=6.0.3" },
     { name = "rapidocr", marker = "extra == 'ocr'", specifier = ">=3.10.0" },
     { name = "sentencepiece", specifier = ">=0.2.3" },
+    { name = "shapely", marker = "extra == 'ocr'", specifier = ">=2.2.0" },
     { name = "sherpa-onnx", specifier = ">=1.12" },
     { name = "simplemma", specifier = ">=2.0.0" },
     { name = "spacy", specifier = ">=3.8.18" },

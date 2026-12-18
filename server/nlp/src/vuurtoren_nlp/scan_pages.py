@@ -3,7 +3,9 @@
 The second half of the compare-2 prototype's ``process()`` (``.plan/notes/mlkit/
 compare-2-data/rules.py``) and the step from pages to the ``OcrResult`` the check screen reads.
 Title, headings and list items are blocks of their own; a paragraph that runs on into the next
-column or onto the next page is joined (B7 in ``ocr-rules.md``), with A1 at the break.
+column or onto the next page is joined (B7 in ``ocr-rules.md``), with A1 at the break. The
+result lists the blocks, the furniture left out and the outline, with offsets in UTF-16 code
+units.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ from vuurtoren_nlp.scan_dutch import (
     repair,
     tokens_of,
 )
-from vuurtoren_nlp.scan_layout import EDGE, Kind, PageLayout, Para, core, layout_page
+from vuurtoren_nlp.scan_layout import EDGE, Kind, Line, PageLayout, Para, core, layout_page
 from vuurtoren_nlp.scan_text import _mean
 
 
@@ -48,7 +50,7 @@ def _runs_on(prev: Para, p: Para, log: list[Repair], repairs: bool) -> bool:
     Runs on the words as read, before the repairs, so that A7 does not take the half of a
     word broken at the column or page end for a word of its own ("gemeent" for "gemeend").
     """
-    if p.kind != "para" or prev.kind != "para":
+    if p.kind != "para" or prev.kind != "para" or p.mark != prev.mark:
         return False
     a, b = prev.tokens, p.tokens
     if not (
@@ -142,10 +144,60 @@ def _box(token: Token, sizes: dict[int, tuple[int, int]]) -> dict[str, float | i
     }
 
 
+def _u16(text: str) -> int:
+    """Length of ``text`` in UTF-16 code units."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _left_out(lay: PageLayout) -> list[tuple[int, str, str, list[Line]]]:
+    """The page's furniture as (reading position, reason, text, lines): the lines of one
+    column block next to each other with one reason (and one detector region) are one."""
+    groups: list[tuple[int, str, list[Line]]] = []
+    pos = 0
+    for chain in lay.chains:
+        prev: Line | None = None
+        for ln in chain:
+            pos += 1
+            if not ln.furniture:
+                prev = None
+                continue
+            if prev is not None and (prev.furniture, prev.region) == (ln.furniture, ln.region):
+                groups[-1][2].append(ln)
+            else:
+                groups.append((pos, ln.furniture, [ln]))
+            prev = ln
+    return [
+        (pos, reason, normalize_text(" ".join(ln.text for ln in lines)), lines)
+        for pos, reason, lines in groups
+    ]
+
+
+def _positions(lay: PageLayout) -> dict[int, int]:
+    """Each line's reading position on its page (``id`` of the line -> position)."""
+    out: dict[int, int] = {}
+    for chain in lay.chains:
+        for ln in chain:
+            out[id(ln)] = len(out) + 1
+    return out
+
+
+def _lines_box(lines: list[Line], page: int, width: int, height: int) -> dict[str, float | int]:
+    x0, y0 = min(ln.x0 for ln in lines), min(ln.y0 for ln in lines)
+    x1, y1 = max(ln.x1 for ln in lines), max(ln.y1 for ln in lines)
+    return {
+        "page": page,
+        "x": x0 / width,
+        "y": y0 / height,
+        "w": (x1 - x0) / width,
+        "h": (y1 - y0) / height,
+    }
+
+
 def run_scan_pages(
     pages: Sequence[ScanPage], lang: str, review: bool, th: Thresholds
 ) -> dict[str, object]:
-    """The ``OcrResult`` dict for a scan's pages: text in reading order, title, flags.
+    """The ``OcrResult`` dict for a scan's pages: text in reading order, title, flags, blocks,
+    left-out blocks and outline.
 
     Each block's text goes through :func:`normalize_text`; blocks are joined by a blank line.
     ``confidence`` is the mean confidence of the words kept in the text. With ``review`` each
@@ -156,8 +208,11 @@ def run_scan_pages(
     sizes = {p.n: (p.width, p.height) for p in ordered}
     log: list[Repair] = []
     paras: list[Para] = []
+    lays: list[PageLayout] = []
     for page in ordered:
-        for i, p in enumerate(_paras(page, log, True)[1]):
+        lay, merged = _paras(page, log, True)
+        lays.append(lay)
+        for i, p in enumerate(merged):
             if i == 0 and paras and _runs_on(paras[-1], p, log, True):
                 continue
             paras.append(p)
@@ -167,7 +222,11 @@ def run_scan_pages(
     parts: list[str] = []
     title: str | None = None
     flags: list[dict[str, object]] = []
+    blocks: list[dict[str, object]] = []
+    positions = {k: v for lay in lays for k, v in _positions(lay).items()}
+    starts16: list[tuple[int, int, int, int]] = []  # page, reading position, start, end (UTF-16)
     offset = 0
+    offset16 = 0
     for p in paras:
         starts: dict[int, tuple[int, str]] = {}
         pieces: list[str] = []
@@ -204,13 +263,41 @@ def run_scan_pages(
                 }
             )
         parts.append(block)
+        first = p.lines[0]
+        n = first.words[0].page
+        entry: dict[str, object] = {"page": n, "kind": p.kind, "text": block, "offset": offset16}
+        if p.mark is not None:
+            entry["mark"] = p.mark
+        blocks.append(entry)
+        starts16.append((n, positions[id(first)], offset16, offset16 + _u16(block)))
         offset += len(block) + 2
+        offset16 += _u16(block) + 2
+
+    left_out: list[dict[str, object]] = []
+    end = 0  # the end of the last block of the pages so far
+    for lay in lays:
+        mine = [s for s in starts16 if s[0] == lay.n]
+        if mine:
+            end = mine[-1][3]
+        for pos, reason, text, lines in _left_out(lay):
+            if not text:
+                continue
+            at = next((s[2] for s in mine if s[1] > pos), end)
+            box = _lines_box(lines, lay.n, lay.width, lay.height)
+            left_out.append({"page": lay.n, "reason": reason, "text": text, "box": box, "at": at})
 
     kept = [w.conf for p in paras for t in p.tokens for w in t.words]
     out: dict[str, object] = {
         "text": "\n\n".join(parts),
         "confidence": round(sum(kept) / len(kept), 3) if kept else 0.0,
         "pages": len(ordered),
+        "blocks": blocks,
+        "left_out": left_out,
+        "outline": [
+            {"level": 1 if b["kind"] == "title" else 2, "text": b["text"], "char": b["offset"]}
+            for b in blocks
+            if b["kind"] in ("title", "heading")
+        ],
     }
     if title is not None:
         out["title"] = title

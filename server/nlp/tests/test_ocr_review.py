@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw, ImageFont
 
 import vuurtoren_nlp.routes.imports as app_module
-from vuurtoren_nlp import rapid
+from vuurtoren_nlp import rapid, scan_read
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.cleanup import clean_pages
 from vuurtoren_nlp.course import CourseOcr
@@ -148,7 +148,9 @@ def test_ocr_without_review_has_no_review_field(monkeypatch) -> None:
 
 
 @pytest.mark.skipif(not HAS_RAPIDOCR, reason="rapidocr not installed")
-def test_ocr_review_integration() -> None:
+def test_ocr_review_integration(monkeypatch) -> None:
+    # The route without the scan engine; with it, see test_ocr.py's scan route tests.
+    monkeypatch.setattr(scan_read.RapidReader, "available", lambda self: False)
     data = png(["Het was een rnooie dag in Amsterdarn.", "Wij gingen sarnen naar de markt."])
     r = TestClient(app).post(
         "/ocr?lang=nl&review=true", files={"file": ("p.png", data, "image/png")}

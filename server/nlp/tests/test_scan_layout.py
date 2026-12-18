@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
-from scan_helpers import PAGE_H, PAGE_W, line, page
+import ast
+import inspect
 
+from scan_helpers import PAGE_H, PAGE_W, line, page, region
+
+from vuurtoren_nlp import layout_detect
 from vuurtoren_nlp.models import ScanPage, ScanWord
 from vuurtoren_nlp.scan_layout import (
+    REASONS,
     Line,
+    LWord,
     build_lines,
     chain_lines,
     layout_page,
@@ -58,6 +64,42 @@ def test_the_same_print_read_twice_keeps_the_surer_word() -> None:
     lines = lines_of(p)
     assert len(lines) == 1
     assert [(w.text, w.conf) for w in lines[0].words] == [("eind:", 0.9)]
+
+
+def test_a_letter_read_again_does_not_replace_its_word() -> None:
+    # The engine read "Wij gingen" as one line and "n sarnen" as the next, the "n" being the
+    # last letter of "gingen" again: half of the "n" lies in "gingen", a tenth of "gingen" in it.
+    gingen = 100 + 4 * 15  # "Wij " then "gingen", 90 px wide
+    p = page(
+        line("Wij gingen", 100, 500, block=0, line=0, conf=0.62),
+        line("n sarnen", gingen + 90 - 8, 500, block=0, line=1, conf=0.95),
+    )
+    lines = lines_of(p)
+    assert len(lines) == 1
+    assert lines[0].text == "Wij gingen sarnen"
+
+
+def test_a_piece_of_a_word_ending_a_line_does_not_replace_the_word() -> None:
+    # The mirror case: the engine read "Wij gi" as one line, the piece "gi" being the start of
+    # "gingen", which opens the next line. The whole word stays, surer or not.
+    gingen = 100 + 4 * 15
+    p = page(
+        line("Wij gi", 100, 500, block=0, line=0, conf=0.95),
+        line("gingen sarnen", gingen, 500, block=0, line=1, conf=0.62),
+    )
+    lines = lines_of(p)
+    assert len(lines) == 1
+    assert lines[0].text == "Wij gingen sarnen"
+
+
+def test_words_of_two_printed_rows_that_overlap_only_across_both_stay() -> None:
+    # A chart: "1%" sits 18 px lower than "vakantieland" and 14 px into it. The pieces join into
+    # one line, but two words that do not overlap by half in height are not one print.
+    left = line("favoriete vakantieland", 100, 500, block=0, line=0)  # ends at x 430
+    right = line("1%", 416, 518, block=1, line=0, cw=8)
+    lines = lines_of(page(left, right))
+    assert len(lines) == 1
+    assert lines[0].text == "favoriete vakantieland 1%"
 
 
 def test_left_column_before_right_column() -> None:
@@ -249,3 +291,126 @@ def test_a_word_with_a_zero_height_box_does_not_break_the_reading_order() -> Non
     )
     chains = ordered(p)
     assert sum(len(c) for c in chains) == 2
+
+
+# Kinds from the layout detector's regions
+
+
+def test_a_line_in_a_paragraph_title_region_is_a_heading() -> None:
+    # a line at body size right on top of its paragraph: the rules read it as the paragraph's
+    # first line; in a paragraph_title region it is a heading, in a doc_title region the title
+    lines = [line("Het eerste deel", 100, 500, block=0, line=0, region=0)]
+    lines += [line(BODY, 100, 545 + i * 45, block=0, line=1 + i, region=1) for i in range(4)]
+    plain = layout_page(page(*lines))
+    assert [(p.kind, len(p.lines)) for p in plain.paras] == [("para", 5)]
+    for label, kind in (("paragraph_title", "heading"), ("doc_title", "title")):
+        regions = [region(label, 90, 490, 400, 540), region("text", 90, 540, 600, 760)]
+        layout = layout_page(page(*lines, regions=regions))
+        assert [(p.kind, p.lines[0].text, len(p.lines)) for p in layout.paras] == [
+            (kind, "Het eerste deel", 1),
+            ("para", BODY, 4),
+        ], label
+
+
+def test_lines_in_page_edge_regions_are_furniture_with_their_label() -> None:
+    # mid-page lines the rules keep; the detector's page-edge classes leave them out
+    labels = ("header", "footer", "number", "header_image", "footer_image")
+    lines = [line(BODY, 100, 500 + i * 45, block=0, line=i) for i in range(6)]
+    regions = []
+    for i, label in enumerate(labels):
+        y = 1000 + 200 * i
+        lines.append(line(f"Rand {label}", 100, y, block=1 + i, line=0, region=i))
+        regions.append(region(label, 90, y - 10, 600, y + 40))
+    layout = layout_page(page(*lines, regions=regions))
+    marks = {ln.text: ln.furniture for ch in layout.chains for ln in ch}
+    assert {label: marks[f"Rand {label}"] for label in labels} == {
+        "header": "header",
+        "footer": "footer",
+        "number": "number",
+        "header_image": "header",
+        "footer_image": "footer",
+    }
+    assert all(not ln.text.startswith("Rand") for p in layout.paras for ln in p.lines)
+
+
+def test_captions_footnotes_and_side_text_are_kept_and_marked() -> None:
+    labels = (("figure_title", "caption"), ("vision_footnote", "footnote"), ("aside_text", "aside"))
+    lines = [line(BODY, 100, 500 + i * 45, block=0, line=i) for i in range(6)]
+    regions = []
+    for i, (label, _) in enumerate(labels):
+        y = 1000 + 300 * i
+        lines.append(line(f"Bij {label} hoort deze zin", 100, y, block=1 + i, line=0, region=i))
+        regions.append(region(label, 90, y - 10, 900, y + 40))
+    layout = layout_page(page(*lines, regions=regions))
+    got = {p.lines[0].text: (p.kind, p.mark) for p in layout.paras}
+    assert got[BODY] == ("para", None)
+    for label, mark in labels:
+        assert got[f"Bij {label} hoort deze zin"] == ("para", mark)
+
+
+def test_without_regions_the_rules_decide_as_before() -> None:
+    title = line("Grote titel hier", 100, 300, block=0, line=0, h=60, cw=30)
+    head = line("Filosofie Magazine 2", 100, 60, block=1, line=0)
+    number = line("12", 300, 2700, block=2, line=0)
+    body = [line(BODY, 100, 450 + i * 45, block=3, line=i) for i in range(6)]
+
+    def shape(p: ScanPage) -> tuple[list[tuple[str, str | None, list[str]]], list[str]]:
+        lay = layout_page(p)
+        paras = [(q.kind, q.mark, [ln.text for ln in q.lines]) for q in lay.paras]
+        return paras, [ln.furniture for ch in lay.chains for ln in ch]
+
+    rules = shape(page(title, head, number, *body))
+    assert rules[0][0][:2] == ("title", None)
+    assert sorted(f for f in rules[1] if f) == ["head", "head"]
+    # regions elsewhere on the page leave the lines outside every region to the rules
+    other = [region("paragraph_title", 1500, 1500, 1900, 1550), region("header", 0, 0, 50, 50)]
+    assert shape(page(title, head, number, *body, regions=other)) == rules
+
+
+def _rule_kinds() -> set[str]:
+    """Every furniture kind :func:`mark_furniture` sets, read from its source."""
+    tree = ast.parse(inspect.getsource(mark_furniture).lstrip())
+    kinds = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
+            target = node.targets[0]
+            name = target.attr if isinstance(target, ast.Attribute) else getattr(target, "id", "")
+            if name in ("furniture", "kind") and node.value.value:
+                kinds.add(node.value.value)
+    return kinds
+
+
+def test_every_left_out_reason_is_listed() -> None:
+    kinds = _rule_kinds()
+    assert {"head", "sideways", "address", "code", "label", "logo", "noise"} <= kinds
+    reasons = kinds | {layout_page_reason(label) for label in layout_detect.DROP}
+    assert reasons == set(REASONS)
+
+
+def layout_page_reason(label: str) -> str:
+    """The furniture a line in a ``label`` region gets."""
+    lines = [line(BODY, 100, 500 + i * 45, block=0, line=i) for i in range(6)]
+    lines.append(line("Rand van de pagina", 100, 1200, block=1, line=0, region=0))
+    layout = layout_page(page(*lines, regions=[region(label, 90, 1190, 700, 1240)]))
+    return next(ln.furniture for ch in layout.chains for ln in ch if ln.text.startswith("Rand"))
+
+
+def test_a_rules_heading_inside_a_text_region_is_a_paragraph() -> None:
+    title = line("Grote titel hier", 100, 300, block=0, line=0, h=60, cw=30)
+    body = body_page(450, block=1)
+    assert layout_page(page(title, *body)).paras[0].kind == "title"
+    for label in ("text", "figure_title"):
+        in_text = [w.model_copy(update={"region": 0}) for w in title]
+        regions = [region(label, 90, 290, 700, 370)]
+        first = layout_page(page(in_text, *body, regions=regions)).paras[0]
+        assert (first.lines[0].text, first.kind) == ("Grote titel hier", "para"), label
+
+
+def test_a_line_split_evenly_between_a_region_and_none_keeps_the_rules() -> None:
+    """A tie is no majority: the line is in no region, whichever word comes first."""
+    for first, second in ((0, None), (None, 0)):
+        words = [
+            LWord("Kopje", 1.0, 0, 0, 50, 10, 0, 0, region=first),
+            LWord("tekst", 1.0, 60, 0, 110, 10, 0, 0, region=second),
+        ]
+        assert Line(words).region is None
