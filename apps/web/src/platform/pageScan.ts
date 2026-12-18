@@ -1,7 +1,8 @@
 /**
- * Scan pages on Android: Google's document scanner and ML Kit reading the pages on the phone
- * (the app's `pageScan` bridge, PageScanPlugin.kt). The photos stay on the phone; only the words
- * go to the language server (`NlpClient.ocrText`).
+ * Scan pages on Android: Google's document scanner and ML Kit's layout of each page, read on the
+ * phone (the app's `pageScan` bridge, PageScanPlugin.kt). Each page's photo and layout go to the
+ * learner's own server or computer, which reads the letters (`NlpClient.ocrPage`); the phone
+ * keeps the photos until the text is added or the scan is deleted.
  */
 import type { OcrTextPage } from "@app/nlp-client";
 
@@ -19,7 +20,10 @@ export interface SavedScan {
   pages: number;
 }
 
-/** A page photo for the check screen. */
+/** The long side of a page photo the server reads (its `rapid.MAX_SIDE`). */
+export const READ_SIDE = 2000;
+
+/** A page photo: for the check screen, or for the server to read. */
 interface PagePhoto {
   src: string;
   width: number;
@@ -31,7 +35,9 @@ export interface PageScanner {
   scan(): Promise<ScanStart>;
   list(): Promise<SavedScan[]>;
   read(id: string, n: number): Promise<OcrTextPage>;
-  photo(id: string, n: number): Promise<PagePhoto>;
+  /** Page `n` as a JPEG data URL: long side 1400 for the check screen, or `longSide` (200 to
+   * `READ_SIDE`) for the server to read. */
+  photo(id: string, n: number, longSide?: number): Promise<PagePhoto>;
   discard(id: string): Promise<void>;
 }
 

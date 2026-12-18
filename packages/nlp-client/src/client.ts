@@ -106,6 +106,8 @@ export interface OcrResult {
   pages: number;
   /** Only when asked for (`review: true`) and the server supports it. */
   review?: { pages: OcrReviewPage[]; flags: OcrFlag[] };
+  /** The page's title when the layout found one; only from `ocrPages`. */
+  title?: string;
 }
 
 /** One word read on the phone (ML Kit): box in fractions of the page, confidence 0..1 or null. */
@@ -121,12 +123,17 @@ export interface OcrTextWord {
   line: number;
 }
 
-/** One page read on the phone: its size in pixels and its words in reading order. */
+/**
+ * One page of a scan: its size in pixels and its words in reading order, as ML Kit read them on
+ * the phone or as `ocrPage` read them on the server.
+ */
 export interface OcrTextPage {
   n: number;
   width: number;
   height: number;
   words: OcrTextWord[];
+  /** The server engine that read the words (`ocrPage` sets it); absent for ML Kit's. */
+  engine?: string;
 }
 
 /** One OCR'd page of a course job: full text plus layout blocks (box = fractions of the page). */
@@ -435,13 +442,15 @@ export class NlpClient {
     this.timeoutMs = opts.timeoutMs ?? 120_000;
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async request<T>(path: string, init: RequestInit = {}, stop?: AbortSignal): Promise<T> {
     let res: Response;
-    const send = () =>
-      this.fetchImpl(`${this.url}${path}`, {
+    const send = () => {
+      const timeout = AbortSignal.timeout(this.timeoutMs);
+      return this.fetchImpl(`${this.url}${path}`, {
         ...init,
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: stop ? AbortSignal.any([timeout, stop]) : timeout,
       });
+    };
     try {
       try {
         res = await send();
@@ -488,8 +497,8 @@ export class NlpClient {
     });
   }
 
-  private postForm<T>(path: string, form: FormData): Promise<T> {
-    return this.request<T>(path, { method: "POST", body: form });
+  private postForm<T>(path: string, form: FormData, stop?: AbortSignal): Promise<T> {
+    return this.request<T>(path, { method: "POST", body: form }, stop);
   }
 
   private async batched<T>(
@@ -512,6 +521,8 @@ export class NlpClient {
     analyzerVersion?: string;
     /** True when the server can read photos and scanned pages. */
     ocr?: boolean;
+    /** True when `ocrPage` can read a scanned page's photo; absent on servers older than it. */
+    scanEngine?: boolean;
     /** What data is installed; `speech` is the Dutch voice behind `speech()`, `listen` the
      * speech recognition behind `listen()`. */
     data?: Record<string, boolean>;
@@ -688,6 +699,40 @@ export class NlpClient {
     opts: { review?: boolean } = {},
   ): Promise<OcrResult> {
     return this.post("/ocr/text", { lang, pages, review: Boolean(opts.review) });
+  }
+
+  /**
+   * One scanned page: its photo (the scanner's cleaned page) and ML Kit's layout as `hint`. The
+   * server's engine reads the letters, puts them in ML Kit's blocks and drops the photo; the
+   * answer is the page for `ocrPages`. 503 when the server has no engine for it (health
+   * `scanEngine` false); 404 or 405 from a server older than this route. `signal` stops the
+   * upload.
+   */
+  ocrPage(
+    n: number,
+    photo: Blob,
+    hint: OcrTextPage | null,
+    lang: OcrLang = "nl",
+    opts: { signal?: AbortSignal } = {},
+  ): Promise<OcrTextPage> {
+    const form = new FormData();
+    form.append("photo", photo, `page-${n}.jpg`);
+    form.append("n", String(n));
+    form.append("lang", lang);
+    if (hint) form.append("hint", JSON.stringify(hint));
+    return this.postForm("/ocr/page", form, opts.signal);
+  }
+
+  /**
+   * The pages of a scan as `ocrPage` read them: one text in reading order, with its title,
+   * paragraphs and the words to check. Needs no engine.
+   */
+  ocrPages(
+    pages: OcrTextPage[],
+    lang: OcrLang = "nl",
+    opts: { review?: boolean } = {},
+  ): Promise<OcrResult> {
+    return this.post("/ocr/pages", { lang, pages, review: Boolean(opts.review) });
   }
 
   /**

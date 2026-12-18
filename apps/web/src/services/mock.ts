@@ -1209,6 +1209,10 @@ export function createMockServices(
       return true;
     },
 
+    async scanNote() {
+      return null;
+    },
+
     async computerState() {
       return null;
     },

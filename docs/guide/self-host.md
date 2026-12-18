@@ -22,11 +22,11 @@ Raspberry Pi, the Sentence tab makes a few more mistakes.
 
 Set `VUURTOREN_NLP_VARIANT` in `.env` to pick one. Leave it empty for the standard one.
 
-| Variant | What it has                                                            | Pick it when                              |
-| ------- | ---------------------------------------------------------------------- | ----------------------------------------- |
-| (empty) | Everything: photos and scans, Dutch speech, the better parser          | Most servers                              |
-| `-slim` | No photos or scans and no Dutch speech from the server                 | You don't need those, and want it smaller |
-| `-full` | The standard one with the dictionary, sentences and translation inside | The server has no internet access         |
+| Variant | What it has                                                                        | Pick it when                              |
+| ------- | ---------------------------------------------------------------------------------- | ----------------------------------------- |
+| (empty) | Everything: photos and scans, Dutch speech, the better parser                      | Most servers                              |
+| `-slim` | No photos and no Dutch speech from the server; scans use the words the phone found | You don't need those, and want it smaller |
+| `-full` | The standard one with the dictionary, sentences and translation inside             | The server has no internet access         |
 
 All three download what they lack on the first start (`-full` only the voices and speech
 recognition, `-slim` not the Dutch voice, which it can't use). Settings → Data → Advanced → Server

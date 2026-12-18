@@ -251,14 +251,18 @@ the desktop sidecar have it (about 280 MB installed, 120 MB compressed: OpenCV 1
 Runtime 73 MB, models 45 MB), and the `-slim` image has no OCR. `GET /health` reports `ocr` and
 `ocrEngine`; the web app offers photos and scanned PDFs only when `ocr` is true.
 
-The Android app reads scanned pages on the phone with ML Kit and sends only the words, their
-boxes and confidences to `POST /ocr/text` (`scan_text.py`). The server rebuilds each page's text
+Before the combined route below, the Android app read scanned pages on the phone with ML Kit and
+sent only the words, their boxes and confidences to `POST /ocr/text` (`scan_text.py`). It still
+does when the server cannot read the photos: `/health` has no `scanEngine` (an older server) or
+it is false (`-slim`), or `/ocr/page` answers 404, 405 or 503. Add text then says so under Scan
+pages (`scanNote`). The server rebuilds each page's text
 from the lines and runs the same cleanup and review as `/ocr`, with ML Kit's 0-1 confidences
 mapped onto the review's 0-100 scale. This route needs no RapidOCR, so the `-slim` image has it
 too. Its review pages have no image, because the photos stay on the phone.
 
-The app reads a scan in two steps. For each page it sends the scanner's cleaned photo and ML
-Kit's words to `POST /ocr/page`. The server reads the letters with its own engine
+The app reads a scan in two steps. For each page it sends the scanner's cleaned photo (long
+side 2000, JPEG quality 90, `READ_SIDE`) and ML Kit's words to `POST /ocr/page`, one page per
+request, to the learner's own server or paired computer only. The server reads the letters with its own engine
 (`scan_read.reader()`: PP-OCRv5 mobile detection and Latin recognition through RapidOCR) and
 puts the lines it read into ML Kit's blocks, because ML Kit keeps columns apart and the engine
 does not. The photo is not straightened, so the words stay on ML Kit's boxes. The upload is
@@ -278,7 +282,8 @@ for older app builds.
 On the phone, `PageScanPlugin.kt` runs Google's document scanner (GmsDocumentScanning, up to 30
 pages, no gallery import) and reads each page with ML Kit Text Recognition (the bundled Latin
 model). `ScanWords.kt` turns ML Kit's words into page fractions with 0-1 confidences, the shape
-`/ocr/text` takes. Each scan lives in the app's private files, in `files/scans/<id>/`: the page
+`/ocr/text` takes and `/ocr/page` takes as its hint. `photo` gives a page at long side 1400 for
+the check screen, or at the side asked for (at most 2000) for `/ocr/page`. Each scan lives in the app's private files, in `files/scans/<id>/`: the page
 photos (`page-<n>.jpg`), `scan.json` (when it was made and how many pages), the words read from
 each page (`page-<n>.json`) and a `pending` marker while the scanner is open.
 `files/scans/.pending` names the scan the scanner is open for. The scanner answers through a

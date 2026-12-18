@@ -20,11 +20,19 @@ import { createLearnerCache } from "./liveLearner.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import { createLiveTexts } from "./liveTexts.js";
 import { ImportCancelledError } from "./ocrReview.js";
+import { titleFrom } from "./textTitle.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
 import { loadStarterWords } from "./starterWords.js";
 import type { AppServices } from "./types.js";
-import { OLD_COMPUTER_SCAN, OLD_SERVER_SCAN } from "./errors.js";
+import {
+  OLD_COMPUTER_SCAN,
+  OLD_SERVER_SCAN,
+  SCAN_WORDS_NO_PHOTOS,
+  SCAN_WORDS_NO_SCANS,
+  SCAN_WORDS_OLD_SERVER,
+  scanFallbackNote,
+} from "./errors.js";
 
 /** Common words the learner already knows; the rest of the text is new to them. */
 const KNOWN = ["de", "een", "in", "en", "ik", "zie", "het", "is", "mooi", "huis"];
@@ -82,12 +90,28 @@ function fakeBackend(opts: {
   analyze?: boolean;
   /** `/ocr/text`: its status (default 200) and the review flags it gives. */
   ocrText?: { status?: number; flags?: unknown[] };
+  /** The language server's `/health` scanEngine flag (absent: a server older than `/ocr/page`). */
+  scanEngine?: boolean;
+  /** `/health` answers 500. */
+  healthDown?: boolean;
+  /** `/ocr/page` and `/ocr/pages`: their status (default 200), the title and the review flags. */
+  ocrPage?: {
+    status?: number;
+    pagesStatus?: number;
+    title?: string;
+    flags?: unknown[];
+    /** The page whose upload fails: the connection is reset, or the server answers this status. */
+    failOn?: { n: number; status?: number };
+  };
 }) {
   const calls: string[] = [];
   const glossRequests: string[][] = [];
   const nlpCalls: string[] = [];
   /** The bodies sent to `/ocr/text`. */
   const ocrTextBodies: { pages: unknown[]; review: boolean }[] = [];
+  /** The forms sent to `/ocr/page`, and the bodies sent to `/ocr/pages`. */
+  const ocrPageForms: FormData[] = [];
+  const ocrPagesBodies: { pages: unknown[]; review: boolean }[] = [];
   const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     const body = (typeof init?.body === "string" ? JSON.parse(init.body) : {}) as Record<
@@ -95,16 +119,58 @@ function fakeBackend(opts: {
       unknown
     >;
     // The reader asks the server's analyzer version once per session.
+    if (u.includes("/nlp/health") && opts.healthDown)
+      return Response.json({ detail: "down" }, { status: 500 });
     if (u.includes("/nlp/health"))
       return Response.json({
         status: "ok",
         version: "test",
         ocr: opts.ocr ?? true,
+        ...(opts.scanEngine === undefined ? {} : { scanEngine: opts.scanEngine }),
         ...(opts.analyzer ? { analyzerVersion: opts.analyzer } : {}),
       });
     if (u.includes("/nlp/extract/pdf"))
       return Response.json({ text: "", title: "", pages: 1, needs_ocr: true });
     if (u.includes("/nlp/")) nlpCalls.push(u.slice(u.indexOf("/nlp/") + 4));
+    if (u.includes("/nlp/ocr/pages")) {
+      ocrPagesBodies.push(body as { pages: unknown[]; review: boolean });
+      const status = opts.ocrPage?.pagesStatus ?? 200;
+      if (status !== 200) return Response.json({ detail: "Not Found" }, { status });
+      const pages = body["pages"] as { n: number; width: number; height: number }[];
+      return Response.json({
+        text: "De vuurtoren\n\nHet huis is groot.",
+        confidence: 0.9,
+        pages: pages.length,
+        ...(opts.ocrPage?.title ? { title: opts.ocrPage.title } : {}),
+        ...(body["review"]
+          ? {
+              review: {
+                pages: pages.map((p) => ({ ...p, confidence: 0.9, image: "" })),
+                flags: opts.ocrPage?.flags ?? [],
+              },
+            }
+          : {}),
+      });
+    }
+    if (u.includes("/nlp/ocr/page")) {
+      const form = init?.body as FormData;
+      ocrPageForms.push(form);
+      const fail = opts.ocrPage?.failOn;
+      if (fail && Number(form.get("n")) === fail.n) {
+        if (fail.status === undefined) throw new TypeError("fetch failed: connection reset");
+        return Response.json({ detail: "Bad photo" }, { status: fail.status });
+      }
+      const status = opts.ocrPage?.status ?? 200;
+      if (status !== 200) return Response.json({ detail: "Not Found" }, { status });
+      const n = Number(form.get("n"));
+      return Response.json({
+        n,
+        width: 1000,
+        height: 1400,
+        words: [{ text: "Het", conf: 0.9, x: 0.1, y: 0.1, w: 0.1, h: 0.02, block: 0, line: 0 }],
+        engine: "pp-ocrv5-mobile-latin",
+      });
+    }
     if (u.includes("/nlp/ocr/text")) {
       ocrTextBodies.push(body as { pages: unknown[]; review: boolean });
       const status = opts.ocrText?.status ?? 200;
@@ -191,7 +257,7 @@ function fakeBackend(opts: {
     };
     return Response.json({ result: answer(action, params), error: null });
   });
-  return { fetchFn, calls, glossRequests, nlpCalls, ocrTextBodies };
+  return { fetchFn, calls, glossRequests, nlpCalls, ocrTextBodies, ocrPageForms, ocrPagesBodies };
 }
 
 async function setup(
@@ -638,7 +704,12 @@ describe("live scan import", () => {
       scan: vi.fn(async () => ({ cancelled: true as const })),
       list: vi.fn(async () => []),
       read: vi.fn(async (_id: string, n: number) => pageWith(n, ["Het", "huis"])),
-      photo: vi.fn(async () => ({ src: "data:image/jpeg;base64,AA", width: 10, height: 14 })),
+      photo: vi.fn(async (_id: string, _n: number, longSide?: number) => ({
+        // The photo the server reads, and the smaller one the check screen shows.
+        src: longSide ? "data:image/jpeg;base64,ABCD" : "data:image/jpeg;base64,AAAA",
+        width: 10,
+        height: 14,
+      })),
       discard: vi.fn(async () => {}),
     };
   }
@@ -661,6 +732,169 @@ describe("live scan import", () => {
     const services = createLiveServices(repo, { pageScanner: scanner });
     return { backend, repo, scanner, services };
   }
+
+  it("reads each page on the server from its photo and ML Kit's layout", async () => {
+    const { backend, repo, scanner, services } = await scanSetup({ scanEngine: true });
+    const progress: string[] = [];
+    const id = await services.importText(SCAN, (m) => progress.push(m));
+    expect(progress).toEqual(
+      expect.arrayContaining([
+        "Reading page 1 of 2…",
+        "Reading page 2 of 2…",
+        "Cleaning up and checking the text…",
+      ]),
+    );
+    expect(backend.ocrPageForms.map((f) => f.get("n"))).toEqual(["1", "2"]);
+    for (const [i, form] of backend.ocrPageForms.entries()) {
+      expect(JSON.parse(String(form.get("hint")))).toEqual(await scanner.read("s1", i + 1));
+      const photo = form.get("photo") as File;
+      expect(photo.type).toBe("image/jpeg");
+      expect(new Uint8Array(await photo.arrayBuffer())).toEqual(new Uint8Array([0, 0x10, 0x83]));
+    }
+    expect(scanner.photo).toHaveBeenCalledWith("s1", 1, 2000);
+    expect(scanner.photo).toHaveBeenCalledWith("s1", 2, 2000);
+    expect(backend.ocrPagesBodies).toHaveLength(1);
+    const sent = backend.ocrPagesBodies[0]?.pages as { n: number; engine: string }[];
+    expect(sent.map((p) => [p.n, p.engine])).toEqual([
+      [1, "pp-ocrv5-mobile-latin"],
+      [2, "pp-ocrv5-mobile-latin"],
+    ]);
+    expect(backend.ocrTextBodies).toEqual([]);
+    expect(backend.nlpCalls.filter((c) => c === "/ocr" || c.startsWith("/ocr?"))).toEqual([]);
+    expect(backend.nlpCalls.filter((c) => c.startsWith("/thumbnail"))).toEqual([]);
+    expect((await repo.getText(id))?.content).toBe("De vuurtoren\n\nHet huis is groot.");
+    expect(scanner.discard).toHaveBeenCalledTimes(1);
+  });
+
+  it("the scan is called by its title", async () => {
+    const { repo, services } = await scanSetup({
+      scanEngine: true,
+      ocrPage: { title: "De vuurtoren" },
+    });
+    expect((await repo.getText(await services.importText(SCAN)))?.title).toBe("De vuurtoren");
+    const named = await services.importText({ ...SCAN, title: "Mijn boek" });
+    expect((await repo.getText(named))?.title).toBe("Mijn boek");
+  });
+
+  it("a scan whose text was changed on the check screen is called by the checked text", async () => {
+    const { repo, services } = await scanSetup({
+      scanEngine: true,
+      ocrPage: { title: "De vuurtoren", flags: [FLAG] },
+    });
+    const kept = await services.importText(SCAN, undefined, { review: async ({ text }) => text });
+    expect((await repo.getText(kept))?.title).toBe("De vuurtoren");
+    const changed = await services.importText(SCAN, undefined, {
+      review: async () => "De zee\n\nHet huis is groot.",
+    });
+    expect((await repo.getText(changed))?.title).toBe(titleFrom("De zee\n\nHet huis is groot."));
+  });
+
+  it("the check screen shows the phone's photos of a scan the server read", async () => {
+    const { scanner, services } = await scanSetup({ scanEngine: true, ocrPage: { flags: [FLAG] } });
+    const review = vi.fn(async ({ text }: { text: string }) => text);
+    await services.importText(SCAN, undefined, { review });
+    const shown = review.mock.calls[0]?.[0] as unknown as { pages: { image: string }[] };
+    expect(shown.pages[0]?.image).toBe("data:image/jpeg;base64,AAAA");
+    expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
+  });
+
+  it("Cancel stops the page uploads", async () => {
+    const { backend, scanner, services } = await scanSetup({ scanEngine: true });
+    const cancel = new AbortController();
+    scanner.read.mockImplementation(async (_id: string, n: number) => {
+      if (n === 3) cancel.abort();
+      return pageWith(n, ["Het", "huis"]);
+    });
+    await expect(
+      services.importText({ kind: "scan", scan: { id: "s1", pages: 5 } }, undefined, {
+        signal: cancel.signal,
+      }),
+    ).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(backend.ocrPageForms.map((f) => f.get("n"))).toEqual(["1", "2"]);
+    expect(backend.ocrPagesBodies).toEqual([]);
+    expect(backend.ocrTextBodies).toEqual([]);
+    expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("a server whose health check fails still gets the photos", async () => {
+    const { backend, repo, services } = await scanSetup({ healthDown: true });
+    const id = await services.importText(SCAN);
+    expect(backend.ocrPageForms).toHaveLength(2);
+    expect(backend.ocrPagesBodies).toHaveLength(1);
+    expect((await repo.getText(id))?.content).toBe("De vuurtoren\n\nHet huis is groot.");
+  });
+
+  it("a server that reads no photos reads the scan from the phone's words", async () => {
+    const { backend, repo, services } = await scanSetup({ scanEngine: false });
+    const id = await services.importText(SCAN);
+    expect(backend.ocrPageForms).toEqual([]);
+    expect(backend.ocrTextBodies).toHaveLength(1);
+    expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
+  });
+
+  it("a server without /ocr/page reads the scan from the phone's words", async () => {
+    const { backend, repo, scanner, services } = await scanSetup({
+      scanEngine: true,
+      ocrPage: { status: 404 },
+    });
+    const id = await services.importText(SCAN);
+    expect(backend.ocrPageForms).toHaveLength(1);
+    expect(backend.ocrTextBodies).toHaveLength(1);
+    expect(backend.ocrTextBodies[0]?.pages).toHaveLength(2);
+    expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
+    expect(scanner.discard).toHaveBeenCalledTimes(1);
+  });
+
+  it("a page that fails to upload reads the whole scan from the phone's words", async () => {
+    for (const status of [undefined, 413]) {
+      const { backend, repo, scanner, services } = await scanSetup({
+        scanEngine: true,
+        ocrPage: { failOn: status === undefined ? { n: 7 } : { n: 7, status } },
+      });
+      const progress: string[] = [];
+      const id = await services.importText({ kind: "scan", scan: { id: "s1", pages: 8 } }, (m) =>
+        progress.push(m),
+      );
+      expect(backend.ocrPageForms.map((f) => f.get("n"))).toEqual([
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+      ]);
+      expect(backend.ocrPagesBodies).toEqual([]);
+      expect(backend.ocrTextBodies[0]?.pages).toHaveLength(8);
+      expect(progress).toContain(scanFallbackNote(7));
+      expect((await repo.getText(id))?.content).toBe("Het huis is groot.");
+      expect(scanner.discard).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("a page photo that is not a JPEG keeps the scan", async () => {
+    const { backend, scanner, services } = await scanSetup({ scanEngine: true });
+    scanner.photo.mockImplementation(async () => ({
+      src: "https://example.org/page.jpg",
+      width: 10,
+      height: 14,
+    }));
+    await expect(services.importText(SCAN)).rejects.toThrow();
+    expect(backend.ocrPageForms).toEqual([]);
+    expect(scanner.discard).not.toHaveBeenCalled();
+  });
+
+  it("the Photo tab's note says when scanned pages are read from the phone's words", async () => {
+    for (const [scanEngine, ocr, note] of [
+      [true, true, null],
+      [false, true, SCAN_WORDS_NO_SCANS],
+      [false, false, SCAN_WORDS_NO_PHOTOS],
+      [undefined, true, SCAN_WORDS_OLD_SERVER],
+    ] as const) {
+      const { services } = await scanSetup(scanEngine === undefined ? {} : { scanEngine, ocr });
+      expect(await services.scanNote()).toBe(note);
+    }
+  });
 
   it("reads every page on the phone, sends only words, and adds the text", async () => {
     const { backend, repo, scanner, services } = await scanSetup();
@@ -691,7 +925,7 @@ describe("live scan import", () => {
     const shown = review.mock.calls[0]?.[0] as unknown as {
       pages: { image: string; width: number; height: number }[];
     };
-    expect(shown.pages[0]?.image).toBe("data:image/jpeg;base64,AA");
+    expect(shown.pages[0]?.image).toBe("data:image/jpeg;base64,AAAA");
     expect(shown.pages[0]?.width).toBe(10);
     expect(scanner.photo).toHaveBeenCalledWith("s1", 1);
   });

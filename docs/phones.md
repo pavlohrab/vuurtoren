@@ -18,8 +18,8 @@ are on the same Wi-Fi and Vuurtoren is open on the computer.
 | Get a new text from your computer                    | No          | On the same Wi-Fi                                      | When both can reach the server |
 | Add and prepare a new text on your phone             | No          | On the same Wi-Fi, with Vuurtoren open on the computer | Yes                            |
 
-With a server, **Add text → Photo → Scan pages** scans printed pages with Google's scanner and
-reads them on the phone. Only the text goes to the server. A phone paired with your computer can
+With a server, **Add text → Photo → Scan pages** scans printed pages with Google's scanner. The
+photos go only to your server, which reads the text and then deletes them. A phone paired with your computer can
 scan too, while both are on the same Wi-Fi and Vuurtoren is open on the computer. See
 [Add a text](guide/reading.md#add-a-text).
 
