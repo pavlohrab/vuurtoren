@@ -783,6 +783,18 @@ describe("live text import", () => {
     );
     expect(await services.ocrAvailable()).toBe(false);
   });
+  it("a chosen photo is read as a page only by a server with the layout detector", async () => {
+    for (const [server, pages] of [
+      [{ layoutDetector: true }, true],
+      [{ layoutDetector: false }, false],
+      [{}, false],
+      [{ healthDown: "unreachable" as const }, false],
+    ] as const) {
+      const { repo, services } = await setup(fakeBackend(server));
+      expect(await services.readsPhotoPages()).toBe(pages);
+      await repo.close();
+    }
+  });
 });
 
 describe("live scan import", () => {
@@ -1821,6 +1833,57 @@ describe("live scan import", () => {
       await services.importText(PHOTO, undefined, { review: keep, careful: true });
       expect(image).toHaveBeenCalledWith(PHOTO.file);
       expect(careful).toHaveBeenCalledTimes(1);
+    });
+
+    it("careful: a page with no blocks is not sent and stays as read", async () => {
+      const careful = vi.fn(async () => corrected);
+      const { services } = await carefulSetup(
+        { ocrPage: { blocks: BLOCKS.filter((b) => b.page !== 2) } },
+        careful,
+      );
+      const review = vi.fn(keep);
+      await services.importText({ kind: "scan", scan: { id: "s1", pages: 3 } }, undefined, {
+        review,
+        careful: true,
+      });
+      expect(careful).toHaveBeenCalledTimes(2);
+      expect(review.mock.calls[0]?.[0].careful).toEqual([
+        { n: 1, outcome: corrected },
+        { n: 2, outcome: { status: "unchanged", reason: "empty" } },
+        { n: 3, outcome: corrected },
+      ]);
+    });
+
+    it("careful: a photo whose pages all stayed as read opens no check screen without flags", async () => {
+      const careful = vi.fn(async () => ({ status: "unchanged", reason: "not-json" }) as never);
+      const { repo, services } = await carefulSetup(
+        { layoutDetector: true, ocrPage: { blocks: BLOCKS.slice(0, 1) } },
+        careful,
+      );
+      const review = vi.fn(keep);
+      const id = await services.importText(PHOTO, undefined, { review, careful: true });
+      expect(careful).toHaveBeenCalledTimes(1);
+      expect(review).not.toHaveBeenCalled();
+      expect((await repo.getText(id))?.content).toBe("De vuurtoren\n\nHet huis is groot.");
+    });
+
+    it("careful: a photo the server reads the old way is not sent, and the check screen says so", async () => {
+      const careful = vi.fn(async () => corrected);
+      const { services } = await carefulSetup(
+        {
+          layoutDetector: true,
+          ocrPage: { status: 503 },
+          ocrResult: { review: { pages: [], flags: [FLAG] } },
+        },
+        careful,
+      );
+      const review = vi.fn(keep);
+      await services.importText(PHOTO, undefined, { review, careful: true });
+      expect(careful).not.toHaveBeenCalled();
+      expect(review.mock.calls[0]?.[0].carefulSkipped).toBe(true);
+      // Not ticked: nothing to say.
+      await services.importText(PHOTO, undefined, { review });
+      expect(review.mock.calls[1]?.[0].carefulSkipped).toBeUndefined();
     });
   });
 });

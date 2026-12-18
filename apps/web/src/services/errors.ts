@@ -94,6 +94,9 @@ export const SCAN_WORDS_NO_SCANS_COMPUTER =
 /** Progress note when one page's photo failed to upload or was refused mid-scan. */
 export const scanFallbackNote = (n: number): string =>
   `Page ${n} could not be read from its photo, so Vuurtoren reads the whole scan from the words your phone found.`;
+/** The check screen of a photo that careful mode was ticked for, read the old way (`/ocr`). */
+export const CAREFUL_SKIPPED =
+  "The sentences were not made better with AI, because the server that prepares texts can't read this photo page by page.";
 /** Said where a language server was expected and does not answer. */
 export const NO_LANGUAGE_SERVER_SAID =
   "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.";

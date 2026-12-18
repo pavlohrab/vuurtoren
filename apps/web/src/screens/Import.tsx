@@ -30,7 +30,11 @@ import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
 import { NoTextFound, emptyPagesLine } from "./import/NoTextFound.js";
 import { scanUnavailableLine, type ScanUnavailable } from "../platform/pageScan.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
-import { ADD_TEXTS_ELSEWHERE, NO_LANGUAGE_SERVER_SAID } from "../services/errors.js";
+import {
+  ADD_TEXTS_ELSEWHERE,
+  CAREFUL_SKIPPED,
+  NO_LANGUAGE_SERVER_SAID,
+} from "../services/errors.js";
 import { DOWNLOAD_URL } from "../platform/demoSite.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { useImportServer } from "../platform/importServer.js";
@@ -239,6 +243,9 @@ function usePagePictures(doc: OcrReviewDoc | undefined) {
   };
 }
 
+/** The texts being added that were started with careful mode ticked: Retry keeps it. */
+const carefulJobs = new Set<string>();
+
 /**
  * Add text: paste, a web page, a PDF, a photo, or a story written by the AI provider. Shows
  * progress, then opens the reader.
@@ -346,6 +353,14 @@ export function ImportScreen() {
     queryFn: () => services.carefulStatus(),
     refetchOnMount: "always",
   }).data;
+  // A chosen photo goes to careful mode only when the server reads it as a page.
+  const photoPages =
+    useQuery({
+      queryKey: ["reads-photo-pages"],
+      queryFn: () => services.readsPhotoPages(),
+      refetchOnMount: "always",
+      retry: false,
+    }).data === true;
   const [careful, setCareful] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -417,15 +432,18 @@ export function ImportScreen() {
   const ready = input() !== null && !serverAway;
 
   // The import runs in textImports, so leaving the page does not stop it or hide it.
-  const run: ImportRun = (payload, { onProgress, ...opts }) =>
-    services.importText(payload, onProgress, {
-      ...opts,
-      ...(careful &&
-      carefulStatus?.available &&
-      (payload.kind === "image" || payload.kind === "scan")
-        ? { careful: true }
-        : {}),
-    });
+  const runWith =
+    (carefulRun: boolean): ImportRun =>
+    (payload, { onProgress, ...opts }) =>
+      services.importText(payload, onProgress, {
+        ...opts,
+        ...(carefulRun ? { careful: true } : {}),
+      });
+  /** Careful mode for `payload`: ticked, available, and a photo or a scan. */
+  const carefulFor = (payload: ImportInput) =>
+    careful &&
+    carefulStatus?.available === true &&
+    (payload.kind === "image" || payload.kind === "scan");
 
   /** Open the new text once it is ready, if the learner is still here. */
   const follow = async (done: Promise<string>, kind: ImportInput["kind"]) => {
@@ -459,7 +477,10 @@ export function ImportScreen() {
     if (!payload) return;
     setScanError(null);
     setScanKept(null);
-    await follow(textImports.start(payload, run).done, payload.kind);
+    const carefulRun = carefulFor(payload);
+    const job = textImports.start(payload, runWith(carefulRun));
+    if (carefulRun) carefulJobs.add(job.id);
+    await follow(job.done, payload.kind);
   };
 
   /** Whether a text other than `except` (No text found's scan, being canceled) is prepared. */
@@ -536,7 +557,7 @@ export function ImportScreen() {
   );
   // Scan pages and Choose photo only; like Check the Dutch on Write with AI.
   const carefulTick = carefulStatus?.available ? (
-    <label className="row" style={{ gap: 8, alignItems: "flex-start" }}>
+    <label className="import-check">
       <input
         type="checkbox"
         checked={careful}
@@ -617,6 +638,11 @@ export function ImportScreen() {
               : undefined
           }
         />
+        {doc.carefulSkipped ? (
+          <p className="k-hint" role="note" style={{ margin: 0 }}>
+            {CAREFUL_SKIPPED}
+          </p>
+        ) : null}
         <OcrReview
           value={state}
           onChange={(next) => setReview({ ...review, state: next })}
@@ -691,13 +717,18 @@ export function ImportScreen() {
     image: !pageScan ? (
       <div className="stack">
         {titleField}
-        {readsPhotos ? carefulTick : null}
+        {readsPhotos && photoPages ? carefulTick : null}
         {readsPhotos ? <FilePick kind="image" file={imageFile} onFile={setImageFile} /> : null}
       </div>
     ) : (
       <div className="stack">
         {titleField}
-        {scanState === "checking" || (!scanState?.ok && !readsPhotos) ? null : carefulTick}
+        {/* Scan pages reads every page as a page; a chosen file needs the server to. */}
+        {scanState === "checking"
+          ? null
+          : scanState?.ok || (readsPhotos && photoPages)
+            ? carefulTick
+            : null}
         {scanState === "checking" ? null : scanState?.ok ? (
           <>
             <div className="row">
@@ -849,7 +880,11 @@ export function ImportScreen() {
                   // Not while the server can't be reached: the text waits, as Add text does.
                   busy={busy || serverAway}
                   onRetry={() => {
-                    if (!serverAway) void follow(textImports.retry(job.id, run), job.kind);
+                    if (!serverAway)
+                      void follow(
+                        textImports.retry(job.id, runWith(carefulJobs.has(job.id))),
+                        job.kind,
+                      );
                   }}
                 />
               ))}

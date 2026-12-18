@@ -532,6 +532,11 @@ export interface AppServices
   /** Can the language server read photos and scanned pages? (its `/health` says; false when unreachable) */
   ocrAvailable(): Promise<boolean>;
   /**
+   * Does the language server read a chosen photo as a scan's page (health `layoutDetector`)?
+   * Careful mode needs that. False when it does not answer.
+   */
+  readsPhotoPages(): Promise<boolean>;
+  /**
    * Android: the Photo tab's note when the server or computer that adds texts can't read the
    * photos of scanned pages, so it reads them from the words found on the phone. Null when it
    * reads the photos, or does not answer.

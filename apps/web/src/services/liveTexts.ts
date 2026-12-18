@@ -569,9 +569,9 @@ export function createLiveTexts({
       ...(r.left_out ? { leftOut: r.left_out } : {}),
     });
     /**
-     * Careful mode, when ticked: each page of `r` that has blocks goes with its photo
-     * (`image(n)`) to the AI provider, one after the other. A page that fails stays as we read
-     * it; Cancel stops them all.
+     * Careful mode, when ticked: each page of `r` goes with its photo (`image(n)`) to the AI
+     * provider, one after the other. A page with no blocks is not sent, and one that fails stays
+     * as we read it ("unchanged"); Cancel stops them all.
      */
     const carefulPass = async (
       r: OcrResult,
@@ -582,7 +582,10 @@ export function createLiveTexts({
       const done: { n: number; outcome: CarefulOutcome }[] = [];
       for (let n = 1; n <= pages; n++) {
         const blocks = (r.blocks ?? []).filter((b) => b.page === n);
-        if (blocks.length === 0) continue;
+        if (blocks.length === 0) {
+          done.push({ n, outcome: { status: "unchanged", reason: "empty" } });
+          continue;
+        }
         if (opts.signal?.aborted) throw new ImportCancelledError();
         onProgress?.(`Correcting page ${n} of ${pages} with AI…`);
         let outcome: CarefulOutcome;
@@ -623,7 +626,8 @@ export function createLiveTexts({
       };
     };
     /** OCR, then (when asked for and something looks misread) the learner's review. */
-    const recognise = async (file: File): Promise<Read> => {
+    /** `photo`: a chosen photo, whose careful mode (when ticked) is skipped on this path. */
+    const recognise = async (file: File, photo = false): Promise<Read> => {
       const r = await client.ocr(file, "nl", file.name, { review: Boolean(opts.review) });
       if (!opts.review || !r.review || r.review.flags.length === 0) return asRead(r);
       onProgress?.("Waiting for you to check the text…");
@@ -632,6 +636,7 @@ export function createLiveTexts({
         flags: r.review.flags,
         pages: r.review.pages,
         ...layoutOf(r),
+        ...(photo && opts.careful ? { carefulSkipped: true as const } : {}),
       });
       if (checked === null) throw new ImportCancelledError();
       return fromCheck(r, checked);
@@ -650,7 +655,7 @@ export function createLiveTexts({
      * so the boxes fit), or, from a server that sends no picture, the photo on the computer.
      */
     const readPhoto = async (file: File): Promise<Read> => {
-      if ((await healthOrNull())?.layoutDetector !== true) return recognise(file);
+      if ((await healthOrNull())?.layoutDetector !== true) return recognise(file, true);
       let page: OcrTextPage;
       try {
         page = await client.ocrPage(
@@ -662,7 +667,7 @@ export function createLiveTexts({
         );
       } catch (e) {
         if (e instanceof NlpError && [404, 405, 415, 422, 503].includes(e.status ?? 0))
-          return recognise(file);
+          return recognise(file, true);
         throw e;
       }
       const { image, ...read } = page;
@@ -674,7 +679,8 @@ export function createLiveTexts({
       const changes = await carefulPass(r, 1, () => carefulImage(image ?? file));
       const flags = r.review?.flags ?? [];
       // Careful mode's changes are shown on the check screen, also with no word to check.
-      if (!opts.review || (flags.length === 0 && !changes.careful?.length)) return asRead(r);
+      const changed = changes.careful?.some((c) => c.outcome.status !== "unchanged");
+      if (!opts.review || (flags.length === 0 && !changed)) return asRead(r);
       onProgress?.("Waiting for you to check the text…");
       let url: string | undefined;
       try {

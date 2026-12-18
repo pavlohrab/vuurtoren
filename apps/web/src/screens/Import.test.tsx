@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { currentDevice } from "../platform/index.js";
 import {
+  CAREFUL_SKIPPED,
   COMPUTER_AWAY,
   NO_LANGUAGE_SERVER_SAID,
   SCAN_WORDS_NO_PHOTOS,
@@ -175,10 +176,21 @@ describe("Careful mode on Add text", () => {
     await user.click(screen.getByRole("tab", { name: "Photo" }));
     expect(await screen.findByRole("checkbox", { name: LABEL })).toBeVisible();
     cleanup();
-    setup("/import?tab=photo", {
-      carefulStatus: async () => ({ available: false, provider: "Mistral" }),
-    });
+    const unavailable = vi.fn(async () => ({ available: false, provider: "Mistral" }));
+    setup("/import?tab=photo", { carefulStatus: unavailable });
     await screen.findByLabelText("Choose a photo or drop it here");
+    await waitFor(() => expect(unavailable).toHaveResolved());
+    await act(async () => {});
+    expect(screen.queryByRole("checkbox", { name: LABEL })).toBeNull();
+    cleanup();
+    // A server that reads a chosen photo the old way: careful mode would not run.
+    const oldWay = vi.fn(async () => false);
+    const status = vi.fn(available);
+    setup("/import?tab=photo", { carefulStatus: status, readsPhotoPages: oldWay });
+    await screen.findByLabelText("Choose a photo or drop it here");
+    await waitFor(() => expect(oldWay).toHaveResolved());
+    await waitFor(() => expect(status).toHaveResolved());
+    await act(async () => {});
     expect(screen.queryByRole("checkbox", { name: LABEL })).toBeNull();
   });
 
@@ -193,14 +205,10 @@ describe("Careful mode on Add text", () => {
     expect(await screen.findByRole("checkbox", { name: LABEL })).not.toBeChecked();
   });
 
-  it("careful: without the tick no page goes to the provider", async () => {
-    const carefulCorrect = vi.fn();
+  // That nothing is sent without it is tested in live.test.ts ("careful mode").
+  it("careful: without the tick the import is not careful", async () => {
     const importText = vi.fn(async () => new Promise<string>(() => {}));
-    const user = setup("/import?tab=photo", {
-      carefulStatus: available,
-      carefulCorrect,
-      importText,
-    });
+    const user = setup("/import?tab=photo", { carefulStatus: available, importText });
     await screen.findByRole("checkbox", { name: LABEL });
     await user.upload(
       screen.getByLabelText("Choose a photo or drop it here"),
@@ -213,7 +221,72 @@ describe("Careful mode on Add text", () => {
       expect.anything(),
       expect.not.objectContaining({ careful: true }),
     ]);
-    expect(carefulCorrect).not.toHaveBeenCalled();
+  });
+
+  it("careful: Retry keeps the tick of the first try", async () => {
+    const importText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("The server did not answer."))
+      .mockReturnValue(new Promise<string>(() => {}));
+    const user = setup("/import?tab=photo", { carefulStatus: available, importText });
+    const tick = await screen.findByRole("checkbox", { name: LABEL });
+    await user.click(tick);
+    await user.upload(
+      screen.getByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    await user.click(tick);
+    expect(tick).not.toBeChecked();
+    await user.click(retry);
+    await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
+    expect(importText.mock.calls[1]?.[2]).toMatchObject({ careful: true });
+  });
+
+  it("careful: a tick before Retry does not make the retry careful", async () => {
+    const importText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("The server did not answer."))
+      .mockReturnValue(new Promise<string>(() => {}));
+    const user = setup("/import?tab=photo", { carefulStatus: available, importText });
+    const tick = await screen.findByRole("checkbox", { name: LABEL });
+    await user.upload(
+      screen.getByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    await user.click(tick);
+    await user.click(retry);
+    await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
+    expect(importText.mock.calls[1]?.[2]).not.toMatchObject({ careful: true });
+  });
+
+  it("careful: the check screen says when the photo was not sent", async () => {
+    const box = { page: 1, x: 0, y: 0, w: 0.1, h: 0.1 };
+    const importText = vi.fn(
+      async (_i: unknown, _p: unknown, opts: { review?: (d: unknown) => Promise<unknown> }) => {
+        await opts.review?.({
+          text: "Het huis.",
+          flags: [
+            { start: 4, end: 8, word: "huis", reason: "low", conf: 0.3, suggestions: [], box },
+          ],
+          pages: [{ n: 1, confidence: 0.9, image: "data:,", width: 10, height: 14 }],
+          carefulSkipped: true,
+        });
+        return new Promise<string>(() => {});
+      },
+    ) as unknown as AppServices["importText"];
+    const user = setup("/import?tab=photo", { carefulStatus: available, importText });
+    await user.click(await screen.findByRole("checkbox", { name: LABEL }));
+    await user.upload(
+      screen.getByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await screen.findByRole("heading", { name: "Check the text" });
+    expect(screen.getByText(CAREFUL_SKIPPED)).toBeVisible();
   });
 
   it("careful: with the tick the import is careful", async () => {
@@ -395,6 +468,8 @@ describe("Scan pages on Android", () => {
     const user = phone({
       importText,
       carefulStatus: async () => ({ available: true, provider: "Anthropic" }),
+      // Scan pages reads every page as a page, whatever a chosen photo needs.
+      readsPhotoPages: async () => false,
     });
     await user.click(
       await screen.findByRole("checkbox", { name: /Make the sentences better with AI/ }),

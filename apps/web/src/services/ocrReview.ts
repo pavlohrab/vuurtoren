@@ -72,6 +72,8 @@ export interface OcrReviewDoc {
   leftOut?: LeftOutBlock[];
   /** Careful mode: what the AI provider made of each page sent, in page order. */
   careful?: { n: number; outcome: CarefulOutcome }[];
+  /** Careful mode was ticked, but the photo was read the old way (`/ocr`), so none was sent. */
+  carefulSkipped?: true;
 }
 
 /** The text the learner checked, and its headings. */

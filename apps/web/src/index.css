@@ -2145,6 +2145,18 @@
 .import-page > form {
   max-width: var(--w-read);
 }
+/* Careful mode's tick: the box stays beside its two lines on a phone too. */
+.import-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.import-check input {
+  margin-top: 4px;
+  flex: none;
+  accent-color: var(--accent);
+}
 /* Simplify this part: Dutch text in the reading face, small sentence-case labels. */
 .reader-ai-h {
   font-family: var(--font-ui);

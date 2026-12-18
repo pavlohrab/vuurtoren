@@ -459,6 +459,7 @@ export function createLiveSettings({
     | "connectAnki"
     | "ocrAvailable"
     | "scanNote"
+    | "readsPhotoPages"
     | "computerState"
     | "analysisPlace"
     | "languageConnection"
@@ -556,6 +557,14 @@ export function createLiveSettings({
     async ocrAvailable(): Promise<boolean> {
       try {
         return (await (await importNlp()).client.health()).ocr === true;
+      } catch {
+        return false;
+      }
+    },
+
+    async readsPhotoPages(): Promise<boolean> {
+      try {
+        return (await (await importNlp()).client.health()).layoutDetector === true;
       } catch {
         return false;
       }
