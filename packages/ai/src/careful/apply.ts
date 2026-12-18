@@ -32,7 +32,7 @@ export interface CarefulResult {
   reread?: string;
 }
 
-/** The share of the words we read that a reply may lose; above it the ops that lose words are refused. */
+/** The share of the page's words a reply may lose; above it the ops that lose words are refused. */
 const MAX_LOSS = 0.3;
 /** A page with fewer words than this is read again whole. */
 const POOR_WORDS = 20;
@@ -84,17 +84,19 @@ interface Live extends CarefulBlock {
 /**
  * Applies a reply's corrections to the page, in order. Port of apply_fix.py with its guards: a
  * fix needs its `from` in the block as it stands; an op naming a block or left-out block that is
- * not there is refused; an insert may not take an id of the page as sent, nor a number. When the
- * page's words after the ops, less the words brought in, fall below 70% of the words we read (the
- * blocks plus the left-out text restored), every op that leaves fewer words than it found is
- * refused: drops, and rewrites and fixes that empty or shrink. If the page is still below 70%
- * then, the whole reply is refused. A `reread` stops and hands back its Markdown.
+ * not there is refused; an insert may not take an id of the page as sent, nor a number; an order
+ * must name every block on the page. When the result keeps fewer than 70% of the words of the
+ * page's blocks (the overlap of the two word lists, so restored left-out text and words brought in
+ * count for nothing), every op that leaves fewer words than it found is refused: drops, and
+ * rewrites and fixes that empty or shrink. If the page is still below 70% then, the whole reply is
+ * refused. A `reread` stops and hands back its Markdown; a reply with one is not guarded, since
+ * the page as sent is what stands next to the second reading.
  */
 export function applyCorrections(p: CarefulPage, ops: Correction[]): CarefulResult {
   const first = run(p, ops, true);
-  if (!short(first)) return first.result;
+  if (first.reread !== undefined || !short(p, first)) return first;
   const second = run(p, ops, false);
-  if (!short(second)) return second.result;
+  if (!short(p, second)) return second;
   return {
     blocks: p.blocks.map((b) => ({ ...b })),
     leftOut: [...p.leftOut],
@@ -104,10 +106,11 @@ export function applyCorrections(p: CarefulPage, ops: Correction[]): CarefulResu
   };
 }
 
-/** True when a run keeps less than 70% of the words we read, not counting words brought in. */
-function short({ result, read }: { result: CarefulResult; read: number }): boolean {
-  const kept = result.blocks.reduce((n, b) => n + toks(b.text).length, 0);
-  return kept - result.broughtIn.length < (1 - MAX_LOSS) * read;
+/** True when a result keeps less than 70% of the words of the page's blocks, copy for copy. */
+function short(p: CarefulPage, result: CarefulResult): boolean {
+  const page = p.blocks.flatMap((b) => toks(b.text));
+  const lost = minus(page, count(result.blocks.flatMap((b) => toks(b.text)))).length;
+  return page.length - lost < (1 - MAX_LOSS) * page.length;
 }
 
 /** The copies of words in `blocks` beyond what the page's blocks and left-out blocks hold. */
@@ -124,11 +127,7 @@ export function isPoorPage(p: CarefulPage, flags: number): boolean {
   return words < POOR_WORDS || flags / words >= POOR_FLAGS;
 }
 
-function run(
-  p: CarefulPage,
-  ops: Correction[],
-  allowLoss: boolean,
-): { result: CarefulResult; read: number } {
+function run(p: CarefulPage, ops: Correction[], allowLoss: boolean): CarefulResult {
   const pos = new Map(p.blocks.map((b, i) => [b.id, i]));
   const inPage = (ids: string[]): string[] =>
     [...new Set(ids)].sort((a, b) => (pos.get(a) ?? 0) - (pos.get(b) ?? 0));
@@ -195,18 +194,14 @@ function run(
       }
       case "insert": {
         const at = anchor(op.after);
-        const taken =
-          /^\d+$/.test(op.id) ||
-          !op.id.trim() ||
-          restoreIds.has(op.id) ||
-          pos.has(op.id) ||
-          get(op.id);
+        const id = op.id.trim();
+        const taken = /^\d+$/.test(id) || !id || restoreIds.has(id) || pos.has(id) || get(id);
         if (!at || taken || !op.text.trim()) return void refused.push(op);
-        blocks.splice(at.index, 0, { id: op.id, kind: op.kind, text: op.text, at: at.at });
+        blocks.splice(at.index, 0, { id, kind: op.kind, text: op.text, at: at.at });
         return change({
           i,
           op: op.op,
-          block: op.id,
+          block: id,
           blocks: at.at,
           kind: op.kind,
           before: "",
@@ -215,8 +210,8 @@ function run(
       }
       case "order": {
         const named = op.ids.map(get);
-        if (op.ids.length === 0 || new Set(op.ids).size !== op.ids.length || named.some((b) => !b))
-          return void refused.push(op);
+        const full = op.ids.length === blocks.length && new Set(op.ids).size === op.ids.length;
+        if (op.ids.length === 0 || !full || named.some((b) => !b)) return void refused.push(op);
         const moved = named as Live[];
         const before = blocks.filter((b) => op.ids.includes(b.id));
         blocks = [...moved, ...blocks.filter((b) => !op.ids.includes(b.id))];
@@ -310,9 +305,5 @@ function run(
     broughtIn: broughtInWords(p, kept),
   };
   if (reread !== undefined) result.reread = reread;
-  const read = [...p.blocks, ...p.leftOut.filter((_, k) => restored.has(k + 1))].reduce(
-    (n, b) => n + toks(b.text).length,
-    0,
-  );
-  return { result, read };
+  return result;
 }

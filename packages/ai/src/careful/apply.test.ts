@@ -307,9 +307,9 @@ describe("applyCorrections", () => {
     it("order, in page order whatever order the model wrote", () => {
       const r = applyCorrections(page, [
         { op: "merge", b: ["5", "6"] },
-        { op: "order", ids: ["7", "5", "2"] },
+        { op: "order", ids: ["7", "5", "2", "1", "3", "4", "8", "9"] },
       ]);
-      expect(r.changes[1]?.blocks).toEqual(["2", "5", "6", "7"]);
+      expect(r.changes[1]?.blocks).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
       expect(r.blocks.slice(0, 3).map((b) => b.id)).toEqual(["7", "5", "2"]);
     });
   });
@@ -336,7 +336,7 @@ describe("applyCorrections, review fixes", () => {
     const list: Correction[] = [
       { op: "insert", after: "1", id: "d1", kind: "para", text: "Nieuw." },
       { op: "restore", d: 1, after: "2" },
-      { op: "order", ids: ["d1", "1"] },
+      { op: "order", ids: ["d1", "1", "2", "3", "4", "5", "6", "7", "8", "9"] },
       { op: "insert", after: "1", id: "0", kind: "para", text: "Nieuw." },
       { op: "insert", after: "1", id: "3", kind: "para", text: "Nieuw." },
       { op: "insert", after: "1", id: "n1", kind: "para", text: " " },
@@ -505,7 +505,7 @@ describe("applyCorrections, PR 7 review", () => {
   });
 
   it("counts restored left-out text in the words we read, so a restore cannot cover a drop", () => {
-    // 84 page words plus 5 restored; dropping 29 keeps 60 of 89, below 70%.
+    // Dropping 29 of the 84 page words keeps 55, below 70%; the 5 restored words do not count.
     const list: Correction[] = [
       { op: "restore", d: 2, after: "9" },
       { op: "drop", b: "8" },
@@ -523,15 +523,66 @@ describe("applyCorrections, PR 7 review", () => {
       { op: "drop", b: "9" },
       { op: "insert", after: "8", id: "9", kind: "para", text: "Bezoek onze site." },
       { op: "insert", after: "8", id: "12", kind: "para", text: "Bezoek onze site." },
+      { op: "insert", after: "8", id: " 4", kind: "para", text: "Bezoek onze site." },
     ];
     const r = applyCorrections(page, list);
-    expect(r.refused).toEqual([list[1], list[3], list[4]]);
+    expect(r.refused).toEqual([list[1], list[3], list[4], list[5]]);
     expect(r.blocks.map((b) => b.id)).toEqual(["1", "2", "3", "5", "6", "7", "8"]);
   });
 
   it("a fix whose from is twice in the block changes the first", () => {
     const r = applyCorrections(page, [{ op: "fix", b: "8", from: "over", to: "OVER" }]);
     expect(text("8", r)).toContain("kletst OVER haar rnoestuin en over de egel");
+  });
+});
+
+describe("applyCorrections, PR 7 re-review", () => {
+  const AD = Array.from({ length: 78 }, (_, k) => `korting${k}`);
+  const withAd: CarefulPage = {
+    ...page,
+    leftOut: [...page.leftOut, { reason: "other", text: AD.join(" ") }],
+  };
+
+  it("restored left-out text does not count toward the 70%, so it cannot cover a big drop", () => {
+    const list: Correction[] = [{ op: "restore", d: 3, after: "9" }, ...ops(replyBigDrop)];
+    const r = applyCorrections(withAd, list);
+    expect(r.refused).toEqual(list.slice(1));
+    expect(r.blocks.map((b) => b.id)).toEqual([...page.blocks.map((b) => b.id), "d3"]);
+  });
+
+  it("refuses a reply that swaps the page's words for left-out words", () => {
+    let k = 0;
+    const list = page.blocks.map((b): Correction => {
+      const n = b.text.split(" ").length;
+      const text = AD.slice(k, k + n).join(" ");
+      k += n;
+      return { op: "rewrite", b: b.id, text };
+    });
+    const r = applyCorrections(withAd, list);
+    expect(r.refused).toEqual(list);
+    expect(r.blocks).toEqual(page.blocks);
+  });
+
+  it("a reply with a reread is not guarded, so the second reading still happens", () => {
+    const list: Correction[] = [
+      ...page.blocks.map((b): Correction => ({
+        op: "rewrite",
+        b: b.id,
+        text: b.text
+          .split(" ")
+          .map(() => "zoemer")
+          .join(" "),
+      })),
+      { op: "reread", markdown: "# Kop" },
+    ];
+    expect(applyCorrections(page, list).reread).toBe("# Kop");
+  });
+
+  it("refuses an order that does not name every block on the page", () => {
+    const list: Correction[] = [{ op: "order", ids: ["9", "1"] }];
+    const r = applyCorrections(page, list);
+    expect(r.refused).toEqual(list);
+    expect(r.blocks).toEqual(page.blocks);
   });
 });
 
