@@ -1408,6 +1408,100 @@ describe("a phone and its computer at home", () => {
     expect(server.paired).toHaveLength(1);
   });
 
+  /** A phone joined to its computer at HOME; `answer` stands in for the computer's sync answers. */
+  async function phoneAtHome() {
+    const clock = { t: Date.UTC(2026, 10, 25, 9) };
+    const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");
+    const [HOME, FP] = ["https://192.168.1.20:47120", "ab".repeat(32)];
+    const laptop = await device("aaaaaaaaaaaa", server.fetch, clock);
+    await laptop.sync.services.setUpSync(
+      { kind: "server", url: HOME, token: "ksync_phone" },
+      "start",
+      PASS,
+      "Laptop",
+    );
+    const state: { answer: (() => Response) | null; pair: (() => Response) | null } = {
+      answer: null,
+      pair: null,
+    };
+    const desktop = {
+      fetch: async (req: {
+        url: string;
+        method: string;
+        headers: Record<string, string>;
+        body?: Uint8Array;
+      }) => {
+        const pairing = req.url.endsWith("/api/sync/pair");
+        const r =
+          pairing && state.pair
+            ? state.pair()
+            : !pairing && state.answer
+              ? state.answer()
+              : await server.fetch(req.url, {
+                  method: req.method,
+                  headers: req.headers,
+                  body: req.body ? new TextDecoder().decode(req.body) : null,
+                });
+        return {
+          status: r.status,
+          headers: Object.fromEntries(r.headers),
+          body: new Uint8Array(await r.arrayBuffer()),
+        };
+      },
+    } as unknown as NonNullable<Parameters<typeof createLiveSync>[0]["desktop"]>;
+    const tokens = memTokens();
+    await tokens.save("ksync_phone");
+    const phone = await device("bbbbbbbbbbbb", server.fetch, clock, {
+      tokens,
+      phone: true,
+      desktop,
+    });
+    await phone.sync.services.setUpSync(
+      { kind: "server", url: HOME, token: "", kept: true, pinned: FP },
+      "join",
+      PASS,
+      "Phone",
+    );
+    const scan = (services = phone.sync.services) =>
+      services.connectServer({ server: HOME, code: "ABCDE-FGHJK", pinned: FP }, "");
+    return { server, phone, tokens, state, scan, FP };
+  }
+
+  it.each([
+    [503, { ok: false, error: "The server is starting. Try again in a moment." }],
+    [429, { ok: false, error: "Too many tries. Wait a minute." }],
+  ])(
+    "a %i to the same computer's new code keeps the place and does not pair",
+    async (status, body) => {
+      const { server, phone, tokens, state, scan, FP } = await phoneAtHome();
+      state.answer = () => Response.json(body, { status, headers: { "retry-after": "1" } });
+      await expect(scan()).rejects.toThrow();
+      expect(server.paired).toEqual([]);
+      expect(tokens.token).toBe("ksync_phone");
+      expect(await phone.sync.services.syncStatus()).toMatchObject({
+        place: { computer: true, pinned: FP },
+      });
+    },
+  );
+
+  it("a refused token pairs again; a pairing the computer never says yes to keeps the place", async () => {
+    const { server, phone, tokens, state, scan, FP } = await phoneAtHome();
+    await tokens.save("ksync_removed");
+    const { services } = phone.reopen();
+    state.pair = () =>
+      Response.json({ ok: false, error: "Nobody said yes on the computer." }, { status: 403 });
+    await expect(scan(services)).rejects.toThrow(/Nobody said yes/);
+    expect(server.paired).toEqual([]);
+    expect(await services.syncStatus()).toMatchObject({
+      place: { computer: true, pinned: FP },
+    });
+    // Now someone says yes: the phone is paired again.
+    state.pair = null;
+    expect(await scan(services)).toMatchObject({ error: null });
+    expect(server.paired).toHaveLength(1);
+    expect(tokens.token).toBe("ksync_phone");
+  });
+
   it("a phone that lost its token for the computer says so", async () => {
     const clock = { t: Date.UTC(2026, 10, 25, 9) };
     const server = pairingServer(new Map(), "ksync_phone", "ABCDE-FGHJK");

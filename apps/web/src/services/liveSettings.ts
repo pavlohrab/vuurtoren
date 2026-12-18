@@ -18,8 +18,6 @@ import {
   COMPUTER_NO_LANGUAGE_SERVER,
   COMPUTER_UNPAIRED,
   OLD_COMPUTER,
-  OLD_COMPUTER_SCAN,
-  OLD_SERVER_SCAN,
   OurError,
   SCAN_WORDS_NO_PHOTOS,
   SCAN_WORDS_NO_PHOTOS_COMPUTER,
@@ -44,19 +42,17 @@ const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 /**
  * The Photo tab's note for a server (or the paired computer, `computer`) whose `/health` says it
  * can't read a scanned page's photo: `scanEngine` false (no engine; `ocr` says whether it reads
- * other photos) or absent (older than `/ocr/text` too, so it reads no scans: update it). Null
- * when it reads them, or gave no answer (`health` null).
+ * other photos). Null when it reads them, gave no answer (`health` null), or has no `scanEngine`:
+ * builds of 17 Dec read scans through `/ocr/text` all the same, and 0.4.3, which has no
+ * `/ocr/text`, says to update by its 404 there when a scan is sent.
  */
 export function scanNoteFor(
   health: { scanEngine?: boolean; ocr?: boolean } | null,
   computer: boolean,
 ): string | null {
-  if (!health || health.scanEngine === true) return null;
-  if (health.scanEngine === false && health.ocr === true)
-    return computer ? SCAN_WORDS_NO_SCANS_COMPUTER : SCAN_WORDS_NO_SCANS;
-  if (health.scanEngine === false)
-    return computer ? SCAN_WORDS_NO_PHOTOS_COMPUTER : SCAN_WORDS_NO_PHOTOS;
-  return computer ? OLD_COMPUTER_SCAN : OLD_SERVER_SCAN;
+  if (health?.scanEngine !== false) return null;
+  if (health.ocr === true) return computer ? SCAN_WORDS_NO_SCANS_COMPUTER : SCAN_WORDS_NO_SCANS;
+  return computer ? SCAN_WORDS_NO_PHOTOS_COMPUTER : SCAN_WORDS_NO_PHOTOS;
 }
 
 export const DEFAULT_NLP_URL = (import.meta.env["VITE_NLP_URL"] as string | undefined) ?? "/nlp";

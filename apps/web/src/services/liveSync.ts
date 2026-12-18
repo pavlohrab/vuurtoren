@@ -17,11 +17,14 @@ import {
   type SyncStore,
   type VuurtorenRepository,
   OtherDataError,
+  SealedFileError,
+  WrongPassphraseError,
   changePassphrase,
   checkKey,
   createVault,
   fromBase64,
   holdsVuurtorenData,
+  isForbidden,
   isRefused,
   keyFromRaw,
   listDevices,
@@ -113,11 +116,17 @@ export type ComputerLink =
       syncHealth?: string;
     }
   | { unusable: string };
-/** No answer came at all (offline, a firewall, a wrong address), as opposed to an answer. */
-const outOfReach = (e: unknown): boolean =>
-  e instanceof TypeError ||
-  (e instanceof SyncPlaceError && e.unreachable) ||
-  (typeof e === "object" && e !== null && "status" in e && e.status === null);
+/**
+ * Whether the paired computer's answer turns this phone away, so its new code pairs it again: a
+ * refused or forbidden token, other sync data there, or a key that does not open it. Anything
+ * else (a 503 while it starts, a 429) passes, and the phone stays paired.
+ */
+const turnedAway = (e: unknown): boolean =>
+  isRefused(e) ||
+  isForbidden(e) ||
+  e instanceof OtherDataError ||
+  e instanceof WrongPassphraseError ||
+  e instanceof SealedFileError;
 
 /** How long the check whether a phone's computer is there waits for it, in seconds. Longer than
  * the computer's own wait on its language server (`PHONE_HEALTH_WAIT` in proxy.rs, 2 s). */
@@ -869,7 +878,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
           const pinned = await proveComputer(home, link.code, deps.desktop.probe);
           if (pinned) link = { server: home, code: link.code, pinned };
         }
-        let now = read();
+        const now = read();
+        /** The same computer pairs this phone again: its place is replaced once that worked. */
+        let repairing = false;
         const there = placeName("pinned" in link && link.pinned ? "computer" : "server");
         onProgress?.(`Reaching ${there}…`);
         // The same computer at a new address (its certificate is the same): only the address
@@ -892,9 +903,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
               await run(moved, await keyFromRaw(key), onProgress);
               synced = true;
             } catch (e) {
-              // Out of reach for now (a firewall, the Wi-Fi): the new address stays saved and
-              // sync tries it again. Any answer that turns this phone away pairs again, below.
-              if (outOfReach(e)) throw e;
+              // Out of reach for now (a firewall, the Wi-Fi), or busy (a 503 while it starts, a
+              // 429): the new address stays saved and sync tries it again. Only an answer that
+              // turns this phone away pairs again, below.
+              if (!turnedAway(e)) throw e;
             }
           }
           if (synced) {
@@ -902,14 +914,14 @@ export function createLiveSync(deps: LiveSyncDeps) {
             return status(read());
           }
           // The computer doesn't take this phone any more (it was removed there, or the key is
-          // gone): pair again with the new code. The data here and this device stay the same.
-          write(null);
-          now = null;
+          // gone): pair again with the new code. The data here and this device stay the same,
+          // and so does the place until the new pairing has worked.
+          repairing = true;
         }
         // One place per device. A phone linked to its computer takes only that computer's code
         // (the move above): another computer's code, even one that works there, waits for Stop
         // syncing, so a QR code someone else made can't move the phone's data.
-        if (now)
+        if (now && !repairing)
           throw new Error(
             now.place.kind === "server" && now.place.pinned && "pinned" in link && link.pinned
               ? "This is a different computer. To connect to it, choose Stop syncing first."
@@ -947,6 +959,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           } catch {
             // Ignored here: setting up reads the server again (`connect`) and shows the error.
           }
+          if (repairing) write(null);
           writePaired({ url: paired.url, name, empty });
           return status(null);
         }

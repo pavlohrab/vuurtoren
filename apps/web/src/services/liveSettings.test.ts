@@ -8,8 +8,6 @@ import {
   COMPUTER_NO_TOKEN,
   COMPUTER_UNPAIRED,
   OLD_COMPUTER,
-  OLD_COMPUTER_SCAN,
-  OLD_SERVER_SCAN,
   SCAN_WORDS_NO_PHOTOS,
   SCAN_WORDS_NO_PHOTOS_COMPUTER,
   SCAN_WORDS_NO_SCANS,
@@ -666,12 +664,14 @@ describe("language health asks the server the calls use", () => {
 });
 
 describe("the note on scanned pages read from the phone's words", () => {
-  it("names the server or the computer, and says to update only an older one", () => {
+  it("names the server or the computer; an older one has no note until its 404", () => {
     expect(scanNoteFor({ scanEngine: true }, false)).toBeNull();
     expect(scanNoteFor({ scanEngine: true }, true)).toBeNull();
-    // Older than /ocr/text too (0.4.3): it reads no scans at all.
-    expect(scanNoteFor({}, false)).toBe(OLD_SERVER_SCAN);
-    expect(scanNoteFor({}, true)).toBe(OLD_COMPUTER_SCAN);
+    // No scanEngine: builds of 17 Dec read scans through /ocr/text, so no "update" note here;
+    // only a 404 there (0.4.3) says to update, when a scan is sent.
+    expect(scanNoteFor({}, false)).toBeNull();
+    expect(scanNoteFor({}, true)).toBeNull();
+    expect(scanNoteFor({ ocr: true }, false)).toBeNull();
     expect(scanNoteFor({ scanEngine: false, ocr: false }, false)).toBe(SCAN_WORDS_NO_PHOTOS);
     expect(scanNoteFor({ scanEngine: false, ocr: false }, true)).toBe(
       SCAN_WORDS_NO_PHOTOS_COMPUTER,

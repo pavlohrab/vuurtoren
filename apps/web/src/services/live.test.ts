@@ -1022,7 +1022,8 @@ describe("live scan import", () => {
       [true, true, null],
       [false, true, SCAN_WORDS_NO_SCANS],
       [false, false, SCAN_WORDS_NO_PHOTOS],
-      [undefined, true, OLD_SERVER_SCAN],
+      // No scanEngine (built on 17 Dec): its /ocr/text reads the scan, so no "update" note.
+      [undefined, true, null],
     ] as const) {
       const { services } = await scanSetup(scanEngine === undefined ? {} : { scanEngine, ocr });
       expect(await services.scanNote()).toBe(note);
