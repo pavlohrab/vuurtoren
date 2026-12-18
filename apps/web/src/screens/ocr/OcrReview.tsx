@@ -395,7 +395,8 @@ export function OcrReview({
     ...(headings && !showOutline && editingAll === null
       ? [{ label: "Mark headings", onSelect: () => setMarking(true) }]
       : []),
-    ...more,
+    // Skip review and the rest would drop what is typed in the box.
+    ...(editingAll === null ? more : []),
   ];
 
   const summary =

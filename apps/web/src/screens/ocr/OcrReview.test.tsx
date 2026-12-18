@@ -14,6 +14,7 @@ import {
   reviewText,
 } from "../../services/ocrReview.js";
 import { reasonLabel } from "./LeftOut.js";
+import type { MenuItem } from "../library/MenuButton.js";
 import { OcrReview } from "./OcrReview.js";
 
 function Pages({ flags = [] }: { flags?: OcrFlag[] }) {
@@ -309,6 +310,7 @@ function Check({
   flags = [],
   actions = null,
   allowTextEdit = false,
+  more,
   seen,
 }: {
   text?: string;
@@ -317,6 +319,7 @@ function Check({
   flags?: OcrFlag[];
   actions?: React.ReactNode;
   allowTextEdit?: boolean;
+  more?: MenuItem[];
   seen?: (s: ReviewState) => void;
 }) {
   const [value, setValue] = useState(() => initReview(text, flags, layout));
@@ -331,6 +334,7 @@ function Check({
       image={(n) => ({ src: "p" + n, width: 10, height: 14 })}
       headings={headings}
       allowTextEdit={allowTextEdit}
+      {...(more ? { more } : {})}
       actions={actions}
     />
   );
@@ -517,6 +521,17 @@ describe("OcrReview outline and left-out blocks", () => {
     expect(screen.queryByRole("button", { name: "Add text" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("button", { name: "Add text" })).toBeInTheDocument();
+  });
+
+  it("offers the screen's menu items only when the whole text is not being edited", async () => {
+    const user = userEvent.setup();
+    render(<Check allowTextEdit more={[{ label: "Skip review", onSelect: () => {} }]} />);
+    const more = screen.getByRole("button", { name: "More for this text" });
+    await user.click(more);
+    await user.click(await screen.findByRole("menuitem", { name: "Edit the whole text" }));
+    const still = screen.queryByRole("button", { name: "More for this text" });
+    if (still) await user.click(still);
+    expect(screen.queryByRole("menuitem", { name: "Skip review" })).toBeNull();
   });
 
   it("says which edge a line at the edge of the page is on", () => {
