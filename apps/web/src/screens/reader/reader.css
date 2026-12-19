@@ -2374,3 +2374,119 @@ dl.card-meaning dd,
     margin-bottom: calc(22px + var(--safe-bottom, 0px));
   }
 }
+
+/* The bookmark ribbon (annotations/Ribbon.tsx): outlined without a bookmark, filled with one.
+   It stands right of ⋯, the same size and on its centre line, in the bar and in the float of the
+   bars-down page, so it never moves when the bars come and go. */
+.ribbon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ribbon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ribbon-icon {
+  display: block;
+  overflow: visible;
+  transform: translateY(-3px);
+  transition: transform var(--dur) var(--ease-out);
+}
+.ribbon[aria-pressed="true"] .ribbon-icon {
+  transform: none;
+}
+.ribbon:active .ribbon-icon {
+  translate: 0 1px;
+}
+.ribbon-line {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+  transition:
+    opacity var(--dur-fast) var(--ease-in-out),
+    stroke var(--dur-fast) var(--ease-out);
+}
+.ribbon-fill {
+  fill: var(--accent);
+  clip-path: inset(0 0 100% 0);
+  transition:
+    clip-path var(--dur-fast) var(--ease-in-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+.ribbon[aria-pressed="true"] .ribbon-line {
+  opacity: 0;
+}
+.ribbon[aria-pressed="true"] .ribbon-fill {
+  clip-path: inset(0);
+  transition:
+    clip-path var(--dur) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .ribbon:hover .ribbon-line {
+    stroke: var(--ink);
+  }
+  .ribbon[aria-pressed="true"]:hover .ribbon-fill {
+    opacity: 0.8;
+  }
+}
+/* In the bar: the size of ⋯ (.rbar-btn). */
+.rbar-tools > .ribbon {
+  width: 32px;
+  height: 32px;
+}
+@media (pointer: coarse) {
+  .rbar-tools > .ribbon {
+    width: 44px;
+    height: 44px;
+  }
+}
+/* Bars down: the ribbon in the corner, ⋯ to its left. */
+:root[data-book-bare] .book-margin:has(.book-margin-ribbon) {
+  padding-right: 92px;
+}
+.book-margin-ribbon {
+  position: absolute;
+  right: 8px;
+}
+.book-margin:has(.book-margin-ribbon) .book-margin-more {
+  right: 48px;
+}
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book-bare] .book-margin:has(.book-margin-ribbon) {
+    padding-right: 86px;
+  }
+  :root[data-book-bare] .book-margin-ribbon {
+    width: 34px;
+    height: 32px;
+  }
+  :root[data-book-bare] .book-margin:has(.book-margin-ribbon) .book-margin-more {
+    right: 42px;
+  }
+  /* Not marked, it takes the band's quiet gray; marked, the full fill. */
+  :root[data-book-bare] .book-margin-ribbon[aria-pressed="false"] {
+    opacity: 0.7;
+  }
+  /* A 44 px finger target around the small button, without moving anything. */
+  .book-margin-ribbon::after {
+    content: "";
+    position: absolute;
+    inset: -6px -5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ribbon-icon,
+  .ribbon-line,
+  .ribbon-fill,
+  .ribbon[aria-pressed="true"] .ribbon-fill {
+    transition: none;
+  }
+}

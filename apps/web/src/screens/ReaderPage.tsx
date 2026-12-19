@@ -20,6 +20,9 @@ import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import { useOutline } from "./reader/useOutline.js";
+import { bookmarkPlace } from "./reader/annotations/places.js";
+import { Ribbon } from "./reader/annotations/Ribbon.js";
+import { useAnnotations } from "./reader/annotations/useAnnotations.js";
 import {
   formLine,
   glossTargets,
@@ -27,6 +30,7 @@ import {
   type HelpLevel,
   helpLevel,
   hitsInSentence,
+  paragraphStarts,
   relabelKey,
   type SegmentPlan,
   type SentencePairs,
@@ -378,6 +382,59 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Where the flow opens: the saved word, else the start of the resume segment. */
   const flowStart = plan ? { char: startPlace?.char ?? plan.segment.charStart } : null;
   const { onOpen, savePlaceSoon, onPass, forgetPlace } = usePlaceSave(textId, plans, current);
+
+  // Bookmarks: the ribbon marks the paragraph at the top (Scroll) or the page's first paragraph
+  // (Book), and shows filled while the screen holds a bookmarked paragraph.
+  const annotations = useAnnotations(textId);
+  const canBookmark = services.addAnnotation != null && services.removeAnnotation != null;
+  const content = data?.text.content;
+  const starts = useMemo(() => (content ? paragraphStarts(content) : []), [content]);
+  const charOf = (i: number) => data?.tokens[i]?.start;
+  /** The words on screen; in Scroll the opening place until the reader scrolls. */
+  const ribbonAnchor: FlowAnchor | null =
+    at ?? (flowStart ? { first: null, i: -1, char: flowStart.char, last: null } : null);
+  const ribbonPlace = ribbonAnchor
+    ? bookmarkPlace(starts, ribbonAnchor, book ? "book" : "scroll", charOf)
+    : null;
+  const screenEnd = book && ribbonAnchor?.last != null ? charOf(ribbonAnchor.last) : undefined;
+  const bookmarksHere =
+    ribbonPlace === null
+      ? []
+      : annotations.bookmarks.filter((a) =>
+          screenEnd !== undefined
+            ? a.start >= ribbonPlace && a.start <= screenEnd
+            : a.start === ribbonPlace,
+        );
+  const ribbonLabel = book ? "Bookmark this page" : "Bookmark this paragraph";
+  /** A bookmark being saved: a quick second tap waits for it. */
+  const bookmarking = useRef(false);
+  const toggleBookmark = () => {
+    if (!canBookmark || ribbonPlace === null || content === undefined || bookmarking.current)
+      return;
+    const here = bookmarksHere[0];
+    if (here) {
+      annotations.remove(here, "You removed the bookmark.");
+      return;
+    }
+    const end = starts.find((s) => s > ribbonPlace) ?? content.length;
+    const segment = plans?.findIndex(
+      (p) => ribbonPlace >= p.segment.charStart && ribbonPlace < p.segment.charEnd,
+    );
+    bookmarking.current = true;
+    annotations
+      .add({
+        textId,
+        kind: "bookmark",
+        start: ribbonPlace,
+        end: ribbonPlace,
+        segment: segment === undefined || segment < 0 ? current : segment,
+        quote: content.slice(ribbonPlace, end).trimEnd().slice(0, 80),
+      })
+      .catch((e: unknown) => toast("Could not save the bookmark", errorText(e)))
+      .finally(() => {
+        bookmarking.current = false;
+      });
+  };
   // The session calls these only from events and effects, so they may use what is defined below.
   const session = useReadingSession({
     textId,
@@ -576,6 +633,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   });
   /** Turns the page (set below, once the page's navigation is known). */
   const stepRef = useRef<(dir: 1 | -1) => void>(() => {});
+  /** The ribbon's tap, for the B key: only while the text is open, not on the finish screen. */
+  const bookmarkRef = useRef(toggleBookmark);
+  useEffect(() => {
+    bookmarkRef.current = flow && !complete ? toggleBookmark : () => {};
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
@@ -617,6 +679,18 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       ) {
         e.preventDefault();
         setReadingFocus((v) => !v);
+        return;
+      }
+      if (
+        (e.key === "b" || e.key === "B") &&
+        !typing &&
+        !t?.closest(OVERLAY_SELECTOR) &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        bookmarkRef.current();
         return;
       }
       if (e.key === "?" && !typing && !t?.closest(OVERLAY_SELECTOR)) {
@@ -1595,6 +1669,13 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     }
                     onShortcuts={() => setShortcutsOpen(true)}
                   />
+                  {flow && canBookmark ? (
+                    <Ribbon
+                      marked={bookmarksHere.length > 0}
+                      label={ribbonLabel}
+                      onToggle={toggleBookmark}
+                    />
+                  ) : null}
                 </span>
                 {/* On a computer the way back is always in the bar; the phone has ‹ or tabs. */}
                 <UpLink to="/" className="rbar-home">
@@ -1718,6 +1799,15 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             >
               <MoreHorizontal size={18} aria-hidden />
             </button>
+            {canBookmark ? (
+              <Ribbon
+                className="book-margin-ribbon"
+                marked={bookmarksHere.length > 0}
+                label={ribbonLabel}
+                onToggle={toggleBookmark}
+                tabIndex={bare ? 0 : -1}
+              />
+            ) : null}
           </div>
         ) : null}
         {book ? (

@@ -485,3 +485,119 @@ describe("headings", () => {
     expect(document.querySelector(".k-head")).toBeNull();
   });
 });
+
+describe("bookmark ribbon", () => {
+  const CONTENT_P1 = "Vandaag staat zij vroeg op";
+  /** The text's bookmarks, as the services hold them. */
+  const bookmarks = async (s: AppServices) =>
+    (await s.annotations!("t-utrecht")).filter((a) => a.kind === "bookmark");
+  /** Services that count recordLookup calls. */
+  const counting = (calls: string[]) => (s: AppServices) => ({
+    ...s,
+    recordLookup: async (textId: string, key: string) => {
+      calls.push(key);
+      return s.recordLookup(textId, key);
+    },
+  });
+
+  it("Scroll: a tap bookmarks the paragraph of the top word, a second tap removes it with Undo", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const lookups: string[] = [];
+    const { services } = setup(counting(lookups));
+    const content = (await services.getReading("t-utrecht"))!.text.content;
+    const p1 = content.indexOf(CONTENT_P1);
+    const ribbon = await screen.findByRole("button", { name: "Bookmark this paragraph" }, SLOW);
+    expect(ribbon).toHaveAttribute("aria-pressed", "false");
+
+    // At the top: the first paragraph.
+    await userEvent.click(ribbon);
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    // Adding shows no toast: the filled ribbon is the answer.
+    expect(screen.queryByText("You removed the bookmark.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+
+    // Further down, in the second paragraph: not bookmarked yet.
+    scrollToWord("trein");
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "false"));
+    await userEvent.click(ribbon);
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    const both = await bookmarks(services);
+    expect(both.map((a) => [a.start, a.end])).toEqual([
+      [0, 0],
+      [p1, p1],
+    ]);
+    expect(both[0]!.quote).toBe(
+      "Ik bel mijn zus op. Ze woont in Utrecht, een mooie stad met veel grachten.",
+    );
+    expect(both[1]!.quote).toBe(content.slice(p1, p1 + 80));
+    const added = both[1]!;
+
+    // The second tap removes it; Undo brings the same bookmark back.
+    await userEvent.click(ribbon);
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "false"));
+    expect(await screen.findByText("You removed the bookmark.")).toBeInTheDocument();
+    expect((await bookmarks(services)).map((a) => a.start)).toEqual([0]);
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    expect((await bookmarks(services)).find((a) => a.start === p1)?.annId).toBe(added.annId);
+
+    // Bookmarking is not looking a word up.
+    expect(lookups).toEqual([]);
+  });
+
+  it("Book: a tap bookmarks the paragraph of the page's first word, and the page before shows it too", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
+    const v = (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!;
+    const word = (w: string) => v.tokens.find((t) => v.text.content.slice(t.start, t.end) === w)!;
+    // A screen starts at «omdat», in the middle of the second paragraph.
+    restoreLayout = fakeBookLayout(word("omdat").i);
+    const { services } = setup((s) => ({
+      ...s,
+      getReading: async (id: string) => {
+        const r = await s.getReading(id);
+        return r && { ...r, text: { ...r.text, place: { segment: 0, char: word("omdat").start } } };
+      },
+    }));
+    const p1 = v.text.content.indexOf(CONTENT_P1);
+    const ribbon = await screen.findByRole("button", { name: "Bookmark this page" }, SLOW);
+    expect(ribbon).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(ribbon);
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    expect((await bookmarks(services)).map((a) => [a.start, a.end])).toEqual([[p1, p1]]);
+
+    // Four words a screen: «staat zij vroeg op», then «veel grachten. Vandaag», then «een
+    // mooie stad met». The first two hold the paragraph, the third does not.
+    const pageLine = () => document.querySelector(".book-left")!.textContent;
+    const back = async () => {
+      const before = pageLine();
+      act(() => document.body.focus());
+      fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+      await waitFor(() => expect(pageLine()).not.toBe(before));
+      return screen.getByRole("button", { name: "Bookmark this page" });
+    };
+    expect(await back()).toHaveAttribute("aria-pressed", "true");
+    expect(await back()).toHaveAttribute("aria-pressed", "true");
+    expect(await back()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("key B bookmarks and removes on a computer", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const { services } = setup();
+    const ribbon = await screen.findByRole("button", { name: "Bookmark this paragraph" }, SLOW);
+    act(() => document.body.focus());
+    fireEvent.keyDown(document.body, { key: "b" });
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    expect((await bookmarks(services)).map((a) => a.start)).toEqual([0]);
+    fireEvent.keyDown(document.body, { key: "B" });
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "false"));
+    expect(await bookmarks(services)).toEqual([]);
+    expect(await screen.findByText("You removed the bookmark.")).toBeInTheDocument();
+    // The shortcuts list names it.
+    fireEvent.keyDown(document.body, { key: "?" });
+    const keys = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(within(keys).getByText("B")).toBeInTheDocument();
+    expect(within(keys).getByText("Bookmark this page or paragraph")).toBeInTheDocument();
+  });
+});
