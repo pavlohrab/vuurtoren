@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
+import type { CarefulChange, CarefulOutcome } from "@app/ai";
 import type { LeftOutBlock, OcrBlock, OcrFlag } from "@app/nlp-client";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
@@ -36,6 +37,20 @@ describe("OcrReview pages", () => {
     expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p1");
     expect(screen.getByRole("status")).toHaveTextContent("Nothing to check.");
     expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+  });
+
+  it("the picture's scroll area takes keyboard focus and is named by its page", async () => {
+    const user = userEvent.setup();
+    render(<Pages />);
+    const area = screen.getByRole("region", { name: "Photo of page 1" });
+    expect(area).toHaveClass("ocr-page");
+    area.focus();
+    expect(area).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByRole("region", { name: "Photo of page 2" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
   });
 
   it("pages through the original", async () => {
@@ -550,5 +565,432 @@ describe("OcrReview outline and left-out blocks", () => {
     const labels = reasons.map((r) => reasonLabel(r));
     expect(labels).not.toContain(reasonLabel("something new"));
     expect(new Set(labels).size).toBe(reasons.length);
+  });
+});
+
+const DAY = ["Mijn dag", "De kat zat op de rnat.", "Het was een rnooie dag."];
+/** A scan of one or more pages, each a list of blocks, joined by blank lines. */
+function pagesOf(pages: string[][]): { text: string; blocks: OcrBlock[] } {
+  const blocks: OcrBlock[] = [];
+  let text = "";
+  pages.forEach((parts, k) =>
+    parts.forEach((part) => {
+      if (text) text += "\n\n";
+      blocks.push({ page: k + 1, kind: "para", text: part, offset: text.length });
+      text += part;
+    }),
+  );
+  return { text, blocks };
+}
+const fix = (i: number, block: string, before: string, after: string): CarefulChange => ({
+  i,
+  op: "fix",
+  block,
+  blocks: [block],
+  before,
+  after,
+  broughtIn: [after],
+});
+const done = (changes: CarefulChange[]): CarefulOutcome => ({
+  status: "corrected",
+  result: { blocks: [], leftOut: [], changes, refused: [], broughtIn: [] },
+  ms: 1,
+});
+
+describe("OcrReview careful changes", () => {
+  it("shows each change with undo", async () => {
+    const user = userEvent.setup();
+    const { text, blocks } = pagesOf([DAY]);
+    const careful = [
+      { n: 1, outcome: done([fix(0, "2", "rnat", "mat"), fix(1, "3", "rnooie", "mooie")]) },
+    ];
+    const { container } = render(<Check text={text} layout={{ blocks, careful }} />);
+    expect(screen.getByRole("status")).toHaveTextContent("2 AI changes to check");
+    // Already in the text, the first one chosen.
+    expect(shown(container)).toBe(text.replace("rnat", "mat").replace("rnooie", "mooie"));
+    const mat = screen.getByRole("button", { name: "mat: The AI fixed this word.", pressed: true });
+    // Chosen, it reads what we read there before.
+    expect(mat).toHaveAccessibleDescription("We read “rnat”.");
+    const card = screen.getByRole("group", { name: "Chosen AI change" });
+    expect(within(card).getByText("The AI fixed this word.")).toBeInTheDocument();
+    expect(card).toHaveTextContent("We read “rnat”.");
+    await user.click(within(card).getByRole("button", { name: "Undo" }));
+    expect(shown(container)).toBe(text.replace("rnooie", "mooie"));
+    expect(screen.getByRole("status")).toHaveTextContent("1 AI change to check");
+    // On to the next one; Accept keeps it.
+    expect(
+      screen.getByRole("button", { name: "mooie: The AI fixed this word.", pressed: true }),
+    ).toBeInTheDocument();
+    await user.click(
+      within(screen.getByRole("group", { name: "Chosen AI change" })).getByRole("button", {
+        name: "Accept",
+      }),
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent("AI change");
+    expect(
+      screen.getByRole("button", { name: "mooie: The AI fixed this word. Accepted." }),
+    ).toBeInTheDocument();
+    // The undone one stays marked and can be redone.
+    await user.click(screen.getByRole("button", { name: "rnat: The AI fixed this word. Undone." }));
+    await user.click(
+      within(screen.getByRole("group", { name: "Chosen AI change" })).getByRole("button", {
+        name: "Redo",
+      }),
+    );
+    expect(shown(container)).toBe(text.replace("rnat", "mat").replace("rnooie", "mooie"));
+  });
+
+  it("shows a block the AI left out struck out, with Bring back", async () => {
+    const user = userEvent.setup();
+    const { text, blocks } = pagesOf([DAY]);
+    const drop: CarefulChange = {
+      i: 0,
+      op: "drop",
+      block: "1",
+      blocks: ["1"],
+      before: DAY[0]!,
+      after: "",
+      broughtIn: [],
+    };
+    const { container } = render(
+      <Check text={text} layout={{ blocks, careful: [{ n: 1, outcome: done([drop]) }] }} />,
+    );
+    const struck = container.querySelector(".ocr-review__prose s.ocr-change");
+    expect(struck).toHaveTextContent("Mijn dag");
+    expect(struck).toHaveAccessibleName("Mijn dag: The AI left this out.");
+    // Accept would mean keep it out: the card says so.
+    const card = screen.getByRole("group", { name: "Chosen AI change" });
+    expect(within(card).getByRole("button", { name: "Leave out" })).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Accept" })).toBeNull();
+    await user.click(
+      within(screen.getByRole("group", { name: "Chosen AI change" })).getByRole("button", {
+        name: "Bring back",
+      }),
+    );
+    expect(container.querySelector(".ocr-review__prose s.ocr-change")).toBeNull();
+    expect(shown(container)).toBe(text);
+    // Undone, its words stay a button to redo it; the paragraph break after them is not one.
+    const undone = [...container.querySelectorAll('.ocr-review__prose [data-state="undone"]')];
+    expect(undone.map((el) => el.textContent)).toEqual(["Mijn dag"]);
+  });
+
+  it("marks brought-in words", () => {
+    const { text, blocks } = pagesOf([DAY]);
+    const rewrite: CarefulChange = {
+      i: 0,
+      op: "rewrite",
+      block: "3",
+      blocks: ["3"],
+      before: DAY[2]!,
+      after: "Het was een heel mooie dag.",
+      broughtIn: ["heel", "mooie"],
+    };
+    const { container } = render(
+      <Check
+        text={text}
+        layout={{
+          blocks,
+          careful: [{ n: 1, outcome: done([fix(1, "2", "rnat", "mat"), rewrite]) }],
+        }}
+      />,
+    );
+    const marks = [...container.querySelectorAll(".ocr-review__prose .ocr-brought")];
+    // The fix's own word is not marked again. Words side by side are one mark: a word for
+    // screen readers once, then the words.
+    expect(marks.map((m) => m.lastChild?.textContent)).toEqual(["heel mooie"]);
+    const sr = [...container.querySelectorAll(".ocr-review__prose .k-sr")];
+    expect(sr.map((m) => m.textContent)).toEqual(["added by the AI: "]);
+  });
+
+  it("marks the AI's copy of a repeated word, before and after Edit the whole text", async () => {
+    const user = userEvent.setup();
+    const { text, blocks } = pagesOf([["de man zag hond."]]);
+    const rewrite: CarefulChange = {
+      i: 0,
+      op: "rewrite",
+      block: "1",
+      blocks: ["1"],
+      before: "de man zag hond.",
+      after: "nu ziet de man de hond.",
+      broughtIn: ["de", "nu", "ziet"],
+    };
+    const { container } = render(
+      <Check
+        text={text}
+        allowTextEdit
+        layout={{ blocks, careful: [{ n: 1, outcome: done([rewrite]) }] }}
+      />,
+    );
+    /** The text before each mark, and the mark: where the marks sit. */
+    const placed = () =>
+      [...container.querySelectorAll(".ocr-review__prose .ocr-brought")].map((m) => {
+        const prose = container.querySelector(".ocr-review__prose")!;
+        const range = document.createRange();
+        range.setStart(prose, 0);
+        range.setEndBefore(m);
+        const clone = range.cloneContents();
+        for (const ui of clone.querySelectorAll("[data-ui]")) ui.remove();
+        return `${clone.textContent}[${m.lastChild?.textContent}]`;
+      });
+    expect(placed()).toEqual(["[nu ziet]", "nu ziet de man [de]"]);
+    await user.click(
+      within(screen.getByRole("group", { name: "Chosen AI change" })).getByRole("button", {
+        name: "Accept",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit the whole text" }));
+    await user.click(screen.getByRole("button", { name: "Done editing" }));
+    // Kept, the words keep the brought-in mark, one per run.
+    expect(placed()).toEqual(["[nu ziet]", "nu ziet de man [de]"]);
+  });
+
+  it("says when a page stayed as read", () => {
+    const { text, blocks } = pagesOf([["Een zin."], DAY]);
+    const careful = [
+      { n: 1, outcome: { status: "unchanged", reason: "provider" } as CarefulOutcome },
+      { n: 2, outcome: done([fix(0, "2", "rnat", "mat")]) },
+    ];
+    render(<Check text={text} layout={{ blocks, careful }} />);
+    // Page 1 was never checked: the provider failed.
+    expect(
+      screen.getByText("The AI could not check page 1. It stays as we read it."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("The AI left page 1 as we read it.")).toBeNull();
+    expect(screen.queryByText(/page 2 as we read it/)).toBeNull();
+  });
+
+  it("says when the AI checked a page and left it as read", () => {
+    const { text, blocks } = pagesOf([["Een zin."], DAY]);
+    const careful = [
+      { n: 1, outcome: done([]) },
+      { n: 2, outcome: { status: "unchanged", reason: "not-json" } as CarefulOutcome },
+    ];
+    render(<Check text={text} layout={{ blocks, careful }} />);
+    expect(screen.getByText("The AI left page 1 as we read it.")).toBeInTheDocument();
+    expect(
+      screen.getByText("The AI could not check page 2. It stays as we read it."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows both readings of a page read again, and the one picked", async () => {
+    const user = userEvent.setup();
+    const { text, blocks } = pagesOf([["Een zin."], DAY]);
+    const reread: CarefulOutcome = {
+      status: "reread",
+      ours: [],
+      changes: [fix(0, "2", "rnat", "mat")],
+      broughtIn: [],
+      leftOut: [],
+      theirs: [
+        { id: "x0", kind: "para", text: "Mijn dag" },
+        { id: "x1", kind: "para", text: "De kat zat op de mat." },
+        { id: "x2", kind: "para", text: "Het was een mooie zonnige dag." },
+      ],
+      theirsBroughtIn: ["zonnige"],
+      ms: 1,
+    };
+    const { container } = render(
+      <Check text={text} layout={{ blocks, careful: [{ n: 2, outcome: reread }] }} />,
+    );
+    const both = screen.getByRole("group", { name: "Two readings of page 2" });
+    // "mat" stands where we read "rnat": changed, not added. "zonnige" has no word of ours.
+    const theirs = both.querySelectorAll(".ocr-readings__col")[1] as HTMLElement;
+    const marked = (root: Element, cls: string) =>
+      [...root.querySelectorAll(cls)].map((m) => m.lastChild?.textContent);
+    expect(marked(theirs, ".ocr-changed")).toEqual(["mat", "mooie"]);
+    expect(marked(theirs, ".ocr-brought")).toEqual(["zonnige"]);
+    expect(screen.getByRole("status")).toHaveTextContent("Pick a reading for page 2.");
+    await user.click(within(both).getByRole("button", { name: "Use the AI's reading" }));
+    expect(shown(container)).toBe(
+      "Een zin.\n\nMijn dag\n\nDe kat zat op de mat.\n\nHet was een mooie zonnige dag.",
+    );
+    const prose = container.querySelector(".ocr-review__prose") as HTMLElement;
+    expect(marked(prose, ".ocr-changed")).toEqual(["mat", "mooie"]);
+    expect(marked(prose, ".ocr-brought")).toEqual(["zonnige"]);
+    // The focus goes to the row that replaced the two readings.
+    expect(screen.getByRole("button", { name: "Use our reading of page 2" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Use our reading of page 2" }));
+    expect(shown(container)).toBe(text.replace("rnat", "mat"));
+    expect(screen.getByRole("status")).toHaveTextContent("1 AI change to check");
+  });
+
+  it("one word is chosen at a time: a change or a word to check", async () => {
+    const user = userEvent.setup();
+    const { text, blocks } = pagesOf([DAY]);
+    const flags: OcrFlag[] = [
+      {
+        start: text.indexOf("rnooie"),
+        end: text.indexOf("rnooie") + 6,
+        word: "rnooie",
+        reason: "unknown",
+        conf: 0.5,
+        suggestions: ["mooie"],
+        box: { page: 1, x: 0, y: 0, w: 0.1, h: 0.1 },
+      },
+    ];
+    render(
+      <Check
+        text={text}
+        flags={flags}
+        layout={{ blocks, careful: [{ n: 1, outcome: done([fix(0, "2", "rnat", "mat")]) }] }}
+      />,
+    );
+    const word = screen.getByRole("button", { name: "rnooie" });
+    expect(word).toHaveAttribute("aria-pressed", "false");
+    expect(word).not.toHaveAttribute("data-active");
+    await user.click(word);
+    expect(word).toHaveAttribute("aria-pressed", "true");
+    const mat = screen.getByRole("button", { name: "mat: The AI fixed this word." });
+    expect(mat).toHaveAttribute("aria-pressed", "false");
+    expect(mat).not.toHaveAttribute("data-active");
+  });
+
+  it("a split says what the AI did once", () => {
+    const { text, blocks } = pagesOf([["De kat zat. De hond lag."]]);
+    const split: CarefulChange = {
+      i: 0,
+      op: "split",
+      block: "1",
+      blocks: ["1"],
+      before: "De kat zat. De hond lag.",
+      after: "De kat zat.\nDe hond lag.",
+      broughtIn: [],
+    };
+    render(<Check text={text} layout={{ blocks, careful: [{ n: 1, outcome: done([split]) }] }} />);
+    const card = screen.getByRole("group", { name: "Chosen AI change" });
+    expect(within(card).getAllByText(/The AI split a paragraph in two/)).toHaveLength(1);
+  });
+
+  it("a paragraph the AI made a heading looks like a heading", () => {
+    const { text, blocks } = pagesOf([DAY]);
+    const kind: CarefulChange = {
+      i: 0,
+      op: "kind",
+      block: "1",
+      blocks: ["1"],
+      kind: "heading",
+      before: "",
+      after: "",
+      broughtIn: [],
+    };
+    const { container } = render(
+      <Check text={text} layout={{ blocks, careful: [{ n: 1, outcome: done([kind]) }] }} />,
+    );
+    const run = [...container.querySelectorAll(".ocr-review__prose [data-heading]")];
+    expect(run.map((r) => r.textContent)).toEqual(["Mijn dag"]);
+  });
+
+  it("counts only the words to check on the reading that stands", async () => {
+    const user = userEvent.setup();
+    const { text, blocks } = pagesOf([DAY]);
+    const reread: CarefulOutcome = {
+      status: "reread",
+      ours: [],
+      changes: [],
+      broughtIn: [],
+      leftOut: [],
+      theirs: [
+        { id: "x0", kind: "para", text: "Mijn dag" },
+        { id: "x1", kind: "para", text: "De kat zat op de mat." },
+        { id: "x2", kind: "para", text: "Het was een mooie dag." },
+      ],
+      theirsBroughtIn: [],
+      ms: 1,
+    };
+    const flags: OcrFlag[] = [
+      {
+        start: text.indexOf("rnat"),
+        end: text.indexOf("rnat") + 4,
+        word: "rnat",
+        reason: "unknown",
+        conf: 0.5,
+        suggestions: [],
+        box: { page: 1, x: 0, y: 0, w: 0.1, h: 0.1 },
+      },
+    ];
+    render(
+      <Check text={text} flags={flags} layout={{ blocks, careful: [{ n: 1, outcome: reread }] }} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Use the AI's reading" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing to check.");
+  });
+
+  it("an undone addition or join keeps a mark to redo it", async () => {
+    const user = userEvent.setup();
+    const { text, blocks } = pagesOf([DAY]);
+    const insert: CarefulChange = {
+      i: 0,
+      op: "insert",
+      block: "n1",
+      blocks: ["1"],
+      kind: "para",
+      before: "",
+      after: "Nieuw.",
+      broughtIn: [],
+    };
+    const { container } = render(
+      <Check text={text} layout={{ blocks, careful: [{ n: 1, outcome: done([insert]) }] }} />,
+    );
+    await user.click(
+      within(screen.getByRole("group", { name: "Chosen AI change" })).getByRole("button", {
+        name: "Undo",
+      }),
+    );
+    expect(shown(container)).toBe(text);
+    const mark = screen.getByRole("button", { name: "The AI added this paragraph. Undone." });
+    expect(mark).toHaveAttribute("data-state", "undone");
+    await user.click(mark);
+    await user.click(
+      within(screen.getByRole("group", { name: "Chosen AI change" })).getByRole("button", {
+        name: "Redo",
+      }),
+    );
+    expect(shown(container)).toContain("Nieuw.");
+  });
+
+  it("a heading the AI made shows pressed while marking headings", async () => {
+    const user = userEvent.setup();
+    const { text, blocks } = pagesOf([DAY]);
+    const kind: CarefulChange = {
+      i: 0,
+      op: "kind",
+      block: "2",
+      blocks: ["2"],
+      kind: "heading",
+      before: "",
+      after: "",
+      broughtIn: [],
+    };
+    render(<Check text={text} layout={{ blocks, careful: [{ n: 1, outcome: done([kind]) }] }} />);
+    await user.click(screen.getByRole("button", { name: "Mark headings" }));
+    expect(screen.getByRole("button", { name: "Heading: De kat zat op de…" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("offers Edit the whole text only when no change is pending", async () => {
+    const user = userEvent.setup();
+    const { text, blocks } = pagesOf([DAY]);
+    render(
+      <Check
+        text={text}
+        allowTextEdit
+        layout={{ blocks, careful: [{ n: 1, outcome: done([fix(0, "2", "rnat", "mat")]) }] }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    expect(screen.queryByRole("menuitem", { name: "Edit the whole text" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(
+      within(screen.getByRole("group", { name: "Chosen AI change" })).getByRole("button", {
+        name: "Accept",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    expect(
+      await screen.findByRole("menuitem", { name: "Edit the whole text" }),
+    ).toBeInTheDocument();
   });
 });

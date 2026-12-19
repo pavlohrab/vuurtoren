@@ -1,16 +1,25 @@
 import { type MenuItem, MenuButton } from "../library/MenuButton.js";
-import { Check, ChevronLeft, ChevronRight, Plus, Undo2 } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronLeft, ChevronRight, Pilcrow, Plus, Undo2 } from "lucide-react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { paragraphStarts } from "@app/core";
 import { Button } from "@app/ui";
 import {
+  type ReviewChange,
   type ReviewFlag,
   type ReviewImage,
   type ReviewState,
+  acceptChange,
+  appliedChanges,
   backInsertions,
   bringBack,
   fixFlag,
+  flagHidden,
+  listedChanges,
+  pendingCount,
+  pickReading,
+  readingsToPick,
+  undoChange,
   keepFlag,
   leaveOut,
   nextOpen,
@@ -25,6 +34,17 @@ import {
   toggleHeading,
 } from "../../services/ocrReview.js";
 import { CheckOutline } from "./CheckOutline.js";
+import {
+  ChangeCard,
+  ReadingRow,
+  Readings,
+  broughtRuns,
+  markSpans,
+  markWords,
+  oldParts,
+  trimParts,
+} from "./CarefulChanges.js";
+import { type MarkSpan, readingMarks, wordCounts } from "../../services/carefulEdits.js";
 import { LeftOut, reasonLabel, shortText } from "./LeftOut.js";
 import "./ocrReview.css";
 
@@ -94,37 +114,81 @@ interface RunStyle {
  * where they go into the text, a Heading toggle at each paragraph start but a marked block's
  * (while marking headings) and a marked block's label and toggle at its start. A text run's `gap`
  * is the paragraph break before a page's left-out blocks: kept in the text, not shown (their
- * margin stands in for it).
+ * margin stands in for it). Careful mode's changes in the text show in place of the text they
+ * replace (`change`, edit `k`; -1 is the marker of a change with no edit), an undone one's text
+ * is marked (`undone`), a page the AI read again shows both readings until one is picked
+ * (`readings`) and which one stands after (`readRow`), and a page the AI left as read says so.
  */
 type Piece =
-  | ({ kind: "text"; s: string; gap?: string } & RunStyle)
+  | ({ kind: "text"; s: string; gap?: string; undone?: string } & RunStyle)
   | ({ kind: "flag"; i: number } & RunStyle)
   | { kind: "heading"; at: number; on: boolean; name: string }
   | { kind: "mark"; m: number }
   | { kind: "leftOut"; page: number }
-  | { kind: "back"; i: number; lead: string; block: string; tail: string };
+  | { kind: "back"; i: number; lead: string; block: string; tail: string }
+  | { kind: "change"; id: string; k: number }
+  | { kind: "readings"; id: string }
+  | { kind: "readRow"; id: string }
+  | { kind: "asRead"; page: number; failed: boolean }
+  | { kind: "undoneMark"; id: string };
 
 function pieces(state: ReviewState, marking: boolean): Piece[] {
-  const { text, flags, outline, marked, leftOut } = state;
-  const inFlag = (pos: number) => flags.some((f) => f.start < pos && pos < f.end);
+  const { text, outline, marked, leftOut } = state;
+  const applied = appliedChanges(state);
+  const listed = listedChanges(state);
+  const spanOf = (list: readonly ReviewChange[]) =>
+    list.flatMap((c) =>
+      c.edits.flatMap((e, k) => (e.start < e.end ? [{ start: e.start, end: e.end, c, k }] : [])),
+    );
+  // A page's two readings, while one is still to pick, stand over the page like a change.
+  const toPick = state.changes.filter((c) => c.op === "reread" && !c.kept && c.state === "pending");
+  const spans = spanOf([...applied, ...toPick]);
+  const undone = spanOf(listed.filter((c) => c.state === "undone"));
+  const flags = state.flags.flatMap((f, i) => (flagHidden(state, i) ? [] : [{ f, i }]));
+  const inFlag = (pos: number) => flags.some(({ f }) => f.start < pos && pos < f.end);
+  const inSpan = (pos: number) => spans.find((x) => x.start < pos && pos < x.end);
   const out = (pos: number) => {
-    const f = flags.find((g) => g.start < pos && pos < g.end);
-    return f ? f.end : pos;
+    const x = inSpan(pos);
+    if (x) return x.end;
+    const f = flags.find(({ f: g }) => g.start < pos && pos < g.end);
+    return f ? f.f.end : pos;
   };
   const inside = (pos: number, start: number, length: number) =>
     start <= pos && pos < start + length;
+  const removed = new Set(applied.flatMap((c) => c.outline?.remove ?? []));
+  const starts = paragraphStarts(text);
+  // Headings a change made at a block's start (a heading made of a paragraph), styled like the
+  // others: the whole paragraph.
+  const madeHeads = applied.flatMap((c) =>
+    (c.outline?.add ?? []).flatMap((a) => {
+      if (a.edit !== undefined) return [];
+      const end = starts.find((p) => p > a.char) ?? text.length;
+      return [{ level: a.level, char: a.char, text: text.slice(a.char, end).trimEnd() }];
+    }),
+  );
+  const heads = [...outline.filter((o) => !removed.has(o.char)), ...madeHeads];
+  const marks = marked.flatMap((m, k) =>
+    spans.some((x) => x.start < m.offset + m.length && m.offset < x.end) ? [] : [{ m, k }],
+  );
+  const restored = new Set(applied.map((c) => c.leftOut));
 
-  // What goes at each offset, in this order: the pages' left-out blocks, then a Heading toggle,
-  // then a marked block's label.
+  // What goes at each offset, in this order: the pages' left-out blocks, a page's careful line,
+  // the brought-back blocks, the changes put in, then a Heading toggle, then a marked block's label.
   const at = new Map<number, Piece[]>();
   const put = (pos: number, p: Piece) => at.set(pos, [...(at.get(pos) ?? []), p]);
-  const starts = paragraphStarts(text);
-  const away = leftOut.filter((b) => !b.back);
+  const away = leftOut.filter((b, i) => !b.back && !restored.has(i));
   const pages = [...new Set(away.map((b) => b.page))].sort((a, b) => a - b);
   for (const page of pages) {
     // Where the page's last block goes back: the end of its text (or the next paragraph's start).
     const last = Math.max(...away.filter((b) => b.page === page).map((b) => b.at));
     put(out(starts.find((p) => p >= last) ?? text.length), { kind: "leftOut", page });
+  }
+  for (const a of state.asRead)
+    put(out(a.at), { kind: "asRead", page: a.page, failed: Boolean(a.failed) });
+  for (const c of state.changes) {
+    const e = c.edits[0];
+    if (c.op === "reread" && !c.kept && c.state !== "pending" && e)
+      put(e.start, { kind: "readRow", id: c.id });
   }
   for (const { i, edit } of backInsertions(state)) {
     const block = leftOut[i]?.text ?? "";
@@ -137,26 +201,39 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
       tail: edit.text.slice(from + block.length),
     });
   }
+  for (const c of applied)
+    c.edits.forEach((e, k) => {
+      if (e.start === e.end) put(e.start, { kind: "change", id: c.id, k });
+    });
+  for (const c of listed)
+    if (c.edits.length === 0 && c.at) put(c.at.start, { kind: "change", id: c.id, k: -1 });
+  // An undone change that took no words out (a paragraph added, a join, a split): a mark where
+  // it was, to redo it.
+  for (const c of listed) {
+    const e = c.edits[0];
+    if (c.state !== "undone" || !e) continue;
+    if (c.edits.some((x) => text.slice(x.start, x.end).trim())) continue;
+    put(e.start, { kind: "undoneMark", id: c.id });
+  }
   if (marking) {
     starts.forEach((p, k) => {
-      if (inFlag(p) || marked.some((m) => inside(p, m.offset, m.length))) return;
+      if (inFlag(p) || inSpan(p) || marks.some(({ m }) => inside(p, m.offset, m.length))) return;
       put(p, {
         kind: "heading",
         at: p,
-        on: outline.some((o) => o.char === p),
+        on: heads.some((o) => o.char === p),
         name: shortText(text.slice(p, starts[k + 1] ?? text.length)),
       });
     });
   }
-  marked.forEach((m, k) => {
-    if (!inFlag(m.offset)) put(m.offset, { kind: "mark", m: k });
-  });
+  for (const { m, k } of marks) if (!inFlag(m.offset)) put(m.offset, { kind: "mark", m: k });
 
   const cuts = new Set([0, text.length, ...at.keys()]);
-  for (const f of flags) cuts.add(f.start).add(f.end);
-  for (const o of outline) cuts.add(o.char).add(o.char + o.text.length);
-  for (const m of marked) cuts.add(m.offset).add(m.offset + m.length);
-  const sorted = [...cuts].filter((c) => c >= 0 && c <= text.length && !inFlag(c));
+  for (const { f } of flags) cuts.add(f.start).add(f.end);
+  for (const o of heads) cuts.add(o.char).add(o.char + o.text.length);
+  for (const { m } of marks) cuts.add(m.offset).add(m.offset + m.length);
+  for (const x of [...spans, ...undone]) cuts.add(x.start).add(x.end);
+  const sorted = [...cuts].filter((c) => c >= 0 && c <= text.length && !inFlag(c) && !inSpan(c));
   sorted.sort((a, b) => a - b);
 
   const list: Piece[] = [];
@@ -165,28 +242,109 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
     list.push(...(at.get(a) ?? []));
     const b = sorted[k + 1];
     if (b === undefined) break;
-    const level = outline.find((o) => inside(a, o.char, o.text.length))?.level;
-    const struck = marked.some((m) => m.struck && inside(a, m.offset, m.length));
+    const span = spans.find((x) => x.start === a);
+    if (span) {
+      list.push(
+        span.c.op === "reread" && span.c.state === "pending"
+          ? { kind: "readings", id: span.c.id }
+          : { kind: "change", id: span.c.id, k: span.k },
+      );
+      continue;
+    }
+    const level = heads.find((o) => inside(a, o.char, o.text.length))?.level;
+    const struck = marks.some(({ m }) => m.struck && inside(a, m.offset, m.length));
     const style: RunStyle = {
       ...(level ? { heading: level } : {}),
       ...(struck ? { struck } : {}),
     };
-    const i = flags.findIndex((f) => f.start === a);
+    const i = flags.find(({ f }) => f.start === a)?.i ?? -1;
     // The break before a page's left-out blocks is their margin, the same after every page.
     const run = text.slice(a, b);
     const s = at.get(b)?.some((p) => p.kind === "leftOut") ? run.trimEnd() : run;
     const gap = run.slice(s.length);
+    const was = undone.find((x) => x.start <= a && a < x.end)?.c.id;
     list.push(
       i >= 0
         ? { kind: "flag", i, ...style }
-        : { kind: "text", s, ...(gap ? { gap } : {}), ...style },
+        : { kind: "text", s, ...(gap ? { gap } : {}), ...(was ? { undone: was } : {}), ...style },
     );
   }
   return list;
 }
 
+/**
+ * The text `core` of edit `k` of change `c` (starting at `from` in the edit's text) cut into its
+ * lines, each with the level of the heading the change makes there.
+ */
+function headingLines(
+  c: ReviewChange,
+  k: number,
+  from: number,
+  core: string,
+): { s: string; level?: number }[] {
+  const adds = (c.outline?.add ?? []).filter((a) => a.edit === k);
+  if (adds.length === 0) return [{ s: core }];
+  const out: { s: string; level?: number }[] = [];
+  let at = 0;
+  for (const m of core.matchAll(/[^\n]*\n?/g)) {
+    if (!m[0]) continue;
+    const level = adds.find((a) => a.char === from + at)?.level;
+    out.push({ s: m[0], ...(level ? { level } : {}) });
+    at += m[0].length;
+  }
+  return out;
+}
+
+/**
+ * The AI's reading of a page (edit `k` of reading `c`, its words `core` from `from` in the edit's
+ * text), line by line with the headings it makes, and the words that differ from our reading
+ * marked by their place (readingMarks).
+ */
+function readingLines(state: ReviewState, c: ReviewChange, k: number, from: number, core: string) {
+  const e = c.edits[k];
+  if (!e) return null;
+  return markedLines(c, k, from, core, readingMarks(state.text.slice(e.start, e.end), e.text));
+}
+
+/**
+ * Edit `k` of change `c` (its words `core` from `from` in the edit's text), line by line with the
+ * headings it makes, and `spans` (offsets in the edit's text) marked.
+ */
+function markedLines(
+  c: ReviewChange,
+  k: number,
+  from: number,
+  core: string,
+  spans: readonly MarkSpan[],
+) {
+  const e = c.edits[k];
+  if (!e) return null;
+  let at = from;
+  return headingLines(c, k, from, core).map((line, n) => {
+    const start = at;
+    at += line.s.length;
+    return (
+      <span key={n} data-heading={line.level}>
+        {markSpans(e.text, spans, start, at)}
+      </span>
+    );
+  });
+}
+
+/** The first change still pending, of those listed one by one; null when none is. */
+const firstPending = (state: ReviewState) =>
+  listedChanges(state).find((c) => c.state === "pending")?.id ?? null;
+
 /** The page picture with a quiet frame around the chosen word. */
-function PageView({ flag, img }: { flag: ReviewFlag | undefined; img: ReviewImage | null }) {
+function PageView({
+  flag,
+  img,
+  page,
+}: {
+  flag: ReviewFlag | undefined;
+  img: ReviewImage | null;
+  page: number;
+}) {
   const scroller = useRef<HTMLDivElement>(null);
   const size = useImageSize(img);
   useEffect(() => {
@@ -197,7 +355,14 @@ function PageView({ flag, img }: { flag: ReviewFlag | undefined; img: ReviewImag
   }, [flag, size]);
   if (!img) return null;
   return (
-    <div className="ocr-page" ref={scroller}>
+    // A scroll area takes keyboard focus, so the page can be scrolled without a pointer.
+    <div
+      className="ocr-page"
+      ref={scroller}
+      tabIndex={0}
+      role="region"
+      aria-label={`Photo of page ${page}`}
+    >
       <div className="ocr-page__frame">
         <img src={img.src} alt="The scanned page" />
         {flag ? (
@@ -256,13 +421,24 @@ export function OcrReview({
   headings = false,
 }: OcrReviewProps) {
   const [active, setActive] = useState(() => Math.max(0, nextOpen(value, -1, 1)));
-  const [shown, setShown] = useState(() => value.flags[active]?.box.page ?? pages[0] ?? 1);
+  // Careful mode's chosen change (null: the chosen word to check shows): the first pending one.
+  const [chosen, setChosen] = useState<string | null>(() => firstPending(value));
+  const listed = listedChanges(value);
+  const change = listed.find((c) => c.id === chosen);
+  const pending = pendingCount(value);
+  const [shown, setShown] = useState(
+    () =>
+      (change && pages.includes(change.page) ? change.page : undefined) ??
+      value.flags[active]?.box.page ??
+      pages[0] ??
+      1,
+  );
   const [draft, setDraft] = useState<string | null>(null);
   const [editingAll, setEditingAll] = useState<string | null>(null);
   const [marking, setMarking] = useState(false);
   const flagEls = useRef(new Map<number, HTMLSpanElement>());
   const input = useRef<HTMLInputElement>(null);
-  const flag = value.flags[active];
+  const flag = flagHidden(value, active) ? undefined : value.flags[active];
   const left = openCount(value);
   const pageImg = image(shown);
   // The pages before and after the one shown (which need not have a picture itself).
@@ -285,6 +461,7 @@ export function OcrReview({
     textRef.current = value.text;
     const first = Math.max(0, nextOpen(value, -1, 1));
     setActive(first);
+    setChosen(firstPending(value));
     setShown(value.flags[first]?.box.page ?? firstPage);
     setDraft(null);
   }, [value, firstPage]);
@@ -300,6 +477,7 @@ export function OcrReview({
   };
   const go = (i: number, focus = true) => {
     if (i < 0) return;
+    setChosen(null);
     setActive(i);
     const page = value.flags[i]?.box.page;
     if (page !== undefined) setShown(page);
@@ -325,6 +503,50 @@ export function OcrReview({
   };
   const take = (s: string) => decide(fixFlag(value, active, s));
 
+  // Careful mode's changes: choosing one shows it above the text, with its page.
+  const changeEls = useRef(new Map<string, HTMLElement>());
+  const choose = (id: string, focus = true) => {
+    setChosen(id);
+    setDraft(null);
+    const c = listed.find((x) => x.id === id);
+    if (c && pages.includes(c.page)) setShown(c.page);
+    if (focus) {
+      const el = changeEls.current.get(id);
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: "nearest" });
+    }
+  };
+  const stepChange = (dir: 1 | -1) => {
+    const n = listed.length;
+    const at = listed.findIndex((c) => c.id === chosen);
+    const next = listed[(((at + dir) % n) + n) % n];
+    if (next) choose(next.id);
+  };
+  /** Accept or undo the chosen change; a pending one moves on to the next pending one. */
+  const settle = (next: ReviewState) => {
+    onChange(next);
+    if (change?.state !== "pending") return;
+    const after = listedChanges(next);
+    const at = after.findIndex((c) => c.id === chosen);
+    const n = after.length;
+    for (let k = 1; k < n; k++) {
+      const c = after[(at + k) % n];
+      if (c?.state === "pending") return choose(c.id);
+    }
+  };
+  // The two readings go once one is picked: the focus goes to the row that replaces them.
+  const followReading = useRef<number | null>(null);
+  useEffect(() => {
+    const page = followReading.current;
+    if (page === null) return;
+    followReading.current = null;
+    root.current?.querySelector<HTMLElement>(`[data-reading="${page}"]`)?.focus();
+  }, [value]);
+  const pick = (page: number, which: "ours" | "theirs") => {
+    followReading.current = page;
+    onChange(pickReading(value, page, which));
+  };
+
   useEffect(() => {
     if (editingAll !== null) return;
     const onKey = (e: KeyboardEvent) => {
@@ -333,7 +555,10 @@ export function OcrReview({
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
         e.preventDefault();
-        step(e.key === "ArrowRight" ? 1 : -1);
+        if (change) stepChange(e.key === "ArrowRight" ? 1 : -1);
+        else step(e.key === "ArrowRight" ? 1 : -1);
+      } else if (change) {
+        return;
       } else if (/^[1-3]$/.test(e.key) && flag) {
         const s = flag.suggestions[Number(e.key) - 1];
         if (s) {
@@ -367,6 +592,16 @@ export function OcrReview({
       root.current?.querySelector<HTMLButtonElement>(".ocr-review__more")?.focus();
   }, [showOutline]);
   const unmark = (char: number) => {
+    // A heading careful mode made: undo the change when that is all it does.
+    const made = appliedChanges(value).find(
+      (c) =>
+        c.edits.length === 0 &&
+        !reviewOutline(undoChange(value, c.id)).some((o) => o.char === char),
+    );
+    if (made) {
+      onChange(undoChange(value, made.id));
+      return true;
+    }
     const at = stateOffset(value, char);
     if (at === null) return false;
     onChange(toggleHeading(value, at));
@@ -389,7 +624,8 @@ export function OcrReview({
     pages.length > 1 ? `Left out of page ${page}` : "Left out of the text";
 
   const menu: MenuItem[] = [
-    ...(allowTextEdit && editingAll === null
+    // A change still to accept or undo would be lost in the edit.
+    ...(allowTextEdit && editingAll === null && pending === 0
       ? [{ label: "Edit the whole text", onSelect: () => setEditingAll(reviewText(value)) }]
       : []),
     ...(headings && !showOutline && editingAll === null
@@ -399,12 +635,71 @@ export function OcrReview({
     ...(editingAll === null ? more : []),
   ];
 
-  const summary =
-    total === 0
+  // Only the words on the text that stands: not those under a change or a reading picked.
+  const shownTotal = value.flags.filter((_, i) => !flagHidden(value, i)).length;
+  const words =
+    shownTotal === 0
       ? "Nothing to check."
       : left === 0
-        ? `All ${total} words checked.`
+        ? `All ${shownTotal} words checked.`
         : `${left} ${left === 1 ? "word" : "words"} to check`;
+  const paged2 = pages.length > 1;
+  // The readings still to pick are named on their own: Accept all leaves them.
+  const toPick = readingsToPick(value);
+  const changesLeft = pending - toPick.length;
+  const pickLine =
+    toPick.length === 0
+      ? ""
+      : !paged2
+        ? "Pick a reading for the page."
+        : toPick.length === 1
+          ? `Pick a reading for page ${toPick[0]}.`
+          : `Pick a reading for pages ${toPick.slice(0, -1).join(", ")} and ${toPick.at(-1)}.`;
+  const summary = [
+    changesLeft > 0 ? `${changesLeft} AI ${changesLeft === 1 ? "change" : "changes"} to check` : "",
+    pickLine,
+    pending === 0 || left > 0 ? words : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  // Each change's brought-in words are marked once, across its edits, in this render.
+  const marksLeft = new Map<string, Map<string, number>>();
+  const wordsOf = (c: ReviewChange) => {
+    let m = marksLeft.get(c.id);
+    if (!m) marksLeft.set(c.id, (m = wordCounts(c.broughtIn)));
+    return m;
+  };
+  const wasId = useId();
+  /**
+   * A change in the text, to choose: its name says the words (`words`, none for a mark), what the
+   * AI did and whether it was accepted or undone; chosen, it points at what we read before.
+   */
+  const changeAttrs = (c: ReviewChange, first: boolean, words?: string) => ({
+    role: "button",
+    tabIndex: 0,
+    "data-state": c.state,
+    "data-op": c.op,
+    "data-active": c.id === change?.id || undefined,
+    "aria-pressed": c.id === change?.id,
+    "aria-label": `${words ? `${words.replace(/[.!?…:;,]+$/, "")}: ` : ""}${c.label}${
+      c.state === "accepted" ? " Accepted." : c.state === "undone" ? " Undone." : ""
+    }`,
+    ...(c.id === change?.id && !c.drop && oldParts(value, c).length
+      ? { "aria-describedby": wasId }
+      : {}),
+    ref: (el: HTMLElement | null) => {
+      if (!first) return;
+      if (el) changeEls.current.set(c.id, el);
+      else changeEls.current.delete(c.id);
+    },
+    onClick: () => choose(c.id, false),
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        choose(c.id, false);
+      }
+    },
+  });
 
   return (
     <div className="ocr-review" ref={root}>
@@ -425,7 +720,11 @@ export function OcrReview({
         {pageImg !== null || paged ? (
           <div className="ocr-review__page">
             {pageImg ? (
-              <PageView flag={flag?.box.page === shown ? flag : undefined} img={pageImg} />
+              <PageView
+                flag={!change && flag?.box.page === shown ? flag : undefined}
+                img={pageImg}
+                page={shown}
+              />
             ) : (
               <div className="ocr-page ocr-page--empty" aria-busy={pageImg === undefined}>
                 {pageImg === null ? <p>The photo of this page could not be loaded.</p> : null}
@@ -490,7 +789,18 @@ export function OcrReview({
             </div>
           ) : (
             <>
-              {flag ? (
+              {change ? (
+                <ChangeCard
+                  state={value}
+                  change={change}
+                  pos={listed.indexOf(change) + 1}
+                  total={listed.length}
+                  onStep={stepChange}
+                  onUndo={() => settle(undoChange(value, change.id))}
+                  onAccept={() => settle(acceptChange(value, change.id))}
+                  wasId={wasId}
+                />
+              ) : flag ? (
                 <div className="ocr-word" aria-label="Chosen word">
                   {flag.box.page === shown ? (
                     <WordCrop flag={flag} img={image(flag.box.page)} />
@@ -615,6 +925,147 @@ export function OcrReview({
                   const runAttrs = style
                     ? { "data-heading": style.heading, "data-struck": style.struck || undefined }
                     : {};
+                  if (p.kind === "text" && p.undone) {
+                    // An undone change's words: a button to choose it; the spaces around are text.
+                    const c = value.changes.find((x) => x.id === p.undone);
+                    const [lead, core, trail] = trimParts(p.s);
+                    return c ? (
+                      <Fragment key={k}>
+                        {lead}
+                        {core ? (
+                          <span className="ocr-change" {...changeAttrs(c, true, core)}>
+                            {core}
+                          </span>
+                        ) : null}
+                        {trail}
+                      </Fragment>
+                    ) : null;
+                  }
+                  if (p.kind === "change") {
+                    const c = value.changes.find((x) => x.id === p.id);
+                    if (!c) return null;
+                    if (p.k < 0)
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          lang="en"
+                          className="k-toggle k-toggle--sm ocr-para-toggle ocr-change-chip ocr-hit"
+                          data-ui
+                          {...changeAttrs(c, true)}
+                          role={undefined}
+                        >
+                          {c.outline?.add.length ? "Heading" : "Not a heading"}
+                        </button>
+                      );
+                    const e = c.edits[p.k];
+                    if (!e) return null;
+                    const [lead, core, trail] = trimParts(
+                      c.drop ? value.text.slice(e.start, e.end) : e.text,
+                    );
+                    if (!core)
+                      return (
+                        <Fragment key={k}>
+                          {lead}
+                          <button
+                            type="button"
+                            lang="en"
+                            className="ocr-change-dot ocr-hit"
+                            data-ui
+                            {...changeAttrs(c, p.k === 0)}
+                            role={undefined}
+                          >
+                            <Pilcrow size={14} aria-hidden />
+                          </button>
+                          {trail}
+                        </Fragment>
+                      );
+                    return (
+                      <Fragment key={k}>
+                        {lead}
+                        {c.drop ? (
+                          <s className="ocr-change" {...changeAttrs(c, p.k === 0, core)}>
+                            {core}
+                          </s>
+                        ) : c.op === "reread" && !c.kept ? (
+                          // The AI's reading of a whole page (its row above says so): the words
+                          // that differ from ours marked, not to choose.
+                          <span className="ocr-change" data-op="reread" data-state={c.state}>
+                            {readingLines(value, c, p.k, lead.length, core)}
+                          </span>
+                        ) : c.kept ? (
+                          // A change that is part of the edited text now: marked, not to choose.
+                          <span className="ocr-change" data-op="kept" data-state={c.state}>
+                            {headingLines(c, p.k, lead.length, core).map((line, n) => (
+                              <span key={n} data-heading={line.level}>
+                                {markWords(line.s, wordsOf(c))}
+                              </span>
+                            ))}
+                          </span>
+                        ) : (
+                          <span className="ocr-change" {...changeAttrs(c, p.k === 0, core)}>
+                            {markedLines(
+                              c,
+                              p.k,
+                              lead.length,
+                              core,
+                              broughtRuns(value.text.slice(e.start, e.end), e.text, wordsOf(c)),
+                            )}
+                          </span>
+                        )}
+                        {trail}
+                      </Fragment>
+                    );
+                  }
+                  if (p.kind === "readings") {
+                    const c = value.changes.find((x) => x.id === p.id);
+                    return c ? (
+                      <Readings
+                        key={k}
+                        state={value}
+                        reading={c}
+                        paged={paged2}
+                        onPick={(which) => pick(c.page, which)}
+                      />
+                    ) : null;
+                  }
+                  if (p.kind === "readRow") {
+                    const c = value.changes.find((x) => x.id === p.id);
+                    return c ? (
+                      <ReadingRow
+                        key={k}
+                        reading={c}
+                        paged={paged2}
+                        onPick={(which) => pick(c.page, which)}
+                      />
+                    ) : null;
+                  }
+                  if (p.kind === "undoneMark") {
+                    const c = value.changes.find((x) => x.id === p.id);
+                    return c ? (
+                      <button
+                        key={k}
+                        type="button"
+                        lang="en"
+                        className="ocr-change-dot ocr-hit"
+                        data-ui
+                        {...changeAttrs(c, true)}
+                        role={undefined}
+                      >
+                        <Pilcrow size={14} aria-hidden />
+                      </button>
+                    ) : null;
+                  }
+                  if (p.kind === "asRead")
+                    return (
+                      <span key={k} className="ocr-asread" lang="en" data-ui>
+                        {p.failed
+                          ? `The AI could not check ${paged2 ? `page ${p.page}` : "the text"}. It stays as we read it.`
+                          : paged2
+                            ? `The AI left page ${p.page} as we read it.`
+                            : "The AI left the text as we read it."}
+                      </span>
+                    );
                   if (p.kind === "text") {
                     const run = style?.struck ? (
                       <s className="ocr-run" {...runAttrs}>
@@ -719,8 +1170,8 @@ export function OcrReview({
                       className="ocr-flag"
                       {...runAttrs}
                       data-status={value.flags[p.i]?.status}
-                      data-active={p.i === active || undefined}
-                      aria-pressed={p.i === active}
+                      data-active={(!change && p.i === active) || undefined}
+                      aria-pressed={!change && p.i === active}
                       onClick={() => go(p.i, false)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
@@ -734,7 +1185,7 @@ export function OcrReview({
                   );
                 })}
               </div>
-              {total > 0 ? (
+              {flag && !change ? (
                 <p className="ocr-review__keys k-keyhint">
                   <kbd>←</kbd> <kbd>→</kbd> move between words · <kbd>1</kbd>–<kbd>3</kbd> take a
                   suggestion · <kbd>E</kbd> edit · <kbd>K</kbd> keep

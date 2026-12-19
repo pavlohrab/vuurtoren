@@ -19,7 +19,8 @@ computer.
 | Add and prepare a new text on your phone             | No          | On the same Wi-Fi, with Vuurtoren open on the computer | Yes                            |
 
 With a server, **Add text → Photo → Scan pages** scans printed pages with Google's scanner. The
-photos go only to your server, which reads the text and then deletes them. A phone paired with
+photos go to your server, which reads the text and then deletes them. They go to your AI provider
+too only if you tick **Make the sentences better with AI**. A phone paired with
 your computer can scan too. A scan made while your server or computer can't be reached waits on
 the phone under **Saved scans**, and you finish it once it can be reached. See
 [Add a text](guide/reading.md#add-a-text).

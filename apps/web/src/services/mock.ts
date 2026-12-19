@@ -1242,6 +1242,10 @@ export function createMockServices(
       return true;
     },
 
+    async readsPhotoPages() {
+      return true;
+    },
+
     async scanNote() {
       return null;
     },

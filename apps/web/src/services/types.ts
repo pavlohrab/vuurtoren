@@ -135,6 +135,11 @@ export interface ImportOptions {
   onSaved?: (textId: string) => void;
   /** Stops the import while the text is not saved yet (ImportCancelledError). */
   signal?: AbortSignal;
+  /**
+   * Careful mode (the tick on Add text): each page of a scan or photo goes with its photo to the
+   * AI provider, and its changes go to the check screen. Never sent without it.
+   */
+  careful?: boolean;
 }
 
 export type ImportInput =
@@ -526,6 +531,11 @@ export interface AppServices
   };
   /** Can the language server read photos and scanned pages? (its `/health` says; false when unreachable) */
   ocrAvailable(): Promise<boolean>;
+  /**
+   * Does the language server read a chosen photo as a scan's page (health `layoutDetector`)?
+   * Careful mode needs that. False when it does not answer.
+   */
+  readsPhotoPages(): Promise<boolean>;
   /**
    * Android: the Photo tab's note when the server or computer that adds texts can't read the
    * photos of scanned pages, so it reads them from the words found on the phone. Null when it

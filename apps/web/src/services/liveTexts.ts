@@ -44,6 +44,8 @@ import {
   type TextAnalysis,
 } from "@app/nlp-client";
 import { READ_SIDE, type PageScanner } from "../platform/pageScan.js";
+import type { CarefulOutcome, CarefulPage } from "@app/ai";
+import { jpegImage } from "./carefulImage.js";
 import {
   IN_SENTENCE,
   composeGlosses,
@@ -170,6 +172,13 @@ export interface LiveTextsDeps {
   autoCover: (textId: string, file: Blob, filename: string, nlp: NlpClient) => Promise<void>;
   /** Scan pages on the phone (Android; default: none). */
   pageScanner?: () => PageScanner | null;
+  /** Careful mode: one page read against its photo by the AI provider (AIServices.carefulCorrect). */
+  careful?: (
+    page: CarefulPage,
+    opts: { flags: number; signal?: AbortSignal },
+  ) => Promise<CarefulOutcome>;
+  /** A page photo as careful mode sends it (default: a JPEG of at most 2000 px, `jpegImage`). */
+  carefulImage?: (src: Blob | string) => Promise<CarefulPage["image"]>;
   /** Native mode: reading and blanks as evidence for the word's card (liveNative). */
   evidence?: () => ReadingEvidence;
   /** Keys that may become clozes without evidence (assumedFamiliar.ts). */
@@ -204,11 +213,16 @@ const quietly = (p: Promise<unknown> | undefined) =>
  * Any other URL is refused, so nothing but the phone's own photo is sent.
  */
 function blobOf(src: string): Blob {
+  const bytes = Uint8Array.from(atob(phoneJpeg(src)), (c) => c.charCodeAt(0));
+  return new Blob([bytes], { type: "image/jpeg" });
+}
+
+/** The base64 of a page photo from the phone; any other URL is refused. */
+function phoneJpeg(src: string): string {
   const prefix = "data:image/jpeg;base64,";
   if (!src.startsWith(prefix))
     throw new OurError("A scanned page could not be opened on the phone. Scan the pages again.");
-  const bytes = Uint8Array.from(atob(src.slice(prefix.length)), (c) => c.charCodeAt(0));
-  return new Blob([bytes], { type: "image/jpeg" });
+  return src.slice(prefix.length);
 }
 
 export function createLiveTexts({
@@ -225,6 +239,8 @@ export function createLiveTexts({
   bundledAnalysis,
   pageScanner = () => null,
   deviceKind = () => currentDevice().kind,
+  careful,
+  carefulImage = jpegImage,
 }: LiveTextsDeps) {
   // Text content never changes under an id within this client (imports get new ids); another
   // device's changes clear the cache through `autoSync`.
@@ -553,6 +569,47 @@ export function createLiveTexts({
       ...(r.left_out ? { leftOut: r.left_out } : {}),
     });
     /**
+     * Careful mode, when ticked: each page of `r` goes with its photo (`image(n)`) to the AI
+     * provider, one after the other. A page with no blocks is not sent, and one that fails stays
+     * as we read it ("unchanged"); Cancel stops them all.
+     */
+    const carefulPass = async (
+      r: OcrResult,
+      pages: number,
+      image: (n: number) => Promise<CarefulPage["image"]>,
+    ): Promise<{ careful?: { n: number; outcome: CarefulOutcome }[] }> => {
+      if (!opts.careful || !careful || !opts.review) return {};
+      const done: { n: number; outcome: CarefulOutcome }[] = [];
+      for (let n = 1; n <= pages; n++) {
+        const blocks = (r.blocks ?? []).filter((b) => b.page === n);
+        if (blocks.length === 0) {
+          done.push({ n, outcome: { status: "unchanged", reason: "empty" } });
+          continue;
+        }
+        if (opts.signal?.aborted) throw new ImportCancelledError();
+        onProgress?.(`Correcting page ${n} of ${pages} with AI…`);
+        let outcome: CarefulOutcome;
+        try {
+          const page: CarefulPage = {
+            n,
+            blocks: blocks.map((b, i) => ({ id: String(i + 1), kind: b.kind, text: b.text })),
+            leftOut: (r.left_out ?? [])
+              .filter((d) => d.page === n)
+              .map((d) => ({ reason: d.reason, text: d.text })),
+            image: await image(n),
+          };
+          const flags = (r.review?.flags ?? []).filter((f) => f.box.page === n).length;
+          outcome = await careful(page, { flags, ...(opts.signal ? { signal: opts.signal } : {}) });
+        } catch (e) {
+          if (opts.signal?.aborted) throw new ImportCancelledError();
+          console.warn(`Careful mode could not correct page ${n}:`, e);
+          outcome = { status: "unchanged", reason: "provider" };
+        }
+        done.push({ n, outcome });
+      }
+      return { careful: done };
+    };
+    /**
      * The checked text with its outline from the check screen, edited or not. When the server
      * sent no outline and the learner marked no heading, it stays unknown (the reader may guess
      * one). The server's title only while the text is unchanged.
@@ -569,7 +626,8 @@ export function createLiveTexts({
       };
     };
     /** OCR, then (when asked for and something looks misread) the learner's review. */
-    const recognise = async (file: File): Promise<Read> => {
+    /** `photo`: a chosen photo, whose careful mode (when ticked) is skipped on this path. */
+    const recognise = async (file: File, photo = false): Promise<Read> => {
       const r = await client.ocr(file, "nl", file.name, { review: Boolean(opts.review) });
       if (!opts.review || !r.review || r.review.flags.length === 0) return asRead(r);
       onProgress?.("Waiting for you to check the text…");
@@ -578,6 +636,7 @@ export function createLiveTexts({
         flags: r.review.flags,
         pages: r.review.pages,
         ...layoutOf(r),
+        ...(photo && opts.careful ? { carefulSkipped: true as const } : {}),
       });
       if (checked === null) throw new ImportCancelledError();
       return fromCheck(r, checked);
@@ -596,7 +655,7 @@ export function createLiveTexts({
      * so the boxes fit), or, from a server that sends no picture, the photo on the computer.
      */
     const readPhoto = async (file: File): Promise<Read> => {
-      if ((await healthOrNull())?.layoutDetector !== true) return recognise(file);
+      if ((await healthOrNull())?.layoutDetector !== true) return recognise(file, true);
       let page: OcrTextPage;
       try {
         page = await client.ocrPage(
@@ -608,7 +667,7 @@ export function createLiveTexts({
         );
       } catch (e) {
         if (e instanceof NlpError && [404, 405, 415, 422, 503].includes(e.status ?? 0))
-          return recognise(file);
+          return recognise(file, true);
         throw e;
       }
       const { image, ...read } = page;
@@ -616,19 +675,25 @@ export function createLiveTexts({
         review: Boolean(opts.review),
         ...(opts.signal ? { signal: opts.signal } : {}),
       });
-      if (!opts.review || !r.review || r.review.flags.length === 0) return asRead(r);
+      // The page as the server read it, so the blocks fit the picture; else the photo itself.
+      const changes = await carefulPass(r, 1, () => carefulImage(image ?? file));
+      const flags = r.review?.flags ?? [];
+      // Careful mode always opens the check screen, also with no word to check: it shows the AI's
+      // changes, or says the AI left the page as read or could not check it.
+      if (!opts.review || (flags.length === 0 && !changes.careful)) return asRead(r);
       onProgress?.("Waiting for you to check the text…");
       let url: string | undefined;
       try {
         const checked = await opts.review({
           text: r.text,
-          flags: r.review.flags,
+          flags,
           pages: [{ n: 1 }],
           photo: async () =>
             image
               ? { src: image, width: page.width, height: page.height }
               : { src: (url ??= URL.createObjectURL(file)) },
           ...layoutOf(r),
+          ...changes,
         });
         if (checked === null) throw new ImportCancelledError();
         return fromCheck(r, checked);
@@ -746,6 +811,10 @@ export function createLiveTexts({
         throw e;
       }
       if (!opts.review) return asRead(r);
+      const changes = await carefulPass(r, scan.pages, async (n) => ({
+        mediaType: "image/jpeg",
+        data: phoneJpeg((await scanner.photo(scan.id, n, READ_SIDE)).src),
+      }));
       // A scan always opens the check screen; each page's photo is loaded once it is shown there.
       // The pages read for the text: the engine's when it read them, else ML Kit's.
       const emptyPages = (fromPhotos ? read : layouts)
@@ -759,6 +828,7 @@ export function createLiveTexts({
         photo: (n) => scanner.photo(scan.id, n),
         emptyPages,
         ...layoutOf(r),
+        ...changes,
       });
       if (checked === null) throw new ImportCancelledError();
       return { ...fromCheck(r, checked), checked: true };

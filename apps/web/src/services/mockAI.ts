@@ -181,6 +181,12 @@ export function createMockAI(
         label: "Anthropic (Claude)",
       };
     },
+    async carefulStatus() {
+      return { available: keySaved && unlocked, provider: "Anthropic" };
+    },
+    async carefulCorrect() {
+      return { status: "unchanged", reason: "provider" };
+    },
     async saveAIKey(_key, passphrase) {
       keySaved = true;
       encrypted = !!passphrase;
