@@ -164,6 +164,10 @@ async function toCheck(page: Page, reply: Reply): Promise<void> {
   await page.goto("/import");
   await page.getByRole("tab", { name: "Photo" }).click();
   await page.getByRole("checkbox", { name: /Make the sentences better with AI/ }).check();
+  if (reply === "corrections") {
+    const device = (page.viewportSize()?.width ?? 0) < 600 ? "phone" : "computer";
+    await shots(page, `careful-${device}-tick`, "h1");
+  }
   const photo = { name: "page.png", mimeType: "image/png", buffer: Buffer.from("not a picture") };
   const drop = page.getByLabel("Choose a photo or drop it here");
   const choose = page.getByRole("button", { name: "Choose photo" });
@@ -224,16 +228,18 @@ for (const device of ["computer", "phone"] as const) {
       await expect(prose).toContainText("Op de markt");
       await expect(prose.locator("s.ocr-change")).toHaveText("Foto: de kraam op zaterdag");
       // "en" and "een" are on the page once each; the rewrite brings in a second copy of both.
-      await expect(prose.locator(".ocr-brought")).toHaveText([/en$/, /een$/, /frisse/, /salade/]);
+      // Words side by side are one mark.
+      await expect(prose.locator(".ocr-brought")).toHaveText([/en een frisse salade$/]);
       // The flag on the word the AI fixed is hidden; the other one stays.
       await expect(page.getByRole("button", { name: "verkoper" })).toBeVisible();
       await expect(page.getByRole("button", { name: "rnarkt" })).toHaveCount(0);
       const card = page.getByRole("group", { name: "Chosen AI change" });
       await expect(card).toContainText("The AI fixed this word.");
       await shots(page, `careful-${device}-applied`);
+      await shots(page, `careful-${device}-applied-top`, "h1");
 
       if (device === "phone")
-        for (const name of ["Accept", "Undo", "Next AI change", "Accept all"])
+        for (const name of ["Accept", "Undo", "Next AI change", "Accept all AI changes"])
           expect(await target(page, name)).toBeGreaterThanOrEqual(44);
 
       // Undo the fix: the old word and its flag come back.
@@ -248,7 +254,7 @@ for (const device of ["computer", "phone"] as const) {
       await expect(card).toContainText("The AI added these words");
       await shots(page, `careful-${device}-undone`);
 
-      await actions.getByRole("button", { name: "Accept all" }).click();
+      await actions.getByRole("button", { name: "Accept all AI changes" }).click();
       await expect(actions.getByRole("button", { name: "Add text" })).toBeEnabled();
       await actions.getByRole("button", { name: "Add text" }).click();
       await expect(page).toHaveURL(/\/read\//, { timeout: 30_000 });
@@ -261,19 +267,22 @@ for (const device of ["computer", "phone"] as const) {
       const both = page.getByRole("group", { name: "Two readings of the page" });
       await expect(both).toContainText("Our reading");
       await expect(both).toContainText("The AI's reading");
-      await expect(both.locator(".ocr-brought")).toHaveText([/markt/, /verkoopster/, /stukje/]);
+      // Each stands for a word of ours at the same place: changed, not added.
+      await expect(both.locator(".ocr-changed")).toHaveText([/markt/, /verkoopster/, /stukje/]);
+      await expect(both.locator(".ocr-brought")).toHaveCount(0);
       // Add text waits for the pick, and Accept all does not make it.
       const actions = page.locator(".ocr-review__actions");
       await expect(page.getByRole("status")).toContainText("Pick a reading for the page.");
       await expect(actions.getByRole("button", { name: "Add text" })).toBeDisabled();
-      await expect(actions.getByRole("button", { name: "Accept all" })).toHaveCount(0);
+      await expect(actions.getByRole("button", { name: "Accept all AI changes" })).toHaveCount(0);
       // Until then the headings are the ones we read.
       await expect(page.getByRole("region", { name: "Headings" })).toContainText("Op de rnarkt");
       await shots(page, `careful-${device}-reread`);
       await both.getByRole("button", { name: "Use the AI's reading" }).click();
       await expect(page.locator(".ocr-review__prose")).toContainText(/verkoopster gaf ons/);
-      await expect(page.getByRole("button", { name: "Use our reading" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Use our reading" })).toBeFocused();
       await shots(page, `careful-${device}-reread-picked`);
+      await shots(page, `careful-${device}-reread-picked-top`, "h1");
       await expect(
         page.locator(".ocr-review__actions").getByRole("button", { name: "Add text" }),
       ).toBeEnabled();

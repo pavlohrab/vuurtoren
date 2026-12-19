@@ -181,6 +181,71 @@ export function broughtSpans(
   return out;
 }
 
+/** A run of marked words in a text: words the AI changed, or words it added. */
+export interface MarkSpan {
+  start: number;
+  end: number;
+  kind: "changed" | "added";
+}
+
+/** The word of `s` without the punctuation around it, as a span of `s` from `at`. */
+const coreSpan = (s: string, at: number) => {
+  const lead = s.length - s.replace(/^[^\p{L}\p{N}]+/u, "").length;
+  const core = s.replace(/^[^\p{L}\p{N}]+/u, "").replace(/[^\p{L}\p{N}]+$/u, "");
+  return { start: at + lead, end: at + lead + core.length };
+};
+
+/** `spans` sorted, with neighbors of one kind that only spaces part made one. */
+export function joinRuns<T extends { start: number; end: number; kind?: string }>(
+  text: string,
+  spans: readonly T[],
+): T[] {
+  const out: T[] = [];
+  for (const sp of [...spans].sort((a, b) => a.start - b.start)) {
+    const last = out.at(-1);
+    if (last && last.kind === sp.kind && /^[ \t]+$/.test(text.slice(last.end, sp.start)))
+      out[out.length - 1] = { ...last, end: sp.end };
+    else out.push({ ...sp });
+  }
+  return out;
+}
+
+/**
+ * The words of `theirs` (the AI's reading) that differ from `ours` (our reading of the same
+ * place), by position: between two words both readings share, the AI's words stand for ours one
+ * for one ("changed"), and those beyond ours are "added". Runs of one kind are joined.
+ */
+export function readingMarks(ours: string, theirs: string): MarkSpan[] {
+  const words = (t: string) => [...t.matchAll(/\S+/g)].map((m) => ({ s: m[0], at: m.index }));
+  const a = words(ours);
+  const b = words(theirs);
+  const pair = alignWords(
+    a.map((w) => w.s),
+    b.map((w) => w.s),
+  );
+  const out: MarkSpan[] = [];
+  let i = 0;
+  let j = 0;
+  const gap = (iEnd: number, jEnd: number) => {
+    for (let k = j; k < jEnd; k++) {
+      const w = b[k] as { s: string; at: number };
+      const was = a[i + (k - j)];
+      const kind = k - j < iEnd - i ? "changed" : "added";
+      if (kind === "changed" && was && wordKey(was.s) === wordKey(w.s)) continue;
+      const sp = coreSpan(w.s, w.at);
+      if (sp.end > sp.start) out.push({ ...sp, kind });
+    }
+  };
+  pair.forEach((to, k) => {
+    if (to < 0) return;
+    gap(k, to);
+    i = k + 1;
+    j = to + 1;
+  });
+  gap(a.length, b.length);
+  return joinRuns(theirs, out);
+}
+
 /** The longest alignment, cell for cell, beyond which the middle of two texts is not aligned. */
 const MAX_CELLS = 4_000_000;
 

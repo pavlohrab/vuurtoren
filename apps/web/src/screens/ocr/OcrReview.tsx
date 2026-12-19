@@ -1,6 +1,6 @@
 import { type MenuItem, MenuButton } from "../library/MenuButton.js";
 import { Check, ChevronLeft, ChevronRight, Pilcrow, Plus, Undo2 } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { paragraphStarts } from "@app/core";
 import { Button } from "@app/ui";
@@ -34,8 +34,16 @@ import {
   toggleHeading,
 } from "../../services/ocrReview.js";
 import { CheckOutline } from "./CheckOutline.js";
-import { ChangeCard, ReadingRow, Readings, markWords, trimParts } from "./CarefulChanges.js";
-import { wordCounts } from "../../services/carefulEdits.js";
+import {
+  ChangeCard,
+  ReadingRow,
+  Readings,
+  markSpans,
+  markWords,
+  oldParts,
+  trimParts,
+} from "./CarefulChanges.js";
+import { readingMarks, wordCounts } from "../../services/carefulEdits.js";
 import { LeftOut, reasonLabel, shortText } from "./LeftOut.js";
 import "./ocrReview.css";
 
@@ -147,7 +155,17 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
   const inside = (pos: number, start: number, length: number) =>
     start <= pos && pos < start + length;
   const removed = new Set(applied.flatMap((c) => c.outline?.remove ?? []));
-  const heads = outline.filter((o) => !removed.has(o.char));
+  const starts = paragraphStarts(text);
+  // Headings a change made at a block's start (a heading made of a paragraph), styled like the
+  // others: the whole paragraph.
+  const madeHeads = applied.flatMap((c) =>
+    (c.outline?.add ?? []).flatMap((a) => {
+      if (a.edit !== undefined) return [];
+      const end = starts.find((p) => p > a.char) ?? text.length;
+      return [{ level: a.level, char: a.char, text: text.slice(a.char, end).trimEnd() }];
+    }),
+  );
+  const heads = [...outline.filter((o) => !removed.has(o.char)), ...madeHeads];
   const marks = marked.flatMap((m, k) =>
     spans.some((x) => x.start < m.offset + m.length && m.offset < x.end) ? [] : [{ m, k }],
   );
@@ -157,7 +175,6 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
   // the brought-back blocks, the changes put in, then a Heading toggle, then a marked block's label.
   const at = new Map<number, Piece[]>();
   const put = (pos: number, p: Piece) => at.set(pos, [...(at.get(pos) ?? []), p]);
-  const starts = paragraphStarts(text);
   const away = leftOut.filter((b, i) => !b.back && !restored.has(i));
   const pages = [...new Set(away.map((b) => b.page))].sort((a, b) => a - b);
   for (const page of pages) {
@@ -197,19 +214,13 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
     if (c.edits.some((x) => text.slice(x.start, x.end).trim())) continue;
     put(e.start, { kind: "undoneMark", id: c.id });
   }
-  // Headings a change made at a block's start (a heading made of a paragraph).
-  const made = new Set(
-    applied.flatMap((c) =>
-      (c.outline?.add ?? []).flatMap((a) => (a.edit === undefined ? [a.char] : [])),
-    ),
-  );
   if (marking) {
     starts.forEach((p, k) => {
       if (inFlag(p) || inSpan(p) || marks.some(({ m }) => inside(p, m.offset, m.length))) return;
       put(p, {
         kind: "heading",
         at: p,
-        on: heads.some((o) => o.char === p) || made.has(p),
+        on: heads.some((o) => o.char === p),
         name: shortText(text.slice(p, starts[k + 1] ?? text.length)),
       });
     });
@@ -281,6 +292,27 @@ function headingLines(
     at += m[0].length;
   }
   return out;
+}
+
+/**
+ * The AI's reading of a page (edit `k` of reading `c`, its words `core` from `from` in the edit's
+ * text), line by line with the headings it makes, and the words that differ from our reading
+ * marked by their place (readingMarks).
+ */
+function readingLines(state: ReviewState, c: ReviewChange, k: number, from: number, core: string) {
+  const e = c.edits[k];
+  if (!e) return null;
+  const spans = readingMarks(state.text.slice(e.start, e.end), e.text);
+  let at = from;
+  return headingLines(c, k, from, core).map((line, n) => {
+    const start = at;
+    at += line.s.length;
+    return (
+      <span key={n} data-heading={line.level}>
+        {markSpans(e.text, spans, start, at)}
+      </span>
+    );
+  });
 }
 
 /** The first change still pending, of those listed one by one; null when none is. */
@@ -486,8 +518,18 @@ export function OcrReview({
       if (c?.state === "pending") return choose(c.id);
     }
   };
-  const pick = (page: number, which: "ours" | "theirs") =>
+  // The two readings go once one is picked: the focus goes to the row that replaces them.
+  const followReading = useRef<number | null>(null);
+  useEffect(() => {
+    const page = followReading.current;
+    if (page === null) return;
+    followReading.current = null;
+    root.current?.querySelector<HTMLElement>(`[data-reading="${page}"]`)?.focus();
+  }, [value]);
+  const pick = (page: number, which: "ours" | "theirs") => {
+    followReading.current = page;
     onChange(pickReading(value, page, which));
+  };
 
   useEffect(() => {
     if (editingAll !== null) return;
@@ -577,11 +619,13 @@ export function OcrReview({
     ...(editingAll === null ? more : []),
   ];
 
+  // Only the words on the text that stands: not those under a change or a reading picked.
+  const shownTotal = value.flags.filter((_, i) => !flagHidden(value, i)).length;
   const words =
-    total === 0
+    shownTotal === 0
       ? "Nothing to check."
       : left === 0
-        ? `All ${total} words checked.`
+        ? `All ${shownTotal} words checked.`
         : `${left} ${left === 1 ? "word" : "words"} to check`;
   const paged2 = pages.length > 1;
   // The readings still to pick are named on their own: Accept all leaves them.
@@ -609,13 +653,24 @@ export function OcrReview({
     if (!m) marksLeft.set(c.id, (m = wordCounts(c.broughtIn)));
     return m;
   };
-  const changeAttrs = (c: ReviewChange, first: boolean) => ({
+  const wasId = useId();
+  /**
+   * A change in the text, to choose: its name says the words (`words`, none for a mark), what the
+   * AI did and whether it was accepted or undone; chosen, it points at what we read before.
+   */
+  const changeAttrs = (c: ReviewChange, first: boolean, words?: string) => ({
     role: "button",
     tabIndex: 0,
     "data-state": c.state,
     "data-op": c.op,
-    "data-active": c.id === chosen || undefined,
-    "aria-pressed": c.id === chosen,
+    "data-active": c.id === change?.id || undefined,
+    "aria-pressed": c.id === change?.id,
+    "aria-label": `${words ? `${words.replace(/[.!?…:;,]+$/, "")}: ` : ""}${c.label}${
+      c.state === "accepted" ? " Accepted." : c.state === "undone" ? " Undone." : ""
+    }`,
+    ...(c.id === change?.id && !c.drop && oldParts(value, c).length
+      ? { "aria-describedby": wasId }
+      : {}),
     ref: (el: HTMLElement | null) => {
       if (!first) return;
       if (el) changeEls.current.set(c.id, el);
@@ -727,6 +782,7 @@ export function OcrReview({
                   onStep={stepChange}
                   onUndo={() => settle(undoChange(value, change.id))}
                   onAccept={() => settle(acceptChange(value, change.id))}
+                  wasId={wasId}
                 />
               ) : flag ? (
                 <div className="ocr-word" aria-label="Chosen word">
@@ -861,7 +917,7 @@ export function OcrReview({
                       <Fragment key={k}>
                         {lead}
                         {core ? (
-                          <span className="ocr-change" {...changeAttrs(c, true)}>
+                          <span className="ocr-change" {...changeAttrs(c, true, core)}>
                             {core}
                           </span>
                         ) : null}
@@ -880,7 +936,6 @@ export function OcrReview({
                           lang="en"
                           className="k-toggle k-toggle--sm ocr-para-toggle ocr-change-chip ocr-hit"
                           data-ui
-                          aria-label={c.label}
                           {...changeAttrs(c, true)}
                           role={undefined}
                         >
@@ -901,7 +956,6 @@ export function OcrReview({
                             lang="en"
                             className="ocr-change-dot ocr-hit"
                             data-ui
-                            aria-label={c.label}
                             {...changeAttrs(c, p.k === 0)}
                             role={undefined}
                           >
@@ -914,17 +968,18 @@ export function OcrReview({
                       <Fragment key={k}>
                         {lead}
                         {c.drop ? (
-                          <s className="ocr-change" {...changeAttrs(c, p.k === 0)}>
+                          <s className="ocr-change" {...changeAttrs(c, p.k === 0, core)}>
                             {core}
                           </s>
-                        ) : c.op === "reread" || c.kept ? (
-                          // The AI's reading of a whole page (its row above says so), or a change
-                          // that is part of the edited text now: marked, not to choose.
-                          <span
-                            className="ocr-change"
-                            data-op={c.kept ? "kept" : "reread"}
-                            data-state={c.state}
-                          >
+                        ) : c.op === "reread" && !c.kept ? (
+                          // The AI's reading of a whole page (its row above says so): the words
+                          // that differ from ours marked, not to choose.
+                          <span className="ocr-change" data-op="reread" data-state={c.state}>
+                            {readingLines(value, c, p.k, lead.length, core)}
+                          </span>
+                        ) : c.kept ? (
+                          // A change that is part of the edited text now: marked, not to choose.
+                          <span className="ocr-change" data-op="kept" data-state={c.state}>
                             {headingLines(c, p.k, lead.length, core).map((line, n) => (
                               <span key={n} data-heading={line.level}>
                                 {markWords(line.s, wordsOf(c))}
@@ -932,7 +987,7 @@ export function OcrReview({
                             ))}
                           </span>
                         ) : (
-                          <span className="ocr-change" {...changeAttrs(c, p.k === 0)}>
+                          <span className="ocr-change" {...changeAttrs(c, p.k === 0, core)}>
                             {headingLines(c, p.k, lead.length, core).map((line, n) => (
                               <span key={n} data-heading={line.level}>
                                 {markWords(line.s, wordsOf(c))}
@@ -976,7 +1031,6 @@ export function OcrReview({
                         lang="en"
                         className="ocr-change-dot ocr-hit"
                         data-ui
-                        aria-label={c.label}
                         {...changeAttrs(c, true)}
                         role={undefined}
                       >
@@ -1098,8 +1152,8 @@ export function OcrReview({
                       className="ocr-flag"
                       {...runAttrs}
                       data-status={value.flags[p.i]?.status}
-                      data-active={p.i === active || undefined}
-                      aria-pressed={p.i === active}
+                      data-active={(!change && p.i === active) || undefined}
+                      aria-pressed={!change && p.i === active}
                       onClick={() => go(p.i, false)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {

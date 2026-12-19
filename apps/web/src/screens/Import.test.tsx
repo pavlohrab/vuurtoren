@@ -167,7 +167,7 @@ describe("Careful mode on Add text", () => {
     const user = setup("/import?tab=photo", { carefulStatus: available });
     const tick = await screen.findByRole("checkbox", { name: LABEL });
     expect(tick).toHaveAccessibleName(
-      "Make the sentences better with AI (about 50% fewer mistakes). The page photos go to Mistral.",
+      "Make the sentences better with AI (about 50% fewer mistakes). The page photos and the text we read go to Mistral.",
     );
     for (const tab of ["Paste", "Web link", "PDF"]) {
       await user.click(screen.getByRole("tab", { name: tab }));
@@ -368,6 +368,10 @@ describe("Careful mode on Add text", () => {
     const actions = screen.getByRole("button", { name: "Cancel" }).parentElement!;
     const add = within(actions).getByRole("button", { name: "Add text" });
     expect(add).toBeDisabled();
+    const lede = document.querySelector(".page-lede");
+    expect(lede).toHaveTextContent(
+      "A solid line marks a word the AI changed. Accept or undo each change, then press Add text.",
+    );
     // No Skip review while a change waits: it would add the text.
     await user.click(screen.getByRole("button", { name: "More for this text" }));
     expect(screen.queryByRole("menuitem", { name: "Skip review" })).toBeNull();
@@ -378,12 +382,77 @@ describe("Careful mode on Add text", () => {
       }),
     );
     expect(add).toBeDisabled();
-    await user.click(within(actions).getByRole("button", { name: "Accept all" }));
-    expect(within(actions).queryByRole("button", { name: "Accept all" })).toBeNull();
+    await user.click(within(actions).getByRole("button", { name: "Accept all AI changes" }));
+    expect(within(actions).queryByRole("button", { name: "Accept all AI changes" })).toBeNull();
     expect(add).toBeEnabled();
+    // Nothing is left: the lede says so.
+    expect(lede).toHaveTextContent("Nothing is left to check. Press Add text.");
     await user.click(add);
     await waitFor(() =>
       expect(checked).toEqual({ text: "Mijn Dag\n\nDe kat zat op de rnat.", outline: [] }),
+    );
+  });
+
+  it("careful: with words to check too, the lede tells the two lines apart", async () => {
+    const text = "Mijn dag\n\nDe kat zat op de rnat.";
+    const box = { page: 1, x: 0, y: 0, w: 0.1, h: 0.1 };
+    const importText = vi.fn(
+      async (_i: unknown, _p: unknown, opts: { review?: (d: unknown) => Promise<unknown> }) => {
+        await opts.review?.({
+          text,
+          flags: [
+            { start: 5, end: 8, word: "dag", reason: "low", conf: 0.3, suggestions: [], box },
+          ],
+          pages: [{ n: 1, confidence: 0.9, image: "data:,", width: 10, height: 14 }],
+          blocks: [
+            { page: 1, kind: "para", text: "Mijn dag", offset: 0 },
+            { page: 1, kind: "para", text: "De kat zat op de rnat.", offset: 10 },
+          ],
+          careful: [
+            {
+              n: 1,
+              outcome: {
+                status: "corrected",
+                result: {
+                  blocks: [],
+                  leftOut: [],
+                  changes: [
+                    {
+                      i: 0,
+                      op: "fix",
+                      block: "2",
+                      blocks: ["2"],
+                      before: "rnat",
+                      after: "mat",
+                      broughtIn: [],
+                    },
+                  ],
+                  refused: [],
+                  broughtIn: [],
+                },
+                ms: 1,
+              },
+            },
+          ],
+        });
+        return new Promise<string>(() => {});
+      },
+    ) as unknown as AppServices["importText"];
+    const user = setup("/import?tab=photo", { carefulStatus: available, importText });
+    await user.click(await screen.findByRole("checkbox", { name: LABEL }));
+    await user.upload(
+      screen.getByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await screen.findByRole("heading", { name: "Check the text" });
+    const lede = document.querySelector(".page-lede");
+    expect(lede).toHaveTextContent(
+      "A solid line marks a word the AI changed, and a dotted line marks a word we may have misread. Check them, then press Add text.",
+    );
+    await user.click(screen.getByRole("button", { name: "Accept all AI changes" }));
+    expect(lede).toHaveTextContent(
+      "Underlined words may be misread. Fix them, then press Add text.",
     );
   });
 

@@ -21,8 +21,8 @@ import {
   acceptAllSuggestions,
   changedCount,
   checkedText,
-  flagHidden,
   initReview,
+  openCount,
   pendingCount,
   readingsToPick,
   ScanKeptError,
@@ -584,9 +584,11 @@ export function ImportScreen() {
         onChange={(e) => setCareful(e.target.checked)}
       />
       <span>
+        {/* Pavlo's wording (spec "Decided by Pavlo", .plan/notes/imports/spec.md): a cautious
+            figure under the measured gain, WER 15.9% to 3.8% on nine scanned pages. */}
         Make the sentences better with AI (about 50% fewer mistakes).{" "}
-        <span className="k-hint" style={{ display: "block" }}>
-          The page photos go to {carefulStatus.provider}.
+        <span className="k-hint import-check__hint">
+          The page photos and the text we read go to {carefulStatus.provider}.
         </span>
       </span>
     </label>
@@ -643,21 +645,26 @@ export function ImportScreen() {
     const canAccept = suggestionCount(state);
     const blank = emptyPagesLine(doc.emptyPages ?? []);
     // Careful mode's changes are in the text already; Add text waits until each is kept or undone.
+    // The lede says what is left: changes to accept or undo, a reading to pick, words to check.
     const pending = pendingCount(state);
-    const flagsShown = state.flags.some((_, i) => !flagHidden(state, i));
     const toPick = readingsToPick(state).length;
+    const openLeft = openCount(state) > 0;
     const lede =
-      state.changes.length > 0
-        ? flagsShown
-          ? "The AI's changes are marked, and underlined words may be misread. Check them, then press Add text."
-          : toPick > 0 && pending === toPick
+      state.changes.length === 0
+        ? state.flags.length > 0
+          ? "Underlined words may be misread. Fix them, then press Add text."
+          : undefined
+        : pending > toPick
+          ? openLeft
+            ? "A solid line marks a word the AI changed, and a dotted line marks a word we may have misread. Check them, then press Add text."
+            : "A solid line marks a word the AI changed. Accept or undo each change, then press Add text."
+          : toPick > 0
             ? toPick === 1
               ? "Pick our reading or the AI's, then press Add text."
               : "Pick our reading or the AI's for each page, then press Add text."
-            : "The AI's changes are marked. Accept or undo each one, then press Add text."
-        : flagsShown
-          ? "Underlined words may be misread. Fix them, then press Add text."
-          : undefined;
+            : openLeft
+              ? "Underlined words may be misread. Fix them, then press Add text."
+              : "Nothing is left to check. Press Add text.";
     return (
       <div className="page import-page">
         <PageHeader
@@ -714,7 +721,7 @@ export function ImportScreen() {
                   variant="secondary"
                   onClick={() => setReview({ ...review, state: acceptAll(state) })}
                 >
-                  Accept all
+                  Accept all AI changes
                 </Button>
               ) : null}
               <Button

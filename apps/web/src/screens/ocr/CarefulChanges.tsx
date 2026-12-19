@@ -2,32 +2,65 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useId } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@app/ui";
-import { broughtSpans, wordCounts } from "../../services/carefulEdits.js";
+import {
+  type MarkSpan,
+  broughtSpans,
+  joinRuns,
+  readingMarks,
+  wordCounts,
+} from "../../services/carefulEdits.js";
 import type { ReviewChange, ReviewState, TextEdit } from "../../services/ocrReview.js";
 import { shortText } from "./LeftOut.js";
 
 /**
- * `text` with the words in `left` marked (each copy once, left to right; `left` is used up), so a
- * word the AI brought in that we did not read on the page stands out. The mark says so to a
- * screen reader.
+ * `text.slice(from, to)` with the runs in `spans` (offsets in `text`) marked: a word the AI added
+ * gets the apricot mark, a word it changed the accent line. Each run says so once to a screen
+ * reader.
  */
-export function markWords(text: string, left: Map<string, number>): ReactNode[] {
+export function markSpans(
+  text: string,
+  spans: readonly MarkSpan[],
+  from = 0,
+  to = text.length,
+): ReactNode[] {
   const out: ReactNode[] = [];
-  let at = 0;
-  for (const { start, end } of broughtSpans(text, left)) {
+  let at = from;
+  for (const sp of spans) {
+    const start = Math.max(sp.start, from);
+    const end = Math.min(sp.end, to);
+    if (end <= start || start < at) continue;
     out.push(text.slice(at, start));
     out.push(
-      <mark key={start} className="ocr-brought">
-        <span className="k-sr" data-ui>
-          added by the AI:{" "}
+      sp.kind === "added" ? (
+        <mark key={start} className="ocr-brought">
+          <span className="k-sr" data-ui>
+            added by the AI:{" "}
+          </span>
+          {text.slice(start, end)}
+        </mark>
+      ) : (
+        <span key={start} className="ocr-changed">
+          <span className="k-sr" data-ui>
+            changed by the AI:{" "}
+          </span>
+          {text.slice(start, end)}
         </span>
-        {text.slice(start, end)}
-      </mark>,
+      ),
     );
     at = end;
   }
-  out.push(text.slice(at));
+  out.push(text.slice(at, to));
   return out;
+}
+
+/**
+ * `text` with the words in `left` marked (each copy once, left to right; `left` is used up), so a
+ * word the AI brought in that we did not read on the page stands out. Words side by side are one
+ * mark.
+ */
+export function markWords(text: string, left: Map<string, number>): ReactNode[] {
+  const spans = broughtSpans(text, left).map((sp) => ({ ...sp, kind: "added" as const }));
+  return markSpans(text, joinRuns(text, spans));
 }
 
 /** `s` as its leading spaces, its words and its trailing spaces. */
@@ -39,7 +72,7 @@ export function trimParts(s: string): [string, string, string] {
 }
 
 /** The text a change takes out of the server's text, one piece per edit. */
-const oldParts = (state: ReviewState, c: ReviewChange) =>
+export const oldParts = (state: ReviewState, c: ReviewChange) =>
   c.edits.map((e) => state.text.slice(e.start, e.end).trim()).filter(Boolean);
 
 export interface ChangeCardProps {
@@ -51,6 +84,8 @@ export interface ChangeCardProps {
   onStep: (dir: 1 | -1) => void;
   onUndo: () => void;
   onAccept: () => void;
+  /** The id of the "We read …" line, which the chosen change in the text points at. */
+  wasId: string;
 }
 
 /**
@@ -65,17 +100,19 @@ export function ChangeCard({
   onStep,
   onUndo,
   onAccept,
+  wasId,
 }: ChangeCardProps) {
   const now = change.edits.map((e) => e.text.trim()).filter(Boolean);
   const was = oldParts(state, change);
   const shown = change.drop ? was : now;
-  const read = shown.length ? shortText(shown.join(" … ")) : (change.label ?? "");
+  // With no words to show (a split, a join) the line under it says what the AI did, once.
+  const read = shown.length ? shortText(shown.join(" … ")) : null;
   const undo = change.drop ? "Bring back" : "Undo";
   return (
     <div className="ocr-word ocr-change-card" role="group" aria-label="Chosen AI change">
       <div className="ocr-word__head">
         <span>
-          {change.drop ? (
+          {read === null ? null : change.drop ? (
             <s className="ocr-word__read ocr-change-card__read">{read}</s>
           ) : (
             <span className="ocr-word__read ocr-change-card__read" lang="nl">
@@ -118,7 +155,7 @@ export function ChangeCard({
         ) : null}
       </div>
       {was.length && !change.drop ? (
-        <p className="ocr-change-card__line">
+        <p className="ocr-change-card__line" id={wasId}>
           We read “
           <s lang="nl" className="ocr-change-card__was">
             {shortText(was.join(" … "))}
@@ -144,7 +181,7 @@ export function ChangeCard({
           <>
             {change.state === "pending" ? (
               <Button size="sm" variant="secondary" className="ocr-hit" onClick={onAccept}>
-                Accept
+                {change.drop ? "Leave out" : "Accept"}
               </Button>
             ) : null}
             <Button size="sm" variant="ghost" className="ocr-hit" onClick={onUndo}>
@@ -226,7 +263,7 @@ export function Readings({ state, reading, paged, onPick }: ReadingsProps) {
           {"The AI's reading"}
         </h3>
         <p className="ocr-readings__text" lang="nl">
-          {markWords(edit.text, wordCounts(reading.broughtIn))}
+          {markSpans(edit.text, readingMarks(state.text.slice(edit.start, edit.end), edit.text))}
         </p>
         <Button size="sm" variant="secondary" className="ocr-hit" onClick={() => onPick("theirs")}>
           {"Use the AI's reading"}
@@ -255,6 +292,7 @@ export function ReadingRow({ reading, paged, onPick }: ReadingRowProps) {
         size="sm"
         variant="ghost"
         className="ocr-mark__toggle ocr-hit"
+        data-reading={reading.page}
         aria-label={theirs ? `Use our reading${page}` : `Use the AI's reading${page}`}
         onClick={() => onPick(theirs ? "ours" : "theirs")}
       >
