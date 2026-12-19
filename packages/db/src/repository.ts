@@ -1291,6 +1291,20 @@ export async function createRepository(
             for (const r of heavy)
               await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
             removed += heavy.length;
+            // Their annotations go too, tombstones included (the ids come from their adds).
+            const marksOfGone = await driver.exec(
+              `SELECT id FROM events
+                WHERE type IN ('AnnotationAdded', 'AnnotationNoteSet', 'AnnotationColorSet',
+                               'AnnotationRemoved')
+                  AND json_extract(payload, '$.annId') IN (
+                    SELECT json_extract(payload, '$.annId') FROM events
+                     WHERE type = 'AnnotationAdded'
+                       AND json_extract(payload, '$.textId') IN (SELECT value FROM json_each(?)))`,
+              [list],
+            );
+            for (const r of marksOfGone)
+              await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
+            removed += marksOfGone.length;
             const imports = await driver.exec(
               `SELECT * FROM events WHERE type = 'TextImported'
                  AND json_extract(payload, '$.textId') IN (SELECT value FROM json_each(?))
@@ -1318,6 +1332,33 @@ export async function createRepository(
               );
               emptied++;
             }
+          }
+          // Annotations: the newest add, and the newest note and color set after it, hold all an
+          // annotation is (an add carries its color and note). The newest removal after that add
+          // stays as a tombstone, so a device that has the add removes it too. When a removal is
+          // the newest event, the add, notes and colors before it go.
+          const marks = await driver.exec(
+            `SELECT id, type, json_extract(payload, '$.annId') AS ann FROM events
+              WHERE type IN ('AnnotationAdded', 'AnnotationNoteSet', 'AnnotationColorSet',
+                             'AnnotationRemoved')
+              ORDER BY hlc DESC, id DESC`,
+          );
+          // Newest first: the newest of each type stays until the annotation's newest add, or
+          // only the removal when that is its newest event; everything older goes.
+          const marked = new Map<string, { done: boolean; types: Set<string> }>();
+          for (const r of marks) {
+            const ann = String(r["ann"]);
+            const type = String(r["type"]);
+            const m = marked.get(ann) ?? { done: false, types: new Set<string>() };
+            const first = !marked.has(ann);
+            marked.set(ann, m);
+            if (!m.done && !m.types.has(type)) {
+              m.types.add(type);
+              m.done = type === "AnnotationAdded" || (first && type === "AnnotationRemoved");
+              continue;
+            }
+            await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
+            removed++;
           }
           return { removed, emptied };
         });

@@ -1,7 +1,8 @@
 /** Highlights, notes and bookmarks: the annotations projection. */
 import { afterEach, describe, expect, it } from "vitest";
 import { createNodeDriver } from "./node.js";
-import { createRepository, type VuurtorenRepository } from "./repository.js";
+import { PROJECTION_VERSION, createRepository, type VuurtorenRepository } from "./repository.js";
+import { migrate } from "./schema.js";
 import type { AppEvent } from "./types.js";
 
 const open: VuurtorenRepository[] = [];
@@ -137,5 +138,106 @@ describe("annotations", () => {
     await repo.append({ type: "AnnotationRemoved", annId: "a1" });
     expect(await driver.exec("SELECT count(*) AS c FROM word_lookups")).toEqual([{ c: 0 }]);
     expect(await driver.exec("SELECT count(*) AS c FROM word_evidence")).toEqual([{ c: 0 }]);
+  });
+
+  it("compaction keeps the newest note and color and drops a removed highlight's content", async () => {
+    const { repo, driver } = await device("d");
+    await repo.append(imported);
+    // a1: two colors and two notes, only the newest of each matters.
+    await repo.append(added);
+    await repo.append({ type: "AnnotationColorSet", annId: "a1", color: "green" });
+    await repo.append({ type: "AnnotationNoteSet", annId: "a1", note: "eerst" });
+    await repo.append({ type: "AnnotationColorSet", annId: "a1", color: "blue" });
+    await repo.append({ type: "AnnotationNoteSet", annId: "a1", note: "later" });
+    // b: removed last, so only the removal stays.
+    await repo.append({ ...added, annId: "b", start: 19, end: 21, quote: "We" });
+    await repo.append({ type: "AnnotationNoteSet", annId: "b", note: "weg" });
+    await repo.append({ type: "AnnotationRemoved", annId: "b" });
+    // c: removed and added back, the first add and the removal go.
+    await repo.append({ ...added, annId: "c", start: 0, end: 2, quote: "De" });
+    await repo.append({ type: "AnnotationRemoved", annId: "c" });
+    await repo.append({ ...added, annId: "c", start: 0, end: 2, quote: "De", color: "pink" });
+    // d: a note set after the removal keeps the removal.
+    await repo.append({ ...added, annId: "d", start: 25, end: 32, quote: "wachten" });
+    await repo.append({ type: "AnnotationRemoved", annId: "d" });
+    await repo.append({ type: "AnnotationNoteSet", annId: "d", note: "te laat" });
+    const before = await repo.annotations("t1");
+    expect(before.map((a) => a.annId)).toEqual(["c", "a1"]);
+    expect(await repo.compact()).toEqual({ removed: 6, emptied: 0 });
+    const kept = await driver.exec(
+      "SELECT type, json_extract(payload, '$.annId') AS ann FROM events WHERE type LIKE 'Annotation%' ORDER BY hlc",
+    );
+    expect(kept.map((r) => `${String(r["ann"])} ${String(r["type"])}`)).toEqual([
+      "a1 AnnotationAdded",
+      "a1 AnnotationColorSet",
+      "a1 AnnotationNoteSet",
+      "b AnnotationRemoved",
+      "c AnnotationAdded",
+      "d AnnotationAdded",
+      "d AnnotationRemoved",
+      "d AnnotationNoteSet",
+    ]);
+    await repo.rebuild();
+    expect(await repo.annotations("t1")).toEqual(before);
+  });
+
+  it("compaction run twice removes nothing the second time", async () => {
+    const { repo } = await device("d");
+    await repo.append(imported);
+    await repo.append(added);
+    await repo.append({ type: "AnnotationColorSet", annId: "a1", color: "green" });
+    await repo.append({ type: "AnnotationColorSet", annId: "a1", color: "blue" });
+    await repo.append({ ...added, annId: "b" });
+    await repo.append({ type: "AnnotationRemoved", annId: "b" });
+    expect((await repo.compact()).removed).toBe(2);
+    expect(await repo.compact()).toEqual({ removed: 0, emptied: 0 });
+  });
+
+  it("compaction drops every annotation event of a deleted text", async () => {
+    const { repo, driver } = await device("d");
+    await repo.append(imported);
+    await repo.append(added);
+    await repo.append({ type: "AnnotationNoteSet", annId: "a1", note: "kijk" });
+    await repo.append({ ...added, annId: "b" });
+    await repo.append({ type: "AnnotationRemoved", annId: "b" });
+    await repo.append({ ...imported, textId: "t2" });
+    await repo.append({ ...added, annId: "k", textId: "t2" });
+    await repo.append({ type: "TextDeleted", textId: "t1" });
+    expect(await repo.compact()).toEqual({ removed: 4, emptied: 1 });
+    const kept = await driver.exec(
+      "SELECT json_extract(payload, '$.annId') AS ann FROM events WHERE type LIKE 'Annotation%'",
+    );
+    expect(kept).toEqual([{ ann: "k" }]);
+    expect((await repo.annotations("t2")).map((a) => a.annId)).toEqual(["k"]);
+  });
+
+  it("annotation events an older app kept unapplied apply once it is updated", async () => {
+    const driver = await createNodeDriver();
+    await migrate(driver);
+    const row = (id: string, ms: number, event: AppEvent) =>
+      driver.exec(
+        "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)",
+        [
+          id,
+          "Z",
+          `${String(ms).padStart(15, "0")}-00000-Z`,
+          event.type,
+          JSON.stringify(event),
+          ms,
+          1,
+        ],
+      );
+    await row("01JZZZZZZZZZZZZZZZZZZZZZZA", T0, imported);
+    await row("01JZZZZZZZZZZZZZZZZZZZZZZB", T0 + 1, added);
+    await driver.exec("INSERT INTO meta (key, value) VALUES ('unapplied_events', 'true')");
+    await driver.exec("INSERT INTO meta (key, value) VALUES ('projection_version', ?)", [
+      JSON.stringify(PROJECTION_VERSION),
+    ]);
+    const repo = await createRepository(driver, { deviceId: "d", now: () => T0 + 10 });
+    open.push(repo);
+    expect(await repo.annotations("t1")).toMatchObject([{ annId: "a1", quote: "trein" }]);
+    expect(await driver.exec("SELECT 1 AS x FROM meta WHERE key = 'unapplied_events'")).toEqual(
+      [],
+    );
   });
 });

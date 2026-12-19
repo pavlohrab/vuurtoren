@@ -137,15 +137,40 @@ describe("sync between devices", () => {
       v: 99,
       event: { type: "WordStateSet", lang: "nl", key: "x", state: "known" },
     } as unknown as SyncEvent;
+    const highlight = {
+      ...future,
+      id: "01JZZZZZZZZZZZZZZZZZZZZZZX",
+      v: 99,
+      event: {
+        type: "AnnotationAdded",
+        annId: "a1",
+        textId: "t1",
+        kind: "highlight",
+        start: 0,
+        end: 3,
+        segment: 0,
+        quote: "Een",
+        color: "yellow",
+      },
+    } as unknown as SyncEvent;
+    await a.repo.append({
+      type: "TextImported",
+      textId: "t1",
+      title: "Een",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: "Een tekst.",
+    });
     expect(
-      await a.repo.importEvents([future, newer, { bad: 1 } as unknown as SyncEvent]),
+      await a.repo.importEvents([future, newer, highlight, { bad: 1 } as unknown as SyncEvent]),
     ).toMatchObject({
-      added: 2,
+      added: 3,
       invalid: 1,
     });
-    // Not applied: the word stays unmarked; the events stay in the log.
+    // Not applied: the word stays unmarked, no highlight; the events stay in the log.
     expect(await a.repo.word("nl", "x")).toBeNull();
-    expect(await a.repo.eventCount()).toBe(2);
+    expect(await a.repo.annotations("t1")).toEqual([]);
+    expect(await a.repo.eventCount()).toBe(4);
   });
 
   it("compacts older Anki snapshots and the contents of deleted texts, projections unchanged", async () => {
@@ -180,6 +205,38 @@ describe("sync between devices", () => {
       "TextDeleted",
     ]);
     expect((sent[1]!.event as { content: string }).content).toBe("");
+  });
+
+  it("a highlight removed and compacted on A is gone on B too", async () => {
+    const a = await device("A", T0);
+    const b = await device("B", T0 + 1000);
+    await a.repo.append({
+      type: "TextImported",
+      textId: "t1",
+      title: "Trein",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: "De trein is laat.",
+    });
+    await a.repo.append({
+      type: "AnnotationAdded",
+      annId: "a1",
+      textId: "t1",
+      kind: "highlight",
+      start: 3,
+      end: 8,
+      segment: 0,
+      quote: "trein",
+      color: "yellow",
+    });
+    await send(a.repo, b.repo);
+    expect(await b.repo.annotations("t1")).toHaveLength(1);
+    await a.repo.append({ type: "AnnotationNoteSet", annId: "a1", note: "te laat" });
+    await a.repo.append({ type: "AnnotationRemoved", annId: "a1" });
+    expect((await a.repo.compact()).removed).toBe(2);
+    await send(a.repo, b.repo);
+    expect(await b.repo.annotations("t1")).toEqual([]);
+    expect(await a.repo.annotations("t1")).toEqual([]);
   });
 
   it("refuses events with ids or clocks this app would not make", async () => {
