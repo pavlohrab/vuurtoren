@@ -566,6 +566,10 @@ describe("OcrReview outline and left-out blocks", () => {
     expect(labels).not.toContain(reasonLabel("something new"));
     expect(new Set(labels).size).toBe(reasons.length);
   });
+
+  it("a reason the app does not know reads Other", () => {
+    expect(reasonLabel("something new")).toBe("Other");
+  });
 });
 
 const DAY = ["Mijn dag", "De kat zat op de rnat.", "Het was een rnooie dag."];
