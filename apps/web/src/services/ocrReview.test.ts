@@ -870,6 +870,21 @@ describe("careful changes after review", () => {
     expect(s.asRead).toEqual([{ page: 1, at: 0 }]);
   });
 
+  it("a page the AI could not check is told apart from one it left as read", () => {
+    const doc = scan([PAGE, PAGE]);
+    const s = initReview(doc.text, [], {
+      ...doc,
+      careful: [
+        { n: 1, outcome: { status: "unchanged", reason: "provider" } },
+        { n: 2, outcome: corrected([]) },
+      ],
+    });
+    expect(s.asRead).toEqual([
+      { page: 1, at: 0, failed: true },
+      { page: 2, at: doc.blocks.find((b) => b.page === 2)?.offset },
+    ]);
+  });
+
   it("rebase keeps the brought-in words of accepted changes marked", () => {
     const doc = scan([PAGE]);
     const rewrite: Change = {

@@ -2,7 +2,7 @@
  * Careful mode on the check screen, end to end: a photo read as a page by a fake server with the
  * layout detector, sent with its blocks to a fake OpenAI-style AI provider. The AI's changes show
  * in the text, already made; Add text waits until each is accepted or undone. A page the AI reads
- * again shows both readings, and a page it could not correct says it stays as read. With
+ * again shows both readings, and a page it could not check says so. With
  * CAREFUL_SHOTS=<dir> it also takes screenshots, light and dark, on a phone and a computer.
  */
 import { type Page, type Route, expect, test } from "@playwright/test";
@@ -279,9 +279,11 @@ for (const device of ["computer", "phone"] as const) {
       ).toBeEnabled();
     });
 
-    test("a page the AI could not correct says it stays as read", async ({ page }) => {
+    test("a page the AI could not check says so, and that it stays as read", async ({ page }) => {
       await toCheck(page, "error");
-      await expect(page.getByText("The AI left the text as we read it.")).toBeVisible();
+      await expect(
+        page.getByText("The AI could not check the text. It stays as we read it."),
+      ).toBeVisible();
       await expect(page.getByRole("status")).not.toContainText("AI change");
       await shots(page, `careful-${device}-as-read`);
     });

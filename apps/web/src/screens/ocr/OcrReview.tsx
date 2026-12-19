@@ -120,7 +120,7 @@ type Piece =
   | { kind: "change"; id: string; k: number }
   | { kind: "readings"; id: string }
   | { kind: "readRow"; id: string }
-  | { kind: "asRead"; page: number }
+  | { kind: "asRead"; page: number; failed: boolean }
   | { kind: "undoneMark"; id: string };
 
 function pieces(state: ReviewState, marking: boolean): Piece[] {
@@ -165,7 +165,8 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
     const last = Math.max(...away.filter((b) => b.page === page).map((b) => b.at));
     put(out(starts.find((p) => p >= last) ?? text.length), { kind: "leftOut", page });
   }
-  for (const a of state.asRead) put(out(a.at), { kind: "asRead", page: a.page });
+  for (const a of state.asRead)
+    put(out(a.at), { kind: "asRead", page: a.page, failed: Boolean(a.failed) });
   for (const c of state.changes) {
     const e = c.edits[0];
     if (c.op === "reread" && !c.kept && c.state !== "pending" && e)
@@ -986,9 +987,11 @@ export function OcrReview({
                   if (p.kind === "asRead")
                     return (
                       <span key={k} className="ocr-asread" lang="en" data-ui>
-                        {paged2
-                          ? `The AI left page ${p.page} as we read it.`
-                          : "The AI left the text as we read it."}
+                        {p.failed
+                          ? `The AI could not check ${paged2 ? `page ${p.page}` : "the text"}. It stays as we read it.`
+                          : paged2
+                            ? `The AI left page ${p.page} as we read it.`
+                            : "The AI left the text as we read it."}
                       </span>
                     );
                   if (p.kind === "text") {

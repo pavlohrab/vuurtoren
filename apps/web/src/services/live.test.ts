@@ -1854,7 +1854,7 @@ describe("live scan import", () => {
       ]);
     });
 
-    it("careful: a photo whose pages all stayed as read opens no check screen without flags", async () => {
+    it("careful: a photo the AI could not check opens the check screen, also without flags", async () => {
       const careful = vi.fn(async () => ({ status: "unchanged", reason: "not-json" }) as never);
       const { repo, services } = await carefulSetup(
         { layoutDetector: true, ocrPage: { blocks: BLOCKS.slice(0, 1) } },
@@ -1863,7 +1863,11 @@ describe("live scan import", () => {
       const review = vi.fn(keep);
       const id = await services.importText(PHOTO, undefined, { review, careful: true });
       expect(careful).toHaveBeenCalledTimes(1);
-      expect(review).not.toHaveBeenCalled();
+      // The check screen says the page was not checked.
+      expect(review).toHaveBeenCalledTimes(1);
+      expect(review.mock.calls[0]?.[0].careful).toEqual([
+        { n: 1, outcome: { status: "unchanged", reason: "not-json" } },
+      ]);
       expect((await repo.getText(id))?.content).toBe("De vuurtoren\n\nHet huis is groot.");
     });
 

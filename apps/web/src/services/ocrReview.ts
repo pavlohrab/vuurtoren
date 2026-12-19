@@ -46,8 +46,12 @@ export interface ReviewState {
    * state's `leftOut`); words to check and marked blocks inside it are hidden.
    */
   changes: ReviewChange[];
-  /** Careful mode: the pages the AI left as we read them, and where each starts in `text`. */
-  asRead: { page: number; at: number }[];
+  /**
+   * Careful mode: the pages the AI left as we read them, and where each starts in `text`. `failed`:
+   * the AI never checked the page (the provider failed, the key was locked, the answer was not
+   * JSON or empty, or the page was not sent).
+   */
+  asRead: { page: number; at: number; failed?: true }[];
 }
 
 /** The scan's layout the review starts from (all optional). */
@@ -218,10 +222,18 @@ export function initReview(
     leftOut,
     marked,
     changes,
-    // A page the AI left as read, or whose changes could not be placed in the text.
-    asRead: (layout.careful ?? []).flatMap(({ n }) => {
+    // A page the AI left as read, whose changes could not be placed in the text, or that it
+    // could not check.
+    asRead: (layout.careful ?? []).flatMap(({ n, outcome }) => {
       const first = layout.blocks?.find((b) => b.page === n);
-      return first && !changes.some((c) => c.page === n) ? [{ page: n, at: first.offset }] : [];
+      if (!first || changes.some((c) => c.page === n)) return [];
+      return [
+        {
+          page: n,
+          at: first.offset,
+          ...(outcome.status === "unchanged" ? { failed: true as const } : {}),
+        },
+      ];
     }),
   };
 }

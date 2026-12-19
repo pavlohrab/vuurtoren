@@ -698,8 +698,25 @@ describe("OcrReview careful changes", () => {
       { n: 2, outcome: done([fix(0, "2", "rnat", "mat")]) },
     ];
     render(<Check text={text} layout={{ blocks, careful }} />);
+    // Page 1 was never checked: the provider failed.
+    expect(
+      screen.getByText("The AI could not check page 1. It stays as we read it."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("The AI left page 1 as we read it.")).toBeNull();
+    expect(screen.queryByText(/page 2 as we read it/)).toBeNull();
+  });
+
+  it("says when the AI checked a page and left it as read", () => {
+    const { text, blocks } = pagesOf([["Een zin."], DAY]);
+    const careful = [
+      { n: 1, outcome: done([]) },
+      { n: 2, outcome: { status: "unchanged", reason: "not-json" } as CarefulOutcome },
+    ];
+    render(<Check text={text} layout={{ blocks, careful }} />);
     expect(screen.getByText("The AI left page 1 as we read it.")).toBeInTheDocument();
-    expect(screen.queryByText("The AI left page 2 as we read it.")).toBeNull();
+    expect(
+      screen.getByText("The AI could not check page 2. It stays as we read it."),
+    ).toBeInTheDocument();
   });
 
   it("shows both readings of a page read again, and the one picked", async () => {

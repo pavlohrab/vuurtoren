@@ -678,9 +678,9 @@ export function createLiveTexts({
       // The page as the server read it, so the blocks fit the picture; else the photo itself.
       const changes = await carefulPass(r, 1, () => carefulImage(image ?? file));
       const flags = r.review?.flags ?? [];
-      // Careful mode's changes are shown on the check screen, also with no word to check.
-      const changed = changes.careful?.some((c) => c.outcome.status !== "unchanged");
-      if (!opts.review || (flags.length === 0 && !changed)) return asRead(r);
+      // Careful mode always opens the check screen, also with no word to check: it shows the AI's
+      // changes, or says the AI left the page as read or could not check it.
+      if (!opts.review || (flags.length === 0 && !changes.careful)) return asRead(r);
       onProgress?.("Waiting for you to check the text…");
       let url: string | undefined;
       try {
