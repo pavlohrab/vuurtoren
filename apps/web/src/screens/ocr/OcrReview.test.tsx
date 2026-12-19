@@ -702,6 +702,49 @@ describe("OcrReview careful changes", () => {
     expect(sr.map((m) => m.textContent)).toEqual(["added by the AI: "]);
   });
 
+  it("marks the AI's copy of a repeated word, before and after Edit the whole text", async () => {
+    const user = userEvent.setup();
+    const { text, blocks } = pagesOf([["de man zag hond."]]);
+    const rewrite: CarefulChange = {
+      i: 0,
+      op: "rewrite",
+      block: "1",
+      blocks: ["1"],
+      before: "de man zag hond.",
+      after: "nu ziet de man de hond.",
+      broughtIn: ["de", "nu", "ziet"],
+    };
+    const { container } = render(
+      <Check
+        text={text}
+        allowTextEdit
+        layout={{ blocks, careful: [{ n: 1, outcome: done([rewrite]) }] }}
+      />,
+    );
+    /** The text before each mark, and the mark: where the marks sit. */
+    const placed = () =>
+      [...container.querySelectorAll(".ocr-review__prose .ocr-brought")].map((m) => {
+        const prose = container.querySelector(".ocr-review__prose")!;
+        const range = document.createRange();
+        range.setStart(prose, 0);
+        range.setEndBefore(m);
+        const clone = range.cloneContents();
+        for (const ui of clone.querySelectorAll("[data-ui]")) ui.remove();
+        return `${clone.textContent}[${m.lastChild?.textContent}]`;
+      });
+    expect(placed()).toEqual(["[nu ziet]", "nu ziet de man [de]"]);
+    await user.click(
+      within(screen.getByRole("group", { name: "Chosen AI change" })).getByRole("button", {
+        name: "Accept",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit the whole text" }));
+    await user.click(screen.getByRole("button", { name: "Done editing" }));
+    // Kept, the words keep the brought-in mark, one per run.
+    expect(placed()).toEqual(["[nu ziet]", "nu ziet de man [de]"]);
+  });
+
   it("says when a page stayed as read", () => {
     const { text, blocks } = pagesOf([["Een zin."], DAY]);
     const careful = [

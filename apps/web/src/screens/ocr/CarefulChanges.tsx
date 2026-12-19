@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Button } from "@app/ui";
 import {
   type MarkSpan,
+  broughtByPlace,
   broughtSpans,
   joinRuns,
   readingMarks,
@@ -61,6 +62,15 @@ export function markSpans(
 export function markWords(text: string, left: Map<string, number>): ReactNode[] {
   const spans = broughtSpans(text, left).map((sp) => ({ ...sp, kind: "added" as const }));
   return markSpans(text, joinRuns(text, spans));
+}
+
+/**
+ * The runs of `now` (an edit's text) to mark as brought in, found by place against `old`, the text
+ * the edit replaces (`left` is used up): the AI's copy of a word we also read is the one marked.
+ */
+export function broughtRuns(old: string, now: string, left: Map<string, number>): MarkSpan[] {
+  const spans = broughtByPlace(old, now, left).map((sp) => ({ ...sp, kind: "added" as const }));
+  return joinRuns(now, spans);
 }
 
 /** `s` as its leading spaces, its words and its trailing spaces. */
@@ -214,11 +224,12 @@ function withEdits(
     const words = left.get(c.id) ?? wordCounts(c.broughtIn);
     left.set(c.id, words);
     const [lead, core, trail] = trimParts(e.text);
+    const spans = broughtRuns(text.slice(e.start, e.end), e.text, words);
     out.push(lead);
     if (core)
       out.push(
         <span key={e.start} className="ocr-change" data-state="pending">
-          {markWords(core, words)}
+          {markSpans(e.text, spans, lead.length, lead.length + core.length)}
         </span>,
       );
     out.push(trail);

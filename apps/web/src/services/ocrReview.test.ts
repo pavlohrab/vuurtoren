@@ -912,10 +912,8 @@ describe("careful changes after review", () => {
         state: "accepted",
         kept: true,
         broughtIn: ["heel", "mooie"],
-        edits: [
-          { start: at, end: at + 4, text: "heel" },
-          { start: at + 5, end: at + 10, text: "mooie" },
-        ],
+        // Side by side, the two words are one mark.
+        edits: [{ start: at, end: at + 10, text: "heel mooie" }],
       },
     ]);
     // A word the learner changed loses its mark; the others keep theirs.
@@ -962,6 +960,35 @@ describe("brought-in marks through Edit the whole text", () => {
 
   it("a word the learner edited away loses its mark, never moving to another copy", () => {
     expect(marks(rebase(accepted(), "Hier is een boek. Ik zag de kat."))).toEqual([]);
+  });
+});
+
+describe("brought-in marks by place", () => {
+  // The page holds "de" once; the AI's rewrite has two, and the one after "man" is new.
+  const doc = scan([["de man zag hond."]]);
+  const rewrite: Change = {
+    i: 0,
+    op: "rewrite",
+    block: "1",
+    blocks: ["1"],
+    before: "de man zag hond.",
+    after: "nu ziet de man de hond.",
+    broughtIn: ["de", "nu", "ziet"],
+  };
+  const now = "nu ziet de man de hond.";
+  const added = now.lastIndexOf("de");
+
+  it("Edit the whole text keeps the mark on the AI's copy of a repeated word", () => {
+    const s = acceptAll(
+      initReview(doc.text, [], { ...doc, careful: [{ n: 1, outcome: corrected([rewrite]) }] }),
+    );
+    expect(reviewText(s)).toBe(now);
+    const next = rebase(s, now);
+    expect(next.changes.flatMap((c) => c.edits)).toEqual([
+      { start: 0, end: 7, text: "nu ziet" },
+      { start: added, end: added + 2, text: "de" },
+    ]);
+    expect(next.changes[0]?.broughtIn).toEqual(["de", "nu", "ziet"]);
   });
 });
 

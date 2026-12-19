@@ -211,11 +211,12 @@ export function joinRuns<T extends { start: number; end: number; kind?: string }
 }
 
 /**
- * The words of `theirs` (the AI's reading) that differ from `ours` (our reading of the same
- * place), by position: between two words both readings share, the AI's words stand for ours one
- * for one ("changed"), and those beyond ours are "added". Runs of one kind are joined.
+ * Each word of `theirs` that differs from `ours` by position, without the punctuation around it:
+ * between two words both texts share, the words of `theirs` stand for those of `ours` one for one
+ * ("changed"), and those beyond ours are "added". A word that only differs in punctuation or case
+ * is not one.
  */
-export function readingMarks(ours: string, theirs: string): MarkSpan[] {
+function diffWords(ours: string, theirs: string): MarkSpan[] {
   const words = (t: string) => [...t.matchAll(/\S+/g)].map((m) => ({ s: m[0], at: m.index }));
   const a = words(ours);
   const b = words(theirs);
@@ -243,7 +244,36 @@ export function readingMarks(ours: string, theirs: string): MarkSpan[] {
     j = to + 1;
   });
   gap(a.length, b.length);
-  return joinRuns(theirs, out);
+  return out;
+}
+
+/**
+ * The words of `theirs` (the AI's reading) that differ from `ours` (our reading of the same
+ * place), by position (`diffWords`), with runs of one kind joined.
+ */
+export function readingMarks(ours: string, theirs: string): MarkSpan[] {
+  return joinRuns(theirs, diffWords(ours, theirs));
+}
+
+/**
+ * Where in `now` (an edit's text) the words of `left` it brought in are, found by position against
+ * `old` (the text it replaces): only words that differ from ours there, each copy once (`left` is
+ * used up). So a copy of a word we read stays unmarked, and the AI's own copy gets the mark.
+ */
+export function broughtByPlace(
+  old: string,
+  now: string,
+  left: Map<string, number>,
+): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = [];
+  for (const sp of diffWords(old, now)) {
+    const key = wordKey(now.slice(sp.start, sp.end));
+    const n = left.get(key) ?? 0;
+    if (!key || n === 0) continue;
+    left.set(key, n - 1);
+    out.push({ start: sp.start, end: sp.end });
+  }
+  return out;
 }
 
 /** The longest alignment, cell for cell, beyond which the middle of two texts is not aligned. */

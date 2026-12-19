@@ -38,12 +38,13 @@ import {
   ChangeCard,
   ReadingRow,
   Readings,
+  broughtRuns,
   markSpans,
   markWords,
   oldParts,
   trimParts,
 } from "./CarefulChanges.js";
-import { readingMarks, wordCounts } from "../../services/carefulEdits.js";
+import { type MarkSpan, readingMarks, wordCounts } from "../../services/carefulEdits.js";
 import { LeftOut, reasonLabel, shortText } from "./LeftOut.js";
 import "./ocrReview.css";
 
@@ -302,7 +303,22 @@ function headingLines(
 function readingLines(state: ReviewState, c: ReviewChange, k: number, from: number, core: string) {
   const e = c.edits[k];
   if (!e) return null;
-  const spans = readingMarks(state.text.slice(e.start, e.end), e.text);
+  return markedLines(c, k, from, core, readingMarks(state.text.slice(e.start, e.end), e.text));
+}
+
+/**
+ * Edit `k` of change `c` (its words `core` from `from` in the edit's text), line by line with the
+ * headings it makes, and `spans` (offsets in the edit's text) marked.
+ */
+function markedLines(
+  c: ReviewChange,
+  k: number,
+  from: number,
+  core: string,
+  spans: readonly MarkSpan[],
+) {
+  const e = c.edits[k];
+  if (!e) return null;
   let at = from;
   return headingLines(c, k, from, core).map((line, n) => {
     const start = at;
@@ -988,11 +1004,13 @@ export function OcrReview({
                           </span>
                         ) : (
                           <span className="ocr-change" {...changeAttrs(c, p.k === 0, core)}>
-                            {headingLines(c, p.k, lead.length, core).map((line, n) => (
-                              <span key={n} data-heading={line.level}>
-                                {markWords(line.s, wordsOf(c))}
-                              </span>
-                            ))}
+                            {markedLines(
+                              c,
+                              p.k,
+                              lead.length,
+                              core,
+                              broughtRuns(value.text.slice(e.start, e.end), e.text, wordsOf(c)),
+                            )}
                           </span>
                         )}
                         {trail}

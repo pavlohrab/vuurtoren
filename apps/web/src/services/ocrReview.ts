@@ -9,7 +9,7 @@ import type { CarefulOutcome } from "@app/ai";
 import type { LeftOutBlock, OcrBlock, OcrFlag } from "@app/nlp-client";
 import {
   alignWords,
-  broughtSpans,
+  broughtByPlace,
   carefulEdits,
   wordCounts,
   wordKey,
@@ -770,26 +770,36 @@ function keptChanges(
     const left = wordCounts(c.broughtIn);
     const edits: TextEdit[] = [];
     for (const e of c.edits) {
-      const core = e.text.trim();
-      if (!core) continue;
-      const base = editStart(list, e) + e.text.indexOf(core);
-      for (const sp of broughtSpans(core, left)) {
+      if (!e.text.trim()) continue;
+      const base = editStart(list, e);
+      // By place against the text the edit replaced, so the AI's copy of a word keeps the mark.
+      // A mark kept from an earlier edit puts back its own word: all of it is brought in.
+      const old = c.kept ? "" : state.text.slice(e.start, e.end);
+      for (const sp of broughtByPlace(old, e.text, left)) {
         const k = wordAt(base + sp.start);
         const to = b[pair[k] ?? -1];
         const from = a[k];
         if (!to || !from) continue;
         const start = to.at + (base + sp.start - from.at);
-        edits.push({ start, end: start + sp.end - sp.start, text: core.slice(sp.start, sp.end) });
+        edits.push({ start, end: start + sp.end - sp.start, text: e.text.slice(sp.start, sp.end) });
       }
     }
     if (edits.length === 0) continue;
     edits.sort((x, y) => x.start - y.start);
+    // Marked words that only spaces part are one mark, as on the screen before the edit.
+    const runs: TextEdit[] = [];
+    for (const e of edits) {
+      const last = runs.at(-1);
+      if (last && /^[ \t]+$/.test(edited.slice(last.end, e.start)))
+        runs[runs.length - 1] = { ...last, end: e.end, text: edited.slice(last.start, e.end) };
+      else runs.push(e);
+    }
     out.push({
       id: c.id,
       page: c.page,
       op: c.op,
       label: c.label,
-      edits,
+      edits: runs,
       broughtIn: edits.map((e) => wordKey(e.text)).sort(),
       state: "accepted",
       kept: true,
