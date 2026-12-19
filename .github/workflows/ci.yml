@@ -95,7 +95,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
-      - run: uv sync --locked
+      # The ocr extra runs the layout detector's postprocess tests (no model download needed).
+      - run: uv sync --locked --extra ocr
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
@@ -284,6 +285,9 @@ jobs:
             docker run -d --name "v$port" -p "$port:8000" -e VUURTOREN_PACKS=off "$img" >/dev/null
             for i in $(seq 60); do curl -fsS "http://127.0.0.1:$port/health" >/tmp/h.json 2>/dev/null && break; sleep 2; done
             jq -e ".ocr == $ocr" /tmp/h.json >/dev/null || { echo "::error::$img: ocr is not $ocr"; cat /tmp/h.json; exit 1; }
+            # Standard has the page layout detector and its model; -slim reads no photos at all.
+            jq -e ".layoutDetector == $ocr" /tmp/h.json >/dev/null || {
+              echo "::error::$img: layoutDetector is not $ocr"; cat /tmp/h.json; exit 1; }
             # ARCH5: -slim has no Piper, so it says the voice pack is of no use and never fetches it.
             jq -e ".packs.items[\"tts-nl\"].usable == $ocr" /tmp/h.json >/dev/null || {
               echo "::error::$img: tts-nl usable is not $ocr"; jq .packs /tmp/h.json; exit 1; }

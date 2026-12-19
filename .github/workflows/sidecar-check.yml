@@ -33,11 +33,12 @@ jobs:
         env:
           VUURTOREN_DATA_DIR: ${{ runner.temp }}/nlp-data
         run: uv run --no-dev python -c "from vuurtoren_nlp import packs; print(packs.install('audio-nl', False))"
-      # Add text as in the app: the packs installed, then analyse, gloss and translate.
+      # Add text as in the app: the packs installed, then analyse, gloss and translate. /health
+      # must report the page layout detector, or scans fall back to the rules on this OS.
       - name: Add text with the packs
         shell: bash
         working-directory: server/nlp
         run: |
           uv run --no-dev python scripts/build_packs.py --out "$RUNNER_TEMP/packs" \
             --bundle full-image --download 'https://data.vuurtoren.app/packs-{version}'
-          uv run --no-project python desktop/start_check.py --packs "$RUNNER_TEMP/packs"
+          uv run --no-project python desktop/start_check.py --packs "$RUNNER_TEMP/packs" --detector

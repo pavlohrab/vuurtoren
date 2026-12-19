@@ -352,6 +352,21 @@ def test_start_check_fails_when_the_helper_cannot_use_the_voice() -> None:
     assert start_check.voice_problem({"status": "ok"})
 
 
+def test_start_check_with_detector_fails_when_the_helper_has_no_layout_detector() -> None:
+    import start_check
+
+    assert start_check.detector_problem({"layoutDetector": True}) == ""
+    problem = start_check.detector_problem(
+        {
+            "layoutDetector": False,
+            "layoutDetectorError": "RuntimeError: the model could not be loaded",
+        }
+    )
+    assert "layout detector" in problem and "RuntimeError" in problem
+    # An older server without the key is a failure too.
+    assert start_check.detector_problem({"status": "ok"})
+
+
 def test_the_sidecar_ships_the_license_texts(tmp_path: Path) -> None:
     """Apache-2.0 4(a): the ported PaddleX code and the detector model go out with the license,
     as in the Docker image."""

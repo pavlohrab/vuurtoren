@@ -15,10 +15,11 @@ smaller goes, unless one is an image, table, seal or chart and the other is not 
 Layout NMS, unclipping, box merging and formula splitting are off in that run, so they are not
 here. On the nine reference pages this gives the regions of the PaddleOCR run.
 
-A session that fails to build is not built again: :func:`layout_error` says why, ``/health``
-shows it, and :func:`available` is false from then on.
+A session that fails to build is not built again: :func:`layout_error` gives the exception type,
+``/health`` shows it, and :func:`available` is false from then on.
 
-``$VUURTOREN_LAYOUT=rules`` switches the detector off; the scan then keeps its rules.
+``$VUURTOREN_LAYOUT=rules`` (any case, spaces ignored) switches the detector off; the scan then
+keeps its rules.
 """
 
 from __future__ import annotations
@@ -79,7 +80,8 @@ def _runtime_installed() -> bool:
 def available() -> bool:
     """True when ONNX Runtime is installed, the model files are fetched, the session has not
     failed to build and the detector is not switched off with ``$VUURTOREN_LAYOUT=rules``."""
-    if os.environ.get("VUURTOREN_LAYOUT", "detector") == "rules" or _build_error is not None:
+    rules = os.environ.get("VUURTOREN_LAYOUT", "").strip().lower() == "rules"
+    if rules or _build_error is not None:
         return False
     return _runtime_installed() and scan_models.layout_present()
 
@@ -138,7 +140,8 @@ def _build() -> tuple[Any, list[str]]:
                     _labels = read_labels()
                     _session = _new_session()
                 except Exception as e:  # a broken file or runtime: the scan keeps its rules
-                    _build_error = (str(e).strip().splitlines() or ["failed"])[-1][:200]
+                    # The text often holds the model's absolute path; /health shows only the type.
+                    _build_error = f"{type(e).__name__}: the model could not be loaded"
             if _session is None:
                 raise RuntimeError(f"layout detector unavailable: {_build_error}")
     assert _labels is not None
