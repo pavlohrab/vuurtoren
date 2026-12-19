@@ -2,16 +2,9 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useId } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@app/ui";
-import { wordKey } from "../../services/carefulEdits.js";
+import { broughtSpans, wordCounts } from "../../services/carefulEdits.js";
 import type { ReviewChange, ReviewState, TextEdit } from "../../services/ocrReview.js";
 import { shortText } from "./LeftOut.js";
-
-/** Counts of the words still to mark, from a change's `broughtIn`. */
-export function wordCounts(words: readonly string[]): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const w of words) m.set(w, (m.get(w) ?? 0) + 1);
-  return m;
-}
 
 /**
  * `text` with the words in `left` marked (each copy once, left to right; `left` is used up), so a
@@ -21,25 +14,17 @@ export function wordCounts(words: readonly string[]): Map<string, number> {
 export function markWords(text: string, left: Map<string, number>): ReactNode[] {
   const out: ReactNode[] = [];
   let at = 0;
-  for (const m of text.matchAll(/\S+/g)) {
-    const key = wordKey(m[0]);
-    const n = left.get(key) ?? 0;
-    if (!key || n === 0) continue;
-    left.set(key, n - 1);
-    // The word without the punctuation around it.
-    const lead = m[0].length - m[0].replace(/^[^\p{L}\p{N}]+/u, "").length;
-    const core = m[0].replace(/^[^\p{L}\p{N}]+/u, "").replace(/[^\p{L}\p{N}]+$/u, "");
-    const start = m.index + lead;
+  for (const { start, end } of broughtSpans(text, left)) {
     out.push(text.slice(at, start));
     out.push(
       <mark key={start} className="ocr-brought">
         <span className="k-sr" data-ui>
           added by the AI:{" "}
         </span>
-        {core}
+        {text.slice(start, end)}
       </mark>,
     );
-    at = start + core.length;
+    at = end;
   }
   out.push(text.slice(at));
   return out;

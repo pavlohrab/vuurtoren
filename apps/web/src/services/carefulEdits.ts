@@ -153,6 +153,77 @@ export function wordKey(t: string): string {
     .toLowerCase();
 }
 
+/** Counts of the words still to mark, from a change's `broughtIn`. */
+export function wordCounts(words: readonly string[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const w of words) m.set(w, (m.get(w) ?? 0) + 1);
+  return m;
+}
+
+/**
+ * Where in `text` the words of `left` are, each copy once, left to right (`left` is used up): the
+ * word without the punctuation around it. These are the words a change brought in, marked.
+ */
+export function broughtSpans(
+  text: string,
+  left: Map<string, number>,
+): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = [];
+  for (const m of text.matchAll(/\S+/g)) {
+    const key = wordKey(m[0]);
+    const n = left.get(key) ?? 0;
+    if (!key || n === 0) continue;
+    left.set(key, n - 1);
+    const lead = m[0].length - m[0].replace(/^[^\p{L}\p{N}]+/u, "").length;
+    const core = m[0].replace(/^[^\p{L}\p{N}]+/u, "").replace(/[^\p{L}\p{N}]+$/u, "");
+    out.push({ start: m.index + lead, end: m.index + lead + core.length });
+  }
+  return out;
+}
+
+/** The longest alignment, cell for cell, beyond which the middle of two texts is not aligned. */
+const MAX_CELLS = 4_000_000;
+
+/**
+ * The words (runs of non-space) of `a` that stay unchanged in `b`: for each word of `a`, the index
+ * of the same word in `b`, or -1 when it changed or went. The words both start and end with are
+ * paired first, then the rest by their longest common run of words (LCS). A middle too large to
+ * align stays unpaired.
+ */
+export function alignWords(a: readonly string[], b: readonly string[]): number[] {
+  const out = a.map(() => -1);
+  let p = 0;
+  while (p < a.length && p < b.length && a[p] === b[p]) out[p] = p++;
+  let q = 0;
+  while (q < a.length - p && q < b.length - p && a[a.length - 1 - q] === b[b.length - 1 - q]) {
+    out[a.length - 1 - q] = b.length - 1 - q;
+    q++;
+  }
+  const n = a.length - p - q;
+  const m = b.length - p - q;
+  if (n === 0 || m === 0 || (n + 1) * (m + 1) > MAX_CELLS) return out;
+  // len[i][j]: the LCS of a[p+i..] and b[p+j..], row by row.
+  const w = m + 1;
+  const len = new Uint32Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--)
+      len[i * w + j] =
+        a[p + i] === b[p + j]
+          ? (len[(i + 1) * w + j + 1] as number) + 1
+          : Math.max(len[(i + 1) * w + j] as number, len[i * w + j + 1] as number);
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[p + i] === b[p + j]) {
+      out[p + i] = p + j;
+      i++;
+      j++;
+    } else if ((len[(i + 1) * w + j] as number) >= (len[i * w + j + 1] as number)) i++;
+    else j++;
+  }
+  return out;
+}
+
 const LABEL: Record<string, string> = {
   fix: "The AI fixed this word.",
   rewrite: "The AI rewrote this part.",

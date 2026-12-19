@@ -897,15 +897,56 @@ describe("careful changes after review", () => {
         state: "accepted",
         kept: true,
         broughtIn: ["heel", "mooie"],
-        edits: [{ start: at, end: at + 10, text: "heel mooie" }],
+        edits: [
+          { start: at, end: at + 4, text: "heel" },
+          { start: at + 5, end: at + 10, text: "mooie" },
+        ],
       },
     ]);
-    // Words the learner changed are found one by one; one no longer there is gone from the text.
+    // A word the learner changed loses its mark; the others keep theirs.
     const again = rebase(s, reviewText(s).replace("heel mooie", "heel zonnige"));
     const heel = reviewText(s).indexOf("heel");
     expect(again.changes.flatMap((c) => c.edits)).toEqual([
       { start: heel, end: heel + 4, text: "heel" },
     ]);
+  });
+});
+
+describe("brought-in marks through Edit the whole text", () => {
+  // The page holds "een" once; the AI puts a second "een" in, later in the same paragraph.
+  const doc = scan([["Hier is een boek. Ik zag kat."]]);
+  const rewrite: Change = {
+    i: 0,
+    op: "rewrite",
+    block: "1",
+    blocks: ["1"],
+    before: "Hier is een boek. Ik zag kat.",
+    after: "Hier is een boek. Ik zag een kat.",
+    broughtIn: ["een"],
+  };
+  const accepted = () =>
+    acceptAll(
+      initReview(doc.text, [], { ...doc, careful: [{ n: 1, outcome: corrected([rewrite]) }] }),
+    );
+  const marks = (s: ReturnType<typeof rebase>) => s.changes.flatMap((c) => c.edits);
+  const was = "Hier is een boek. Ik zag een kat.";
+  const ai = was.lastIndexOf("een");
+
+  it("a mark stays on the AI's copy of a word when text is added before it", () => {
+    const s = accepted();
+    expect(reviewText(s)).toBe(was);
+    const next = rebase(s, `Voorwoord.\n\n${was}`);
+    expect(marks(next)).toEqual([{ start: 12 + ai, end: 12 + ai + 3, text: "een" }]);
+  });
+
+  it("a mark stays put when the page's own copy of the word goes", () => {
+    const next = rebase(accepted(), "Hier is boek. Ik zag een kat.");
+    const at = "Hier is boek. Ik zag een kat.".lastIndexOf("een");
+    expect(marks(next)).toEqual([{ start: at, end: at + 3, text: "een" }]);
+  });
+
+  it("a word the learner edited away loses its mark, never moving to another copy", () => {
+    expect(marks(rebase(accepted(), "Hier is een boek. Ik zag de kat."))).toEqual([]);
   });
 });
 

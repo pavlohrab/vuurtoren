@@ -7,7 +7,14 @@
 import { cleanOutline, paragraphStarts, type OutlineEntry } from "@app/core";
 import type { CarefulOutcome } from "@app/ai";
 import type { LeftOutBlock, OcrBlock, OcrFlag } from "@app/nlp-client";
-import { carefulEdits, wordKey, type ReviewChange } from "./carefulEdits.js";
+import {
+  alignWords,
+  broughtSpans,
+  carefulEdits,
+  wordCounts,
+  wordKey,
+  type ReviewChange,
+} from "./carefulEdits.js";
 
 export type { ReviewChange } from "./carefulEdits.js";
 
@@ -642,7 +649,7 @@ const firstWords = (paragraph: string) => /^\S+(?:\s+\S+){0,3}/.exec(paragraph)?
  * their text, in order. What is not found is dropped, and so are brought-back blocks (they are
  * in the text now) and struck ones (they are gone). Careful mode's changes in the text are part of
  * it now and the undone ones go (Edit the whole text waits until none is pending); those that
- * brought words in stay, kept, so the words stay marked: see `keptChanges`.
+ * brought words in stay, kept, so the words that survived the edit stay marked (`keptChanges`).
  */
 export function rebase(state: ReviewState, edited: string): ReviewState {
   const list = changes(state);
@@ -706,63 +713,75 @@ export function rebase(state: ReviewState, edited: string): ReviewState {
     outline,
     leftOut,
     marked,
-    changes: keptChanges(state, list, edited),
+    changes: keptChanges(state, list, was, edited),
     asRead: [],
   };
 }
 
 /**
- * The changes in the text that brought words in, found again in `edited` (the whole text as the
- * learner edited it), each edit by its words near where it was. When the learner changed those
- * words, each brought-in word left there is found on its own. Each found piece becomes an edit
- * that puts back the same words, so the text stays `edited` and the words stay marked. A change
- * none of whose words are left goes: there is nothing left to mark.
+ * The changes in the text that brought words in, with their marks carried from `was` (the text
+ * before the learner's edit) to `edited` through a word-by-word alignment of the two. A marked
+ * word keeps its mark only where that very word stayed unchanged; a word the learner changed or
+ * removed loses it, since the text is theirs then, and a mark never moves to another copy of the
+ * word. Each kept mark is an edit that puts back the same word, so the text stays `edited`. A
+ * change with no mark left goes.
  */
 function keptChanges(
   state: ReviewState,
   list: readonly TextEdit[],
+  was: string,
   edited: string,
 ): ReviewChange[] {
+  const words = (t: string) => [...t.matchAll(/\S+/g)].map((m) => ({ s: m[0], at: m.index }));
+  const a = words(was);
+  const b = words(edited);
+  const pair = alignWords(
+    a.map((w) => w.s),
+    b.map((w) => w.s),
+  );
+  /** The index of the word of `was` that holds offset `pos`, or -1. */
+  const wordAt = (pos: number) => {
+    let lo = 0;
+    let hi = a.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const w = a[mid] as { s: string; at: number };
+      if (pos < w.at) hi = mid - 1;
+      else if (pos >= w.at + w.s.length) lo = mid + 1;
+      else return mid;
+    }
+    return -1;
+  };
   const out: ReviewChange[] = [];
-  let from = 0;
-  const first = (c: ReviewChange) => c.edits[0]?.start ?? 0;
-  for (const c of appliedChanges(state).sort((a, b) => first(a) - first(b))) {
+  for (const c of appliedChanges(state)) {
     if (c.broughtIn.length === 0) continue;
+    const left = wordCounts(c.broughtIn);
     const edits: TextEdit[] = [];
     for (const e of c.edits) {
       const core = e.text.trim();
       if (!core) continue;
-      const near = editStart(list, e) + e.text.indexOf(core);
-      const lo = Math.max(from, near - 40);
-      const at = edited.indexOf(core, lo);
-      if (at >= 0 && at <= near + 400) {
-        edits.push({ start: at, end: at + core.length, text: core });
-        from = at + core.length;
-        continue;
-      }
-      // The words around changed: each brought-in word still in that stretch, on its own.
-      const want = new Set(c.broughtIn);
-      const hi = Math.min(edited.length, near + core.length + 400);
-      for (const m of edited.slice(lo, hi).matchAll(/\S+/g)) {
-        const word = m[0].replace(/^[^\p{L}\p{N}]+/u, "").replace(/[^\p{L}\p{N}]+$/u, "");
-        if (!word || !want.has(wordKey(word))) continue;
-        const start = lo + m.index + m[0].indexOf(word);
-        edits.push({ start, end: start + word.length, text: word });
-        from = start + word.length;
+      const base = editStart(list, e) + e.text.indexOf(core);
+      for (const sp of broughtSpans(core, left)) {
+        const k = wordAt(base + sp.start);
+        const to = b[pair[k] ?? -1];
+        const from = a[k];
+        if (!to || !from) continue;
+        const start = to.at + (base + sp.start - from.at);
+        edits.push({ start, end: start + sp.end - sp.start, text: core.slice(sp.start, sp.end) });
       }
     }
     if (edits.length === 0) continue;
-    const kept: ReviewChange = {
+    edits.sort((x, y) => x.start - y.start);
+    out.push({
       id: c.id,
       page: c.page,
       op: c.op,
       label: c.label,
       edits,
-      broughtIn: c.broughtIn,
+      broughtIn: edits.map((e) => wordKey(e.text)).sort(),
       state: "accepted",
       kept: true,
-    };
-    out.push(kept);
+    });
   }
   return out;
 }

@@ -34,14 +34,8 @@ import {
   toggleHeading,
 } from "../../services/ocrReview.js";
 import { CheckOutline } from "./CheckOutline.js";
-import {
-  ChangeCard,
-  ReadingRow,
-  Readings,
-  markWords,
-  trimParts,
-  wordCounts,
-} from "./CarefulChanges.js";
+import { ChangeCard, ReadingRow, Readings, markWords, trimParts } from "./CarefulChanges.js";
+import { wordCounts } from "../../services/carefulEdits.js";
 import { LeftOut, reasonLabel, shortText } from "./LeftOut.js";
 import "./ocrReview.css";
 
