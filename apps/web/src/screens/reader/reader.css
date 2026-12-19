@@ -2490,3 +2490,21 @@ dl.card-meaning dd,
     transition: none;
   }
 }
+/* Placed from the bar's own buttons (ReaderPage measures them): the same boxes, so nothing moves
+   when the bars come and go. Without a measure the corner above holds. */
+:root[data-book-bare] .book-margin[data-placed] .book-margin-more,
+:root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
+  right: auto;
+}
+:root[data-book-bare] .book-margin[data-placed] .book-margin-more {
+  left: var(--float-more-x);
+  top: var(--float-more-y);
+  width: var(--float-more-w);
+  height: var(--float-more-h);
+}
+:root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
+  left: var(--float-ribbon-x);
+  top: var(--float-ribbon-y);
+  width: var(--float-ribbon-w);
+  height: var(--float-ribbon-h);
+}

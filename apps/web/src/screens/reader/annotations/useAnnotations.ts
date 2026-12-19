@@ -44,21 +44,24 @@ export function useAnnotations(textId: string) {
     [services, refresh],
   );
 
+  /** Undo of a removal: the same annotations back, with their ids, colors and notes. */
   const restore = useCallback(
-    (a: Annotation) => {
+    (as: readonly Annotation[]) => {
       if (!services.restoreAnnotation) return;
-      services.restoreAnnotation(a).then(refresh, failed);
+      Promise.all(as.map((a) => services.restoreAnnotation!(a))).then(refresh, failed);
     },
     [services, refresh, failed],
   );
 
+  /** Removes them all at once, with one toast whose Undo brings them all back. */
   const remove = useCallback(
-    (a: Annotation, toastTitle: string) => {
-      if (!services.removeAnnotation) return;
+    (as: readonly Annotation[], toastTitle: string) => {
+      if (!services.removeAnnotation || as.length === 0) return;
+      const ids = new Set(as.map((a) => a.annId));
       // Off the screen at once; the services follow.
-      qc.setQueryData<Annotation[]>(key, (old) => old?.filter((x) => x.annId !== a.annId));
-      services.removeAnnotation(a.annId).then(refresh, failed);
-      toast(toastTitle, undefined, { label: "Undo", onAct: () => restore(a) });
+      qc.setQueryData<Annotation[]>(key, (old) => old?.filter((x) => !ids.has(x.annId)));
+      Promise.all(as.map((a) => services.removeAnnotation!(a.annId))).then(refresh, failed);
+      toast(toastTitle, undefined, { label: "Undo", onAct: () => restore(as) });
     },
     [services, qc, key, refresh, failed, toast, restore],
   );

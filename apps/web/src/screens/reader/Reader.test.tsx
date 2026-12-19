@@ -581,6 +581,49 @@ describe("bookmark ribbon", () => {
     expect(await back()).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("Book: one tap on a screen with two bookmarks removes both, and Undo brings both back", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
+    const v = (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!;
+    const word = (w: string) => v.tokens.find((t) => v.text.content.slice(t.start, t.end) === w)!;
+    const p1 = v.text.content.indexOf(CONTENT_P1);
+    // Four words a screen; the one opened holds «veel grachten. Vandaag»: the end of the first
+    // paragraph and the start of the second, each bookmarked.
+    restoreLayout = fakeBookLayout(word("omdat").i);
+    const { services } = setup((s) => {
+      for (const start of [0, p1])
+        void s.addAnnotation!({
+          textId: "t-utrecht",
+          kind: "bookmark",
+          start,
+          end: start,
+          segment: 0,
+          quote: v.text.content.slice(start, start + 20),
+        });
+      return {
+        ...s,
+        getReading: async (id: string) => {
+          const r = await s.getReading(id);
+          return (
+            r && { ...r, text: { ...r.text, place: { segment: 0, char: word("veel").start } } }
+          );
+        },
+      };
+    });
+    const ribbon = await screen.findByRole("button", { name: "Bookmark this page" }, SLOW);
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    const before = (await bookmarks(services)).map((a) => a.annId).sort();
+    expect(before).toHaveLength(2);
+
+    await userEvent.click(ribbon);
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "false"));
+    expect(await bookmarks(services)).toEqual([]);
+    // One toast for both.
+    expect(await screen.findAllByText("You removed the bookmark.")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    expect((await bookmarks(services)).map((a) => a.annId).sort()).toEqual(before);
+  });
+
   it("key B bookmarks and removes on a computer", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();

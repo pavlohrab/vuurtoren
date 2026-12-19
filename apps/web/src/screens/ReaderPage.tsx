@@ -411,9 +411,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const toggleBookmark = () => {
     if (!canBookmark || ribbonPlace === null || content === undefined || bookmarking.current)
       return;
-    const here = bookmarksHere[0];
-    if (here) {
-      annotations.remove(here, "You removed the bookmark.");
+    // Every bookmark on the screen goes, as one removal with one Undo.
+    if (bookmarksHere.length > 0) {
+      annotations.remove(bookmarksHere, "You removed the bookmark.");
       return;
     }
     const end = starts.find((s) => s > ribbonPlace) ?? content.length;
@@ -520,6 +520,61 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       delete root.dataset["bookBare"];
     };
   }, [flow, bare, complete]);
+  // Bars down: ⋯ and the ribbon float exactly where the bar has them, so nothing moves. The bar
+  // keeps its layout while it is slid away, so its buttons are measured there, its slide taken off.
+  const marginRef = useRef<HTMLDivElement>(null);
+  const [floatAt, setFloatAt] = useState<Record<string, string> | null>(null);
+  useEffect(() => {
+    if (!flow || !bare || complete) return;
+    /** How far an element is moved by its slide or fade-in right now. */
+    const shift = (el: Element) => {
+      const t = getComputedStyle(el).transform;
+      const m = t && t !== "none" ? new DOMMatrixReadOnly(t) : null;
+      return { x: m?.m41 ?? 0, y: m?.m42 ?? 0 };
+    };
+    const place = () => {
+      const el = marginRef.current;
+      const bar = document.querySelector<HTMLElement>(".topbar");
+      if (!el || !bar) return;
+      const s = shift(el);
+      const box = el.getBoundingClientRect();
+      const margin = { left: box.left - s.x, top: box.top - s.y };
+      const slide = shift(bar);
+      const vars: Record<string, string> = {};
+      for (const [name, selector] of [
+        ["more", '.rbar-tools [aria-label="More reading options"]'],
+        ["ribbon", ".rbar-tools > .ribbon"],
+      ] as const) {
+        const button = bar.querySelector(selector);
+        // No ribbon without bookmarks on this device.
+        if (!button) continue;
+        const r = button.getBoundingClientRect();
+        // Not laid out (focus mode, no layout): the float keeps its own corner.
+        if (!r.width) {
+          setFloatAt(null);
+          return;
+        }
+        vars[`--float-${name}-x`] = `${r.left - slide.x - margin.left}px`;
+        vars[`--float-${name}-y`] = `${r.top - slide.y - margin.top}px`;
+        vars[`--float-${name}-w`] = `${r.width}px`;
+        vars[`--float-${name}-h`] = `${r.height}px`;
+      }
+      setFloatAt(vars);
+    };
+    place();
+    // Again when the bar's buttons settle: the window or the bar resized, the fonts loaded.
+    window.addEventListener("resize", place);
+    const bar = document.querySelector(".topbar");
+    const seen = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    if (bar) seen?.observe(bar);
+    let live = true;
+    void document.fonts?.ready.then(() => live && place());
+    return () => {
+      live = false;
+      window.removeEventListener("resize", place);
+      seen?.disconnect();
+    };
+  }, [flow, bare, complete, book, readingFocus, canBookmark, toolbarEl, plan]);
   // On a phone the controls go again after a few seconds without a touch on them, unless a menu
   // or a sheet of theirs is open.
   useEffect(() => {
@@ -1783,7 +1838,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           ) : null}
         </AnchoredPopover>
         {flow ? (
-          <div className="book-margin" aria-hidden={!bare}>
+          <div
+            ref={marginRef}
+            className="book-margin"
+            aria-hidden={!bare}
+            {...(floatAt ? { "data-placed": "", style: floatAt } : {})}
+          >
             {/* The phone's way back while the controls are hidden. */}
             <UpLink to="/" className="book-margin-back" tabIndex={bare ? 0 : -1}>
               <span aria-hidden>‹</span> Library
