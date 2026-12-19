@@ -7,40 +7,9 @@ import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
-import { shot } from "./reader.js";
+import { type Box, boxOf, emptyMiddle, expectSameBox, shot } from "./reader.js";
 
 const SHOTS = process.env["BOOKMARK_SHOTS"];
-
-type Box = { x: number; y: number; width: number; height: number };
-
-async function boxOf(page: Page, selector: string): Promise<Box> {
-  const box = await page.locator(selector).boundingBox();
-  expect(box, selector).not.toBeNull();
-  return box!;
-}
-
-function expectSameBox(a: Box, b: Box, what: string): void {
-  for (const k of ["x", "y", "width", "height"] as const)
-    expect(Math.abs(a[k] - b[k]), `${what} ${k}: bar ${a[k]}, float ${b[k]}`).toBeLessThanOrEqual(
-      1,
-    );
-}
-
-/** A point in the middle third of the page that is not on a word. */
-async function emptyMiddle(page: Page): Promise<{ x: number; y: number }> {
-  const spot = await page.evaluate(() => {
-    const r = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
-    for (let y = r.top + r.height * 0.3; y < r.bottom - r.height * 0.3; y += 3) {
-      for (let x = r.left + r.width * 0.4; x < r.left + r.width * 0.6; x += 4) {
-        const el = document.elementFromPoint(x, y);
-        if (el && !el.closest(".k-tok, a, button, input, .k-gmark")) return { x, y };
-      }
-    }
-    return null;
-  });
-  expect(spot).not.toBeNull();
-  return spot!;
-}
 
 /** The demo's long story, in Book or Scroll as the reader prefs say. */
 async function openStory(page: Page): Promise<void> {

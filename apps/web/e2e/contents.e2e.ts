@@ -3,55 +3,10 @@
  * its title and ribbon, the computer's bar has Contents before the title, and the jump's flash
  * shows in every theme. `CONTENTS_SHOTS=<dir>` also saves screenshots there.
  */
-import { type Page, expect, test } from "@playwright/test";
-import { shot, swipe } from "./reader.js";
+import { expect, test } from "@playwright/test";
+import { openContents, openPasted, barsUp, shot, swipe, withHeadings } from "./reader.js";
 
 const SHOTS = process.env["CONTENTS_SHOTS"];
-
-const PARA =
-  "Vandaag reis ik met de trein naar Amsterdam. De reis duurt een uur, dus ik lees een boek. Het boek gaat over een meisje dat in een klein dorp woont.";
-
-/** A pasted text: each heading line (guessed on open) then a paragraph. */
-const withHeadings = (n: number) =>
-  Array.from({ length: n }, (_, k) => `Hoofdstuk ${k + 1}\n\n${PARA}`).join("\n\n");
-
-async function openPasted(
-  page: Page,
-  prefs: Record<string, unknown>,
-  text: string,
-  title = "Een dag met koppen",
-): Promise<void> {
-  await page.addInitScript(
-    (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify(p)),
-    prefs,
-  );
-  await page.goto("/?demo");
-  await page.goto("/import");
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Dutch text", { exact: true }).fill(text);
-  await page.getByRole("button", { name: "Add text" }).click();
-  await page.waitForURL(/\/read\//);
-  await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(500);
-}
-
-async function barsUp(page: Page): Promise<void> {
-  if ((await page.locator("html").getAttribute("data-book-bare")) !== null)
-    await page.getByRole("button", { name: "Reading controls" }).click();
-  await expect(page.locator("html")).not.toHaveAttribute("data-book-bare", "");
-  await page.waitForTimeout(400);
-}
-
-async function openContents(page: Page): Promise<void> {
-  await barsUp(page);
-  await page.locator(".rbar-contents:visible").click();
-  await expect(page.getByRole("complementary", { name: "Contents" })).toHaveAttribute(
-    "data-open",
-    "",
-  );
-  await page.waitForTimeout(500);
-}
 
 const PHONE = { viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true };
 const COMPUTER = { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false };
