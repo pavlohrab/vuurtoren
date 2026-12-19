@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OutlineEntry } from "@app/core";
 import { fold, searchText } from "./search.js";
 
@@ -118,5 +118,25 @@ describe("searchText", () => {
     const groups = searchText(content, outline, "kat", 3);
     expect(allHits(groups)).toHaveLength(3);
     expect(groups.map((g) => g.hits.length)).toEqual([2, 1]);
+  });
+
+  it("returns nothing for a query with a lone surrogate", () => {
+    expect(searchText("🙂x 🙂x", [], "\uDE42x")).toEqual([]);
+  });
+
+  describe("folding the content", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("folds the same content once for two searches", () => {
+      const content = "één kat, één hond. ".repeat(50);
+      const normalize = vi.spyOn(String.prototype, "normalize");
+      expect(allHits(searchText(content, [], "een"))).toHaveLength(100);
+      const first = normalize.mock.calls.length;
+      // Each of the 200 é is folded; ASCII may take a fast path.
+      expect(first).toBeGreaterThanOrEqual(200);
+      expect(allHits(searchText(content, [], "hond"))).toHaveLength(50);
+      // Only the query is folded again.
+      expect(normalize.mock.calls.length - first).toBeLessThanOrEqual(4);
+    });
   });
 });

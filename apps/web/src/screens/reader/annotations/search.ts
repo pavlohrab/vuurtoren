@@ -4,6 +4,7 @@ import type { OutlineEntry } from "@app/core";
 const CONTEXT = 40;
 const MARK = /\p{M}/gu;
 const SPACE = /\s/;
+const LONE_SURROGATE = /\p{Cs}/u;
 
 /**
  * Text folded for search: NFD, no combining marks, lower case, `ĳ` to `ij`. `map[k]` is the
@@ -14,6 +15,13 @@ export function fold(s: string): { text: string; map: number[] } {
   const map: number[] = [];
   let at = 0;
   for (const c of s) {
+    const code = c.charCodeAt(0);
+    if (code < 0x80) {
+      // ASCII: only A-Z changes.
+      text += code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : c;
+      map.push(at++);
+      continue;
+    }
     const out = c
       .normalize("NFD")
       .replace(MARK, "")
@@ -27,6 +35,14 @@ export function fold(s: string): { text: string; map: number[] } {
   }
   map.push(s.length);
   return { text, map };
+}
+
+let last: { content: string; folded: ReturnType<typeof fold> } | null = null;
+
+/** `fold(content)`, kept for the last content searched: each keystroke searches the same text. */
+function folded(content: string): ReturnType<typeof fold> {
+  if (last?.content !== content) last = { content, folded: fold(content) };
+  return last.folded;
 }
 
 interface SearchHit {
@@ -74,9 +90,10 @@ export function searchText(
   query: string,
   limit = 200,
 ): SearchGroup[] {
+  if (LONE_SURROGATE.test(query)) return [];
   const q = fold(query).text;
   if (q.trim().length < 2) return [];
-  const { text, map } = fold(content);
+  const { text, map } = folded(content);
   const headings = [...outline].sort((a, b) => a.char - b.char);
   const groups: SearchGroup[] = [];
   let found = 0;
