@@ -52,14 +52,32 @@ async function settled(page: Page): Promise<void> {
     .toBe(true);
 }
 
+/**
+ * Show the reading controls. A phone hides them on opening and 4 s after the last touch on them
+ * (CONTROLS_IDLE_MS, ReaderPage.tsx); hidden is `data-book-bare` on the page. The bar still
+ * counts as visible while it slides away, so its visibility does not say whether it is going,
+ * and controls that are shown may go at any moment. So on a phone they are let go first and
+ * then shown with Reading controls (⋯), which gives the next steps the full 4 s. A computer
+ * hides them only on a tap in the middle of the page.
+ */
+async function showControls(page: Page): Promise<void> {
+  const html = page.locator("html");
+  const phone = await page.evaluate(
+    () => matchMedia("(max-width: 699px), (max-height: 559px)").matches,
+  );
+  if (phone) await expect(html).toHaveAttribute("data-book-bare", "");
+  if ((await html.getAttribute("data-book-bare")) !== null)
+    await page.getByRole("button", { name: "Reading controls" }).click();
+  await expect(html).not.toHaveAttribute("data-book-bare");
+}
+
 async function tab(page: Page, name: string): Promise<void> {
   const tabEl = page.getByRole("tab", { name });
   if (await tabEl.isVisible()) await tabEl.click();
   else {
     // A phone has the modes in a menu.
     const modeBtn = page.getByRole("button", { name: /^Reading mode:/ });
-    if (!(await modeBtn.isVisible()))
-      await page.getByRole("button", { name: "Reading controls" }).click();
+    await showControls(page);
     await modeBtn.click();
     await page.getByRole("radio", { name: new RegExp(`^${name}`) }).click();
   }
@@ -69,8 +87,7 @@ async function tab(page: Page, name: string): Promise<void> {
 /** Switch the page mode in the reading settings. */
 async function setPages(page: Page, name: "Book" | "Scroll"): Promise<void> {
   const settings = page.getByRole("button", { name: "Reading settings" });
-  if (!(await settings.isVisible()))
-    await page.getByRole("button", { name: "Reading controls" }).click();
+  await showControls(page);
   await settings.click();
   await page.getByRole("radio", { name }).click();
   await page.keyboard.press("Escape");
@@ -511,8 +528,7 @@ test.describe("a long text", () => {
       await expect(note).toBeInViewport({ ratio: 1 });
       // The mode stays when the text is opened again from Read.
       const bar = page.getByRole("link", { name: "Back to library" }).first();
-      if (!(await bar.isVisible()))
-        await page.getByRole("button", { name: "Reading controls" }).click();
+      await showControls(page);
       const url = page.url();
       const entries = await page.evaluate(() => history.length);
       await bar.click();
@@ -541,8 +557,7 @@ test.describe("a long text", () => {
       const index = () =>
         page.evaluate(() => (history.state as { __TSR_index: number }).__TSR_index);
       const reader = await index();
-      if (!(await bar.isVisible()))
-        await page.getByRole("button", { name: "Reading controls" }).click();
+      await showControls(page);
       await bar.click();
       await expect(page).toHaveURL(library);
       expect(await index()).toBe(reader - 1);
@@ -797,8 +812,7 @@ test.describe("a long text", () => {
       expect(word).toBeGreaterThan(0);
       await page.locator(".k-reader").evaluate((el) => el.setAttribute("data-old", ""));
       const settings = page.getByRole("button", { name: "Reading settings" });
-      if (!(await settings.isVisible()))
-        await page.getByRole("button", { name: "Reading controls" }).click();
+      await showControls(page);
       await settings.click();
       await page.getByRole("combobox", { name: "New words to learn per 150 words" }).click();
       await page.getByRole("option", { name: "2", exact: true }).click();
@@ -940,8 +954,7 @@ for (const size of SIZES)
       /** Press Show answers. The blanks on screen open, the others and the place stay. */
       const press = async () => {
         const more = page.getByRole("button", { name: "More reading options" });
-        if (!(await more.isVisible()))
-          await page.getByRole("button", { name: "Reading controls" }).click();
+        await showControls(page);
         await settled(page);
         const before = await openBlanks(page);
         await more.click();

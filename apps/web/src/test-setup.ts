@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, configure } from "@testing-library/react";
+import { cleanup, configure, getConfig, prettyDOM } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { clearLesson } from "./screens/practiceReturn.js";
 import { forgetRetries } from "./screens/review/reviewRetries.js";
@@ -50,4 +50,21 @@ if (typeof window !== "undefined") {
 
 // Routes are code-split: the first findBy in a file also pays for a cold screen import, which
 // can exceed the 1 s default when several suites run in parallel.
-configure({ asyncUtilTimeout: 5000 });
+//
+// A miss while findBy or waitFor waits is thrown away, and the wait tries again on every change
+// to the page. Printed with the page each time, it cost more than drawing the page (1.3 s of
+// 7 s CPU in Read's stories test), so a busy machine ran out of the 5 s. Only the miss that ends the
+// wait is printed with the page (and now once, not twice).
+configure({
+  asyncUtilTimeout: 5000,
+  getElementError(message, container) {
+    const waiting = (getConfig() as { _disableExpensiveErrorDiagnostics?: boolean })
+      ._disableExpensiveErrorDiagnostics;
+    const page = waiting
+      ? null
+      : `Ignored nodes: comments, ${getConfig().defaultIgnore}\n${prettyDOM(container)}`;
+    const error = new Error([message, page].filter(Boolean).join("\n\n"));
+    error.name = "TestingLibraryElementError";
+    return error;
+  },
+});

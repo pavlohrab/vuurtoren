@@ -24,13 +24,13 @@ const REASON: Record<string, string> = {
 };
 
 /**
- * The label of a reason; a reason this app does not know yet reads "Left out". A line at the
+ * The label of a reason; a reason this app does not know yet reads "Other". A line at the
  * edge of the page says which edge when its box is known.
  */
 export function reasonLabel(reason: string, box?: { y: number }): string {
   if (reason === "head" && box)
     return box.y < 0.5 ? "Line at the top of the page" : "Line at the bottom of the page";
-  return (Object.hasOwn(REASON, reason) && REASON[reason]) || "Left out";
+  return (Object.hasOwn(REASON, reason) && REASON[reason]) || "Other";
 }
 
 /** The first five words of `text`, for a control's name. */
