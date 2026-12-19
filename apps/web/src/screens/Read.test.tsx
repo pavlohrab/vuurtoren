@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRepository } from "@app/db";
@@ -13,6 +13,10 @@ import { dayMonth } from "../format.js";
 import { localDate } from "../services/activity.js";
 import { readPrefs, writePrefs } from "./reader/readerPrefs.js";
 import { bySource, courseUnitOf, searchTexts, shelfRows, sortTexts } from "./library/shelving.js";
+
+// The stories test takes about 1 s alone, the Testing Library default wait; a parallel
+// `pnpm test` tips it over. A passing wait returns as soon as the element is there.
+configure({ asyncUtilTimeout: 5000 });
 
 const text = (over: Partial<TextListItem>): TextListItem => ({
   id: "t",

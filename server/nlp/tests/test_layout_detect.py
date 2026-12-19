@@ -122,6 +122,12 @@ def test_rules_setting_switches_the_detector_off(ready) -> None:
     assert not layout_detect.available()
 
 
+@pytest.mark.parametrize("value", ["Rules", " rules ", "RULES\n"])
+def test_rules_setting_ignores_case_and_spaces(ready, value) -> None:
+    ready.setenv("VUURTOREN_LAYOUT", value)
+    assert not layout_detect.available()
+
+
 def test_the_detector_needs_its_files(ready) -> None:
     ready.setattr(scan_models, "layout_present", lambda: False)
     assert not layout_detect.available()
@@ -139,25 +145,27 @@ def test_health_reports_the_detector(ready) -> None:
     assert TestClient(app).get("/health").json()["layoutDetector"] is False
 
 
-def test_a_failed_build_is_remembered_and_shown(ready) -> None:
+def test_a_failed_build_is_remembered_and_shown_without_its_text(ready) -> None:
     calls = []
 
     def broken() -> None:
         calls.append(1)
-        raise RuntimeError("Load model failed\nprotobuf parsing failed")
+        raise RuntimeError("Load model failed\n/home/someone/models/PP-DocLayoutV4.onnx: bad")
 
     ready.setattr(layout_detect, "read_labels", lambda: ["text"])
     ready.setattr(layout_detect, "_new_session", broken)
     page = Image.new("RGB", (100, 140), "white")
+    shown = "RuntimeError: the model could not be loaded"
     for _ in range(2):
-        with pytest.raises(RuntimeError, match="protobuf parsing failed"):
+        with pytest.raises(RuntimeError, match=shown):
             layout_detect.detect(page)
     assert len(calls) == 1
-    assert layout_detect.layout_error() == "protobuf parsing failed"
+    assert layout_detect.layout_error() == shown
     assert not layout_detect.available()
     body = TestClient(app).get("/health").json()
     assert body["layoutDetector"] is False
-    assert body["layoutDetectorError"] == "protobuf parsing failed"
+    assert body["layoutDetectorError"] == shown
+    assert "/home" not in str(body)
 
 
 def _font(size: int) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:

@@ -1,13 +1,15 @@
 """Start the built sidecar the way the desktop app does and wait for ``/health``.
 
-    python server/nlp/desktop/start_check.py [path/to/vuurtoren-nlp[.exe]] [--packs DIR]
+    python server/nlp/desktop/start_check.py [path/to/vuurtoren-nlp[.exe]]
+        [--packs DIR] [--detector]
 
 CI runs it on every OS after build_sidecar.py, so a server that can't start on Windows or macOS
 fails the build instead of the user's first start. Prints the exit code and whatever the server
 wrote if it doesn't answer within two minutes. With ``--packs DIR`` (pack archives, as the
 offline installer has them) it installs them first and also glosses and translates, as Add text
 does. Either way the Dutch voice must be usable: ``/health`` reports tts-nl ``usable`` (Piper is
-in the helper), else the check fails.
+in the helper), else the check fails. With ``--detector`` (the Sidecar check workflow) ``/health``
+must also report ``layoutDetector: true``.
 """
 
 from __future__ import annotations
@@ -54,6 +56,14 @@ def voice_problem(health: object) -> str:
     return f"tts-nl not usable in the frozen helper: {tts.get('reason')}"
 
 
+def detector_problem(health: object) -> str:
+    """Why the helper has no page layout detector, from its ``/health`` answer ("": it has one)."""
+    if isinstance(health, dict) and health.get("layoutDetector") is True:
+        return ""
+    why = health.get("layoutDetectorError") if isinstance(health, dict) else None
+    return f"no layout detector in the frozen helper: {why or 'layoutDetector is not true'}"
+
+
 def steps(with_packs: bool) -> list[tuple[str, str, object]]:
     out: list[tuple[str, str, object]] = [
         ("analyse", "/analyze/text", {"lang": "nl", "texts": [TEXT]}),
@@ -75,6 +85,9 @@ def main() -> int:
         i = args.index("--packs")
         packs = Path(args[i + 1]).resolve()
         del args[i : i + 2]
+    detector = "--detector" in args
+    if detector:
+        args.remove("--detector")
     exe = (
         Path(args[0])
         if args
@@ -128,6 +141,8 @@ def main() -> int:
             took = time.monotonic() - started
             print(f"/health: {'answered' if ok else 'no answer'} after {took:.0f} s")
             if ok and (problem := voice_problem(health)):
+                ok, failed = False, problem
+            if ok and detector and (problem := detector_problem(health)):
                 ok, failed = False, problem
             if ok and packs:
                 # A text added while the packs still install (the app's first minutes).
