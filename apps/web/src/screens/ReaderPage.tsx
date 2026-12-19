@@ -541,6 +541,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       const margin = { left: box.left - s.x, top: box.top - s.y };
       const slide = shift(bar);
       const vars: Record<string, string> = {};
+      let leftmost = box.width;
       for (const [name, selector] of [
         ["more", '.rbar-tools [aria-label="More reading options"]'],
         ["ribbon", ".rbar-tools > .ribbon"],
@@ -558,7 +559,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         vars[`--float-${name}-y`] = `${r.top - slide.y - margin.top}px`;
         vars[`--float-${name}-w`] = `${r.width}px`;
         vars[`--float-${name}-h`] = `${r.height}px`;
+        leftmost = Math.min(leftmost, r.left - slide.x - margin.left);
       }
+      // The title's room ends 8 px before the float's first button.
+      vars["--float-reserve"] = `${box.width - leftmost + 8}px`;
       setFloatAt(vars);
     };
     place();

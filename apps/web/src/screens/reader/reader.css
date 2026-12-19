@@ -2508,3 +2508,14 @@ dl.card-meaning dd,
   width: var(--float-ribbon-w);
   height: var(--float-ribbon-h);
 }
+/* The title's room ends 8 px before the placed buttons (--float-reserve, from the same measure);
+   on a computer it stays centred, so the left gives the same. */
+:root[data-book-bare] .book-margin[data-placed]:has(.book-margin-more) {
+  padding-left: var(--float-reserve);
+  padding-right: var(--float-reserve);
+}
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book-bare] .book-margin[data-placed]:has(.book-margin-more) {
+    padding-left: 16px;
+  }
+}

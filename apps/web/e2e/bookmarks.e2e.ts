@@ -4,6 +4,9 @@
  * screenshots there (phone and computer, Book and Scroll, light and dark).
  */
 import { type Page, expect, test } from "@playwright/test";
+import { fakeAnki } from "./fakeAnki.js";
+import { fakeNlp } from "./fakeNlp.js";
+import { finishOnboarding } from "./onboarding.js";
 import { shot } from "./reader.js";
 
 const SHOTS = process.env["BOOKMARK_SHOTS"];
@@ -110,6 +113,51 @@ for (const size of SIZES) {
           if (SHOTS) await page.waitForTimeout(400);
           await shot(page, SHOTS, `${size.name}-${mode}-${theme}-down-toggled`);
         }
+      });
+    });
+  }
+}
+
+for (const width of [412, 360]) {
+  for (const pages of ["turn", "scroll"] as const) {
+    test.describe(`phone ${width}px, ${pages === "turn" ? "book" : "scroll"}, a long title`, () => {
+      test.use({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true });
+
+      test("with the bars down, the title ends left of ⋯", async ({ page }) => {
+        await page.addInitScript(
+          (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p })),
+          pages,
+        );
+        await fakeNlp(page);
+        await fakeAnki(page);
+        await page.goto("/");
+        await finishOnboarding(page);
+        const title = "Een heel lange titel van een boek dat nooit meer lijkt te eindigen";
+        expect(title.length).toBeGreaterThanOrEqual(60);
+        await page.goto("/import");
+        await page.getByLabel("Title").fill(title);
+        await page
+          .getByLabel("Dutch text", { exact: true })
+          .fill("Ik bel mijn zus op. Ze woont in Utrecht, een mooie stad met veel grachten.");
+        await page.getByRole("button", { name: "Add text" }).click();
+        await page.waitForURL(/\/read\//);
+        await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+        const html = page.locator("html");
+        if ((await html.getAttribute("data-book-bare")) === null) {
+          const spot = await emptyMiddle(page);
+          await page.mouse.click(spot.x, spot.y);
+        }
+        await expect(html).toHaveAttribute("data-book-bare", "");
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(500);
+        const titleBox = await boxOf(page, ".book-margin-title");
+        const more = await boxOf(page, ".book-margin-more");
+        expect(titleBox.width).toBeGreaterThan(40);
+        expect(
+          titleBox.x + titleBox.width,
+          `title ends at ${titleBox.x + titleBox.width}, ⋯ starts at ${more.x}`,
+        ).toBeLessThanOrEqual(more.x - 8);
+        await shot(page, SHOTS, `phone${width}-${pages}-longtitle-down`);
       });
     });
   }
