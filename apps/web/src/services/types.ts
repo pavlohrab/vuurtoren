@@ -13,7 +13,14 @@ import type {
   StaircaseState,
   WordState,
 } from "@app/core";
-import type { StoredText, SuggestedWord, TextSummary, WordInfo } from "@app/db";
+import type {
+  Annotation,
+  HighlightColor,
+  StoredText,
+  SuggestedWord,
+  TextSummary,
+  WordInfo,
+} from "@app/db";
 import type { CardSchedule, InspectorEntry } from "@app/core";
 import type { EntryResult } from "@app/nlp-client";
 import type { CourseServices } from "./courseTypes.js";
@@ -498,6 +505,16 @@ export interface AppServices
    * the screen, so another device opens on the same lines.
    */
   savePlace?(textId: string, segment: number, char: number): Promise<void>;
+  /** Highlights and bookmarks of a text, by start (query key `["annotations", textId]`). */
+  annotations?(textId: string): Promise<Annotation[]>;
+  /** A new highlight or bookmark; returns its new id. */
+  addAnnotation?(a: Omit<Annotation, "annId" | "createdAt">): Promise<string>;
+  /** Undo of a removal: the same annotation back, with its id, color and note. */
+  restoreAnnotation?(a: Annotation): Promise<void>;
+  /** "" clears the note. */
+  setAnnotationNote?(annId: string, note: string): Promise<void>;
+  setAnnotationColor?(annId: string, color: HighlightColor): Promise<void>;
+  removeAnnotation?(annId: string): Promise<void>;
   /** "Mark as not read": the text's progress and place go back to the start (nothing else). */
   markNotRead?(textId: string): Promise<void>;
   finishSegment(textId: string, segment: number, outcome: ReadingOutcome): Promise<StaircaseState>;

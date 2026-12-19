@@ -14,7 +14,7 @@ import type {
   WordState,
 } from "@app/core";
 import { textDifficulty, updateStaircase } from "@app/core";
-import type { ActivityEntry, StoredText, SuggestedWord, WordInfo } from "@app/db";
+import type { ActivityEntry, Annotation, StoredText, SuggestedWord, WordInfo } from "@app/db";
 import { groupActivity, knownByWeek, localDate } from "./activity.js";
 import { suggestionEntry } from "./suggestions.js";
 import { pickTextWords } from "./textWordSet.js";
@@ -531,6 +531,9 @@ export function createMockServices(
   const lastSegments = new Map<string, number>();
   /** The reader's place inside a page (savePlace), until that page or a later one is finished. */
   const places = new Map<string, { segment: number; char: number }>();
+  /** Highlights and bookmarks, by id, in memory only. */
+  const marks = new Map<string, Annotation>();
+  let markCount = 0;
   let created = Date.now() - 86_400_000 * SAMPLE_TEXTS.length;
   for (const t of SAMPLE_TEXTS) {
     const tokens = tokenize(t.content, (s) => ensure(s), t.particles);
@@ -1202,6 +1205,40 @@ export function createMockServices(
 
     async savePlace(textId, segment, char) {
       places.set(textId, { segment, char });
+    },
+
+    async annotations(textId) {
+      return [...marks.values()]
+        .filter((m) => m.textId === textId)
+        .sort((x, y) => x.start - y.start || x.createdAt - y.createdAt);
+    },
+
+    async addAnnotation(a) {
+      const annId = `mark-${++markCount}`;
+      marks.set(annId, { ...a, annId, createdAt: Date.now() });
+      return annId;
+    },
+
+    async restoreAnnotation(a) {
+      marks.set(a.annId, { ...a });
+    },
+
+    async setAnnotationNote(annId, note) {
+      const m = marks.get(annId);
+      if (!m) return;
+      const next: Annotation = { ...m };
+      if (note) next.note = note;
+      else delete next.note;
+      marks.set(annId, next);
+    },
+
+    async setAnnotationColor(annId, color) {
+      const m = marks.get(annId);
+      if (m) marks.set(annId, { ...m, color });
+    },
+
+    async removeAnnotation(annId) {
+      marks.delete(annId);
     },
 
     async markNotRead(textId) {
