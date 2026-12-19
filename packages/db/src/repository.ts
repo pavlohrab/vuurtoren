@@ -1275,40 +1275,48 @@ export async function createRepository(
             await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
             removed++;
           }
-          // Deleted texts: their analyses go, their content is emptied (the import stays).
-          const gone = (
-            await driver.exec(
-              "SELECT DISTINCT json_extract(payload, '$.textId') AS t FROM events WHERE type = 'TextDeleted'",
-            )
-          ).map((r) => String(r["t"]));
-          if (gone.length) {
-            const list = JSON.stringify(gone);
+          // Deleted texts: their analyses and annotations go, their content is emptied (the
+          // import stays). Only events before a text's newest delete, in replay order (hlc, id):
+          // a story or news text opened again after it keeps the same id and everything since.
+          const deletes = new Map<string, [string, string]>();
+          for (const r of await driver.exec(
+            "SELECT id, hlc, json_extract(payload, '$.textId') AS t FROM events WHERE type = 'TextDeleted' ORDER BY hlc, id",
+          ))
+            deletes.set(String(r["t"]), [String(r["hlc"]), String(r["id"])]);
+          if (deletes.size) {
+            const gone = `gone AS (SELECT json_extract(value, '$[0]') AS t,
+                json_extract(value, '$[1]') AS h, json_extract(value, '$[2]') AS i
+                FROM json_each(?))`;
+            const before = "(e.hlc < g.h OR (e.hlc = g.h AND e.id < g.i))";
+            const list = JSON.stringify([...deletes].map(([t, [h, i]]) => [t, h, i]));
             const heavy = await driver.exec(
-              `SELECT id FROM events WHERE type IN ('TextAnalyzed', 'TextGrammarDetected')
-                 AND json_extract(payload, '$.textId') IN (SELECT value FROM json_each(?))`,
+              `WITH ${gone} SELECT e.id FROM events e
+                 JOIN gone g ON json_extract(e.payload, '$.textId') = g.t
+                WHERE e.type IN ('TextAnalyzed', 'TextGrammarDetected') AND ${before}`,
               [list],
             );
             for (const r of heavy)
               await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
             removed += heavy.length;
-            // Their annotations go too, tombstones included (the ids come from their adds).
+            // Their annotations, tombstones included (the ids come from the text's adds).
             const marksOfGone = await driver.exec(
-              `SELECT id FROM events
-                WHERE type IN ('AnnotationAdded', 'AnnotationNoteSet', 'AnnotationColorSet',
-                               'AnnotationRemoved')
-                  AND json_extract(payload, '$.annId') IN (
-                    SELECT json_extract(payload, '$.annId') FROM events
-                     WHERE type = 'AnnotationAdded'
-                       AND json_extract(payload, '$.textId') IN (SELECT value FROM json_each(?)))`,
+              `WITH ${gone} SELECT e.id FROM events e
+                 JOIN (SELECT DISTINCT json_extract(a.payload, '$.annId') AS ann, g.h, g.i
+                         FROM events a JOIN gone g ON json_extract(a.payload, '$.textId') = g.t
+                        WHERE a.type = 'AnnotationAdded') g
+                   ON json_extract(e.payload, '$.annId') = g.ann
+                WHERE e.type IN ('AnnotationAdded', 'AnnotationNoteSet', 'AnnotationColorSet',
+                                 'AnnotationRemoved') AND ${before}`,
               [list],
             );
             for (const r of marksOfGone)
               await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
             removed += marksOfGone.length;
             const imports = await driver.exec(
-              `SELECT * FROM events WHERE type = 'TextImported'
-                 AND json_extract(payload, '$.textId') IN (SELECT value FROM json_each(?))
-                 AND json_extract(payload, '$.content') != ''`,
+              `WITH ${gone} SELECT e.* FROM events e
+                 JOIN gone g ON json_extract(e.payload, '$.textId') = g.t
+                WHERE e.type = 'TextImported' AND json_extract(e.payload, '$.content') != ''
+                  AND ${before}`,
               [list],
             );
             for (const r of imports) {

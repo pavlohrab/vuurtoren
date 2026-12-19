@@ -211,6 +211,28 @@ describe("annotations", () => {
     expect((await repo.annotations("t2")).map((a) => a.annId)).toEqual(["k"]);
   });
 
+  it("a story deleted, opened again and highlighted keeps its text and highlight after compaction", async () => {
+    const { repo, driver } = await device("d");
+    const story: AppEvent = { ...imported, textId: "story:nl:trein", source: { kind: "paste" } };
+    await repo.append(story);
+    await repo.append({ ...added, annId: "old", textId: "story:nl:trein" });
+    await repo.append({ type: "AnnotationNoteSet", annId: "old", note: "weg" });
+    await repo.append({ type: "TextDeleted", textId: "story:nl:trein" });
+    await repo.append(story);
+    await repo.append({ ...added, annId: "new", textId: "story:nl:trein" });
+    // Only what came before the delete goes: the old highlight and the old content.
+    expect(await repo.compact()).toEqual({ removed: 2, emptied: 1 });
+    const imports = await driver.exec(
+      "SELECT json_extract(payload, '$.content') AS c FROM events WHERE type = 'TextImported' ORDER BY hlc",
+    );
+    expect(imports.map((r) => r["c"])).toEqual(["", (story as { content: string }).content]);
+    await repo.rebuild();
+    const [text] = await repo.getTexts(["story:nl:trein"]);
+    expect(text?.content).toBe((story as { content: string }).content);
+    expect((await repo.annotations("story:nl:trein")).map((a) => a.annId)).toEqual(["new"]);
+    expect(await repo.compact()).toEqual({ removed: 0, emptied: 0 });
+  });
+
   it("annotation events an older app kept unapplied apply once it is updated", async () => {
     const driver = await createNodeDriver();
     await migrate(driver);
