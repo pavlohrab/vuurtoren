@@ -287,7 +287,15 @@ const firstPending = (state: ReviewState) =>
   listedChanges(state).find((c) => c.state === "pending")?.id ?? null;
 
 /** The page picture with a quiet frame around the chosen word. */
-function PageView({ flag, img }: { flag: ReviewFlag | undefined; img: ReviewImage | null }) {
+function PageView({
+  flag,
+  img,
+  page,
+}: {
+  flag: ReviewFlag | undefined;
+  img: ReviewImage | null;
+  page: number;
+}) {
   const scroller = useRef<HTMLDivElement>(null);
   const size = useImageSize(img);
   useEffect(() => {
@@ -298,7 +306,14 @@ function PageView({ flag, img }: { flag: ReviewFlag | undefined; img: ReviewImag
   }, [flag, size]);
   if (!img) return null;
   return (
-    <div className="ocr-page" ref={scroller}>
+    // A scroll area takes keyboard focus, so the page can be scrolled without a pointer.
+    <div
+      className="ocr-page"
+      ref={scroller}
+      tabIndex={0}
+      role="region"
+      aria-label={`Photo of page ${page}`}
+    >
       <div className="ocr-page__frame">
         <img src={img.src} alt="The scanned page" />
         {flag ? (
@@ -636,6 +651,7 @@ export function OcrReview({
               <PageView
                 flag={!change && flag?.box.page === shown ? flag : undefined}
                 img={pageImg}
+                page={shown}
               />
             ) : (
               <div className="ocr-page ocr-page--empty" aria-busy={pageImg === undefined}>

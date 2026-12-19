@@ -362,6 +362,64 @@ describe("Careful mode on Add text", () => {
     );
   });
 
+  it("careful: with only a reading to pick, the lede says to pick it", async () => {
+    const text = "Mijn dag\n\nDe kat zat op de rnat.";
+    const blocks = [
+      { page: 1, kind: "para", text: "Mijn dag", offset: 0 },
+      { page: 1, kind: "para", text: "De kat zat op de rnat.", offset: 10 },
+    ];
+    const importText = vi.fn(
+      async (_i: unknown, _p: unknown, opts: { review?: (d: unknown) => Promise<unknown> }) => {
+        await opts.review?.({
+          text,
+          flags: [],
+          pages: [{ n: 1, confidence: 0.9, image: "data:,", width: 10, height: 14 }],
+          blocks,
+          careful: [
+            {
+              n: 1,
+              outcome: {
+                status: "reread",
+                ours: [],
+                changes: [
+                  {
+                    i: 0,
+                    op: "fix",
+                    block: "2",
+                    blocks: ["2"],
+                    before: "rnat",
+                    after: "mat",
+                    broughtIn: [],
+                  },
+                ],
+                broughtIn: [],
+                leftOut: [],
+                theirs: [
+                  { id: "x0", kind: "para", text: "Mijn dag" },
+                  { id: "x1", kind: "para", text: "De kat zat op de mat." },
+                ],
+                theirsBroughtIn: [],
+                ms: 1,
+              },
+            },
+          ],
+        });
+        return new Promise<string>(() => {});
+      },
+    ) as unknown as AppServices["importText"];
+    const user = setup("/import?tab=photo", { carefulStatus: available, importText });
+    await user.click(await screen.findByRole("checkbox", { name: LABEL }));
+    await user.upload(
+      screen.getByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await screen.findByRole("heading", { name: "Check the text" });
+    expect(document.querySelector(".page-lede")).toHaveTextContent(
+      "Pick our reading or the AI's, then press Add text.",
+    );
+  });
+
   it("careful: with the tick the import is careful", async () => {
     const importText = vi.fn(async () => new Promise<string>(() => {}));
     const user = setup("/import?tab=photo", { carefulStatus: available, importText });

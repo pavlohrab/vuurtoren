@@ -630,11 +630,16 @@ export function ImportScreen() {
     // Careful mode's changes are in the text already; Add text waits until each is kept or undone.
     const pending = pendingCount(state);
     const flagsShown = state.flags.some((_, i) => !flagHidden(state, i));
+    const toPick = readingsToPick(state).length;
     const lede =
       state.changes.length > 0
         ? flagsShown
           ? "The AI's changes are marked, and underlined words may be misread. Check them, then press Add text."
-          : "The AI's changes are marked. Accept or undo each one, then press Add text."
+          : toPick > 0 && pending === toPick
+            ? toPick === 1
+              ? "Pick our reading or the AI's, then press Add text."
+              : "Pick our reading or the AI's for each page, then press Add text."
+            : "The AI's changes are marked. Accept or undo each one, then press Add text."
         : flagsShown
           ? "Underlined words may be misread. Fix them, then press Add text."
           : undefined;
@@ -688,7 +693,7 @@ export function ImportScreen() {
               >
                 Cancel
               </Button>
-              {pending > readingsToPick(state).length ? (
+              {pending > toPick ? (
                 <Button
                   size="sm"
                   variant="secondary"

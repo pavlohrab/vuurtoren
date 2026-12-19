@@ -39,6 +39,20 @@ describe("OcrReview pages", () => {
     expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
   });
 
+  it("the picture's scroll area takes keyboard focus and is named by its page", async () => {
+    const user = userEvent.setup();
+    render(<Pages />);
+    const area = screen.getByRole("region", { name: "Photo of page 1" });
+    expect(area).toHaveClass("ocr-page");
+    area.focus();
+    expect(area).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByRole("region", { name: "Photo of page 2" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+  });
+
   it("pages through the original", async () => {
     const user = userEvent.setup();
     render(<Pages />);
