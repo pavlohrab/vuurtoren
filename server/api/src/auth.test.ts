@@ -6,7 +6,12 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFromEnv } from "./auth/config.js";
 import { type AuthOptions, createAuth } from "./auth/index.js";
-import { hashPassword, parsePasswordHash, verifyPassword } from "./auth/password.js";
+import {
+  DEFAULT_SCRYPT,
+  hashPassword,
+  parsePasswordHash,
+  verifyPassword,
+} from "./auth/password.js";
 import { LoginLimiter } from "./auth/ratelimit.js";
 import { createApiServer } from "./server.js";
 
@@ -120,9 +125,13 @@ describe("configuration from the environment", () => {
       VUURTOREN_PASSWORD: "pw-pw-pw-pw",
       VUURTOREN_DATA: dir,
     };
+    // One hash at the real cost (64 MiB of scrypt, slow on a busy machine), against the hash
+    // every earlier start made: the same salt and hash, so the sessions stay valid.
     const a = await authFromEnv(env);
-    const b = await authFromEnv(env);
-    expect(a.options.password!.hash.equals(b.options.password!.hash)).toBe(true);
+    const p = a.options.password!;
+    expect({ N: p.N, r: p.r, p: p.p }).toEqual(DEFAULT_SCRYPT);
+    expect(p.salt.toString("base64url")).toBe("FcXvHX8ziL_rKIFBqPtF2g");
+    expect(p.hash.toString("base64url")).toBe("0dblIHTL1WmkQm0y9S3zFk3Cj6IqvU4EzLT5G6i7h2Y");
     expect(a.warnings.join(" ")).toMatch(/plain-text/);
     expect(a.options.sessionDb).toBe(join(dir, "auth.sqlite"));
     expect(a.options.cookieSecure).toBe(true);
