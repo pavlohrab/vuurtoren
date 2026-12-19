@@ -262,6 +262,13 @@ for (const device of ["computer", "phone"] as const) {
       await expect(both).toContainText("Our reading");
       await expect(both).toContainText("The AI's reading");
       await expect(both.locator(".ocr-brought")).toHaveText([/markt/, /verkoopster/, /stukje/]);
+      // Add text waits for the pick, and Accept all does not make it.
+      const actions = page.locator(".ocr-review__actions");
+      await expect(page.getByRole("status")).toContainText("Pick a reading for the page.");
+      await expect(actions.getByRole("button", { name: "Add text" })).toBeDisabled();
+      await expect(actions.getByRole("button", { name: "Accept all" })).toHaveCount(0);
+      // Until then the headings are the ones we read.
+      await expect(page.getByRole("region", { name: "Headings" })).toContainText("Op de rnarkt");
       await shots(page, `careful-${device}-reread`);
       await both.getByRole("button", { name: "Use the AI's reading" }).click();
       await expect(page.locator(".ocr-review__prose")).toContainText(/verkoopster gaf ons/);

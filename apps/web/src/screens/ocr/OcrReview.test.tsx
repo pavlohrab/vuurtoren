@@ -706,12 +706,66 @@ describe("OcrReview careful changes", () => {
     );
     const both = screen.getByRole("group", { name: "Two readings of page 2" });
     expect(within(both).getByText("zonnige")).toHaveClass("ocr-brought");
-    expect(screen.getByRole("status")).toHaveTextContent("1 AI change to check");
+    expect(screen.getByRole("status")).toHaveTextContent("Pick a reading for page 2.");
     await user.click(within(both).getByRole("button", { name: "Use the AI's reading" }));
     expect(shown(container)).toBe("Een zin.\n\nDe kat zat op de mat, op een zonnige dag.");
     await user.click(screen.getByRole("button", { name: "Use our reading of page 2" }));
     expect(shown(container)).toBe(text.replace("rnat", "mat"));
     expect(screen.getByRole("status")).toHaveTextContent("1 AI change to check");
+  });
+
+  it("an undone addition or join keeps a mark to redo it", async () => {
+    const user = userEvent.setup();
+    const { text, blocks } = pagesOf([DAY]);
+    const insert: CarefulChange = {
+      i: 0,
+      op: "insert",
+      block: "n1",
+      blocks: ["1"],
+      kind: "para",
+      before: "",
+      after: "Nieuw.",
+      broughtIn: [],
+    };
+    const { container } = render(
+      <Check text={text} layout={{ blocks, careful: [{ n: 1, outcome: done([insert]) }] }} />,
+    );
+    await user.click(
+      within(screen.getByRole("group", { name: "Chosen AI change" })).getByRole("button", {
+        name: "Undo",
+      }),
+    );
+    expect(shown(container)).toBe(text);
+    const mark = screen.getByRole("button", { name: "The AI added this paragraph." });
+    expect(mark).toHaveAttribute("data-state", "undone");
+    await user.click(mark);
+    await user.click(
+      within(screen.getByRole("group", { name: "Chosen AI change" })).getByRole("button", {
+        name: "Redo",
+      }),
+    );
+    expect(shown(container)).toContain("Nieuw.");
+  });
+
+  it("a heading the AI made shows pressed while marking headings", async () => {
+    const user = userEvent.setup();
+    const { text, blocks } = pagesOf([DAY]);
+    const kind: CarefulChange = {
+      i: 0,
+      op: "kind",
+      block: "2",
+      blocks: ["2"],
+      kind: "heading",
+      before: "",
+      after: "",
+      broughtIn: [],
+    };
+    render(<Check text={text} layout={{ blocks, careful: [{ n: 1, outcome: done([kind]) }] }} />);
+    await user.click(screen.getByRole("button", { name: "Mark headings" }));
+    expect(screen.getByRole("button", { name: "Heading: De kat zat op de…" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("offers Edit the whole text only when no change is pending", async () => {

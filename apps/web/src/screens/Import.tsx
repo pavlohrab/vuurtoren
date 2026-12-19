@@ -24,6 +24,7 @@ import {
   flagHidden,
   initReview,
   pendingCount,
+  readingsToPick,
   ScanKeptError,
   suggestionCount,
 } from "../services/ocrReview.js";
@@ -687,7 +688,7 @@ export function ImportScreen() {
               >
                 Cancel
               </Button>
-              {pending > 0 ? (
+              {pending > readingsToPick(state).length ? (
                 <Button
                   size="sm"
                   variant="secondary"

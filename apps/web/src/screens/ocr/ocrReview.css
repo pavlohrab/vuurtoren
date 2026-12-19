@@ -461,7 +461,8 @@ s.ocr-change[data-state="pending"] {
   text-decoration-color: var(--accent);
 }
 /* A page read again stands whole: the row above it says whose reading it is. */
-.ocr-change[data-op="reread"] {
+.ocr-change[data-op="reread"],
+.ocr-change[data-op="kept"] {
   color: inherit;
   box-shadow: none;
   cursor: default;

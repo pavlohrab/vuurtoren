@@ -7,7 +7,7 @@
 import { cleanOutline, paragraphStarts, type OutlineEntry } from "@app/core";
 import type { CarefulOutcome } from "@app/ai";
 import type { LeftOutBlock, OcrBlock, OcrFlag } from "@app/nlp-client";
-import { carefulEdits, type ReviewChange } from "./carefulEdits.js";
+import { carefulEdits, wordKey, type ReviewChange } from "./carefulEdits.js";
 
 export type { ReviewChange } from "./carefulEdits.js";
 
@@ -211,9 +211,10 @@ export function initReview(
     leftOut,
     marked,
     changes,
-    asRead: (layout.careful ?? []).flatMap(({ n, outcome }) => {
+    // A page the AI left as read, or whose changes could not be placed in the text.
+    asRead: (layout.careful ?? []).flatMap(({ n }) => {
       const first = layout.blocks?.find((b) => b.page === n);
-      return outcome.status === "unchanged" && first ? [{ page: n, at: first.offset }] : [];
+      return first && !changes.some((c) => c.page === n) ? [{ page: n, at: first.offset }] : [];
     }),
   };
 }
@@ -226,32 +227,56 @@ const overlap = (a: Span, b: Span) =>
     : (a.start === a.end && b.start < a.start && a.start < b.end) ||
       (b.start === b.end && a.start < b.start && b.start < a.end);
 
-/** True when change `c` is held back by the AI's reading of its page, not undone, over it. */
+const isReading = (c: ReviewChange) => c.op === "reread" && !c.kept;
+
+/**
+ * True when change `c` waits under the AI's reading of its page: the reading is still to pick, or
+ * picked. The page then shows the reading (or both readings), not `c`.
+ */
 const masked = (state: ReviewState, c: ReviewChange) =>
-  c.op !== "reread" &&
-  state.changes.some((r) => r.op === "reread" && r.page === c.page && r.state !== "undone");
+  !isReading(c) &&
+  !c.kept &&
+  state.changes.some((r) => isReading(r) && r.page === c.page && r.state !== "undone");
 
-/** The changes the screen lists one by one: all but the AI's readings and the changes under them. */
+/** The changes the screen lists one by one: not the readings, those under them or kept ones. */
 export const listedChanges = (state: ReviewState) =>
-  state.changes.filter((c) => c.op !== "reread" && !masked(state, c));
+  state.changes.filter((c) => !isReading(c) && !c.kept && !masked(state, c));
 
-/** The changes in the text: not undone, and not under a reading of their page. */
+/** The changes in the text: not undone, not under a reading, and a reading only once picked. */
 export const appliedChanges = (state: ReviewState) =>
-  state.changes.filter((c) => c.state !== "undone" && !masked(state, c));
+  state.changes.filter(
+    (c) => c.state !== "undone" && !masked(state, c) && !(isReading(c) && c.state === "pending"),
+  );
 
 /** The edits of the changes in the text. */
 const changeEdits = (state: ReviewState): TextEdit[] =>
   appliedChanges(state).flatMap((c) => c.edits);
 
-/** True when flag `i` sits inside a change in the text: it is not shown and not applied. */
+/** The readings still to pick. */
+const pendingReadings = (state: ReviewState) =>
+  state.changes.filter((c) => isReading(c) && c.state === "pending");
+
+/**
+ * What covers the server's text on the screen: the changes in the text, and a page's two
+ * readings while one is still to pick. Words to check and marked blocks under it are hidden.
+ */
+const coverEdits = (state: ReviewState): TextEdit[] => [
+  ...changeEdits(state),
+  ...pendingReadings(state).flatMap((c) => c.edits),
+];
+
+/** True when flag `i` sits under a change or a reading to pick: it is not shown and not applied. */
 export function flagHidden(state: ReviewState, i: number): boolean {
   const f = state.flags[i];
-  return f ? changeEdits(state).some((e) => overlap(e, f)) : false;
+  return f ? coverEdits(state).some((e) => overlap(e, f)) : false;
 }
 
-/** The changes still to accept or undo (the AI's reading of a page counts, the changes under it not). */
+/** The changes still to accept or undo, and the readings still to pick (not the changes under them). */
 export const pendingCount = (state: ReviewState) =>
   state.changes.filter((c) => c.state === "pending" && !masked(state, c)).length;
+
+/** The pages whose reading is still to pick. */
+export const readingsToPick = (state: ReviewState) => pendingReadings(state).map((c) => c.page);
 
 const setChange = (
   state: ReviewState,
@@ -270,9 +295,9 @@ export const undoChange = (state: ReviewState, id: string) =>
 export const acceptChange = (state: ReviewState, id: string) =>
   setChange(state, (c) => c.id === id, "accepted");
 
-/** Keep every change still pending. */
+/** Keep every change still pending; a page's reading is left for the learner to pick. */
 export const acceptAll = (state: ReviewState) =>
-  setChange(state, (c) => c.state === "pending", "accepted");
+  setChange(state, (c) => c.state === "pending" && !isReading(c) && !masked(state, c), "accepted");
 
 /**
  * The reading of page `page` the learner picks: "theirs" is the AI's reading over the whole page;
@@ -295,7 +320,7 @@ export const shownWord = (state: ReviewState, f: ReviewFlag) =>
  */
 function struckRanges(state: ReviewState): TextEdit[] {
   const { text } = state;
-  const edits = changeEdits(state);
+  const edits = coverEdits(state);
   const raw = state.marked
     .filter((m) => m.struck)
     .map((m) => {
@@ -615,8 +640,9 @@ const firstWords = (paragraph: string) => /^\S+(?:\s+\S+){0,3}/.exec(paragraph)?
  * with every decision part of it. Open flags are looked up again near where they were (by their
  * word); headings, marked blocks and the places of the blocks still left out are found again by
  * their text, in order. What is not found is dropped, and so are brought-back blocks (they are
- * in the text now) and struck ones (they are gone). Careful mode's changes go: those in the text
- * are part of it now, the undone ones are gone (Edit the whole text waits until none is pending).
+ * in the text now) and struck ones (they are gone). Careful mode's changes in the text are part of
+ * it now and the undone ones go (Edit the whole text waits until none is pending); those that
+ * brought words in stay, kept, so the words stay marked: see `keptChanges`.
  */
 export function rebase(state: ReviewState, edited: string): ReviewState {
   const list = changes(state);
@@ -674,7 +700,71 @@ export function rebase(state: ReviewState, edited: string): ReviewState {
     from = at;
   }
 
-  return { text: edited, flags, outline, leftOut, marked, changes: [], asRead: [] };
+  return {
+    text: edited,
+    flags,
+    outline,
+    leftOut,
+    marked,
+    changes: keptChanges(state, list, edited),
+    asRead: [],
+  };
+}
+
+/**
+ * The changes in the text that brought words in, found again in `edited` (the whole text as the
+ * learner edited it), each edit by its words near where it was. When the learner changed those
+ * words, each brought-in word left there is found on its own. Each found piece becomes an edit
+ * that puts back the same words, so the text stays `edited` and the words stay marked. A change
+ * none of whose words are left goes: there is nothing left to mark.
+ */
+function keptChanges(
+  state: ReviewState,
+  list: readonly TextEdit[],
+  edited: string,
+): ReviewChange[] {
+  const out: ReviewChange[] = [];
+  let from = 0;
+  const first = (c: ReviewChange) => c.edits[0]?.start ?? 0;
+  for (const c of appliedChanges(state).sort((a, b) => first(a) - first(b))) {
+    if (c.broughtIn.length === 0) continue;
+    const edits: TextEdit[] = [];
+    for (const e of c.edits) {
+      const core = e.text.trim();
+      if (!core) continue;
+      const near = editStart(list, e) + e.text.indexOf(core);
+      const lo = Math.max(from, near - 40);
+      const at = edited.indexOf(core, lo);
+      if (at >= 0 && at <= near + 400) {
+        edits.push({ start: at, end: at + core.length, text: core });
+        from = at + core.length;
+        continue;
+      }
+      // The words around changed: each brought-in word still in that stretch, on its own.
+      const want = new Set(c.broughtIn);
+      const hi = Math.min(edited.length, near + core.length + 400);
+      for (const m of edited.slice(lo, hi).matchAll(/\S+/g)) {
+        const word = m[0].replace(/^[^\p{L}\p{N}]+/u, "").replace(/[^\p{L}\p{N}]+$/u, "");
+        if (!word || !want.has(wordKey(word))) continue;
+        const start = lo + m.index + m[0].indexOf(word);
+        edits.push({ start, end: start + word.length, text: word });
+        from = start + word.length;
+      }
+    }
+    if (edits.length === 0) continue;
+    const kept: ReviewChange = {
+      id: c.id,
+      page: c.page,
+      op: c.op,
+      label: c.label,
+      edits,
+      broughtIn: c.broughtIn,
+      state: "accepted",
+      kept: true,
+    };
+    out.push(kept);
+  }
+  return out;
 }
 
 /**

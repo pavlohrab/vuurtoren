@@ -22,6 +22,8 @@ import {
   fixFlag,
   initReview,
   keepFlag,
+  listedChanges,
+  readingsToPick,
   leaveOut,
   nextOpen,
   openCount,
@@ -723,6 +725,187 @@ describe("careful changes in the review", () => {
     const next = rebase(s, edited);
     expect(next.changes).toEqual([]);
     expect(reviewText(next)).toBe(edited);
+  });
+});
+
+describe("careful changes after review", () => {
+  it("labels every kind of change, and only a block taken out is a drop", () => {
+    const doc = scan([["Mijn dag", "De kat zat. Op de mat.", "Het was", "een dag."]]);
+    const one = (c: Change) => carefulEdits(doc, 1, corrected([c]));
+    const base = { i: 0, broughtIn: [] as string[] };
+    const cases: [Change, string, boolean][] = [
+      [fixC(0, "2", "mat", "bank"), "The AI fixed this word.", false],
+      [
+        {
+          ...base,
+          op: "rewrite",
+          block: "2",
+          blocks: ["2"],
+          before: "De kat zat. Op de mat.",
+          after: "De kat lag. Op de mat.",
+        },
+        "The AI rewrote this part.",
+        false,
+      ],
+      [
+        {
+          ...base,
+          op: "merge",
+          block: "3",
+          blocks: ["3", "4"],
+          before: "Het was\neen dag.",
+          after: "Het was een dag.",
+        },
+        "The AI joined two paragraphs.",
+        false,
+      ],
+      [
+        {
+          ...base,
+          op: "split",
+          block: "2",
+          blocks: ["2"],
+          before: "De kat zat. Op de mat.",
+          after: "De kat zat.\nOp de mat.",
+        },
+        "The AI split a paragraph in two.",
+        false,
+      ],
+      [
+        {
+          ...base,
+          op: "insert",
+          block: "n1",
+          blocks: ["1"],
+          kind: "para",
+          before: "",
+          after: "Nieuw.",
+        },
+        "The AI added this paragraph.",
+        false,
+      ],
+      [
+        {
+          ...base,
+          op: "order",
+          blocks: ["1", "2", "3", "4"],
+          before: "",
+          after: "De kat zat. Op de mat.\nMijn dag\nHet was\neen dag.",
+        },
+        "The AI changed the order of the paragraphs.",
+        false,
+      ],
+      [
+        { ...base, op: "kind", block: "1", blocks: ["1"], kind: "heading", before: "", after: "" },
+        "The AI made this a heading.",
+        false,
+      ],
+      [
+        { ...base, op: "drop", block: "4", blocks: ["4"], before: "een dag.", after: "" },
+        "The AI left this out.",
+        true,
+      ],
+    ];
+    for (const [c, label, drop] of cases) {
+      const [r, ...rest] = one(c);
+      expect(rest).toEqual([]);
+      expect({ op: c.op, label: r?.label, drop: Boolean(r?.drop) }).toEqual({
+        op: c.op,
+        label,
+        drop,
+      });
+    }
+    const leftOut: LeftOutBlock[] = [{ page: 1, reason: "header", text: "Kop", at: 0 }];
+    const [r] = carefulEdits(
+      { ...doc, leftOut },
+      1,
+      corrected([
+        { ...base, op: "restore", block: "d1", blocks: [], kind: "para", before: "", after: "Kop" },
+      ]),
+    );
+    expect(r?.label).toBe("The AI put back a block that was left out.");
+  });
+
+  const rereadOf = (changes: Change[]): CarefulOutcome => ({
+    status: "reread",
+    ours: [],
+    changes,
+    broughtIn: [],
+    leftOut: [],
+    theirs: [
+      { id: "x0", kind: "title", text: "Mijn dag" },
+      { id: "x1", kind: "para", text: "De kat zat op de mat." },
+    ],
+    theirsBroughtIn: ["mat"],
+    ms: 1,
+  });
+
+  it("a reading waits for the pick: not in the text, and Accept all leaves it", () => {
+    const doc = scan([["Een", "Twee"], PAGE]);
+    let s = initReview(doc.text, [], {
+      ...doc,
+      careful: [
+        { n: 1, outcome: corrected([fixC(0, "2", "Twee", "Drie")]) },
+        { n: 2, outcome: rereadOf([fixC(0, "2", "rnat", "mat")]) },
+      ],
+    });
+    expect(pendingCount(s)).toBe(2);
+    // Until the pick the page stays as the server read it, headings and all.
+    expect(reviewText(s)).toBe(doc.text.replace("Twee", "Drie"));
+    expect(reviewOutline(s)).toEqual([]);
+    s = acceptAll(s);
+    expect(pendingCount(s)).toBe(1);
+    expect(readingsToPick(s)).toEqual([2]);
+    s = pickReading(s, 2, "theirs");
+    expect(pendingCount(s)).toBe(0);
+  });
+
+  it("a page whose changes could not be placed stays as read", () => {
+    const doc = scan([PAGE]);
+    const s = initReview(doc.text, [], {
+      ...doc,
+      careful: [{ n: 1, outcome: corrected([fixC(0, "2", "hond", "kat")]) }],
+    });
+    expect(s.changes).toEqual([]);
+    expect(s.asRead).toEqual([{ page: 1, at: 0 }]);
+  });
+
+  it("rebase keeps the brought-in words of accepted changes marked", () => {
+    const doc = scan([PAGE]);
+    const rewrite: Change = {
+      i: 0,
+      op: "rewrite",
+      block: "3",
+      blocks: ["3"],
+      before: PAGE[2]!,
+      after: "Het was een heel mooie dag.",
+      broughtIn: ["heel", "mooie"],
+    };
+    let s = initReview(doc.text, [], {
+      ...doc,
+      careful: [{ n: 1, outcome: corrected([rewrite]) }],
+    });
+    s = acceptAll(s);
+    const edited = "Voorwoord.\n\n" + reviewText(s);
+    const next = rebase(s, edited);
+    expect(reviewText(next)).toBe(edited);
+    expect(pendingCount(next)).toBe(0);
+    expect(listedChanges(next)).toEqual([]);
+    const at = edited.indexOf("heel mooie");
+    expect(next.changes).toMatchObject([
+      {
+        state: "accepted",
+        kept: true,
+        broughtIn: ["heel", "mooie"],
+        edits: [{ start: at, end: at + 10, text: "heel mooie" }],
+      },
+    ]);
+    // Words the learner changed are found one by one; one no longer there is gone from the text.
+    const again = rebase(s, reviewText(s).replace("heel mooie", "heel zonnige"));
+    const heel = reviewText(s).indexOf("heel");
+    expect(again.changes.flatMap((c) => c.edits)).toEqual([
+      { start: heel, end: heel + 4, text: "heel" },
+    ]);
   });
 });
 

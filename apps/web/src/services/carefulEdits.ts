@@ -42,6 +42,11 @@ export interface ReviewChange {
   leftOut?: number;
   /** A change with no edit (a heading made or undone): the block it is about. */
   at?: { start: number; end: number };
+  /**
+   * After Edit the whole text: an accepted change that is part of the text now. Its edits put back
+   * the same words, so its brought-in words stay marked; it cannot be undone.
+   */
+  kept?: true;
   state: "pending" | "accepted" | "undone";
 }
 
@@ -573,7 +578,11 @@ function fromChanges(doc: Doc, page: number, changes: readonly CarefulChange[]):
     const members = [...v.members].sort((a, b) => a - b);
     const ops = members.map((k) => byI.get(k)).filter((c): c is CarefulChange => Boolean(c));
     const edits = v.hunks.sort((a, b) => a.start - b.start);
-    const drop = edits.length > 0 && edits.every((e) => !e.text.trim());
+    // Only words taken out with nothing put in: a join or a split changes spaces only.
+    const drop =
+      edits.length > 0 &&
+      edits.every((e) => !e.text.trim()) &&
+      edits.some((e) => text.slice(e.start, e.end).trim());
     const kinds = new Set(ops.map((c) => c.op));
     const op: ReviewChange["op"] = kinds.size === 1 ? (ops[0]?.op ?? "mixed") : "mixed";
     const kind = ops.find((c) => c.op === "kind")?.kind;

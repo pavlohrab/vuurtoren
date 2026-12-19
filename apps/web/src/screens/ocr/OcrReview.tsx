@@ -18,6 +18,7 @@ import {
   listedChanges,
   pendingCount,
   pickReading,
+  readingsToPick,
   undoChange,
   keepFlag,
   leaveOut,
@@ -125,7 +126,8 @@ type Piece =
   | { kind: "change"; id: string; k: number }
   | { kind: "readings"; id: string }
   | { kind: "readRow"; id: string }
-  | { kind: "asRead"; page: number };
+  | { kind: "asRead"; page: number }
+  | { kind: "undoneMark"; id: string };
 
 function pieces(state: ReviewState, marking: boolean): Piece[] {
   const { text, outline, marked, leftOut } = state;
@@ -135,7 +137,9 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
     list.flatMap((c) =>
       c.edits.flatMap((e, k) => (e.start < e.end ? [{ start: e.start, end: e.end, c, k }] : [])),
     );
-  const spans = spanOf(applied);
+  // A page's two readings, while one is still to pick, stand over the page like a change.
+  const toPick = state.changes.filter((c) => c.op === "reread" && !c.kept && c.state === "pending");
+  const spans = spanOf([...applied, ...toPick]);
   const undone = spanOf(listed.filter((c) => c.state === "undone"));
   const flags = state.flags.flatMap((f, i) => (flagHidden(state, i) ? [] : [{ f, i }]));
   const inFlag = (pos: number) => flags.some(({ f }) => f.start < pos && pos < f.end);
@@ -170,7 +174,7 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
   for (const a of state.asRead) put(out(a.at), { kind: "asRead", page: a.page });
   for (const c of state.changes) {
     const e = c.edits[0];
-    if (c.op === "reread" && c.state !== "pending" && e)
+    if (c.op === "reread" && !c.kept && c.state !== "pending" && e)
       put(e.start, { kind: "readRow", id: c.id });
   }
   for (const { i, edit } of backInsertions(state)) {
@@ -190,13 +194,27 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
     });
   for (const c of listed)
     if (c.edits.length === 0 && c.at) put(c.at.start, { kind: "change", id: c.id, k: -1 });
+  // An undone change that took no words out (a paragraph added, a join, a split): a mark where
+  // it was, to redo it.
+  for (const c of listed) {
+    const e = c.edits[0];
+    if (c.state !== "undone" || !e) continue;
+    if (c.edits.some((x) => text.slice(x.start, x.end).trim())) continue;
+    put(e.start, { kind: "undoneMark", id: c.id });
+  }
+  // Headings a change made at a block's start (a heading made of a paragraph).
+  const made = new Set(
+    applied.flatMap((c) =>
+      (c.outline?.add ?? []).flatMap((a) => (a.edit === undefined ? [a.char] : [])),
+    ),
+  );
   if (marking) {
     starts.forEach((p, k) => {
       if (inFlag(p) || inSpan(p) || marks.some(({ m }) => inside(p, m.offset, m.length))) return;
       put(p, {
         kind: "heading",
         at: p,
-        on: heads.some((o) => o.char === p),
+        on: heads.some((o) => o.char === p) || made.has(p),
         name: shortText(text.slice(p, starts[k + 1] ?? text.length)),
       });
     });
@@ -555,11 +573,25 @@ export function OcrReview({
       : left === 0
         ? `All ${total} words checked.`
         : `${left} ${left === 1 ? "word" : "words"} to check`;
-  const summary =
-    pending > 0
-      ? `${pending} AI ${pending === 1 ? "change" : "changes"} to check` +
-        (left > 0 ? ` · ${words}` : "")
-      : words;
+  const paged2 = pages.length > 1;
+  // The readings still to pick are named on their own: Accept all leaves them.
+  const toPick = readingsToPick(value);
+  const changesLeft = pending - toPick.length;
+  const pickLine =
+    toPick.length === 0
+      ? ""
+      : !paged2
+        ? "Pick a reading for the page."
+        : toPick.length === 1
+          ? `Pick a reading for page ${toPick[0]}.`
+          : `Pick a reading for pages ${toPick.slice(0, -1).join(", ")} and ${toPick.at(-1)}.`;
+  const summary = [
+    changesLeft > 0 ? `${changesLeft} AI ${changesLeft === 1 ? "change" : "changes"} to check` : "",
+    pickLine,
+    pending === 0 || left > 0 ? words : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   // Each change's brought-in words are marked once, across its edits, in this render.
   const marksLeft = new Map<string, Map<string, number>>();
   const wordsOf = (c: ReviewChange) => {
@@ -587,7 +619,6 @@ export function OcrReview({
       }
     },
   });
-  const paged2 = pages.length > 1;
 
   return (
     <div className="ocr-review" ref={root}>
@@ -875,9 +906,14 @@ export function OcrReview({
                           <s className="ocr-change" {...changeAttrs(c, p.k === 0)}>
                             {core}
                           </s>
-                        ) : c.op === "reread" ? (
-                          // The AI's reading of a whole page: its row above says so.
-                          <span className="ocr-change" data-op="reread" data-state={c.state}>
+                        ) : c.op === "reread" || c.kept ? (
+                          // The AI's reading of a whole page (its row above says so), or a change
+                          // that is part of the edited text now: marked, not to choose.
+                          <span
+                            className="ocr-change"
+                            data-op={c.kept ? "kept" : "reread"}
+                            data-state={c.state}
+                          >
                             {headingLines(c, p.k, lead.length, core).map((line, n) => (
                               <span key={n} data-heading={line.level}>
                                 {markWords(line.s, wordsOf(c))}
@@ -918,6 +954,23 @@ export function OcrReview({
                         paged={paged2}
                         onPick={(which) => pick(c.page, which)}
                       />
+                    ) : null;
+                  }
+                  if (p.kind === "undoneMark") {
+                    const c = value.changes.find((x) => x.id === p.id);
+                    return c ? (
+                      <button
+                        key={k}
+                        type="button"
+                        lang="en"
+                        className="ocr-change-dot ocr-hit"
+                        data-ui
+                        aria-label={c.label}
+                        {...changeAttrs(c, true)}
+                        role={undefined}
+                      >
+                        <Pilcrow size={14} aria-hidden />
+                      </button>
                     ) : null;
                   }
                   if (p.kind === "asRead")
