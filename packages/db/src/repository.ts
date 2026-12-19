@@ -674,20 +674,18 @@ export async function createRepository(
             `SELECT * FROM annotations WHERE text_id = ? ORDER BY start, created_at, ann_id`,
             [textId],
           )
-        ).map(
-          (r): Annotation => ({
-            annId: String(r["ann_id"]),
-            textId: String(r["text_id"]),
-            kind: String(r["kind"]) as AnnotationKind,
-            start: Number(r["start"]),
-            end: Number(r["end"]),
-            segment: Number(r["segment"]),
-            quote: String(r["quote"]),
-            ...(r["color"] == null ? {} : { color: String(r["color"]) as HighlightColor }),
-            ...(r["note"] == null ? {} : { note: String(r["note"]) }),
-            createdAt: Number(r["created_at"]),
-          }),
-        ),
+        ).map((r): Annotation => ({
+          annId: String(r["ann_id"]),
+          textId: String(r["text_id"]),
+          kind: String(r["kind"]) as AnnotationKind,
+          start: Number(r["start"]),
+          end: Number(r["end"]),
+          segment: Number(r["segment"]),
+          quote: String(r["quote"]),
+          ...(r["color"] == null ? {} : { color: String(r["color"]) as HighlightColor }),
+          ...(r["note"] == null ? {} : { note: String(r["note"]) }),
+          createdAt: Number(r["created_at"]),
+        })),
       ),
 
     learnerModel: (lang) =>
@@ -1276,19 +1274,27 @@ export async function createRepository(
             removed++;
           }
           // Deleted texts: their analyses and annotations go, their content is emptied (the
-          // import stays). Only events before a text's newest delete, in replay order (hlc, id):
-          // a story or news text opened again after it keeps the same id and everything since.
-          const deletes = new Map<string, [string, string]>();
+          // import stays). A text still deleted loses all of them. A story or news text opened
+          // again after its newest delete (replay order: hlc, id) keeps the same id, so only
+          // what came before that delete goes.
+          const deletes = new Map<string, { h: string; i: string; reopened: boolean }>();
           for (const r of await driver.exec(
-            "SELECT id, hlc, json_extract(payload, '$.textId') AS t FROM events WHERE type = 'TextDeleted' ORDER BY hlc, id",
-          ))
-            deletes.set(String(r["t"]), [String(r["hlc"]), String(r["id"])]);
+            `SELECT id, hlc, type, json_extract(payload, '$.textId') AS t FROM events
+              WHERE type IN ('TextDeleted', 'TextImported') ORDER BY hlc, id`,
+          )) {
+            const t = String(r["t"]);
+            if (r["type"] === "TextDeleted")
+              deletes.set(t, { h: String(r["hlc"]), i: String(r["id"]), reopened: false });
+            else if (deletes.has(t)) deletes.get(t)!.reopened = true;
+          }
           if (deletes.size) {
             const gone = `gone AS (SELECT json_extract(value, '$[0]') AS t,
-                json_extract(value, '$[1]') AS h, json_extract(value, '$[2]') AS i
-                FROM json_each(?))`;
-            const before = "(e.hlc < g.h OR (e.hlc = g.h AND e.id < g.i))";
-            const list = JSON.stringify([...deletes].map(([t, [h, i]]) => [t, h, i]));
+                json_extract(value, '$[1]') AS h, json_extract(value, '$[2]') AS i,
+                json_extract(value, '$[3]') AS reopened FROM json_each(?))`;
+            const before = "(NOT g.reopened OR e.hlc < g.h OR (e.hlc = g.h AND e.id < g.i))";
+            const list = JSON.stringify(
+              [...deletes].map(([t, d]) => [t, d.h, d.i, d.reopened ? 1 : 0]),
+            );
             const heavy = await driver.exec(
               `WITH ${gone} SELECT e.id FROM events e
                  JOIN gone g ON json_extract(e.payload, '$.textId') = g.t
@@ -1301,7 +1307,8 @@ export async function createRepository(
             // Their annotations, tombstones included (the ids come from the text's adds).
             const marksOfGone = await driver.exec(
               `WITH ${gone} SELECT e.id FROM events e
-                 JOIN (SELECT DISTINCT json_extract(a.payload, '$.annId') AS ann, g.h, g.i
+                 JOIN (SELECT DISTINCT json_extract(a.payload, '$.annId') AS ann, g.h, g.i,
+                              g.reopened
                          FROM events a JOIN gone g ON json_extract(a.payload, '$.textId') = g.t
                         WHERE a.type = 'AnnotationAdded') g
                    ON json_extract(e.payload, '$.annId') = g.ann

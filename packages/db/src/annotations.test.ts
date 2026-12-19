@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createNodeDriver } from "./node.js";
 import { PROJECTION_VERSION, createRepository, type VuurtorenRepository } from "./repository.js";
-import { migrate } from "./schema.js";
+import { MIGRATIONS, migrate } from "./schema.js";
 import type { AppEvent } from "./types.js";
 
 const open: VuurtorenRepository[] = [];
@@ -46,9 +46,7 @@ describe("annotations", () => {
     const { repo, driver } = await device("d");
     await repo.append(imported);
     await repo.append(added);
-    const [row] = await driver.exec(
-      "SELECT created_at FROM events WHERE type = 'AnnotationAdded'",
-    );
+    const [row] = await driver.exec("SELECT created_at FROM events WHERE type = 'AnnotationAdded'");
     expect(await repo.annotations("t1")).toEqual([
       {
         annId: "a1",
@@ -233,6 +231,59 @@ describe("annotations", () => {
     expect(await repo.compact()).toEqual({ removed: 0, emptied: 0 });
   });
 
+  it("compaction twice in a row with a text deleted, opened again and deleted again", async () => {
+    const { repo } = await device("d");
+    await repo.append(imported);
+    await repo.append(added);
+    await repo.append({ type: "AnnotationNoteSet", annId: "a1", note: "x" });
+    await repo.append({ type: "TextDeleted", textId: "t1" });
+    await repo.append({ type: "AnnotationRemoved", annId: "a1" });
+    await repo.append(imported);
+    await repo.append({ ...added, annId: "a2" });
+    await repo.append({ type: "AnnotationRemoved", annId: "a2" });
+    await repo.append({ type: "TextDeleted", textId: "t1" });
+    await repo.append(imported);
+    await repo.append({ ...added, annId: "a3" });
+    const before = await repo.annotations("t1");
+    expect(before.map((a) => a.annId)).toEqual(["a3"]);
+    await repo.compact();
+    expect(await repo.compact()).toEqual({ removed: 0, emptied: 0 });
+    await repo.rebuild();
+    expect(await repo.annotations("t1")).toEqual(before);
+  });
+
+  it("a 0.4.5 database opens: the table is added and kept annotation events apply", async () => {
+    const driver = await createNodeDriver();
+    // The schema of 0.4.5: every migration but this release's.
+    for (const step of MIGRATIONS.slice(0, -1)) for (const sql of step) await driver.exec(sql);
+    await driver.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`);
+    const row = (id: string, ms: number, event: AppEvent) =>
+      driver.exec(
+        "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)",
+        [
+          id,
+          "Z",
+          `${String(ms).padStart(15, "0")}-00000-Z`,
+          event.type,
+          JSON.stringify(event),
+          ms,
+          1,
+        ],
+      );
+    await row("01JZZZZZZZZZZZZZZZZZZZZZZA", T0, imported);
+    // Received from a 0.4.6 device and kept unapplied by 0.4.5.
+    await row("01JZZZZZZZZZZZZZZZZZZZZZZB", T0 + 1, added);
+    await driver.exec("INSERT INTO meta (key, value) VALUES ('unapplied_events', 'true')");
+    await driver.exec("INSERT INTO meta (key, value) VALUES ('projection_version', '14')");
+    const repo = await createRepository(driver, { deviceId: "d", now: () => T0 + 10 });
+    open.push(repo);
+    expect(await repo.annotations("t1")).toMatchObject([{ annId: "a1" }]);
+    const [pv] = await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'");
+    expect(Number(pv?.["value"])).toBe(PROJECTION_VERSION);
+    await repo.append({ ...added, annId: "a2", start: 0, end: 2, quote: "De" });
+    expect((await repo.annotations("t1")).map((a) => a.annId)).toEqual(["a2", "a1"]);
+  });
+
   it("annotation events an older app kept unapplied apply once it is updated", async () => {
     const driver = await createNodeDriver();
     await migrate(driver);
@@ -258,8 +309,6 @@ describe("annotations", () => {
     const repo = await createRepository(driver, { deviceId: "d", now: () => T0 + 10 });
     open.push(repo);
     expect(await repo.annotations("t1")).toMatchObject([{ annId: "a1", quote: "trein" }]);
-    expect(await driver.exec("SELECT 1 AS x FROM meta WHERE key = 'unapplied_events'")).toEqual(
-      [],
-    );
+    expect(await driver.exec("SELECT 1 AS x FROM meta WHERE key = 'unapplied_events'")).toEqual([]);
   });
 });

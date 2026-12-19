@@ -1149,7 +1149,7 @@ An incoming event must have an id and a clock as Vuurtoren makes them (a ULID, a
 
 ### 9.5 Compaction
 
-`compact()` keeps the log small. It removes what later events made useless, without changing any projection. That is Anki snapshots older than the newest of their language (each replaces the last), and the analyses and the content of deleted texts (the import stays, emptied), as far as they come before the text's newest delete in replay order (hlc, then id). A story or news text opened again after its delete has the same id, and what came after the delete stays. For each highlight or bookmark it keeps the newest add, and the newest note set, color set and removal after that add. When a removal is the newest event, only that removal stays, as a tombstone, so a device that still has the add removes it too. The annotation events of a deleted text that come before its newest delete go.
+`compact()` keeps the log small. It removes what later events made useless, without changing any projection. That is Anki snapshots older than the newest of their language (each replaces the last), and the analyses and the content of deleted texts (the import stays, emptied). A story or news text opened again after its newest delete (in replay order: hlc, then id) has the same id, so for it only what came before that delete goes, and what came after stays. For each highlight or bookmark it keeps the newest add, and the newest note set, color set and removal after that add. When a removal is the newest event, only that removal stays, as a tombstone, so a device that still has the add removes it too. The annotation events of a deleted text go by the same rule.
 
 ### 9.6 When it runs
 

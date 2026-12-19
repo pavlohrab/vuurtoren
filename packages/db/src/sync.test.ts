@@ -48,6 +48,26 @@ const cardAdded: AppEvent = {
   cards: [{ id: 11, noteId: 1, ord: 0, deck: "Dutch", position: 0, schedule: learned }],
 };
 
+const TRAIN: AppEvent = {
+  type: "TextImported",
+  textId: "t1",
+  title: "Trein",
+  lang: "nl",
+  source: { kind: "paste" },
+  content: "De trein is laat.",
+};
+const HIGHLIGHT: AppEvent = {
+  type: "AnnotationAdded",
+  annId: "a1",
+  textId: "t1",
+  kind: "highlight",
+  start: 3,
+  end: 8,
+  segment: 0,
+  quote: "trein",
+  color: "yellow",
+};
+
 describe("sync between devices", () => {
   it("exports this device's events and imports them once, at the end of the log", async () => {
     const a = await device("A", T0);
@@ -210,25 +230,8 @@ describe("sync between devices", () => {
   it("a highlight removed and compacted on A is gone on B too", async () => {
     const a = await device("A", T0);
     const b = await device("B", T0 + 1000);
-    await a.repo.append({
-      type: "TextImported",
-      textId: "t1",
-      title: "Trein",
-      lang: "nl",
-      source: { kind: "paste" },
-      content: "De trein is laat.",
-    });
-    await a.repo.append({
-      type: "AnnotationAdded",
-      annId: "a1",
-      textId: "t1",
-      kind: "highlight",
-      start: 3,
-      end: 8,
-      segment: 0,
-      quote: "trein",
-      color: "yellow",
-    });
+    await a.repo.append(TRAIN);
+    await a.repo.append(HIGHLIGHT);
     await send(a.repo, b.repo);
     expect(await b.repo.annotations("t1")).toHaveLength(1);
     await a.repo.append({ type: "AnnotationNoteSet", annId: "a1", note: "te laat" });
@@ -237,6 +240,75 @@ describe("sync between devices", () => {
     await send(a.repo, b.repo);
     expect(await b.repo.annotations("t1")).toEqual([]);
     expect(await a.repo.annotations("t1")).toEqual([]);
+  });
+
+  it("a text that stays deleted loses an analysis and a highlight dated after its delete", async () => {
+    const a = await device("A", T0);
+    const b = await device("B", T0 + 10);
+    await a.repo.append(TRAIN);
+    await send(a.repo, b.repo);
+    a.at(T0 + 100);
+    await a.repo.append({ type: "TextDeleted", textId: "t1" });
+    // B (an older app) analyzed and highlighted the text before it saw the delete.
+    b.at(T0 + 200);
+    await b.repo.append({ type: "TextAnalyzed", textId: "t1", contentHash: "h", tokens: [] });
+    await b.repo.append(HIGHLIGHT);
+    await b.repo.append({ type: "AnnotationNoteSet", annId: "a1", note: "te laat" });
+    await send(b.repo, a.repo);
+    expect(await a.repo.compact()).toEqual({ removed: 3, emptied: 1 });
+    expect((await a.repo.exportEvents()).map((e) => e.event.type)).toEqual([
+      "TextImported",
+      "TextDeleted",
+    ]);
+    expect(await a.repo.compact()).toEqual({ removed: 0, emptied: 0 });
+  });
+
+  it("two devices set one note offline: the newest clock wins on both, also after compaction", async () => {
+    for (const [ta, tb] of [
+      [T0 + 100, T0 + 200],
+      [T0 + 300, T0 + 200],
+    ] as const) {
+      const a = await device("A", T0);
+      const b = await device("B", T0 + 10);
+      await a.repo.append(TRAIN);
+      await a.repo.append(HIGHLIGHT);
+      await send(a.repo, b.repo);
+      a.at(ta);
+      b.at(tb);
+      await a.repo.append({ type: "AnnotationNoteSet", annId: "a1", note: "A" });
+      await b.repo.append({ type: "AnnotationNoteSet", annId: "a1", note: "B" });
+      await b.repo.append({ type: "AnnotationColorSet", annId: "a1", color: "blue" });
+      await send(b.repo, a.repo);
+      await send(a.repo, b.repo);
+      const want = ta > tb ? "A" : "B";
+      for (const r of [a.repo, b.repo]) {
+        expect(await r.annotations("t1")).toMatchObject([{ note: want, color: "blue" }]);
+        await r.compact();
+        await r.rebuild();
+        expect(await r.annotations("t1")).toMatchObject([{ note: want, color: "blue" }]);
+      }
+    }
+  });
+
+  it("Undo after the removal was synced and compacted brings the highlight back everywhere", async () => {
+    const a = await device("A", T0);
+    const b = await device("B", T0 + 10);
+    await a.repo.append(TRAIN);
+    await a.repo.append({ ...HIGHLIGHT, note: "n" });
+    await send(a.repo, b.repo);
+    await a.repo.append({ type: "AnnotationRemoved", annId: "a1" });
+    await send(a.repo, b.repo);
+    expect(await b.repo.annotations("t1")).toEqual([]);
+    await b.repo.compact();
+    await a.repo.compact();
+    await a.repo.append({ ...HIGHLIGHT, note: "n" });
+    await send(a.repo, b.repo);
+    for (const r of [a.repo, b.repo])
+      expect(await r.annotations("t1")).toMatchObject([{ annId: "a1", note: "n" }]);
+    // A new device gets what is left after compaction.
+    const c = await device("C", T0 + 20);
+    await send(a.repo, c.repo);
+    expect(await c.repo.annotations("t1")).toMatchObject([{ annId: "a1", note: "n" }]);
   });
 
   it("refuses events with ids or clocks this app would not make", async () => {
