@@ -1994,13 +1994,20 @@ dl.card-meaning dd,
   display: block;
   margin: 0;
   letter-spacing: normal;
-  flex: 0 1 auto;
+  /* A zero basis: a long title gives way (…) before the mode tabs do. */
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--ink-muted);
   font: 500 14px var(--font-ui);
+}
+:root[data-book] .rbar-modes {
+  flex: none;
+}
+:root[data-book] .rbar-modes .k-tabs-trigger {
+  white-space: nowrap;
 }
 @media (max-width: 699px), (max-height: 559px) {
   /* The bar's content shrinks into the pill: the title gives way (…), the buttons stay. */
@@ -2739,7 +2746,8 @@ dl.card-meaning dd,
   background: var(--accent-soft);
 }
 .contents-here {
-  color: var(--accent);
+  /* The accent, a little darker, so it holds 4.5:1 on the row's tint. */
+  color: color-mix(in srgb, var(--accent) 80%, var(--ink));
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;

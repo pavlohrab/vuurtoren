@@ -118,10 +118,13 @@ export async function barsUp(page: Page): Promise<void> {
 export async function openContents(page: Page): Promise<void> {
   await barsUp(page);
   await page.locator(".rbar-contents:visible").click();
-  await expect(page.getByRole("complementary", { name: "Contents" })).toHaveAttribute(
-    "data-open",
-    "",
+  const isPhone = await page.evaluate(
+    () => window.matchMedia("(max-width: 699px), (max-height: 559px)").matches,
   );
+  // A column (complementary) on a computer, a modal sheet (dialog) on a phone.
+  await expect(
+    page.getByRole(isPhone ? "dialog" : "complementary", { name: "Contents" }),
+  ).toHaveAttribute("data-open", "");
   await page.waitForTimeout(500);
 }
 

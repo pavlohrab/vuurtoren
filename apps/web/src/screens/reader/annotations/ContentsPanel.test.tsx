@@ -617,6 +617,156 @@ describe("Contents in the reader", () => {
     await waitFor(() => expect(finished).toEqual([last - 1]));
   });
 
+  it("opening Contents puts the focus on the current row; Escape from anywhere closes it and gives the focus back", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
+    restoreLayout = fakeBookLayout();
+    open("/read/t-trein");
+    const button = await contentsButton();
+    await userEvent.click(button);
+    expect(row("De reis")).toHaveFocus();
+    // Escape with the focus outside the panel closes it too.
+    const aside = document.querySelector(".contents-panel");
+    act(() => document.body.focus());
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(aside).not.toHaveAttribute("data-open");
+    expect(button).toHaveFocus();
+    // Escape from inside, and the close button, give the focus back as well.
+    await userEvent.click(button);
+    await userEvent.keyboard("{Escape}");
+    expect(aside).not.toHaveAttribute("data-open");
+    expect(button).toHaveFocus();
+    await userEvent.click(button);
+    await userEvent.click(within(panel()).getByRole("button", { name: "Close contents" }));
+    expect(button).toHaveFocus();
+  });
+
+  it("Book: after Contents, a row or the ribbon, the arrow keys turn the page; the mode tabs keep theirs", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
+    restoreLayout = fakeBookLayout();
+    open("/read/t-trein");
+    const pageLine = () => document.querySelector(".book-left")!.textContent!;
+    const arrow = async (key: "ArrowRight" | "ArrowLeft") => {
+      const was = pageLine();
+      fireEvent.keyDown(document.activeElement!, { key });
+      await waitFor(() => expect(pageLine()).not.toBe(was));
+    };
+    await userEvent.click(await contentsButton());
+    await waitFor(() => expect(pageLine()).toMatch(/of ([2-9]|\d\d)/));
+    await arrow("ArrowRight");
+    await userEvent.click(row("De reis"));
+    expect(row("De reis")).toHaveFocus();
+    await arrow("ArrowRight");
+    const ribbon = document.querySelector<HTMLElement>(".topbar .ribbon")!;
+    await userEvent.click(ribbon);
+    expect(ribbon).toHaveFocus();
+    await arrow("ArrowLeft");
+    // A tab uses the arrows itself: the page stays.
+    const tab = screen.getByRole("tab", { name: "Read" });
+    act(() => tab.focus());
+    const was = pageLine();
+    fireEvent.keyDown(tab, { key: "ArrowRight" });
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(pageLine()).toBe(was);
+  });
+
+  it("Book: after a jump to a heading in the middle of a page, that heading is where you are", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
+    restoreLayout = fakeBookLayout();
+    // Twelve one-word paragraphs, four words a screen; Drie starts the second word of page 2.
+    const words = ["een", "twee", "boom", "huis", "kat", "drie", "fiets", "brood", "vier", "water"];
+    const content = [...words, "stoel", "tafel"].join("\n\n");
+    const at = (w: string) => content.indexOf(w);
+    const services = createMockServices({ latencyMs: 0 });
+    const id = await services.importText({
+      kind: "paste",
+      title: "Koppen",
+      content,
+      ref: "story:here",
+    });
+    const outline: OutlineEntry[] = ["een", "twee", "drie", "vier"].map((w) => ({
+      level: 2,
+      text: w,
+      char: at(w),
+    }));
+    const wrapped: AppServices = {
+      ...services,
+      getReading: async (t: string) => {
+        const v = await services.getReading(t);
+        return v && { ...v, text: { ...v.text, outline } };
+      },
+    };
+    render(
+      <App services={wrapped} history={createMemoryHistory({ initialEntries: [`/read/${id}`] })} />,
+    );
+    await userEvent.click(await contentsButton());
+    const pageLine = () => document.querySelector(".book-left")!.textContent!;
+    await userEvent.click(row("drie"));
+    await waitFor(() => expect(pageLine()).toMatch(/^Page 2 of/));
+    expect(row("drie")).toHaveAttribute("aria-current", "location");
+    expect(row("twee")).not.toHaveAttribute("aria-current");
+    // A turn back: the heading of the page's first word again.
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    await waitFor(() => expect(pageLine()).toMatch(/^Page 1 of/));
+    await waitFor(() => expect(row("een")).toHaveAttribute("aria-current", "location"));
+  });
+
+  it("on a phone the sheet is a modal dialog; a jump closes it and gives the focus back", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width"),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+      restoreLayout = fakeFlowLayout();
+      open("/read/t-trein");
+      await screen.findAllByRole("button", { name: "Contents" }, SLOW);
+      const button = document.querySelector<HTMLElement>(".rbar-contents--phone")!;
+      await userEvent.click(button);
+      const sheet = screen.getByRole("dialog", { name: "Contents" });
+      expect(sheet).toHaveAttribute("aria-modal", "true");
+      expect(sheet).toHaveAttribute("data-open");
+      expect(sheet.contains(document.activeElement)).toBe(true);
+      // Behind it, nothing takes the focus.
+      expect(document.querySelector(".reader-page")).toHaveAttribute("inert");
+      expect(document.querySelector(".topbar")).toHaveAttribute("inert");
+      await userEvent.click(within(sheet).getByRole("button", { name: /Het station/ }));
+      expect(sheet).not.toHaveAttribute("data-open");
+      expect(document.querySelector(".reader-page")).not.toHaveAttribute("inert");
+      expect(document.querySelector(".topbar")).not.toHaveAttribute("inert");
+      expect(button).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("the Contents buttons name the panel they open", async () => {
+    open("/read/t-trein");
+    await contentsButton();
+    const aside = document.querySelector(".contents-panel")!;
+    expect(aside.id).not.toBe("");
+    for (const b of document.querySelectorAll(".rbar-contents"))
+      expect(b).toHaveAttribute("aria-controls", aside.id);
+  });
+
+  it("holding B adds one bookmark: the key's repeats do nothing", async () => {
+    const calls: string[] = [];
+    open("/read/t-trein", noting(calls));
+    await contentsButton();
+    act(() => document.body.focus());
+    fireEvent.keyDown(document.body, { key: "b" });
+    await waitFor(() =>
+      expect(document.querySelector(".topbar .ribbon")).toHaveAttribute("aria-pressed", "true"),
+    );
+    // Still held, after the bookmark is saved.
+    fireEvent.keyDown(document.body, { key: "b", repeat: true });
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(calls.filter((c) => c === "addAnnotation" || c === "removeAnnotation")).toEqual([
+      "addAnnotation",
+    ]);
+  });
+
   it("the text's title is the page's one h1, on a computer and on a phone", async () => {
     open("/read/t-trein");
     await contentsButton();

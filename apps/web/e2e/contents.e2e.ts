@@ -181,3 +181,190 @@ test.describe("computer 1440px: the flash", () => {
     await expect(page.locator(".reader-flash")).toHaveCount(0);
   });
 });
+
+const LONG_TITLE = "Een lange dag met koppen in Amsterdam en de rest van Nederland";
+
+for (const width of [1024, 1280, 1440]) {
+  test.describe(`computer ${width}px: a long title`, () => {
+    test.use({ viewport: { width, height: 800 }, hasTouch: false, isMobile: false });
+
+    test("the mode tabs stay on one line and the bar keeps its height", async ({ page }) => {
+      await openPasted(page, { pages: "turn" }, withHeadings(3), "Kort");
+      await barsUp(page);
+      const short = (await page.locator(".topbar").boundingBox())!.height;
+      await openPasted(page, { pages: "turn" }, withHeadings(3), LONG_TITLE);
+      await barsUp(page);
+      expect((await page.locator(".topbar").boundingBox())!.height).toBe(short);
+      const tabs = page.locator(".topbar .rbar-modes [role=tab]");
+      await expect(tabs).toHaveCount(4);
+      // Each tab's label on one line: its text's line boxes share one top.
+      const lines = await tabs.evaluateAll((els) =>
+        els.map((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+        }),
+      );
+      expect(lines).toEqual([1, 1, 1, 1]);
+      const bar = (await page.locator(".topbar").boundingBox())!;
+      for (const b of await tabs.evaluateAll((els) => els.map((el) => el.getBoundingClientRect())))
+        expect(b.bottom).toBeLessThanOrEqual(bar.y + bar.height);
+      const title = page.locator(".topbar .rbar-title");
+      await expect(title).toHaveText(LONG_TITLE);
+      // The title gives way (…), it does not push the tabs.
+      const t = (await title.boundingBox())!;
+      const first = (await tabs.first().boundingBox())!;
+      expect(t.x + t.width).toBeLessThanOrEqual(first.x);
+      await shot(page, SHOTS, `computer${width}-long-title`);
+    });
+  });
+}
+
+/** The color of an element's text and the background it sits on, blended down to the page. */
+async function textOnBackground(page: import("@playwright/test").Page, selector: string) {
+  return page.evaluate((sel) => {
+    // Any CSS color (rgb, color-mix, oklab…) as [r, g, b, alpha], read back from a canvas.
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const rgba = (s: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = s;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r!, g!, b!, a! / 255];
+    };
+    const el = document.querySelector<HTMLElement>(sel)!;
+    const layers: number[][] = [];
+    for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+      const c = rgba(getComputedStyle(n).backgroundColor);
+      if (c.length === 4 && c[3]! > 0) layers.push(c);
+      if (c[3] === 1) break;
+    }
+    let bg = [255, 255, 255];
+    for (const c of layers.reverse()) bg = bg.map((v, k) => v * (1 - c[3]!) + c[k]! * c[3]!);
+    return { text: rgba(getComputedStyle(el).color).slice(0, 3), bg };
+  }, selector);
+}
+
+test.describe("computer 1440px: You are here", () => {
+  test.use(COMPUTER);
+  for (const [theme, scheme] of [
+    ["app", "light"],
+    ["app", "dark"],
+    ["paper", "light"],
+    ["sepia", "light"],
+    ["night", "dark"],
+  ] as const) {
+    test(`${theme} ${scheme}: at least 4.5:1 on its row`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await openPasted(page, { pages: "scroll", theme }, withHeadings(3));
+      await openContents(page);
+      const c = await textOnBackground(page, ".contents-here");
+      expect(contrast(c.text, c.bg)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
+
+test.describe("Contents and the word card", () => {
+  for (const [width, both] of [
+    [1024, false],
+    [1440, true],
+  ] as const) {
+    test(`${width}px: ${both ? "both stay open" : "opening one closes the other"}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openPasted(page, { pages: "scroll" }, withHeadings(3));
+      const card = page.locator(".shell[data-inspector='open']");
+      const panel = page.locator(".contents-panel");
+      await page.locator(".k-reader .k-tok").nth(3).click();
+      await expect(card).toHaveCount(1);
+      await openContents(page);
+      await expect(card).toHaveCount(both ? 1 : 0);
+      if (both) {
+        // The text column keeps room to read.
+        const column = (await page.locator(".k-reader").boundingBox())!.width;
+        expect(column).toBeGreaterThanOrEqual(480);
+      }
+      await page.locator(".k-reader .k-tok").nth(5).click();
+      await expect(card).toHaveCount(1);
+      if (both) await expect(panel).toHaveAttribute("data-open", "");
+      else await expect(panel).not.toHaveAttribute("data-open", "");
+      await shot(page, SHOTS, `contents-card-${width}`);
+    });
+  }
+});
+
+test.describe("computer 1440px: keys and focus", () => {
+  test.use(COMPUTER);
+
+  test("Book: after the ribbon, ⋯, Contents or a row, the arrow keys turn the page", async ({
+    page,
+  }) => {
+    await openPasted(page, { pages: "turn", turn: "none" }, withHeadings(40));
+    await barsUp(page);
+    const pageLine = page.locator(".book-left");
+    const turns = async (key: "ArrowRight" | "ArrowLeft") => {
+      const was = await pageLine.textContent();
+      await page.keyboard.press(key);
+      await expect(pageLine).not.toHaveText(was!);
+    };
+    await page.locator(".topbar .ribbon").click();
+    await turns("ArrowRight");
+    await page.getByRole("button", { name: "More reading options" }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await turns("ArrowLeft");
+    await page.locator(".rbar-contents--desk").click();
+    await turns("ArrowRight");
+    await page.locator(".contents-row", { hasText: /^Hoofdstuk 6/ }).click();
+    await turns("ArrowRight");
+  });
+
+  test("Contents takes the focus, Escape closes it from the text and gives the focus back", async ({
+    page,
+  }) => {
+    await openPasted(page, { pages: "scroll" }, withHeadings(30));
+    await barsUp(page);
+    await page.locator(".rbar-contents--desk").click();
+    await expect(page.locator(".contents-row[aria-current]")).toBeFocused();
+    await page.locator(".k-reader .k-tok").first().click();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
+    // The word card was open too: the first Escape is Contents', the next the card's.
+    await page.locator(".rbar-contents--desk").click();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".rbar-contents--desk")).toBeFocused();
+  });
+
+  test("the list opens on the row where you are", async ({ page }) => {
+    await openPasted(page, { pages: "scroll" }, withHeadings(30));
+    await page.locator(".contents-row", { hasText: /^Hoofdstuk 25/ }).count();
+    await page.evaluate(() => {
+      const heads = [...document.querySelectorAll<HTMLElement>(".k-reader .k-head")];
+      heads[24]?.scrollIntoView({ block: "start" });
+    });
+    await page.waitForTimeout(600);
+    await openContents(page);
+    await expect(page.locator(".contents-row[aria-current]")).toBeInViewport();
+  });
+});
+
+test.describe("phone 412px: the sheet is modal", () => {
+  test.use(PHONE);
+
+  test("Tab stays in the sheet; a jump closes it and the focus goes back to Contents", async ({
+    page,
+  }) => {
+    await openPasted(page, { pages: "scroll" }, withHeadings(4));
+    await openContents(page);
+    const sheet = page.getByRole("dialog", { name: "Contents" });
+    await expect(sheet).toHaveAttribute("aria-modal", "true");
+    for (let k = 0; k < 12; k++) {
+      await page.keyboard.press("Tab");
+      expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    }
+    await page.locator(".contents-row", { hasText: /^Hoofdstuk 3/ }).click();
+    await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
+    await expect(page.locator(".rbar-contents--phone")).toBeFocused();
+  });
+});

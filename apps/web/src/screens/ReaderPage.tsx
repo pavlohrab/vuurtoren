@@ -128,6 +128,14 @@ const READING_KEYS = new Set([
 const phoneWide = () =>
   window.matchMedia?.("(max-width: 699px), (max-height: 559px)").matches === true;
 
+/** Contents' column on a computer (reader.css, .contents-panel). */
+const CONTENTS_W = 330;
+/**
+ * Contents and the word card both open leave the text this much room at least, or opening one
+ * closes the other: a 480 px column and its margins (1440 px keeps both, 1024 px does not).
+ */
+const ROOM_FOR_BOTH = 480 + 44;
+
 /** A menu or a sheet is open, so the bar stays. */
 const toolsInUse = () =>
   document.querySelector('.topbar [aria-expanded="true"], [role="menu"], [role="dialog"]') !== null;
@@ -154,19 +162,27 @@ const MODES = [
   { value: "side", label: "Side by side", short: "Side" },
 ] as const;
 
-/** Elements whose own keyboard handling the reader's global shortcuts must not steal. */
+/**
+ * Elements that use the arrow keys themselves, so ← → do not turn the page there. A plain button
+ * (the ribbon, ⋯, Contents, a row in it) does not: after a click on one the arrows still turn.
+ */
 const WIDGET_SELECTOR = [
   "input",
   "textarea",
   "select",
-  "button",
+  "[contenteditable=true]",
   "[data-tok]",
   "[role=dialog]",
   "[role=slider]",
   "[role=tab]",
+  "[role=radio]",
+  "[role=menuitem]",
+  "[role=menuitemradio]",
+  "[role=menuitemcheckbox]",
   "[role=listbox]",
   "[role=option]",
   "[role=combobox]",
+  "[role=spinbutton]",
 ].join(",");
 /** Overlays that own Esc (closing them must not also clear the selection). */
 const OVERLAY_SELECTOR = "[role=dialog],[role=listbox],[role=option],[role=combobox],[role=menu]";
@@ -755,7 +771,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         !e.altKey
       ) {
         e.preventDefault();
-        bookmarkRef.current();
+        // Held down, the key repeats: one press is one toggle.
+        if (!e.repeat) bookmarkRef.current();
         return;
       }
       if (e.key === "?" && !typing && !t?.closest(OVERLAY_SELECTOR)) {
@@ -1241,12 +1258,26 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     };
   }, [flow, selected, inspectorOpen]);
 
+  // Contents: a column on the left on a computer, a sheet on a phone.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [contentsOpen, setContentsOpen] = useState(false);
+  /** The room the text would have beside Contents and the word card, on a computer. */
+  const roomForBoth = () => {
+    const page = pageRef.current?.clientWidth ?? 0;
+    const shell = document.querySelector(".shell");
+    const card = shell ? parseFloat(getComputedStyle(shell).getPropertyValue("--inspector-w")) : 0;
+    // The page's width holds Contents' column as padding when it is open, and is already
+    // narrowed by the card when that is open.
+    return page - CONTENTS_W - (inspectorOpen ? 0 : card || 0);
+  };
   /** The Sentence tab asked for (Side by side's English, Ctrl-click). */
   const [sentenceFor, setSentenceFor] = useState<{ n: number; token: number }>();
   // Stable for the memo'd Reader: a tap draws the text once, not again per lookup.
   const onTokenClick = useStableHandler((i: number) => {
     setSelected(i);
     card.restart();
+    // A narrow computer has no room for Contents beside the card: the column goes.
+    if (contentsOpen && !inspectorOpen && roomForBoth() < ROOM_FOR_BOTH) setContentsOpen(false);
     setInspectorOpen(true);
     // On a phone the inspector is a bottom sheet: the text lifts so the word stays above it
     // (the effect above).
@@ -1295,6 +1326,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const onBookScreen = ({ screen, screens, anchor }: BookScreen) => {
     // A jump that left the same word first did not move the place: nothing to wait for.
     if (anchor?.char === at?.char) session.setJumping(false);
+    // The screen a jump landed on; leaving it, the place is the screen's first word again.
+    setJumpedTo((j) => (j && (j.screen === null || j.screen === screen) ? { ...j, screen } : null));
     if (screen !== bookAt.screen) {
       setLift(0);
       // A page turn puts the controls away on a phone: the page is the screen.
@@ -1326,9 +1359,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     prefs.justify,
     prefs.english,
   ].join("-");
-  // Contents: a column on the left on a computer, a sheet on a phone.
-  const pageRef = useRef<HTMLDivElement>(null);
-  const [contentsOpen, setContentsOpen] = useState(false);
   /**
    * Book's layout as BookPages set it on the stage (column, gap, screens). A page turn leaves it;
    * a relayout or a resize changes it.
@@ -1401,12 +1431,23 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       "You removed the bookmark.",
     );
   const toggleContents = () => {
-    // On a phone the sheet takes the word sheet's place.
-    if (!contentsOpen && phoneWide()) setInspectorOpen(false);
+    // On a phone the sheet takes the word sheet's place; on a narrow computer the column does.
+    if (!contentsOpen && inspectorOpen && (phoneWide() || roomForBoth() < ROOM_FOR_BOTH))
+      setInspectorOpen(false);
     setContentsOpen((v) => !v);
   };
+  /**
+   * Book: the place a jump from Contents went to, and the screen it landed on (null until the book
+   * reports it). While that screen shows, the reader is there, not at the screen's first word.
+   */
+  const [jumpedTo, setJumpedTo] = useState<{ char: number; screen: number | null } | null>(null);
   /** The heading the reader is under: Book from the screen's first word, Scroll from the top. */
-  const placeChar = book && at?.first != null ? charOfToken(at.first) : ribbonAnchor?.char;
+  const placeChar =
+    book && jumpedTo?.screen === bookAt.screen
+      ? jumpedTo.char
+      : book && at?.first != null
+        ? charOfToken(at.first)
+        : ribbonAnchor?.char;
   const currentHeading = placeChar === undefined ? null : headingAt(outline, placeChar);
   const jump = useJump(book ? "book" : "scroll", bookRef, scrollRef, pageRef, {
     charOf: charOfToken,
@@ -1419,7 +1460,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     if (phoneWide()) setContentsOpen(false);
     // Only pages the learner sees count: the pages a jump skips are not recorded as read.
     session.setJumping(true);
-    if (!jump(char)) session.setJumping(false);
+    // Set first: the book may report the screen it lands on during the jump.
+    setJumpedTo(book ? { char, screen: null } : null);
+    if (jump(char)) return;
+    session.setJumping(false);
+    if (book) setJumpedTo({ char, screen: bookAt.screen });
   };
   if (reading.isError && !reading.data && waitingForComputer) {
     return (
@@ -1708,6 +1753,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       aria-label="Contents"
       title="Contents"
       aria-expanded={contentsOpen}
+      aria-controls="reader-contents"
       onClick={toggleContents}
     >
       <TableOfContents size={16} aria-hidden />
@@ -2139,6 +2185,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           <ContentsPanel
             open={contentsOpen}
             onClose={() => setContentsOpen(false)}
+            modal={phoneWide()}
+            returnFocus={() =>
+              document
+                .querySelector<HTMLElement>(
+                  phoneWide() ? ".rbar-contents--phone" : ".rbar-contents--desk",
+                )
+                ?.focus({ preventScroll: true })
+            }
             tabs={[
               {
                 id: "contents",
