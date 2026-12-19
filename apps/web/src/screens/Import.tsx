@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Camera, FileText, UploadCloud } from "lucide-react";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import { Button, Input, Spinner, Tabs, Textarea, useToast } from "@app/ui";
 import { useOcrAvailable } from "../desktop/DesktopSetup.js";
@@ -36,6 +36,7 @@ import { scanUnavailableLine, type ScanUnavailable } from "../platform/pageScan.
 import { useCanAddTexts } from "../platform/canAddTexts.js";
 import {
   ADD_TEXTS_ELSEWHERE,
+  CAREFUL_DROPPED,
   CAREFUL_SKIPPED,
   NO_LANGUAGE_SERVER_SAID,
 } from "../services/errors.js";
@@ -369,6 +370,8 @@ export function ImportScreen() {
       retry: false,
     }).data === true;
   const [careful, setCareful] = useState(false);
+  // The texts whose Retry went without careful mode: each says so under its status.
+  const [notCareful, setNotCareful] = useState<ReadonlySet<string>>(new Set());
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [url, setUrl] = useState("");
@@ -498,7 +501,10 @@ export function ImportScreen() {
     const named = carefulJobs.get(id);
     const now = named === undefined ? null : await services.carefulStatus().catch(() => null);
     const carefulRun = now?.available === true && now.provider === named;
-    if (!carefulRun) carefulJobs.delete(id);
+    if (!carefulRun && named !== undefined) {
+      carefulJobs.delete(id);
+      setNotCareful((ids) => new Set(ids).add(id));
+    }
     await follow(textImports.retry(id, runWith(carefulRun)), kind);
   };
 
@@ -926,15 +932,21 @@ export function ImportScreen() {
                 />
               ) : null}
               {imports.map((job) => (
-                <ImportStatus
-                  key={job.id}
-                  job={job}
-                  // Not while the server can't be reached: the text waits, as Add text does.
-                  busy={busy || serverAway}
-                  onRetry={() => {
-                    if (!serverAway) void retryJob(job.id, job.kind);
-                  }}
-                />
+                <Fragment key={job.id}>
+                  <ImportStatus
+                    job={job}
+                    // Not while the server can't be reached: the text waits, as Add text does.
+                    busy={busy || serverAway}
+                    onRetry={() => {
+                      if (!serverAway) void retryJob(job.id, job.kind);
+                    }}
+                  />
+                  {notCareful.has(job.id) ? (
+                    <p className="k-hint" role="note" style={{ margin: 0 }}>
+                      {CAREFUL_DROPPED}
+                    </p>
+                  ) : null}
+                </Fragment>
               ))}
 
               <div className="row">

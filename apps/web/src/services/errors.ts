@@ -97,6 +97,9 @@ export const scanFallbackNote = (n: number): string =>
 /** The check screen of a photo that careful mode was ticked for, read the old way (`/ocr`). */
 export const CAREFUL_SKIPPED =
   "The sentences were not made better with AI, because the server that prepares texts can't read this photo page by page.";
+/** Retry of a text started with careful mode, once the AI named by the tick is no longer set up. */
+export const CAREFUL_DROPPED =
+  "The AI does not check the sentences this time, because the AI set up in Settings changed.";
 /** Said where a language server was expected and does not answer. */
 export const NO_LANGUAGE_SERVER_SAID =
   "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.";

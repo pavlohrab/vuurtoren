@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { currentDevice } from "../platform/index.js";
 import {
+  CAREFUL_DROPPED,
   CAREFUL_SKIPPED,
   COMPUTER_AWAY,
   NO_LANGUAGE_SERVER_SAID,
@@ -267,6 +268,7 @@ describe("Careful mode on Add text", () => {
     await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
     expect(importText.mock.calls[0]?.[2]).toMatchObject({ careful: true });
     expect(importText.mock.calls[1]?.[2]).not.toMatchObject({ careful: true });
+    expect(await screen.findByText(CAREFUL_DROPPED)).toBeVisible();
   });
 
   it("careful: a tick before Retry does not make the retry careful", async () => {
