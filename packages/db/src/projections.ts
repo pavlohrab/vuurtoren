@@ -295,6 +295,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
         "text_extras",
         "reading_progress",
         "reading_place",
+        "annotations",
       ]) {
         await driver.exec(`DELETE FROM ${t} WHERE ${t === "texts" ? "id" : "text_id"} = ?`, [
           e.textId,
@@ -498,11 +499,41 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "FsrsParamsSet":
       await applyNativeEvent(driver, ctx, e);
       return;
-    case "AnnotationAdded":
+    // Applied in HLC order (an older event arriving replays the log), so plain writes give the
+    // last write per annotation.
+    case "AnnotationAdded": {
+      const rows = await driver.exec("SELECT 1 AS x FROM texts WHERE id = ?", [e.textId]);
+      if (rows.length === 0) return;
+      await driver.exec(
+        `INSERT OR REPLACE INTO annotations
+           (ann_id, text_id, kind, start, "end", segment, quote, color, note, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?)`,
+        [
+          e.annId,
+          e.textId,
+          e.kind,
+          e.start,
+          e.end,
+          e.segment,
+          e.quote,
+          e.color ?? null,
+          e.note || null,
+          ctx.createdAt,
+        ],
+      );
+      return;
+    }
     case "AnnotationNoteSet":
+      await driver.exec("UPDATE annotations SET note = ? WHERE ann_id = ?", [
+        e.note || null,
+        e.annId,
+      ]);
+      return;
     case "AnnotationColorSet":
+      await driver.exec("UPDATE annotations SET color = ? WHERE ann_id = ?", [e.color, e.annId]);
+      return;
     case "AnnotationRemoved":
-      // Kept in the log; the annotations table comes with its own migration.
+      await driver.exec("DELETE FROM annotations WHERE ann_id = ?", [e.annId]);
       return;
     default: {
       // An event written by a newer app version (or a future sync peer). It stays in the log

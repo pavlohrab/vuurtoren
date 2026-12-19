@@ -42,10 +42,13 @@ import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from
 import { PROJECTION_TABLES, migrate } from "./schema.js";
 import { EVENT_VERSIONS, canApply } from "./types.js";
 import type {
+  Annotation,
+  AnnotationKind,
   AnkiWordEntry,
   AppEvent,
   ExamAttemptRecord,
   GeneratedSentenceSet,
+  HighlightColor,
   SuggestedWord,
   PracticeLogEntry,
   ActivityEntry,
@@ -142,6 +145,8 @@ export interface VuurtorenRepository extends Repository {
   meaningWords(lang: string, lemmas: readonly string[]): Promise<WordInfo[]>;
   /** `getText` for many ids in one call; missing ids are left out, request order. */
   getTexts(ids: string[]): Promise<StoredText[]>;
+  /** Highlights and bookmarks of a text, by start, then created_at. */
+  annotations(textId: string): Promise<Annotation[]>;
   /** ConversationStarted / MessageAdded events in id order (fold with `projectConversations`). */
   conversationEvents(): Promise<StoredEvent[]>;
   /** Accepted AI example sentences of a language, one set per (key, topic) (see generated.ts). */
@@ -199,9 +204,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations.
  */
-export const PROJECTION_VERSION = 14;
+export const PROJECTION_VERSION = 15;
 
 /** Wrap every query function in the repository's mutex. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -661,6 +666,29 @@ export async function createRepository(
     getText: (id) => serial(async () => (await loadTexts([id]))[0] ?? null),
 
     getTexts: (ids) => serial(() => loadTexts(ids)),
+
+    annotations: (textId) =>
+      serial(async () =>
+        (
+          await driver.exec(
+            `SELECT * FROM annotations WHERE text_id = ? ORDER BY start, created_at, ann_id`,
+            [textId],
+          )
+        ).map(
+          (r): Annotation => ({
+            annId: String(r["ann_id"]),
+            textId: String(r["text_id"]),
+            kind: String(r["kind"]) as AnnotationKind,
+            start: Number(r["start"]),
+            end: Number(r["end"]),
+            segment: Number(r["segment"]),
+            quote: String(r["quote"]),
+            ...(r["color"] == null ? {} : { color: String(r["color"]) as HighlightColor }),
+            ...(r["note"] == null ? {} : { note: String(r["note"]) }),
+            createdAt: Number(r["created_at"]),
+          }),
+        ),
+      ),
 
     learnerModel: (lang) =>
       serial(async () => {
