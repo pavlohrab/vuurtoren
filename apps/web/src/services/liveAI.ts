@@ -713,6 +713,11 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       };
     },
     async carefulCorrect(page: CarefulPage, opts) {
+      // The screen checks this too (carefulStatus); a page photo never goes to a model that
+      // cannot read it.
+      const s = getSettings();
+      if (!readsImages(s.provider, carefulModel(s.provider, s.model)))
+        throw new Error("This AI model cannot read page photos.");
       return correctPage(await provider(true), page, opts);
     },
     async saveAIKey(key, passphrase) {

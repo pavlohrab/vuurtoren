@@ -247,8 +247,11 @@ function usePagePictures(doc: OcrReviewDoc | undefined) {
   };
 }
 
-/** The texts being added that were started with careful mode ticked: Retry keeps it. */
-const carefulJobs = new Set<string>();
+/**
+ * The texts being added that were started with careful mode ticked, and the provider the tick
+ * named. Retry keeps careful mode only while that provider still offers it.
+ */
+const carefulJobs = new Map<string, string>();
 
 /**
  * Add text: paste, a web page, a PDF, a photo, or a story written by the AI provider. Shows
@@ -483,8 +486,20 @@ export function ImportScreen() {
     setScanKept(null);
     const carefulRun = carefulFor(payload);
     const job = textImports.start(payload, runWith(carefulRun));
-    if (carefulRun) carefulJobs.add(job.id);
+    if (carefulRun && carefulStatus) carefulJobs.set(job.id, carefulStatus.provider);
     await follow(job.done, payload.kind);
+  };
+
+  /**
+   * Retry a text. One started with careful mode stays careful only while careful mode is still
+   * available with the provider the tick named; else the photos go nowhere.
+   */
+  const retryJob = async (id: string, kind: ImportInput["kind"]) => {
+    const named = carefulJobs.get(id);
+    const now = named === undefined ? null : await services.carefulStatus().catch(() => null);
+    const carefulRun = now?.available === true && now.provider === named;
+    if (!carefulRun) carefulJobs.delete(id);
+    await follow(textImports.retry(id, runWith(carefulRun)), kind);
   };
 
   /** Whether a text other than `except` (No text found's scan, being canceled) is prepared. */
@@ -910,11 +925,7 @@ export function ImportScreen() {
                   // Not while the server can't be reached: the text waits, as Add text does.
                   busy={busy || serverAway}
                   onRetry={() => {
-                    if (!serverAway)
-                      void follow(
-                        textImports.retry(job.id, runWith(carefulJobs.has(job.id))),
-                        job.kind,
-                      );
+                    if (!serverAway) void retryJob(job.id, job.kind);
                   }}
                 />
               ))}

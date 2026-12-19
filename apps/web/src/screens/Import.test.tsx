@@ -244,6 +244,31 @@ describe("Careful mode on Add text", () => {
     expect(importText.mock.calls[1]?.[2]).toMatchObject({ careful: true });
   });
 
+  it.each([
+    ["the provider changed", { available: true, provider: "OpenAI" }],
+    ["careful mode went", { available: false, provider: "Mistral" }],
+  ])("careful: Retry is not careful once %s", async (_why, later) => {
+    const importText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("The server did not answer."))
+      .mockReturnValue(new Promise<string>(() => {}));
+    const status = vi.fn(available);
+    const user = setup("/import?tab=photo", { carefulStatus: status, importText });
+    await user.click(await screen.findByRole("checkbox", { name: LABEL }));
+    await user.upload(
+      screen.getByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    // Settings → AI changed while the text waited.
+    status.mockImplementation(async () => later);
+    await user.click(retry);
+    await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
+    expect(importText.mock.calls[0]?.[2]).toMatchObject({ careful: true });
+    expect(importText.mock.calls[1]?.[2]).not.toMatchObject({ careful: true });
+  });
+
   it("careful: a tick before Retry does not make the retry careful", async () => {
     const importText = vi
       .fn()

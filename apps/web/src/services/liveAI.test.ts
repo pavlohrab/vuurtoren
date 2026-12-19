@@ -387,6 +387,15 @@ describe("careful mode services", () => {
     expect(await ai.carefulStatus()).toEqual({ available: false, provider: "Groq" });
   });
 
+  it("the careful call refuses a model that cannot read the page photo", async () => {
+    const { ai } = await setup();
+    await ai.saveAISettings({ provider: "groq" });
+    await ai.saveAIKey("gsk-x");
+    const bodies = stubNetwork([JSON.stringify({ corrections: [] })]);
+    await expect(ai.carefulCorrect(page, { flags: 0 })).rejects.toThrow(/cannot read/);
+    expect(bodies).toHaveLength(0);
+  });
+
   it("the careful call uses claude-sonnet-5-5 and counts in the tally", async () => {
     const { ai } = await setup();
     await ai.saveAIKey("sk-ant-K");
