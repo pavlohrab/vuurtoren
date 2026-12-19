@@ -53,7 +53,8 @@ What your provider receives depends on what you ask Vuurtoren to do. A story req
 your topic, words to practice and a sample of the words you know. If you ask it to explain a
 sentence, it gets the sentence. Simplifying or translating a page sends that page's text.
 **Talk** sends your messages, and AI feedback in **Practice** or **Exam** sends the answer you
-want checked.
+want checked. **Make the sentences better with AI** on **Add text** sends the photo of each page and
+the text Vuurtoren read from it.
 
 Conversations, stories and generated sentences are saved in your data, so your backups include
 them.

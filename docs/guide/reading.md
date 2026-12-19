@@ -13,8 +13,7 @@ you can also press **Write with AI** to get a new story at your level about a to
 On Android, **Photo → Scan pages** opens Google's scanner. It finds the page and straightens it
 on your phone, and you can scan several pages in a row. **Choose photo** opens the same scanner.
 Press its gallery button to pick a photo, and the scanner straightens it like a page. The photo of
-each page then goes to your own server, or to your computer when the phone is paired with it, and to
-no one else. The server reads the text and deletes the photo right away. **Check the text** then
+each page then goes to your own server, or to your computer when the phone is paired with it. The server reads the text and deletes the photo right away. **Check the text** then
 opens with the photo of each page beside the text. Your phone keeps the photos until the text is
 added or you delete the scan. A server that can't read photos, such as the `-slim` one, reads the
 scan from the words your phone found instead. A phone paired with your computer can scan too. A scan
@@ -26,6 +25,11 @@ reached, or when the phone and the computer are on the same Wi-Fi with Vuurtoren
 computer. **Delete** removes the scan's pages from your phone. Scanning needs Google Play services.
 Without them you can use **Take photo** and **Choose photo** if the server that prepares your texts
 can read photos.
+
+If you added your own AI key, you can tick **Make the sentences better with AI** before you scan
+pages or add a photo. Your device then sends the photo of each page and the text Vuurtoren read from
+it to your AI provider, with your key. Your server never sees the key and never passes a photo
+on. Without the tick, no photo goes to your AI provider.
 
 **Check the text** also shows the headings Vuurtoren found, above the text. Press **Not a heading**
 to turn one into text, or press **Mark headings** and then **Heading** before a paragraph to make it
