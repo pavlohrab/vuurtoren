@@ -289,6 +289,79 @@ describe("Careful mode on Add text", () => {
     expect(screen.getByText(CAREFUL_SKIPPED)).toBeVisible();
   });
 
+  it("careful: Add text waits until every AI change is accepted or undone", async () => {
+    const text = "Mijn dag\n\nDe kat zat op de rnat.";
+    const blocks = [
+      { page: 1, kind: "para", text: "Mijn dag", offset: 0 },
+      { page: 1, kind: "para", text: "De kat zat op de rnat.", offset: 10 },
+    ];
+    const fix = (i: number, block: string, before: string, after: string) => ({
+      i,
+      op: "fix",
+      block,
+      blocks: [block],
+      before,
+      after,
+      broughtIn: [],
+    });
+    let checked: unknown;
+    const importText = vi.fn(
+      async (_i: unknown, _p: unknown, opts: { review?: (d: unknown) => Promise<unknown> }) => {
+        checked = await opts.review?.({
+          text,
+          flags: [],
+          pages: [{ n: 1, confidence: 0.9, image: "data:,", width: 10, height: 14 }],
+          blocks,
+          careful: [
+            {
+              n: 1,
+              outcome: {
+                status: "corrected",
+                result: {
+                  blocks: [],
+                  leftOut: [],
+                  changes: [fix(0, "2", "rnat", "mat"), fix(1, "1", "dag", "Dag")],
+                  refused: [],
+                  broughtIn: [],
+                },
+                ms: 1,
+              },
+            },
+          ],
+        });
+        return new Promise<string>(() => {});
+      },
+    ) as unknown as AppServices["importText"];
+    const user = setup("/import?tab=photo", { carefulStatus: available, importText });
+    await user.click(await screen.findByRole("checkbox", { name: LABEL }));
+    await user.upload(
+      screen.getByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await screen.findByRole("heading", { name: "Check the text" });
+    const actions = screen.getByRole("button", { name: "Cancel" }).parentElement!;
+    const add = within(actions).getByRole("button", { name: "Add text" });
+    expect(add).toBeDisabled();
+    // No Skip review while a change waits: it would add the text.
+    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    expect(screen.queryByRole("menuitem", { name: "Skip review" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(
+      within(screen.getByRole("group", { name: "Chosen AI change" })).getByRole("button", {
+        name: "Undo",
+      }),
+    );
+    expect(add).toBeDisabled();
+    await user.click(within(actions).getByRole("button", { name: "Accept all" }));
+    expect(within(actions).queryByRole("button", { name: "Accept all" })).toBeNull();
+    expect(add).toBeEnabled();
+    await user.click(add);
+    await waitFor(() =>
+      expect(checked).toEqual({ text: "Mijn Dag\n\nDe kat zat op de rnat.", outline: [] }),
+    );
+  });
+
   it("careful: with the tick the import is careful", async () => {
     const importText = vi.fn(async () => new Promise<string>(() => {}));
     const user = setup("/import?tab=photo", { carefulStatus: available, importText });

@@ -1,8 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { paragraphStarts } from "@app/core";
+import {
+  applyCorrections,
+  type CarefulChange,
+  type CarefulOutcome,
+  type CarefulPage,
+} from "@app/ai";
+import type { CarefulCorrection as Correction } from "@app/ai";
 import type { LeftOutBlock, OcrBlock, OcrFlag } from "@app/nlp-client";
 import {
+  acceptAll,
   acceptAllSuggestions,
+  acceptChange,
+  flagHidden,
+  pendingCount,
+  pickReading,
+  undoChange,
   applyEditsToBlocks,
   bringBack,
   changedCount,
@@ -21,6 +34,7 @@ import {
   strikeMarked,
   toggleHeading,
 } from "./ocrReview.js";
+import { carefulEdits } from "./carefulEdits.js";
 
 const flag = (text: string, word: string, suggestions: string[] = [], from = 0): OcrFlag => {
   const start = text.indexOf(word, from);
@@ -347,4 +361,478 @@ describe("ocr review state with an outline", () => {
     const edited = "Thuis\n\nWe aten soep.";
     expect(rebase(s, edited).leftOut.map((b) => b.at)).toEqual([0]);
   });
+});
+
+/** A scan's text from its pages' blocks, joined by blank lines, with the blocks and their offsets. */
+function scan(pages: string[][]): { text: string; blocks: OcrBlock[] } {
+  const blocks: OcrBlock[] = [];
+  let text = "";
+  pages.forEach((parts, k) => {
+    for (const part of parts) {
+      if (text) text += "\n\n";
+      blocks.push({ page: k + 1, kind: "para", text: part, offset: text.length });
+      text += part;
+    }
+  });
+  return { text, blocks };
+}
+
+type Change = CarefulChange;
+const fixC = (i: number, block: string, before: string, after: string, broughtIn: string[] = []) =>
+  ({ i, op: "fix", block, blocks: [block], before, after, broughtIn }) as Change;
+const corrected = (changes: Change[]): CarefulOutcome => ({
+  status: "corrected",
+  result: { blocks: [], leftOut: [], changes, refused: [], broughtIn: [] },
+  ms: 1,
+});
+const PAGE = ["Mijn dag", "De kat zat op de rnat.", "Het was een rnooie dag."];
+
+describe("careful changes in the review", () => {
+  it("a fix change becomes an edit inside its block", () => {
+    const doc = scan([PAGE]);
+    const [c, ...rest] = carefulEdits(doc, 1, corrected([fixC(0, "2", "rnat", "mat")]));
+    expect(rest).toEqual([]);
+    const at = doc.text.indexOf("rnat");
+    expect(c).toMatchObject({
+      page: 1,
+      state: "pending",
+      edits: [{ start: at, end: at + 4, text: "mat" }],
+    });
+    const s = initReview(doc.text, [], {
+      ...doc,
+      careful: [{ n: 1, outcome: corrected([fixC(0, "2", "rnat", "mat")]) }],
+    });
+    expect(reviewText(s)).toBe(doc.text.replace("rnat", "mat"));
+  });
+
+  it("undo puts the words back", () => {
+    const doc = scan([PAGE]);
+    let s = initReview(doc.text, [], {
+      ...doc,
+      careful: [
+        {
+          n: 1,
+          outcome: corrected([fixC(0, "2", "rnat", "mat"), fixC(1, "3", "rnooie", "mooie")]),
+        },
+      ],
+    });
+    expect(s.changes).toHaveLength(2);
+    s = undoChange(s, s.changes[0]!.id);
+    expect(s.changes[0]!.state).toBe("undone");
+    expect(reviewText(s)).toBe(doc.text.replace("rnooie", "mooie"));
+    s = acceptChange(s, s.changes[0]!.id);
+    expect(reviewText(s)).toBe(doc.text.replace("rnat", "mat").replace("rnooie", "mooie"));
+  });
+
+  it("a model drop shows as a struck-out block and can be brought back", () => {
+    const doc = scan([PAGE]);
+    const drop: Change = {
+      i: 0,
+      op: "drop",
+      block: "1",
+      blocks: ["1"],
+      before: "Mijn dag",
+      after: "",
+      broughtIn: [],
+    };
+    let s = initReview(doc.text, [], { ...doc, careful: [{ n: 1, outcome: corrected([drop]) }] });
+    expect(s.changes[0]).toMatchObject({ drop: true, label: "The AI left this out." });
+    expect(reviewText(s)).toBe(`${PAGE[1]}\n\n${PAGE[2]}`);
+    s = undoChange(s, s.changes[0]!.id);
+    expect(reviewText(s)).toBe(doc.text);
+  });
+
+  it("a kind change moves the outline", () => {
+    const doc = scan([PAGE]);
+    const kind = (i: number, block: string, k: "heading" | "para"): Change => ({
+      i,
+      op: "kind",
+      block,
+      blocks: [block],
+      kind: k,
+      before: "",
+      after: "",
+      broughtIn: [],
+    });
+    let s = initReview(doc.text, [], {
+      ...doc,
+      careful: [{ n: 1, outcome: corrected([kind(0, "1", "heading")]) }],
+    });
+    expect(reviewOutline(s)).toEqual([{ level: 2, text: "Mijn dag", char: 0 }]);
+    s = undoChange(s, s.changes[0]!.id);
+    expect(reviewOutline(s)).toEqual([]);
+    // A heading the server found becomes text.
+    const second = doc.text.indexOf(PAGE[1]!);
+    s = initReview(doc.text, [], {
+      ...doc,
+      outline: [{ level: 2, text: PAGE[1]!, char: second }],
+      careful: [{ n: 1, outcome: corrected([kind(0, "2", "para")]) }],
+    });
+    expect(reviewOutline(s)).toEqual([]);
+  });
+
+  it("flags inside an applied change are hidden", () => {
+    const doc = scan([PAGE]);
+    let s = initReview(
+      doc.text,
+      [flag(doc.text, "rnat", ["mat"]), flag(doc.text, "rnooie", ["mooie"])],
+      {
+        ...doc,
+        careful: [{ n: 1, outcome: corrected([fixC(0, "2", "de rnat", "de mat")]) }],
+      },
+    );
+    expect(openCount(s)).toBe(1);
+    expect(nextOpen(s, -1, 1)).toBe(1);
+    expect(flagHidden(s, 0)).toBe(true);
+    // A fix of a hidden flag does not reach the text.
+    s = fixFlag(s, 0, "kat");
+    expect(reviewText(s)).toBe(doc.text.replace("rnat", "mat"));
+    s = undoChange(s, s.changes[0]!.id);
+    expect(flagHidden(s, 0)).toBe(false);
+    expect(reviewText(s)).toBe(doc.text.replace("rnat", "kat"));
+  });
+
+  it("Add text waits until no change is pending", () => {
+    const doc = scan([PAGE]);
+    let s = initReview(doc.text, [], {
+      ...doc,
+      careful: [
+        {
+          n: 1,
+          outcome: corrected([fixC(0, "2", "rnat", "mat"), fixC(1, "3", "rnooie", "mooie")]),
+        },
+      ],
+    });
+    expect(pendingCount(s)).toBe(2);
+    s = acceptChange(s, s.changes[1]!.id);
+    expect(pendingCount(s)).toBe(1);
+    s = acceptAll(s);
+    expect(pendingCount(s)).toBe(0);
+    expect(s.changes.map((c) => c.state)).toEqual(["accepted", "accepted"]);
+  });
+
+  it("picking the model's reading replaces the page", () => {
+    const doc = scan([["Een", "Twee"], PAGE]);
+    const reread: CarefulOutcome = {
+      status: "reread",
+      ours: [],
+      changes: [fixC(0, "2", "rnat", "mat")],
+      broughtIn: [],
+      leftOut: [],
+      theirs: [
+        { id: "x0", kind: "title", text: "Mijn dag" },
+        { id: "x1", kind: "para", text: "De kat zat op de mat. Het was een mooie dag." },
+      ],
+      theirsBroughtIn: ["mat", "mooie"],
+      ms: 1,
+    };
+    let s = initReview(doc.text, [], { ...doc, careful: [{ n: 2, outcome: reread }] });
+    // The reading waits for the learner's pick: only it counts.
+    expect(pendingCount(s)).toBe(1);
+    s = pickReading(s, 2, "theirs");
+    expect(pendingCount(s)).toBe(0);
+    const theirs = "Mijn dag\n\nDe kat zat op de mat. Het was een mooie dag.";
+    expect(reviewText(s)).toBe(`Een\n\nTwee\n\n${theirs}`);
+    expect(reviewOutline(s)).toEqual([{ level: 1, text: "Mijn dag", char: 11 }]);
+    s = pickReading(s, 2, "ours");
+    // Our reading with its own changes, each to check.
+    expect(pendingCount(s)).toBe(1);
+    expect(reviewText(s)).toBe(doc.text.replace("rnat", "mat"));
+  });
+
+  it("places a page's inserts by the order of the changes, and their splits after them", () => {
+    const doc = scan([PAGE]);
+    const ins = (i: number, id: string, text: string, blocks: string[]): Change => ({
+      i,
+      op: "insert",
+      block: id,
+      blocks,
+      kind: "para",
+      before: "",
+      after: text,
+      broughtIn: [],
+    });
+    const changes: Change[] = [
+      ins(0, "2b", "Eerste nieuwe.", ["2"]),
+      {
+        i: 1,
+        op: "split",
+        block: "2b",
+        blocks: ["2"],
+        before: "Eerste nieuwe.",
+        after: "Eerste\nnieuwe.",
+        broughtIn: [],
+      },
+      ins(2, "n1", "Aan het begin.", []),
+    ];
+    const s = initReview(doc.text, [], {
+      ...doc,
+      careful: [{ n: 1, outcome: corrected(changes) }],
+    });
+    expect(reviewText(s)).toBe(
+      ["Aan het begin.", PAGE[0], PAGE[1], "Eerste", "nieuwe.", PAGE[2]].join("\n\n"),
+    );
+    // The split leans on the insert: they are one change, the insert at the start its own.
+    expect(s.changes).toHaveLength(2);
+  });
+
+  it("joins and splits blocks in the server's text", () => {
+    const doc = scan([["Het was een mooi-", "e dag. Wij gingen", "naar huis."]]);
+    const changes: Change[] = [
+      {
+        i: 0,
+        op: "merge",
+        block: "1",
+        blocks: ["1", "2"],
+        before: "Het was een mooi-\ne dag. Wij gingen",
+        after: "Het was een mooi- e dag. Wij gingen",
+        broughtIn: [],
+      },
+      fixC(1, "1", "mooi- e", "mooie"),
+      {
+        i: 2,
+        op: "split",
+        block: "1",
+        blocks: ["1", "2"],
+        before: "Het was een mooie dag. Wij gingen",
+        after: "Het was een mooie dag.\nWij gingen",
+        broughtIn: [],
+      },
+      {
+        i: 3,
+        op: "merge",
+        block: "1b",
+        blocks: ["1", "2", "3"],
+        before: "Wij gingen\nnaar huis.",
+        after: "Wij gingen naar huis.",
+        broughtIn: [],
+      },
+    ];
+    const s = initReview(doc.text, [], {
+      ...doc,
+      careful: [{ n: 1, outcome: corrected(changes) }],
+    });
+    expect(reviewText(s)).toBe("Het was een mooie dag.\n\nWij gingen naar huis.");
+    s.changes.forEach((c) => expect(c.state).toBe("pending"));
+    // The join and the fix in it are one change; the split and the second join are their own.
+    expect(s.changes).toHaveLength(3);
+    expect(reviewText(undoChange(s, s.changes[0]!.id))).toBe(
+      "Het was een mooi-\n\ne dag.\n\nWij gingen naar huis.",
+    );
+  });
+
+  it("a restored block leaves its page's left-out list while the change stands", () => {
+    const doc = scan([PAGE]);
+    const leftOut: LeftOutBlock[] = [{ page: 1, reason: "header", text: "Hoofdstuk 1", at: 0 }];
+    const restore: Change = {
+      i: 0,
+      op: "restore",
+      block: "d1",
+      blocks: [],
+      kind: "para",
+      before: "",
+      after: "Hoofdstuk 1",
+      broughtIn: [],
+    };
+    let s = initReview(doc.text, [], {
+      ...doc,
+      leftOut,
+      careful: [{ n: 1, outcome: corrected([restore]) }],
+    });
+    expect(s.changes[0]!.leftOut).toBe(0);
+    expect(reviewText(s)).toBe(`Hoofdstuk 1\n\n${doc.text}`);
+    // Bringing it back by hand as well does not put it in twice.
+    s = bringBack(s, 0);
+    expect(reviewText(s)).toBe(`Hoofdstuk 1\n\n${doc.text}`);
+    s = undoChange(leaveOut(s, 0), s.changes[0]!.id);
+    expect(reviewText(s)).toBe(doc.text);
+  });
+
+  it("lists a change's brought-in words, but not a fix's", () => {
+    const doc = scan([PAGE]);
+    const rewrite: Change = {
+      i: 1,
+      op: "rewrite",
+      block: "3",
+      blocks: ["3"],
+      before: PAGE[2]!,
+      after: "Het was een heel mooie dag.",
+      broughtIn: ["heel", "mooie"],
+    };
+    const s = initReview(doc.text, [], {
+      ...doc,
+      careful: [{ n: 1, outcome: corrected([fixC(0, "2", "rnat", "mat", ["mat"]), rewrite]) }],
+    });
+    expect(s.changes.map((c) => c.broughtIn)).toEqual([[], ["heel", "mooie"]]);
+    // Only the words that changed are the edit.
+    const at = doc.text.indexOf("rnooie");
+    expect(s.changes[1]!.edits).toEqual([{ start: at, end: at + 6, text: "heel mooie" }]);
+  });
+
+  it("a block left out next to a rewritten one stays a change of its own", () => {
+    const doc = scan([PAGE]);
+    const drop: Change = {
+      i: 0,
+      op: "drop",
+      block: "2",
+      blocks: ["2"],
+      before: PAGE[1]!,
+      after: "",
+      broughtIn: [],
+    };
+    const rewrite: Change = {
+      i: 1,
+      op: "rewrite",
+      block: "3",
+      blocks: ["3"],
+      before: PAGE[2]!,
+      after: "Het was een mooie dag.",
+      broughtIn: [],
+    };
+    const s = initReview(doc.text, [], {
+      ...doc,
+      careful: [{ n: 1, outcome: corrected([drop, rewrite]) }],
+    });
+    expect(s.changes.map((c) => c.label)).toEqual([
+      "The AI left this out.",
+      "The AI rewrote this part.",
+    ]);
+    expect(reviewText(undoChange(s, s.changes[0]!.id))).toBe(doc.text.replace("rnooie", "mooie"));
+  });
+
+  it("drops a change it cannot place, and every change when the blocks do not fit the text", () => {
+    const doc = scan([PAGE]);
+    expect(carefulEdits(doc, 1, corrected([fixC(0, "2", "hond", "kat")]))).toEqual([]);
+    const moved = { ...doc, blocks: doc.blocks.map((b) => ({ ...b, offset: b.offset + 1 })) };
+    expect(carefulEdits(moved, 1, corrected([fixC(0, "2", "rnat", "mat")]))).toEqual([]);
+  });
+
+  it("rebase keeps the accepted changes in the text and drops the rest", () => {
+    const doc = scan([PAGE]);
+    let s = initReview(doc.text, [], {
+      ...doc,
+      careful: [
+        {
+          n: 1,
+          outcome: corrected([fixC(0, "2", "rnat", "mat"), fixC(1, "3", "rnooie", "mooie")]),
+        },
+      ],
+    });
+    s = undoChange(acceptChange(s, s.changes[0]!.id), s.changes[1]!.id);
+    const edited = reviewText(s) + " Einde.";
+    const next = rebase(s, edited);
+    expect(next.changes).toEqual([]);
+    expect(reviewText(next)).toBe(edited);
+  });
+});
+
+describe("careful changes match the AI's result", () => {
+  const BLOCKS = [
+    "Het bijenhuisje",
+    "Oma woont in een huis naast een schuurtje met bijen.",
+    "Op donderdag slingert ze de honing en vult ze de pot-",
+    "jes. De imker weet haar naam al.",
+    "Ze praat graag over haar moestuin.",
+  ];
+  const LEFT = [{ reason: "number", text: "12" }];
+  const page: CarefulPage = {
+    n: 1,
+    blocks: BLOCKS.map((text, k) => ({
+      id: String(k + 1),
+      kind: k === 0 ? "title" : "para",
+      text,
+    })),
+    leftOut: LEFT,
+    image: { mediaType: "image/jpeg", data: "" },
+  };
+  const scripts: [string, Correction[]][] = [
+    [
+      "fixes",
+      [
+        { op: "fix", b: "2", from: "huis", to: "huisje" },
+        { op: "fix", b: "2", from: "bijen", to: "bijtjes" },
+      ],
+    ],
+    [
+      "a fix that empties a block, and a drop",
+      [
+        { op: "fix", b: "5", from: "Ze praat graag over haar moestuin.", to: "" },
+        { op: "drop", b: "1" },
+      ],
+    ],
+    [
+      "a join with a fix over it, then a split",
+      [
+        { op: "merge", b: ["3", "4"] },
+        { op: "fix", b: "3", from: "pot- jes", to: "potjes" },
+        { op: "split", b: "3", before: "De imker" },
+        { op: "fix", b: "3b", from: "naam", to: "voornaam" },
+      ],
+    ],
+    [
+      "inserts after inserts, a split of one, a restore",
+      [
+        { op: "insert", after: "2", id: "2b", kind: "para", text: "Een nieuwe zin. En nog een." },
+        { op: "insert", after: "2b", id: "n1", kind: "heading", text: "Kop" },
+        { op: "split", b: "2b", before: "En nog" },
+        { op: "restore", d: 1, after: "0" },
+      ],
+    ],
+    [
+      "rewrites and kinds",
+      [
+        { op: "rewrite", b: "4", text: "jes. De imker uit het dorp weet haar naam al." },
+        { op: "kind", b: "1", kind: "para" },
+        { op: "kind", b: "5", kind: "heading" },
+        { op: "fix", b: "4", from: "dorp", to: "stadje" },
+      ],
+    ],
+    [
+      "a new order",
+      [
+        { op: "order", ids: ["2", "1", "3", "4", "5"] },
+        { op: "fix", b: "5", from: "graag", to: "vaak" },
+      ],
+    ],
+  ];
+  const before = "Voorwoord.";
+  const after = "Achterwoord.";
+  const doc = (() => {
+    let text = before;
+    const blocks: OcrBlock[] = [{ page: 1, kind: "para", text: before, offset: 0 }];
+    for (const [k, b] of page.blocks.entries()) {
+      text += "\n\n";
+      blocks.push({ page: 2, kind: b.kind, text: b.text, offset: text.length });
+      text += b.text;
+      void k;
+    }
+    blocks.push({ page: 3, kind: "para", text: after, offset: text.length + 2 });
+    text += `\n\n${after}`;
+    const leftOut: LeftOutBlock[] = [
+      { page: 2, reason: "number", text: "12", at: before.length + 2 },
+    ];
+    const outline = [{ level: 1 as const, text: BLOCKS[0]!, char: before.length + 2 }];
+    return { text, blocks, leftOut, outline };
+  })();
+
+  for (const [name, ops] of scripts) {
+    it(name, () => {
+      const result = applyCorrections(page, ops);
+      expect(result.refused).toEqual([]);
+      let s = initReview(doc.text, [], {
+        ...doc,
+        careful: [{ n: 2, outcome: corrected(result.changes) }],
+      });
+      const want = [before, ...result.blocks.map((b) => b.text), after].join("\n\n");
+      expect(reviewText(s)).toBe(want);
+      // The headings follow the result's kinds.
+      const heads = result.blocks
+        .filter((b) => b.kind === "title" || b.kind === "heading")
+        .map((b) => b.text);
+      expect(reviewOutline(s).map((o) => o.text)).toEqual(heads);
+      // Undoing every change gives back the server's text.
+      for (const c of s.changes) s = undoChange(s, c.id);
+      expect(reviewText(s)).toBe(doc.text);
+    });
+  }
 });

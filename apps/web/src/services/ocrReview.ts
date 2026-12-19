@@ -7,6 +7,9 @@
 import { cleanOutline, paragraphStarts, type OutlineEntry } from "@app/core";
 import type { CarefulOutcome } from "@app/ai";
 import type { LeftOutBlock, OcrBlock, OcrFlag } from "@app/nlp-client";
+import { carefulEdits, type ReviewChange } from "./carefulEdits.js";
+
+export type { ReviewChange } from "./carefulEdits.js";
 
 export type ReviewFlag = OcrFlag & {
   status: "open" | "fixed" | "kept";
@@ -31,6 +34,13 @@ export interface ReviewState {
   /** Page furniture left out of `text`; `back` puts it in at `at` as its own paragraph. */
   leftOut: (LeftOutBlock & { back: boolean })[];
   marked: MarkedBlock[];
+  /**
+   * Careful mode's changes. One not undone is in the text (its `leftOut` is then an index in the
+   * state's `leftOut`); words to check and marked blocks inside it are hidden.
+   */
+  changes: ReviewChange[];
+  /** Careful mode: the pages the AI left as we read them, and where each starts in `text`. */
+  asRead: { page: number; at: number }[];
 }
 
 /** The scan's layout the review starts from (all optional). */
@@ -38,6 +48,8 @@ export interface ReviewLayout {
   outline?: readonly OutlineEntry[];
   blocks?: readonly OcrBlock[];
   leftOut?: readonly LeftOutBlock[];
+  /** Careful mode: what the AI provider made of each page sent. */
+  careful?: readonly { n: number; outcome: CarefulOutcome }[];
 }
 
 /** A replacement of `[start, end)` of the original text. */
@@ -171,16 +183,107 @@ export function initReview(
         struck: false,
       });
   }
+  const docLeftOut = layout.leftOut ?? [];
+  const leftOut = docLeftOut
+    .filter((b) => b.at >= 0 && b.at <= text.length)
+    .map((b) => ({ ...b, back: false }));
+  const doc = {
+    text,
+    ...(layout.blocks ? { blocks: [...layout.blocks] } : {}),
+    ...(layout.outline ? { outline: [...layout.outline] } : {}),
+    ...(layout.leftOut ? { leftOut: [...layout.leftOut] } : {}),
+  };
+  const changes = (layout.careful ?? []).flatMap(({ n, outcome }) =>
+    carefulEdits(doc, n, outcome).flatMap((c) => {
+      if (c.leftOut === undefined) return [c];
+      // The restored block's place in the state's list; none when that block was not kept.
+      const want = docLeftOut[c.leftOut];
+      const i = leftOut.findIndex((b) => b.page === n && b.text === want?.text && b.at === want.at);
+      const rest = { ...c };
+      delete rest.leftOut;
+      return i < 0 ? [rest] : [{ ...rest, leftOut: i }];
+    }),
+  );
   return {
     text,
     flags: clean,
     outline: cleanOutline(text, layout.outline ?? []),
-    leftOut: (layout.leftOut ?? [])
-      .filter((b) => b.at >= 0 && b.at <= text.length)
-      .map((b) => ({ ...b, back: false })),
+    leftOut,
     marked,
+    changes,
+    asRead: (layout.careful ?? []).flatMap(({ n, outcome }) => {
+      const first = layout.blocks?.find((b) => b.page === n);
+      return outcome.status === "unchanged" && first ? [{ page: n, at: first.offset }] : [];
+    }),
   };
 }
+
+/** True when `a` and `b` share text, or one inserts strictly inside the other. */
+type Span = { start: number; end: number };
+const overlap = (a: Span, b: Span) =>
+  a.start < b.end && b.start < a.end
+    ? true
+    : (a.start === a.end && b.start < a.start && a.start < b.end) ||
+      (b.start === b.end && a.start < b.start && b.start < a.end);
+
+/** True when change `c` is held back by the AI's reading of its page, not undone, over it. */
+const masked = (state: ReviewState, c: ReviewChange) =>
+  c.op !== "reread" &&
+  state.changes.some((r) => r.op === "reread" && r.page === c.page && r.state !== "undone");
+
+/** The changes the screen lists one by one: all but the AI's readings and the changes under them. */
+export const listedChanges = (state: ReviewState) =>
+  state.changes.filter((c) => c.op !== "reread" && !masked(state, c));
+
+/** The changes in the text: not undone, and not under a reading of their page. */
+export const appliedChanges = (state: ReviewState) =>
+  state.changes.filter((c) => c.state !== "undone" && !masked(state, c));
+
+/** The edits of the changes in the text. */
+const changeEdits = (state: ReviewState): TextEdit[] =>
+  appliedChanges(state).flatMap((c) => c.edits);
+
+/** True when flag `i` sits inside a change in the text: it is not shown and not applied. */
+export function flagHidden(state: ReviewState, i: number): boolean {
+  const f = state.flags[i];
+  return f ? changeEdits(state).some((e) => overlap(e, f)) : false;
+}
+
+/** The changes still to accept or undo (the AI's reading of a page counts, the changes under it not). */
+export const pendingCount = (state: ReviewState) =>
+  state.changes.filter((c) => c.state === "pending" && !masked(state, c)).length;
+
+const setChange = (
+  state: ReviewState,
+  keep: (c: ReviewChange) => boolean,
+  to: ReviewChange["state"],
+) => ({
+  ...state,
+  changes: state.changes.map((c) => (keep(c) ? { ...c, state: to } : c)),
+});
+
+/** Take change `id` out of the text. */
+export const undoChange = (state: ReviewState, id: string) =>
+  setChange(state, (c) => c.id === id, "undone");
+
+/** Keep change `id` in the text (also one that was undone). */
+export const acceptChange = (state: ReviewState, id: string) =>
+  setChange(state, (c) => c.id === id, "accepted");
+
+/** Keep every change still pending. */
+export const acceptAll = (state: ReviewState) =>
+  setChange(state, (c) => c.state === "pending", "accepted");
+
+/**
+ * The reading of page `page` the learner picks: "theirs" is the AI's reading over the whole page;
+ * "ours" is the server's text with the first pass's changes, each still to check.
+ */
+export const pickReading = (state: ReviewState, page: number, which: "ours" | "theirs") =>
+  setChange(
+    state,
+    (c) => c.op === "reread" && c.page === page,
+    which === "theirs" ? "accepted" : "undone",
+  );
 
 /** The flag's word as it now reads (its fix, or the recognised word). */
 export const shownWord = (state: ReviewState, f: ReviewFlag) =>
@@ -192,12 +295,18 @@ export const shownWord = (state: ReviewState, f: ReviewFlag) =>
  */
 function struckRanges(state: ReviewState): TextEdit[] {
   const { text } = state;
+  const edits = changeEdits(state);
   const raw = state.marked
     .filter((m) => m.struck)
     .map((m) => {
       const end = m.offset + m.length;
-      return { start: m.offset, end: end + (/^\s*/.exec(text.slice(end))?.[0].length ?? 0) };
+      return {
+        start: m.offset,
+        end: end + (/^\s*/.exec(text.slice(end))?.[0].length ?? 0),
+        text: "",
+      };
     })
+    .filter((r) => !edits.some((e) => overlap(e, r)))
     .sort((a, b) => a.start - b.start);
   const out: TextEdit[] = [];
   for (const r of raw) {
@@ -223,10 +332,13 @@ function insertion(text: string, at: number, block: string): TextEdit {
   return { start: at, end: at, text: lead + block + tail };
 }
 
-/** The struck blocks and the fixes as edits of the original text; struck blocks win. */
+/**
+ * Careful mode's changes, the struck blocks and the fixes as edits of the original text; a change
+ * wins over a struck block, a struck block over a fix.
+ */
 function replacements(state: ReviewState): TextEdit[] {
-  const ranges = struckRanges(state);
-  const overlaps = (c: TextEdit) => ranges.some((r) => c.start < r.end && r.start < c.end);
+  const ranges = [...changeEdits(state), ...struckRanges(state)];
+  const overlaps = (c: TextEdit) => ranges.some((r) => overlap(r, c));
   for (const f of state.flags) {
     const c = { start: f.start, end: f.end, text: shownWord(state, f) };
     if (c.text !== state.text.slice(c.start, c.end) && !overlaps(c)) ranges.push(c);
@@ -244,9 +356,10 @@ export function backInsertions(
   ranges: readonly TextEdit[] = replacements(state),
 ): { i: number; edit: TextEdit }[] {
   const out: { i: number; edit: TextEdit }[] = [];
+  const restored = new Set(appliedChanges(state).map((c) => c.leftOut));
   state.leftOut.forEach((b, i) => {
-    if (!b.back) return;
-    const inside = ranges.find((r) => r.start < b.at && b.at < r.end);
+    if (!b.back || restored.has(i)) return;
+    const inside = ranges.find((r) => r.start < b.at && b.at < r.end && r.start !== r.end);
     out.push({ i, edit: insertion(state.text, inside ? inside.start : b.at, b.text) });
   });
   return out;
@@ -309,14 +422,38 @@ export function reviewText(state: ReviewState): string {
 export function reviewOutline(state: ReviewState): OutlineEntry[] {
   const list = changes(state);
   const text = apply(state.text, list);
+  const applied = appliedChanges(state);
+  const removed = new Set(applied.flatMap((c) => c.outline?.remove ?? []));
   const moved: OutlineEntry[] = [];
   for (const o of state.outline) {
+    if (removed.has(o.char)) continue;
     const start = mapStart(list, o.char);
     if (start === null) continue;
     const end = mapEnd(list, o.char + o.text.length);
     moved.push({ level: o.level, text: text.slice(start, end), char: start });
   }
+  // The headings careful mode's changes make: in a block they put in, or at a block's start.
+  for (const c of applied) {
+    for (const a of c.outline?.add ?? []) {
+      const edit = a.edit === undefined ? undefined : c.edits[a.edit];
+      const start = edit ? editStart(list, edit) + a.char : mapStart(list, a.char);
+      if (start === null || start < 0) continue;
+      const line = /^[^\n]*/.exec(text.slice(start))?.[0].trim() ?? "";
+      if (line) moved.push({ level: a.level, text: line, char: start });
+    }
+  }
   return cleanOutline(text, moved);
+}
+
+/** Where edit `e` (one of `list`) starts in the changed text; -1 when it is not in `list`. */
+function editStart(list: readonly TextEdit[], e: TextEdit): number {
+  let delta = 0;
+  for (const c of list) {
+    if (c === e || (c.start === e.start && c.end === e.end && c.text === e.text))
+      return c.start + delta;
+    delta += c.text.length - (c.end - c.start);
+  }
+  return -1;
 }
 
 /** End of the paragraph that starts at `at` (the next paragraph's start, or the text's end). */
@@ -411,29 +548,32 @@ export const reopenFlag = (state: ReviewState, i: number) => setStatus(state, i,
 export function acceptAllSuggestions(state: ReviewState): ReviewState {
   return {
     ...state,
-    flags: state.flags.map((f) =>
-      f.status === "open" && f.suggestions[0] !== undefined
+    flags: state.flags.map((f, i) =>
+      f.status === "open" && f.suggestions[0] !== undefined && !flagHidden(state, i)
         ? { ...f, status: "fixed", fix: f.suggestions[0] }
         : f,
     ),
   };
 }
 
+/** The flags shown: those not inside a change in the text. */
+const shownFlags = (state: ReviewState) => state.flags.filter((_, i) => !flagHidden(state, i));
+
 export const openCount = (state: ReviewState) =>
-  state.flags.filter((f) => f.status === "open").length;
+  shownFlags(state).filter((f) => f.status === "open").length;
 
 export const suggestionCount = (state: ReviewState) =>
-  state.flags.filter((f) => f.status === "open" && f.suggestions.length > 0).length;
+  shownFlags(state).filter((f) => f.status === "open" && f.suggestions.length > 0).length;
 
 export const changedCount = (state: ReviewState) =>
-  state.flags.filter((f) => f.status === "fixed").length;
+  shownFlags(state).filter((f) => f.status === "fixed").length;
 
 /** Index of the next (dir 1) or previous (dir -1) open flag after `from`, wrapping; -1 if none. */
 export function nextOpen(state: ReviewState, from: number, dir: 1 | -1): number {
   const n = state.flags.length;
   for (let step = 1; step <= n; step++) {
     const i = (((from + dir * step) % n) + n) % n;
-    if (state.flags[i]?.status === "open") return i;
+    if (state.flags[i]?.status === "open" && !flagHidden(state, i)) return i;
   }
   return -1;
 }
@@ -475,7 +615,8 @@ const firstWords = (paragraph: string) => /^\S+(?:\s+\S+){0,3}/.exec(paragraph)?
  * with every decision part of it. Open flags are looked up again near where they were (by their
  * word); headings, marked blocks and the places of the blocks still left out are found again by
  * their text, in order. What is not found is dropped, and so are brought-back blocks (they are
- * in the text now) and struck ones (they are gone).
+ * in the text now) and struck ones (they are gone). Careful mode's changes go: those in the text
+ * are part of it now, the undone ones are gone (Edit the whole text waits until none is pending).
  */
 export function rebase(state: ReviewState, edited: string): ReviewState {
   const list = changes(state);
@@ -517,9 +658,10 @@ export function rebase(state: ReviewState, edited: string): ReviewState {
   }
 
   const leftOut: ReviewState["leftOut"] = [];
+  const restored = new Set(appliedChanges(state).map((c) => c.leftOut));
   from = 0;
-  for (const b of state.leftOut) {
-    const start = b.back ? null : mapStart(list, b.at);
+  for (const [i, b] of state.leftOut.entries()) {
+    const start = b.back || restored.has(i) ? null : mapStart(list, b.at);
     if (start === null) continue;
     // The paragraph it goes before, or the end of the text.
     const next = paragraphStarts(was).find((p) => p >= start);
@@ -532,7 +674,7 @@ export function rebase(state: ReviewState, edited: string): ReviewState {
     from = at;
   }
 
-  return { text: edited, flags, outline, leftOut, marked };
+  return { text: edited, flags, outline, leftOut, marked, changes: [], asRead: [] };
 }
 
 /**

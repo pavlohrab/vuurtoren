@@ -430,3 +430,180 @@
     transform: translate(-50%, -50%);
   }
 }
+
+/* Careful mode: the AI's changes, already in the text. Still to check: a solid accent line under
+   the new words (a flag's is dotted). Kept: the fixed-word green. Undone: the old words with a
+   muted dotted line. Chosen: the chosen word's fill. */
+.ocr-change {
+  cursor: pointer;
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.ocr-change[data-state="pending"] {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.ocr-change[data-state="accepted"] {
+  color: var(--known-ink);
+}
+.ocr-change[data-state="undone"] {
+  text-decoration: underline dotted var(--ink-muted);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+/* A block the AI left out: struck, like a struck caption, until it is brought back. */
+s.ocr-change {
+  color: var(--ink-muted);
+  text-decoration-line: line-through;
+  text-decoration-thickness: 1px;
+}
+s.ocr-change[data-state="pending"] {
+  text-decoration-color: var(--accent);
+}
+/* A page read again stands whole: the row above it says whose reading it is. */
+.ocr-change[data-op="reread"] {
+  color: inherit;
+  box-shadow: none;
+  cursor: default;
+}
+.ocr-change[data-active] {
+  background: var(--accent-soft);
+}
+.ocr-change[data-state="pending"][data-active] {
+  box-shadow:
+    inset 0 -2px 0 var(--accent),
+    0 0 0 2px var(--accent-soft);
+}
+.ocr-change:focus-visible,
+.ocr-change-dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A word the AI brought in that we did not read on the page: the apricot tint and line. */
+.ocr-brought {
+  color: var(--learn-ink);
+  background: var(--learn-soft);
+  box-shadow: inset 0 -2px 0 var(--learn);
+  border-radius: 2px;
+}
+.ocr-change[data-state="pending"] .ocr-brought {
+  box-shadow: inset 0 -2px 0 var(--learn);
+}
+
+/* Where the AI only moved a paragraph break (a join or a split): a small mark to choose it. */
+.ocr-change-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: 0 2px;
+  padding: 0;
+  vertical-align: -0.2em;
+  color: var(--accent);
+  background: transparent;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.ocr-change-dot[data-state="accepted"] {
+  color: var(--known-ink);
+  border-color: var(--line-strong);
+}
+.ocr-change-dot[data-state="undone"] {
+  color: var(--ink-muted);
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+.ocr-change-dot[data-active] {
+  background: var(--accent-soft);
+}
+/* A heading the AI made or undid: the Heading toggle's chip, before the paragraph. */
+.ocr-change-chip[data-state="pending"] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.ocr-change-chip[data-state="accepted"] {
+  color: var(--known-ink);
+}
+.ocr-change-chip[data-state="undone"] {
+  border-style: dashed;
+  color: var(--ink-muted);
+}
+.ocr-change-chip[data-active] {
+  background: var(--accent-soft);
+}
+
+/* The chosen change: what we read before and the words the AI added, under what it did. */
+.ocr-change-card__read {
+  overflow-wrap: anywhere;
+}
+.ocr-change-card__line {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ocr-change-card__was,
+.ocr-change-card__words {
+  color: var(--ink);
+  font-family: var(--font-reading);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.ocr-change-card__was {
+  text-decoration-thickness: 1px;
+}
+
+/* A page the AI left as read: one quiet line before its text. */
+.ocr-asread {
+  display: block;
+  margin-bottom: var(--s-2);
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+/* A page read again: our reading and the AI's side by side (stacked below 700px), each with the
+   button that keeps it. */
+.ocr-readings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
+  margin: var(--s-2) 0 var(--s-4);
+  font-family: var(--font-ui);
+  white-space: normal;
+}
+@media (min-width: 700px) {
+  .ocr-readings {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.ocr-readings__col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--hairline);
+}
+.ocr-readings__title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.ocr-readings__text {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-reading);
+  font-size: 16px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.ocr-readings__text .ocr-change {
+  cursor: default;
+}

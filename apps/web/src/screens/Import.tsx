@@ -17,10 +17,13 @@ import {
   type OcrReviewDoc,
   type ReviewImage,
   type ReviewState,
+  acceptAll,
   acceptAllSuggestions,
   changedCount,
   checkedText,
+  flagHidden,
   initReview,
+  pendingCount,
   ScanKeptError,
   suggestionCount,
 } from "../services/ocrReview.js";
@@ -623,6 +626,17 @@ export function ImportScreen() {
     const { state, doc } = review;
     const canAccept = suggestionCount(state);
     const blank = emptyPagesLine(doc.emptyPages ?? []);
+    // Careful mode's changes are in the text already; Add text waits until each is kept or undone.
+    const pending = pendingCount(state);
+    const flagsShown = state.flags.some((_, i) => !flagHidden(state, i));
+    const lede =
+      state.changes.length > 0
+        ? flagsShown
+          ? "The AI's changes are marked, and underlined words may be misread. Check them, then press Add text."
+          : "The AI's changes are marked. Accept or undo each one, then press Add text."
+        : flagsShown
+          ? "Underlined words may be misread. Fix them, then press Add text."
+          : undefined;
     return (
       <div className="page import-page">
         <PageHeader
@@ -632,11 +646,7 @@ export function ImportScreen() {
             </button>
           }
           title="Check the text"
-          lede={
-            state.flags.length > 0
-              ? "Underlined words may be misread. Fix them, then press Add text."
-              : undefined
-          }
+          lede={lede}
         />
         {doc.carefulSkipped ? (
           <p className="k-hint" role="note" style={{ margin: 0 }}>
@@ -660,7 +670,7 @@ export function ImportScreen() {
                   },
                 ]
               : []),
-            ...(changedCount(state) === 0
+            ...(changedCount(state) === 0 && pending === 0
               ? [{ label: "Skip review", onSelect: () => finishReview(checkedText(state)) }]
               : []),
           ]}
@@ -677,7 +687,21 @@ export function ImportScreen() {
               >
                 Cancel
               </Button>
-              <Button size="sm" variant="primary" onClick={() => finishReview(checkedText(state))}>
+              {pending > 0 ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setReview({ ...review, state: acceptAll(state) })}
+                >
+                  Accept all
+                </Button>
+              ) : null}
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={pending > 0}
+                onClick={() => finishReview(checkedText(state))}
+              >
                 Add text
               </Button>
             </>
