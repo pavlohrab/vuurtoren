@@ -40,8 +40,8 @@ export function useJump(
         ? bookmarkScreens(stage, [char], paragraphs, charOf, screens)[0]
         : screenOfChar(stage, char, charOf, screens);
       if (screen == null) return false;
-      moved = screen !== shown;
-      if (moved) bookRef.current?.go(screen);
+      // The book does not take it during a turn.
+      moved = screen !== shown && (bookRef.current?.go(screen) ?? false);
     } else {
       moved = scrollRef.current?.goTo(char) ?? false;
     }

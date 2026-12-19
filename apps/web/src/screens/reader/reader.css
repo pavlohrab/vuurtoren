@@ -1992,6 +1992,8 @@ dl.card-meaning dd,
 }
 :root[data-book] .rbar-title {
   display: block;
+  margin: 0;
+  letter-spacing: normal;
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;

@@ -467,7 +467,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   usePageHeader(data?.text.title ?? "Reading", {
     reader: !complete && !data?.analysisPending,
-    heading: !data?.analysisPending,
+    // While the text is open the bar's own title is the h1 (it stands after Contents).
+    heading: !data?.analysisPending && complete,
   });
 
   // The whole text's coverage: once per change of the plans, not on every render.
@@ -1290,6 +1291,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     showWords(a);
   };
   const onBookScreen = ({ screen, screens, anchor }: BookScreen) => {
+    // A jump that left the same word first did not move the place: nothing to wait for.
+    if (anchor?.char === at?.char) session.setJumping(false);
     if (screen !== bookAt.screen) {
       setLift(0);
       // A page turn puts the controls away on a phone: the page is the screen.
@@ -1302,6 +1305,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   };
   /** Scroll mode: the words on screen, reported once the scrolling settles. */
   const onScrollAnchor = (a: FlowAnchor, byLift: boolean) => {
+    // A jump that left the same word at the top did not move the place: nothing to wait for.
+    if (a.char === at?.char) session.setJumping(false);
     setAt(a);
     showWords(a);
     // The same word again (a small scroll): the place did not move.
@@ -1720,7 +1725,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     <ChevronLeft size={20} aria-hidden />
                   </UpLink>
                 ) : null}
-                {flow ? <span className="rbar-title">{data.text.title}</span> : null}
+                {flow ? <h1 className="rbar-title">{data.text.title}</h1> : null}
                 <span className="rbar-known" title={knownTitle}>
                   {known}% known
                 </span>

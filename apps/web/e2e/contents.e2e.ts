@@ -119,6 +119,10 @@ for (const width of [360, 412]) {
         expect(title.width).toBeGreaterThanOrEqual(40);
         expect(title.x + title.width).toBeLessThanOrEqual(width);
         await expect(page.locator(".rbar-contents--phone")).toBeInViewport({ ratio: 1 });
+        // The title is the page's one h1.
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText([
+          "Een dag met koppen in Amsterdam",
+        ]);
         // The way back is the chevron, with its name.
         await expect(page.getByRole("link", { name: "Back to library" }).first()).toBeVisible();
         await shot(page, SHOTS, `phone${width}-${pages}-bar`);
@@ -143,6 +147,8 @@ test.describe("computer 1440px: the bar", () => {
       expect(contents).toBeLessThan(title);
       await expect(page.locator(".topbar-heading")).toBeHidden();
       await expect(page.locator(".topbar .rbar-title")).toHaveText("Een dag met koppen");
+      // The title is the page's one h1.
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Een dag met koppen"]);
       await shot(page, SHOTS, `computer-${pages}-bar`);
     });
   }

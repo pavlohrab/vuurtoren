@@ -216,7 +216,7 @@ describe("useJump", () => {
   });
 
   function hook(mode: "book" | "scroll", paragraphs: number[]) {
-    const book = { turn: vi.fn(), go: vi.fn() };
+    const book = { turn: vi.fn(), go: vi.fn((): boolean => true) };
     const scroll = { step: vi.fn(), goTo: vi.fn((c: number) => c !== 0) };
     const bookRef = createRef<BookHandle>() as { current: BookHandle | null };
     const scrollRef = createRef<ScrollHandle>() as { current: ScrollHandle | null };
@@ -239,6 +239,17 @@ describe("useJump", () => {
     expect(book.go).toHaveBeenCalledWith(2);
     expect(scroll.goTo).not.toHaveBeenCalled();
     expect(moved).toBe(true);
+  });
+
+  it("Book: a jump the book does not take (a turn in flight) does not move", () => {
+    const { jump, book } = hook("book", [0]);
+    book.go.mockReturnValue(false);
+    let moved = true;
+    act(() => {
+      moved = jump(50);
+    });
+    expect(book.go).toHaveBeenCalledWith(2);
+    expect(moved).toBe(false);
   });
 
   it("Book: a jump to the screen on show does not move", () => {
@@ -543,5 +554,86 @@ describe("Contents in the reader", () => {
       await waitFor(() => expect(pageLine()).not.toBe(was));
     }
     await waitFor(() => expect(finished).toEqual([last - 1]));
+  });
+
+  it("the text's title is the page's one h1, on a computer and on a phone", async () => {
+    open("/read/t-trein");
+    await contentsButton();
+    const h1 = screen.getAllByRole("heading", { level: 1 });
+    expect(h1).toHaveLength(1);
+    expect(h1[0]).toHaveTextContent(/^Met de trein$/);
+    expect(h1[0]).toHaveClass("rbar-title");
+  });
+
+  it("the h1 on a phone too", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width"),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      open("/read/t-trein");
+      await contentsButton();
+      const h1 = screen.getAllByRole("heading", { level: 1 });
+      expect(h1).toHaveLength(1);
+      expect(h1[0]).toHaveTextContent(/^Met de trein$/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("Scroll: a jump that leaves the same word at the top keeps recording the pages read on", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const words = ["boom", "huis", "kat", "fiets", "brood", "water", "stoel", "tafel"];
+    const content = Array.from({ length: 48 }, (_, p) =>
+      Array.from({ length: 10 }, (_, w) => words[(p + w) % words.length]).join(" "),
+    ).join("\n\n");
+    const services = createMockServices({ latencyMs: 0 });
+    const id = await services.importText({
+      kind: "paste",
+      title: "Veel pagina's",
+      content,
+      ref: "story:still",
+    });
+    const view = (await services.getReading(id))!;
+    // The heading: the paragraph that starts the third page.
+    const char = view.plans[2]!.segment.charStart;
+    expect(content.slice(char - 2, char)).toBe("\n\n");
+    const heading = content.slice(char, content.indexOf("\n", char));
+    const finished: number[] = [];
+    const wrapped: AppServices = {
+      ...services,
+      getReading: async (t: string) => {
+        const v = await services.getReading(t);
+        return v && { ...v, text: { ...v.text, outline: [{ level: 2, text: heading, char }] } };
+      },
+      finishSegment: async (t, segment, outcome) => {
+        finished.push(segment);
+        return services.finishSegment(t, segment, outcome);
+      },
+    };
+    render(
+      <App services={wrapped} history={createMemoryHistory({ initialEntries: [`/read/${id}`] })} />,
+    );
+    await userEvent.click(await contentsButton());
+    // The heading's first word at the top, 5 px of it under the fade: still the first on screen.
+    const first = view.tokens.find((t) => t.start === char)!.i;
+    flowScroller().scrollTop = first * LINE + 5;
+    fireEvent.scroll(flowScroller());
+    await waitFor(() => expect(row(heading.slice(0, 20))).toHaveAttribute("aria-current"));
+    await waitFor(() => expect(finished).toEqual([0, 1]), SLOW);
+    // The jump moves the text 5 px; the word at the top stays the same.
+    await userEvent.click(row(heading.slice(0, 20)));
+    await waitFor(() => expect(flowScroller().scrollTop).toBe(first * LINE));
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    // Scrolling there recorded the first two pages.
+    expect(finished).toEqual([0, 1]);
+    // Reading on into the next page records the third, as without the jump.
+    const next = view.tokens.find((t) => t.start >= view.plans[3]!.segment.charStart)!.i;
+    flowScroller().scrollTop = next * LINE;
+    fireEvent.scroll(flowScroller());
+    await waitFor(() => expect(finished).toEqual([0, 1, 2]), SLOW);
   });
 });
