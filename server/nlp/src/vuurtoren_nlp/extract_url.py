@@ -281,13 +281,19 @@ def _has_text_under(blocks: list[tuple[int | None, str, bool]], i: int) -> bool:
     return False
 
 
+def _is_sentence(text: str) -> bool:
+    """A closing full stop (not an ellipsis): headings take none, so this is a prompt or label."""
+    return text.endswith(".") and not text.endswith("..")
+
+
 def parse_article(xml: str, title: str) -> tuple[str, list[dict]]:
     """Turn trafilatura's XML into ``(text, outline)``.
 
     Headings h1 to h3 become outline entries (an h1 equal to the title is dropped); list items,
     quotes and paragraphs become blank-line paragraphs. Short link-only and "Lees ook" style
     lines are dropped, then every heading with no paragraph before the next heading of its
-    level or higher (a heading with subsections stays). ``char`` is in UTF-16.
+    level or higher (a heading with subsections stays). A heading that ends in a full stop then
+    becomes a paragraph. ``char`` is in UTF-16.
 
     Raises:
         xml.etree.ElementTree.ParseError: when ``xml`` is not well-formed.
@@ -303,6 +309,9 @@ def parse_article(xml: str, title: str) -> tuple[str, list[dict]]:
         and not (b[0] == 1 and _bare(b[1]) == _bare(title))
     ]
     blocks = [b for i, b in enumerate(blocks) if b[0] is None or _has_text_under(blocks, i)]
+    blocks = [
+        (None, t, k) if lvl is not None and _is_sentence(t) else (lvl, t, k) for lvl, t, k in blocks
+    ]
     parts: list[str] = []
     outline: list[dict] = []
     pos = 0  # code points

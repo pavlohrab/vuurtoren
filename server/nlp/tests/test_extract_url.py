@@ -349,6 +349,36 @@ def test_a_heading_left_empty_by_clutter_is_dropped() -> None:
     assert "Meer" not in text and "Lees ook" not in text
 
 
+def test_a_heading_that_ends_in_a_full_stop_is_a_paragraph() -> None:
+    # Headings take no closing full stop; a sentence set in a heading tag is a prompt
+    # (a call to action or a form label), so it stays as text and leaves the outline.
+    xml = doc(
+        p("Begin")
+        + '<head rend="h2">Schrijf je in voor de brief.</head>'
+        + p("Elke week een mail")
+        + '<head rend="h2">Wordt vervolgd...</head>'
+        + p("Deel twee")
+    )
+    text, outline = parse_article(xml, "Titel")
+    assert [o["text"] for o in outline] == ["Wordt vervolgd..."]
+    assert "Schrijf je in voor de brief.\n\nElke week een mail" in text
+
+
+def test_a_heading_turned_paragraph_gives_no_text_to_an_empty_heading_above() -> None:
+    # The empty heading had no text of its own on the page; the prompt under it does not count.
+    xml = doc(
+        p("Begin")
+        + '<head rend="h2">Doe mee</head>'
+        + '<head rend="h3">Wat vond je ervan?</head>'
+        + '<head rend="h3">Stuur ons een bericht.</head>'
+        + p("Je bericht komt bij de redactie")
+    )
+    text, outline = parse_article(xml, "Titel")
+    assert [o["text"] for o in outline] == ["Doe mee"]
+    assert "Wat vond je ervan?" not in text
+    assert "Doe mee\n\nStuur ons een bericht." in text
+
+
 @pytest.mark.parametrize(
     "line",
     [
